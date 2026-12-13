@@ -85,8 +85,8 @@ select gen_random_uuid() id, n from generate_series(1,200) n;
 
 insert into auth.users(id,aud,role,email,email_confirmed_at,created_at,updated_at)
 select id,'authenticated','authenticated','perf-'||n||'@example.invalid',now(),now(),now() from v7_benchmark_profiles;
-insert into public.private_user_data(user_id,birth_date,terms_at,identity_at,face_at,status,social_mode)
-select id,u.birth_date,now(),now(),now(),'ACTIVE','I'
+insert into public.private_user_data(user_id,birth_date,terms_at,identity_at,face_at,status,accepting_invites)
+select id,u.birth_date,now(),now(),now(),'ACTIVE',true
 from v7_benchmark_profiles cross join v7_benchmark_accounts x join public.private_user_data u on u.user_id=x.b;
 insert into public.profiles(user_id,nickname,gender,photo_path,bio,region,last_active)
 select id,'성능 가상 '||n,p.gender,'benchmark/'||id,'',p.region,app_private.clock()-interval '3 days'

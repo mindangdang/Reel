@@ -9,7 +9,7 @@
 ## 배포 순서
 
 1. 테스트 프로젝트와 운영 프로젝트를 나누고 Supabase 지역·비용·권한·복구 지점을 승인받습니다. PostGIS, pgcrypto, Cron, pg_net, Vault, 인증, Storage, Realtime을 확인합니다.
-2. 기존 운영 DB가 있다면 비공개 객체를 포함한 백업 대상을 확정하고 복제 프로젝트에서 복원을 확인합니다. `node scripts/test-suites.mjs upgrade`로 과거 데이터 보존을 확인하고, 승인된 프로젝트를 지정해 `supabase --workdir infrastructure db push --dry-run`으로 적용 대상만 검토합니다. 운영 적용에 로컬 seed나 fixture 옵션을 사용하지 않습니다.
+2. 기존 운영 DB가 있다면 비공개 객체를 포함한 백업 대상을 확정하고 복제 프로젝트에서 복원을 확인합니다. `node scripts/test-suites.mjs upgrade v13.1`로 과거 데이터 보존을 확인하고, 승인된 프로젝트를 지정해 `supabase --workdir infrastructure db push --dry-run`으로 적용 대상만 검토합니다. V13.2는 정규 시드를 비활성화합니다. 합성 데이터는 `npm run demo` 또는 격리 테스트 스택에서만 로드합니다.
 3. 동일 프로젝트를 다시 확인한 뒤 `supabase --workdir infrastructure db push`로 적용합니다. 운영자 SQL에서 `app_private.runtime`의 `environment`를 `staging` 또는 `production`으로 지정하고 `mock=false, test_now=null`을 확인합니다. `app_private.v12_settings`에 승인된 정책 버전과 두 HTTPS 문서 주소를 등록합니다. 신규 매칭·결제·모집은 기본 꺼짐입니다.
 4. [공급자 설정](PROVIDER_SETUP.md)에 따라 해당 프로젝트의 Edge Functions와 Vault에 환경을 구성합니다. `pilot-verification`, `pilot-payments`, `memory-photos`, 필요 시 `pilot-apple-events`를 배포합니다. 기존 프로그램·신고·알림에 사용하는 Edge Functions와 필요한 Vault 항목도 환경에 맞게 연결합니다.
 5. 아래 공개 변수로 `npm ci`, `npm run build:pilot:web`을 실행합니다. Cloudflare Pages의 출력 경로는 `frontend/dist`입니다. 빌드가 생성한 `_headers`로 HTTPS, CSP 및 카메라·위치 정책을 적용하며 직접 URL은 SPA 진입점으로 복귀합니다. 미리보기 주소의 인증·결제 리디렉션은 명시적으로 승인한 경우에만 허용합니다.

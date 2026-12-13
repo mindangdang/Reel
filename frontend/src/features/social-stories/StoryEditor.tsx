@@ -101,7 +101,7 @@ export function StoryEditor({ uid, v7, preferred }: { uid: string; v7: boolean; 
           }} />
       </Card>}
       {result.data?.v7Active ? <NavRow href={{ pathname: '/story', params: { v7: '1' } }}
-        title="발견에서 공개 중인 스토리 관리" icon="message-circle" /> : !result.data?.canPost ? <Empty title="I 모드에서 스토리를 올릴 수 있어요" icon="message-circle">
+        title="발견에서 공개 중인 스토리 관리" icon="message-circle" /> : !result.data?.canPost ? <Empty title="현재 스토리를 올릴 수 없어요" icon="message-circle">
         {story && <T>다시 I로 전환하면 남은 시간 동안 공개돼요.</T>}
       </Empty> : !draft ? <>
         <Button label="직접 작성하기" icon="edit-2" variant="secondary" disabled={save.isPending} onPress={() => choose('TEXT')} />

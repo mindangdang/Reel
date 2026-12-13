@@ -60,7 +60,7 @@ function Detail({ item, me }: { item: Lightning; me: Self }) {
     </>}
     {ongoing && beforeStart && item.myStatus === 'ACCEPTED' && <Button label="참석 취소" variant="secondary" busy={write.isPending} onPress={() => act('withdraw')} />}
     {item.host && ongoing && beforeStart && <>
-      {me.socialMode === 'E' && <Button label="약속 변경" variant="secondary" onPress={() => setEditing(true)} />}
+      {<Button label="약속 변경" variant="secondary" onPress={() => setEditing(true)} />}
       {confirmCancel ? <Card><T>초대받은 친구들에게 약속 취소를 알려요.</T>
         <Button label="번개약속 취소 확인" busy={write.isPending} onPress={() => act('cancel')} />
         <Button label="약속 유지" variant="ghost" onPress={() => setConfirmCancel(false)} />

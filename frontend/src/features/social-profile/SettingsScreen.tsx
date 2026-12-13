@@ -8,10 +8,10 @@ import { usePilotAccess } from './pilot-api';
 import { PushSettings } from './PushSettings';
 import { Redirect, router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Heading, NavRow, Row, Screen, T } from '@/components/ui';
+import { Badge, Busy, Button, Card, Choice, useColors, Empty, ErrorText, Heading, NavRow, Row, Screen, T } from '@/components/ui';
 import { useCommand, useData } from '@/lib/api';
-import { interactiveDemo, mockMode, pilotOrigin } from '@/lib/config';
-import { dateLabel, depositLabels, won } from '@/lib/format';
+import { mockMode, pilotOrigin } from '@/lib/config';
+import { depositLabels, won } from '@/lib/format';
 
 export type SettingsParams = { section: string; identityVerificationId?: string; oauthError?: string };
 
@@ -29,7 +29,7 @@ export function SettingsScreen({ section, identityVerificationId, oauthError, co
   if (section === 'profile') return <Redirect href="/profile-edit" />;
   if (section === 'location') return <Redirect href="/activity-region" />;
   if (section === 'face') return <Redirect href="/photo-change" />;
-  if (section === 'social' || section === 'recommendation' || section === 'clock' && !(interactiveDemo && data.photo?.startsWith('fixture:')))
+  if (section === 'social' || section === 'recommendation' || section === 'clock')
     return <Redirect href="/me" />;
   return <Screen back>
     {section === 'privacy' ? <><Heading title="개인정보 및 안전" /><Card>
@@ -37,6 +37,13 @@ export function SettingsScreen({ section, identityVerificationId, oauthError, co
         {pilotOrigin ? <NavRow href="/settings?section=phone" title="인증된 전화번호 변경" icon="shield" /> : null}
         <NavRow href="/settings?section=blocks" title="차단한 사용자" icon="slash" />
         <NavRow href="/settings?section=lifestyle" title="생활 패턴 공개 범위" icon="eye" />
+        {data.active && <Choice label="새 친구의 활동 초대 받기" active={data.acceptingInvites}
+          onPress={() => {
+            if (!update.isPending) update.mutate({
+              action: 'invitation_consent', body: { acceptingInvites: !data.acceptingInvites },
+            });
+          }} />}
+        <ErrorText error={update.error} />
         {pilot.data && <PolicyLinks status={pilot.data} />}
       </Card>
         {data.active && !mockMode && <TransitConsent uid={data.id} />}
@@ -64,13 +71,6 @@ export function SettingsScreen({ section, identityVerificationId, oauthError, co
           </Card>}</> :
       section === 'push' ? <><PushSettings enabled={data.notificationsEnabled} refreshSelf={self.refetch} />
       {!mockMode && <PilotEmailPreference uid={data.id} />}</> :
-      section === 'clock' ? <><Heading title="테스트 서버 시간" subtitle="변경한 시간은 로컬 테스트 계정 전체에 적용돼요." />
-        <Card>
-          <T type="h3">{dateLabel(data.now)}</T>
-          <Button label="1시간 진행" variant="secondary" icon="clock" disabled={update.isPending} onPress={() => update.mutate({ action: 'clock', body: { minutes: 60 } })} />
-          <Button label="15일 진행" variant="secondary" icon="clock" disabled={update.isPending} onPress={() => update.mutate({ action: 'clock', body: { minutes: 21600 } })} />
-          <Button label="현재 시간 복원" variant="ghost" icon="refresh-cw" disabled={update.isPending} onPress={() => update.mutate({ action: 'clock', body: { reset: true } })} />
-        </Card></> :
       section === 'delete' ? <><Heading title="회원 탈퇴 및 개인정보 삭제 요청" /><Card>
         <T color={colors.textSecondary}>요청하면 계정 이용이 중지돼요. 운영자가 처리 기준에 따라 개인정보를 검토하고 삭제합니다.</T>
         <Button label={confirm ? '탈퇴 및 삭제 요청 확인' : '탈퇴 및 삭제 요청'} variant="danger" busy={update.isPending}

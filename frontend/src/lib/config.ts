@@ -22,7 +22,6 @@ export const apiUrl = (__DEV__ && deploymentEnvironment === 'local' ? process.en
 export const apiKey = (__DEV__ && deploymentEnvironment === 'local' ? process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY : undefined) ?? process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
 const localUrl = /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:[0-9]+)?$/.test(apiUrl);
 export const mockMode = mockBuild && localUrl;
-export const interactiveDemo = mockMode && process.env.EXPO_PUBLIC_DONGNE_INTERACTIVE_DEMO === '1';
 export const configured = Boolean(apiUrl && apiKey && (mockMode || apiUrl.startsWith('https://')));
 export const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
 export const supportsPush = Platform.OS !== 'web' && Boolean(projectId);
@@ -33,25 +32,7 @@ export const interests = [
   { id: 'movie', label: '영화' }, { id: 'food', label: '맛집' }, { id: 'music', label: '음악' }, { id: 'game', label: '보드게임' },
 ];
 
-export const mockAccounts = [
-  { slot: 1, name: '지우' },
-  { slot: 2, name: '김서윤' },
-  { slot: 3, name: '이준호' },
-  { slot: 4, name: '박하린' },
-  { slot: 30, name: '한여름' },
-];
-
 export const mockRegions = [
   { region: '마포구', lat: 37.556, lon: 126.920 }, { region: '서대문구', lat: 37.575, lon: 126.937 },
   { region: '용산구', lat: 37.532, lon: 126.990 }, { region: '영등포구', lat: 37.526, lon: 126.896 },
-];
-
-export const interactiveAccounts = [
-  { slot: 5, name: '소셜링 A', role: 'B와 한 팀 · 태권도 참가자' },
-  { slot: 6, name: '소셜링 B', role: 'A의 파트너' },
-  { slot: 7, name: '소셜링 C', role: 'D와 한 팀 · 첫 매칭' },
-  { slot: 8, name: '소셜링 D', role: 'C의 파트너' },
-  { slot: 9, name: '소셜링 E', role: 'F와 한 팀 · 두 번째 매칭' },
-  { slot: 10, name: '소셜링 F', role: 'E의 파트너' },
-  { slot: 11, name: '데모 검토자', role: '신고 검토' },
 ];

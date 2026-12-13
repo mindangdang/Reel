@@ -4,7 +4,7 @@ import type { RpcBody } from './contracts';
 import { reportBrowserFailure } from '@/lib/monitoring';
 
 export type JsonRpc = 'app_query' | 'app_command' | 'experience_catalog' | 'experience_catalog_write'
-  | 'group_recruitment' | 'meeting_intent' | 'universal_intent' | 'intent_catalog' | 'friend_discovery' | 'lightning_read' | 'lightning_write' | 'transit_consent'
+  | 'group_recruitment' | 'universal_intent' | 'intent_catalog' | 'lightning_read' | 'lightning_write' | 'transit_consent'
   | 'contact_privacy' | 'discovery_preferences' | 'invite_readiness' | 'social_profile' | 'social_story'
   | 'situation_home' | 'v7_discovery' | 'v7_proposal' | 'v7_relationship' | 'v7_market'
   | 'social_pods' | 'experience_connections' | 'activity_demand' | 'experience_follow' | 'activity_connections' | 'discovery_preview' | 'joint_experience' | 'partner_business'

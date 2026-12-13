@@ -111,7 +111,6 @@ export function NewLightning() {
   return <Screen back pageWidth={620}>
     <Heading title="번개약속 제안" subtitle="함께 만났던 친구에게 가볍게 다시 만나자고 제안해요." />
     {self.error ? <ErrorText error={self.error} retry={() => void self.refetch()} /> : !self.data ? <Skeleton />
-      : self.data.socialMode !== 'E' ? <Empty title="E 모드에서 번개약속을 제안할 수 있어요" icon="zap" />
       : <LightningForm me={self.data} target={target} groupId={groupId} onSaved={(item) =>
         router.replace({ pathname: '/lightning/[id]', params: { id: item.id } })} />}
   </Screen>;

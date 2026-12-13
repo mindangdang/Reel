@@ -6,8 +6,7 @@ import { projectRoot } from '../../../scripts/local-db.mjs';
 import { stackEnvironment } from '../../../scripts/local-env.mjs';
 
 const action = process.argv[2];
-const browser = action?.startsWith('browser-');
-const prefix = browser ? 'DONGNE_E2E' : 'DONGNE_TEST';
+const prefix = 'DONGNE_TEST';
 const setting = (key) => process.env[prefix + '_' + key];
 const workdir = realpathSync(setting('STACK_DIR'));
 const apiPort = setting('API_PORT');
@@ -65,18 +64,7 @@ async function lastSeat() {
   console.log('PASS V7 concurrent last seat');
 }
 
-if (action === 'browser-clock') {
-  const target = process.argv[3];
-  assert.ok(target === 'reset' || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(target));
-  run(guard + "\nupdate app_private.runtime set test_now=" + (target === 'reset' ? 'null' : `'${target}'::timestamptz`) + ';');
-} else if (action === 'browser-cleanup') {
-  const id = process.argv[3];
-  assert.match(id, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u);
-  run(guard + `\ndelete from public.notifications where path='/meeting-proposal/${id}';
-    delete from app_private.v7_proposals where id='${id}';`);
-} else if (browser) {
-  run('begin;\n' + fixture + '\ncommit;');
-} else if (action === 'benchmark') {
+if (action === 'benchmark') {
   console.log(run(`${guard}\nbegin;\n${fixture}\n${sqlFile('meeting-proposal-benchmark.sql')}\nrollback;`));
 } else {
   for (const [file, setup] of [['meeting-proposals.sql', fixture], ['story-opportunities.sql', ''], ['public-experiences.sql', '']]) {

@@ -58,7 +58,7 @@ function AvailabilityForm({ groupId, window }: { groupId?: string; window: NonNu
     write.mutate({ action: 'availability_set', body: { groupId, startsAt, endsAt, budget: budget ? Number(budget) : null } });
   }
   return <Screen back pageWidth={570}>
-    <Heading title="만날 수 있는 시간" subtitle={groupId ? '이 그룹에서 세 명 이상이 시간을 공유하면 겹치는 시간대를 제안해요.' : '조건이 맞는 E 모드 친구의 추천 목록에 표시돼요.'} />
+    <Heading title="만날 수 있는 시간" subtitle={groupId ? '이 그룹에서 세 명 이상이 시간을 공유하면 겹치는 시간대를 제안해요.' : '조건이 맞는 친구의 추천 목록에 표시돼요.'} />
     {window.startsAt ? <Card><T>공유 중 · {dateLabel(window.startsAt)} ~ {dateLabel(window.endsAt)}</T>
       <Button label="가능 시간 공유 끄기" variant="ghost" onPress={() => write.mutate({ action: 'availability_clear', body: { groupId } })} busy={write.isPending} />
     </Card> : null}

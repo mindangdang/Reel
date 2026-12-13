@@ -15,7 +15,7 @@ const children = [];
 const interrupt = () => controller.abort();
 process.on('SIGINT', interrupt);
 process.on('SIGTERM', interrupt);
-if (process.channel && process.env.EXPO_PUBLIC_DONGNE_INTERACTIVE_DEMO === '1') {
+if (process.channel && process.env.DONGNE_DEMO_CHILD === '1') {
   process.on('disconnect', interrupt);
   process.channel.unref();
 }

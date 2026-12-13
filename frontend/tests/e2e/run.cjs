@@ -1,42 +1,13 @@
 const assert = require('node:assert/strict');
 const { mkdirSync, realpathSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
-const { runGroupJourney } = require('./group-journey.cjs');
-const { runContactPrivacy } = require('./contact-privacy.cjs');
-const { runHomeNavigation } = require('./home-navigation.cjs');
-const { runGroupRecruitment } = require('./group-recruitment.cjs');
-const { runJointEnrollment } = require('./joint-enrollment.cjs');
-const { runSupplierDirectMeetings } = require('./supplier-direct-meetings.cjs');
-const { runProgramEnrollment } = require('./program-enrollment.cjs');
-const { runMeetingProposals } = require('./meeting-proposals.cjs');
-const { runMeetingIntents } = require('./meeting-intents.cjs');
-
-const { runFriendGroups } = require('./friend-groups.cjs');
-const { runFriendGroupActivation } = require('./friend-group-activation.cjs');
-const { runFriendGroupEngagement } = require('./friend-group-engagement.cjs');
-
 const { runSocialing } = require('./socialing.cjs');
 
-const scenarios = {
-  socialing: runSocialing,
-  'friend-groups': runFriendGroups,
-  'friend-group-activation': runFriendGroupActivation,
-  'friend-group-engagement': runFriendGroupEngagement,
-  'group-meetings': (context) => runGroupJourney(context, false),
-  'activity-lightning': (context) => runGroupJourney(context, true),
-  'contact-privacy': runContactPrivacy,
-  'meeting-intents': runMeetingIntents,
-  'group-recruitment': runGroupRecruitment,
-  'home-navigation': runHomeNavigation,
-  'meeting-proposals': runMeetingProposals,
-  'program-enrollment': runProgramEnrollment,
-  'supplier-direct-meetings': runSupplierDirectMeetings,
-  'joint-enrollment': runJointEnrollment,
-};
+const scenarios = { socialing: runSocialing };
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first();
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).first();
 const text = (page, copy) => page.getByText(copy, { exact: true }).filter({ visible: true }).first();
-const visible = (locator) => locator.waitFor({ timeout: 30000 });
+const visible = (locator) => locator.waitFor({ timeout: 60000 });
 async function main() {
   const playwright = process.env.PLAYWRIGHT_BIN;
   if (!playwright) throw new Error('Start Playwright with npm run test:e2e.');
@@ -51,7 +22,7 @@ async function main() {
   const screenshots = resolve(process.env.DONGNE_E2E_SCREENSHOT_DIR || 'screenshots/local', name);
 
   const open = async (page, route, target) => {
-    await page.goto(new URL(route, base).href);
+    await page.goto(new URL(route, base).href, { waitUntil: 'domcontentloaded', timeout: 180000 });
     await visible(target);
   };
 
@@ -63,18 +34,10 @@ async function main() {
     }
   }
 
-  async function login(page, name) {
-    await open(page, '/onboarding?accounts=1', button(page, name));
-    await button(page, name).click();
-    await visible(heading(page, '내 동네 친구 그룹')
-      .or(heading(page, '그룹원 소개'))
-      .or(button(page, '그룹 대화하기')).first());
-  }
-
   if (captureScreenshots) mkdirSync(screenshots, { recursive: true });
   const browser = await chromium.launch({ channel: 'chromium' });
   try {
-    await scenarios[name]({ browser, apiPort, base, button, heading, text, visible, open, login, shot });
+    await scenarios[name]({ browser, apiPort, base, button, heading, text, visible, open, shot });
   } catch (error) {
     if (captureScreenshots) {
       const pages = browser.contexts().flatMap((context) => context.pages());

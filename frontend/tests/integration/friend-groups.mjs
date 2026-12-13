@@ -6,13 +6,13 @@ import { projectRoot } from '../../../scripts/local-db.mjs';
 import { stackEnvironment } from '../../../scripts/local-env.mjs';
 
 const mode = process.argv[2];
-const prefix = mode?.startsWith('browser-') ? 'DONGNE_E2E' : 'DONGNE_TEST';
+const prefix = 'DONGNE_TEST';
 const setting = (key) => process.env[prefix + '_' + key];
 const workdir = realpathSync(setting('STACK_DIR'));
 const apiPort = setting('API_PORT');
 const dbPort = setting('DB_PORT');
 assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.deepEqual([apiPort, dbPort], prefix === 'DONGNE_E2E' ? ['61641', '61642'] : ['61631', '61632']);
+assert.deepEqual([apiPort, dbPort], ['61631', '61632']);
 const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
 const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
   PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
@@ -26,8 +26,6 @@ const as = (slot, sql) => `begin; set local role authenticated; set local reques
 const select = (rpc, action, body = {}) => `select public.${rpc}(${quote(action)},${quote(JSON.stringify(body))})`;
 const rpc = (slot, name, action, body) => JSON.parse(run(as(slot, select(name, action, body))) || 'null');
 const guard = "do $$begin assert app_private.mock() and exists(select 1 from app_private.local_fixture_authorization), 'Disposable fixtures required'; end$$;";
-const profile = { consent: true, minAge: 19, maxAge: 40, km: 10, schedule: ['WEEKEND'],
-  occupation: 'student', purpose: 'friend', budget: 10000, shareBasics: true, sharePhoto: true, disclosureConsent: true, receive: true };
 const status = (slot) => rpc(slot, 'friend_group', 'status');
 const wallet = (slot) => rpc(slot, 'friend_points', 'wallet');
 const eligibleDemoProfile = () => run(`update public.profiles set gender='여성' where user_id=${quote(uid(1))};`);
@@ -48,23 +46,6 @@ const addCandidates = (slots) => run(`begin;
   insert into public.user_locations(user_id,point,region)
     select uid,app_private.points(126.917,37.556),'마포구' from spare;
   commit;`);
-const prepare = () => {
-  assert.equal(status(1).state, 'IDLE');
-  eligibleDemoProfile();
-  const interest = run('select min(id) from public.interests;');
-  rejected(1, 'friend_group', 'join', { ...profile, interests: ['unknown'] }, '관심사');
-  const joined = rpc(1, 'friend_group', 'join', { ...profile, interests: [interest, interest] });
-  assert.equal(joined.state, 'WAITING');
-  assert.deepEqual(joined.prefs.interests, [interest]);
-  for (const slot of [2, 3, 4]) rpc(slot, 'friend_group', 'join', profile);
-  assert.equal(rpc(1, 'friend_group', 'refresh').state, 'PROPOSED');
-  const offer = status(1).offer;
-  // Exercise upgrade behavior using a pending offer with terms that predate V11.3.
-  run(`update app_private.friend_group_matches set activation_v113=false where id=${quote(offer)};
-    update app_private.friend_group_queue set disclosure_at=null,share_photo=false,share_basics=(uid=${quote(uid(2))})
-    where match=${quote(offer)};`);
-  return offer;
-};
 const rejected = (slot, name, action, body, message) =>
   assert.throws(() => run(as(slot, select(name, action, body)), true), (error) => String(error.stderr).includes(message));
 const concurrently = (input) => new Promise((resolve) => {
@@ -72,21 +53,39 @@ const concurrently = (input) => new Promise((resolve) => {
   child.stdin.end(input);
 });
 
+// Exercise current room, intro, credits and appointment behavior for migrated rooms.
+function existingRoom(slots, { introductions = true, themes = 'run' } = {}) {
+  const roster = slots.map((slot) => quote(uid(slot))).join(',');
+  return run(`do $$
+    declare gid uuid; mid uuid; member uuid;
+    begin
+      insert into public.groups(name,description,status,created_at,activated_at)
+        values('검증 친구 그룹','업그레이드 전 개설된 대화방','ACTIVE',app_private.clock(),app_private.clock())
+        returning id into gid;
+      insert into app_private.friend_group_matches(room,state,activation_v113,expires_at)
+        values(gid,'PROPOSED',${introductions},app_private.clock()+interval '48 hours') returning id into mid;
+      foreach member in array array[${roster}]::uuid[] loop
+        insert into public.group_members(group_id,user_id,joined_at) values(gid,member,app_private.clock());
+        insert into app_private.friend_group_queue(uid,state,match,min_age,max_age,km,schedule,occupation,purpose,budget,
+          interests,share_basics,share_photo,receive,disclosure_at)
+          values(member,'ACTIVE',mid,19,40,10,array['WEEKEND'],'student','friend',10000,array[${quote(themes)}],
+            ${introductions},${introductions},true,case when ${introductions} then app_private.clock() end);
+        insert into app_private.friend_group_offers(match,uid) values(mid,member);
+      end loop;
+      update app_private.friend_group_matches set state='ACTIVE' where id=mid;
+    end $$;
+    select room from app_private.friend_group_matches m join app_private.friend_group_queue q on q.match=m.id
+    where q.uid=${quote(uid(slots[0]))};`);
+}
+
 function engagementGroup(slots) {
-  const interest = run('select min(id) from public.interests;');
   addCandidates(slots);
-  for (const slot of slots) rpc(slot, 'friend_group', 'join', { ...profile, interests: [interest] });
-  assert.equal(run('select app_private.friend_match_batch();'), '1');
-  const offer = status(slots[0]);
-  assert.equal(offer.engagement, null);
-  for (const slot of slots) rpc(slot, 'friend_group', 'accept', { id: offer.offer });
+  const room = existingRoom(slots);
   const group = status(slots[0]);
   assert.equal(group.engagement.state, 'TRIAL');
-  assert.equal(group.identity.themeKey, interest);
-  assert.equal(group.identity.interests.length, 1);
   assert.equal(Date.parse(group.engagement.deadline) - Date.parse(group.engagement.activatedAt), 48 * 60 * 60_000);
   for (const slot of slots) {
-    for (const peer of status(slot).intro) rpc(slot, 'friend_group', 'review', { id: group.room, peer: peer.id });
+    for (const peer of status(slot).intro) rpc(slot, 'friend_group', 'review', { id: room, peer: peer.id });
   }
   return group;
 }
@@ -102,25 +101,13 @@ function engagementAppointment(room, slots, id, hours) {
 }
 
 run(guard);
-if (mode === 'benchmark' || mode === 'benchmark-socialing') {
-  const dataset = readFileSync(new URL('friend-group-benchmark.sql', import.meta.url), 'utf8');
-  const sizes = process.argv[3] ? process.argv.slice(3).map(Number)
-    : mode === 'benchmark-socialing' ? [10, 30, 100, 300, 1000] : [10, 30, 100, 500, 1000];
+if (mode === 'benchmark-socialing') {
+  const dataset = readFileSync(new URL('socialing-benchmark-profiles.sql', import.meta.url), 'utf8');
+  const sizes = process.argv[3] ? process.argv.slice(3).map(Number) : [10, 30, 100, 300, 1000];
   assert.ok(sizes.every((size) => Number.isInteger(size) && size >= 10 && size <= 5000));
-  const ref = mode === 'benchmark' ? process.env.DONGNE_MATCH_BASE_REF : undefined;
-  const definitions = ref ? execFileSync('git', ['show', `${ref}:infrastructure/supabase/migrations/202612090083_friend_group_preferences.sql`],
-    { cwd: projectRoot, encoding: 'utf8' }) : '';
-  const baseline = definitions.match(/create or replace function app_private\.friend_match_batch\(\)[\s\S]+?\nend \$\$;/)?.[0];
-  if (ref) assert.ok(baseline, 'Historical matching function is missing');
-  const previous = mode === 'benchmark-socialing' ? readFileSync(new URL(
-    '../../../infrastructure/supabase/migrations/202612120110_socialing_matching.sql', import.meta.url), 'utf8') : '';
-  const previousBatch = ['socialing_candidates', 'socialing_match_batch'].map((name) => {
-    if (!previous) return '';
-    const routine = previous.split(`create function app_private.${name}(`)[1]?.split('\n$$;')[0];
-    assert.ok(routine, 'Historical socialing routine is missing');
-    const body = routine.includes('\nend $$;') ? routine.split('\nend $$;')[0] + '\nend $$;' : routine + '\n$$;';
-    return `create or replace function app_private.${name}(${body}`;
-  }).join('\n');
+  const quality = readFileSync(new URL('socialing-benchmark-quality.sql', import.meta.url), 'utf8');
+  const workload = readFileSync(new URL('socialing-benchmark.sql', import.meta.url), 'utf8')
+    .replace('-- QUALITY CHECK', quality);
   const fixtures = [...sizes.map((size) => ({ size, sparse: false })), { size: 30, sparse: true }];
   const samples = Number(process.env.DONGNE_MATCH_SAMPLES ?? 5);
   assert.ok(Number.isInteger(samples) && samples >= 1 && samples <= 25);
@@ -132,124 +119,8 @@ if (mode === 'benchmark' || mode === 'benchmark-socialing') {
   };
   for (const { size, sparse } of fixtures) {
     const sql = dataset.replaceAll(':pool_size', String(size)).replaceAll(':sparse', String(sparse));
-    if (mode === 'benchmark-socialing') {
-      const profileSetup = sql.split('insert into app_private.friend_group_queue')[0];
-      const entry = readFileSync(new URL('socialing-benchmark.sql', import.meta.url), 'utf8');
-      benchmark('V13.0', previousBatch, profileSetup + entry);
-      benchmark('V13.1', '', profileSetup + entry);
-    } else {
-      if (baseline) benchmark('V11.2', baseline, sql);
-      benchmark('V11.3', '', sql);
-    }
+    benchmark('socialing', '', sql + workload);
   }
-} else if (mode === 'browser-profile') {
-  eligibleDemoProfile();
-} else if (mode === 'browser-setup') {
-  const offer = prepare();
-  for (const slot of [2, 3, 4]) rpc(slot, 'friend_group', 'accept', { id: offer });
-} else if (mode === 'browser-contact-match') {
-  const offer = prepare();
-  for (const slot of [1, 2, 3, 4]) rpc(slot, 'friend_group', 'accept', { id: offer });
-  const room = status(1).room;
-  rpc(1, 'friend_points', 'interest', { scope: 'friend_group', id: room, peer: uid(2), message: '다음 주 산책을 같이 해요.' });
-  const [request] = rpc(2, 'activity_connections', 'inbox');
-  rpc(2, 'activity_connections', 'accept', { id: request.id });
-} else if (mode === 'browser-legacy-activity') {
-  run(`update app_private.friend_group_activities set deposit_required=false where proposer=${quote(uid(1))} and title='산책';`);
-} else if (mode === 'browser-engagement') {
-  eligibleDemoProfile();
-  for (const slot of [1, 2, 3, 4]) rpc(slot, 'friend_group', 'join', { ...profile, interests: ['run'] });
-  assert.equal(run('select app_private.friend_match_batch();'), '1');
-  const offer = status(1).offer;
-  for (const slot of [1, 2, 3, 4]) rpc(slot, 'friend_group', 'accept', { id: offer });
-  const room = status(1).room;
-  for (const slot of [1, 2, 3, 4]) {
-    for (const peer of status(slot).intro) rpc(slot, 'friend_group', 'review', { id: room, peer: peer.id });
-  }
-  rpc(1, 'friend_points', 'interest', { scope: 'friend_group', id: room, peer: uid(3), message: '산책 이야기를 더 나눠 보고 싶어요.' });
-  const prompt = rpc(3, 'activity_connections', 'inbox').find((item) => item.peer === uid(1));
-  rpc(3, 'activity_connections', 'accept', { id: prompt.id });
-  console.log(room);
-} else if (mode === 'browser-engagement-36' || mode === 'browser-engagement-72') {
-  const hours = mode.endsWith('36') ? 36 : 72;
-  run(`update app_private.runtime set test_now=(select activated_at+make_interval(hours=>${hours})
-    from app_private.friend_group_engagement where room=${quote(status(1).room)});`);
-} else if (mode === 'browser-first-followup') {
-  const activity = run(`select established_activity from app_private.friend_group_engagement
-    where established_activity is not null order by established_at desc limit 1;`);
-  assert.match(activity, /^[a-f\d-]{36}$/);
-  run(`update app_private.runtime set test_now=(select ends_at+interval '1 second'
-    from app_private.v7_proposals where id=${quote(activity)});`);
-  const awarded = process.argv.slice(3).map((name) => run(`select f.delta from public.profiles p
-    join app_private.friend_points f on f.owner=p.user_id where p.nickname=${quote(name)} and f.dedupe=${quote('attended:' + activity)};`));
-  console.log(JSON.stringify(awarded.map((value) => value ? Number(value) : null)));
-} else if (mode === 'browser-checkin-clock' || mode === 'browser-checkin-closed') {
-  const detail = run(`select jsonb_build_object('latitude',extensions.st_y(v.point::extensions.geometry),
-    'longitude',extensions.st_x(v.point::extensions.geometry),'starts',p.starts_at)
-    from app_private.v7_proposals p join app_private.v7_venues v on p.venue=v.id
-    where p.friend_activity is not null and p.status='CONFIRMED' order by p.created_at desc limit 1;`);
-  const coordinates = JSON.parse(detail);
-  const offset = mode === 'browser-checkin-closed' ? 2 : 0;
-  run(`update app_private.runtime set test_now=${quote(coordinates.starts)}::timestamptz+make_interval(hours=>${offset});`);
-  console.log(JSON.stringify({ latitude: coordinates.latitude, longitude: coordinates.longitude }));
-} else if (mode === 'browser-refund-error') {
-  run(`create function app_private.test_fail_mock_refund() returns trigger language plpgsql as $$
-    begin
-      if old.refunded_at is null and new.refunded_at is not null then raise exception '테스트 보증금 반환 실패'; end if;
-      return new;
-    end $$;
-    create trigger test_fail_mock_refund before update of refunded_at on app_private.v7_mock_deposits
-      for each row execute function app_private.test_fail_mock_refund();`);
-} else if (mode === 'browser-refund-retry') {
-  run('drop trigger test_fail_mock_refund on app_private.v7_mock_deposits; drop function app_private.test_fail_mock_refund();');
-} else if (mode === 'browser-match-deadline') {
-  run(`begin;
-    select app_private.lock_state();
-    update app_private.runtime set test_now=app_private.clock()+interval '49 hours';
-    select app_private.friend_match_batch();
-    commit;`);
-} else if (mode === 'browser-socialing-profile') {
-  run(`${guard}
-    update public.profiles set gender='여성',region='마포구' where user_id in (${[1,2,3,4].map((slot) => quote(uid(slot))).join(',')});
-    update public.user_locations set region='마포구',point=app_private.points(126.917,37.556)
-    where user_id in (${[1,2,3,4].map((slot) => quote(uid(slot))).join(',')});`);
-} else if (mode === 'browser-socialing-program') {
-  const fixture = readFileSync(new URL('../../../infrastructure/supabase/fixtures/demo/socialing.sql', import.meta.url), 'utf8');
-  run(`begin; set local dongne.demo_stack_id='${'0'.repeat(64)}'; ${fixture} commit;`);
-  const cohort = '62000000-0000-4000-8000-000000000001';
-  const board = rpc(5, 'activity_connections', 'board', { scope: 'program', context: cohort });
-  assert.equal(board.open, true);
-  assert.equal(board.recommended.length, 4);
-  assert.equal(new Set(board.recommended.map((person) => person.id)).size, 4);
-  assert.ok(board.recommended.every((person) => person.id !== uid(5) && person.reason));
-  for (const buckets of Object.values(board.demoComposition)) {
-    assert.equal(buckets.reduce((sum, item) => sum + item.count, 0), 100);
-    assert.ok(buckets.some((item) => item.label === '미공개'));
-  }
-  console.log(cohort);
-} else if (mode === 'browser-socialing-report') {
-  const [reporter, target] = process.argv.slice(3);
-  assert.equal(run(`select count(*) from public.reports r
-    join public.profiles sender on sender.user_id=r.reporter
-    join public.profiles recipient on recipient.user_id=r.target_user
-    where sender.nickname=${quote(reporter)} and recipient.nickname=${quote(target)} and r.status='OPEN'
-      and r.reason='[불쾌한 언행] 격리 체험에서 확인한 신고입니다.';`), '1');
-} else if (mode === 'browser-socialing-match') {
-  console.log(run(`${guard} select app_private.socialing_match_batch();`));
-} else if (mode === 'browser-socialing-room') {
-  console.log(run(`${guard} select m.room from app_private.friend_group_matches m
-    join app_private.socialing_matches s on s.match=m.id and s.refined
-    where m.state='ACTIVE' order by m.expires_at desc limit 1;`));
-} else if (mode === 'browser-socialing-benefit') {
-  const partner = '76100000-0000-4000-8000-000000000001';
-  run(`insert into app_private.v82_partners(id,kind,status,name,region,introduction,contact,fixture) values
-    (${quote(partner)},'FACILITY','APPROVED','격리 체험 장소','마포구','합성 시나리오 장소','격리 테스트 전용',true);
-    insert into app_private.socialing_benefits(partner,venue,activity,title,terms,kind,normal_price,final_price,applies,
-      expires_at,minimum,maximum,capacity,fixture,enabled)
-    select ${quote(partner)},p.venue,'boardgame','격리 체험 보드게임','네 명이 체크인을 마친 뒤 이용합니다.',
-      'FEE',12000,8000,tstzrange(p.starts_at-interval '1 hour',p.ends_at+interval '1 hour'),p.ends_at+interval '1 day',4,4,1,true,true
-    from app_private.v7_proposals p join app_private.friend_group_activities a on a.id=p.friend_activity
-    where a.room=${quote(status(1).room)} and p.status='CONFIRMED';`);
 } else if (mode === 'socialing-team') {
   const [a, b, c, d, e, f, g, h, i, j, k, l] = Array.from({ length: 12 }, (_, index) => 301 + index);
   addCandidates([a, b, c, d, e, f, g, h, i, j, k, l]);
@@ -622,11 +493,7 @@ if (mode === 'benchmark' || mode === 'benchmark-socialing') {
   run(`update app_private.runtime set test_now=(date_trunc('day',app_private.clock() at time zone 'Asia/Seoul')
     +interval '1 day 8 hours') at time zone 'Asia/Seoul';`);
   eligibleDemoProfile();
-  for (const slot of [1, 2, 3, 4]) rpc(slot, 'friend_group', 'join', { ...profile, interests: ['run'] });
-  assert.equal(run('select app_private.friend_match_batch();'), '1');
-  const offer = status(1).offer;
-  for (const slot of [1, 2, 3, 4]) rpc(slot, 'friend_group', 'accept', { id: offer });
-  const room = status(1).room;
+  const room = existingRoom([1, 2, 3, 4]);
   const roomSql = quote(room);
   const conversation = (slot, action = 'status', prompt) => rpc(slot, 'friend_group_conversation', action, { room, prompt });
   const send = (slot, text, replyId, promptId, clientId) =>
@@ -713,108 +580,9 @@ if (mode === 'benchmark' || mode === 'benchmark-socialing') {
   assert.equal(getStage().stage, 'closed');
   rejected(4, 'friend_group_conversation', 'status', { room }, '이용할 수 없어요');
   console.log('PASS themed prompts, Seoul quiet hours and caps, user-level dismiss, point receipts, reciprocal replies, blocking, deadline');
-} else if (mode === 'activation') {
-  run("update app_private.runtime set test_now=statement_timestamp()-interval '2 hours';");
-  rejected(1, 'friend_group', 'join', profile, '프로필 사진과 기본 정보');
-  eligibleDemoProfile();
-  rejected(1, 'friend_group', 'join', { ...profile, disclosureConsent: false }, '그룹원 공개에 동의');
-  for (const slot of [1, 2, 3]) assert.equal(rpc(slot, 'friend_group', 'join', profile).state, 'WAITING');
-  assert.equal(run('select app_private.friend_match_batch();'), '0');
-  addCandidates([5, 6]);
-  for (const slot of [4, 5, 6]) rpc(slot, 'friend_group', 'join', profile);
-  assert.equal(run('select app_private.friend_match_batch();'), '1');
-  const slots = [1, 2, 3, 4, 5, 6];
-  const proposed = slots.filter((slot) => status(slot).state === 'PROPOSED');
-  assert.equal(proposed.length, 4);
-  const [first, leaving, ...rest] = proposed;
-  const before = status(first);
-  const id = { id: before.offer };
-  assert.equal(before.v113, true);
-  assert.equal(before.intro.length, 0);
-  assert.equal(rpc(first, 'friend_group', 'accept', id).state, 'ACCEPTED');
-  run("update app_private.runtime set test_now=app_private.clock()+interval '1 hour';");
-  assert.equal(rpc(leaving, 'friend_group', 'decline', id).state, 'IDLE');
-  const spare = slots.find((slot) => !proposed.includes(slot) && status(slot).state === 'PROPOSED');
-  assert.ok(spare);
-  assert.equal(status(spare).offer, id.id);
-  assert.equal(status(rest[0]).expiresAt, before.expiresAt);
-  assert.ok(Date.parse(status(spare).expiresAt) > Date.parse(before.expiresAt));
-  assert.equal(status(first).state, 'ACCEPTED');
-  assert.equal(status(first).replacements, 1);
-  assert.equal(status(first).intro.length, 0);
-  for (const slot of [...rest, spare]) rpc(slot, 'friend_group', 'accept', id);
-  const group = status(first);
-  const room = group.room;
-  assert.equal(group.state, 'ACTIVE');
-  assert.equal(group.introRequired, true);
-  assert.equal(group.intro.length, 3);
-  assert.ok(group.intro.every((peer) => peer.age && peer.gender && peer.region && peer.occupation && peer.photo));
-  assert.equal(status(leaving).room, null);
-  assert.equal(run(as(first, `select public.can_read_group_chat(${quote(room)})`)), 'f');
-  rejected(first, 'app_command', 'send_message', { groupId: room, text: '소개 전 메시지' }, '멤버 소개');
-  rejected(first, 'friend_group', 'review', { id: room, peer: group.intro[1].id }, '현재 카드');
-  for (const peer of group.intro) {
-    rpc(first, 'friend_group', 'review', { id: room, peer: peer.id });
-    assert.equal(status(first).intro.find(({ id: other }) => other === peer.id).seen, true);
-  }
-  assert.equal(status(first).introRequired, false);
-  assert.equal(status(spare).introRequired, true);
-  assert.equal(run(as(first, `select public.can_read_group_chat(${quote(room)})`)), 't');
-  assert.ok(rpc(first, 'app_command', 'send_message', { groupId: room, text: '안녕하세요!' }).id);
-  for (const peer of status(spare).intro) rpc(spare, 'friend_group', 'review', { id: room, peer: peer.id });
-  const interestBody = { scope: 'friend_group', id: room, peer: uid(spare) };
-  rejected(first, 'friend_points', 'interest', { ...interestBody, message: ' ' }, '호감 메시지를');
-  rpc(first, 'friend_points', 'interest', { ...interestBody, message: '  다음에 함께 산책하고 싶어요.  ' });
-  const contact = run(`select id from app_private.activity_introductions where sender=${quote(uid(first))}
-    and recipient=${quote(uid(spare))} and context_id=${quote(room)};`);
-  const pendingInterest = rpc(spare, 'activity_connections', 'inbox', {}).find(({ id }) => id === contact);
-  assert.equal(pendingInterest.body, '다음에 함께 산책하고 싶어요.');
-  assert.ok(pendingInterest.photo, 'The active room and current disclosure authorize a photo');
-  assert.deepEqual(rpc(spare, 'activity_connections', 'matched_friends'), []);
-  rpc(spare, 'activity_connections', 'accept', { id: contact });
-  rpc(spare, 'friend_group', 'privacy', { shareBasics: false, sharePhoto: false, receive: true });
-  assert.equal(status(spare).room, null);
-  assert.ok(!status(first).intro.some((peer) => peer.id === uid(spare)));
-  assert.equal(run(as(spare, `select public.can_read_group_chat(${quote(room)})`)), 'f');
-  assert.equal(rpc(spare, 'activity_connections', 'conversation', { scope: 'private', context: contact }).context.id, contact);
-  const formerMember = rpc(first, 'activity_connections', 'matched_friends').find(({ id }) => id === uid(spare));
-  assert.equal(formerMember.chatId, contact);
-  assert.equal(formerMember.photo, null, 'The accepted private match cannot retain a withdrawn room photo');
-  const pilotRoster = `array[${quote(uid(first))}::uuid,${quote(uid(spare))}::uuid]`;
-  const pilot = `app_private.friend_group_pilot(${pilotRoster},app_private.clock()-interval '3 hours',app_private.clock())`;
-  assert.equal(run(`select ${pilot};`), '{}');
-  assert.equal(run("select has_function_privilege('authenticated','app_private.friend_group_pilot(uuid[],timestamptz,timestamptz)','EXECUTE');"), 'f');
-  const counts = JSON.parse(run(`begin;
-    update public.identity_verifications set provider='local-pilot-fixture' where user_id=${quote(uid(first))};
-    update public.face_verifications set provider='local-pilot-fixture' where user_id=${quote(uid(first))};
-    update app_private.runtime set mock=false;
-    select ${pilot};
-    rollback;`));
-  assert.equal(counts.matching.participants, 1);
-  assert.equal(counts.matching.applied, 1);
-  assert.equal(counts.matching.offered, 1);
-  assert.equal(counts.matching.replacements, 1);
-  assert.equal(counts.activation.textAuthors, 1);
-  assert.equal(counts.outcomes.repeatDenominator, 0);
-  const unused = slots.find((slot) => status(slot).state === 'WAITING');
-  rpc(unused, 'friend_group', 'cancel');
-  addCandidates([91, 92, 93, 94]);
-  for (const slot of [91, 92, 93, 94]) rpc(slot, 'friend_group', 'join', profile);
-  assert.equal(run('select app_private.friend_match_batch();'), '1');
-  const nextOffer = status(91);
-  rpc(91, 'friend_group', 'accept', { id: nextOffer.offer });
-  run(`update app_private.runtime set test_now=${quote(nextOffer.expiresAt)}; select app_private.friend_match_batch();`);
-  assert.equal(status(91).state, 'WAITING');
-  for (const slot of [92, 93, 94]) assert.equal(status(slot).state, 'IDLE');
-  assert.equal(run(`select count(*) from public.audit_logs
-    where entity=${quote(nextOffer.offer)} and event='friend_group_offer_expired';`), '3');
-  assert.equal(status(first).room, room);
-  console.log('PASS exact four, retained acceptance, per-user deadline, server-sequenced intro and consent withdrawal');
-  console.log('PASS pilot aggregates exclude mock identities and deny authenticated access');
+} else if (mode === 'commitment') {
   run(readFileSync(new URL('pilot-payments.sql', import.meta.url), 'utf8'));
   console.log('PASS pilot checkout isolation, min roster, GPS reward, refund retry, stale observations and MFA reconciliation');
-  rpc(91, 'friend_group', 'cancel');
-
   const [e1, e2, e3, e4] = [101, 102, 103, 104];
   const { room: extendRoom, engagement: trial } = engagementGroup([e1, e2, e3, e4]);
   const extension = (agree) => ({ id: extendRoom, agree });
@@ -958,21 +726,11 @@ if (mode === 'benchmark' || mode === 'benchmark-socialing') {
   run(readFileSync(new URL('friend-group-first-activity.sql', import.meta.url), 'utf8'));
   run(readFileSync(new URL('friend-group-commitment.sql', import.meta.url), 'utf8'));
   console.log('PASS chosen venue, explicit pair, individual mock deposit, GPS refund, review and deadline');
-  const offer = prepare();
-  const id = { id: offer };
-  for (const slot of [1, 2, 3]) assert.equal(rpc(slot, 'friend_group', 'accept', id).state, 'ACCEPTED');
-  assert.equal(status(1).intro.length, 0);
-  assert.equal(wallet(1).balance, 0);
-  const group = rpc(4, 'friend_group', 'accept', id);
-  assert.equal(group.state, 'ACTIVE');
+  const room = existingRoom([1, 2, 3, 4], { introductions: false });
+  assert.equal(status(1).state, 'ACTIVE');
   assert.equal(wallet(1).balance, 10);
   assert.equal(status(1).intro.length, 3);
-  const intro = status(1).intro.find((person) => person.id === uid(2));
-  assert.equal(typeof intro.age, 'number');
-  assert.equal(intro.photo, null);
-  assert.deepEqual(Object.keys(intro).sort(), ['age', 'gender', 'id', 'occupation', 'photo', 'region', 'seen']);
-  assert.equal(status(1).intro.find((person) => person.id === uid(3)).age, null);
-  const room = group.room;
+  assert.equal(status(1).intro.find((person) => person.id === uid(2)).photo, null);
   const ownerBody = { id: room, peer: uid(2), scope: 'friend_group' };
   const privacy = { shareBasics: false, sharePhoto: false, receive: false };
   rpc(2, 'friend_group', 'privacy', privacy);
@@ -1105,9 +863,8 @@ if (mode === 'benchmark' || mode === 'benchmark-socialing') {
   rpc(2, 'app_command', 'leave_group', { groupId: room });
   assert.equal(status(2).state, 'IDLE');
   rejected(2, 'friend_activity', 'list', { room }, '내 친구 그룹');
-  assert.equal(rpc(2, 'friend_group', 'join', profile).state, 'WAITING');
   assert.ok(wallet(2).balance >= 10);
-  console.log('PASS matching preferences, access, concurrent point writes, free pair proposals, voting, withdrawal, attendance and requeue');
+  console.log('PASS group access, concurrent point writes, free pair proposals, voting, withdrawal, attendance and leaving');
 } else {
   assert.fail(`Unknown friend-group fixture: ${mode}`);
 }

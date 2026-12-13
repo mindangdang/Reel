@@ -3,24 +3,23 @@ import { useState } from 'react';
 import { Image } from 'expo-image';
 import { Linking, View } from 'react-native';
 import { cafePhoto } from '@/components/photos';
-import { Badge, Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, T, useColors } from '@/components/ui';
+import { Badge, Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Screen, T, useColors } from '@/components/ui';
 import { experienceReturnHref } from '@/features/experience-programs/contract';
 import { marketReturnHref } from '@/features/market-experiments/contract';
 import { LocationForm } from '@/features/social-profile/ActivityRegion';
 import { DemoFaceForm, ProfileForm } from '@/features/social-profile/ProfileForms';
 import { useApp, useCommand, useData } from '@/lib/api';
-import { appName, brandCopy, configured, deploymentEnvironment, interactiveAccounts, interactiveDemo, mockAccounts, mockMode } from '@/lib/config';
+import { appName, brandCopy, configured, deploymentEnvironment, mockMode } from '@/lib/config';
 import { externalBrowserNeeded, oauthAvailable, oauthLabels, oauthProviders, resumeDestination } from './oauth';
 import { usePilotAccess } from './pilot-api';
 import { PilotFaceForm, PilotIdentity, PilotPolicies } from './PilotSignup';
 import { useOnboardingAuth } from './useOnboardingAuth';
 
-export type OnboardingParams = { accounts?: string; market?: string; experience?: string; source?: string; region?: string;
+export type OnboardingParams = { market?: string; experience?: string; source?: string; region?: string;
   activity?: string; slot?: string; socialingInvite?: string; socialingStart?: string; identityVerificationId?: string; oauthError?: string };
 
 export function OnboardingScreen(params: OnboardingParams) {
   const colors = useColors();
-  const { accounts } = params;
   const uid = useApp((state) => state.uid);
   const signupDestination = { ...resumeDestination(uid), ...params };
   const experience = experienceReturnHref(signupDestination);
@@ -39,57 +38,39 @@ export function OnboardingScreen(params: OnboardingParams) {
     ? <Button label="가입·신고·개인정보 문의" variant="ghost" onPress={() => void Linking.openURL(supportUrl)} />
     : null;
   const request = useCommand();
-  const [started, setStarted] = useState(Boolean((experience || socialing || params.oauthError === '1') && !mockMode));
+  const [started, setStarted] = useState(Boolean(experience || socialing || params.oauthError === '1'));
   const [consent, setConsent] = useState(false);
-  const auth = useOnboardingAuth(uid, accounts, () => setConsent(false));
-  const { accountPicker, busy, error, email, setEmail, code, setCode, codeSent, setCodeSent,
-    setDemoMode, connectSeed, openNew, emailCode, oauthLogin, signOut } = auth;
+  const auth = useOnboardingAuth(() => setConsent(false));
+  const { busy, error, email, setEmail, code, setCode, codeSent, setCodeSent,
+    openNew, emailCode, oauthLogin, signOut } = auth;
   const publicBrowse = experience ?? market ?? '/experiences';
 
   if (!ready || (uid && self.isPending)) return <Screen header={false}><Busy /></Screen>;
   if (!configured) return <Screen header={false}><Empty title="서버 연결 설정이 필요해요" icon="wifi-off">
     <T color={colors.textSecondary}>로컬 Supabase와 앱 환경 설정을 확인한 뒤 앱을 다시 실행해 주세요.</T>
   </Empty></Screen>;
-  if (self.error && !accountPicker) return <Screen header={false}><ErrorText error={self.error} retry={() => void self.refetch()} /></Screen>;
-  if (self.data?.active && !accountPicker && (!external || pilot.data?.consented)) return <Redirect href={destination} />;
+  if (self.error) return <Screen header={false}><ErrorText error={self.error} retry={() => void self.refetch()} /></Screen>;
+  if (self.data?.active && (!external || pilot.data?.consented)) return <Redirect href={destination} />;
   const limited = ['RESTRICTED', 'DELETION_REQUESTED'].includes(self.data?.status ?? '');
 
-  if (!uid || accountPicker) return <Screen header={Boolean(uid)} back={Boolean(uid)} tabbed={false} pageWidth={565}
-    dock={!uid && !accountPicker && !started ? <Button label="계속하기" icon="arrow-right" onPress={() => setStarted(true)} /> : undefined}>
+  if (!uid) return <Screen header={false} tabbed={false} pageWidth={565}
+    dock={!started ? <Button label="계속하기" icon="arrow-right" onPress={() => setStarted(true)} /> : undefined}>
     <View style={{ gap: 14, paddingTop: 2 }}>
-      {!uid && <Brand />}
-      {!accountPicker && !started ? <>
+      <Brand />
+      {!started ? <>
         <Image source={cafePhoto} contentFit="cover" contentPosition="center" style={{ height: 126, width: '100%', borderRadius: 15 }}
           accessibilityLabel="카페에서 모인 동네 친구들" />
         <Heading title={brandCopy.welcomeTitle} subtitle={brandCopy.welcomeDescription} />
         <NavRow title="친구와 함께하는 소셜링" href="/socialing-welcome" icon="users" push />
         <Button label="가입 전 동네 활동 둘러보기" variant="secondary" icon="compass"
           onPress={() => router.push(publicBrowse)} />
-        {mockMode && !interactiveDemo && <Button label="지우로 시작하기" variant="ghost" icon="arrow-up-right" busy={busy} onPress={() => connectSeed(1)} />}
-        {mockMode && <Button label="다른 테스트 계정" variant="ghost" onPress={() => setDemoMode(true)} />}
         <ErrorText error={error} />
       </> : <>
-      {!accountPicker && <Heading title={experience ? '활동을 신청하려면 로그인해 주세요' : `${appName} 시작하기`}
-        subtitle={experience ? '로그인하거나 가입하면 보던 활동으로 돌아와요.' : undefined} />}
+      <Heading title={experience ? '활동을 신청하려면 로그인해 주세요' : `${appName} 시작하기`}
+        subtitle={experience ? '로그인하거나 가입하면 보던 활동으로 돌아와요.' : undefined} />
       {mockMode ? <Card>
         <Badge tone="attention" icon="tool">개발 환경</Badge>
-        {!interactiveDemo && <Button label="지우로 시작하기" icon="arrow-right" busy={busy} onPress={() => connectSeed(1)} />}
         <Button label="새 테스트 계정 가입" variant="secondary" icon="user-plus" disabled={busy} onPress={openNew} />
-        {!accountPicker && <Button label="다른 테스트 계정" variant="ghost" onPress={() => setDemoMode(true)} />}
-        {accountPicker && <>
-          <T type="h3">테스트 계정으로 전환</T>
-          {interactiveDemo && <T type="small">A~F의 역할을 바꾸며 초대부터 다시 만나는 흐름을 체험할 수 있어요.</T>}
-          <Row style={{ flexWrap: 'wrap' }}>
-            {(interactiveDemo ? interactiveAccounts : mockAccounts)
-              .map((account) => <View key={account.slot} style={{ alignItems: 'flex-start', gap: 3, paddingBottom: 5 }}>
-                <Choice label={account.name}
-                  active={uid === '10000000-0000-4000-8000-' + String(account.slot).padStart(12, '0')}
-                  onPress={() => connectSeed(account.slot)} />
-                {'role' in account && <T type="small" color={colors.textSecondary}>{String(account.role)}</T>}
-              </View>)}
-          </Row>
-          {!accounts && <Button label="시작 화면으로 돌아가기" variant="ghost" onPress={() => setDemoMode(false)} />}
-        </>}
       </Card> : external ? <Card>
         <T type="h3">로그인 수단 선택</T>
         {externalBrowserNeeded() ? <T>Safari 또는 Chrome에서 이 주소를 열어 로그인해 주세요.</T>
@@ -106,7 +87,7 @@ export function OnboardingScreen(params: OnboardingParams) {
         {codeSent && <Button label="다른 이메일 사용" variant="ghost" onPress={() => { setCodeSent(false); setCode(''); }} />}
       </Card>}
       <ErrorText error={error} />
-      {!accountPicker && (experience && !mockMode
+      {(experience && !mockMode
         ? <Button label="활동 상세로 돌아가기" variant="ghost" onPress={() => router.replace(experience)} />
         : <Button label="시작 화면으로 돌아가기" variant="ghost" onPress={() => setStarted(false)} />)}
       </>}
@@ -148,7 +129,7 @@ export function OnboardingScreen(params: OnboardingParams) {
         </> : <ProfileForm key={state.id} self={state} compactSignup />}
       <ErrorText error={error ?? request.error} />
       {support}
-      <Button label={mockMode ? '나가기 · 계정 전환' : '로그아웃'} variant="ghost" onPress={signOut} />
+      <Button label="로그아웃" variant="ghost" onPress={signOut} />
     </View>
   </Screen>;
 }

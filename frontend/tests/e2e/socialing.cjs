@@ -3,7 +3,7 @@ const { Buffer } = require('node:buffer');
 const { execFileSync } = require('node:child_process');
 
 const fixture = (mode, ...args) => execFileSync(process.execPath,
-  [require.resolve('../integration/friend-groups.mjs'), 'browser-' + mode, ...args], { encoding: 'utf8' }).trim();
+  [require.resolve('./socialing-db.mjs'), 'browser-' + mode, ...args], { encoding: 'utf8' }).trim();
 
 async function runSocialing({ browser, button, heading, text, visible, open, shot }) {
   const start = '어떤 방식으로 만날까요?';
@@ -20,10 +20,8 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     if (invitation) {
       await open(page, invitation, button(page, '로그인하고 초대 확인'));
       await button(page, '로그인하고 초대 확인').click();
-      await visible(button(page, '계속하기'));
-      await button(page, '계속하기').click();
     } else {
-      await open(page, '/onboarding?accounts=1&socialingStart=1', button(page, '새 테스트 계정 가입'));
+      await open(page, '/onboarding?socialingStart=1', button(page, '새 테스트 계정 가입'));
     }
     await button(page, '새 테스트 계정 가입').click();
     await button(page, '이용 조건과 개인정보 안내에 동의').click();
@@ -58,7 +56,7 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
     });
     await button(owner, '초대 링크 공유').click();
-    const reveal = owner.getByText(/http:\/\/localhost:\d+\/socialing-invite\/[0-9a-f]{64}/);
+    const reveal = owner.getByText(/http:\/\/(?:localhost|127\.0\.0\.1):\d+\/socialing-invite\/[0-9a-f]{64}/);
     await visible(reveal);
     const route = new URL(await reveal.textContent()).pathname;
     await signup(partner, second, route);
@@ -231,13 +229,6 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await visible(heading(a, '함께한 활동을 이어가 볼까요?'));
   await shot(a, '360-light-after-visit');
 
-  const program = fixture('socialing-program');
-  await open(a, '/experiences/' + program, heading(a, '성인 태권도'));
-  await visible(text(a, '전체 참가자 100명'));
-  await visible(text(a, '추천 참가자'));
-  await button(a, '전체 참가자').click();
-  await visible(heading(a, '공개 참가자 둘러보기'));
-
   await open(a, '/my-group', button(a, example + 'E'));
   await button(a, example + 'E').click();
   await button(a, '그룹원 신고').click();
@@ -247,6 +238,7 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await visible(text(a, '신고를 접수했어요.'));
   fixture('socialing-report', example + 'A', example + 'E');
 
+  const program = fixture('socialing-program', example + 'A');
   await open(f, '/my-group', button(f, '그룹 설정'));
   await button(f, '그룹 설정').click();
   await button(f, '그룹원의 개인 요청 받기').click();
@@ -265,7 +257,12 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await f.getByTestId('notification-card').filter({ has: invite }).getByRole('button', { name: '내용 보기' }).click();
   await button(f, '조건을 확인하고 같이 참여하기').click();
   await visible(text(f, '두 사람 참가 확정').or(text(f, '개별 참가 조건 확인 중')));
-  console.log('PASS V13.1 browser: signup, private chat and rematch, team acceptance, four holds, first appointment, GPS returns, participant board, report and joint enrollment');
+  await open(a, '/experiences/' + program, heading(a, '성인 태권도'));
+  await visible(text(a, '전체 참가자 100명'));
+  await visible(text(a, '추천 참가자'));
+  await button(a, '전체 참가자').click();
+  await visible(heading(a, '공개 참가자 둘러보기'));
+  console.log('PASS V13.2 browser: signup, private chat and rematch, team acceptance, four holds, first appointment, GPS returns, participant board, report and joint enrollment');
 }
 
 module.exports = { runSocialing };

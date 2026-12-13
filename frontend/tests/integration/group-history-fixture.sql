@@ -10,20 +10,20 @@ declare
   mid constant uuid:='30000000-0000-4000-8000-000000000004';
 begin
   for account in select * from (values
-    (1, '지우', '미공개', '마포구', 27, 4, 'book', 'E', '동네 산책과 작은 카페를 좋아해요.'),
-    (2, '김서윤', '여성', '마포구', 26, 1, 'show', 'I', '주말에 새로운 카페와 전시를 찾아요.'),
-    (3, '이준호', '남성', '서대문구', 28, 2, 'run', 'I', '퇴근 후 한강을 달려요.'),
-    (4, '박하린', '여성', '용산구', 27, 3, 'photo', 'I', '필름 카메라를 들고 골목을 걸어요.'),
-    (30, '한여름', '여성', '은평구', 35, 19, 'book', null, '콘텐츠와 신고를 검토해요.')
-  ) as scenario_users(slot, nickname, gender, region, age, avatar, interest, mode, bio) loop
+    (1, '지우', '미공개', '마포구', 27, 4, 'book', '동네 산책과 작은 카페를 좋아해요.'),
+    (2, '김서윤', '여성', '마포구', 26, 1, 'show', '주말에 새로운 카페와 전시를 찾아요.'),
+    (3, '이준호', '남성', '서대문구', 28, 2, 'run', '퇴근 후 한강을 달려요.'),
+    (4, '박하린', '여성', '용산구', 27, 3, 'photo', '필름 카메라를 들고 골목을 걸어요.'),
+    (30, '한여름', '여성', '은평구', 35, 19, 'book', '콘텐츠와 신고를 검토해요.')
+  ) as scenario_users(slot, nickname, gender, region, age, avatar, interest, bio) loop
     uid:=('10000000-0000-4000-8000-'||lpad(account.slot::text,12,'0'))::uuid;
     insert into auth.users(instance_id,id,aud,role,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at,confirmation_token,recovery_token,email_change,email_change_token_new,email_change_token_current,phone_change,phone_change_token,reauthentication_token)
     values('00000000-0000-0000-0000-000000000000',uid,'authenticated','authenticated',
       'neighbor'||lpad(account.slot::text,2,'0')||'@example.invalid',t,'{"provider":"email","providers":["email"]}','{}',t,t,'','','','','','','','');
     insert into auth.identities(id,user_id,provider_id,identity_data,provider,last_sign_in_at,created_at,updated_at)
     values(gen_random_uuid(),uid,uid::text,jsonb_build_object('sub',uid::text,'email','neighbor'||lpad(account.slot::text,2,'0')||'@example.invalid'),'email',t,t,t);
-    insert into public.private_user_data(user_id,birth_date,terms_at,identity_at,face_at,status,created_at,social_mode,accepting_invites)
-    values(uid,((t at time zone 'Asia/Seoul')::date-make_interval(years=>account.age))::date,t,t,t,'ACTIVE',t,account.mode,true);
+    insert into public.private_user_data(user_id,birth_date,terms_at,identity_at,face_at,status,created_at,accepting_invites)
+    values(uid,((t at time zone 'Asia/Seoul')::date-make_interval(years=>account.age))::date,t,t,t,'ACTIVE',t,true);
     insert into public.identity_verifications(user_id,provider,reference,verified_at) values(uid,'mock','seed-identity-'||account.slot,t);
     insert into public.face_verifications(user_id,provider,reference,verified_at,photo_path)
     values(uid,'mock','seed-face-'||account.slot,t,'fixture:'||account.avatar);

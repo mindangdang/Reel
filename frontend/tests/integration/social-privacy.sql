@@ -67,11 +67,11 @@ begin
     raise assert_failure using message='street address accepted';
   exception when raise_exception then null;
   end;
-  perform public.app_command('social_preferences','{"mode":"E"}');
+  perform public.app_command('invitation_consent','{"acceptingInvites":false}');
   perform set_config('request.jwt.claim.sub',viewer::text,true);
   assert public.social_story('view',peer) is null;
   perform set_config('request.jwt.claim.sub',author::text,true);
-  perform public.app_command('social_preferences','{"mode":"I","acceptingInvites":true}');
+  perform public.app_command('invitation_consent','{"acceptingInvites":true}');
   perform set_config('request.jwt.claim.sub',viewer::text,true);
   assert public.social_story('view',peer)->>'id'=story->>'id';
   assert public.social_profile('view',peer)->'lifestyle'='[{"key":"budget","value":"10to30","common":true}]';

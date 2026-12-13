@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { idSchema, timeSchema } from '@/infrastructure/supabase/contracts';
 import { depositStatusSchema, meetingSchema } from '@/features/meetings/contract';
-import { publicIntent, type IntentSearch } from '@/features/meeting-intents/contract';
+import { publicIntent } from '@/features/meeting-intents/contract';
 import { routeState } from '@/features/discovery/route-contract';
-import type { Block, Deposit, Group, Invite, Meeting, Notice, Person, Profile, Review, Self, SocialMode } from './types';
+import type { Block, Deposit, Group, Invite, Meeting, Notice, Person, Profile, Review, Self } from './types';
 
 export const personCard = z.object({
   id: idSchema, nickname: z.string(), age: z.int().min(19), region: z.string(), photo: z.string(), bio: z.string(),
@@ -37,14 +37,13 @@ export type AppQueryBody<Action extends AppQuery> = Action extends 'group_candid
 type Position = { lat: number; lon: number; region: string };
 type MeetingPlan = { title: string; place: string; address: string; lat: number; lon: number; candidates: string[] };
 type CommandBodies = {
+  invitation_consent: { acceptingInvites: boolean };
   terms: EmptyBody;
   mock_identity: EmptyBody;
   delete_request: EmptyBody;
-  social_preferences: { mode?: SocialMode; acceptingInvites?: boolean };
   set_location: Position;
   mock_face: { photo: string };
   save_profile: { nickname: string; gender: string; bio?: string; interests: string[] } & Partial<Position>;
-  create_group: { name: string; description: string; invitees: string[]; intent?: IntentSearch };
   invite: { groupId: string; userId: string };
   accept_invite: { groupId: string };
   decline_invite: { groupId: string };
@@ -73,7 +72,7 @@ export type AppCommand = {
 
 export const queryResponse: { [Action in AppQuery]: z.ZodType<Responses[Action]> } = {
   self: z.object({
-    id: idSchema, now: timeSchema, active: z.boolean(), status: z.string(), socialMode: z.enum(['E', 'I']).nullable(),
+    id: idSchema, now: timeSchema, active: z.boolean(), status: z.string(),
     acceptingInvites: z.boolean(), terms: z.boolean(), identity: z.boolean(), face: z.boolean(), age: z.int().nullable(),
     admin: z.boolean(), notificationsEnabled: z.boolean(), nickname: z.string().nullable(), photo: z.string().nullable(),
     contentOperator: z.boolean().optional(), supplierOperator: z.boolean().optional(),

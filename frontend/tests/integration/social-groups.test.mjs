@@ -35,13 +35,10 @@ const rejectCommand = (actor, action, body) => denied(rpc(actor, 'app_command', 
 
 async function seed(slot) {
   const actor = client();
-  const response = await fetch(env.API_URL + '/functions/v1/dev-session', {
-    method: 'POST', headers: { apikey: env.PUBLISHABLE_KEY, 'content-type': 'application/json' },
-    body: JSON.stringify({ slot }),
-  });
-  assert.equal(response.status, 200, 'Local dev-session');
-  const { hash } = await response.json();
-  const { user } = await data(actor.auth.verifyOtp({ token_hash: hash, type: 'magiclink' }));
+  const admin = createClient(env.API_URL, env.SERVICE_ROLE_KEY, { auth });
+  const email = 'neighbor' + String(slot).padStart(2, '0') + '@example.invalid';
+  const { properties } = await data(admin.auth.admin.generateLink({ type: 'magiclink', email }));
+  const { user } = await data(actor.auth.verifyOtp({ token_hash: properties.hashed_token, type: 'magiclink' }));
   assert.equal(user.id, fixture(slot));
   return actor;
 }
@@ -207,7 +204,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     }
   });
 
-  await t.test('지목 초대 E→E, 비공개 응답, 변경 후 재수락, 완료와 만료', async () => {
+  await t.test('지목 초대, 비공개 응답, 변경 후 재수락, 완료와 만료', async () => {
     const read = (actor, action, body) => data(rpc(actor, 'lightning_read', action, body));
     const write = (actor, action, body) => data(rpc(actor, 'lightning_write', action, body));
     const verified = '20000000-0000-4000-8000-000000000004';
@@ -216,12 +213,9 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     assert.ok(places.length > 0);
     const body = { groupId: verified, recipients: [fixture(2)], venueId: places[0].id, requestId: randomUUID(),
       activity: 'coffee', preset: '30min', note: '공원 입구에서 만나요' };
-    await denied(rpc(b, 'lightning_write', 'create', body));
-    await rejectCommand(b, 'propose_meeting', { groupId: verified, candidates: [await future(b, 1)], title: '테스트', ...venue });
     await denied(rpc(reference, 'lightning_write', 'create', { ...body, groupId: unverified }));
     await denied(rpc(reference, 'lightning_write', 'create', { ...body, recipients: [fixture(2), fixture(3)] }));
     try {
-      await command(b, 'social_preferences', { mode: 'E' });
       const multi = { ...body, recipients: [fixture(2), fixture(4)] };
       const made = await write(reference, 'create', multi);
       assert.equal(made.status, 'PENDING');
@@ -243,7 +237,6 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       assert.equal(revised.status, 'PENDING');
       assert.equal(revised.version, 2);
       await denied(rpc(b, 'lightning_write', 'accept', { id: made.id, version: 1 }));
-      await command(b, 'social_preferences', { mode: 'I' });
       assert.equal((await write(b, 'accept', { id: made.id, version: 2 })).status, 'CONFIRMED');
       await write(extra, 'accept', { id: made.id, version: 2 });
       await command(reference, 'clock', { minutes: 65 });
@@ -258,7 +251,6 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       assert.equal((await read(b, 'detail', { id: later.id })).status, 'EXPIRED');
       await denied(rpc(b, 'lightning_write', 'accept', { id: later.id, version: 1 }));
     } finally {
-      await command(b, 'social_preferences', { mode: 'I' });
       await command(reference, 'clock', { reset: true });
     }
   });
@@ -267,15 +259,9 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     const { user } = await data(a.auth.signInAnonymously());
     aId = user.id;
     assert.equal((await query(a, 'self')).active, false);
-    assert.equal((await query(a, 'self')).socialMode, null);
+    assert.equal((await query(a, 'self')).acceptingInvites, false);
+    await rejectCommand(a, 'invitation_consent', { acceptingInvites: true });
     await denied(rpc(a, 'app_query', 'recommendations'));
-    await rejectCommand(a, 'social_preferences', { mode: 'ENFP' });
-    await command(a, 'social_preferences', { mode: 'I' });
-    const chosen = await query(a, 'self');
-    assert.equal(chosen.socialMode, 'I');
-    assert.equal(chosen.terms, false);
-    assert.equal(chosen.active, false);
-    await command(a, 'social_preferences', { mode: 'E' });
     await rejectCommand(a, 'mock_face', { photo: 'fixture:1' });
     await command(a, 'terms');
     await command(a, 'mock_identity');
@@ -285,15 +271,14 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     await command(a, 'set_location', { region: '마포구', ...venue });
     await command(a, 'save_profile', { nickname: '새 산책 친구', gender: '미공개', bio: '동네 카페를 좋아해요.', interests: ['coffee', 'walk'] });
     assert.equal((await query(a, 'self')).active, true);
-    assert.equal((await query(a, 'self')).socialMode, 'E');
     assert.ok((await query(a, 'recommendations')).find(({ id }) => id === fixture(2)));
   });
 
   try {
-    await t.test('모드 전환, 수신 중지, 추천·프로필 범위 및 기존 초대 응답', async () => {
-      const preferences = (actor, body) => command(actor, 'social_preferences', body);
+    await t.test('수신 동의와 철회, 추천·프로필 범위 및 기존 초대 응답', async () => {
+      const preferences = (actor, body) => command(actor, 'invitation_consent', body);
       const invitees = [fixture(2), fixture(4)];
-      const request = { invitees, name: '모드 테스트 모임', description: '초대 공개 범위 확인' };
+      const request = { invitees, name: '초대 수신 검증 모임', description: '초대 공개 범위 확인' };
       const matches = async () => (await query(a, 'recommendations')).map(({ id }) => id);
       const rowsFor = (actor, id) => data(actor.from('profiles').select('user_id').eq('user_id', id));
       const originalGroups = await query(b, 'groups');
@@ -302,18 +287,16 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       assert.ok(originalGroups.length && originalMeetings.length && originalDeposits.length);
       try {
         await rejectCommand(admin, 'create_group', request);
-        assert.equal((await query(admin, 'self')).socialMode, null);
         assert.ok((await matches()).includes(fixture(4)));
         await preferences(extra, { acceptingInvites: false });
-        await rejectCommand(extra, 'social_preferences', { acceptingInvites: 'yes' });
+        await rejectCommand(extra, 'invitation_consent', { acceptingInvites: 'yes' });
         assert.ok(!(await matches()).includes(fixture(4)));
         assert.equal(await query(a, 'profile', { id: fixture(4) }), null);
         assert.deepEqual(await rowsFor(a, fixture(4)), []);
         await rejectCommand(a, 'create_group', request);
-        await preferences(extra, { mode: 'E' });
         assert.equal((await query(extra, 'self')).acceptingInvites, false);
         assert.ok(!(await matches()).includes(fixture(4)));
-        await preferences(extra, { mode: 'I', acceptingInvites: true });
+        await preferences(extra, { acceptingInvites: true });
         await rejectCommand(a, 'create_group', { ...request, invitees: [fixture(4), fixture(4)] });
 
         assert.equal(await query(extra, 'profile', { id: aId }), null);
@@ -329,10 +312,6 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         assert.equal(await group(extra, id), null);
         await denied(rpc(extra, 'app_query', 'group_candidates', { id }));
 
-        await preferences(a, { mode: 'I' });
-        await preferences(b, { mode: 'E' });
-        assert.deepEqual(await matches(), []);
-        await rejectCommand(a, 'create_group', request);
         await command(b, 'accept_invite', { groupId: id });
         assert.equal((await group(a, id)).memberCount, 2);
         await preferences(extra, { acceptingInvites: false });
@@ -342,9 +321,6 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         assert.deepEqual(await rowsFor(extra, aId), []);
         await rejectCommand(extra, 'accept_invite', { groupId: id });
         await rejectCommand(a, 'invite', { groupId: id, userId: fixture(4) });
-        assert.deepEqual(await query(a, 'group_candidates', { id }), []);
-        await rejectCommand(a, 'invite', { groupId: id, userId: fixture(3) });
-        await preferences(a, { mode: 'E' });
         assert.ok((await query(a, 'group_candidates', { id })).some(({ id: candidate }) => candidate === fixture(3)));
         await command(a, 'invite', { groupId: id, userId: fixture(3) });
         await command(c, 'accept_invite', { groupId: id });
@@ -353,12 +329,10 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         for (const row of originalGroups) assert.ok((await group(b, row.id))?.id);
         assert.deepEqual((await query(b, 'meetings')).map((row) => row.id), originalMeetings.map((row) => row.id));
         assert.deepEqual(await query(b, 'deposits'), originalDeposits);
-        await preferences(a, { mode: 'E' });
         assert.ok((await matches()).includes(fixture(3)));
       } finally {
-        await preferences(a, { mode: 'E' });
-        await preferences(b, { mode: 'I', acceptingInvites: true });
-        await preferences(extra, { mode: 'I', acceptingInvites: true });
+        await preferences(b, { acceptingInvites: true });
+        await preferences(extra, { acceptingInvites: true });
       }
     });
 
@@ -559,9 +533,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
 
     await t.test('다른 그룹의 채팅·투표·예치는 그룹 잠금 해제를 기다리지 않는다', async () => {
       const other = await openGroup(reference, [b, c], '그룹 간 독립 요청');
-      await command(b, 'social_preferences', { mode: 'E' });
-      const independentMeeting = await propose(b, other, await future(b, 5)).finally(() =>
-        command(b, 'social_preferences', { mode: 'I' }));
+      const independentMeeting = await propose(b, other, await future(b, 5));
       const { candidates: [{ id: candidateId }] } = await meeting(b, independentMeeting);
       const { args, options } = databaseProcess({ group: groupId });
       const holder = spawn('psql', args, options);
@@ -632,20 +604,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       } finally {
         await command(newInvitee, 'unblock', { userId: fixture(1) });
       }
-      try {
-        const [created, changed] = await Promise.allSettled([
-          command(reference, 'create_group', { name: '모드와 생성 동시 요청', invitees: [fixture(2), fixture(3)] }),
-          command(reference, 'social_preferences', { mode: 'I' }),
-        ]);
-        assert.equal(changed.status, 'fulfilled');
-        assert.equal((await query(reference, 'self')).socialMode, 'I');
-        if (created.status === 'fulfilled') {
-          assert.ok((await query(b, 'invites')).some(({ id }) => id === created.value.id));
-        } else assert.match(created.reason.message, /P0001 E 모드/);
-        await rejectCommand(reference, 'create_group', { name: '모드 변경 후 생성 금지', invitees: [fixture(2), fixture(3)] });
-      } finally {
-        await command(reference, 'social_preferences', { mode: 'E' });
-      }
+
     });
 
     await t.test('만료와 마지막 체크인이 제출되면 하나의 일관된 결과가 남는다', async () => {

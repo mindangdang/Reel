@@ -51,7 +51,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   const [settings, setSettings] = useState(false);
   const list = useRef<FlatList<Message>>(null);
   const activated = Boolean(group.data?.activatedAt);
-  const controls = useChatGroupSettings(id, settings, group.data, self.data?.socialMode);
+  const controls = useChatGroupSettings(id, settings, group.data);
   const { chat, combined, end, earlier, fetchingOlder, olderError, refreshPrivacy, reply, setReply, canLoadEarlier } =
     useGroupChat(id, uid, Boolean(group.data?.id) && !group.data?.introRequired, activated && !group.data?.introRequired);
 
@@ -83,8 +83,8 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
     <Row style={{ flexWrap: 'wrap' }}>
       {!item.friendGroup && activated && flags.data?.activities && <Button label="그룹 소개와 기록" variant="ghost" compact icon="map"
         onPress={() => router.push({ pathname: '/group-experience', params: { groupId: id } })} />}
-      {!item.friendGroup && item.canChat && self.data?.socialMode === 'E' && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}
-      {!item.friendGroup && item.status === 'VERIFIED' && self.data?.socialMode === 'E' && <Button label="이 그룹에서 번개약속 제안" variant="ghost" compact
+      {!item.friendGroup && item.canChat && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}
+      {!item.friendGroup && item.status === 'VERIFIED' && <Button label="이 그룹에서 번개약속 제안" variant="ghost" compact
         icon="zap" onPress={() => router.push({ pathname: '/lightning-new', params: { groupId: id } })} /> }
       <Button variant="ghost" label={settings ? '채팅 보기' : '그룹 설정'} icon={settings ? 'message-circle' : 'settings'} compact onPress={() => setSettings(!settings)} />
     </Row>
@@ -93,7 +93,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
 
   if (settings || !activated) return <Screen back>
     {summary}
-    {settings ? <ChatGroupSettings item={item} uid={uid} mode={self.data?.socialMode} controls={controls} update={update} onBlock={refreshPrivacy} />
+    {settings ? <ChatGroupSettings item={item} uid={uid} controls={controls} update={update} onBlock={refreshPrivacy} />
       : <Empty title={item.status === 'FORMING' ? '친구의 응답을 기다리고 있어요' : '모집이 종료됐어요'} icon="users">
       <T color={colors.textSecondary}>참여 {item.memberCount}명 · 응답 대기 {item.pendingCount}명 · 거절 {item.declinedCount}명</T>
       {item.status === 'FORMING' && <T color={colors.textSecondary}>3명이 모이면 단체 채팅이 열려요.</T>}
@@ -146,7 +146,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
       ListEmptyComponent={chat.isPending ? <Busy /> : chat.error ? <ErrorText error={chat.error} retry={() => void chat.refetch()} /> :
         <Empty title="아직 메시지가 없어요" icon="message-circle" />}
       renderItem={({ item: message }) => <ChatMessageItem message={message} uid={uid} groupId={id}
-        canChat={item.canChat} showActivities={flags.data?.activities} canPropose={!item.friendGroup && item.canChat && self.data?.socialMode === 'E'}
+        canChat={item.canChat} showActivities={flags.data?.activities} canPropose={!item.friendGroup && item.canChat}
         onReply={(target) => { setPromptId(undefined); setReply(target); input.current?.focus(); }}
         onProfile={item.friendGroup && item.canChat && item.members.some((member) => member.id === message.author)
           ? (member) => router.push({ pathname: '/my-group', params: { member } }) : undefined}

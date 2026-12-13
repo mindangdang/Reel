@@ -6,7 +6,7 @@ import { dirname, extname, join, sep } from 'node:path';
 import { buildPilotWeb } from '../../../scripts/build-pilot-web.mjs';
 
 const require = createRequire(import.meta.url);
-assert.ok(process.env.PLAYWRIGHT_BIN, 'Run npm run test:e2e:pilot-web.');
+assert.ok(process.env.PLAYWRIGHT_BIN, 'Run npm run test:security:web.');
 const { chromium } = require(dirname(realpathSync(process.env.PLAYWRIGHT_BIN)));
 const app = 'https://app.example.invalid';
 const api = 'https://project.example.invalid';
@@ -16,7 +16,7 @@ const release = 'b'.repeat(40);
 const uid = '10000000-0000-4000-8000-000000000012';
 const now = new Date().toISOString();
 const self = {
-  id: uid, now, active: true, status: 'ACTIVE', socialMode: 'I', acceptingInvites: true,
+  id: uid, now, active: true, status: 'ACTIVE', acceptingInvites: true,
   terms: true, identity: true, face: true, age: 25, admin: false, notificationsEnabled: true,
   nickname: '브라우저 검증', photo: null, bio: null, region: null, gender: null, interests: [],
 };
@@ -32,7 +32,7 @@ async function checkBrowser(output) {
       const [name, ...value] = line.trim().split(':');
       return [name, value.join(':').trim()];
     }));
-  const browser = await chromium.launch({ channel: process.env.DONGNE_E2E_CHANNEL || 'chrome' });
+  const browser = await chromium.launch({ channel: process.env.DONGNE_E2E_CHANNEL || 'chromium' });
   try {
     const context = await browser.newContext();
     const unexpected = [];

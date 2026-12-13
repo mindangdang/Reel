@@ -44,7 +44,7 @@ begin
       or has_function_privilege('authenticated',p.oid,'EXECUTE'))),
     'Browser has a direct private function grant';
   assert not exists (select 1 from unnest(array['anon','authenticated']) as role_name
-    cross join unnest(array['public.friend_group_before_pilot(text,jsonb)',
+    cross join unnest(array[
       'public.group_recruitment_before_pilot(text,jsonb)','public.pilot_face_preview_for(uuid,uuid)',
       'public.pilot_identity(uuid,text,uuid,jsonb)']) as routine
     where has_function_privilege(role_name,routine,'EXECUTE')),

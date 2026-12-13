@@ -104,7 +104,6 @@ function Routes() {
       <Stack.Screen name="lightning-new" />
       <Stack.Screen name="group-experience" />
       <Stack.Screen name="content-admin" />
-      <Stack.Screen name="create-group" options={{ presentation: 'modal' }} />
       <Stack.Screen name="propose" options={{ presentation: 'modal' }} />
       <Stack.Screen name="payment" options={{ presentation: 'modal' }} />
       <Stack.Screen name="checkin" options={{ presentation: 'modal' }} />
@@ -118,7 +117,6 @@ function Routes() {
       <Stack.Screen name="report" />
       <Stack.Screen name="dispute" />
       <Stack.Protected guard={mockMode} redirectTo="/activities">
-        <Stack.Screen name="legacy-friend-discovery" />
         <Stack.Screen name="people-and-activities" />
         <Stack.Screen name="people-settings" />
         <Stack.Screen name="availability" />

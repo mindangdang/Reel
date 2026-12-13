@@ -2,27 +2,27 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Busy, Button, Card, ErrorText, NavRow, Row, T, useColors } from '@/components/ui';
 import { useCommand, useData } from '@/lib/api';
-import type { Group, Person, SocialMode } from '@/lib/types';
+import type { Group, Person } from '@/lib/types';
 import { GroupPreflight, useGroupPreflight } from './preflight';
 
-export function useChatGroupSettings(id: string, settings: boolean, item: Group | null | undefined, mode?: SocialMode | null) {
+export function useChatGroupSettings(id: string, settings: boolean, item: Group | null | undefined) {
   const [leave, setLeave] = useState(false);
   const [candidateOffset, setCandidateOffset] = useState(0);
   const [invitee, setInvitee] = useState<Person>();
   const hasRoom = Boolean(item && !['EXPIRED', 'DISBANDED'].includes(item.status) && item.memberCount + item.pendingCount < 6);
-  const canInvite = hasRoom && !item?.friendGroup && mode === 'E';
+  const canInvite = hasRoom && !item?.friendGroup;
   const candidates = useData('group_candidates', { id, offset: candidateOffset }, settings && canInvite);
   const preflight = useGroupPreflight(invitee ? [invitee.id] : [], settings && canInvite && Boolean(invitee), id);
-  return { leave, setLeave, candidateOffset, setCandidateOffset, invitee, setInvitee, hasRoom, canInvite, candidates, preflight };
+  return { leave, setLeave, candidateOffset, setCandidateOffset, invitee, setInvitee, canInvite, candidates, preflight };
 }
 
-export function ChatGroupSettings({ item, uid, mode, controls, update, onBlock }: {
-  item: Group; uid: string | null; mode?: SocialMode | null; controls: ReturnType<typeof useChatGroupSettings>;
+export function ChatGroupSettings({ item, uid, controls, update, onBlock }: {
+  item: Group; uid: string | null; controls: ReturnType<typeof useChatGroupSettings>;
   update: ReturnType<typeof useCommand>; onBlock: () => void;
 }) {
   const colors = useColors();
   const id = item.id;
-  const { leave, setLeave, candidateOffset, setCandidateOffset, invitee, setInvitee, hasRoom, canInvite, candidates, preflight } = controls;
+  const { leave, setLeave, candidateOffset, setCandidateOffset, invitee, setInvitee, canInvite, candidates, preflight } = controls;
   const report = (params: { groupId?: string; userId?: string }) => router.push({ pathname: '/report', params });
   return <>
       {!item.friendGroup && !['EXPIRED', 'DISBANDED'].includes(item.status) && <NavRow
@@ -37,8 +37,6 @@ export function ChatGroupSettings({ item, uid, mode, controls, update, onBlock }
           </Row>}
         </Row>)}
       </Card>
-      {hasRoom && !canInvite && mode === 'I' &&
-        <T color={colors.textSecondary}>새 친구를 추가하려면 내 정보에서 E 모드로 바꿔 주세요.</T>}
       {canInvite && <Card>
         <T type="h3">친구 추가 초대</T>
         {candidates.isPending ? <Busy /> : <ErrorText error={candidates.error} retry={() => void candidates.refetch()} />}

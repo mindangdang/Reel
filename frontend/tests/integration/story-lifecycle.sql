@@ -15,7 +15,7 @@ begin
   delete from app_private.social_stories where user_id=author;
   delete from app_private.meeting_intents where user_id=author;
   delete from app_private.availability_windows where user_id=author;
-  update public.private_user_data set social_mode='I',accepting_invites=true where user_id=author;
+  update public.private_user_data set accepting_invites=true where user_id=author;
   perform set_config('request.jwt.claim.sub',author::text,true);
   assert public.social_story('get')->'savedScope'='null'::jsonb;
   begin
@@ -56,9 +56,9 @@ begin
   assert (select marker is null from app_private.intents_for(viewer,author,'new'));
   perform public.contact_privacy('remove',jsonb_build_object('id',blocked#>>'{entries,0,id}'));
   perform set_config('request.jwt.claim.sub',author::text,true);
-  perform public.app_command('social_preferences','{"mode":"E"}');
+  perform public.app_command('invitation_consent','{"acceptingInvites":false}');
   assert (select marker is null from app_private.intents_for(viewer,author,'new'));
-  perform public.app_command('social_preferences','{"mode":"I","acceptingInvites":true}');
+  perform public.app_command('invitation_consent','{"acceptingInvites":true}');
   assert app_private.story_visible(viewer,author,'new')->>'id'=replacement->>'id';
   story:=public.social_story('set',jsonb_build_object('kind','BORED_NOW','scope','met','intensity',1,
     'expectedStoryId',replacement->>'id','expectedVersion',replacement->>'version'))->'story';

@@ -10,17 +10,15 @@ export default function Groups() {
   const { view } = useLocalSearchParams<{ view?: string }>();
   const groups = useData('groups', {}, true, 15000);
   const self = useData('self');
-  const mode = self.data?.socialMode;
-  const mine = useRecruitment('mine', {}, mode === 'I');
-  const managing = useRecruitment('summary', {}, Boolean(mode));
-  const count = mode === 'E' ? managing.data?.pending : mine.data?.filter((item) => ['PENDING', 'APPROVED'].includes(item.status)).length;
+  const managing = useRecruitment('summary', {}, Boolean(self.data?.active));
+  const pending = managing.data?.pending;
   const openGroups = new Set(managing.data?.openGroupIds ?? []);
   const ordered = [...(groups.data ?? [])].sort((a, b) => (b.latestAt ?? '').localeCompare(a.latestAt ?? ''));
   if (view === 'invites') return <Redirect href="/friend-invites?kind=groups" />;
   return <Screen location={self.data?.region}>
     <Heading title="내 그룹" />
-    {mode && <NavRow href="/group-applications" title={mode === 'E' ? '받은 가입 신청 확인' : '내 가입 신청 확인'} icon="clipboard"
-      subtitle={count ? (mode === 'E' ? `검토할 신청 ${count}건` : `진행 중인 신청 ${count}건`) : undefined} />}
+    {self.data?.active && <NavRow href="/group-applications" title="그룹 가입 신청 확인" icon="clipboard"
+      subtitle={pending ? `검토할 신청 ${pending}건` : undefined} />}
     {groups.isPending ? <Skeleton /> : groups.error ? <ErrorText error={groups.error} retry={() => void groups.refetch()} /> :
       ordered.length ? <View>{ordered.map((group) => <GroupRow key={group.id} group={group} now={self.data?.now}
         recruiting={openGroups.has(group.id)} />)}</View> :

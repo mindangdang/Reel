@@ -7,7 +7,7 @@ import { stackEnvironment } from '../../../scripts/local-env.mjs';
 import { projectRoot } from '../../../scripts/local-db.mjs';
 
 const mode = process.argv[2];
-const prefix = mode?.startsWith('browser-') ? 'DONGNE_E2E' : 'DONGNE_TEST';
+const prefix = 'DONGNE_TEST';
 const setting = (key) => process.env[prefix + '_' + key];
 const workdir = realpathSync(setting('STACK_DIR'));
 const apiPort = setting('API_PORT');
@@ -54,7 +54,7 @@ const timestamp = (hours) => new Date(start + hours * 3_600_000).toISOString();
 const setClock = (value) => psql(`${guard} update app_private.runtime set test_now=${value ? literal(value) : 'null'};`);
 const create = (title, activity, price, closes, source, capacity = 4, experiment = 'C', details = {}) => command(30, 'ops_create', {
   title, activity, source, price, minimum: 1, capacity,
-  opensAt: mode === 'browser-setup' ? new Date(Date.now() - 3_600_000).toISOString() : timestamp(-1),
+  opensAt: timestamp(-1),
   closesAt: timestamp(closes),
   description: '가상의 검증 데이터이며 실제 운영 공급이 아닙니다.', region: '마포구', venue: '가상 실습 장소',
   instructor: '테스트 강사', host: '테스트 진행자', difficulty: '입문', requirements: '준비물 안내',
@@ -66,51 +66,10 @@ const slot = (program, starts, agenda = '입문 활동과 휴식') => ops(progra
 });
 
 psql(guard);
-if (mode === 'browser-clock') {
-  const value = process.argv[3];
-  assert.ok(value === 'reset' || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value));
-  setClock(value === 'reset' ? null : value);
-  process.exit(0);
-}
 const start = Number(psql(`select floor(extract(epoch from
   greatest(now(),coalesce(max(s.ends_at),now())+interval '2 hours'))*1000)::bigint
   from app_private.experience_sessions s join app_private.experience_cohorts c on c.id=s.cohort
   join app_private.experience_programs p on p.id=c.program where p.fixture;`));
-if (mode === 'browser-setup') {
-  const title = '클라이밍 입문 ' + String(start).slice(-6);
-  const trial = ops(slot(create(title, 'climbing', 0, 8, undefined, 3), 12), 'ops_publish');
-  // Model two existing groups that each have two active members remaining.
-  for (const slots of [[1, 3], [2, 4]]) {
-    const people = slots.map((n) => `${literal(account(n))}::uuid`).join(',');
-    psql(`do $$
-      declare group_id uuid; match_id uuid; roster uuid[]:=array[${people}];
-      begin
-        insert into public.groups(name,description,status,activated_at)
-          values('기존 친구 그룹','공동 프로그램 브라우저 검사','ACTIVE',app_private.clock()) returning id into group_id;
-        insert into public.group_members(group_id,user_id,joined_at)
-          select group_id,person,app_private.clock() from unnest(roster) person;
-        insert into app_private.friend_group_matches(room,state,activation_v113)
-          values(group_id,'ACTIVE',false) returning id into match_id;
-        insert into app_private.friend_group_queue(uid,state,match,min_age,max_age,km,schedule,occupation,purpose,budget,intro_seen)
-          select person,'ACTIVE',match_id,19,40,10,array['WEEKEND'],'student','friend',10000,array_remove(roster,person)
-          from unnest(roster) person;
-        insert into app_private.friend_group_offers(match,uid) select match_id,person from unnest(roster) person;
-      end $$;`);
-  }
-  const samples = [
-    ['어른들의 체육시간', 'fitness', 36, '피구·배드민턴·협동 게임을 돌아가며 해요. 미니 체육대회 뒤 식사는 선택이에요.'],
-    ['퇴근 후 태권도', 'fitness', 48, '성인 초보자가 기본자세와 발차기를 배우고 짝과 기술을 연습해요.'],
-    ['서울 문화탐험부', 'exhibition', 72, '전시와 팝업스토어를 둘러보고 식사를 하며 기억에 남은 장면을 나눠요.'],
-  ];
-  for (const [label, activity, hours, agenda] of samples) {
-    const program = create(label, activity, 0, hours - 4, undefined, 6, 'C', { description: '개발용 예시. ' + agenda });
-    ops(slot(program, hours, agenda), 'ops_publish');
-  }
-  console.log(JSON.stringify({ id: trial.id, title, startsAt: timestamp(12), endsAt: timestamp(14), slotId: trial.sessions[0].id,
-    season: { opensAt: timestamp(13), closesAt: timestamp(32), from: timestamp(34), to: timestamp(104),
-      slots: [[timestamp(48), timestamp(49)], [timestamp(96), timestamp(97)]] } }));
-  process.exit(0);
-}
 
 try {
   setClock(timestamp(0));

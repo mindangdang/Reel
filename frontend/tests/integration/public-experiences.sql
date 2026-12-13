@@ -36,7 +36,7 @@ select public.v7_market('ops_campaign','{"region":"seoul-northwest","activity":"
 select public.v7_market('ops_experiment','{"enabled":true}');
 reset role;
 
-update public.private_user_data set social_mode='E' where user_id in (
+update public.private_user_data set accepting_invites=false where user_id in (
   '10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002',
   '10000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000004',
   '10000000-0000-4000-8000-000000000005');
@@ -97,7 +97,7 @@ delete from app_private.group_recruitment_consent where group_id in (
 update public.private_user_data set age_tolerance=10,max_travel_minutes=180 where user_id in (
   '10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002',
   '10000000-0000-4000-8000-000000000006');
-update public.private_user_data set social_mode='I',accepting_invites=true
+update public.private_user_data set accepting_invites=true
   where user_id='10000000-0000-4000-8000-000000000002';
 insert into public.group_members(group_id,user_id,joined_at) values(
   '27000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002',now());

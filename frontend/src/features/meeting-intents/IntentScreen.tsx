@@ -1,6 +1,6 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useActivity } from '@/features/activities/api';
 import { useOwnStory } from '@/features/social-stories/api';
 import { useApp, useData } from '@/lib/api';
@@ -12,7 +12,6 @@ import { ActivityPicker, InterpretDraft } from './ActivityPicker';
 import { IntentConditions } from './IntentConditions';
 import { emptySearch, frequencyLabels, scopeLabels, searchSchema, statusLabels,
   type IntentSearch, type OwnIntent } from './contract';
-import { QuickIntentScreen } from './QuickIntentScreen';
 
 type Draft = { existing?: OwnIntent; title?: string; eventId?: string; activityLabel?: string; storyText?: string; search?: IntentSearch };
 type SaveAction = 'save' | 'pause' | 'reactivate' | 'delete';
@@ -39,7 +38,7 @@ function Editor({ me, source, onSubmit, busy, error }: {
   const [title, setTitle] = useState(existing?.title ?? source.title ?? '');
   const [desc, setDesc] = useState(existing?.description ?? '');
   const [eventId, setEventId] = useState(existing?.eventId ?? source.eventId);
-  const [scope, setScope] = useState<OwnIntent['scope']>(existing?.scope ?? (source.search ? 'private' : me.socialMode === 'I' && me.acceptingInvites ? 'new' : 'met'));
+  const [scope, setScope] = useState<OwnIntent['scope']>(existing?.scope ?? (source.search ? 'private' : me.acceptingInvites ? 'new' : 'met'));
   const [level, setLevel] = useState<OwnIntent['intensity']>(existing?.intensity ?? 2);
   const duration = existing ? Date.parse(existing.endsAt) - Date.parse(existing.startsAt) : 0;
   const [publication, setPublication] = useState<'now' | 'fortnight' | 'month'>(
@@ -49,7 +48,7 @@ function Editor({ me, source, onSubmit, busy, error }: {
   const [advanced, setAdvanced] = useState(false);
   const validSearch = searchSchema.safeParse(search);
   const valid = title.trim().length > 0 && validSearch.success && min >= 3 && max >= min && max <= 6;
-  const scopes = Object.entries(scopeLabels).filter(([key]) => key !== 'new' && key !== 'all' || me.socialMode === 'I' && me.acceptingInvites);
+  const scopes = Object.entries(scopeLabels).filter(([key]) => key !== 'new' && key !== 'all' || me.acceptingInvites);
   const canPublish = scopes.some(([key]) => key === scope);
   const submit = (status: 'active' | 'draft') => {
     if (!validSearch.success) return;
@@ -73,7 +72,7 @@ function Editor({ me, source, onSubmit, busy, error }: {
       <T type="h3">공개 범위</T>
       <Row style={{ flexWrap: 'wrap' }}>{scopes.map(([key, label]) =>
         <Choice key={key} label={label} active={scope === key} onPress={() => setScope(key as OwnIntent['scope'])} />)}</Row>
-      <T type="small" color={colors.textSecondary}>새 친구에게 공개하려면 I 모드와 초대 받기를 켜 주세요.</T>
+      <T type="small" color={colors.textSecondary}>새 친구에게 공개하려면 초대 받기에 동의해야 해요.</T>
       <Button label={advanced ? '인원·공개 기간 접기' : '인원·공개 기간 설정'} compact variant="ghost" onPress={() => setAdvanced(!advanced)} />
       {advanced && <>
         <T type="h3">공개 기간</T>
@@ -141,13 +140,12 @@ function IntentManager({ me, source }: { me: Self; source?: Draft }) {
       {result.data?.intents.length === 0 && <Empty title="아직 등록한 만남 의사가 없어요" icon="clock" />}
       {result.data?.intents.map((item) => <IntentItem key={item.id} item={item} onEdit={() => { write.reset(); setDraft({ existing: item }); }}
         change={(action) => reply(action, { id: item.id, revision: item.revision })} busy={write.isPending} />)}
-      {me.socialMode === 'E' && <NavRow href="/meeting-intent?legacy=yes" title="만났던 친구에게 빠른 만남 의사 알리기" icon="clock" />}
     </>}
   </Screen>;
 }
 
 export function IntentScreen() {
-  const { legacy, activity, fromStory, fromSearch, title, presetEvent } = useLocalSearchParams<{ legacy?: string; activity?: string; fromStory?: string; fromSearch?: string; title?: string; presetEvent?: string }>();
+  const { activity, fromStory, fromSearch, title, presetEvent } = useLocalSearchParams<{ activity?: string; fromStory?: string; fromSearch?: string; title?: string; presetEvent?: string }>();
   const me = useData('self');
   const detail = useActivity(activity);
   const router = useRouter();
@@ -155,8 +153,6 @@ export function IntentScreen() {
   const { result: story } = useOwnStory(fromStory === 'yes');
   if (me.error || detail.error) return <Screen back><ErrorText error={me.error ?? detail.error} retry={() => void (me.error ? me.refetch() : detail.refetch())} /></Screen>;
   if (!me.data || activity && detail.isPending) return <Screen back><Skeleton /></Screen>;
-  if (legacy === 'yes' && me.data.socialMode === 'I') return <Redirect href="/story?kind=intent" />;
-  if (legacy === 'yes' || legacy === 'manage') return <QuickIntentScreen />;
   if (activity && !detail.data) return <Screen back><Empty title="연결할 놀거리를 찾지 못했어요" />
     <Button label="만남 의사 열기" onPress={() => router.setParams({ activity: '' })} /></Screen>;
   if (fromStory === 'yes' && story.isPending) return <Screen back><Skeleton /></Screen>;

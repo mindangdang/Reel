@@ -25,7 +25,7 @@ begin
   assert not has_table_privilege('authenticated','app_private.group_recruitment_settings','SELECT');
   assert not has_table_privilege('authenticated','app_private.group_join_applications','UPDATE');
   assert not has_function_privilege('anon','public.group_recruitment(text,jsonb)','EXECUTE');
-  update public.private_user_data set social_mode=case when user_id=host then 'E' else 'I' end,accepting_invites=true,
+  update public.private_user_data set accepting_invites=true,
     age_tolerance=10,max_travel_minutes=180
     where user_id in (host,first_member,second_member,candidate,alternate,alternate_two);
   delete from public.user_blocks where blocker in (host,first_member,second_member,candidate,alternate,alternate_two)
@@ -91,7 +91,7 @@ begin
     raise assert_failure using message='phone number accepted in application';
   exception when raise_exception then null;
   end;
-  update public.private_user_data set social_mode='E' where user_id=candidate;
+  update public.private_user_data set accepting_invites=false where user_id=candidate;
   assert public.group_recruitment('list',jsonb_build_object('criteria',activity))->'groups'
     @> jsonb_build_array(jsonb_build_object('id',group_id));
   group_data:=public.group_recruitment('detail',jsonb_build_object('groupId',group_id,'criteria',activity));
@@ -102,11 +102,11 @@ begin
   assert public.group_recruitment('refresh',jsonb_build_object('groupId',group_id,'criteria',activity))->>'state'='eligible';
   begin
     perform public.group_recruitment('apply',jsonb_build_object('groupId',group_id,'criteria',activity));
-    raise assert_failure using message='E browsing granted write permissions';
+    raise assert_failure using message='read-only browsing granted write permissions';
   exception when raise_exception then null;
   end;
   assert public.group_recruitment('summary')->'pending'='0'::jsonb;
-  update public.private_user_data set social_mode='I' where user_id=candidate;
+  update public.private_user_data set accepting_invites=true where user_id=candidate;
   application:=public.group_recruitment('apply',jsonb_build_object('groupId',group_id,'criteria',activity,'message','함께 공부해요'));
   application_id:=(application->>'id')::uuid;
   assert application->>'status'='PENDING';
@@ -160,18 +160,15 @@ begin
   -- Begin the next fixture segment outside the previous one-minute application rate window.
   delete from app_private.rate_limits where user_id=candidate and action='recruitment_apply';
 
-  -- Exercise a changed mode, expired approval, and deleted intent without consuming the fixture's invite.
+  -- Exercise withdrawn invitation consent, expired approval, and deleted intent without consuming the fixture's invite.
   begin
     perform public.universal_intent('save',jsonb_build_object('input',offer||'{"title":"선택한 카공 의사"}'));
     select id into strict selected_intent from app_private.user_intents where user_id=candidate and title='선택한 카공 의사';
     application:=public.group_recruitment('apply',jsonb_build_object('groupId',history_id,'intentId',selected_intent,'criteria',activity));
     application_id:=(application->>'id')::uuid;
-    update public.private_user_data set social_mode='E' where user_id=candidate;
+    update public.private_user_data set accepting_invites=false where user_id=candidate;
     assert public.group_recruitment('mine') @> jsonb_build_array(jsonb_build_object('id',application_id,'status','INVALIDATED'));
-    update public.private_user_data set social_mode='I' where user_id=candidate;
-    update public.private_user_data set social_mode='I' where user_id=host;
-    assert public.group_recruitment('mine') @> jsonb_build_array(jsonb_build_object('id',application_id,'status','INVALIDATED'));
-    update public.private_user_data set social_mode='E' where user_id=host;
+    update public.private_user_data set accepting_invites=true where user_id=candidate;
     perform set_config('request.jwt.claim.sub',host::text,true);
     assert public.group_recruitment('review',jsonb_build_object('applicationId',application_id,'decision','approve'))->>'status'='APPROVED';
     perform set_config('request.jwt.claim.sub',candidate::text,true);

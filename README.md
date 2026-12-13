@@ -17,7 +17,7 @@ npm ci
 npm run demo
 ```
 
-[체험 앱 열기](http://localhost:8185) · **로그인 또는 가입**에서 새 테스트 계정을 만들거나 소셜링 A–F로 시작합니다. 계정을 동시에 쓰려면 브라우저 프로필을 나누세요.
+[체험 앱 열기](http://localhost:8185) · **로그인 또는 가입**에서 역할마다 새 테스트 계정을 만듭니다. 계정을 동시에 쓰려면 브라우저 프로필을 나누세요.
 
 | 할 일 | 명령 |
 | --- | --- |
@@ -47,7 +47,7 @@ npm run setup
 npm run dev
 ```
 
-**웹 주소는 http://localhost:8081**입니다. 공개 목록에서 시작하며 체험에 신청할 때 로그인합니다. 가상 운영자 **한여름**으로 **내 정보 → 프로그램 운영**을 열어 로컬 예시를 만들 수 있습니다. AI는 **모든 활동 보기 → Find Friend AI**에서 사용합니다. `Ctrl+C`를 누르면 이번 `dev`가 시작한 서비스가 종료됩니다. 이전에 시작한 서비스는 계속 실행됩니다.
+**웹 주소는 http://localhost:8081**입니다. 공개 목록에서 시작하며 체험에 신청할 때 로그인합니다. AI는 **모든 활동 보기 → Find Friend AI**에서 사용합니다. `Ctrl+C`를 누르면 이번 `dev`가 시작한 서비스가 종료됩니다. 이전에 시작한 서비스는 계속 실행됩니다.
 
 `npm run dev`는 로컬 Supabase의 적용 이력을 확인하고 대기 중인 마이그레이션을 자동으로 적용합니다. 적용 건수는 터미널에 표시됩니다. SQL 오류나 적용 순서 충돌이 있으면 개발 서버 시작을 중단합니다.
 
@@ -60,9 +60,7 @@ npm run dev
 | AI 없이 앱만 처음 실행 | `npm ci`, `npm run db:start`, `npm run setup:local`, `npm run web` |
 | 네이티브 미리보기 | `npm run ios` 또는 `npm run android`. Android 에뮬레이터는 Expo 설정의 Supabase 호스트를 `10.0.2.2`로 지정합니다. |
 
-표준 개발 DB의 기본 로그인과 자동 회귀용 데이터는 설치 설정에 따릅니다. 대표 2:2 체험은 `npm run demo`로, 자동 검사는 [별도 테스트 DB](docs/TESTING.md#로컬-db와-브라우저에서-확인)에서 실행합니다.
-
-V5.1의 기본 로컬 DB가 있는 경우 기존 스택을 사용합니다. 이전 루트의 `.env.local`은 보존되며, Expo에서 별도 지정했던 값은 `frontend/.env.local`에 다시 설정합니다. `npm run setup:local`은 기존 프론트엔드 설정 파일을 덮어쓰지 않습니다.
+표준 개발 DB는 마이그레이션으로 준비합니다. 합성 계정과 체험 프로그램을 초기화하는 공식 진입점은 `npm run demo`입니다. 자동 검사는 [별도 테스트 DB](docs/TESTING.md#로컬-db와-브라우저에서-확인)에서 실행합니다. `npm run setup:local`은 기존 프론트엔드 설정 파일을 보존합니다.
 
 ### 주소와 설정
 
@@ -77,8 +75,8 @@ V5.1의 기본 로컬 DB가 있는 경우 기존 스택을 사용합니다. 이�
 
 ## 체험과 테스트
 
-- [V13.1 직접 체험](docs/SCENARIOS.md) · 파트너 초대, 두 팀의 수락, 첫 만남과 공동 참여
-- [V13.1 개발 보고서](docs/V13.1_REPORT.md) · [구조와 데이터](docs/V13.1_ARCHITECTURE.md) · [매칭 성능](docs/V13.1_PERFORMANCE.md)
+- [V13.2 직접 체험](docs/SCENARIOS.md) · 파트너 초대, 두 팀의 수락, 첫 만남과 공동 참여
+- [V13.2 개발 보고서](docs/V13.2_REPORT.md) · [삭제 및 유지 검토](docs/V13.2_LEGACY_AUDIT.md) · [매칭 성능](docs/V13.2_PERFORMANCE.md)
 - [검사 명령과 통과 기준](docs/TESTING.md) · [프로젝트 개발 기준](docs/DEVELOPMENT.md)
 - [웹·DB 배포](docs/DEPLOYMENT_RUNBOOK.md) · [공급자 설정](docs/PROVIDER_SETUP.md) · [파일럿 운영](docs/PILOT_RUNBOOK.md)
 - [이전 버전과 업그레이드](docs/RELEASES.md)

@@ -9,8 +9,7 @@ import { money, sessionTime } from '@/features/experience-programs/contract';
 import { hasOpenSocialing, useSocialingStatus } from '@/features/socialing/api';
 import { formats, seoulTime } from '@/features/socialing/contract';
 import { queryClient, useApp, useCommand, useData } from '@/lib/api';
-import { mockMode } from '@/lib/config';
-import { purposes, schedules, useFriendGroup, useFriendGroupWrite, useGroupActivities, type FriendGroup } from './api';
+import { useFriendGroup, useFriendGroupWrite, useGroupActivities, type FriendGroup } from './api';
 import { GroupEngagementNotice } from './GroupEngagementNotice';
 import { GroupWorkspace } from './GroupWorkspace';
 import { useFriendCommitment } from './commitment-api';
@@ -18,7 +17,6 @@ import { conversationStage, openGroupPoll } from './group-engagement';
 import { TeamOffer } from './TeamOffer';
 import { IntroDeck } from './IntroDeck';
 import { IntroSafety } from './IntroSafety';
-import { MatchPreferences } from './MatchPreferences';
 
 export default function FriendGroupHome({ manage = false, member, section }: { manage?: boolean; member?: string; section?: string }) {
   const uid = useApp((state) => state.uid);
@@ -31,7 +29,6 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
   const status = useFriendGroup();
   const socialing = useSocialingStatus(Boolean(self?.active) && status.data?.state === 'IDLE');
   const group = status.error ? undefined : status.data;
-  const [form, setForm] = useState(false);
   const [reviewRoom, setReviewRoom] = useState<string>();
   const write = useFriendGroupWrite();
   const leaveGroup = useCommand();
@@ -63,7 +60,7 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
     {status.isPending && <Skeleton count={2} />}
     <ErrorText error={status.error} retry={() => void status.refetch()} />
     {group && !active && <>
-      {group.state === 'IDLE' && !form && <Card>
+      {group.state === 'IDLE' && <Card>
         <Heading title={closed ? '다음 친구 그룹을 찾아보세요' : '같이할 활동부터 골라보세요'}
           subtitle={closed ? undefined : '날짜와 활동이 맞는 친구를 찾아요.'} />
         {closed && <GroupEngagementNotice engagement={closed} />}
@@ -73,29 +70,8 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
               onPress={() => router.push({ pathname: '/socialing', params: { mode: 'friend' } })} />
             <NavRow href={{ pathname: '/socialing', params: { mode: 'solo' } }} title="혼자 참여하기" icon="compass" push />
             <NavRow href={{ pathname: '/socialing', params: { mode: 'known' } }} title="아는 사람과 새 활동하기" icon="calendar" push />
-            {mockMode && <Button label={group.prefs || closed ? '다시 매칭받기' : '친구 그룹 매칭 시작'} variant="ghost"
-              icon="users" onPress={() => setForm(true)} />}
           </>}
       </Card>}
-      {group.state === 'WAITING' && <Card>
-        <Badge icon="clock">매칭 대기 중</Badge>
-        <Heading title="조건이 맞는 친구를 찾고 있어요" subtitle="그룹이 준비되면 알림에서 수락할 수 있어요." />
-        {group.prefs && <T type="small">{[region, purposes[group.prefs.purpose], '직선 ' + group.prefs.km + 'km',
-          group.prefs.minAge + '~' + group.prefs.maxAge + '세', ...group.prefs.schedule.map((slot) => schedules[slot]),
-          '활동당 ' + money(group.prefs.budget)].filter(Boolean).join(' · ')}</T>}
-        {group.needsConsent && <T>조건 수정에서 멤버 소개 공개에 동의하면 4인 매칭을 계속할 수 있어요.</T>}
-        <Row style={{ flexWrap: 'wrap' }}>
-          <Button label="조건 수정" compact onPress={() => setForm(!form)} />
-          <Button label="매칭 상태 확인" compact variant="secondary" busy={write.isPending} onPress={() => write.mutate({ action: 'refresh' })} />
-          <Button label="대기 취소" compact variant="ghost" disabled={write.isPending} onPress={() => {
-            setForm(false); write.mutate({ action: 'cancel' });
-          }} />
-        </Row>
-      </Card>}
-      {form && !invite && <T type="small">그룹이 열리면 48시간 동안 알아가고 첫 활동을 정할 수 있어요. 시간이 더 필요하면 그룹원과 연장할 수 있어요.</T>}
-      {form && !invite && <MatchPreferences self={self} profileReady={group.profileReady} prefs={group.prefs ?? undefined} pending={write.isPending}
-        close={() => setForm(false)} submit={(prefs) => write.mutate({ action: 'join', body: { ...prefs, consent: true, disclosureConsent: true } },
-          { onSuccess: () => setForm(false) })} />}
       {invite && group.offer ? (group.socialing?.review ? <TeamOffer key={group.offer} group={group} offer={group.offer}
         review={group.socialing.review} context={<SocialingContext details={group.socialing} />} /> : <Card>
         <Badge tone="success" icon="users">새 그룹 제안</Badge>
@@ -128,7 +104,7 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
           {manage ? <GroupWorkspace key={active + ':' + (member ?? '')} group={group} room={active} initialMember={member} section={section}
             leaving={leaveGroup.isPending} leaveError={leaveGroup.error}
             onLeave={(rematch) => leaveGroup.mutate({ action: 'leave_group', body: { groupId: active } },
-              { onSuccess: () => { if (rematch) setForm(true); } })} />
+              { onSuccess: () => { if (rematch) router.push('/socialing'); } })} />
             : <GroupOverview group={group} room={active} self={self} />}
           {manage && !section && !member && group.intro.length > 0 && <Button label={unseen >= 0 ? '멤버 소개 이어보기' : '멤버 소개 다시보기'}
             variant="ghost" onPress={() => setReviewRoom(active)} />}

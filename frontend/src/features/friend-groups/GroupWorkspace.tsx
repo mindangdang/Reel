@@ -10,7 +10,7 @@ import { occupations, useFriendGroupWrite, type FriendGroup } from './api';
 import { FriendActivities, GroupPrograms } from './FriendGroupActivities';
 import { GroupEngagementNotice } from './GroupEngagementNotice';
 import { IntroSafety } from './IntroSafety';
-import { PrivacyChoices } from './MatchPreferences';
+import { PrivacyChoices } from './PrivacyChoices';
 
 export function GroupWorkspace({ group, room, initialMember, section, leaving, leaveError, onLeave }: {
   group: FriendGroup; room: string; initialMember?: string; section?: string; leaving: boolean; leaveError: unknown; onLeave: (rematch: boolean) => void;

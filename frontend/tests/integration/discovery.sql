@@ -90,11 +90,11 @@ begin
   assert public.group_preflight(body)='{"state":"ready"}';
   created_group:=(public.app_command('create_group',body)->>'id')::uuid;
   assert (select count(*) from public.group_invitations i where i.group_id=created_group)=5;
-  perform public.app_command('social_preferences','{"mode":"I"}');
+  perform public.app_command('invitation_consent','{"acceptingInvites":true}');
   perform set_config('request.jwt.claim.sub',first::text,true);
   perform public.app_command('accept_invite',jsonb_build_object('groupId',created_group));
   perform set_config('request.jwt.claim.sub',host::text,true);
-  perform public.app_command('social_preferences','{"mode":"E"}');
+  perform public.app_command('invitation_consent','{"acceptingInvites":false}');
   perform set_config('request.jwt.claim.sub',second::text,true);
   perform public.transit_consent('revoke');
   perform set_config('request.jwt.claim.sub',host::text,true);

@@ -8,7 +8,7 @@ import { projectRoot } from '../../../scripts/local-db.mjs';
 
 const mode = process.argv[2];
 const measuring = mode === 'benchmark' || mode === 'benchmark-scaled';
-const prefix = mode === 'browser-setup' ? 'DONGNE_E2E' : 'DONGNE_TEST';
+const prefix = 'DONGNE_TEST';
 const setting = (key) => process.env[prefix + '_' + key];
 const workdir = realpathSync(setting('STACK_DIR'));
 const apiPort = setting('API_PORT');
@@ -160,15 +160,11 @@ if (mode === 'benchmark-scaled') {
 try {
   people(2, 'save_settings', preferences);
   const gym = supply(2, 'FACILITY');
-  if (mode !== 'browser-setup') {
-    rejected(() => create(2, gym.id), /권한/);
-    rejected(() => partner(1, 'review', { id: gym.id, status: 'APPROVED' }), /권한/);
-  }
+  rejected(() => create(2, gym.id), /권한/);
+  rejected(() => partner(1, 'review', { id: gym.id, status: 'APPROVED' }), /권한/);
   assert.equal(review(gym, 'APPROVED').status, 'APPROVED');
   const program = ops(2, schedule(2, create(2, gym.id)), 'ops_publish');
-  if (mode === 'browser-setup') {
-    console.log(JSON.stringify({ id: program.id, title, partner: gym.id }));
-  } else if (mode === 'community-pods-benchmark') {
+  if (mode === 'community-pods-benchmark') {
     const roster = Array.from({ length: 101 }, (_, index) => index + 100);
     addScenarioUsers(roster);
     const legacyPlanner = readFileSync(new URL('../../../infrastructure/supabase/migrations/202612090066_social_pods.sql', import.meta.url), 'utf8')
