@@ -5,9 +5,8 @@ import { View } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Badge, Busy, Button, Card, useColors, ErrorText, Heading, NavRow, Row, Screen, T } from '@/components/ui';
 import { supabase, useApp, useData } from '@/lib/api';
-import { interests, interactiveDemo, pilotOrigin } from '@/lib/config';
+import { interests, pilotOrigin } from '@/lib/config';
 import { detachPush } from '@/lib/push';
-import { getLocalAiOrigin } from '@/features/ai/config';
 import type { Self } from '@/lib/types';
 
 
@@ -24,7 +23,6 @@ function ProfileContent({ self }: { self: Self }) {
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const [copy, setCopy] = useState<'copied' | 'failed'>();
-  const demo = interactiveDemo && self.photo?.startsWith('fixture:');
   async function copyInviteId() {
     if (self.id !== useApp.getState().uid) return;
     setCopy(undefined);
@@ -93,11 +91,5 @@ function ProfileContent({ self }: { self: Self }) {
         <Button label="회원 탈퇴 요청" variant="danger" onPress={() => router.push('/settings?section=delete')} />
       </Row>
     </Card>
-    {demo && <Card>
-      <T type="h3" accessibilityRole="header">개발 도구</T>
-      <NavRow href="/onboarding?accounts=1" title="테스트 계정 전환" icon="users" />
-      <NavRow href="/settings?section=clock" title="테스트 서버 시간 제어" icon="clock" />
-      {Boolean(getLocalAiOrigin()) && <NavRow href="/ai" title="AI 대화 체험" icon="message-circle" />}
-    </Card>}
   </Screen>;
 }

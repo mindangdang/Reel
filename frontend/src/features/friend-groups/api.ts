@@ -126,7 +126,7 @@ export function useFriendChatVisit(room: string, active: boolean, candidatesVisi
 export function useFriendGroupWrite() {
   const uid = useApp((state) => state.uid);
   return useMutation({
-    mutationFn: ({ action, body = {} }: { action: 'join' | 'cancel' | 'accept' | 'decline' | 'review' | 'privacy' | 'refresh' | 'extend' | 'team_vote' | 'team_accept' | 'rematch'; body?: RpcBody }) =>
+    mutationFn: ({ action, body = {} }: { action: 'accept' | 'decline' | 'review' | 'privacy' | 'extend' | 'team_vote' | 'team_accept' | 'rematch'; body?: RpcBody }) =>
       rpcOutput('friend_group', action, body, group),
     onSuccess: (current, { action }) => {
       if (!uid || uid !== useApp.getState().uid) return;

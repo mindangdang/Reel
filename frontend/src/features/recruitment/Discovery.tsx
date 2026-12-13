@@ -28,7 +28,7 @@ export default function Discovery() {
   const uid = useApp((state) => state.uid);
   const self = useData('self');
   const catalog = useIntentCatalog(uid ?? undefined);
-  const list = useRecruitmentList(criteria, Boolean(self.data?.socialMode));
+  const list = useRecruitmentList(criteria, Boolean(self.data?.active));
   const groups = list.data?.pages.flatMap((page) => page.groups) ?? [];
   const found = [...new Map(groups.map((group) => [group.id, group])).values()];
   const checking = list.data?.pages.some((page) => page.checking);
@@ -36,15 +36,13 @@ export default function Discovery() {
     catalog.data?.activities.find(({ id }) => id === activity.id)?.label ?? '').filter(Boolean);
   return <Screen back pageWidth={720}>
     <Heading title="모집 중인 그룹" subtitle={activityNames?.length ? activityNames.join(criteria?.combination === 'all' ? ' · ' : ' / ') : '함께하고 싶은 동네 그룹을 찾아보세요.'} />
-    {criteria && self.data?.socialMode === 'I' && <Button label="이 활동을 만남 의사로 등록" compact variant="secondary"
+    {criteria && self.data?.active && <Button label="이 활동을 만남 의사로 등록" compact variant="secondary"
       onPress={() => {
         useApp.setState({ intentDraft: criteria });
         router.push({ pathname: '/meeting-intent', params: { fromSearch: 'yes' } });
       }} />}
     {self.isPending ? <Skeleton /> : self.error ? <ErrorText error={self.error} retry={() => void self.refetch()} /> :
-      !self.data?.socialMode ? <Empty title="시작할 모드를 선택해 주세요" icon="users">
-        <NavRow href="/settings?section=social" title="내 모드 설정" icon="settings" />
-      </Empty> : <>
+      <>
         {list.isPending ? <Skeleton /> : list.isError && !list.data ?
           <ErrorText error={list.error} retry={() => void list.refetch()} /> : <>
             {checking && <Card accessibilityLiveRegion="polite"><T type="small">일부 그룹과의 이동시간을 확인하고 있어요.</T>

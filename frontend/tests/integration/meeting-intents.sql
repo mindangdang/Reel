@@ -1,4 +1,4 @@
--- Reuse the five documented fixture accounts. All changes roll back.
+-- Use isolated integration fixture accounts. All changes roll back.
 begin;
 do $scenario$
 <<fixture>>
@@ -13,7 +13,7 @@ declare
   base constant jsonb:='{"title":"검증용 카페 모임","status":"active","scope":"new","purpose":"hobby","intensity":3}';
   times jsonb:=jsonb_build_array(jsonb_build_object('start',t+interval '1 day','end',t+interval '1 day 2 hours'));
   primary_id uuid; secondary_id uuid; paused jsonb; input jsonb; search jsonb;
-  command_body jsonb; people jsonb; entries jsonb; plan jsonb; group_id uuid; i int;
+  command_body jsonb; entries jsonb; plan jsonb; group_id uuid; i int;
 begin
   assert not has_table_privilege('authenticated','app_private.user_intents','SELECT');
   assert not has_table_privilege('authenticated','app_private.user_intent_activities','UPDATE');
@@ -23,8 +23,7 @@ begin
   assert app_private.intent_activity_score(array['cafe-study'],array['cafe-tour'],true,true,true,false) between .5 and .99;
   assert app_private.intent_activity_score(array['cafe-study'],array['running'],true,true,true,true)=0;
   delete from app_private.user_intents where user_id in (first_friend,second_friend,third_friend);
-  delete from app_private.meeting_intents where user_id in (first_friend,second_friend,third_friend);
-  update public.private_user_data set social_mode='I',accepting_invites=true where user_id in (first_friend,second_friend,third_friend);
+  update public.private_user_data set accepting_invites=true where user_id in (first_friend,second_friend,third_friend);
 
   perform set_config('request.jwt.claim.sub',first_friend::text,true);
   input:=base||jsonb_build_object('activities',combination_activities,'scheduleCondition','required','availability',times,
@@ -64,22 +63,11 @@ begin
   perform set_config('request.jwt.claim.sub',host::text,true);
   search:=jsonb_build_object('activities','[{"label":"카공"},{"id":"cafe-tour"}]'::jsonb,'combination','any',
     'frequency','weekly','frequencyCondition','required','scheduleCondition','flexible','purpose','hobby');
-  people:=public.friend_discovery('new',jsonb_build_object('intent',search))->'people';
-  assert people @> jsonb_build_array(jsonb_build_object('id',first_friend,'intents','[{"reason":"same_activity"}]'::jsonb));
-  assert people @> jsonb_build_array(jsonb_build_object('id',second_friend));
-  assert not people @> jsonb_build_array(jsonb_build_object('id',third_friend));
-  assert jsonb_array_length(people)=(select count(distinct v->>'id') from jsonb_array_elements(people) v);
-  assert not people::text like '%"availability"%' and not people::text like '%나만 보는 일정%';
-  assert public.app_query('profile',jsonb_build_object('id',first_friend))->'intents' @> jsonb_build_array(jsonb_build_object('id',primary_id));
+  assert (select cards @> '[{"reason":"same_activity"}]' from app_private.intents_for(host,first_friend,'new',
+    app_private.intent_search_input(search)||jsonb_build_object('keys',app_private.intent_keys(search->'activities'))));
+  assert public.app_query('profile',jsonb_build_object('id',first_friend))->'intents'
+    @> jsonb_build_array(jsonb_build_object('id',primary_id));
   assert not public.app_query('profile',jsonb_build_object('id',first_friend))::text like '%나만 보는 일정%';
-  assert public.friend_discovery('new',jsonb_build_object('intent',search||'{"purpose":"study"}'))->'people'='[]';
-  assert public.friend_discovery('new',jsonb_build_object('intent',search||'{"frequency":"once"}'))->'people'='[]';
-  assert public.friend_discovery('new',jsonb_build_object('intent',search||'{"sameGender":true}'))->'people'='[]';
-  begin
-    perform public.friend_discovery('new',jsonb_build_object('intent',search||'{"method":"call"}'));
-    raise assert_failure using message='disabled delivery method allowed';
-  exception when raise_exception then null;
-  end;
 
   command_body:=jsonb_build_object('invitees',jsonb_build_array(first_friend,second_friend),'name','V6.2 SQL 활동 그룹','intent',search);
   plan:=public.group_preflight(command_body);
@@ -115,7 +103,8 @@ begin
   perform set_config('request.jwt.claim.sub',first_friend::text,true);
   assert public.universal_intent('list')->'intents' @> jsonb_build_array(jsonb_build_object('id',primary_id,'status','expired'));
   perform set_config('request.jwt.claim.sub',host::text,true);
-  assert public.friend_discovery('new',jsonb_build_object('intent',search))->'people'='[]';
+  assert not (public.app_query('profile',jsonb_build_object('id',first_friend))->'intents'
+    @> jsonb_build_array(jsonb_build_object('id',primary_id)));
 end
 $scenario$;
 rollback;

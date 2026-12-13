@@ -13,8 +13,7 @@ port = 54322
 major_version = 17
 
 [db.seed]
-enabled = true
-sql_paths = ["./seed.sql"]
+enabled = false
 
 [studio]
 enabled = true
@@ -36,9 +35,6 @@ enabled = true
 
 [storage]
 enabled = true
-
-[functions.dev-session]
-verify_jwt = false
 
 [functions.transit-refresh]
 verify_jwt = false

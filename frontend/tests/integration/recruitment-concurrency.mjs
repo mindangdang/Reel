@@ -12,7 +12,7 @@ export async function verifyRecruitmentReservations({ database, seed, fixture, d
   const setForTest = (id) => "select set_config('request.jwt.claim.sub','" + id + "',false);";
   const recruitment = (actor, action, body) => data(rpc(actor, 'group_recruitment', action, body));
   const prefs = database(`
-    select jsonb_agg(jsonb_build_object('id',user_id,'mode',social_mode,'accepting',accepting_invites,
+    select jsonb_agg(jsonb_build_object('id',user_id,'accepting',accepting_invites,
       'age',age_tolerance,'travel',max_travel_minutes))
     from public.private_user_data where user_id in (${profileIds});`);
   const markers = database(`select jsonb_build_object('lastAudit',coalesce(max(id),0),'start',clock_timestamp())
@@ -31,8 +31,7 @@ export async function verifyRecruitmentReservations({ database, seed, fixture, d
       ${setForTest(host)} select public.group_recruitment('settings','{"groupId":"${groupId}","status":"OPEN"}');`).join('\n');
 
     database(`
-      update public.private_user_data set age_tolerance=10,max_travel_minutes=180,accepting_invites=true,
-        social_mode=case when user_id='${host}' then 'E' else 'I' end where user_id in (${profileIds});
+      update public.private_user_data set age_tolerance=10,max_travel_minutes=180,accepting_invites=true where user_id in (${profileIds});
       ${setup}`);
 
     for (const [index, groupId] of groups.entries()) {
@@ -61,9 +60,9 @@ export async function verifyRecruitmentReservations({ database, seed, fixture, d
         entity in (${groupIds}) or entity in (
           select id from app_private.group_join_applications where group_id in (${groupIds})));
       delete from public.groups where id in (${groupIds});
-      update public.private_user_data p set social_mode=old.mode,accepting_invites=old.accepting,
+      update public.private_user_data p set accepting_invites=old.accepting,
         age_tolerance=old.age,max_travel_minutes=old.travel
-      from jsonb_to_recordset(:'prefs'::jsonb) old(id uuid,mode text,accepting boolean,age int,travel int)
+      from jsonb_to_recordset(:'prefs'::jsonb) old(id uuid,accepting boolean,age int,travel int)
       where p.user_id=old.id;`, { prefs, markers });
   }
 }

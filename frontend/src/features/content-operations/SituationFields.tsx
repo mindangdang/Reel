@@ -5,7 +5,7 @@ import { situationIcons, situationMetadata, type SituationMetadata } from '@/fea
 
 export const defaultSituation: SituationMetadata = {
   description: '', icon: 'users', purpose: 'friend', availability: [], days: [], hours: [], months: [], tags: [],
-  modes: ['E', 'I'], requires: 'offline', representative: false, priority: 0, enabled: true,
+  requires: 'offline', representative: false, priority: 0, enabled: true,
 };
 const iconLabels = ['카페', '아침', '밤', '운동', '공부', '전시', '쇼핑', '산책', '친구', '시즌', '게임'];
 const days = ['월', '화', '수', '목', '금', '토', '일'];
@@ -65,9 +65,6 @@ export function SituationFields({ value, onChange, advanced, setAdvanced }: {
       <Field label="추천 우선순위 (-100~100)" value={priority}
         onChangeText={(text) => { setPriority(text); update('priority', text.trim() ? Number(text) : 0); }} />
       <T>공개 모드</T>
-      <Row style={{ flexWrap: 'wrap' }}>{([['E', 'E 모드'], ['I', 'I 모드'], ['both', '두 모드 모두']] as const).map(([mode, label]) =>
-        <Choice key={mode} label={label} active={mode === 'both' ? value.modes.length === 2 : value.modes.length === 1 && value.modes.includes(mode)}
-          onPress={() => update('modes', mode === 'both' ? ['E', 'I'] : [mode])} />)}</Row>
       <T>필요한 기능</T>
       <Row style={{ flexWrap: 'wrap' }}>{requirements.map(([feature, label]) =>
         <Choice key={feature} label={label} active={value.requires === feature} onPress={() => update('requires', feature)} />)}</Row>

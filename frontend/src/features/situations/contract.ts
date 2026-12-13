@@ -16,7 +16,7 @@ export const situationMetadata = z.strictObject({
   startsAt: date.optional(), endsAt: date.optional(),
   tags: z.array(z.string().regex(/^[A-Za-z0-9-]{1,30}$/)).max(8),
   representative: z.boolean(), priority: z.int().min(-100).max(100),
-  enabled: z.boolean(), modes: z.array(z.enum(['E', 'I'])).min(1).max(2).refine((modes) => new Set(modes).size === modes.length),
+  enabled: z.boolean(),
   requires: z.enum(['offline', 'activities', 'voice', 'online', 'dating']),
 }).refine((item) => !item.startsAt || !item.endsAt || Date.parse(item.startsAt) < Date.parse(item.endsAt));
 

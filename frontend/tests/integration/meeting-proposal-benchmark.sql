@@ -10,9 +10,7 @@ begin
   for example in select * from (values
     ('V6 홈 주요 조회',$call$jsonb_build_array(public.app_query('self'),public.situation_home('list','{"timezone":"Asia/Seoul"}'),public.app_query('invites'),public.lightning_read('list'))$call$),
     ('V7 홈 주요 조회',$call$jsonb_build_array(public.app_query('self'),public.v7_market('cohort'),public.intent_catalog('list'),public.v7_discovery('search'),public.v7_proposal('list'),public.social_story('discover_v7'))$call$),
-    ('V6 친구 탐색',$call$public.friend_discovery('new')$call$),
     ('V7 사람 탐색',$call$public.v7_discovery('search')$call$),
-    ('V6 활동 탐색',$call$public.friend_discovery('new','{"intentActivity":"coffee"}')$call$),
     ('V7 활동 탐색',$call$public.v7_discovery('search','{"activity":"coffee","purpose":"friend"}')$call$),
     ('V7 참가자 상세',$call$public.v7_discovery('profile','{"person":"10000000-0000-4000-8000-000000000002"}')$call$),
     ('V7 만남 기회·자동 조합',$call$public.v7_proposal('search','{"activity":"coffee","purpose":"friend"}')$call$),
@@ -85,8 +83,8 @@ select gen_random_uuid() id, n from generate_series(1,200) n;
 
 insert into auth.users(id,aud,role,email,email_confirmed_at,created_at,updated_at)
 select id,'authenticated','authenticated','perf-'||n||'@example.invalid',now(),now(),now() from v7_benchmark_profiles;
-insert into public.private_user_data(user_id,birth_date,terms_at,identity_at,face_at,status,social_mode)
-select id,u.birth_date,now(),now(),now(),'ACTIVE','I'
+insert into public.private_user_data(user_id,birth_date,terms_at,identity_at,face_at,status,accepting_invites)
+select id,u.birth_date,now(),now(),now(),'ACTIVE',true
 from v7_benchmark_profiles cross join v7_benchmark_accounts x join public.private_user_data u on u.user_id=x.b;
 insert into public.profiles(user_id,nickname,gender,photo_path,bio,region,last_active)
 select id,'성능 가상 '||n,p.gender,'benchmark/'||id,'',p.region,app_private.clock()-interval '3 days'

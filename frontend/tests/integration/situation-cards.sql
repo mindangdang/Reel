@@ -7,14 +7,14 @@ declare
   operator_uid constant uuid:='10000000-0000-4000-8000-000000000030';
   metadata constant jsonb:='{"description":"동네에서 같이 걸어요.","icon":"map-pin","purpose":"companion","availability":[],
     "days":[],"hours":[],"months":[],"tags":["outdoors"],"representative":true,"priority":100,
-    "modes":["I"],"enabled":true,"requires":"offline"}';
+    "enabled":true,"requires":"offline"}';
   replacement jsonb:='{"id":"a-test-situation","title":"함께 걷기","activityIds":["walk"],"active":true}';
   first_home jsonb;
   second_home jsonb;
 begin
   assert not has_table_privilege('authenticated','app_private.activity_shortcuts','SELECT');
   assert not has_function_privilege('anon','public.situation_home(text,jsonb)','EXECUTE');
-  assert not has_function_privilege('authenticated','app_private.situation_home_snapshot(uuid,text,text)','EXECUTE');
+  assert not has_function_privilege('authenticated','app_private.situation_home_snapshot(uuid,text)','EXECUTE');
 
   perform set_config('request.jwt.claim.sub',pending_uid::text,true);
   begin
@@ -23,7 +23,7 @@ begin
   exception when insufficient_privilege then null;
   end;
 
-  update public.private_user_data set social_mode='I' where user_id in (viewer,other_viewer);
+  update public.private_user_data set accepting_invites=true where user_id in (viewer,other_viewer);
   delete from public.user_interests where user_id in (viewer,other_viewer);
   delete from app_private.lifestyle_fields where user_id in (viewer,other_viewer);
   delete from app_private.activity_saves where user_id in (viewer,other_viewer);
@@ -102,9 +102,6 @@ begin
   assert public.intent_catalog('manage')->'presets' @> '[{"id":"a-test-situation","situation":{"enabled":true}}]';
   perform set_config('request.jwt.claim.sub',viewer::text,true);
   assert public.situation_home('list')->'representative' @> '[{"id":"a-test-situation"}]';
-  update public.private_user_data set social_mode='E' where user_id=viewer;
-  assert not public.situation_home('list')->'representative' @> '[{"id":"a-test-situation"}]';
-  update public.private_user_data set social_mode='I' where user_id=viewer;
   perform set_config('request.jwt.claim.sub',operator_uid::text,true);
   perform public.situation_home('save_preset',replacement||jsonb_build_object('situation',metadata||'{"endsAt":"2026-12-06T00:00:00Z"}'));
   perform set_config('request.jwt.claim.sub',viewer::text,true);

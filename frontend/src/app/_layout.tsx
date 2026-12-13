@@ -42,7 +42,7 @@ function Routes() {
       event: '*', schema: 'public', table: 'chat_policy_revisions', filter: `viewer=eq.${uid}`,
     }, () => {
       useApp.getState().clear();
-      void Promise.all(['discovery_map', 'profile', 'group', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment', 'story_discovery', 'story_photo', 'photo', 'v7_discovery', 'v7_proposal', 'v7_relationship', 'experience_programs', 'v82_people', 'v82_program_summary', 'joint_experience', 'discovery_preview', 'community_activity_summary', 'activity_connections', 'activity_card_facts', 'friend_group', 'friend_activity', 'friend_commitment', 'friend_program', 'friend_points', 'socialing', 'socialing-peers', 'socialing-shares', 'socialing-benefits'].map((action) =>
+      void Promise.all(['profile', 'group', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment', 'story_discovery', 'story_photo', 'photo', 'v7_discovery', 'v7_proposal', 'v7_relationship', 'experience_programs', 'v82_people', 'v82_program_summary', 'joint_experience', 'discovery_preview', 'community_activity_summary', 'activity_connections', 'activity_card_facts', 'friend_group', 'friend_activity', 'friend_commitment', 'friend_program', 'friend_points', 'socialing', 'socialing-peers', 'socialing-shares', 'socialing-benefits'].map((action) =>
         queryClient.resetQueries({ queryKey: [uid, action] })));
     }).subscribe();
     return () => { void supabase.removeChannel(channel); };
@@ -104,7 +104,6 @@ function Routes() {
       <Stack.Screen name="lightning-new" />
       <Stack.Screen name="group-experience" />
       <Stack.Screen name="content-admin" />
-      <Stack.Screen name="create-group" options={{ presentation: 'modal' }} />
       <Stack.Screen name="propose" options={{ presentation: 'modal' }} />
       <Stack.Screen name="payment" options={{ presentation: 'modal' }} />
       <Stack.Screen name="checkin" options={{ presentation: 'modal' }} />
@@ -118,7 +117,6 @@ function Routes() {
       <Stack.Screen name="report" />
       <Stack.Screen name="dispute" />
       <Stack.Protected guard={mockMode} redirectTo="/activities">
-        <Stack.Screen name="legacy-friend-discovery" />
         <Stack.Screen name="people-and-activities" />
         <Stack.Screen name="people-settings" />
         <Stack.Screen name="availability" />

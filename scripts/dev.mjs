@@ -15,7 +15,7 @@ const children = [];
 const interrupt = () => controller.abort();
 process.on('SIGINT', interrupt);
 process.on('SIGTERM', interrupt);
-if (process.channel && process.env.EXPO_PUBLIC_DONGNE_INTERACTIVE_DEMO === '1') {
+if (process.channel && process.env.DONGNE_DEMO_CHILD === '1') {
   process.on('disconnect', interrupt);
   process.channel.unref();
 }
@@ -73,7 +73,7 @@ function startWeb(port, backendPort, supabase) {
     // Metro's development env merges dotenv over shell values. Keep explicit stack selection separate.
     EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL: supabase?.API_URL ?? expoEnvironment.EXPO_PUBLIC_SUPABASE_URL,
     EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY: supabase?.PUBLISHABLE_KEY ?? expoEnvironment.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-    EXPO_PUBLIC_DONGNE_DEV_APP_MODE: supabase ? 'mock' : expoEnvironment.EXPO_PUBLIC_APP_MODE,
+    EXPO_PUBLIC_DONGNE_DEV_APP_MODE: process.env.DONGNE_DEMO_CHILD === '1' ? 'mock' : expoEnvironment.EXPO_PUBLIC_APP_MODE,
     EXPO_PUBLIC_DONGNE_DEV_AI_URL: mode === 'demo-web' ? '' : supabase || process.env.BACKEND_PORT || expoEnvironment.EXPO_PUBLIC_AI_API_URL
       ? (expoEnvironment.EXPO_PUBLIC_AI_API_URL ?? `http://127.0.0.1:${backendPort}`)
       : undefined,

@@ -40,12 +40,6 @@ begin
   gid:=(public.app_command('create_group',
     jsonb_build_object('name','V6.1 초대 검증','invitees',array[author,third]))->>'id')::uuid;
   invitation:=jsonb_build_object('groupId',gid);
-  begin
-    perform public.social_story('set','{"text":"새 이야기","scope":"all"}');
-    raise assert_failure using message='E viewer posted a story';
-  exception when raise_exception then null;
-  end;
-
   perform set_config('request.jwt.claim.sub',author::text,true);
   perform public.social_profile('set_lifestyle','{"key":"budget","value":"10to30","public":true}');
   perform public.social_profile('set_lifestyle','{"key":"smoke","value":"no","public":false}');
@@ -67,12 +61,13 @@ begin
     raise assert_failure using message='street address accepted';
   exception when raise_exception then null;
   end;
-  perform public.app_command('social_preferences','{"mode":"E"}');
+  perform public.app_command('invitation_consent','{"acceptingInvites":false}');
   perform set_config('request.jwt.claim.sub',viewer::text,true);
-  assert public.social_story('view',peer) is null;
+  assert app_private.story_visible(viewer,author,'new') is null;
   perform set_config('request.jwt.claim.sub',author::text,true);
-  perform public.app_command('social_preferences','{"mode":"I","acceptingInvites":true}');
+  perform public.app_command('invitation_consent','{"acceptingInvites":true}');
   perform set_config('request.jwt.claim.sub',viewer::text,true);
+  assert app_private.story_visible(viewer,author,'new')->>'id'=story->>'id';
   assert public.social_story('view',peer)->>'id'=story->>'id';
   assert public.social_profile('view',peer)->'lifestyle'='[{"key":"budget","value":"10to30","common":true}]';
   assert public.social_profile('wishlist',peer)->'items' @> jsonb_build_array(jsonb_build_object('id',aid,'common',true));
@@ -89,7 +84,7 @@ begin
   assert (select r.revision from public.discovery_revisions r where r.viewer=auth.uid())=own_revision+1;
   assert public.app_query('profile',peer) is null and public.social_profile('view',peer) is null;
   assert public.social_profile('wishlist',peer) is null and public.social_story('view',peer) is null;
-  assert not public.friend_discovery('new')->'people' @> jsonb_build_array(peer);
+  assert not public.app_query('recommendations') @> jsonb_build_array(peer);
   perform set_config('request.jwt.claim.sub',author::text,true);
   assert app_private.discovery_blocked(author,viewer);
   assert public.app_query('invites')='[]';

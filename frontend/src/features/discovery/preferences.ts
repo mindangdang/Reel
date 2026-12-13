@@ -6,7 +6,6 @@ import { routeState } from './route-contract';
 
 const preferencesSchema = z.object({ ageTolerance: z.int().min(0).max(10), maxTravelMinutes: z.int().min(1).max(180) });
 export type DiscoveryPreferences = z.infer<typeof preferencesSchema>;
-export const defaultPreferences: DiscoveryPreferences = { ageTolerance: 3, maxTravelMinutes: 90 };
 export function refreshInvite(groupId: string) {
   return rpcOutput('invite_readiness', 'refresh', { groupId }, z.object({ state: routeState }));
 }
@@ -23,7 +22,7 @@ export function useDiscoveryPreferences() {
       cache.setQueryData(key, data);
       useApp.getState().clear();
       await cache.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === uid &&
-        ['discovery_map', 'group_candidates', 'profile', 'social_profile', 'invites'].includes(String(queryKey[1])) });
+        ['group_candidates', 'profile', 'social_profile', 'invites'].includes(String(queryKey[1])) });
     },
   });
   return { result, save };

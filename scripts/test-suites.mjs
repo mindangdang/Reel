@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { get } from 'node:http';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -16,7 +17,7 @@ const database = {
   socialing: [integration + 'friend-groups.mjs', 'socialing'],
   'pilot-readiness': [integration + 'pilot-readiness.mjs'],
   'release-security': [integration + 'release-security.mjs'],
-  'friend-group-activation': [integration + 'friend-groups.mjs', 'activation'],
+  'group-commitment': [integration + 'friend-groups.mjs', 'commitment'],
   'friend-group-conversation': [integration + 'friend-groups.mjs', 'conversation'],
   'social-groups': ['--test', '--test-force-exit', integration + 'social-groups.test.mjs'],
   'meeting-proposals': [integration + 'meeting-proposals.mjs'],
@@ -27,7 +28,6 @@ const database = {
   'community-quality': [integration + 'supplier-programs.mjs', 'community-quality'],
 };
 const benchmarks = {
-  'friend-groups': [integration + 'friend-groups.mjs', 'benchmark'],
   socialing: [integration + 'friend-groups.mjs', 'benchmark-socialing'],
   proposals: [integration + 'meeting-proposals.mjs', 'benchmark'],
   programs: [integration + 'program-enrollment.mjs', 'benchmark'],
@@ -55,7 +55,7 @@ function stackFiles() {
   const newFixturesAndMigrations = execFileSync('git', ['ls-files', '-z', '--other', '--exclude-standard',
     '--', 'infrastructure/supabase/migrations/*.sql', 'infrastructure/supabase/fixtures/', 'infrastructure/supabase/functions/'], options);
   return (tracked + newFixturesAndMigrations).split('\0').filter((file) =>
-    /^infrastructure\/supabase\/(?:config\.toml$|seed\.sql$|supabase\.lock$|(?:fixtures|functions|migrations)\/)/.test(file)
+    /^infrastructure\/supabase\/(?:config\.toml$|supabase\.lock$|(?:fixtures|functions|migrations)\/)/.test(file)
     && !file.split('/').some((part) => part.startsWith('.env')));
 }
 
@@ -103,12 +103,13 @@ async function verifyUpgrade(label, version, explain) {
       input, encoding: 'utf8', env: { ...env, PGHOST: url.hostname, PGPORT: url.port,
         PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
     }).trim();
+    psql(readFileSync(join(projectRoot, integration, 'group-history-fixture.sql'), 'utf8'));
     const friendGroups = label !== 'v10';
     const exchange = version >= '202612090086';
     const fixture = readFileSync(join(projectRoot, integration, 'friend-group-upgrade.sql'), 'utf8');
     const [baseFixtures, groupFixtures, exchangeFixtures] = fixture.split(/^-- V11(?:\.1)? fixture follows\.$/m);
     psql(baseFixtures + (friendGroups ? groupFixtures : '') + (exchange ? exchangeFixtures : ''));
-    const tables = ['public.profiles', 'public.groups', 'public.group_members', 'public.messages',
+    const tables = ['auth.users', 'public.private_user_data', 'public.deposits', 'public.payment_transactions', 'public.profiles', 'public.groups', 'public.group_members', 'public.messages',
       'app_private.experience_members', 'app_private.experience_finance', 'app_private.experience_attendance'];
     if (friendGroups) tables.push('app_private.friend_group_matches', 'app_private.friend_group_offers',
       'app_private.friend_group_queue', 'app_private.friend_group_activities',
@@ -123,7 +124,7 @@ async function verifyUpgrade(label, version, explain) {
           'ATTENDED',3,null)`);
       tables.push('app_private.v12_payments');
     }
-    if (label === 'v13.0') {
+    if (label === 'v13.0' || label === 'v13.1') {
       psql(`insert into app_private.socialing_units(id,owner,paired,activity,district,purpose,state,joined_at,expires_at)
         values('60000000-0000-4000-8000-000000000071','10000000-0000-4000-8000-000000000001',false,
           'boardgame','마포구','friend','WAITING',statement_timestamp(),statement_timestamp()+interval '7 days');
@@ -133,7 +134,13 @@ async function verifyUpgrade(label, version, explain) {
           array['1+1+1+1'],array['여성','남성'],20000);`);
       tables.push('app_private.socialing_units', 'app_private.socialing_preferences');
     }
+    if (label === 'v13.1') {
+      psql(readFileSync(join(projectRoot, integration, 'pre-upgrade-intent.sql'), 'utf8'));
+      tables.push('app_private.user_intents', 'app_private.user_intent_activities');
+    }
     const addedColumns = {
+      'app_private.user_intents': ['legacy'],
+      'public.private_user_data': ['social_mode', 'accepting_invites'],
       'app_private.v12_payments': ['lease_expires_at'],
       'app_private.friend_group_matches': ['activation_v113','created_at','replacements'],
       'app_private.friend_group_queue': ['disclosure_at','respond_by','reminder_at', ...(version < '202612090083' ? ['interests'] : [])],
@@ -145,6 +152,9 @@ async function verifyUpgrade(label, version, explain) {
       'app_private.socialing_units': ['rematched_at'],
       'app_private.socialing_preferences': ['relationship_intent'],
     };
+    if (version < '202612130119') {
+      tables.splice(tables.indexOf('public.private_user_data'), 1);
+    }
     const columns = (table) => (addedColumns[table] ?? []).map((name) => `'${name}'`).join(',');
     const snapshot = () => tables.map((table) => psql(`select count(*)||':'||md5(string_agg(row,row order by row)) from
       (select (to_jsonb(t)-array[${columns(table)}]::text[])::text row from ${table} t) s;`));
@@ -157,6 +167,7 @@ async function verifyUpgrade(label, version, explain) {
     assert.equal(applyLocalMigrations({ workdir }), pending.length);
     assert.equal(applyLocalMigrations({ workdir }), 0);
     assert.deepEqual(snapshot(), before);
+    psql(readFileSync(join(projectRoot, integration, 'legacy-catalog.sql'), 'utf8'));
     if (plans) console.log('Current execution plans\n' + psql(plans));
     process.stdout.write(`PASS ${label.toUpperCase()} → current, ${pending.length} migrations, ${tables.length} preserved tables, no second application\n`);
   } finally {
@@ -166,24 +177,45 @@ async function verifyUpgrade(label, version, explain) {
 }
 
 async function waitForExpo(url, web) {
-  for (let attempt = 0; attempt < 60; attempt++) {
+  for (let attempt = 0; attempt < 120; attempt++) {
     if (web.exitCode !== null || web.signalCode !== null) throw new Error('Expo exited before it was ready.');
-    const response = await fetch(url + '/status', { signal: AbortSignal.timeout(1_000) }).catch(() => null);
-    if (response?.ok && await response.text() === 'packager-status:running') return;
+    const status = await new Promise((resolve) => {
+      const request = get(url + '/status', { agent: false, signal: AbortSignal.timeout(5_000) }, (response) => {
+        let body = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk) => { body += chunk; });
+        response.once('end', () => resolve(response.statusCode === 200 && body));
+        response.once('error', () => resolve(false));
+      });
+      request.once('error', () => resolve(false));
+    });
+    if (status === 'packager-status:running') return;
     await delay(1_000);
   }
   throw new Error('Expo did not become ready.');
 }
 
-async function verifyDevSession(apiUrl) {
-  const response = await fetch(apiUrl + '/functions/v1/dev-session', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
-    signal: AbortSignal.timeout(10_000),
+function checkLegacyCatalog(stack) {
+  const url = new URL(stack.DB_URL);
+  const input = readFileSync(join(projectRoot, integration, 'legacy-catalog.sql'), 'utf8');
+  execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1'], {
+    input, env: { ...env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
+      PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
+    stdio: ['pipe', 'inherit', 'inherit'],
   });
-  const body = await response.json().catch(() => null);
-  if (response.status !== 400 || body?.error !== 'Invalid account') {
-    throw new Error(`Supabase dev-session is unavailable (HTTP ${response.status}). Check the native Edge Function project path.`);
-  }
+}
+
+function loadTestFixtures(stack, kind) {
+  const url = new URL(stack.DB_URL);
+  const input = kind === 'e2e' ? `
+    insert into app_private.local_fixture_authorization(singleton) values(true);
+    update app_private.runtime set mock=true;
+  ` : readFileSync(join(projectRoot, integration, 'group-history-fixture.sql'), 'utf8');
+  execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-f', '-'], {
+    input, env: { ...env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
+      PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
 }
 
 async function run(kind, names, extra) {
@@ -201,18 +233,19 @@ async function run(kind, names, extra) {
     started = true;
     runDatabase('start', { workdir });
     const stack = stackEnvironment({ workdir, apiPort, dbPort });
-    await verifyDevSession(stack.API_URL);
+    checkLegacyCatalog(stack);
+    loadTestFixtures(stack, kind);
 
     const testEnv = { ...env, DONGNE_TEST_STACK_DIR: workdir, DONGNE_TEST_API_PORT: apiPort, DONGNE_TEST_DB_PORT: dbPort };
     if (kind === 'e2e') {
       const webPort = '18081';
-      const url = 'http://localhost:' + webPort;
+      const url = 'http://127.0.0.1:' + webPort;
       Object.assign(testEnv, {
         DONGNE_E2E_STACK_DIR: workdir, DONGNE_E2E_API_PORT: apiPort, DONGNE_E2E_DB_PORT: dbPort,
-        DONGNE_E2E_URL: url,
+        DONGNE_E2E_URL: url, DONGNE_E2E_DB_URL: stack.DB_URL,
       });
       web = spawn(process.execPath, [join(projectRoot, 'node_modules/expo/bin/cli'), 'start',
-        '--web', '--host', 'localhost', '--port', webPort], {
+        '--web', '--host', 'localhost', '--port', webPort, '--max-workers', '2'], {
         cwd: join(projectRoot, 'frontend'), stdio: ['ignore', 'inherit', 'inherit'],
         env: { ...env, CI: 'true', EXPO_NO_DOTENV: '1',
           EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL: stack.API_URL, EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY: stack.PUBLISHABLE_KEY,
@@ -230,7 +263,7 @@ async function run(kind, names, extra) {
       console.log(`\n[${kind}] ${name}`);
       if (index) {
         await supabase(workdir, ['db', 'reset', '--local']);
-        await verifyDevSession(stack.API_URL);
+        loadTestFixtures(stack, kind);
       }
       try {
         await command(process.execPath, [...configurations[kind][name], ...extra], { env: testEnv });
@@ -258,7 +291,7 @@ async function main() {
     const cutoffs = [
       ['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'],
       ['v11.2', '202612100087'], ['v11.3', '202612100091'], ['v12', '202612100097'], ['v12.1', '202612100102'], ['v12.2', '202612110104'], ['v12.3', '202612110108'],
-      ['v13.0', '202612120113'],
+      ['v13.0', '202612120113'], ['v13.1', '202612130119'],
     ];
     if (selection.length > 1 || selection.length === 1 && !explain && !cutoffs.some(([label]) => label === selection[0])) {
       throw new Error('Use upgrade, upgrade --plans, or upgrade followed by a version.');

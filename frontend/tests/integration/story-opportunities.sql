@@ -21,8 +21,8 @@ begin
   delete from app_private.rate_limits where user_id in (owner_id,met_id,new_id) and action like 'story_%';
   delete from public.user_blocks where blocker in (owner_id,met_id,new_id) and blocked in (owner_id,met_id,new_id);
   update app_private.runtime set test_now=t;
-  update public.private_user_data set social_mode='I',accepting_invites=true where user_id in (owner_id,met_id,new_id);
-  update public.private_user_data set social_mode='E' where user_id=met_id;
+  update public.private_user_data set accepting_invites=true where user_id in (owner_id,met_id,new_id);
+  update public.private_user_data set accepting_invites=false where user_id=met_id;
   perform app_private.mock_transit_routing(owner_id);
   insert into app_private.v7_preferences(user_id,discoverable) values(owner_id,true)
     on conflict(user_id) do update set discoverable=true;
@@ -38,8 +38,8 @@ begin
   if public.social_story('view',jsonb_build_object('id',owner_id))->>'text' is distinct from '기존 일상 스토리' then
     raise exception 'V6 audience changed';
   end if;
-  update public.private_user_data set social_mode='E' where user_id=owner_id;
-  update public.private_user_data set social_mode='I' where user_id=met_id;
+  update public.private_user_data set accepting_invites=false where user_id=owner_id;
+  update public.private_user_data set accepting_invites=true where user_id=met_id;
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
   own:=public.social_story('get_v7');
   if own->'canPost' is distinct from 'true'::jsonb or own->'savedScope' is distinct from 'null'::jsonb then

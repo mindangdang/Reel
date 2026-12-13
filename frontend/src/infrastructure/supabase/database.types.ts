@@ -852,7 +852,6 @@ export type Database = {
           face_at: string | null;
           identity_at: string | null;
           notifications_enabled: boolean;
-          social_mode: string | null;
           status: string;
           terms_at: string | null;
           user_id: string;
@@ -867,7 +866,6 @@ export type Database = {
           face_at?: string | null;
           identity_at?: string | null;
           notifications_enabled?: boolean;
-          social_mode?: string | null;
           status?: string;
           terms_at?: string | null;
           user_id: string;
@@ -881,7 +879,6 @@ export type Database = {
           face_at?: string | null;
           identity_at?: string | null;
           notifications_enabled?: boolean;
-          social_mode?: string | null;
           status?: string;
           terms_at?: string | null;
           user_id?: string;
@@ -1183,8 +1180,6 @@ export type Database = {
       content_operation: { Args: { action: string; body?: Json }; Returns: Json };
       content_operation_item: { Args: { activity_id: string }; Returns: Json };
       content_operation_write: { Args: { action: string; body?: Json }; Returns: Json };
-      dev_mock_enabled: { Args: Record<PropertyKey, never>; Returns: boolean };
-      dev_seed_email: { Args: { slot: number }; Returns: string };
       experience_command: { Args: { action: string; body?: Json }; Returns: Json };
       product_observation: { Args: { action: string; body?: Json }; Returns: Json };
       experience_partner: { Args: { action: string; body?: Json }; Returns: Json };
@@ -1207,7 +1202,6 @@ export type Database = {
       };
       finish_memory_photo_cleanup: { Args: { photos: string[] }; Returns: undefined };
       finish_push: { Args: { batch: Json }; Returns: undefined };
-      friend_discovery: { Args: { action: string; body?: Json }; Returns: Json };
       intent_catalog: { Args: { action: string; body?: Json }; Returns: Json };
       group_recruitment: { Args: { action: string; body?: Json }; Returns: Json }
       group_experience_read: { Args: { action: string; body?: Json }; Returns: Json };
@@ -1222,7 +1216,6 @@ export type Database = {
         Args: { actor: string; consent?: boolean; mid: string; operation: string; photo: string };
         Returns: Json;
       };
-      meeting_intent: { Args: { action: string; body?: Json }; Returns: Json };
       universal_intent: { Args: { action: string; body?: Json }; Returns: Json };
       pending_memory_photo_cleanup: { Args: Record<PropertyKey, never>; Returns: string[] };
       record_face: {

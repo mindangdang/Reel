@@ -15,10 +15,10 @@ begin
       values(gen_random_uuid(),uid,uid::text,jsonb_build_object('sub',uid::text,'email','neighbor'||lpad(n::text,2,'0')||'@example.invalid'),'email',t,t,t);
     slot_age := case n when 5 then 30 when 6 then 31 else 26+n%4 end;
     photo := 'fixture:'||(n);
-    insert into public.private_user_data(user_id,birth_date,terms_at,identity_at,face_at,status,created_at,social_mode,accepting_invites)
+    insert into public.private_user_data(user_id,birth_date,terms_at,identity_at,face_at,status,created_at,accepting_invites)
     values(uid,((t at time zone 'Asia/Seoul')::date-make_interval(years=>slot_age))::date,t,
       case when n<>9 then t end,case when n<>9 and n<>10 then t end,case when n in (9,10) then 'PENDING' else 'ACTIVE' end,t,
-      case when n not in (9,10) then 'I' end,true);
+      n not in (9,10));
     if n<>9 then insert into public.identity_verifications(user_id,provider,reference,verified_at) values(uid,'mock','seed-identity-'||n,t); end if;
     if n not in (9,10) then insert into public.face_verifications(user_id,provider,reference,verified_at,photo_path) values(uid,'mock','seed-face-'||n,t,photo); end if;
     insert into public.profiles(user_id,nickname,gender,photo_path,bio,region,last_active)

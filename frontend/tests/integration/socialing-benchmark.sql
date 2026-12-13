@@ -12,6 +12,8 @@ select u.id,p.uid,1,tstzmultirange(tstzrange(t.starts,t.starts+interval '3 hours
 from app_private.socialing_units u join friend_benchmark_pool p on p.uid in (u.owner,u.partner)
 cross join lateral (select p.fixture_time+interval '3 days'+case when p.isolated then interval '6 hours' else interval '0' end starts) t;
 
+-- Candidate quality computation is injected here only for small benchmark runs.
+-- QUALITY CHECK
 create temp table socialing_benchmark_time on commit drop as select clock_timestamp() starts;
 do $$begin perform app_private.socialing_match_batch(); end$$;
 with elapsed as materialized (
@@ -30,6 +32,10 @@ select jsonb_build_object('pool',(select count(*) from friend_benchmark_pool),'j
   'composition',(select jsonb_object_agg(composition,n) from (select composition,count(*) n from groups group by composition) g),
   'meanFit',(select round(avg(fit),3) from pairs),'weakestPair',(select round(min(fit),3) from pairs),
   'violations',(select count(*) from pairs where fit is null or not safe),
+  'candidateQuality',(select to_jsonb(q) from socialing_benchmark_quality q),
+  'waitingUnits',(select count(*) from app_private.socialing_units where state='WAITING'),
+  'oldestWaitingMinutes',(select round(max(extract(epoch from app_private.clock()-joined_at)/60))
+    from app_private.socialing_units where state='WAITING'),
   'invalidWindows',(select count(*) from app_private.socialing_matches m
     join app_private.socialing_preferences p on p.unit=any(m.units) where not p.windows @> m.windows)) from elapsed;
 

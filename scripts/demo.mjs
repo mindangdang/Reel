@@ -9,7 +9,7 @@ import { applyLocalMigrations, projectRoot, resetLocalDatabase, runDatabase } fr
 import { stackConnection } from './local-env.mjs';
 import { acquireDemoLock } from './demo-lock.mjs';
 
-const fingerprint = createHash('sha256').update(projectRoot + '\0socialing-v13.1').digest('hex').slice(0, 12);
+const fingerprint = createHash('sha256').update(projectRoot + '\0socialing-v13.2').digest('hex').slice(0, 12);
 const root = join(realpathSync(homedir()), '.find-friend-demo-' + fingerprint);
 const workdir = join(root, 'infrastructure');
 const project = 'dongne-friend-demo-' + fingerprint;
@@ -98,7 +98,7 @@ function seed(stack) {
   if (!marker(stack)) {
     const fixture = readFileSync(new URL('../infrastructure/supabase/fixtures/demo/socialing.sql', import.meta.url), 'utf8');
     query(stack, "begin; set local dongne.demo_stack_id='" + stack.identity.id + "'; " + fixture + ' commit;');
-    console.log('A~F의 역할과 성인 태권도 참가자 100명을 준비했습니다.');
+    console.log('성인 태권도 참가자 100명을 준비했습니다. 각 역할은 앱에서 새로 가입합니다.');
   }
   if (checksum(stack) !== stack.identity.id) throw new Error('데모 데이터의 스택 식별자가 일치하지 않습니다.');
 }
@@ -180,7 +180,7 @@ async function main() {
     if (command === 'reset') return console.log('체험 DB만 초기화했습니다.');
     const env = { ...process.env, DONGNE_DEV_STACK_DIR: workdir, DONGNE_DEV_API_PORT: apiPort,
       DONGNE_DEV_DB_PORT: dbPort, DONGNE_WEB_PORT: webPort, BACKEND_PORT: backendPort, BACKEND_HOST: '127.0.0.1',
-      EXPO_NO_DOTENV: '1', EXPO_PUBLIC_DONGNE_INTERACTIVE_DEMO: '1', EXPO_PUBLIC_DONGNE_DEV_AI_URL: 'http://127.0.0.1:' + backendPort };
+      EXPO_NO_DOTENV: '1', DONGNE_DEMO_CHILD: '1', EXPO_PUBLIC_DONGNE_DEV_AI_URL: 'http://127.0.0.1:' + backendPort };
     if (option === '--ai') await requireAvailablePort(Number(backendPort));
     if (stopping) return;
     console.log('체험 앱 http://localhost:' + webPort);

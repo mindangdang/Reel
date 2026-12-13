@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
-import { intentCard } from '@/features/meeting-intents/api';
 import { idSchema, timeSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient } from '@/lib/api';
@@ -21,7 +20,9 @@ const card = z.object({
   invitees: z.array(z.object({ id: idSchema, nickname: z.string(), status })).max(5),
 });
 const groups = z.array(z.object({ id: idSchema, name: z.string() }));
-const candidates = z.array(z.object({ id: idSchema, nickname: z.string(), photo: z.string(), intent: intentCard.nullable() }));
+const candidates = z.array(z.object({ id: idSchema, nickname: z.string(), photo: z.string(), intent: z.object({
+  title: z.string(), activity: z.string(), startsAt: timeSchema, endsAt: timeSchema,
+}).nullable() }));
 const venues = z.array(z.object({ id: idSchema, name: z.string(), address: z.string() }));
 
 export type Lightning = z.infer<typeof card>;

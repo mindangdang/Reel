@@ -2,13 +2,13 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 
-const root = resolve(process.argv[2] ?? 'frontend/src');
+const root = resolve(process.argv.slice(2).find((arg) => !arg.startsWith('--')) ?? 'frontend/src');
 const platformSuffixes = ['', '.web', '.native', '.ios', '.android'];
 const extensions = ['.ts', '.tsx'];
 const files = readdirSync(root, { recursive: true }).filter((name) => /\.[cm]?tsx?$/.test(name) && !name.endsWith('.d.ts'));
 const sourceFiles = new Set(files.map((file) => join(root, file)));
 const retiredPaths = ['features/v7-market', 'components/invite-card', 'components/person-card', 'components/profile-form',
-  'components/social-mode', 'features/discovery/seoul-boundaries'];
+  'components/social-mode', 'features/discovery/seoul-boundaries', 'features/discovery/Explore', 'features/groups/CreateGroup'];
 
 // Cross-feature composition uses these named entry points. Each entry lists its consumers and the UI or contract shared.
 const publicModules = new Map([
@@ -39,7 +39,6 @@ const publicModules = new Map([
   ['friend-groups/PointWallet', ['social-profile']], // Wallet embedded in the profile tab.
   ['groups/ChatGroupSettings', ['chat']], // Existing chat room membership and settings UI.
   ['lightning-meetings/LightningList', ['meetings']], // Lightning plans on the appointments screen.
-  ['maps/KakaoBase', ['discovery']], // Map rendering for discovery and group memories.
   ['maps/SeoulBase', ['discovery', 'experiences']],
   ['meeting-intents/ActivityPicker', ['discovery', 'people-discovery']], // Shared activity and intent inputs.
   ['meeting-intents/IntentConditions', ['discovery']],
@@ -128,10 +127,12 @@ function checkLayer(from, to) {
 }
 
 const runtimeGraph = new Map();
+const dependencyGraph = new Map();
 const crossFeatureEdges = new Set();
 for (const file of sourceFiles) {
   const from = describe(file);
   const runtime = new Set();
+  const dependencies = new Set();
   const pure = featureOf(from) && isPure(from.replace(/\.[cm]?tsx?$/, ''));
   for (const { name, runtime: atRuntime } of references(file)) {
     if (pure && ['react', 'react-native', 'expo-router', '@tanstack/react-query'].includes(name))
@@ -139,6 +140,7 @@ for (const file of sourceFiles) {
     for (const target of resolveTargets(file, name)) {
       const to = describe(target);
       checkLayer(from, to);
+      dependencies.add(target);
       if (atRuntime) {
         runtime.add(target);
         if (featureOf(from) && featureOf(to) && featureOf(from) !== featureOf(to)) crossFeatureEdges.add(`${from} → ${to}`);
@@ -146,6 +148,7 @@ for (const file of sourceFiles) {
     }
   }
   runtimeGraph.set(file, runtime);
+  dependencyGraph.set(file, dependencies);
 }
 
 const visited = new Set();
@@ -164,6 +167,30 @@ function inspect(file) {
 }
 
 for (const file of runtimeGraph.keys()) inspect(file);
+if (process.argv.includes('--reachable')) {
+  const reachable = new Set();
+  function reach(file) {
+    if (reachable.has(file)) return;
+    reachable.add(file);
+    for (const dependency of dependencyGraph.get(file) ?? []) reach(dependency);
+  }
+  for (const file of sourceFiles) {
+    if (describe(file).startsWith('app/')) reach(file);
+  }
+  const frontend = dirname(root);
+  const tests = join(frontend, 'tests');
+  const entries = [join(frontend, 'index.ts'), ...readdirSync(tests, { recursive: true })
+    .filter((name) => /\.[cm]?[jt]sx?$/.test(name)).map((name) => join(tests, name))];
+  for (const entry of entries) {
+    for (const { name } of references(entry)) {
+      for (const dependency of resolveTargets(entry, name)) reach(dependency);
+    }
+  }
+  for (const file of sourceFiles) {
+    if (!reachable.has(file)) problems.add('Unreachable source: ' + describe(file));
+  }
+}
+
 console.log(`Checked ${runtimeGraph.size} source files and ${crossFeatureEdges.size} cross-feature runtime imports.`);
 if (problems.size) {
   console.error([...problems].join('\n'));
