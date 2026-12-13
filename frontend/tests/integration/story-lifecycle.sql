@@ -13,7 +13,6 @@ declare
   blocked jsonb;
 begin
   delete from app_private.social_stories where user_id=author;
-  delete from app_private.meeting_intents where user_id=author;
   delete from app_private.availability_windows where user_id=author;
   update public.private_user_data set accepting_invites=true where user_id=author;
   perform set_config('request.jwt.claim.sub',author::text,true);

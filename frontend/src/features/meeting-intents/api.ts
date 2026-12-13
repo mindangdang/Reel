@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
-import { idSchema, timeSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
+import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient } from '@/lib/api';
 import { catalogSchema, intentList } from './contract';
@@ -9,12 +9,6 @@ export const activityLabels = {
   meet: '가볍게 만나기', food: '밥 먹기', coffee: '커피', fitness: '운동', run: '러닝',
   pc: 'PC방', walk: '산책', movie: '영화', study: '스터디', popup: '전시·팝업', other: '기타 활동',
 } as const;
-
-export const intentCard = z.object({
-  storyId: idSchema.optional(), intensity: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-  activity: z.enum(['meet', 'food', 'coffee', 'fitness', 'run', 'pc', 'walk', 'movie', 'study', 'popup', 'other']), title: z.string().optional(), startsAt: timeSchema, endsAt: timeSchema,
-});
-export type IntentCard = z.infer<typeof intentCard>;
 
 export const intentLabels = ['공개 안 함', '시간 맞으면 만나요', '가까운 시일 내에 만나요', '지금도 만날 수 있어요'] as const;
 

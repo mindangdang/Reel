@@ -68,7 +68,7 @@ export function LightningForm({ me, meeting, target, groupId, onSaved }: FormPro
             <Avatar name={person.nickname} path={person.photo} size={42} />
             <Choice label={person.nickname} active={selected}
               onPress={() => setSelection((list) => selected ? list.filter((id) => id !== person.id) : list.length < 5 ? [...list, person.id] : list)} />
-            {person.intent && <Badge>{activityLabels[person.intent.activity]}</Badge>}
+            {person.intent && <Badge>{person.intent.title}</Badge>}
           </Row>;
         })}
       </Card>}

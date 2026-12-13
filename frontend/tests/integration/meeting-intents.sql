@@ -23,7 +23,6 @@ begin
   assert app_private.intent_activity_score(array['cafe-study'],array['cafe-tour'],true,true,true,false) between .5 and .99;
   assert app_private.intent_activity_score(array['cafe-study'],array['running'],true,true,true,true)=0;
   delete from app_private.user_intents where user_id in (first_friend,second_friend,third_friend);
-  delete from app_private.meeting_intents where user_id in (first_friend,second_friend,third_friend);
   update public.private_user_data set accepting_invites=true where user_id in (first_friend,second_friend,third_friend);
 
   perform set_config('request.jwt.claim.sub',first_friend::text,true);

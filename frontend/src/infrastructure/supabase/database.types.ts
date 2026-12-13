@@ -1216,7 +1216,6 @@ export type Database = {
         Args: { actor: string; consent?: boolean; mid: string; operation: string; photo: string };
         Returns: Json;
       };
-      meeting_intent: { Args: { action: string; body?: Json }; Returns: Json };
       universal_intent: { Args: { action: string; body?: Json }; Returns: Json };
       pending_memory_photo_cleanup: { Args: Record<PropertyKey, never>; Returns: string[] };
       record_face: {

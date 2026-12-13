@@ -134,7 +134,12 @@ async function verifyUpgrade(label, version, explain) {
           array['1+1+1+1'],array['여성','남성'],20000);`);
       tables.push('app_private.socialing_units', 'app_private.socialing_preferences');
     }
+    if (label === 'v13.1') {
+      psql(readFileSync(join(projectRoot, integration, 'pre-upgrade-intent.sql'), 'utf8'));
+      tables.push('app_private.user_intents', 'app_private.user_intent_activities');
+    }
     const addedColumns = {
+      'app_private.user_intents': ['legacy'],
       'public.private_user_data': ['social_mode', 'accepting_invites'],
       'app_private.v12_payments': ['lease_expires_at'],
       'app_private.friend_group_matches': ['activation_v113','created_at','replacements'],
