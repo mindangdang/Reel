@@ -9,19 +9,17 @@ import { applyLocalMigrations, projectRoot, resetLocalDatabase, runDatabase } fr
 import { stackConnection } from './local-env.mjs';
 import { acquireDemoLock } from './demo-lock.mjs';
 
-const fingerprint = createHash('sha256').update(projectRoot).digest('hex').slice(0, 12);
+const fingerprint = createHash('sha256').update(projectRoot + '\0socialing-v13.1').digest('hex').slice(0, 12);
 const root = join(realpathSync(homedir()), '.find-friend-demo-' + fingerprint);
 const workdir = join(root, 'infrastructure');
 const project = 'dongne-friend-demo-' + fingerprint;
-const [apiPort, dbPort, inboxPort, webPort, backendPort] = ['61841', '61842', '61843', '8185', '8186'];
+const [apiPort, dbPort, inboxPort, webPort, backendPort] = ['61851', '61852', '61853', '8185', '8186'];
 const [command, option] = process.argv.slice(2);
 const demoCohorts = {
   taekwondo: '62000000-0000-4000-8000-000000000001',
-  regular: '62000000-0000-4000-8000-000000000002',
-  walk: '62000000-0000-4000-8000-000000000003',
 };
 const timeChoices = [...Object.keys(demoCohorts).flatMap((activity) => [activity + '-start', activity + '-end']),
-  'friend-start', 'friend-end', 'pods-ready', 'now'];
+  'friend-start', 'friend-end', 'now'];
 delete process.env.SUPABASE_STACK;
 
 function prepare() {
@@ -36,13 +34,14 @@ function prepare() {
   const destination = join(workdir, 'supabase');
   mkdirSync(destination, { recursive: true });
   if (realpathSync(destination) !== destination) throw new Error('체험 데이터베이스 설정 경로를 확인해 주세요.');
-  for (const name of ['migrations', 'functions', 'seed.sql', 'supabase.lock']) {
+  for (const name of ['migrations', 'functions', 'supabase.lock']) {
     cpSync(join(source, name), join(destination, name), {
       recursive: true, filter: (path) => !path.split('/').some((part) => part.startsWith('.env')),
     });
   }
   const config = readFileSync(join(source, 'config.toml'), 'utf8')
     .replace(/^project_id = "dongne-friend"$/m, 'project_id = "' + project + '"')
+    .replace(/^(\[db\.seed\]\nenabled\s*=\s*)true$/m, '$1false')
     .replace(/^(port\s*=\s*)5432([123])$/gm, (_, assignment, index) => assignment + [apiPort, dbPort, inboxPort][Number(index) - 1]);
   if (!config.includes(project) || ![apiPort, dbPort, inboxPort].every((port) => config.includes('port = ' + port))) {
     throw new Error('체험 스택 설정의 이름과 포트를 확인해 주세요.');
@@ -73,7 +72,7 @@ const checksum = (stack) => query(stack, 'select stack_id from app_private.inter
 function setDemoTime(stack, choice) {
   const [activity, phase] = choice.split('-');
   const point = phase === 'start' ? 'starts_at' : 'ends_at';
-  const timestamp = choice === 'now' ? 'null' : choice === 'pods-ready' ? "statement_timestamp()+interval '21 minutes'"
+  const timestamp = choice === 'now' ? 'null'
     : activity === 'friend' ? `(select ${point}+interval '1 minute'
       + case when '${phase}'='end' then make_interval(mins=>c.checkin_after) else interval '0' end
       from app_private.v7_proposals cross join public.app_config c
@@ -96,18 +95,12 @@ function setDemoTime(stack, choice) {
 }
 
 function seed(stack) {
-  const runFixture = (filename) => {
-    const fixture = readFileSync(new URL('../infrastructure/supabase/fixtures/demo/' + filename, import.meta.url), 'utf8');
-    query(stack, "begin; set local dongne.demo_stack_id='" + stack.identity.id + "'; " + fixture + ' commit;');
-  };
   if (!marker(stack)) {
-    runFixture('base.sql');
-    console.log('가상 사용자와 활동 데이터를 준비했습니다.');
+    const fixture = readFileSync(new URL('../infrastructure/supabase/fixtures/demo/socialing.sql', import.meta.url), 'utf8');
+    query(stack, "begin; set local dongne.demo_stack_id='" + stack.identity.id + "'; " + fixture + ' commit;');
+    console.log('A~F의 역할과 성인 태권도 참가자 100명을 준비했습니다.');
   }
   if (checksum(stack) !== stack.identity.id) throw new Error('데모 데이터의 스택 식별자가 일치하지 않습니다.');
-  runFixture('activity-connections.sql');
-  runFixture('community-quality.sql');
-  runFixture('friend-groups.sql');
 }
 
 async function main() {
@@ -155,7 +148,7 @@ async function main() {
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
   try {
-    release = await acquireDemoLock({ directory: join(root, 'in-use'), project: projectRoot, port: 61844,
+    release = await acquireDemoLock({ directory: join(root, 'in-use'), project: projectRoot, port: 61854,
       onRecovery: () => console.log('이전 체험 실행에서 남은 잠금을 정리했어요.') });
     await requireAvailablePort(Number(webPort));
     if (stopping) return;

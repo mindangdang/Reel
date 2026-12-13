@@ -1153,6 +1153,9 @@ export type Database = {
       app_command: { Args: { action: string; body?: Json }; Returns: Json };
       friend_commitment: { Args: { action: string; body?: Json }; Returns: Json };
       socialing: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_missions: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_hold: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_partner_chat: { Args: { action: string; body?: Json }; Returns: Json };
       socialing_shares: { Args: { action: string; body?: Json }; Returns: Json };
       socialing_benefits: { Args: { action: string; body?: Json }; Returns: Json };
       socialing_invite_preview: { Args: { invite: string }; Returns: Json };

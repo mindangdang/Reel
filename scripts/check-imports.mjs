@@ -54,6 +54,7 @@ const publicModules = new Map([
   ['relationships/MeetingGroup', ['meeting-proposals']], // Create a group after a verified proposal.
   ['situations/FriendSituations', ['relationships']], // Activity presets in the relationship flow.
   ['social-profile/lifestyle', ['experiences', 'people-discovery', 'recruitment']], // Public lifestyle field presentation.
+  ['socialing/PartnerChat', ['friend-groups']], // Private partner chat during match review.
   ['social-stories/DiscoveryStories', ['meeting-opportunities']], // Story entry in discovery.
   ['social-stories/StoryPreview', ['discovery', 'meeting-opportunities', 'social-profile']],
 ]);

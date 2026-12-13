@@ -126,13 +126,14 @@ export function useFriendChatVisit(room: string, active: boolean, candidatesVisi
 export function useFriendGroupWrite() {
   const uid = useApp((state) => state.uid);
   return useMutation({
-    mutationFn: ({ action, body = {} }: { action: 'join' | 'cancel' | 'accept' | 'decline' | 'review' | 'privacy' | 'refresh' | 'extend'; body?: RpcBody }) =>
+    mutationFn: ({ action, body = {} }: { action: 'join' | 'cancel' | 'accept' | 'decline' | 'review' | 'privacy' | 'refresh' | 'extend' | 'team_vote' | 'team_accept' | 'rematch'; body?: RpcBody }) =>
       rpcOutput('friend_group', action, body, group),
     onSuccess: (current, { action }) => {
       if (!uid || uid !== useApp.getState().uid) return;
       queryClient.setQueryData([uid, 'friend_group', 'status', {}], current);
       const scopes = action === 'review' ? ['group', 'groups', 'friend_points']
-        : action === 'privacy' ? ['group', 'groups', 'photo', 'friend_activity', 'friend_points'] : ['friend_points'];
+        : action === 'rematch' ? ['socialing']
+          : action === 'privacy' ? ['group', 'groups', 'photo', 'friend_activity', 'friend_points'] : ['friend_points'];
       return Promise.all(scopes.map((scope) => queryClient.invalidateQueries({ queryKey: [uid, scope] })));
     },
   });

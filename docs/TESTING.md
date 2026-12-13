@@ -2,18 +2,17 @@
 
 [설치와 실행](../README.md#설치와-실행)을 마친 뒤 프로젝트 루트에서 실행합니다. 직접 눌러 보는 절차는 [동네친구 체험 시나리오](SCENARIOS.md)에 있습니다.
 
-## V13 친구 동반 소셜링
+## V13.1 팀 수락과 첫 만남
 
-| 검사 | 실행과 확인 방법 |
+| 검사 | 실행과 통과 기준 |
 | --- | --- |
-| 조건과 권한 | `npm run test:db -- socialing`에서 초대 링크 경합, 최신 양쪽 동의, 실제 날짜 교집합, 세 가지 구성, 소개 공개 범위, 첫 활동 동의, 혜택 발급·사용 동시성 결과를 확인합니다. 파일럿 집계는 MFA, 미성숙 기간 제외, 새 상대와의 재만남, 재신청을 검사합니다. |
-| 매칭 처리량 | `DONGNE_MATCH_SAMPLES=5 npm run test:benchmark -- socialing 10 30 100`으로 같은 합성 참가자를 각 버전의 매칭에 넣습니다. 제안 대상 수, 중앙값·p95, 필수 조건을 위반한 제안 수를 확인합니다. |
-| 모바일 흐름 | `DONGNE_E2E_SCREENSHOTS=1 npm run test:e2e -- socialing`에서 360·390px와 밝고 어두운 테마로 공개 랜딩, 초대, 매칭, 대화, 일상 공유, 첫 활동을 확인합니다. 결과 화면은 `screenshots/local/socialing/`에 저장됩니다. |
-| 기존 관계·참석 | `npm run test:e2e -- friend-group-engagement friend-group-activation joint-enrollment contact-privacy friend-groups`로 호감 수락과 개인 대화, 사람·활동에서 시작한 공동 참여, GPS·반환, 차단을 확인합니다. |
-| 전체 회귀와 업그레이드 | `npm run test:db`, `node scripts/test-suites.mjs upgrade`를 실행합니다. V12.3까지 이전 DB의 행 보존과 같은 마이그레이션 재적용 0건을 확인합니다. |
-| 앱·AI | `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:structure`, `npm run test:ai-gateway`. `frontend`에서 `npx expo export --platform all`을 실행해 세 플랫폼의 번들을 확인합니다. |
+| 모바일 전체 흐름 | `npm run test:e2e -- socialing`으로 6명이 가입하고 첫 팀과 매칭한 다음 재매칭합니다. 한 팀만 수락했을 때 예치가 닫혀 있고, 두 팀 수락 뒤 네 번째 예치에서 그룹이 열리는지 봅니다. 채팅·미션·약속·GPS·신고·태권도 정보판·공동 참여까지 통과하면 `PASS socialing`이 표시됩니다. |
+| SQL 조건과 회귀 | `npm run test:db -- socialing-team socialing release-security activity-connections joint-enrollment friend-group-activation friend-group-conversation`에서 팀 안의 합의, 재매칭 제한, 이전 응답 차단, 차단 권한, 예치와 반환, 기존 약속·원장을 확인합니다. 각 검사 이름의 `PASS`를 확인합니다. |
+| 신규 설치와 업그레이드 | DB와 브라우저 검사는 새 격리 DB를 설치합니다. `node scripts/test-suites.mjs upgrade v13.0`은 이전 스키마에서 샘플을 만든 뒤 신규 마이그레이션 6건 적용, 17개 테이블의 건수 보존과 재적용 0건을 확인합니다. |
+| 성능 | `DONGNE_MATCH_SAMPLES=5 npm run test:benchmark -- socialing`의 제안 인원·필수 조건 위반·중앙값·p95를 비교합니다. 벤치마크와 DB 검사는 같은 포트를 사용하므로 순서대로 실행합니다. |
+| 앱과 AI | `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:structure`, `npm run test:design`, `npm run test:ai-gateway`를 실행합니다. `frontend`에서 `npx expo export --platform all`로 Web·iOS·Android 번들을 내보냅니다. |
 
-합성 계정과 DB 시계만 사용합니다. 실제 가입 제공자나 매장, 위치 장비, 운영 결제 확인은 [혜택 운영 안내](PARTNER_BENEFITS_RUNBOOK.md)와 파일럿 게이트에서 별도로 기록합니다.
+직접 체험은 [체험 순서](SCENARIOS.md)를 참고합니다. 브라우저 자동 검사는 합성 계정과 DB 시계를 사용합니다. 실제 인증·결제·장소 계약의 검증 절차는 [혜택 운영 안내](PARTNER_BENEFITS_RUNBOOK.md)에 있습니다.
 
 ## V12.1 릴리스 검증
 
@@ -51,7 +50,7 @@ Node 24의 클린 설치에서 검증합니다. DB와 브라우저 테스트는 
 | 공동 프로그램 | `npm run test:e2e -- program-enrollment joint-enrollment` | 그룹별 공유와 개별 신청, 운영자 참석, 공동 참석자 검색, 후속 반 수납·환불 및 공동 참여 제안에 대한 응답을 확인합니다. |
 | 업그레이드 | `node scripts/test-suites.mjs upgrade --plans` | 이전 버전의 기존 열·행을 비교하고 두 번째 적용이 0건인지 확인합니다. |
 | 매칭 성능 비교 | `DONGNE_MATCH_BASE_REF=c48fd6aad50385c7504e8ee5c9dbc79747a1faa5 npm run test:benchmark -- friend-groups` | 같은 합성 풀에서 제안 인원·비율, 그룹 크기, 최저·평균 적합도, 필수 조건 위반 및 p50/p95를 비교합니다. 포트가 겹치는 DB 검사와 순서대로 실행합니다. |
-| 체험·AI | `npm run demo -- --ai`, 별도 터미널에서 `npm run test:ai:live` | [직접 체험](SCENARIOS.md#v113-직접-체험) 또는 [Gemma 브라우저 검사](#v111-업그레이드와-친구-그룹)로 확인합니다. |
+| 체험·AI | `npm run demo -- --ai`, 별도 터미널에서 `npm run test:ai:live` | [대표 체험](SCENARIOS.md) 또는 [Gemma 브라우저 검사](#v111-업그레이드와-친구-그룹)로 확인합니다. |
 
 DB와 브라우저 자동 검사는 격리 스택에서 실행하며 결과가 터미널의 `PASS` 또는 `FAIL`로 표시됩니다. [실행 결과와 파일럿 집계](V11.3_REPORT.md)
 
@@ -110,7 +109,7 @@ DB와 Chromium 명령은 격리 서버를 시작합니다. 서버를 켜지 않�
 | 모델과 편성 | `npm run test:ai-gateway`, `npm run test:ai:live`, `npm run test:benchmark -- community-pods` | Gateway 통과·환경별 건너뜀, 실제 모델 결과, 인원·차단·정원 위반 건수와 평균·최저·그룹 간 편차를 각각 봅니다. DB 검사와 편성 벤치마크는 순서대로 실행합니다. |
 | 데모 중복과 종료 | `npm test`, `npm run demo -- --ai`, `npm run demo:status` | 단위 검사에서 정상·오래된·비정상 종료 잠금을 확인합니다. 데모 시작 후 두 번째 실행은 거부되고, 먼저 실행한 터미널에서 `Ctrl+C` 후 상태가 중지로 바뀌면 다시 실행합니다. 기존 초기 데이터 수와 DB 시각이 유지되는지 비교합니다. |
 
-[검증 결과와 한계](V9.3_REPORT.md) · [가상 계정 직접 체험](SCENARIOS.md#v93-직접-체험)
+[검증 결과와 한계](V9.3_REPORT.md)
 
 ## V9.2 소그룹과 공동체 품질
 
@@ -125,12 +124,12 @@ npm run test:benchmark -- community-pods
 | 자동 편성과 보호 | 합성 확정 참가자 13명을 편성합니다. 서로 희망한 쌍과 차단한 쌍, 3~6명 정원, 신고 후 이전 대화 차단과 독립 참가 유지를 확인합니다. |
 | 활동 후 관계 | 테스트 시계를 회차 종료 이후로 넘기고 운영자 출석을 기록합니다. 실제 참석·회차 공개·당시 소그룹 조건, 한쪽 관심 숨김, 양쪽 관심과 공동 참여, 공개 철회 직후 접근 거부를 확인합니다. |
 | 품질과 수요 | 후기 공개 선택과 다섯 명 기준, 플랫폼과 공급자 권한, 희망 중복·철회, 조건을 충족하는 개설의 알림을 확인합니다. 종료 코드 0과 `PASS community-quality`를 확인합니다. |
-| 브라우저 | Chromium이 신청과 참석 확인 이후 회차 공개, 닉네임 검색, 쌍방 관심, 공개 철회와 평가 저장을 확인합니다. 두 계정으로 소그룹 대화와 Gemma까지 보려면 직접 체험을 따릅니다. [직접 체험](SCENARIOS.md#v92-직접-체험) |
+| 브라우저 | Chromium이 신청과 참석 확인 이후 회차 공개, 닉네임 검색, 쌍방 관심, 공개 철회와 평가 저장을 확인합니다. |
 | 편성 성능 | 합성 참가자 6·13·24·50·100명에 대해 실제 편성과 안전 제약을 적용한 무작위 편성을 비교합니다. 각 규모의 배정 수·그룹 크기·최소 적합도·상호 희망·위반 건수·실행 시간과 마지막 `PASS community-pods-benchmark`를 확인합니다. 이 검사와 DB 검사는 같은 포트를 쓰므로 순서대로 실행합니다. |
 
 ## V9 활동과 참가자 교류
 
-- [V9.1 체험 A–D](SCENARIOS.md#v91-직접-체험)로 인라인 비교, 참가자 페이지와 나이 필터, 검색 복귀, 후속 활동을 확인합니다. `program-enrollment`는 로그인 전 정보판 조회 제한, 키보드 펼치기, 상세 링크, 중복 방지와 필터의 빈 결과를 검사합니다.
+- `program-enrollment`는 로그인 전 정보판 조회 제한, 키보드 펼치기, 상세 링크, 중복 방지와 필터의 빈 결과를 검사합니다.
 ```bash
 npm run test:db -- activity-connections joint-enrollment
 npm run test:e2e -- program-enrollment home-navigation
@@ -138,8 +137,6 @@ npm run test:e2e -- program-enrollment home-navigation
 
 - `activity-connections`은 공개 인원과 범위, 공개 철회, 호감 메시지 수신·발송 제한, 같은 쌍의 반복 접근, 개인 대화 인가, 신고 근거, 차단, 공동 참여 거절과 독립 신청을 검증합니다. 끝의 `PASS activity-connections`를 확인합니다.
 - `program-enrollment`은 공개 웹에서 신청·수납·참석·후속 반을 확인합니다. `home-navigation`은 활동 중심 홈에서 검색·지도·스토리·내 활동을 다시 열 수 있는지 확인합니다.
-- [데모 A–K](SCENARIOS.md#v9-직접-체험)는 태권도, 산책, 카공과 여러 가상 계정의 상태를 실제 화면에서 비교합니다. 390px와 데스크톱에서 가격, 신청 상태, 정보판, 대화를 확인합니다.
-
 ## V8.4 체험 스택 확인
 
 ```bash
@@ -147,7 +144,7 @@ npm run demo
 npm run demo:status
 ```
 
-[체험 앱](http://localhost:8185)에서 정다은으로 태권도를 신청하고 웹을 종료한 뒤 다시 실행합니다. 같은 계정의 **내 활동**과 프로그램 상세에 신청 상태가 유지되면 통과입니다. 웹 종료 후 `npm run demo:reset`을 실행하면 체험 DB만 초기 시드로 돌아갑니다. [시나리오별 기대 결과](SCENARIOS.md#v84-직접-체험)
+[현재 체험](SCENARIOS.md)에서 2:2 대기나 태권도 신청을 만든 다음 웹을 종료하고 다시 실행합니다. 이전에 만든 상태가 유지되는지 확인합니다. 웹 종료 후 `npm run demo:reset`으로 체험 DB의 초기 시드를 복원합니다.
 
 | V8.4에서 검사할 항목 | 명령과 통과 확인 |
 | --- | --- |
@@ -184,7 +181,7 @@ npm run test:e2e -- group-meetings activity-lightning contact-privacy group-recr
 
 실패 시 해당 기능의 오류와 종료 코드를 확인합니다. 로그인 함수가 HTTP 400과 예상 응답을 반환하는지 임시 Supabase 시작과 매 초기화 직후 검사합니다. CI가 고정한 Supabase CLI의 Linux 네이티브 Edge Runtime은 `/tmp` 아래의 프로그램 파일을 읽을 수 없어 홈 디렉터리 아래에 스택을 만듭니다. [Supabase CLI v3.5.0의 테스트 스택 설정](https://github.com/supabase/cli/blob/v3.5.0/packages/stack/src/testing.ts#L229-L233)
 
-브라우저가 실패하면 `screenshots/local/<검사명>/failure-session-*.png`에 진단 캡처를 남깁니다. 성공 화면도 저장하려면 `DONGNE_E2E_SCREENSHOTS=1`을 지정합니다. 가로 넘침 검사는 기본으로 실행합니다. GitHub의 **Actions → App checks → Artifacts**에서 `chromium-screenshots`를 받습니다.
+브라우저 성공·실패 화면이 필요하면 `DONGNE_E2E_SCREENSHOTS=1`을 지정합니다. 실패 캡처는 `screenshots/local/<검사명>/failure-session-*.png`에 저장됩니다. 가로 넘침 검사는 기본으로 실행합니다. GitHub의 **Actions → App checks → Artifacts**에서 `chromium-screenshots`를 받습니다.
 
 ## 성능과 실제 모델 검사
 
@@ -195,6 +192,7 @@ npm run test:benchmark -- proposals
 npm run test:benchmark -- programs
 npm run test:benchmark -- suppliers
 npm run test:benchmark -- suppliers-scaled
+npm run test:benchmark -- socialing
 DONGNE_BENCH_SIZE=245 npm run test:benchmark -- people-search
 npm run test:benchmark -- people-search --density
 ```
@@ -218,7 +216,7 @@ npm run test:benchmark -- people-search --density
 | `npm run test:benchmark -- friend-groups` | 고정 입력으로 10·30·100·500·1,000명 규모의 합성 큐를 만들고 단계별 실행 시간, 매칭 인원, 대기 잔여, 그룹 크기와 쌍 적합도·제약 위반을 JSON으로 출력합니다. 실제 대기 시간과 만족도는 운영 표본에서 확인합니다. |
 | 기존 공급·교류 회귀 | `program-enrollment`, `joint-enrollment`, `activity-connections`, `community-quality` DB 검사와 동일 기능의 Chromium 케이스를 실행합니다. 각자 신청·수납·환불, 서로 다른 그룹 provenance, HOST 참석과 SELF 기록, 운영자 데이터 격리를 확인합니다. |
 
-위 DB·Chromium·벤치마크 명령은 임시 서버를 시작합니다. 서버를 사용할 수 없는 환경에서는 `node scripts/test-suites.mjs database --list` 등으로 스위트 등록을 확인할 수 있습니다. `npm test`의 데모 잠금 검사는 임시 TCP 포트를 엽니다. [직접 체험과 기대 결과](SCENARIOS.md#v11-직접-체험)
+위 DB·Chromium·벤치마크 명령은 임시 서버를 시작합니다. 서버를 사용할 수 없는 환경에서는 `node scripts/test-suites.mjs database --list` 등으로 스위트 등록을 확인할 수 있습니다. `npm test`의 데모 잠금 검사는 임시 TCP 포트를 엽니다.
 
 ## V11.1 업그레이드와 친구 그룹
 

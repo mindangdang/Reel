@@ -51,6 +51,8 @@ export function ParticipantBoard({ scope, id, active = true, available = true, i
   const filtered = filter !== 'all' || ages !== undefined;
   const query = useParticipantBoard(scope, id, filter === 'saved' ? 'all' : filter, full ? offset : 0, active, ages);
   const board = query.error ? undefined : query.data;
+  const total = program.data?.currentMembers ?? board?.facts?.confirmed;
+  const demoComposition = board?.demoComposition;
   const matching = filter === 'saved' ? board?.saved.slice(full ? offset : 0, (full ? offset : 0) + pageSize) : board?.people;
   const source = full ? matching : filtered ? matching?.slice(0, 4) : board?.recommended;
   const people = Array.from(new Map(source?.map((candidate) => [candidate.id, candidate])).values());
@@ -91,7 +93,11 @@ export function ParticipantBoard({ scope, id, active = true, available = true, i
   return <View style={styles.board}>
     <T type="h3" accessibilityRole="header">{full ? '공개 참가자 둘러보기' : '참가자 정보판'}</T>
     {!active && <T type="small">로그인하면 공개에 동의한 참가자를 볼 수 있어요.</T>}
-    {!full && summary.data && <CompositionSummary ageDistribution={summary.data.ageDistribution} genderDistribution={summary.data.genderDistribution} />}
+    {!full && scope === 'program' && total !== undefined && <T type="small">전체 참가자 {total}명</T>}
+    {!full && demoComposition && total ? <>
+      <T type="small">성별 · {demoComposition.genders.map(({ label, count }) => label + ' ' + count + '명 (' + Math.round(count / total * 100) + '%)').join(' · ')}</T>
+      <T type="small">연령대 · {demoComposition.ages.map(({ label, count }) => label + ' ' + count + '명 (' + Math.round(count / total * 100) + '%)').join(' · ')}</T>
+    </> : !full && summary.data && <CompositionSummary ageDistribution={summary.data.ageDistribution} genderDistribution={summary.data.genderDistribution} />}
     {!full && <ErrorText error={summary.error} retry={() => void summary.refetch()} />}
     {active && query.isPending && <Skeleton count={1} />}
     <ErrorText error={query.error} retry={() => void query.refetch()} />
@@ -164,6 +170,7 @@ function CandidateGrid({ people, select, selected }: { people: Candidate[]; sele
       <T type="small" style={styles.strong} numberOfLines={1}>{person.nickname}</T>
       {person.age !== null && <T type="caption" color={colors.textSecondary}>{person.age}세</T>}
       <T type="caption" color={colors.textSecondary} numberOfLines={2}>{person.interests.slice(0, 2).join(' · ') || '관심사 비공개'}</T>
+      {person.reason ? <T type="caption" color={colors.textSecondary} numberOfLines={2}>{person.reason}</T> : null}
     </Pressable>)}
   </View>;
 }

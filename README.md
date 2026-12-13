@@ -1,8 +1,8 @@
 # Find Friend
 
-**홈** · **친구 그룹 매칭 시작**에서 가능한 시간과 매칭 조건을 고릅니다. 같은 그룹에 얼굴 사진과 기본 정보 공개를 동의한 네 명이 모두 수락하면 그룹이 열립니다.
+**홈** · **친구와 2:2 소셜링**에서 초대 링크를 만들고 각자 일정·활동·모임 목적을 선택합니다. 상대 팀 소개는 무료로 열립니다. 나와 친구가 동의하면 한 사람이 **팀으로 수락**합니다. 상대 팀까지 수락하면 네 명이 각자 5,000원을 모의 예치합니다.
 
-**내 그룹** · 멤버 소개 카드 세 장을 확인하면 채팅이 열립니다. 채팅에서 추천된 첫 활동에 투표한 뒤 시간과 공개 장소를 정하세요. 참여하는 사람은 각자 예치하고 현장에서 체크인합니다. 공개 프로그램은 공유 후 각자 신청합니다.
+**내 그룹** · 네 명의 예치가 끝나면 그룹이 열립니다. 소개를 확인하고 채팅에서 시간, 공개 장소와 1인 활동비를 정합니다. 네 명이 같은 약속 조건에 동의한 뒤 현장에서 GPS로 체크인하면 기존 예치금이 반환됩니다.
 
 **활동** · 그룹 대기 중에도 **무료**, **1만원 이하**, 구·동, 공강 시간으로 공개 활동을 찾고 개별 신청할 수 있습니다.
 
@@ -17,18 +17,18 @@ npm ci
 npm run demo
 ```
 
-[체험 앱 열기](http://localhost:8185) · **로그인 또는 가입 → 다른 테스트 계정**에서 정다은, 문여울 등 역할별 가상 계정을 고릅니다. **내 정보 → 테스트 계정 전환**으로 역할을 바꿀 수 있습니다.
+[체험 앱 열기](http://localhost:8185) · **로그인 또는 가입**에서 새 테스트 계정을 만들거나 소셜링 A–F로 시작합니다. 계정을 동시에 쓰려면 브라우저 프로필을 나누세요.
 
 | 할 일 | 명령 |
 | --- | --- |
 | 스택과 초기 데이터 수 확인 | `npm run demo:status` |
-| 기다리지 않고 참석 화면 열기 | `npm run demo:time -- taekwondo-start` 또는 `npm run demo:time -- walk-start` 후 새로고침 |
+| 기다리지 않고 참석 화면 열기 | `npm run demo:time -- taekwondo-start` 후 새로고침 |
 | 친구 그룹 GPS 체험 시각으로 이동 | 약속 확정 후 `npm run demo:time -- friend-start` |
 | 웹 종료 및 체험 기록 보존 | 터미널에서 `Ctrl+C` |
 | 체험 DB 다시 준비 | 웹 종료 후 `npm run demo:reset` |
 | 로컬 Gemma까지 실행 | `npm run demo -- --ai` |
 
-체험 DB는 기본 개발 DB와 포트 및 저장 위치가 분리되어 있습니다. 재실행해도 신청·참석 기록이 이어집니다. 초기화하면 체험 중 생성한 데이터가 지워집니다. 첫 만남의 5,000원과 반환은 모의 기록으로 표시합니다. [직접 체험 순서와 결과](docs/SCENARIOS.md#v113-직접-체험)
+체험 DB는 기본 개발 DB와 포트 및 저장 위치가 분리되어 있습니다. 재실행해도 신청·참석 기록이 이어집니다. 초기화하면 체험 중 생성한 데이터가 지워집니다. 첫 만남의 5,000원과 반환은 모의 기록으로 표시합니다. [직접 체험 순서와 결과](docs/SCENARIOS.md)
 
 ## 준비
 
@@ -60,7 +60,7 @@ npm run dev
 | AI 없이 앱만 처음 실행 | `npm ci`, `npm run db:start`, `npm run setup:local`, `npm run web` |
 | 네이티브 미리보기 | `npm run ios` 또는 `npm run android`. Android 에뮬레이터는 Expo 설정의 Supabase 호스트를 `10.0.2.2`로 지정합니다. |
 
-새 로컬 DB에는 체험용 계정 5개, 인증된 그룹과 정규 약속 각 1건, 예시 행사가 로드됩니다. 자동 검사 전용 계정은 [별도 테스트 DB](docs/TESTING.md#로컬-db와-브라우저에서-확인)에서 생성합니다. 업그레이드한 개발 DB에 가상 로그인을 열려면 해당 DB에서 `npm run setup:local-fixtures`를 실행합니다.
+표준 개발 DB의 기본 로그인과 자동 회귀용 데이터는 설치 설정에 따릅니다. 대표 2:2 체험은 `npm run demo`로, 자동 검사는 [별도 테스트 DB](docs/TESTING.md#로컬-db와-브라우저에서-확인)에서 실행합니다.
 
 V5.1의 기본 로컬 DB가 있는 경우 기존 스택을 사용합니다. 이전 루트의 `.env.local`은 보존되며, Expo에서 별도 지정했던 값은 `frontend/.env.local`에 다시 설정합니다. `npm run setup:local`은 기존 프론트엔드 설정 파일을 덮어쓰지 않습니다.
 
@@ -77,42 +77,8 @@ V5.1의 기본 로컬 DB가 있는 경우 기존 스택을 사용합니다. 이�
 
 ## 체험과 테스트
 
-- [V13 친구 동반 소셜링](docs/SCENARIOS.md#v13-친구-동반-소셜링) · 초대장, 공통 일정, 그룹의 첫 약속과 장소 혜택
-- [V13 개발과 검증 결과](docs/V13.0_REPORT.md) · 매칭 정책, 업그레이드, 브라우저 검증과 파일럿 조건
-- [V12.1 구현과 검증](docs/V12.1_REPORT.md) · [보안 감사](docs/SECURITY_AUDIT.md) · [관측과 장애 대응](docs/OBSERVABILITY_RUNBOOK.md)
-- [웹·DB 배포](docs/DEPLOYMENT_RUNBOOK.md) · [공급자 설정](docs/PROVIDER_SETUP.md) · [파일럿 운영](docs/PILOT_RUNBOOK.md) · [출시 체크리스트](docs/V12.1_RELEASE_CHECKLIST.md)
-- [V11.3 직접 체험](docs/SCENARIOS.md#v113-직접-체험) · 4인 수락, 후보 교체, 채팅 투표, 개별 모의 예치와 GPS 체크인
-- [V11.3 개발 보고서](docs/V11.3_REPORT.md) · 검증과 성능 비교, 파일럿 실행 방법
-- [V11.2 회귀 체험](docs/SCENARIOS.md#v112-회귀-체험) · 가입과 설정, 채팅 초안, 활동 탐색, 참가와 운영
-- [V11.2 개발 보고서](docs/V11.2_REPORT.md) · 앱과 DB 구조, 개선 전후 수치, 테스트 결과
-- [V11.1 직접 체험](docs/SCENARIOS.md#v111-직접-체험) · 친구 그룹, 소개와 채팅, 포인트, 시간 투표, 여러 그룹의 개별 참가
-- [V11.1 개발 보고서](docs/V11.1_REPORT.md) · 개선 전후 비교, 매칭·포인트 정책, 검증과 파일럿 항목
-- [V10 직접 체험](docs/SCENARIOS.md#v10-직접-체험) · 가격·공강 조건, 각자 신청, 친구와 새 활동, 익명 희망 집계
-- [V10 변경과 검증 결과](docs/V10_REPORT.md) · 동행 비교, 행동 단계, 테스트 결과와 출시 조건
-- [V9.3 직접 체험](docs/SCENARIOS.md#v93-직접-체험) · 활동 당일, 공동 참석자 다시 찾기, 친구와 활동 고르기, 공급자 운영
-- [V9.3 변경과 검증 결과](docs/V9.3_REPORT.md) · 화면 변경, 검색·편성 수치, 출시 조건
-- [V9.2 직접 체험](docs/SCENARIOS.md#v92-직접-체험) · 소그룹 대화, 실제 참석 뒤 재검색, 품질 평가, 희망 활동
-- [V9.2 변경과 검증 결과](docs/V9.2_REPORT.md) · 접근 권한, 데모, 성능과 파일럿
-- [V9.1 변경과 검증 결과](docs/V9.1_REPORT.md) · 실제 화면과 행동 단계 비교
-- [테스트 실행과 결과 확인](docs/TESTING.md#기능별-회귀-검사) · 격리 DB, Chromium, 검색 벤치마크
-- [파일럿 운영 안내](docs/PILOT_OPERATIONS.md) · 운영자 권한, 참여·수납·환불, 신규 고객 기록
-- [V8.3 구현과 검증 결과](docs/V8.3_REPORT.md) · 검색 개선, 호환성, 출시 준비
+- [V13.1 직접 체험](docs/SCENARIOS.md) · 파트너 초대, 두 팀의 수락, 첫 만남과 공동 참여
+- [V13.1 개발 보고서](docs/V13.1_REPORT.md) · [구조와 데이터](docs/V13.1_ARCHITECTURE.md) · [매칭 성능](docs/V13.1_PERFORMANCE.md)
+- [검사 명령과 통과 기준](docs/TESTING.md) · [프로젝트 개발 기준](docs/DEVELOPMENT.md)
+- [웹·DB 배포](docs/DEPLOYMENT_RUNBOOK.md) · [공급자 설정](docs/PROVIDER_SETUP.md) · [파일럿 운영](docs/PILOT_RUNBOOK.md)
 - [이전 버전과 업그레이드](docs/RELEASES.md)
-
-```bash
-npm run lint
-npm run typecheck
-npm test
-npm run test:ai-gateway
-npm run test:db
-npm run test:e2e
-```
-
-DB와 Chromium 검사는 각각 임시 Supabase를 시작합니다. Chromium 설치와 기능별 선택 실행은 [테스트 안내](docs/TESTING.md#로컬-db와-브라우저에서-확인)를 참고하세요.
-
-## 저장소 구성
-
-- `frontend/` · Expo 화면, 디자인, API 통신과 브라우저 테스트
-- `backend/` · FastAPI, 모델 실행 스크립트와 로컬 Gemma 모델 위치
-- `infrastructure/` · Supabase 설정·마이그레이션·Edge Functions, 지도 페이지
-- `docs/` · [개발 기준](docs/DEVELOPMENT.md) · [앱과 서버 구조](docs/ARCHITECTURE.md) · [디자인 기준](docs/DESIGN_SYSTEM.md) · [버전별 변경](docs/RELEASES.md) · [출시 체크리스트](docs/PRODUCTION_CHECKLIST.md)

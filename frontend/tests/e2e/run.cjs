@@ -71,15 +71,17 @@ async function main() {
       .or(button(page, '그룹 대화하기')).first());
   }
 
-  mkdirSync(screenshots, { recursive: true });
+  if (captureScreenshots) mkdirSync(screenshots, { recursive: true });
   const browser = await chromium.launch({ channel: 'chromium' });
   try {
     await scenarios[name]({ browser, apiPort, base, button, heading, text, visible, open, login, shot });
   } catch (error) {
-    const pages = browser.contexts().flatMap((context) => context.pages());
-    await Promise.allSettled(pages.map((page, index) => page.screenshot({
-      path: resolve(screenshots, `failure-session-${index + 1}.png`),
-    })));
+    if (captureScreenshots) {
+      const pages = browser.contexts().flatMap((context) => context.pages());
+      await Promise.allSettled(pages.map((page, index) => page.screenshot({
+        path: resolve(screenshots, `failure-session-${index + 1}.png`),
+      })));
+    }
     throw error;
   } finally {
     await browser.close();

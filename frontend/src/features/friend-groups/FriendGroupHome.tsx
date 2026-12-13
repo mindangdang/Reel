@@ -15,6 +15,7 @@ import { GroupEngagementNotice } from './GroupEngagementNotice';
 import { GroupWorkspace } from './GroupWorkspace';
 import { useFriendCommitment } from './commitment-api';
 import { conversationStage, openGroupPoll } from './group-engagement';
+import { TeamOffer } from './TeamOffer';
 import { IntroDeck } from './IntroDeck';
 import { IntroSafety } from './IntroSafety';
 import { MatchPreferences } from './MatchPreferences';
@@ -95,7 +96,8 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
       {form && !invite && <MatchPreferences self={self} profileReady={group.profileReady} prefs={group.prefs ?? undefined} pending={write.isPending}
         close={() => setForm(false)} submit={(prefs) => write.mutate({ action: 'join', body: { ...prefs, consent: true, disclosureConsent: true } },
           { onSuccess: () => setForm(false) })} />}
-      {invite && group.offer ? <Card>
+      {invite && group.offer ? (group.socialing?.review ? <TeamOffer key={group.offer} group={group} offer={group.offer}
+        review={group.socialing.review} context={<SocialingContext details={group.socialing} />} /> : <Card>
         <Badge tone="success" icon="users">새 그룹 제안</Badge>
         <Heading title={group.state === 'ACCEPTED' ? '다른 그룹원의 응답을 기다려요' : '이 친구 그룹에 참여할까요?'}
           subtitle={group.expiresAt ? sessionTime(group.expiresAt) + '까지 응답 · ' + group.accepted + '/' + group.offered + '명 수락' : undefined} />
@@ -107,7 +109,7 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
           onPress={() => write.mutate({ action: 'accept', body: { id: group.offer } })} />}
         <Button label={group.state === 'ACCEPTED' ? '수락 철회' : '이번 제안 거절'} variant="ghost" disabled={write.isPending}
           onPress={() => write.mutate({ action: 'decline', body: { id: group.offer } })} />
-      </Card> : null}
+      </Card>) : null}
       <ErrorText error={write.error} />
     </>}
     {active && group ? <>

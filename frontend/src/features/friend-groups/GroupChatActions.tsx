@@ -6,6 +6,7 @@ import { useFriendAction, useFriendChatVisit, useFriendGroup, useGroupActivities
 import { firstActivityPoll } from './group-engagement';
 import { useGroupConversation } from './conversation-api';
 import { GroupConversationPrompt } from './GroupConversationPrompt';
+import { SocialingMissions } from './SocialingMissions';
 
 const starters = [
   { label: '주말 일정 묻기', message: '이번 주말에 시간 괜찮은 분 있나요?' },
@@ -35,6 +36,7 @@ export function GroupChatActions({ room, now, showStarters, draft, answer }: {
   const groupSize = (group.data?.members.length ?? 3) + 1;
 
   return <>
+    {group.data?.room === room && group.data.socialing?.review && <SocialingMissions key={room} room={room} />}
     {conversation.data?.prompt && <GroupConversationPrompt key={conversation.data.prompt.id} room={room}
       value={conversation.data.prompt} answer={answer} />}
     {activeCommitment && <NavRow href={{ pathname: '/group-activity/[id]', params: { id: activeCommitment.id } }} push

@@ -6,6 +6,15 @@ export const activities = {
   study: '독서·스터디', career: '직무 교류', social: '가벼운 친목',
 } as const;
 export const purposes = { friend: '친목', hobby: '취미', exercise: '운동', study: '공부', dating: '연애' } as const;
+export const relationshipIntentLabels = {
+  1: '100% 친목',
+  2: '친목 위주, 좋은 인연도 환영',
+  3: '친목과 설렘 반반',
+  4: '은근한 만남',
+  5: '무조건 연애',
+} as const;
+export type RelationshipIntent = keyof typeof relationshipIntentLabels;
+
 export const districts = [
   '종로구', '중구', '용산구', '성동구', '광진구', '동대문구', '중랑구', '성북구', '강북구', '도봉구',
   '노원구', '은평구', '서대문구', '마포구', '양천구', '강서구', '구로구', '금천구', '영등포구', '동작구',
@@ -25,17 +34,30 @@ export const unitSchema = z.object({
   district: z.enum(districts), purpose: z.enum(Object.keys(purposes) as [keyof typeof purposes, ...(keyof typeof purposes)[]]),
   expiresAt: z.string(), confirmed: z.boolean(), peerConfirmed: z.boolean(),
   state: z.enum(['PENDING', 'ACCEPTED', 'WAITING', 'MATCHED', 'DECLINED', 'CANCELLED', 'EXPIRED']),
-  token: inviteToken.nullish(),
+  token: inviteToken.nullish(), rematching: z.boolean().default(false),
 });
 export type SocialingUnit = z.infer<typeof unitSchema>;
+export const matchReview = z.object({
+  unit: z.uuid(), match: z.uuid(), choice: z.enum(['ACCEPT', 'REMATCH']).nullable(), partnerChoice: z.enum(['ACCEPT', 'REMATCH']).nullable(),
+  canAccept: z.boolean(), canRematch: z.boolean(), rematchAvailable: z.boolean(), teamsAccepted: z.number().int().min(0).max(2),
+  opponents: z.array(z.uuid()),
+  profiles: z.array(z.object({
+    id: z.uuid(), name: z.string(), photo: z.string().nullable(), age: z.number().nullable(),
+    gender: z.string().nullable(), region: z.string().nullable(), intent: z.number().int().min(1).max(5).nullable(),
+  })),
+  deposit: z.object({
+    amount: z.number(), deadline: z.string(), mine: z.enum(['UNPAID', 'HELD', 'REFUNDED']),
+    funded: z.number(), mock: z.boolean(),
+  }).nullable().default(null),
+});
 export const socialingMatch = z.object({
   activity: z.string(), district: z.string(), minutes: z.number(), quorum: z.number(), composition: z.enum(['2+2', '2+1+1', '1+1+1+1']),
-  windows: z.array(z.object({ start: z.string(), end: z.string() })), budget: z.number(),
+  windows: z.array(z.object({ start: z.string(), end: z.string() })), budget: z.number(), review: matchReview.nullable().default(null),
 });
 type Slot = { start: string; end: string };
 export type Conditions = Pick<SocialingUnit, 'activity' | 'district' | 'purpose'>;
 export type MatchConsent = {
-  windows: Slot[]; formats: (keyof typeof formats)[]; genders: string[]; budget: number; consent: boolean;
+  windows: Slot[]; formats: (keyof typeof formats)[]; genders: string[]; budget: number; consent: boolean; relationshipIntent: RelationshipIntent;
 };
 
 export function seoulDays(now: number) {
@@ -43,9 +65,9 @@ export function seoulDays(now: number) {
     new Date(now + (index + 1) * 86_400_000 + 9 * 3_600_000).toISOString().slice(0, 10));
 }
 
-export function seoulWindow(date: string, hour: number): Slot {
+export function seoulWindow(date: string, hour: number, endHour = hour + 3): Slot {
   const start = Date.parse(date + 'T' + String(hour).padStart(2, '0') + ':00:00+09:00');
-  return { start: new Date(start).toISOString(), end: new Date(start + 3 * 3_600_000).toISOString() };
+  return { start: new Date(start).toISOString(), end: new Date(start + (endHour - hour) * 3_600_000).toISOString() };
 }
 
 export const seoulTime = (value: string, date = true) => new Intl.DateTimeFormat('ko-KR', {

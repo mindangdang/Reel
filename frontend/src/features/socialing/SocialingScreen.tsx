@@ -6,7 +6,8 @@ import { useApp, useData } from '@/lib/api';
 import { pilotOrigin } from '@/lib/config';
 import { ActivityConditions, MatchForm } from './MatchForm';
 import { hasOpenSocialing, useSocialingDistricts, useSocialingPeers, useSocialingStatus, useSocialingWrite } from './api';
-import { activities, purposes, seoulTime, type Conditions, type SocialingUnit } from './contract';
+import { PartnerChat } from './PartnerChat';
+import { activities, seoulTime, type Conditions, type SocialingUnit } from './contract';
 
 type Mode = 'friend' | 'solo' | 'known';
 
@@ -113,8 +114,9 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token }: {
     } catch { setShowLink(true); }
   }
   return <>
-    <Heading title={statusCopy[unit.state]}
-      subtitle={activities[unit.activity] + ' · 서울 ' + unit.district + ' · ' + purposes[unit.purpose]} />
+    <Heading title={unit.state === 'WAITING' && unit.rematching ? '새 상대 팀을 찾고 있어요' : statusCopy[unit.state]}
+      subtitle={activities[unit.activity] + ' · 서울 ' + unit.district} />
+    {unit.paired && ['ACCEPTED', 'WAITING', 'MATCHED'].includes(unit.state) && <PartnerChat unit={unit.id} />}
     {unit.state === 'PENDING' && <Card>
       {unit.owner ? <>
         {link ? <Button label="초대 링크 공유" onPress={() => void share()} /> : <T>친구가 초대에 응답하면 알려드려요.</T>}

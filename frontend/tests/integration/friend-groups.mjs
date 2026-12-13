@@ -104,13 +104,23 @@ function engagementAppointment(room, slots, id, hours) {
 run(guard);
 if (mode === 'benchmark' || mode === 'benchmark-socialing') {
   const dataset = readFileSync(new URL('friend-group-benchmark.sql', import.meta.url), 'utf8');
-  const sizes = process.argv[3] ? process.argv.slice(3).map(Number) : [10, 30, 100, 500, 1000];
+  const sizes = process.argv[3] ? process.argv.slice(3).map(Number)
+    : mode === 'benchmark-socialing' ? [10, 30, 100, 300, 1000] : [10, 30, 100, 500, 1000];
   assert.ok(sizes.every((size) => Number.isInteger(size) && size >= 10 && size <= 5000));
   const ref = mode === 'benchmark' ? process.env.DONGNE_MATCH_BASE_REF : undefined;
   const definitions = ref ? execFileSync('git', ['show', `${ref}:infrastructure/supabase/migrations/202612090083_friend_group_preferences.sql`],
     { cwd: projectRoot, encoding: 'utf8' }) : '';
   const baseline = definitions.match(/create or replace function app_private\.friend_match_batch\(\)[\s\S]+?\nend \$\$;/)?.[0];
   if (ref) assert.ok(baseline, 'Historical matching function is missing');
+  const previous = mode === 'benchmark-socialing' ? readFileSync(new URL(
+    '../../../infrastructure/supabase/migrations/202612120110_socialing_matching.sql', import.meta.url), 'utf8') : '';
+  const previousBatch = ['socialing_candidates', 'socialing_match_batch'].map((name) => {
+    if (!previous) return '';
+    const routine = previous.split(`create function app_private.${name}(`)[1]?.split('\n$$;')[0];
+    assert.ok(routine, 'Historical socialing routine is missing');
+    const body = routine.includes('\nend $$;') ? routine.split('\nend $$;')[0] + '\nend $$;' : routine + '\n$$;';
+    return `create or replace function app_private.${name}(${body}`;
+  }).join('\n');
   const fixtures = [...sizes.map((size) => ({ size, sparse: false })), { size: 30, sparse: true }];
   const samples = Number(process.env.DONGNE_MATCH_SAMPLES ?? 5);
   assert.ok(Number.isInteger(samples) && samples >= 1 && samples <= 25);
@@ -123,10 +133,10 @@ if (mode === 'benchmark' || mode === 'benchmark-socialing') {
   for (const { size, sparse } of fixtures) {
     const sql = dataset.replaceAll(':pool_size', String(size)).replaceAll(':sparse', String(sparse));
     if (mode === 'benchmark-socialing') {
-      benchmark('V12.3', '', sql.replace('app_private.friend_group_job()', 'app_private.friend_match_batch()'));
       const profileSetup = sql.split('insert into app_private.friend_group_queue')[0];
       const entry = readFileSync(new URL('socialing-benchmark.sql', import.meta.url), 'utf8');
-      benchmark('V13.0', '', profileSetup + entry);
+      benchmark('V13.0', previousBatch, profileSetup + entry);
+      benchmark('V13.1', '', profileSetup + entry);
     } else {
       if (baseline) benchmark('V11.2', baseline, sql);
       benchmark('V11.3', '', sql);
@@ -203,10 +213,33 @@ if (mode === 'benchmark' || mode === 'benchmark-socialing') {
     update public.profiles set gender='여성',region='마포구' where user_id in (${[1,2,3,4].map((slot) => quote(uid(slot))).join(',')});
     update public.user_locations set region='마포구',point=app_private.points(126.917,37.556)
     where user_id in (${[1,2,3,4].map((slot) => quote(uid(slot))).join(',')});`);
+} else if (mode === 'browser-socialing-program') {
+  const fixture = readFileSync(new URL('../../../infrastructure/supabase/fixtures/demo/socialing.sql', import.meta.url), 'utf8');
+  run(`begin; set local dongne.demo_stack_id='${'0'.repeat(64)}'; ${fixture} commit;`);
+  const cohort = '62000000-0000-4000-8000-000000000001';
+  const board = rpc(5, 'activity_connections', 'board', { scope: 'program', context: cohort });
+  assert.equal(board.open, true);
+  assert.equal(board.recommended.length, 4);
+  assert.equal(new Set(board.recommended.map((person) => person.id)).size, 4);
+  assert.ok(board.recommended.every((person) => person.id !== uid(5) && person.reason));
+  for (const buckets of Object.values(board.demoComposition)) {
+    assert.equal(buckets.reduce((sum, item) => sum + item.count, 0), 100);
+    assert.ok(buckets.some((item) => item.label === '미공개'));
+  }
+  console.log(cohort);
+} else if (mode === 'browser-socialing-report') {
+  const [reporter, target] = process.argv.slice(3);
+  assert.equal(run(`select count(*) from public.reports r
+    join public.profiles sender on sender.user_id=r.reporter
+    join public.profiles recipient on recipient.user_id=r.target_user
+    where sender.nickname=${quote(reporter)} and recipient.nickname=${quote(target)} and r.status='OPEN'
+      and r.reason='[불쾌한 언행] 격리 체험에서 확인한 신고입니다.';`), '1');
 } else if (mode === 'browser-socialing-match') {
   console.log(run(`${guard} select app_private.socialing_match_batch();`));
 } else if (mode === 'browser-socialing-room') {
-  console.log(status(1).room);
+  console.log(run(`${guard} select m.room from app_private.friend_group_matches m
+    join app_private.socialing_matches s on s.match=m.id and s.refined
+    where m.state='ACTIVE' order by m.expires_at desc limit 1;`));
 } else if (mode === 'browser-socialing-benefit') {
   const partner = '76100000-0000-4000-8000-000000000001';
   run(`insert into app_private.v82_partners(id,kind,status,name,region,introduction,contact,fixture) values
@@ -217,6 +250,122 @@ if (mode === 'benchmark' || mode === 'benchmark-socialing') {
       'FEE',12000,8000,tstzrange(p.starts_at-interval '1 hour',p.ends_at+interval '1 hour'),p.ends_at+interval '1 day',4,4,1,true,true
     from app_private.v7_proposals p join app_private.friend_group_activities a on a.id=p.friend_activity
     where a.room=${quote(status(1).room)} and p.status='CONFIRMED';`);
+} else if (mode === 'socialing-team') {
+  const [a, b, c, d, e, f, g, h, i, j, k, l] = Array.from({ length: 12 }, (_, index) => 301 + index);
+  addCandidates([a, b, c, d, e, f, g, h, i, j, k, l]);
+  const conditions = { activity: 'boardgame', district: '마포구', purpose: 'friend' };
+  const start = Date.parse(run("select app_private.clock()+interval '4 days'"));
+  const windows = [{ start: new Date(start).toISOString(), end: new Date(start + 3 * 3600000).toISOString() }];
+  const consent = { windows, formats: ['2+2'], genders: ['여성'], budget: 20000, consent: true, relationshipIntent: 2 };
+  function pair(owner, partner, intent = 2) {
+    const unit = rpc(owner, 'socialing', 'invite', conditions);
+    rejected(partner, 'socialing_partner_chat', 'list', { unit: unit.id }, '수락한');
+    rpc(partner, 'socialing', 'accept_link', { token: unit.token });
+    for (const slot of [owner, partner]) rpc(slot, 'socialing', 'confirm', {
+      ...consent, id: unit.id, version: unit.version, relationshipIntent: intent,
+    });
+    return unit.id;
+  }
+  const partnerUnit = pair(a, b);
+  rpc(a, 'socialing_partner_chat', 'send', { unit: partnerUnit, message: '친구랑 의논하기' });
+  assert.equal(rpc(b, 'socialing_partner_chat', 'list', { unit: partnerUnit })[0].message, '친구랑 의논하기');
+  rejected(c, 'socialing_partner_chat', 'list', { unit: partnerUnit }, '수락한');
+  pair(i, j, 5);
+  assert.equal(run('select app_private.socialing_match_batch();'), '0', 'Incompatible intentions must not match');
+  pair(c, d);
+  assert.equal(run('select app_private.socialing_match_batch();'), '1');
+  const first = status(a).offer;
+  assert.deepEqual(status(a).socialing.review.opponents, [uid(c), uid(d)]);
+  rejected(a, 'friend_group', 'accept', { id: first }, '팀으로 수락');
+  rpc(a, 'friend_group', 'team_vote', { id: first, choice: 'REMATCH' });
+  assert.equal(status(a).socialing.review.canRematch, false);
+  rejected(a, 'friend_group', 'rematch', { id: first }, '두 파트너');
+  assert.equal(status(c).socialing.review.partnerChoice, null, 'The other team cannot see A or B’s vote');
+  rpc(b, 'friend_group', 'team_vote', { id: first, choice: 'REMATCH' });
+  assert.equal(status(a).socialing.review.canRematch, true);
+  const parallelRematches = await Promise.all([a, b].map((slot) =>
+    concurrently(as(slot, select('friend_group', 'rematch', { id: first })))));
+  assert.equal(parallelRematches.filter((result) => !result.error).length, 1);
+  assert.equal(rpc(a, 'socialing', 'status').rematching, true);
+  assert.equal(rpc(a, 'socialing', 'status').state, 'WAITING');
+  assert.equal(run('select app_private.socialing_match_batch();'), '0');
+  assert.equal(rpc(b, 'socialing_partner_chat', 'list', { unit: partnerUnit }).length, 1);
+  pair(e, f);
+  assert.equal(run('select app_private.socialing_match_batch();'), '1');
+  const offer = status(a).offer;
+  assert.notEqual(offer, first);
+  assert.deepEqual(status(a).socialing.review.opponents, [uid(e), uid(f)]);
+  rejected(a, 'friend_group', 'team_vote', { id: first, choice: 'ACCEPT' }, '현재 매칭');
+  async function acceptTeam(owner, partner, id) {
+    rpc(owner, 'friend_group', 'team_vote', { id, choice: 'ACCEPT' });
+    rejected(owner, 'friend_group', 'team_accept', { id }, '두 파트너');
+    rpc(partner, 'friend_group', 'team_vote', { id, choice: 'ACCEPT' });
+    assert.equal(status(owner).socialing.review.canAccept, true);
+    const submissions = await Promise.all([owner, partner].map((slot) =>
+      concurrently(as(slot, select('friend_group', 'team_accept', { id })))));
+    assert.equal(submissions.filter((result) => !result.error).length, 1);
+  }
+  await acceptTeam(a, b, offer);
+  assert.equal(status(a).socialing.review.teamsAccepted, 1);
+  assert.equal(status(a).socialing.review.deposit, null);
+  await acceptTeam(e, f, offer);
+  assert.equal(status(a).socialing.review.teamsAccepted, 2);
+  assert.equal(status(a).room, null);
+  assert.equal(rpc(c, 'socialing_hold', 'status', { id: offer }), null);
+  assert.equal(rpc(a, 'friend_commitment', 'status', { id: offer }), null);
+  const deposit = { id: offer, agreed: true, amount: 5000 };
+  assert.equal(rpc(a, 'socialing_hold', 'hold', deposit).funded, 1);
+  assert.equal(rpc(a, 'socialing_hold', 'hold', deposit).funded, 1);
+  assert.equal(status(b).room, null, 'One paid participant cannot open the room');
+  assert.equal(rpc(b, 'socialing_hold', 'hold', deposit).funded, 2);
+  const paid = await Promise.all([e, f].map((slot) =>
+    concurrently(as(slot, select('socialing_hold', 'hold', deposit)))));
+  assert.ok(paid.every((item) => !item.error));
+  const group = status(a);
+  assert.ok(group.room);
+  assert.equal(status(f).room, group.room);
+  assert.equal(rpc(a, 'socialing_hold', 'status', { id: offer }).funded, 4);
+  for (const slot of [a, b, e, f]) {
+    for (const peer of status(slot).intro) rpc(slot, 'friend_group', 'review', { id: group.room, peer: peer.id });
+    rpc(slot, 'friend_activity', 'vote', { room: group.room, id: offer, choices: [1] });
+  }
+  const mission = { room: group.room, mission: 'interests', message: '저는 동네 산책과 협력 보드게임, 재즈를 좋아해요.' };
+  assert.deepEqual(rpc(c, 'socialing_missions', 'list', { room: group.room }), []);
+  rejected(c, 'socialing_missions', 'complete', mission, '그룹원 소개');
+  assert.equal(rpc(a, 'socialing_missions', 'complete', mission).find((item) => item.id === 'interests').completed, true);
+  rejected(a, 'socialing_missions', 'complete', mission, '이미 크레딧');
+  rejected(a, 'socialing_missions', 'complete', { ...mission, mission: 'plan' }, '새로 작성');
+  assert.equal(wallet(a).entries.find((item) => item.reason === 'mission').delta, 2);
+  rpc(a, 'friend_activity', 'confirm', { room: group.room, id: offer, option: 1, venueId: 'mangwon' });
+  const agreement = rpc(a, 'friend_group', 'activity_agreement', { id: offer });
+  assert.equal(agreement.required, 4);
+  for (const slot of [a, b, e, f]) {
+    rpc(slot, 'friend_group', 'agree_activity', { id: offer, version: agreement.version, agree: true });
+  }
+  assert.equal(rpc(a, 'friend_commitment', 'status', { id: offer }).status, 'CONFIRMED');
+  assert.equal(rpc(a, 'friend_commitment', 'status', { id: offer }).canDeposit, false);
+  rejected(a, 'friend_commitment', 'deposit', { ...deposit, version: agreement.version }, '이미 예치');
+  assert.equal(run(`select count(*) from app_private.v7_mock_deposits where proposal_id=${quote(offer)};`), '4');
+  run(`update app_private.runtime set test_now=(select starts_at from app_private.v7_proposals where id=${quote(offer)});`);
+  const challenge = rpc(a, 'friend_commitment', 'challenge', { id: offer, version: agreement.version });
+  const [lat, lon] = JSON.parse(run("select jsonb_build_array(extensions.st_y(point::extensions.geometry),extensions.st_x(point::extensions.geometry)) from app_private.v7_venues where id='mangwon';"));
+  const checkin = rpc(a, 'friend_commitment', 'checkin', { id: offer, version: agreement.version, nonce: challenge.nonce,
+    lat, lon, accuracy: 12, measuredAt: new Date().toISOString(), mocked: false });
+  assert.equal(checkin.status, 'CHECKED_IN');
+  assert.equal(rpc(a, 'friend_commitment', 'status', { id: offer }).deposit, 'REFUNDED');
+  run('update app_private.runtime set test_now=null;');
+  pair(g, h, 1);
+  pair(k, l, 1);
+  assert.equal(run('select app_private.socialing_match_batch();'), '1');
+  const second = status(g).offer;
+  await acceptTeam(g, h, second);
+  await acceptTeam(k, l, second);
+  rpc(h, 'socialing_hold', 'hold', { ...deposit, id: second });
+  rpc(g, 'friend_group', 'decline', { id: second });
+  assert.equal(rpc(h, 'socialing_hold', 'status', { id: second }).mine, 'REFUNDED');
+  assert.equal(status(g).room, null);
+  assert.equal(status(h).room, null);
+  console.log('PASS team consent, bilateral rematch, stale requests, intent eligibility, separate holds, agreement without recharge, GPS refund and partial cancellation');
 } else if (mode === 'socialing') {
   const slots = Array.from({ length: 16 }, (_, index) => 201 + index);
   addCandidates(slots);

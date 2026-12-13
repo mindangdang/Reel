@@ -12,6 +12,7 @@ import browser from '../frontend/tests/e2e/run.cjs';
 const integration = 'frontend/tests/integration/';
 const database = {
   'friend-groups': [integration + 'friend-groups.mjs'],
+  'socialing-team': [integration + 'friend-groups.mjs', 'socialing-team'],
   socialing: [integration + 'friend-groups.mjs', 'socialing'],
   'pilot-readiness': [integration + 'pilot-readiness.mjs'],
   'release-security': [integration + 'release-security.mjs'],
@@ -103,7 +104,7 @@ async function verifyUpgrade(label, version, explain) {
         PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
     }).trim();
     const friendGroups = label !== 'v10';
-    const exchange = ['v11.1', 'v11.2', 'v11.3', 'v12', 'v12.1', 'v12.2'].includes(label);
+    const exchange = version >= '202612090086';
     const fixture = readFileSync(join(projectRoot, integration, 'friend-group-upgrade.sql'), 'utf8');
     const [baseFixtures, groupFixtures, exchangeFixtures] = fixture.split(/^-- V11(?:\.1)? fixture follows\.$/m);
     psql(baseFixtures + (friendGroups ? groupFixtures : '') + (exchange ? exchangeFixtures : ''));
@@ -113,7 +114,7 @@ async function verifyUpgrade(label, version, explain) {
       'app_private.friend_group_queue', 'app_private.friend_group_activities',
       'app_private.friend_group_ballots', 'app_private.friend_points');
     if (exchange) tables.push('app_private.program_exchange_plans');
-    if (['v12', 'v12.1', 'v12.2'].includes(label)) {
+    if (version >= '202612100097') {
       psql(`insert into app_private.v12_payments(proposal,person,version,policy_version,channel_mode,store_id,channel_key,
         transaction_id,state,pending_until,paid_at,returned_at,provider_at,refund_reason,retry_count,next_attempt)
         values('60000000-0000-4000-8000-000000000070','10000000-0000-4000-8000-000000000001',1,
@@ -121,6 +122,16 @@ async function verifyUpgrade(label, version, explain) {
           statement_timestamp()-interval '1 day',statement_timestamp()-interval '1 hour',statement_timestamp()-interval '1 hour',
           'ATTENDED',3,null)`);
       tables.push('app_private.v12_payments');
+    }
+    if (label === 'v13.0') {
+      psql(`insert into app_private.socialing_units(id,owner,paired,activity,district,purpose,state,joined_at,expires_at)
+        values('60000000-0000-4000-8000-000000000071','10000000-0000-4000-8000-000000000001',false,
+          'boardgame','마포구','friend','WAITING',statement_timestamp(),statement_timestamp()+interval '7 days');
+        insert into app_private.socialing_preferences(unit,uid,version,windows,formats,genders,budget)
+        values('60000000-0000-4000-8000-000000000071','10000000-0000-4000-8000-000000000001',1,
+          tstzmultirange(tstzrange(statement_timestamp()+interval '1 day',statement_timestamp()+interval '2 days','[)')),
+          array['1+1+1+1'],array['여성','남성'],20000);`);
+      tables.push('app_private.socialing_units', 'app_private.socialing_preferences');
     }
     const addedColumns = {
       'app_private.v12_payments': ['lease_expires_at'],
@@ -130,6 +141,9 @@ async function verifyUpgrade(label, version, explain) {
         ...(version < '202612090085' ? ['cost_note','quorum_notified'] : [])],
       'app_private.friend_group_ballots': version < '202612090085' ? ['absent','peers'] : [],
       'app_private.friend_points': version < '202612090084' ? ['moderation_report','adjustment_note'] : [],
+      'app_private.friend_group_offers': ['review_choice'],
+      'app_private.socialing_units': ['rematched_at'],
+      'app_private.socialing_preferences': ['relationship_intent'],
     };
     const columns = (table) => (addedColumns[table] ?? []).map((name) => `'${name}'`).join(',');
     const snapshot = () => tables.map((table) => psql(`select count(*)||':'||md5(string_agg(row,row order by row)) from
@@ -241,11 +255,15 @@ async function main() {
   const [kind, ...selection] = process.argv.slice(2);
   if (kind === 'upgrade') {
     const explain = selection[0] === '--plans';
-    if (selection.length && (!explain || selection.length !== 1)) throw new Error('Use upgrade or upgrade --plans.');
-    for (const [label, version] of [
+    const cutoffs = [
       ['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'],
       ['v11.2', '202612100087'], ['v11.3', '202612100091'], ['v12', '202612100097'], ['v12.1', '202612100102'], ['v12.2', '202612110104'], ['v12.3', '202612110108'],
-    ]) {
+      ['v13.0', '202612120113'],
+    ];
+    if (selection.length > 1 || selection.length === 1 && !explain && !cutoffs.some(([label]) => label === selection[0])) {
+      throw new Error('Use upgrade, upgrade --plans, or upgrade followed by a version.');
+    }
+    for (const [label, version] of cutoffs.filter(([item]) => explain || !selection.length || item === selection[0])) {
       await verifyUpgrade(label, version, explain && label === 'v11.2');
     }
     return;

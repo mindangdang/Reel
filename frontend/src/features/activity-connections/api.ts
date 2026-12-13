@@ -23,11 +23,14 @@ const candidate = z.object({
   id: idSchema, nickname: z.string(), photo: z.string().nullable(), bio: z.string().nullable(),
   age: z.number().nullable(), interests: z.array(z.string()), met: z.boolean(), saved: z.boolean(),
   contact: z.boolean(), newcomer: z.boolean(),
+  reason: z.string().optional(),
 });
 export type Candidate = z.infer<typeof candidate>;
+const compositionBuckets = z.array(z.object({ label: z.string(), count: z.number() }));
 const board = z.object({
   open: z.boolean(), publicCount: z.number(), facts: activityFacts.nullish(), recommended: z.array(candidate),
   people: z.array(candidate), saved: z.array(candidate), more: z.boolean(),
+  demoComposition: z.object({ ages: compositionBuckets, genders: compositionBuckets }).optional(),
 });
 
 const introduction = z.object({

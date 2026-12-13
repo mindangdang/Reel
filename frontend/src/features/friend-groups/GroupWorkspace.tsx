@@ -61,7 +61,9 @@ export function GroupWorkspace({ group, room, initialMember, section, leaving, l
         </> : selected.receive && !compose && <Button label="호감 메시지 쓰기" variant="secondary" onPress={() => setCompose(true)} />}
         {selected.receive && <NavRow href={{ pathname: '/activities', params: { peer: selected.id, scope: 'friend_group', scopeId: room, source: 'group_member' } }}
           title="활동 같이하기" icon="calendar" push />}
-        <Button label="그룹원 신고" variant="ghost" onPress={() => router.push({ pathname: '/report', params: { userId: selected.id } })} />
+        <Button label="그룹원 신고" variant="ghost" onPress={() => router.push({
+          pathname: '/report', params: { userId: selected.id, ...(group.socialing?.review ? { context: 'socialing' } : {}) },
+        })} />
         <Button label="그룹원 차단" variant="ghost" busy={groups.isPending}
           onPress={() => groups.mutate({ action: 'block', body: { userId: selected.id } })} />
       </>}

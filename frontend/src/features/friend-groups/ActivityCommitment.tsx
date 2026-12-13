@@ -16,6 +16,10 @@ export function ActivityVenueSelection({ activity, room, time }: { activity: Fri
   const group = useFriendGroup();
   const [option, setOption] = useState<number>();
   const [venueId, setVenueId] = useState('');
+  const [activityFee, setActivityFee] = useState('0');
+  const socialing = group.data?.socialing;
+  const budget = activity.id === socialing?.review?.match ? socialing.budget : undefined;
+  const feeValid = budget === undefined || (/^\d{1,6}$/.test(activityFee) && Number(activityFee) <= budget);
   const eligible = activity.options.flatMap((slot, index) => {
     const choice = index + 1;
     const count = activity.votes[index] ?? 0;
@@ -45,9 +49,15 @@ export function ActivityVenueSelection({ activity, room, time }: { activity: Fri
           label={item.label + ' · ' + item.area} onPress={() => setVenueId(item.id)} />)}
       </Row>
       {place && <T type="small">{place.address}</T>}
-      <Button label="이 시간과 장소로 참가 모집" busy={write.isPending} disabled={!place}
+      {budget !== undefined && <>
+        <Field label="1인 활동비 (원)" keyboardType="number-pad" value={activityFee}
+          maxLength={6} onChangeText={setActivityFee} />
+        <T type="small">공통 예산은 {money(budget)}까지예요. 활동비는 이미 예치한 노쇼 방지금과 별도예요.</T>
+      </>}
+      <Button label="이 시간과 장소로 참가 모집" busy={write.isPending} disabled={!place || !feeValid}
         onPress={() => place && write.mutate({ rpc: 'friend_activity', action: 'confirm',
-          body: { room, id: activity.id, option: selected.choice, venueId: place.id, twoPerson: selected.twoPerson } })} />
+          body: { room, id: activity.id, option: selected.choice, venueId: place.id, twoPerson: selected.twoPerson,
+            ...(budget !== undefined ? { activityFee: Number(activityFee) } : {}) } })} />
       <ErrorText error={write.error} />
     </>}
   </>;
@@ -85,8 +95,9 @@ function CommitmentDetail({ id, item, receiptOnly, archived, direct }: {
       <T>{sessionTime(item.startsAt)}{!receiptOnly && item.venue ? ' · ' + item.venue : ''}</T>
       {!receiptOnly && item.address && <T type="small">{item.address}</T>}
     </>}
-    {!receiptOnly && !archived && !direct && <ActivityAgreement id={id} />}
-    {!receiptOnly && item.status !== 'CANCELLED' && <T type="small">예치 완료 {item.funded}명 · 최소 {item.minimum}명</T>}
+    {!receiptOnly && !archived && !direct && <ActivityAgreement id={id} prepaid={item.prepaid} />}
+    {item.prepaid && <T type="small">매칭에서 예치한 노쇼 방지금을 이 약속에 사용해요.</T>}
+    {!item.prepaid && !receiptOnly && item.status !== 'CANCELLED' && <T type="small">예치 완료 {item.funded}명 · 최소 {item.minimum}명</T>}
     {!receiptOnly && canPay && <>
       <T type="small">{sessionTime(item.deadline)}까지 보증금을 예치하면 내 참가가 확정돼요. 체크인하면 {depositName} 전액이 반환돼요.</T>
       {!item.mock && <T type="small">활동이 취소되거나 시작 전에 참가를 철회하면 전액 반환돼요. 체크인하지 못한 경우 검토를 요청할 수 있어요.</T>}
@@ -131,7 +142,7 @@ function CommitmentDetail({ id, item, receiptOnly, archived, direct }: {
   </>;
 }
 
-function ActivityAgreement({ id }: { id: string }) {
+function ActivityAgreement({ id, prepaid }: { id: string; prepaid?: boolean }) {
   const agreement = useActivityAgreement(id);
   const write = useActivityAgreementWrite(id);
   const item = agreement.data;
@@ -140,7 +151,8 @@ function ActivityAgreement({ id }: { id: string }) {
   return <>
     <T type="small">활동 참여 의사 {item.count}/{item.required}명{item.count >= item.required ? ' · 의사 확인 완료' : ''}</T>
     {item.canAgree && <>
-      <T type="small">이 시간과 장소로 함께할 의사를 표시해요. 보증금 예치는 아래에서 진행해요.</T>
+      <T type="small">{prepaid ? '네 명이 이 약속에 동의하면 확정돼요. 예치금은 이미 준비됐어요.'
+        : '이 시간과 장소로 함께할 의사를 표시해요. 보증금 예치는 아래에서 진행해요.'}</T>
       <Button label={item.agreed ? '활동 참여 의사 철회' : '이 조건으로 참여할게요'}
         variant={item.agreed ? 'ghost' : 'secondary'} busy={write.isPending}
         onPress={() => write.mutate({ version: item.version, agree: !item.agreed })} />

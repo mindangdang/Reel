@@ -13,7 +13,7 @@ const commitment = z.object({
   venue: z.string().nullable(), address: z.string().nullable(),
   status: z.enum(['CONSENT_PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED', 'EXPIRED', 'INVALIDATED', 'PROPOSED']),
   startsAt: z.string(), deadline: z.string(), minimum: z.number(), funded: z.number(),
-  amount: z.number(), mock: z.boolean(), version: z.number(), eligible: z.boolean(),
+  amount: z.number(), prepaid: z.boolean().default(false), mock: z.boolean(), version: z.number(), eligible: z.boolean(),
   canCancel: z.boolean(), canWithdraw: z.boolean(), canDeposit: z.boolean(), canCheckIn: z.boolean(), canDispute: z.boolean(),
   checkInOpens: z.string(), checkInCloses: z.string(),
   deposit: paymentState.nullable(), pointsEarned: z.number().nullish(),

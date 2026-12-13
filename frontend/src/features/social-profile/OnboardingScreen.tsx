@@ -65,7 +65,7 @@ export function OnboardingScreen(params: OnboardingParams) {
         <NavRow title="친구와 함께하는 소셜링" href="/socialing-welcome" icon="users" push />
         <Button label="가입 전 동네 활동 둘러보기" variant="secondary" icon="compass"
           onPress={() => router.push(publicBrowse)} />
-        {mockMode && <Button label="지우로 시작하기" variant="ghost" icon="arrow-up-right" busy={busy} onPress={() => connectSeed(1)} />}
+        {mockMode && !interactiveDemo && <Button label="지우로 시작하기" variant="ghost" icon="arrow-up-right" busy={busy} onPress={() => connectSeed(1)} />}
         {mockMode && <Button label="다른 테스트 계정" variant="ghost" onPress={() => setDemoMode(true)} />}
         <ErrorText error={error} />
       </> : <>
@@ -73,14 +73,14 @@ export function OnboardingScreen(params: OnboardingParams) {
         subtitle={experience ? '로그인하거나 가입하면 보던 활동으로 돌아와요.' : undefined} />}
       {mockMode ? <Card>
         <Badge tone="attention" icon="tool">개발 환경</Badge>
-        <Button label="지우로 시작하기" icon="arrow-right" busy={busy} onPress={() => connectSeed(1)} />
+        {!interactiveDemo && <Button label="지우로 시작하기" icon="arrow-right" busy={busy} onPress={() => connectSeed(1)} />}
         <Button label="새 테스트 계정 가입" variant="secondary" icon="user-plus" disabled={busy} onPress={openNew} />
         {!accountPicker && <Button label="다른 테스트 계정" variant="ghost" onPress={() => setDemoMode(true)} />}
         {accountPicker && <>
           <T type="h3">테스트 계정으로 전환</T>
-          {interactiveDemo && <T type="small">역할을 골라 신청, 운영, 재만남을 각각 체험할 수 있어요.</T>}
+          {interactiveDemo && <T type="small">A~F의 역할을 바꾸며 초대부터 다시 만나는 흐름을 체험할 수 있어요.</T>}
           <Row style={{ flexWrap: 'wrap' }}>
-            {(interactiveDemo ? [...interactiveAccounts, ...mockAccounts.filter(({ slot }) => slot !== 30)] : mockAccounts)
+            {(interactiveDemo ? interactiveAccounts : mockAccounts)
               .map((account) => <View key={account.slot} style={{ alignItems: 'flex-start', gap: 3, paddingBottom: 5 }}>
                 <Choice label={account.name}
                   active={uid === '10000000-0000-4000-8000-' + String(account.slot).padStart(12, '0')}

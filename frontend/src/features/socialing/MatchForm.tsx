@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, Card, Choice, Field, Row, T } from '@/components/ui';
-import { activities, formats, purposes, seoulDays, seoulTime, seoulWindow,
-  type Conditions, type MatchConsent } from './contract';
+import { activities, formats, relationshipIntentLabels, seoulDays, seoulTime, seoulWindow,
+  type Conditions, type MatchConsent, type RelationshipIntent } from './contract';
 
 export function ActivityConditions({ value, change, districts }: {
   value: Conditions; change: (value: Conditions) => void; districts: readonly Conditions['district'][];
@@ -23,11 +23,6 @@ export function ActivityConditions({ value, change, districts }: {
         change({ ...value, district }); setAllDistricts(false);
       }} />)}
     </Row>}
-    <Row style={{ flexWrap: 'wrap' }}>
-      {(Object.keys(purposes) as (keyof typeof purposes)[]).map((id) =>
-        <Choice key={id} label={purposes[id]} active={value.purpose === id}
-          onPress={() => change({ ...value, purpose: id })} />)}
-    </Row>
   </Card>;
 }
 
@@ -40,6 +35,8 @@ export function MatchForm({ paired, now, busy, label, submit }: {
 }) {
   const days = seoulDays(now);
   const [day, setDay] = useState(days[0]);
+  const [startHour, setStartHour] = useState<number>();
+  const [intent, setIntent] = useState<RelationshipIntent>();
   const [windows, setWindows] = useState<MatchConsent['windows']>([]);
   const [selected, setSelected] = useState<MatchConsent['formats']>([paired ? '2+2' : '1+1+1+1']);
   const [genders, setGenders] = useState(['여성', '남성', '기타']);
@@ -58,16 +55,39 @@ export function MatchForm({ paired, now, busy, label, submit }: {
       <Row style={{ flexWrap: 'wrap' }}>
         {[9, 12, 15, 18, 20].map((hour) => {
           const slot = seoulWindow(day, hour);
-          const checked = windows.some(({ start }) => start === slot.start);
+          const checked = windows.some(({ start, end }) => start === slot.start && end === slot.end);
           if (Date.parse(slot.start) < now + 12 * 3_600_000) return null;
           return <Choice key={hour} label={seoulTime(slot.start, false) + '–' + seoulTime(slot.end, false)}
-            active={checked} onPress={() => setWindows(checked ? windows.filter(({ start }) => start !== slot.start)
+            active={checked} onPress={() => setWindows(checked ? windows.filter(({ start, end }) => start !== slot.start || end !== slot.end)
               : windows.length < 8 ? [...windows, slot] : windows)} />;
         })}
       </Row>
-      {windows.length > 0 && <T type="small">{windows.map(({ start }) => seoulTime(start)).join(' · ')}</T>}
+      {windows.length > 0 && <T type="small">{windows.map(({ start, end }) => seoulTime(start) + '–' + seoulTime(end, false)).join(' · ')}</T>}
     </Card>
     <Card>
+      <T type="small">시간 범위를 직접 추가할 수 있어요.</T>
+      <Row style={{ flexWrap: 'wrap' }}>
+        {[9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].map((hour) =>
+          <Choice key={hour} label={hour + '시 시작'} active={startHour === hour} compact
+            onPress={() => setStartHour(hour)} />)}
+      </Row>
+      {startHour !== undefined && <Row style={{ flexWrap: 'wrap' }}>
+        {Array.from({ length: Math.min(8, 24 - startHour) }, (_, index) => startHour + index + 1).map((end) => {
+          const slot = seoulWindow(day, startHour, end);
+          const checked = windows.some((item) => item.start === slot.start && item.end === slot.end);
+          return <Choice key={end} label={end + '시 종료'} active={checked} compact
+            onPress={() => setWindows(checked ? windows.filter((item) => item.start !== slot.start || item.end !== slot.end)
+              : windows.length < 8 && Date.parse(slot.start) >= now + 12 * 3_600_000 ? [...windows, slot] : windows)} />;
+        })}
+      </Row>}
+    </Card>
+    <Card>
+      <T type="h3">어떤 관계를 기대하나요?</T>
+      <T type="small">매칭에 쓰이는 선호예요. 연애나 호감을 표시하는 동의와는 별개예요.</T>
+      <Row style={{ flexWrap: 'wrap' }}>
+        {([1, 2, 3, 4, 5] as const).map((level) => <Choice key={level} label={relationshipIntentLabels[level]}
+          active={intent === level} onPress={() => setIntent(level)} />)}
+      </Row>
       <T type="h3">허용할 그룹 구성</T>
       <Row style={{ flexWrap: 'wrap' }}>
         {availableFormats.map((value) => <Choice key={value} label={formats[value]} active={selected.includes(value)}
@@ -79,11 +99,11 @@ export function MatchForm({ paired, now, busy, label, submit }: {
           onPress={() => setGenders(toggle(genders, value))} />)}
       </Row>
       <Field label="1인 최대 활동비 (원)" value={budget} onChangeText={setBudget} keyboardType="number-pad" maxLength={6} />
-      <Choice label="그룹이 열리면 기본 정보와 인증 사진 공개에 동의해요" active={consent}
+      <Choice label="제안이 열리면 기본 정보와 인증 사진 공개에 동의해요" active={consent}
         onPress={() => setConsent(!consent)} />
-      <Button label={label} busy={busy} disabled={!consent || !windows.length || !selected.length || !genders.length ||
+      <Button label={label} busy={busy} disabled={!intent || !consent || !windows.length || !selected.length || !genders.length ||
         !/^\d+$/.test(budget) || Number(budget) > 200_000}
-        onPress={() => submit({ windows, formats: selected, genders, budget: Number(budget), consent })} />
+        onPress={() => intent && submit({ windows, formats: selected, genders, budget: Number(budget), consent, relationshipIntent: intent })} />
     </Card>
   </>;
 }
