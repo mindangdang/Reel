@@ -7,7 +7,8 @@ Node.js 24, npm과 PostgreSQL 클라이언트 `psql`을 준비합니다. 브라�
 | 명령 | 검증 범위 |
 | --- | --- |
 | `npm run lint`, `npm run typecheck`, `npm test` | 앱 정적 검사, 단위 테스트, 결제 웹훅과 클라이언트 보안 계약 |
-| `npm run test:structure`, `npm run test:legacy` | 기능 경계, 런타임 순환 의존성, 소스 도달 가능성, 폐기 경로 검색과 E2E 등록 수 |
+| `npm run test:structure` | 기능 경계, 런타임 순환 의존성, 소스 도달 가능성 |
+| `npm run test:legacy` | 단일 데모·E2E, 폐기 코드와 활성 DB 카탈로그, 인증된 RPC 거부, 합성 데이터 삭제·복구 |
 | `npm run test:design` | 화면의 디자인 토큰과 정적 자산 |
 | `npm run test:ai-gateway` | Gateway 권한, 비공개 정보 처리 및 모델 장애. 실제 모델은 `npm run test:ai:live`로 별도 검사 |
 | `npm run test:security:web` | 합성 HTTPS 경로에서 CSP, 운영 로그인 설정, 개발 인증 비노출, 텔레메트리 제한과 소스맵 제외 |
@@ -22,14 +23,16 @@ npm ci
 npm exec --yes --package=playwright@1.65.2 -- playwright install chromium
 npm run test:e2e
 npm run test:db
-node scripts/test-suites.mjs upgrade v13.1
+node scripts/test-suites.mjs upgrade v13.2
 ```
 
 `npm run test:e2e -- --list`는 `socialing` 한 줄을 출력합니다. 모바일 Chromium 세션 여섯 개에서 가입과 파트너 초대, 상대 소개, 실제 재매칭 대기, 팀 수락, 개별 예치, 미션, 약속과 GPS 반환, 신고, 공동 참여 및 태권도 정보판을 확인합니다. `DONGNE_E2E_SCREENSHOTS=1`이면 `screenshots/local/socialing/`에 결과를 저장합니다. 직접 조작하는 순서는 [대표 체험](SCENARIOS.md)에 있습니다.
 
 `npm run test:db -- --list`에서 통합 테스트 이름을 확인합니다. `socialing-team`은 팀 합의, 상대 수락 전 예치 차단, 네 건의 예치, 만남 및 반환을 확인합니다. `socialing`은 개인 참여와 혼합 팀, 초대 권한, 제휴 혜택을 확인합니다. 프로그램·공동 참여·공급자 검증은 `program-enrollment`, `joint-enrollment`, `supplier-direct-meetings`, `activity-connections`를 사용합니다. `release-security`와 `pilot-readiness`는 권한 격리와 운영 설정을 검사합니다. `group-commitment`와 `friend-group-conversation`은 이전에 열린 방을 사용해 현재의 원장·약속·대화 기능을 검사합니다.
 
-클린 DB와 업그레이드 끝에 같은 카탈로그 검사를 실행합니다. 기존 레코드의 건수와 내용 해시를 비교하고 두 번째 마이그레이션 실행에서는 적용 건수가 0개인지 확인합니다. 통합 테스트 데이터는 테스트 실행 중에만 로드합니다.
+클린 DB와 업그레이드에 같은 카탈로그 검사와 인증 사용자 SQL 호출을 적용합니다. `test:legacy`는 PostgREST에서도 폐기된 네 RPC 액션의 오류를 확인한 뒤 격리 DB에서 정리 도구를 실행합니다. 기본 읽기 전용 동작, 혼합 그룹과 금융 기록 보존, 합성 행과 Storage 객체의 백업·삭제·복구 및 반복 실행을 검사합니다. 각 검사에서 `PASS` 항목을 확인합니다.
+
+업그레이드는 기존 22개 테이블의 건수와 내용 해시를 비교합니다. 예전 대기 행이 `IDLE`로 바뀌고 두 번째 마이그레이션 적용 건수가 0인지 확인합니다. 통합 테스트 데이터는 격리 스택에만 로드합니다. 이전 로컬 데이터의 정리와 복구는 [V13.2.1 로컬 데이터 정리](V13.2.1_REPORT.md#로컬-데이터-정리)를 참고합니다.
 
 ## 성능
 

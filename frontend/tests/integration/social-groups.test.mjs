@@ -63,9 +63,20 @@ function database(sql, vars = {}) {
   }
 }
 
+async function formingGroup(owner, name, invitees = []) {
+  const { id: uid } = await query(owner, 'self');
+  const id = randomUUID();
+  database(`
+    insert into public.groups(id,creator,name,description) values(:'id',:'uid',:'name','로컬 자동화 테스트');
+    insert into public.group_members(group_id,user_id,joined_at,last_read_at) values(:'id',:'uid',app_private.clock(),app_private.clock());
+  `, { id, uid, name });
+  for (const userId of invitees) await command(owner, 'invite', { groupId: id, userId });
+  return id;
+}
+
 async function openGroup(owner, others, name) {
   const users = await Promise.all(others.map((actor) => query(actor, 'self')));
-  const { id } = await command(owner, 'create_group', { invitees: users.map((user) => user.id), name, description: '로컬 자동화 테스트' });
+  const id = await formingGroup(owner, name, users.map((user) => user.id));
   await Promise.all(others.map((actor) => command(actor, 'accept_invite', { groupId: id })));
   return id;
 }
@@ -98,20 +109,18 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
   let meetingId;
   const actors = [a, b, c];
 
-  await t.test('추천 및 RLS 경계', async () => {
+  await t.test('초대 후보, 공개 프로필 및 RLS 경계', async () => {
     const self = await query(reference, 'self');
     assert.equal(self.active, true);
-    const rows = await query(reference, 'recommendations');
-    const map = await query(reference, 'discovery_map');
-    assert.deepEqual(map.people.map(({ id }) => id), rows.map(({ id }) => id));
-    assert.equal(map.checkingRoutes, false);
-    for (const person of map.people) {
+    const id = await formingGroup(reference, '초대 후보 조회 테스트');
+    const rows = await query(reference, 'group_candidates', { id });
+    for (const person of rows) {
       assert.ok([30, 60, 90, 120, 180].includes(person.minutes));
-      for (const field of ['coordinates', 'lat', 'lon', 'point', 'address', 'gender']) assert.ok(!(field in person));
+      for (const field of ['coordinates', 'lat', 'lon', 'point', 'address']) assert.ok(!(field in person));
     }
-    const runners = (await query(reference, 'discovery_map', { tag: 'run' })).people;
+    const runners = await query(reference, 'group_candidates', { id, tag: 'run' });
     assert.ok(runners.length > 0 && runners.every(({ interests }) => interests.includes('러닝')));
-    await denied(rpc(reference, 'app_query', 'discovery_map', { offset: 481 }));
+    await denied(rpc(reference, 'app_query', 'group_candidates', { id, offset: 481 }));
     const match = (n) => rows.find((row) => row.id === fixture(n));
     assert.equal(match(5)?.age - self.age, 3);
     assert.equal(match(7)?.minutes, 90);
@@ -216,7 +225,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     assert.equal((await query(a, 'self')).active, false);
     assert.equal((await query(a, 'self')).acceptingInvites, false);
     await rejectCommand(a, 'invitation_consent', { acceptingInvites: true });
-    await denied(rpc(a, 'app_query', 'recommendations'));
+    await denied(rpc(a, 'app_query', 'profile', { id: fixture(2) }));
     await rejectCommand(a, 'mock_face', { photo: 'fixture:1' });
     await command(a, 'terms');
     await command(a, 'mock_identity');
@@ -226,36 +235,36 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     await command(a, 'set_location', { region: '마포구', ...venue });
     await command(a, 'save_profile', { nickname: '새 산책 친구', gender: '미공개', bio: '동네 카페를 좋아해요.', interests: ['coffee', 'walk'] });
     assert.equal((await query(a, 'self')).active, true);
-    assert.ok((await query(a, 'recommendations')).find(({ id }) => id === fixture(2)));
+    assert.equal((await query(a, 'profile', { id: fixture(2) })).id, fixture(2));
   });
 
   try {
     await t.test('수신 동의와 철회, 추천·프로필 범위 및 기존 초대 응답', async () => {
       const preferences = (actor, body) => command(actor, 'invitation_consent', body);
-      const invitees = [fixture(2), fixture(4)];
-      const request = { invitees, name: '초대 수신 검증 모임', description: '초대 공개 범위 확인' };
-      const matches = async () => (await query(a, 'recommendations')).map(({ id }) => id);
+      const id = await formingGroup(a, '초대 수신 검증 모임');
+      const matches = async () => (await query(a, 'group_candidates', { id })).map(({ id }) => id);
       const rowsFor = (actor, id) => data(actor.from('profiles').select('user_id').eq('user_id', id));
       const originalGroups = await query(b, 'groups');
       const originalMeetings = await query(b, 'meetings');
       const originalDeposits = await query(b, 'deposits');
       assert.ok(originalGroups.length && originalMeetings.length && originalDeposits.length);
       try {
-        await rejectCommand(admin, 'create_group', request);
+        await rejectCommand(admin, 'invite', { groupId: id, userId: fixture(4) });
         assert.ok((await matches()).includes(fixture(4)));
         await preferences(extra, { acceptingInvites: false });
         await rejectCommand(extra, 'invitation_consent', { acceptingInvites: 'yes' });
         assert.ok(!(await matches()).includes(fixture(4)));
         assert.equal(await query(a, 'profile', { id: fixture(4) }), null);
         assert.deepEqual(await rowsFor(a, fixture(4)), []);
-        await rejectCommand(a, 'create_group', request);
+        await rejectCommand(a, 'invite', { groupId: id, userId: fixture(4) });
         assert.equal((await query(extra, 'self')).acceptingInvites, false);
         assert.ok(!(await matches()).includes(fixture(4)));
         await preferences(extra, { acceptingInvites: true });
-        await rejectCommand(a, 'create_group', { ...request, invitees: [fixture(4), fixture(4)] });
+        await denied(reference.rpc('group_preflight', { body: { groupId: id, invitees: [fixture(4), fixture(4)] } }));
 
         assert.equal(await query(extra, 'profile', { id: aId }), null);
-        const { id } = await command(a, 'create_group', request);
+        await command(a, 'invite', { groupId: id, userId: fixture(2) });
+        await command(a, 'invite', { groupId: id, userId: fixture(4) });
         await command(a, 'invite', { groupId: id, userId: fixture(4) });
         assert.equal((await group(a, id)).pendingCount, 2);
         const invite = (await query(extra, 'invites')).find((row) => row.id === id);
@@ -284,7 +293,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         for (const row of originalGroups) assert.ok((await group(b, row.id))?.id);
         assert.deepEqual((await query(b, 'meetings')).map((row) => row.id), originalMeetings.map((row) => row.id));
         assert.deepEqual(await query(b, 'deposits'), originalDeposits);
-        assert.ok((await matches()).includes(fixture(3)));
+        assert.equal((await query(a, 'profile', { id: fixture(3) })).id, fixture(3));
       } finally {
         await preferences(b, { acceptingInvites: true });
         await preferences(extra, { acceptingInvites: true });
@@ -292,9 +301,8 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     });
 
     await t.test('3명 승인 후 실시간 단체 채팅, 비회원 차단 및 1:1 금지', async () => {
-      await rejectCommand(a, 'create_group', { name: '두 명', description: '', invitees: [fixture(2)] });
       await rejectCommand(a, 'create_dm', { userId: fixture(2) });
-      ({ id: groupId } = await command(a, 'create_group', { name: '테스트 산책 모임', description: '가상 친구들과 산책', invitees: [fixture(2), fixture(3)] }));
+      groupId = await formingGroup(a, '테스트 산책 모임', [fixture(2), fixture(3)]);
       assert.ok((await query(b, 'invites')).some(({ id }) => id === groupId));
       await command(b, 'accept_invite', { groupId });
       assert.equal((await group(a, groupId)).status, 'FORMING');
@@ -530,9 +538,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
 
     await t.test('동시 수락과 추가 초대가 그룹 정원 6명을 넘기지 않는다', async () => {
       const [fifth, sixth] = await Promise.all([7, 15].map(seed));
-      const { id } = await command(reference, 'create_group', {
-        name: '동시 가입 정원 테스트', invitees: [2, 3, 4, 7, 15].map(fixture),
-      });
+      const id = await formingGroup(reference, '동시 가입 정원 테스트', [2, 3, 4, 7, 15].map(fixture));
       await Promise.all([
         ...[b, c, extra, fifth, sixth].map((actor) => command(actor, 'accept_invite', { groupId: id })),
         rejectCommand(reference, 'invite', { groupId: id, userId: fixture(16) }),
@@ -641,7 +647,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         assert.ok(before.some((item) => item.id === fixture(2)));
         assert.ok(!('lat' in before[0]) && !('gender' in before[0]));
         await edit(b, 'interest', { id, enabled: false });
-        await denied(rpc(reference, 'experience_catalog_write', 'create_group', { id, name: '공개 철회 확인', invitees: [fixture(2), fixture(3)] }));
+        assert.ok(!(await catalog(reference, 'candidates', { id })).some((item) => item.id === fixture(2)));
         await edit(b, 'interest', { id, enabled: true });
         await command(c, 'block', { userId: fixture(1) });
         assert.ok(!(await catalog(reference, 'candidates', { id })).some((item) => item.id === fixture(3)));
@@ -860,27 +866,28 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         delete from app_private.local_fixture_authorization;
         select app_private.v5_rate(19,70) is null and app_private.v5_rate(22,50)=45;
         select coalesce((public.v5_product_metrics((date_trunc('month',now())-interval '1 month')::date)
-          ->'sameGenderFilterPct')='null'::jsonb,false);
+          ->'sameGenderGroupPct')='null'::jsonb,false);
         rollback;`);
       assert.equal(output, 'f\nt\nt\nt');
     });
 
-    await t.test('지도와 기존 추천의 여러 페이지가 같은 요청 한도를 사용한다', () => {
+    await t.test('그룹 초대 후보의 여러 페이지가 같은 요청 한도를 사용한다', () => {
       assert.equal(database(`
         begin;
         insert into app_private.rate_limits(user_id, action, bucket, count)
-          values (:'uid', 'recommendations', date_trunc('minute', clock_timestamp()), 44)
+          values (:'uid', 'group_candidates', date_trunc('minute', clock_timestamp()), 44)
           on conflict (user_id,action) do update set bucket=excluded.bucket,count=excluded.count;
         select set_config('request.jwt.claim.sub', :'uid', true);
         set local role authenticated;
-        select jsonb_typeof(public.app_query('recommendations','{"offset":24}'));
+        select set_config('fixture.group', :'gid', true);
+        select jsonb_typeof(public.app_query('group_candidates',jsonb_build_object('id',current_setting('fixture.group'),'offset',24)));
         do $body$ begin
-          perform public.app_query('discovery_map','{"offset":48}');
+          perform public.app_query('group_candidates',jsonb_build_object('id',current_setting('fixture.group'),'offset',48));
           raise exception 'rate limit did not apply';
         exception when raise_exception then
           if sqlerrm not like '요청이 너무 많습니다.%' then raise; end if;
         end $body$;
-        rollback;`, { uid: fixture(1) }), `${fixture(1)}\narray`);
+        rollback;`, { uid: aId, gid: groupId }), `${aId}\n${groupId}\narray`);
     });
   } finally {
     await command(reference, 'clock', { reset: true });

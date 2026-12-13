@@ -40,6 +40,6 @@
 | 서버 규칙 | `npm run test:db -- <검사명>` |
 | 웹 흐름 | `npm run test:e2e` |
 
-현재 기능의 권한·원장·참가 검증은 [DB 통합 테스트](TESTING.md#로컬-db와-브라우저에서-확인)를 사용합니다. 대표 흐름은 Chromium에서 실행합니다. 프로젝트의 로컬 DB에서 기존 데이터 출처를 읽기 전용으로 조사하려면 `node scripts/inventory-local-fixtures.mjs`를 사용합니다. 같은 저장소에서 실행한 이전 체험 DB는 `--previous-demo`로 지정할 수 있습니다.
+현재 기능의 권한·원장·참가 검증은 [DB 통합 테스트](TESTING.md#로컬-db와-브라우저에서-확인)를 사용합니다. 대표 흐름은 Chromium에서 실행합니다. 기존 로컬 합성 데이터는 `npm run cleanup:legacy -- --dry-run`으로 확인합니다. 이전 체험·폐기 테스트 스택 선택과 복구 명령은 [로컬 데이터 정리](V13.2.1_REPORT.md#로컬-데이터-정리)를 참고합니다.
 
 검증할 때 `npm run test:legacy`로 폐기 경로의 재도입을 검사합니다. 적용된 마이그레이션은 Git 이력과 새 DB 설치 절차의 일부로 보관합니다. 기능별 정상·경계·동시성·권한은 현재 경로에서 검증합니다.

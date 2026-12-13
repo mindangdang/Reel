@@ -12,7 +12,7 @@ const workdir = realpathSync(setting('STACK_DIR'));
 const apiPort = setting('API_PORT');
 const dbPort = setting('DB_PORT');
 assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.deepEqual([apiPort, dbPort], ['61631', '61632']);
+assert.deepEqual([apiPort, dbPort], mode === 'benchmark-socialing' ? ['61671', '61672'] : ['61631', '61632']);
 const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
 const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
   PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
@@ -107,7 +107,7 @@ if (mode === 'benchmark-socialing') {
   assert.ok(sizes.every((size) => Number.isInteger(size) && size >= 10 && size <= 5000));
   const quality = readFileSync(new URL('socialing-benchmark-quality.sql', import.meta.url), 'utf8');
   const workload = readFileSync(new URL('socialing-benchmark.sql', import.meta.url), 'utf8')
-    .replace('-- QUALITY CHECK', quality);
+    .replace('-- QUALITY CHECK', () => quality);
   const fixtures = [...sizes.map((size) => ({ size, sparse: false })), { size: 30, sparse: true }];
   const samples = Number(process.env.DONGNE_MATCH_SAMPLES ?? 5);
   assert.ok(Number.isInteger(samples) && samples >= 1 && samples <= 25);

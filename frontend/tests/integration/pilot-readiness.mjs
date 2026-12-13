@@ -104,7 +104,11 @@ insert into public.profiles(user_id,nickname,gender,photo_path,bio,region)
   values('${uid[1]}','파일럿 검증','미공개',current_setting('test.photo_path'),'','대전 유성구'),
     ('${uid[0]}','검토 운영자','미공개','${uid[0]}/fixture.jpg','','대전 유성구');
 insert into app_private.friend_group_queue(uid,state,min_age,max_age,km,schedule,occupation,purpose,budget)
-  values('${uid[1]}','WAITING',19,29,5,array['WEEKEND'],'student','friend',0);
+  values('${uid[1]}','IDLE',19,29,5,array['WEEKEND'],'student','friend',0);
+insert into app_private.socialing_units(id,owner,paired,activity,district,purpose,state,expires_at,joined_at)
+  values('60000000-0000-4000-8000-000000000041','${uid[1]}',false,'walk','마포구','friend','WAITING',now()+interval '1 day',now());
+insert into app_private.socialing_preferences(unit,uid,version,windows,formats,genders,budget)
+  values('60000000-0000-4000-8000-000000000041','${uid[1]}',1,'{}',array['SOLO'],'{}',0);
 select app_private.event('${uid[1]}','friend_group_offer_expired');
 update public.private_user_data set status='ACTIVE' where user_id='${uid[1]}';
 update auth.users set email='pilot-test@privaterelay.appleid.com',email_confirmed_at=statement_timestamp() where id='${uid[1]}';
@@ -133,7 +137,7 @@ do $$begin
     raise exception 'Interactive operator recorded a worker heartbeat' using errcode='ZX000'; exception when insufficient_privilege then null; end;
   assert public.pilot_operations('status') @> '{"waiting":1,"groups":0,"scheduled":0}';
   assert public.pilot_operations('participant','{"uid":"${uid[1]}"}')
-    @> '{"matchState":"WAITING","lastMatchFailure":"응답 기한 만료"}';
+    @> '{"matchState":"IDLE","lastMatchFailure":"응답 기한 만료"}';
   assert (public.pilot_operations('email_queue')->0->>'id')='60000000-0000-4000-8000-000000000040';
   assert public.pilot_operations('email_reserve','{"id":"60000000-0000-4000-8000-000000000040"}')->>'email'
     ='pilot-test@privaterelay.appleid.com';

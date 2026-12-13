@@ -8,7 +8,7 @@ declare
   peer jsonb:=jsonb_build_object('id',author);
   aid uuid:='40000000-0000-4000-8000-000000000010';
   activity jsonb:=jsonb_build_object('id',aid);
-  gid uuid;
+  gid uuid:=gen_random_uuid();
   invitation jsonb;
   story jsonb;
   blocks jsonb;
@@ -37,8 +37,10 @@ begin
   end;
   perform public.social_profile('set_lifestyle','{"key":"budget","value":"10to30","public":false}');
   perform public.experience_catalog_write('save',activity);
-  gid:=(public.app_command('create_group',
-    jsonb_build_object('name','V6.1 초대 검증','invitees',array[author,third]))->>'id')::uuid;
+  insert into public.groups(id,creator,name,description) values(gid,viewer,'기존 그룹 초대 검증','기존 그룹 초대 검증');
+  insert into public.group_members(group_id,user_id,joined_at) values(gid,viewer,app_private.clock());
+  perform public.app_command('invite',jsonb_build_object('groupId',gid,'userId',author));
+  perform public.app_command('invite',jsonb_build_object('groupId',gid,'userId',third));
   invitation:=jsonb_build_object('groupId',gid);
   perform set_config('request.jwt.claim.sub',author::text,true);
   perform public.social_profile('set_lifestyle','{"key":"budget","value":"10to30","public":true}');
@@ -84,7 +86,7 @@ begin
   assert (select r.revision from public.discovery_revisions r where r.viewer=auth.uid())=own_revision+1;
   assert public.app_query('profile',peer) is null and public.social_profile('view',peer) is null;
   assert public.social_profile('wishlist',peer) is null and public.social_story('view',peer) is null;
-  assert not public.app_query('recommendations') @> jsonb_build_array(peer);
+  assert not public.app_query('group_candidates',jsonb_build_object('id',gid)) @> jsonb_build_array(peer);
   perform set_config('request.jwt.claim.sub',author::text,true);
   assert app_private.discovery_blocked(author,viewer);
   assert public.app_query('invites')='[]';
@@ -130,7 +132,7 @@ do $test$
 declare
   viewer uuid:='10000000-0000-4000-8000-000000000001';
   author uuid:='10000000-0000-4000-8000-000000000002';
-  gid uuid;
+  gid uuid:=gen_random_uuid();
   mid uuid;
   did uuid;
   i int;

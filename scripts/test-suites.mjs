@@ -79,6 +79,7 @@ const versionOf = (file) => file.match(/\/migrations\/(\d+)_/)?.[1];
 
 function prepareStack(root, ports, version = '999999999999') {
   copyStackFiles(root, (file) => !versionOf(file) || versionOf(file) <= version);
+  writeFileSync(join(root, 'owner'), projectRoot, { mode: 0o600 });
   const config = join(root, 'infrastructure/supabase/config.toml');
   const contents = readFileSync(config, 'utf8').replace(
     /^(port\s*=\s*)5432([123])$/gm, (_, assignment, index) => assignment + ports[Number(index) - 1],
@@ -124,7 +125,7 @@ async function verifyUpgrade(label, version, explain) {
           'ATTENDED',3,null)`);
       tables.push('app_private.v12_payments');
     }
-    if (label === 'v13.0' || label === 'v13.1') {
+    if (version >= '202612120113') {
       psql(`insert into app_private.socialing_units(id,owner,paired,activity,district,purpose,state,joined_at,expires_at)
         values('60000000-0000-4000-8000-000000000071','10000000-0000-4000-8000-000000000001',false,
           'boardgame','마포구','friend','WAITING',statement_timestamp(),statement_timestamp()+interval '7 days');
@@ -137,6 +138,12 @@ async function verifyUpgrade(label, version, explain) {
     if (label === 'v13.1') {
       psql(readFileSync(join(projectRoot, integration, 'pre-upgrade-intent.sql'), 'utf8'));
       tables.push('app_private.user_intents', 'app_private.user_intent_activities');
+    }
+    if (label === 'v13.2') {
+      psql(`insert into public.reports(id,reporter,target_user,reason,created_at) values
+        ('60000000-0000-4000-8000-000000000072','10000000-0000-4000-8000-000000000001',
+        '10000000-0000-4000-8000-000000000002','기존 신고 보존 검증',statement_timestamp());`);
+      tables.push('public.reports');
     }
     const addedColumns = {
       'app_private.user_intents': ['legacy'],
@@ -160,15 +167,26 @@ async function verifyUpgrade(label, version, explain) {
       (select (to_jsonb(t)-array[${columns(table)}]::text[])::text row from ${table} t) s;`));
     const before = snapshot();
     assert.ok(before.every(Boolean), 'Historical tables must contain fixture data');
+    if (label === 'v13.2') {
+      psql(`insert into app_private.friend_group_queue
+        select (jsonb_populate_record(null::app_private.friend_group_queue, to_jsonb(q) || jsonb_build_object(
+          'uid','10000000-0000-4000-8000-000000000030','state','WAITING','match',null))).*
+        from app_private.friend_group_queue q where uid='10000000-0000-4000-8000-000000000001';`);
+    }
     const plans = explain && readFileSync(join(projectRoot, integration, 'friend-group-plans.sql'), 'utf8');
     if (plans) console.log('V11.2 execution plans\n' + psql(plans));
     const pending = stackFiles().filter((file) => versionOf(file) > version);
     copyStackFiles(root, (file) => pending.includes(file));
     assert.equal(applyLocalMigrations({ workdir }), pending.length);
     assert.equal(applyLocalMigrations({ workdir }), 0);
-    assert.deepEqual(snapshot(), before);
     psql(readFileSync(join(projectRoot, integration, 'legacy-catalog.sql'), 'utf8'));
-    if (plans) console.log('Current execution plans\n' + psql(plans));
+    if (label === 'v13.2') {
+      assert.equal(psql(`delete from app_private.friend_group_queue
+        where uid='10000000-0000-4000-8000-000000000030' and state='IDLE' returning state;`), 'IDLE');
+      psql(readFileSync(join(projectRoot, integration, 'legacy-api.sql'), 'utf8'));
+    }
+    assert.deepEqual(snapshot(), before);
+    if (plans) console.log('Current execution plans\n' + psql(plans.replace(/^select 'Waiting queue';[\s\S]*?(?=^select 'Point ledger';)/m, '')));
     process.stdout.write(`PASS ${label.toUpperCase()} → current, ${pending.length} migrations, ${tables.length} preserved tables, no second application\n`);
   } finally {
     if (installed) await supabase(workdir, ['stack', 'destroy', '--yes']);
@@ -197,7 +215,8 @@ async function waitForExpo(url, web) {
 
 function checkLegacyCatalog(stack) {
   const url = new URL(stack.DB_URL);
-  const input = readFileSync(join(projectRoot, integration, 'legacy-catalog.sql'), 'utf8');
+  const input = readFileSync(join(projectRoot, integration, 'legacy-catalog.sql'), 'utf8')
+    + readFileSync(join(projectRoot, integration, 'legacy-api.sql'), 'utf8');
   execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1'], {
     input, env: { ...env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
       PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
@@ -219,7 +238,8 @@ function loadTestFixtures(stack, kind) {
 }
 
 async function run(kind, names, extra) {
-  const ports = kind === 'e2e' ? ['61641', '61642', '61643'] : ['61631', '61632', '61633'];
+  const ports = { e2e: ['61641', '61642', '61643'], legacy: ['61661', '61662', '61663'],
+    benchmark: ['61671', '61672', '61673'] }[kind] ?? ['61631', '61632', '61633'];
   const [apiPort, dbPort] = ports;
   // Supabase CLI v3.5.0's native Edge Runtime on Linux cannot read projects under /tmp.
   const root = mkdtempSync(join(homedir(), '.find-friend-test-'));
@@ -233,8 +253,14 @@ async function run(kind, names, extra) {
     started = true;
     runDatabase('start', { workdir });
     const stack = stackEnvironment({ workdir, apiPort, dbPort });
-    checkLegacyCatalog(stack);
-    loadTestFixtures(stack, kind);
+    loadTestFixtures(stack, kind === 'legacy' ? 'database' : kind);
+    if (kind !== 'e2e') checkLegacyCatalog(stack);
+    if (kind === 'legacy') {
+      console.log('PASS fresh DB catalog and authenticated retired RPC rejection');
+      await command(process.execPath, [integration + 'legacy-fixtures.mjs'], { env: { ...env,
+        DONGNE_TEST_STACK_DIR: workdir, DONGNE_TEST_API_PORT: apiPort, DONGNE_TEST_DB_PORT: dbPort } });
+      return;
+    }
 
     const testEnv = { ...env, DONGNE_TEST_STACK_DIR: workdir, DONGNE_TEST_API_PORT: apiPort, DONGNE_TEST_DB_PORT: dbPort };
     if (kind === 'e2e') {
@@ -291,7 +317,7 @@ async function main() {
     const cutoffs = [
       ['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'],
       ['v11.2', '202612100087'], ['v11.3', '202612100091'], ['v12', '202612100097'], ['v12.1', '202612100102'], ['v12.2', '202612110104'], ['v12.3', '202612110108'],
-      ['v13.0', '202612120113'], ['v13.1', '202612130119'],
+      ['v13.0', '202612120113'], ['v13.1', '202612130119'], ['v13.2', '202612130123'],
     ];
     if (selection.length > 1 || selection.length === 1 && !explain && !cutoffs.some(([label]) => label === selection[0])) {
       throw new Error('Use upgrade, upgrade --plans, or upgrade followed by a version.');
@@ -301,6 +327,7 @@ async function main() {
     }
     return;
   }
+  if (kind === 'legacy' && !selection.length) return run(kind, [], []);
   if (!Object.hasOwn(configurations, kind)) throw new Error('Choose database, e2e, benchmark, or upgrade.');
   const available = configurations[kind];
   if (selection.length === 1 && selection[0] === '--list') {
