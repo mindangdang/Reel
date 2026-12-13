@@ -16,6 +16,7 @@ import { useFriendCommitment } from './commitment-api';
 import { conversationStage, openGroupPoll } from './group-engagement';
 import { TeamOffer } from './TeamOffer';
 import { IntroDeck } from './IntroDeck';
+import { ExperiencePlan } from './ExperiencePlan';
 import { IntroSafety } from './IntroSafety';
 
 export default function FriendGroupHome({ manage = false, member, section }: { manage?: boolean; member?: string; section?: string }) {
@@ -38,11 +39,11 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
   const introKey = [self?.id, 'friend-intro', active];
   const snoozed = useQuery({
     queryKey: introKey, queryFn: () => AsyncStorage.getItem(storageKey).catch(() => null),
-    enabled: Boolean(self && active && unseen >= 0 && !group?.introRequired),
+    enabled: Boolean(self && active && unseen >= 0 && !group?.introRequired && !group?.socialing?.experienceFlow),
     staleTime: Infinity,
   });
   const studyingCards = Boolean(active && (group?.introRequired || reviewRoom === active && group?.intro.length ||
-    unseen >= 0 && snoozed.isSuccess && !snoozed.data));
+    (!group?.socialing?.experienceFlow && unseen >= 0 && snoozed.isSuccess && !snoozed.data)));
   const closeIntro = () => {
     setReviewRoom(undefined);
     if (group?.introRequired && active) {
@@ -106,6 +107,7 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
             onLeave={(rematch) => leaveGroup.mutate({ action: 'leave_group', body: { groupId: active } },
               { onSuccess: () => { if (rematch) router.push('/socialing'); } })} />
             : <GroupOverview group={group} room={active} self={self} />}
+          {!member && (!section || section === 'activity') && group.socialing?.experienceFlow && typeof group.socialing.match === 'string' && <ExperiencePlan match={group.socialing.match} />}
           {manage && !section && !member && group.intro.length > 0 && <Button label={unseen >= 0 ? '멤버 소개 이어보기' : '멤버 소개 다시보기'}
             variant="ghost" onPress={() => setReviewRoom(active)} />}
         </>}

@@ -1,6 +1,6 @@
 # Find Friend 개발 지침
 
-작업 전에 [프로젝트 개발 기준](docs/DEVELOPMENT.md)을 읽습니다. 현재 사용자 진입점과 소셜링 정책은 [사용자 흐름](docs/USER_WORKFLOW.md)과 [소셜링 설계](docs/SOCIAL_ENGAGEMENT_DESIGN.md)를 따릅니다.
+작업 전에 [프로젝트 개발 기준](docs/DEVELOPMENT.md)을 읽습니다. 신규 팀 수락, 버전별 약속 동의, 공동 참석 기반 개인 요청의 기준은 [사용자 흐름](docs/USER_WORKFLOW.md)과 [소셜링 설계](docs/SOCIAL_ENGAGEMENT_DESIGN.md)를 따릅니다.
 
 마무리 전 `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:structure`, `npm run test:legacy`를 실행합니다. 변경 기능의 DB·금융·보안 검증과 단일 Chromium 시나리오는 [테스트 안내](docs/TESTING.md)를 따릅니다.
 

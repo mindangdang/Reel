@@ -62,6 +62,28 @@ select '60000000-0000-4000-8000-000000000001','FACILITY','APPROVED','태권도 �
   '합성 참가자로 구성한 체험용 운영자입니다.','가상 데모 문의',uid,true from demo_socialing_people where n=200;
 insert into app_private.v82_partner_members(partner,uid,role)
 select '60000000-0000-4000-8000-000000000001',uid,'ADMIN' from demo_socialing_people where n=200;
+-- These operator-approved demo options never appear on a production stack.
+insert into app_private.v7_venues(id,label,area,address,point)
+values ('demo-boardgame','보드게임 라운지 (가상)','마포구','가상 장소 · 서울 마포구',
+    app_private.points(126.8959,37.5539)),
+  ('demo-bowling','볼링장 (가상)','마포구','가상 장소 · 서울 마포구',
+    app_private.points(126.8959,37.5539));
+insert into app_private.socialing_venue_hours(venue,activity,weekday,opens,closes,per_person,booking_required,
+  beginner_friendly,verified_until,fixture)
+select v.venue,v.activity,d,'00:00','23:59',v.price,v.booking,true,app_private.clock()+interval '60 days',true
+from (values ('demo-boardgame','boardgame',12000,true),('demo-bowling','bowling',14000,true)) v(venue,activity,price,booking)
+cross join generate_series(1,7) d;
+insert into app_private.socialing_benefits(id,partner,venue,activity,title,terms,kind,normal_price,final_price,
+  applies,expires_at,minimum,maximum,capacity,enabled,fixture)
+values ('64000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001',
+  'demo-boardgame','boardgame','보드게임 체험 혜택 (가상)','네 명이 방문하는 가상 체험에 적용돼요.',
+  'FEE',12000,8000,tstzrange(app_private.clock(),app_private.clock()+interval '50 days','[)'),
+  app_private.clock()+interval '50 days',4,4,100,true,true);
+
+insert into app_private.socialing_credit_offers(partner,venue,activity,price,discounted_price,expires_at,capacity)
+values ('60000000-0000-4000-8000-000000000001','demo-bowling','bowling',14000,11000,
+  app_private.clock()+interval '50 days',100);
+
 insert into app_private.experience_programs(id,activity,title,description,region,instructor,host,venue,difficulty,
   requirements,policy,safety,created_by,fixture,partner)
 select '61000000-0000-4000-8000-000000000001','taekwondo','성인 태권도','기본 자세와 가벼운 발차기를 함께 연습하는 합성 프로그램입니다.',

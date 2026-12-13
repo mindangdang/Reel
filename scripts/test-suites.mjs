@@ -139,7 +139,7 @@ async function verifyUpgrade(label, version, explain) {
       psql(readFileSync(join(projectRoot, integration, 'pre-upgrade-intent.sql'), 'utf8'));
       tables.push('app_private.user_intents', 'app_private.user_intent_activities');
     }
-    if (label === 'v13.2') {
+    if (label === 'v13.2' || label === 'v13.2.1') {
       psql(`insert into public.reports(id,reporter,target_user,reason,created_at) values
         ('60000000-0000-4000-8000-000000000072','10000000-0000-4000-8000-000000000001',
         '10000000-0000-4000-8000-000000000002','기존 신고 보존 검증',statement_timestamp());`);
@@ -151,7 +151,7 @@ async function verifyUpgrade(label, version, explain) {
       'app_private.v12_payments': ['lease_expires_at'],
       'app_private.friend_group_matches': ['activation_v113','created_at','replacements'],
       'app_private.friend_group_queue': ['disclosure_at','respond_by','reminder_at', ...(version < '202612090083' ? ['interests'] : [])],
-      'app_private.friend_group_activities': ['deposit_required','system_template','closes_at',
+      'app_private.friend_group_activities': ['deposit_required','system_template','closes_at','experience_match',
         ...(version < '202612090085' ? ['cost_note','quorum_notified'] : [])],
       'app_private.friend_group_ballots': version < '202612090085' ? ['absent','peers'] : [],
       'app_private.friend_points': version < '202612090084' ? ['moderation_report','adjustment_note'] : [],
@@ -317,7 +317,7 @@ async function main() {
     const cutoffs = [
       ['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'],
       ['v11.2', '202612100087'], ['v11.3', '202612100091'], ['v12', '202612100097'], ['v12.1', '202612100102'], ['v12.2', '202612110104'], ['v12.3', '202612110108'],
-      ['v13.0', '202612120113'], ['v13.1', '202612130119'], ['v13.2', '202612130123'],
+      ['v13.0', '202612120113'], ['v13.1', '202612130119'], ['v13.2', '202612130123'], ['v13.2.1', '202612130126'],
     ];
     if (selection.length > 1 || selection.length === 1 && !explain && !cutoffs.some(([label]) => label === selection[0])) {
       throw new Error('Use upgrade, upgrade --plans, or upgrade followed by a version.');

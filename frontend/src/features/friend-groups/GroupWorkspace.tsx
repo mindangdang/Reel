@@ -5,6 +5,7 @@ import { Button, Card, Choice, ErrorText, Heading, NavRow, Row, T } from '@/comp
 import { InterestMessageComposer } from '@/features/activity-connections/InterestMessageComposer';
 import { conversationHref, useMatchedFriends } from '@/features/activity-connections/api';
 import { useCommand, useData } from '@/lib/api';
+import { ExperiencePlan } from './ExperiencePlan';
 import { ActivityForm } from './ActivityForm';
 import { occupations, useFriendGroupWrite, type FriendGroup } from './api';
 import { FriendActivities, GroupPrograms } from './FriendGroupActivities';
@@ -25,12 +26,14 @@ export function GroupWorkspace({ group, room, initialMember, section, leaving, l
   const clock = useData('self').data?.now;
   const groupSize = group.members.length + 1;
   const selected = group.members.find((person) => person.id === member);
+  const personalActions = selected?.receive && selected.relationshipAllowed;
   const selectedIntro = group.intro.find((person) => person.id === member);
   const matched = useMatchedFriends(selected?.connected === true);
   const friend = matched.data?.find((item) => item.id === member);
   const engagementOnly = section === 'engagement';
   const planOnly = section === 'activity';
   const groupOverview = !engagementOnly && !planOnly && !initialMember;
+  const prefs = group.prefs;
   if (engagementOnly) return <Card>
     <Heading title="그룹 소셜링" />
     {group.engagement && <GroupEngagementNotice engagement={group.engagement} controls />}
@@ -54,12 +57,13 @@ export function GroupWorkspace({ group, room, initialMember, section, leaving, l
         </Row>
         {selected.connected ? <>
           {friend?.chatId ? <NavRow href={conversationHref('private', friend.chatId)} title="개인 대화 열기" icon="message-circle" /> : null}
-          {selected.receive && <>
+          {personalActions && <>
             {peer !== selected.id && <Button label="2인 활동 작성하기" variant="secondary" onPress={() => setPeer(selected.id)} />}
             <T type="small">서로 관심을 확인했어요. 2인 활동을 무료로 제안할 수 있어요.</T>
           </>}
-        </> : selected.receive && !compose && <Button label="호감 메시지 쓰기" variant="secondary" onPress={() => setCompose(true)} />}
-        {selected.receive && <NavRow href={{ pathname: '/activities', params: { peer: selected.id, scope: 'friend_group', scopeId: room, source: 'group_member' } }}
+        </> : personalActions && !compose && <Button label="호감 메시지 쓰기" variant="secondary" onPress={() => setCompose(true)} />}
+        {!selected.relationshipAllowed && <T type="small">함께한 활동의 참석이 확인되면 개인 요청을 보낼 수 있어요.</T>}
+        {personalActions && <NavRow href={{ pathname: '/activities', params: { peer: selected.id, scope: 'friend_group', scopeId: room, source: 'group_member' } }}
           title="활동 같이하기" icon="calendar" push />}
         <Button label="그룹원 신고" variant="ghost" onPress={() => router.push({
           pathname: '/report', params: { userId: selected.id, ...(group.socialing?.review ? { context: 'socialing' } : {}) },
@@ -70,15 +74,16 @@ export function GroupWorkspace({ group, room, initialMember, section, leaving, l
       {initialMember && !selected ? <T>이 그룹원의 소개를 열 수 없어요.</T> : null}
       <ErrorText error={groups.error} />
     </Card>}
-    {selected?.receive && !selected.connected && compose && <InterestMessageComposer key={selected.id} peer={selected.id}
+    {selected && personalActions && !selected.connected && compose && <InterestMessageComposer key={selected.id} peer={selected.id}
       nickname={selected.name} photo={selectedIntro?.photo} scope="friend_group" context={room} source="group_member" onCancel={() => setCompose(false)} />}
-    {peer && selected?.id === peer && selected.connected && selected.receive &&
+    {peer && selected?.id === peer && selected.connected && personalActions &&
       <ActivityForm key={peer} room={room} peer={peer} now={clock} groupSize={groupSize} close={() => setPeer(undefined)} />}
     {!initialMember && <>
       {groupOverview && group.engagement && <Card><Heading title="그룹 소셜링" />
         <GroupEngagementNotice engagement={group.engagement} controls />
       </Card>}
-      <FriendActivities groupSize={groupSize} room={room} />
+      {group.socialing?.experienceFlow && group.socialing.match && <ExperiencePlan match={group.socialing.match} />}
+      <FriendActivities groupSize={groupSize} room={room} experienceFlow={group.socialing?.experienceFlow} />
       <GroupPrograms room={room} />
     </>}
     {groupOverview && <Card>
@@ -86,10 +91,10 @@ export function GroupWorkspace({ group, room, initialMember, section, leaving, l
       <Button label={settings ? '그룹 설정 닫기' : '그룹 설정'} variant="ghost"
         onPress={() => { setSettings(!settings); setLeave(undefined); }} />
       {settings && <>
-        {group.prefs && (group.v113 ? <Choice label="그룹원의 개인 요청 받기" active={group.prefs.receive}
+        {prefs && (group.v113 ? <Choice label="그룹원의 개인 요청 받기" active={prefs.receive}
           onPress={() => groupWrite.mutate({ action: 'privacy', body: {
-            shareBasics: true, sharePhoto: true, receive: !group.prefs?.receive,
-          } })} /> : <PrivacyChoices current={group.prefs} change={(prefs) => groupWrite.mutate({ action: 'privacy', body: prefs })} />)}
+            shareBasics: prefs.shareBasics, sharePhoto: prefs.sharePhoto, receive: !prefs.receive,
+          } })} /> : <PrivacyChoices current={prefs} change={(changes) => groupWrite.mutate({ action: 'privacy', body: changes })} />)}
         {group.v113 && <IntroSafety group={group} room={room} allowLeave={false} />}
         {leave ? <>
           <T>그룹 소개와 채팅은 닫혀요. 이미 수락된 개인 관계와 내 결제·반환 기록은 보존돼요. 예정 약속과 보증금은 기존 약속의 참가·반환 조건에 따라 처리돼요.</T>

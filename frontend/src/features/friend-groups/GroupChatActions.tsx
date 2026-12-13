@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Badge, Button, Card, ErrorText, Heading, NavRow, Row, T } from '@/components/ui';
 import { money, sessionTime } from '@/features/experience-programs/contract';
+import { ExperiencePlan } from './ExperiencePlan';
 import { ActivityForm } from './ActivityForm';
 import { useFriendAction, useFriendChatVisit, useFriendGroup, useGroupActivities, useGroupActivitySignals, type FriendActivity } from './api';
 import { firstActivityPoll } from './group-engagement';
@@ -34,6 +35,11 @@ export function GroupChatActions({ room, now, showStarters, draft, answer }: {
   const basis = candidates[0] ?? authored ?? activities.data?.find((item) => item.system && item.state === 'VOTING'
     && item.options.every((slot) => Date.parse(slot) <= now));
   const groupSize = (group.data?.members.length ?? 3) + 1;
+
+  if (group.data?.room === room && group.data.socialing?.experienceFlow && group.data.socialing.match) return <>
+    <ExperiencePlan match={group.data.socialing.match} />
+    <SocialingMissions key={room} room={room} />
+  </>;
 
   return <>
     {group.data?.room === room && group.data.socialing?.review && <SocialingMissions key={room} room={room} />}

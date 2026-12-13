@@ -1,7 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
+import { z } from 'zod';
 import { Badge, Busy, Button, Card, Choice, ErrorText, Field, Row, T } from '@/components/ui';
 import { money, sessionTime } from '@/features/experience-programs/contract';
+import { rpcOutput } from '@/infrastructure/supabase/rpc';
+import { queryClient, useApp } from '@/lib/api';
 import { paymentAvailable, paymentStateLabel, pilotPaymentBrowser } from '@/lib/pilot-payment';
 import { useFriendGroup, useActivityAgreement, useActivityAgreementWrite, useFriendAction, type FriendActivity } from './api';
 import { useFriendCommitment, useFriendCommitmentWrite, useFriendVenues, type FriendCommitment } from './commitment-api';
@@ -95,11 +98,12 @@ function CommitmentDetail({ id, item, receiptOnly, archived, direct }: {
       <T>{sessionTime(item.startsAt)}{!receiptOnly && item.venue ? ' · ' + item.venue : ''}</T>
       {!receiptOnly && item.address && <T type="small">{item.address}</T>}
     </>}
-    {!receiptOnly && !archived && !direct && <ActivityAgreement id={id} prepaid={item.prepaid} />}
+    {!receiptOnly && !archived && !direct && <ActivityAgreement id={id} prepaid={item.prepaid} experienceFlow={item.experienceFlow} />}
+    {!receiptOnly && item.experienceFlow && item.mock && <ActivityCredit id={id} version={version} />}
     {item.prepaid && <T type="small">매칭에서 예치한 노쇼 방지금을 이 약속에 사용해요.</T>}
     {!item.prepaid && !receiptOnly && item.status !== 'CANCELLED' && <T type="small">예치 완료 {item.funded}명 · 최소 {item.minimum}명</T>}
     {!receiptOnly && canPay && <>
-      <T type="small">{sessionTime(item.deadline)}까지 보증금을 예치하면 내 참가가 확정돼요. 체크인하면 {depositName} 전액이 반환돼요.</T>
+      <T type="small">{sessionTime(item.deadline)}까지 {item.experienceFlow ? '네 명 모두 예치하면 약속이 확정돼요.' : '보증금을 예치하면 내 참가가 확정돼요.'} 체크인하면 {depositName} 전액이 반환돼요.</T>
       {!item.mock && <T type="small">활동이 취소되거나 시작 전에 참가를 철회하면 전액 반환돼요. 체크인하지 못한 경우 검토를 요청할 수 있어요.</T>}
       <Choice label={money(item.amount) + (item.mock ? ' 모의 예치에 동의' : ' 카드 예치 및 반환 조건에 동의')} active={agreed} onPress={() => setAgreed(!agreed)} />
       <Button label={item.mock ? '내 참가 확정 및 모의 예치' : '카드로 보증금 예치'} busy={write.isPending} disabled={!agreed}
@@ -142,7 +146,33 @@ function CommitmentDetail({ id, item, receiptOnly, archived, direct }: {
   </>;
 }
 
-function ActivityAgreement({ id, prepaid }: { id: string; prepaid?: boolean }) {
+const credit = z.object({ canUse: z.boolean(), used: z.boolean(), returned: z.boolean(),
+  balance: z.number(), cost: z.number(), finalPrice: z.number(), normalPrice: z.number() }).nullable();
+
+function ActivityCredit({ id, version }: { id: string; version: number }) {
+  const uid = useApp((state) => state.uid);
+  const queryKey = [uid, 'socialing_activity_credit', id, version];
+  const read = useQuery({ queryKey, enabled: Boolean(uid), refetchInterval: 10_000,
+    queryFn: () => rpcOutput('socialing_activity_credit', 'status', { id }, credit) });
+  const write = useMutation({
+    mutationFn: () => rpcOutput('socialing_activity_credit', 'use', { id, version }, credit),
+    onSuccess: (item) => {
+      queryClient.setQueryData(queryKey, item);
+      return queryClient.invalidateQueries({ queryKey: [uid, 'friend_points'] });
+    },
+  });
+  const item = read.data;
+  if (!item) return null;
+  return <>
+    <T type="small">가상 활동 혜택 · {item.cost} 크레딧 적용 시 1인 {money(item.finalPrice)} · 정상가 {money(item.normalPrice)}</T>
+    {item.canUse && <Button label={item.cost + ' 크레딧 적용'} variant="secondary"
+      disabled={item.balance < item.cost} busy={write.isPending} onPress={() => write.mutate()} />}
+    {item.used && <T type="small">{item.returned ? '활동 크레딧 반환 완료' : '활동 크레딧 적용 완료'}</T>}
+    <ErrorText error={write.error} />
+  </>;
+}
+
+function ActivityAgreement({ id, prepaid, experienceFlow }: { id: string; prepaid?: boolean; experienceFlow?: boolean }) {
   const agreement = useActivityAgreement(id);
   const write = useActivityAgreementWrite(id);
   const item = agreement.data;
@@ -152,7 +182,8 @@ function ActivityAgreement({ id, prepaid }: { id: string; prepaid?: boolean }) {
     <T type="small">활동 참여 의사 {item.count}/{item.required}명{item.count >= item.required ? ' · 의사 확인 완료' : ''}</T>
     {item.canAgree && <>
       <T type="small">{prepaid ? '네 명이 이 약속에 동의하면 확정돼요. 예치금은 이미 준비됐어요.'
-        : '이 시간과 장소로 함께할 의사를 표시해요. 보증금 예치는 아래에서 진행해요.'}</T>
+        : experienceFlow ? '네 명이 최신 시간과 장소에 동의하면 개인 예치를 시작해요.'
+          : '이 시간과 장소로 함께할 의사를 표시해요. 보증금 예치는 아래에서 진행해요.'}</T>
       <Button label={item.agreed ? '활동 참여 의사 철회' : '이 조건으로 참여할게요'}
         variant={item.agreed ? 'ghost' : 'secondary'} busy={write.isPending}
         onPress={() => write.mutate({ version: item.version, agree: !item.agreed })} />
