@@ -1202,7 +1202,6 @@ export type Database = {
       };
       finish_memory_photo_cleanup: { Args: { photos: string[] }; Returns: undefined };
       finish_push: { Args: { batch: Json }; Returns: undefined };
-      friend_discovery: { Args: { action: string; body?: Json }; Returns: Json };
       intent_catalog: { Args: { action: string; body?: Json }; Returns: Json };
       group_recruitment: { Args: { action: string; body?: Json }; Returns: Json }
       group_experience_read: { Args: { action: string; body?: Json }; Returns: Json };

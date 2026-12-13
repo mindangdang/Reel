@@ -18,11 +18,13 @@ async function main() {
   assert.ok(apiPort, 'Set DONGNE_E2E_API_PORT to the disposable Supabase API port.');
   const name = process.argv[2];
   assert.ok(Object.hasOwn(scenarios, name), 'Choose a browser suite.');
+  const navigationTimeout = Number(process.env.DONGNE_E2E_NAVIGATION_TIMEOUT_MS ?? 180000);
+  assert.ok(Number.isSafeInteger(navigationTimeout) && navigationTimeout > 0);
   const captureScreenshots = process.env.DONGNE_E2E_SCREENSHOTS === '1';
   const screenshots = resolve(process.env.DONGNE_E2E_SCREENSHOT_DIR || 'screenshots/local', name);
 
   const open = async (page, route, target) => {
-    await page.goto(new URL(route, base).href, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await page.goto(new URL(route, base).href, { waitUntil: 'domcontentloaded', timeout: navigationTimeout });
     await visible(target);
   };
 

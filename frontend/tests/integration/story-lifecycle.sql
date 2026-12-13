@@ -47,8 +47,6 @@ begin
   assert (select cards @> '[{"title":"통합 스토리와 별도인 카공"}]' from app_private.intents_for(viewer,author,'new',search));
   assert (select marker->>'storyId' from app_private.intents_for(viewer,author,'new'))=replacement->>'id';
   perform set_config('request.jwt.claim.sub',viewer::text,true);
-  assert public.friend_discovery('new','{"available":true}')->'people' @> jsonb_build_array(
-    jsonb_build_object('id',author,'intent',jsonb_build_object('storyId',replacement->>'id')));
   perform public.app_command('block',jsonb_build_object('userId',author));
   assert (select marker is null from app_private.intents_for(viewer,author,'new'));
   perform public.app_command('unblock',jsonb_build_object('userId',author));

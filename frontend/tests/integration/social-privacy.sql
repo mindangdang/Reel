@@ -89,7 +89,7 @@ begin
   assert (select r.revision from public.discovery_revisions r where r.viewer=auth.uid())=own_revision+1;
   assert public.app_query('profile',peer) is null and public.social_profile('view',peer) is null;
   assert public.social_profile('wishlist',peer) is null and public.social_story('view',peer) is null;
-  assert not public.friend_discovery('new')->'people' @> jsonb_build_array(peer);
+  assert not public.app_query('recommendations') @> jsonb_build_array(peer);
   perform set_config('request.jwt.claim.sub',author::text,true);
   assert app_private.discovery_blocked(author,viewer);
   assert public.app_query('invites')='[]';

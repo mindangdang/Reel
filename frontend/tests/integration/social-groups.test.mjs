@@ -160,50 +160,6 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
   await t.test('동시 승인·직접 초대의 정원 예약', () =>
     verifyRecruitmentReservations({ database, seed, fixture, data, rpc, command }));
 
-  await t.test('양방향 경계, 성별 및 만남 의사 공개 범위', async () => {
-    const lookup = async (body = {}, relationship = 'new') => (await data(rpc(reference, 'friend_discovery', relationship, body))).people;
-    const pick = (people, slot) => people.find(({ id }) => id === fixture(slot));
-    const setRoute = (minutes) => database(
-      "update public.transit_time_cache set minutes=:'minutes' where from_id=:'from' and to_id=:'to';",
-      { minutes, from: fixture(8), to: fixture(1) });
-    try {
-      assert.equal(pick(await lookup({ minutes: 90 }), 8), undefined);
-      assert.equal(pick(await lookup({ minutes: 180 }), 8), undefined, 'Request filters cannot override saved limits');
-      await data(rpc(reference, 'discovery_preferences', 'set', { ageTolerance: 3, maxTravelMinutes: 180 }));
-      assert.equal(pick(await lookup({ minutes: 180 }), 8), undefined, 'Both users must allow the journey');
-      database("update public.private_user_data set max_travel_minutes=180 where user_id=:'uid';", { uid: fixture(8) });
-      assert.equal(pick(await lookup({ minutes: 120 }), 8)?.minutes, 120);
-      setRoute(180);
-      assert.equal(pick(await lookup({ minutes: 180 }), 8)?.minutes, 180);
-      setRoute(181);
-      assert.equal(pick(await lookup(), 8), undefined);
-      assert.deepEqual(await lookup({ sameGender: true }), []);
-      assert.deepEqual(await data(rpc(b, 'meeting_intent', 'get')).then(({ intent }) => intent), null);
-      await denied(rpc(reference, 'meeting_intent', 'set', { preset: 'now', intensity: 3, activity: 'coffee', scope: 'all' }));
-      await data(rpc(b, 'meeting_intent', 'set', { preset: 'now', intensity: 3, activity: 'run', scope: 'met' }));
-      assert.equal(pick(await lookup(), 2)?.intent, null);
-      assert.equal(pick(await lookup({}, 'met'), 2)?.intent?.intensity, 3);
-      assert.equal(pick(await lookup({}, 'met'), 3), undefined, 'Only valid co-attendance counts');
-      await data(rpc(b, 'meeting_intent', 'set', { preset: 'now', intensity: 2, activity: 'coffee', scope: 'new' }));
-      const listed = pick(await lookup({ intentActivity: 'coffee' }), 2);
-      const revisions = await data(reference.from('discovery_revisions').select('viewer,revision'));
-      assert.ok(revisions.length > 0 && revisions.every(({ viewer }) => viewer === fixture(1)));
-      assert.deepEqual(await data(b.from('discovery_revisions').select('viewer').eq('viewer', fixture(1))), []);
-      assert.equal(listed?.intent?.intensity, 2);
-      assert.ok(!('scope' in listed.intent) && !('gender' in listed) && !('point' in listed));
-      assert.ok(!('gender' in await query(reference, 'profile', { id: fixture(2) })));
-      assert.equal(pick(await lookup({}, 'met'), 2)?.intent, null);
-      await command(reference, 'clock', { minutes: 121 });
-      assert.equal(pick(await lookup(), 2)?.intent, null);
-    } finally {
-      setRoute(91);
-      database("update public.private_user_data set max_travel_minutes=90 where user_id=:'uid';", { uid: fixture(8) });
-      await data(rpc(reference, 'discovery_preferences', 'set', { ageTolerance: 3, maxTravelMinutes: 90 }));
-      await data(rpc(b, 'meeting_intent', 'clear'));
-      await command(reference, 'clock', { reset: true });
-    }
-  });
-
   await t.test('지목 초대, 비공개 응답, 변경 후 재수락, 완료와 만료', async () => {
     const read = (actor, action, body) => data(rpc(actor, 'lightning_read', action, body));
     const write = (actor, action, body) => data(rpc(actor, 'lightning_write', action, body));

@@ -18,7 +18,7 @@ const retiredPaths = [
 ];
 for (const path of retiredPaths) assert.ok(!existsSync(path), 'Retired path: ' + path);
 
-const identifiers = /\b(?:socialMode|social_mode|social_preferences|SocialMode|friend_match_batch|friend_group_before_pilot|friend_match_ready_legacy|dev_seed_email|dev_mock_enabled)\b|\b[EI] 모드\b|legacy-friend-discovery|setup:local-fixtures|test:e2e:(?:ai|pilot-web)/;
+const identifiers = /\b(?:socialMode|social_mode|social_preferences|SocialMode|friend_match_batch|friend_discovery|friend_group_before_pilot|friend_match_ready_legacy|dev_seed_email|dev_mock_enabled)\b|\b[EI] 모드\b|legacy-friend-discovery|setup:local-fixtures|test:e2e:(?:ai|pilot-web)/;
 const paths = ['frontend/src', 'frontend/tests', 'infrastructure/supabase/functions', fixtures, 'backend/app', 'scripts', '.github/workflows'];
 const files = paths.flatMap((path) => readdirSync(path, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile()).map((entry) => entry.parentPath + '/' + entry.name));

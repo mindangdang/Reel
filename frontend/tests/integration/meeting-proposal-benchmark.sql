@@ -10,9 +10,7 @@ begin
   for example in select * from (values
     ('V6 홈 주요 조회',$call$jsonb_build_array(public.app_query('self'),public.situation_home('list','{"timezone":"Asia/Seoul"}'),public.app_query('invites'),public.lightning_read('list'))$call$),
     ('V7 홈 주요 조회',$call$jsonb_build_array(public.app_query('self'),public.v7_market('cohort'),public.intent_catalog('list'),public.v7_discovery('search'),public.v7_proposal('list'),public.social_story('discover_v7'))$call$),
-    ('V6 친구 탐색',$call$public.friend_discovery('new')$call$),
     ('V7 사람 탐색',$call$public.v7_discovery('search')$call$),
-    ('V6 활동 탐색',$call$public.friend_discovery('new','{"intentActivity":"coffee"}')$call$),
     ('V7 활동 탐색',$call$public.v7_discovery('search','{"activity":"coffee","purpose":"friend"}')$call$),
     ('V7 참가자 상세',$call$public.v7_discovery('profile','{"person":"10000000-0000-4000-8000-000000000002"}')$call$),
     ('V7 만남 기회·자동 조합',$call$public.v7_proposal('search','{"activity":"coffee","purpose":"friend"}')$call$),
