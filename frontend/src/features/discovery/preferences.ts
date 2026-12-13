@@ -6,7 +6,6 @@ import { routeState } from './route-contract';
 
 const preferencesSchema = z.object({ ageTolerance: z.int().min(0).max(10), maxTravelMinutes: z.int().min(1).max(180) });
 export type DiscoveryPreferences = z.infer<typeof preferencesSchema>;
-export const defaultPreferences: DiscoveryPreferences = { ageTolerance: 3, maxTravelMinutes: 90 };
 export function refreshInvite(groupId: string) {
   return rpcOutput('invite_readiness', 'refresh', { groupId }, z.object({ state: routeState }));
 }

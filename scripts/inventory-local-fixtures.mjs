@@ -1,7 +1,33 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { projectRoot } from './local-db.mjs';
 import { stackConnection } from './local-env.mjs';
 
-const { env, identity } = stackConnection();
+const [selection, ...extra] = process.argv.slice(2);
+if (extra.length || (selection !== undefined && selection !== '--previous-demo')) {
+  throw new Error('Usage: node scripts/inventory-local-fixtures.mjs [--previous-demo]');
+}
+
+function previousDemoConnection() {
+  const fingerprint = createHash('sha256').update(projectRoot + '\0socialing-v13.1').digest('hex').slice(0, 12);
+  const root = join(realpathSync(homedir()), '.find-friend-demo-' + fingerprint);
+  const owner = join(root, 'owner');
+  const workdir = join(root, 'infrastructure');
+  if (!existsSync(owner) || !existsSync(workdir)) throw new Error('이 저장소의 이전 체험 스택을 찾지 못했습니다.');
+  if (realpathSync(owner) !== owner || readFileSync(owner, 'utf8') !== projectRoot || realpathSync(workdir) !== workdir) {
+    throw new Error('이전 체험 스택의 저장소 소유 표식이 일치하지 않습니다.');
+  }
+  const stack = stackConnection({ workdir, apiPort: '61851', dbPort: '61852' });
+  if (stack.identity.project_root !== workdir || stack.identity.name !== 'default') {
+    throw new Error('이전 체험 스택의 식별자가 일치하지 않습니다.');
+  }
+  return stack;
+}
+
+const { env, identity } = selection === '--previous-demo' ? previousDemoConnection() : stackConnection();
 const url = new URL(env.DB_URL);
 const inventory = execFileSync('psql', ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'], {
   encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'],
@@ -51,4 +77,5 @@ select jsonb_build_object(
 rollback;
 `,
 });
-console.log(JSON.stringify({ stackId: identity.id, ...JSON.parse(inventory) }, null, 2));
+console.log(JSON.stringify({ environment: selection ? 'previous-demo' : 'development', stackId: identity.id,
+  ...JSON.parse(inventory) }, null, 2));

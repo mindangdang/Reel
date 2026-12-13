@@ -544,7 +544,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       assert.equal((await query(b, 'chat', { id })).filter(({ text }) => text.startsWith('모임이 시작됐어요.')).length, 1);
     });
 
-    await t.test('차단과 초대, 모드 전환과 그룹 생성의 동시 처리', async () => {
+    await t.test('차단과 초대, 수신 동의 변경과 그룹 생성의 동시 처리', async () => {
       const newInvitee = await seed(15);
       const existing = await openGroup(reference, [b, c], '초대와 차단 동시 요청');
       try {
