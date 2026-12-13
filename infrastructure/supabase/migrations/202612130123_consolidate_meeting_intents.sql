@@ -219,6 +219,68 @@ begin
   return new;
 end $function$;
 
+CREATE OR REPLACE FUNCTION app_private.v7_market_milestone()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin
+  if tg_table_name='user_intents' then
+    if new.status='active' and new.method='offline'
+      and (tg_op='INSERT' or old.status is distinct from new.status) then
+      perform app_private.v7_market_record(new.user_id,'intent_registered',new.id);
+    end if;
+  elsif tg_table_name='social_stories' then
+    if tg_op='INSERT' or old.id is distinct from new.id then
+      perform app_private.v7_market_record(new.user_id,
+        case when new.activity_id is null then 'story_published' else 'activity_story_published' end,new.id);
+    end if;
+  elsif tg_table_name='v7_participants' then
+    if tg_op='INSERT' or old.status is distinct from new.status then
+      perform app_private.v7_market_record(new.user_id,
+        case new.status when 'INVITED' then 'invited' when 'JOINED' then 'joined' else 'withdrawn' end,new.proposal_id);
+    end if;
+    if new.consent_version is not null and (tg_op='INSERT' or old.consent_version is distinct from new.consent_version) then
+      perform app_private.v7_market_record(new.user_id,'consented',new.proposal_id);
+    end if;
+    if new.checked_at is not null and (tg_op='INSERT' or old.checked_at is distinct from new.checked_at) then
+      perform app_private.v7_market_record(new.user_id,'checked_in',new.proposal_id);
+    end if;
+  elsif tg_table_name='v7_proposals' then
+    if tg_op='INSERT' then
+      perform app_private.v7_market_record(new.host,'proposal_sent',new.id);
+    elsif old.version<>new.version then
+      perform app_private.v7_market_record(new.host,'proposal_revised',new.id);
+    end if;
+    if tg_op='UPDATE' and old.status is distinct from new.status then
+      if new.status='CONFIRMED' then
+        perform app_private.v7_market_record(p.user_id,'confirmed',new.id) from app_private.v7_participants p
+        where p.proposal_id=new.id and p.status='JOINED' and p.consent_version=new.version;
+      elsif new.status in ('CANCELLED','INVALIDATED') then
+        perform app_private.v7_market_record(new.host,'cancelled',new.id);
+      end if;
+    end if;
+  elsif tg_table_name='groups' and new.activated_at is not null
+    and (tg_op='INSERT' or old.activated_at is null) then
+    perform app_private.v7_market_record(new.creator,'group_activated',new.id);
+  end if;
+  return new;
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION app_private.track_activity_intent_registration()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin
+  if auth.uid()=new.user_id and new.status in ('draft','active')
+    and (tg_op='INSERT' or (old.status='draft' and new.status='active')) then
+    perform app_private.event(new.user_id,case when new.status='active' then 'activity_intent_published' else 'activity_intent_draft_saved' end);
+  end if;
+  return new;
+end $function$;
+
 drop function public.meeting_intent(text,jsonb);
 drop trigger sync_legacy_intent on app_private.meeting_intents;
 drop function app_private.sync_legacy_intent();

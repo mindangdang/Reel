@@ -25,7 +25,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     writeFileSync(join(projectRoot, 'frontend/.env.local'), [
       'EXPO_PUBLIC_SUPABASE_URL=' + config.API_URL,
       'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=' + config.PUBLISHABLE_KEY,
-      'EXPO_PUBLIC_APP_MODE=mock',
       '',
     ].join('\n'), { flag: 'wx', mode: 0o600 });
     console.log('로컬 Expo 설정을 생성했습니다.');

@@ -23,7 +23,7 @@ begin
     insert into auth.identities(id,user_id,provider_id,identity_data,provider,last_sign_in_at,created_at,updated_at)
     values(gen_random_uuid(),uid,uid::text,jsonb_build_object('sub',uid::text,'email','neighbor'||lpad(account.slot::text,2,'0')||'@example.invalid'),'email',t,t,t);
     insert into public.private_user_data(user_id,birth_date,terms_at,identity_at,face_at,status,created_at,accepting_invites)
-    values(uid,((t at time zone 'Asia/Seoul')::date-make_interval(years=>account.age))::date,t,t,t,'ACTIVE',t,true);
+    values(uid,((t at time zone 'Asia/Seoul')::date-make_interval(years=>account.age))::date,t,t,t,'ACTIVE',t,account.slot not in (1,30));
     insert into public.identity_verifications(user_id,provider,reference,verified_at) values(uid,'mock','seed-identity-'||account.slot,t);
     insert into public.face_verifications(user_id,provider,reference,verified_at,photo_path)
     values(uid,'mock','seed-face-'||account.slot,t,'fixture:'||account.avatar);

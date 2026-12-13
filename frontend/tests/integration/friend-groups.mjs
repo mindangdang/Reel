@@ -586,8 +586,8 @@ if (mode === 'benchmark-socialing') {
   const [e1, e2, e3, e4] = [101, 102, 103, 104];
   const { room: extendRoom, engagement: trial } = engagementGroup([e1, e2, e3, e4]);
   const extension = (agree) => ({ id: extendRoom, agree });
-  assert.equal(status(91).identity, null);
-  rejected(91, 'friend_group', 'extend', extension(true), '내 그룹');
+  assert.equal(status(30).identity, null);
+  rejected(30, 'friend_group', 'extend', extension(true), '내 그룹');
   run(`update app_private.runtime set test_now=${quote(trial.deadline)}::timestamptz-interval '12 hours';`);
   const jobs = await Promise.all([concurrently('select app_private.friend_group_job();'), concurrently('select app_private.friend_group_job();')]);
   assert.ok(jobs.every(({ error }) => !error));

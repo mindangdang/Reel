@@ -14,7 +14,7 @@ declare
 begin
   assert not has_table_privilege('authenticated','app_private.activity_shortcuts','SELECT');
   assert not has_function_privilege('anon','public.situation_home(text,jsonb)','EXECUTE');
-  assert not has_function_privilege('authenticated','app_private.situation_home_snapshot(uuid,text,text)','EXECUTE');
+  assert not has_function_privilege('authenticated','app_private.situation_home_snapshot(uuid,text)','EXECUTE');
 
   perform set_config('request.jwt.claim.sub',pending_uid::text,true);
   begin

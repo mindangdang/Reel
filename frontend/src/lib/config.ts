@@ -17,12 +17,13 @@ function httpsOrigin(value: string | undefined) {
 }
 export const pilotOrigin = httpsOrigin(process.env.EXPO_PUBLIC_PILOT_ORIGIN);
 
-export const mockBuild = __DEV__ && deploymentEnvironment === 'local' && (process.env.EXPO_PUBLIC_DONGNE_DEV_APP_MODE ?? process.env.EXPO_PUBLIC_APP_MODE) === 'mock';
-export const apiUrl = (__DEV__ && deploymentEnvironment === 'local' ? process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL : undefined) ?? process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
-export const apiKey = (__DEV__ && deploymentEnvironment === 'local' ? process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY : undefined) ?? process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
+const localBuild = __DEV__ && deploymentEnvironment === 'local';
+export const mockBuild = localBuild && (process.env.EXPO_PUBLIC_DONGNE_DEV_APP_MODE ?? process.env.EXPO_PUBLIC_APP_MODE) === 'mock';
+export const apiUrl = (localBuild ? process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL : undefined) ?? process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
+export const apiKey = (localBuild ? process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY : undefined) ?? process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
 const localUrl = /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:[0-9]+)?$/.test(apiUrl);
 export const mockMode = mockBuild && localUrl;
-export const configured = Boolean(apiUrl && apiKey && (mockMode || apiUrl.startsWith('https://')));
+export const configured = Boolean(apiUrl && apiKey && ((localBuild && localUrl) || apiUrl.startsWith('https://')));
 export const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
 export const supportsPush = Platform.OS !== 'web' && Boolean(projectId);
 

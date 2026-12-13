@@ -137,9 +137,21 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   for (const page of active) {
     await open(page, '/group/' + room, heading(page, '그룹원 소개'));
     assert.equal(await page.getByLabel('그룹 메시지').count(), 0);
-    await button(page, '다음 멤버 보기').click();
-    await button(page, '다음 멤버 보기').click();
-    await button(page, '소개 확인 마치기').click();
+    for (let card = 1; card <= 3; card++) {
+      await visible(text(page, card + ' / 3'));
+      const next = button(page, card === 3 ? '소개 확인 마치기' : '다음 멤버 보기');
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const [response] = await Promise.all([
+          page.waitForResponse((reply) => reply.url().endsWith('/rpc/friend_group')
+            && reply.request().method() === 'POST' && reply.request().postDataJSON()?.action === 'review', { timeout: 60000 }),
+          next.click(),
+        ]);
+        if (response.ok()) break;
+        const error = await response.json().catch(() => ({}));
+        const retryable = [503, 504].includes(response.status()) || ['57014', '40P01', '40001'].includes(error.code);
+        assert.ok(attempt === 0 && retryable, `Review card ${card} returned HTTP ${response.status()} (${error.code ?? 'unknown'})`);
+      }
+    }
     await visible(heading(page, '단체 채팅'));
   }
   await a.getByLabel('그룹 메시지').fill('협력 보드게임을 찾아볼까요?');

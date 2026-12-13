@@ -88,6 +88,9 @@ begin
   exception when raise_exception then
     assert SQLERRM like '%최소 인원%';
   end;
+  -- Keep the room open while testing the candidate's independent time boundary.
+  update app_private.friend_group_engagement set deadline=first_slot+interval '1 day',
+    next_check_at=first_slot+interval '1 day' where room=gid;
   update app_private.runtime set test_now=first_slot+interval '1 minute' where singleton;
   begin
     perform public.friend_activity('vote',request);

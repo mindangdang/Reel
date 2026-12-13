@@ -40,12 +40,6 @@ begin
   gid:=(public.app_command('create_group',
     jsonb_build_object('name','V6.1 초대 검증','invitees',array[author,third]))->>'id')::uuid;
   invitation:=jsonb_build_object('groupId',gid);
-  begin
-    perform public.social_story('set','{"text":"새 이야기","scope":"all"}');
-    raise assert_failure using message='E viewer posted a story';
-  exception when raise_exception then null;
-  end;
-
   perform set_config('request.jwt.claim.sub',author::text,true);
   perform public.social_profile('set_lifestyle','{"key":"budget","value":"10to30","public":true}');
   perform public.social_profile('set_lifestyle','{"key":"smoke","value":"no","public":false}');

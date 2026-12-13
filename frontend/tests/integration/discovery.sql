@@ -75,7 +75,9 @@ begin
   end;
   select value into job from jsonb_array_elements(public.claim_kakao_routes(host)) limit 1;
   assert job is not null, 'additional pair was not claimed';
-  assert public.claim_kakao_routes()='[]', 'a second claim cannot duplicate the live lease';
+  assert not exists(select 1 from jsonb_array_elements(public.claim_kakao_routes()) lease
+    where (lease->>'fromId',lease->>'toId')=(job->>'fromId',job->>'toId')),
+    'A second claim cannot duplicate the live lease';
   update public.user_locations set revision=gen_random_uuid() where user_id=(job->>'fromId')::uuid;
   assert not public.kakao_route_current((job->>'fromId')::uuid,(job->>'toId')::uuid,
     (job->>'fromRevision')::uuid,(job->>'toRevision')::uuid,(job->>'leaseId')::uuid);

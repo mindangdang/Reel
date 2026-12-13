@@ -32,7 +32,16 @@ select jsonb_build_object(
     where m.id='30000000-0000-4000-8000-000000000004'),
   'historicalSeedActivity',(select count(*) from app_private.activities
     where (id,source_id,external_id)=('40000000-0000-4000-8000-000000000010','local-fixture','winter-local-event')),
+  'seededMockTransactions',(select count(*) from public.payment_transactions t
+    join public.deposits d on d.id=t.deposit_id join seeded s on s.id=d.user_id where t.provider='mock'),
+  'paymentLedgerRowsRequiringReview',(select count(*) from app_private.v12_payments p
+    join seeded s on s.id=p.person where p.channel_mode='LIVE'),
   'taggedPrograms',(select count(*) from app_private.experience_programs where fixture),
+  'taggedProgramsWithUnverifiedMembers',(select count(distinct p.id) from app_private.experience_programs p
+    join app_private.experience_cohorts c on c.program=p.id join app_private.experience_members m on m.cohort=c.id
+    where p.fixture and not exists(select 1 from seeded s where s.id=m.uid)),
+  'intentFixtures',(select count(*) from app_private.user_intents i join seeded s on s.id=i.user_id
+    where i.id between '62000000-0000-4000-8000-000000000001' and '62000000-0000-4000-8000-000000000005'),
   'taggedSuppliers',(select count(*) from app_private.v82_partners where fixture),
   'taggedBenefits',(select count(*) from app_private.socialing_benefits where fixture),
   'groupsWithUnverifiedMembers',(select coalesce(jsonb_agg(group_id order by group_id),'[]') from mixed_groups),

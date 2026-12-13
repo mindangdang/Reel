@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { relative } from 'node:path';
 import { projectRoot } from '../../../scripts/local-db.mjs';
-import { stackEnvironment } from '../../../scripts/local-env.mjs';
 
 const mode = process.argv[2];
 const prefix = 'DONGNE_E2E';
@@ -13,7 +12,9 @@ const apiPort = setting('API_PORT');
 const dbPort = setting('DB_PORT');
 assert.ok(relative(projectRoot, workdir).startsWith('..'));
 assert.deepEqual([apiPort, dbPort], ['61641', '61642']);
-const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
+const url = new URL(setting('DB_URL'));
+assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
+assert.equal(url.port, dbPort);
 const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
   PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
 const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];

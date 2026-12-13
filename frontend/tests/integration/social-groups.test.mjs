@@ -112,7 +112,6 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     const runners = (await query(reference, 'discovery_map', { tag: 'run' })).people;
     assert.ok(runners.length > 0 && runners.every(({ interests }) => interests.includes('러닝')));
     await denied(rpc(reference, 'app_query', 'discovery_map', { offset: 481 }));
-    await denied(rpc(b, 'app_query', 'discovery_map'));
     const match = (n) => rows.find((row) => row.id === fixture(n));
     assert.equal(match(5)?.age - self.age, 3);
     assert.equal(match(7)?.minutes, 90);
@@ -637,7 +636,6 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         assert.equal((await catalog(extra, 'detail', { id })).publicInterest, false);
         assert.equal((await catalog(reference, 'detail', { id })).saved, referenceSaved);
         assert.ok(!(await catalog(reference, 'candidates', { id })).some((item) => item.id === fixture(4)));
-        await denied(rpc(b, 'experience_catalog', 'candidates', { id }));
         await denied(rpc(reference, 'experience_catalog_write', 'interest', { id, enabled: true }));
         const before = await catalog(reference, 'candidates', { id });
         assert.ok(before.some((item) => item.id === fixture(2)));

@@ -242,7 +242,7 @@ async function run(kind, names, extra) {
       const url = 'http://127.0.0.1:' + webPort;
       Object.assign(testEnv, {
         DONGNE_E2E_STACK_DIR: workdir, DONGNE_E2E_API_PORT: apiPort, DONGNE_E2E_DB_PORT: dbPort,
-        DONGNE_E2E_URL: url,
+        DONGNE_E2E_URL: url, DONGNE_E2E_DB_URL: stack.DB_URL,
       });
       web = spawn(process.execPath, [join(projectRoot, 'node_modules/expo/bin/cli'), 'start',
         '--web', '--host', 'localhost', '--port', webPort, '--max-workers', '2'], {
