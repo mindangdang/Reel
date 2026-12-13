@@ -39,7 +39,6 @@ const publicModules = new Map([
   ['friend-groups/PointWallet', ['social-profile']], // Wallet embedded in the profile tab.
   ['groups/ChatGroupSettings', ['chat']], // Existing chat room membership and settings UI.
   ['lightning-meetings/LightningList', ['meetings']], // Lightning plans on the appointments screen.
-  ['maps/KakaoBase', ['discovery']], // Map rendering for discovery and group memories.
   ['maps/SeoulBase', ['discovery', 'experiences']],
   ['meeting-intents/ActivityPicker', ['discovery', 'people-discovery']], // Shared activity and intent inputs.
   ['meeting-intents/IntentConditions', ['discovery']],

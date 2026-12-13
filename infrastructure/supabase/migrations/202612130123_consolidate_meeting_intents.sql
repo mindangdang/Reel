@@ -156,10 +156,13 @@ begin
             and (target is null or m.user_id=target) and app_private.met_in_group(uid,m.user_id,g.id)));
     elsif action='candidates' then
       return (select coalesce(jsonb_agg(jsonb_build_object('id',p.user_id,'nickname',p.nickname,'photo',p.photo_path,
-        'intent',case when i.title is not null then jsonb_build_object('title',i.title) end) order by coalesce(i.intensity,0) desc,p.nickname),'[]')
+        'intent',case when i.title is not null then jsonb_build_object('title',i.title,'activity',i.activity,'startsAt',i.starts_at,'endsAt',i.expires_at) end) order by coalesce(i.intensity,0) desc,p.nickname),'[]')
         from public.group_members m join public.profiles p using(user_id)
         left join lateral (
-          select intent.title,intent.intensity from app_private.user_intents intent
+          select intent.title,intent.intensity,intent.starts_at,intent.expires_at,
+            case a.activity_id when 'meal' then 'food' when 'running' then 'run' else coalesce(a.activity_id,'meet') end activity
+          from app_private.user_intents intent
+          left join app_private.user_intent_activities a on a.intent_id=intent.id and a.position=1
           where intent.user_id=p.user_id and app_private.intent_visible(uid,intent,'met')
           order by intent.intensity desc,intent.updated_at desc,intent.id limit 1
         ) i on true

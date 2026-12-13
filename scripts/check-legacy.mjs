@@ -18,14 +18,14 @@ const retiredPaths = [
 ];
 for (const path of retiredPaths) assert.ok(!existsSync(path), 'Retired path: ' + path);
 
-const identifiers = /\b(?:socialMode|social_mode|social_preferences|SocialMode|friend_match_batch|friend_discovery|friend_group_before_pilot|friend_match_ready_legacy|dev_seed_email|dev_mock_enabled)\b|\b[EI] 모드\b|legacy-friend-discovery|setup:local-fixtures|test:e2e:(?:ai|pilot-web)/;
+const identifiers = /\b(?:socialMode|social_mode|social_preferences|SocialMode|friend_match_batch|meeting_intents?|friend_discovery|friend_group_before_pilot|friend_match_ready_legacy|dev_seed_email|dev_mock_enabled)\b|\b[EI] 모드\b|legacy-friend-discovery|setup:local-fixtures|test:e2e:(?:ai|pilot-web)/;
 const paths = ['frontend/src', 'frontend/tests', 'infrastructure/supabase/functions', fixtures, 'backend/app', 'scripts', '.github/workflows'];
 const files = paths.flatMap((path) => readdirSync(path, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile()).map((entry) => entry.parentPath + '/' + entry.name));
 const violations = new Set();
 for (const file of files) {
   if (!/\.(?:[cm]?[jt]sx?|sql|py|ya?ml)$/.test(file) || !existsSync(file)) continue;
-  if (['scripts/check-legacy.mjs', 'frontend/tests/integration/legacy-catalog.sql'].includes(file)) continue;
+  if (['scripts/check-legacy.mjs', 'frontend/tests/integration/legacy-catalog.sql', 'frontend/tests/integration/pre-upgrade-intent.sql'].includes(file)) continue;
   readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
     if (file === 'scripts/test-suites.mjs' && line.trim() === "'public.private_user_data': ['social_mode', 'accepting_invites'],") return;
     if (identifiers.test(line)) violations.add(`${file}:${index + 1}`);

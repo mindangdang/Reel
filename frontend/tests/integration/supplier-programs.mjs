@@ -773,7 +773,7 @@ try {
     assert.ok(scoped().some((entry) => entry.id === account(2)));
     assert.equal(preview(2, 'set', false), false);
     assert.ok(!scoped().some((entry) => entry.id === account(2)));
-    const recruitmentFixture = readFileSync(new URL('../e2e/recruitment-fixtures.sql', import.meta.url), 'utf8');
+    const recruitmentFixture = readFileSync(new URL('./recruitment-fixture.sql', import.meta.url), 'utf8');
     psql(recruitmentFixture);
     const group = '20000000-0000-4000-8000-000000000621';
     const community = () => people(2, 'search', { scope: 'community', scopeId: group, person: account(1) });

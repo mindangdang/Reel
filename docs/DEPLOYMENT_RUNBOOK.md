@@ -27,7 +27,7 @@
 | `EXPO_PUBLIC_SENTRY_DSN` | 해당 환경의 공개 Sentry DSN. 설정과 증빙은 [관측과 장애 대응](OBSERVABILITY_RUNBOOK.md) 참고 |
 | `EXPO_PUBLIC_PILOT_SUPPORT_URL` | 가입 제한 상태에서도 열 수 있는 신고·지원·개인정보 요청용 공개 HTTPS 페이지 |
 
-포트원 비밀값과 Supabase 서비스 역할 키는 앱 빌드 변수에 등록하지 않습니다. 운영 빌드는 프로덕션 AI 경로, 개발 계정 및 테스트 시간 제어 없이 검증합니다. Supabase에서 수동 OAuth 계정 연결은 OFF로 유지합니다. 선택적으로 스테이징에서 원격 추론을 켤 경우 Gateway의 `AI_BUDGET_SECRET`과 DB Vault의 `dongne_ai_budget_secret`을 일치시키고 `AI_REMOTE_USER_REQUESTS_PER_DAY`를 비롯한 분·일 한도를 모든 인스턴스에 동일하게 설정합니다. [테스트 안내](TESTING.md#v121-릴리스-검증)
+포트원 비밀값과 Supabase 서비스 역할 키는 앱 빌드 변수에 등록하지 않습니다. 운영 빌드는 프로덕션 AI 경로, 개발 계정 및 테스트 시간 제어 없이 검증합니다. Supabase에서 수동 OAuth 계정 연결은 OFF로 유지합니다. 선택적으로 스테이징에서 원격 추론을 켤 경우 Gateway의 `AI_BUDGET_SECRET`과 DB Vault의 `dongne_ai_budget_secret`을 일치시키고 `AI_REMOTE_USER_REQUESTS_PER_DAY`를 비롯한 분·일 한도를 모든 인스턴스에 동일하게 설정합니다. [테스트 안내](TESTING.md#공통-및-출시-확인)
 
 ## 운영 확인과 복구
 

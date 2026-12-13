@@ -1,6 +1,5 @@
 import type { PublicIntent } from '@/features/meeting-intents/contract';
 import type { Story } from '@/features/social-stories/contract';
-import type { IntentCard } from '@/features/meeting-intents/api';
 
 import type { z } from 'zod';
 import type { candidateSchema, participantSchema, meetingSchema, depositStatusSchema } from '@/features/meetings/contract';
@@ -8,7 +7,7 @@ import type { candidateSchema, participantSchema, meetingSchema, depositStatusSc
 export type Status = 'FORMING' | 'ACTIVE' | 'MEETING_SCHEDULED' | 'VERIFIED' | 'EXPIRED' | 'DISBANDED';
 export type DepositStatus = z.infer<typeof depositStatusSchema>;
 
-export type Person = { id: string; nickname: string; age: number; region: string; photo: string; bio: string; verified: boolean; minutes: number | null; interests: string[]; commonInterests: string[]; commonActivities?: string[]; intent?: IntentCard | null; intents?: PublicIntent[]; story?: Story | null };
+export type Person = { id: string; nickname: string; age: number; region: string; photo: string; bio: string; verified: boolean; minutes: number | null; interests: string[]; commonInterests: string[]; commonActivities?: string[]; intent?: { intensity: 1 | 2 | 3 } | null; intents?: PublicIntent[]; story?: Story | null };
 export type Profile = Person & { inviteEligible: boolean };
 export type Self = { id: string; now: string; active: boolean; status: string; acceptingInvites: boolean; terms: boolean; identity: boolean; face: boolean; age: number | null; admin: boolean; contentOperator?: boolean; supplierOperator?: boolean; notificationsEnabled: boolean; nickname: string | null; photo: string | null; bio: string | null; region: string | null; gender: string | null; interests: string[] };
 export type Member = { id: string; nickname: string };

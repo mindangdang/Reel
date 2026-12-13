@@ -57,7 +57,6 @@
 
 ## 지도와 대중교통
 
-- [ ] 카카오 지도 표기·이용 조건을 확인하고 승인된 별도 HTTPS 출처에 지도 페이지를 배포합니다. 공개용 `EXPO_PUBLIC_KAKAO_MAP_ORIGIN`과 `EXPO_PUBLIC_KAKAO_MAP_JS_KEY`를 설정하고 기기별 렌더링과 접근성을 검증합니다.
 - [ ] 실제 대중교통 API 계약에서 양방향 조회, 좌표 전송 동의, 캐시 보관 시간, 비용과 쿼터를 확인합니다. `KAKAO_MAP_REST_API_KEY`, `TRANSIT_WORKER_SECRET`은 서버에 저장하고 워커를 검증한 환경에서만 `KAKAO_TRANSIT_ENABLED`를 켭니다.
 - [ ] 이동 조건 마이그레이션과 `transit-refresh`를 같은 릴리스에 적용합니다. `pg_net`·`pg_cron`과 Vault의 `dongne_transit_endpoint`, `dongne_transit_worker`, `dongne_transit_gateway_key`를 준비합니다. 2분 주기, 하루 300방향·배치 6방향, 재시도, 장애 처리와 킬 스위치를 확인합니다.
 - [ ] 서비스 역할만 작업 토큰과 원본 좌표를 보는지 확인합니다. 위치 변경·동의 철회·차단 뒤 대기 작업이 취소되고 캐시가 갱신되는지 검사합니다. Realtime 개정 신호에는 후보의 신원이 없어야 합니다.
