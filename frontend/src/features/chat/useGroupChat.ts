@@ -40,7 +40,7 @@ export function useGroupChat(id: string, uid: string | null, member: boolean, ac
     const key = [uid, 'chat', { id }];
     void queryClient.cancelQueries({ queryKey: key }).then(() => {
       queryClient.setQueryData(key, []);
-      void Promise.all(['chat', 'groups', 'notifications', 'discovery_map'].map((kind) =>
+      void Promise.all(['chat', 'groups', 'notifications'].map((kind) =>
         queryClient.invalidateQueries({ queryKey: [uid, kind] })));
     });
   }, [resetHistory, uid, id]);

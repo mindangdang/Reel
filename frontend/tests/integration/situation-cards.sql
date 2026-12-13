@@ -102,7 +102,6 @@ begin
   assert public.intent_catalog('manage')->'presets' @> '[{"id":"a-test-situation","situation":{"enabled":true}}]';
   perform set_config('request.jwt.claim.sub',viewer::text,true);
   assert public.situation_home('list')->'representative' @> '[{"id":"a-test-situation"}]';
-  assert not public.situation_home('list')->'representative' @> '[{"id":"a-test-situation"}]';
   perform set_config('request.jwt.claim.sub',operator_uid::text,true);
   perform public.situation_home('save_preset',replacement||jsonb_build_object('situation',metadata||'{"endsAt":"2026-12-06T00:00:00Z"}'));
   perform set_config('request.jwt.claim.sub',viewer::text,true);

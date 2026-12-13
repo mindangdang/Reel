@@ -28,7 +28,9 @@ for (const file of files) {
   if (['scripts/check-legacy.mjs', 'frontend/tests/integration/legacy-catalog.sql', 'frontend/tests/integration/pre-upgrade-intent.sql'].includes(file)) continue;
   readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
     if (file === 'scripts/test-suites.mjs' && line.trim() === "'public.private_user_data': ['social_mode', 'accepting_invites'],") return;
-    if (identifiers.test(line)) violations.add(`${file}:${index + 1}`);
+    if (identifiers.test(line) || (file.startsWith('frontend/src/') && /\bdiscovery_map\b/.test(line))) {
+      violations.add(`${file}:${index + 1}`);
+    }
   });
 }
 assert.deepEqual([...violations], [], 'Retired code or contract');

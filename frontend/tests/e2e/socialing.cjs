@@ -184,7 +184,11 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   const [picker] = await Promise.all([
     a.waitForEvent('filechooser'), button(a, '사진 한 장 공유').click(),
   ]);
-  await picker.setFiles({ name: 'synthetic.png', mimeType: 'image/png', buffer: Buffer.from(paint, 'base64') });
+  const [upload] = await Promise.all([
+    a.waitForResponse((response) => response.url().includes('/memory-photos?action=upload') && response.request().method() === 'POST'),
+    picker.setFiles({ name: 'synthetic.png', mimeType: 'image/png', buffer: Buffer.from(paint, 'base64') }),
+  ]);
+  assert.ok(upload.ok(), `Group photo upload returned HTTP ${upload.status()}`);
   await visible(button(a, '그룹 사진 보기'));
   await open(b, shares, button(b, '그룹 사진 보기'));
   const [read] = await Promise.all([

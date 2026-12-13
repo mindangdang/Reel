@@ -23,7 +23,7 @@ export function useDiscoveryPreferences() {
       cache.setQueryData(key, data);
       useApp.getState().clear();
       await cache.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === uid &&
-        ['discovery_map', 'group_candidates', 'profile', 'social_profile', 'invites'].includes(String(queryKey[1])) });
+        ['group_candidates', 'profile', 'social_profile', 'invites'].includes(String(queryKey[1])) });
     },
   });
   return { result, save };

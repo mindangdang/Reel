@@ -63,10 +63,11 @@ begin
   end;
   perform public.app_command('invitation_consent','{"acceptingInvites":false}');
   perform set_config('request.jwt.claim.sub',viewer::text,true);
-  assert public.social_story('view',peer) is null;
+  assert app_private.story_visible(viewer,author,'new') is null;
   perform set_config('request.jwt.claim.sub',author::text,true);
   perform public.app_command('invitation_consent','{"acceptingInvites":true}');
   perform set_config('request.jwt.claim.sub',viewer::text,true);
+  assert app_private.story_visible(viewer,author,'new')->>'id'=story->>'id';
   assert public.social_story('view',peer)->>'id'=story->>'id';
   assert public.social_profile('view',peer)->'lifestyle'='[{"key":"budget","value":"10to30","common":true}]';
   assert public.social_profile('wishlist',peer)->'items' @> jsonb_build_array(jsonb_build_object('id',aid,'common',true));

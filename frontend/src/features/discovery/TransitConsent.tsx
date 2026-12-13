@@ -12,7 +12,6 @@ export function TransitConsent({ uid }: { uid: string }) {
     mutationFn: (action: 'allow' | 'revoke') => rpcOutput('transit_consent', action, {}, z.boolean()),
     onSuccess: (permission) => {
       queryClient.setQueryData(key, permission);
-      void queryClient.invalidateQueries({ queryKey: [uid, 'discovery_map'] });
     },
   });
   return <Card>

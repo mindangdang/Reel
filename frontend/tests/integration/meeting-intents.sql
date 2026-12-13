@@ -1,4 +1,4 @@
--- Reuse the five documented fixture accounts. All changes roll back.
+-- Use isolated integration fixture accounts. All changes roll back.
 begin;
 do $scenario$
 <<fixture>>
@@ -64,7 +64,7 @@ begin
   search:=jsonb_build_object('activities','[{"label":"카공"},{"id":"cafe-tour"}]'::jsonb,'combination','any',
     'frequency','weekly','frequencyCondition','required','scheduleCondition','flexible','purpose','hobby');
   assert (select cards @> '[{"reason":"same_activity"}]' from app_private.intents_for(host,first_friend,'new',
-    search||jsonb_build_object('keys',app_private.intent_keys(search->'activities'))));
+    app_private.intent_search_input(search)||jsonb_build_object('keys',app_private.intent_keys(search->'activities'))));
   assert public.app_query('profile',jsonb_build_object('id',first_friend))->'intents'
     @> jsonb_build_array(jsonb_build_object('id',primary_id));
   assert not public.app_query('profile',jsonb_build_object('id',first_friend))::text like '%나만 보는 일정%';
