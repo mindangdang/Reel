@@ -25,16 +25,20 @@ const quote = (value) => "'" + String(value).replaceAll("'", "''") + "'";
 const guard = "do $$begin assert app_private.mock() and exists(select 1 from app_private.local_fixture_authorization), 'Disposable fixtures required'; end$$;";
 run(guard);
 if (mode === 'browser-first-followup') {
-  const activity = run(`select established_activity from app_private.friend_group_engagement
+  const activity = process.argv[3] ?? run(`select established_activity from app_private.friend_group_engagement
     where established_activity is not null order by established_at desc limit 1;`);
   assert.match(activity, /^[a-f\d-]{36}$/);
+  assert.equal(run(`select count(*) from app_private.v7_proposals where id=${quote(activity)} and status='CONFIRMED';`), '1');
   run(`update app_private.runtime set test_now=(select ends_at+interval '1 second'
     from app_private.v7_proposals where id=${quote(activity)});`);
 } else if (mode === 'browser-checkin-clock') {
+  const activity = process.argv[3];
+  if (activity) assert.match(activity, /^[a-f\d-]{36}$/);
   const detail = run(`select jsonb_build_object('latitude',extensions.st_y(v.point::extensions.geometry),
     'longitude',extensions.st_x(v.point::extensions.geometry),'starts',p.starts_at)
     from app_private.v7_proposals p join app_private.v7_venues v on p.venue=v.id
-    where p.friend_activity is not null and p.status='CONFIRMED' order by p.created_at desc limit 1;`);
+    where p.friend_activity is not null and p.status='CONFIRMED'
+    ${activity ? 'and p.id=' + quote(activity) : ''} order by p.created_at desc limit 1;`);
   const coordinates = JSON.parse(detail);
   run(`update app_private.runtime set test_now=${quote(coordinates.starts)}::timestamptz;`);
   console.log(JSON.stringify({ latitude: coordinates.latitude, longitude: coordinates.longitude }));
@@ -68,6 +72,15 @@ if (mode === 'browser-first-followup') {
     update app_private.v15_matching_policy set enabled=true where singleton;`);
 } else if (mode === 'browser-v15-round') {
   console.log(run('select app_private.v15_open_round(app_private.clock());'));
+} else if (mode === 'browser-v15-appointment') {
+  const room = process.argv[3];
+  assert.match(room, /^[a-f\d-]{36}$/);
+  const appointment = run(`select p.id from app_private.v7_proposals p
+    join app_private.friend_group_activities a on a.id=p.friend_activity
+    where a.room=${quote(room)} and app_private.v15_credit_plan(p.id)
+      and p.status in ('CONSENT_PENDING','CONFIRMED') order by p.created_at desc limit 1;`);
+  assert.match(appointment, /^[a-f\d-]{36}$/);
+  console.log(appointment);
 } else if (mode === 'browser-v15-state') {
   console.log(run(`with teams as (
     select p.nickname owner,u.state,rt.outcome result

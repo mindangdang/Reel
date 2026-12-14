@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { Buffer } = require('node:buffer');
 
 async function runV15Socialing({ browser, button, heading, text, visible, open, shot, signup, fixture, example }) {
   const welcome = '친구와 함께 가입하기';
@@ -108,6 +109,81 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   assert.equal(new URL(B.url()).pathname, '/group/' + outcome.rooms[0]);
   await shot(B, '390-dark-v15-assigned-chat');
   console.log('PASS V15 browser: all eight submitted choices, one shared candidate assigned, two teams returned to free matching, and the four-person room opened');
+
+  const paired = lost.owner === nickname('C') ? ['E', 'F'] : ['C', 'D'];
+  const attendees = [A, B, ...paired.map((person) => pages[person])];
+  await open(B, '/my-group', button(B, '이 추천으로 약속 제안'));
+  await button(B, '이 추천으로 약속 제안').click();
+  await visible(button(B, '이 조건으로 참여할게요'));
+  const appointmentId = fixture('v15-appointment', outcome.rooms[0]);
+  const appointment = '/group-activity/' + appointmentId;
+  for (const [index, page] of attendees.entries()) {
+    await open(page, appointment, button(page, '이 조건으로 참여할게요'));
+    await button(page, '이 조건으로 참여할게요').click();
+    await visible(button(page, '활동 참여 의사 철회'));
+    if (index < 3) assert.equal(await button(page, '크레딧 예치').count(), 0);
+  }
+  for (const page of attendees) {
+    await open(page, appointment, button(page, '크레딧 예치'));
+    await button(page, '20C 크레딧 예치에 동의').click();
+    await button(page, '크레딧 예치').click();
+    await visible(text(page, '보증금 예치 완료 · 20C'));
+  }
+  await open(B, appointment, text(B, '약속 확정'));
+  const coordinates = JSON.parse(fixture('checkin-clock', appointmentId));
+  for (const page of attendees) {
+    await page.context().setGeolocation({ ...coordinates, accuracy: 15 });
+    await open(page, appointment, button(page, 'GPS 체크인'));
+    await button(page, 'GPS 체크인').click();
+    await visible(text(page, '보증금 전액 반환 · 20C'));
+    await visible(text(page, 'GPS 참석 확인 완료'));
+  }
+  console.log('PASS V15 browser: four agreed, deposited 20C each and received refunds after GPS check-in');
+  fixture('first-followup', appointmentId);
+  await open(B, appointment, heading(B, '함께한 추억'));
+  const memory = '보드게임을 같이 하며 새 친구를 만났어요.';
+  await B.getByLabel('확인된 참석자에게 남길 한 줄').fill(memory);
+  await button(B, '추억 남기기 · +10C').click();
+  await visible(text(B, memory));
+  await open(A, appointment, text(A, memory));
+  for (const page of attendees) {
+    await open(page, appointment, button(page, '이 만남의 사진 공유에 동의'));
+    await button(page, '이 만남의 사진 공유에 동의').click();
+    await visible(button(page, '사진 공유 동의 철회'));
+  }
+  await open(B, appointment, button(B, '추억 사진 공유'));
+  await button(B, '이 사진 속 모든 사람이 공개 범위에 동의했어요').click();
+  const png = await B.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 48;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#4964e8';
+    context.fillRect(0, 0, 48, 48);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  const [picker] = await Promise.all([B.waitForEvent('filechooser'), button(B, '추억 사진 공유').click()]);
+  const [upload] = await Promise.all([
+    B.waitForResponse((response) => response.url().includes('/memory-photos?action=upload') && response.request().method() === 'POST'),
+    picker.setFiles({ name: 'v15-synthetic.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }),
+  ]);
+  assert.ok(upload.ok(), `V15 album upload returned HTTP ${upload.status()}`);
+  await open(A, appointment, button(A, '추억 사진 1 보기'));
+  const [read] = await Promise.all([
+    A.waitForResponse((response) => response.url().includes('/memory-photos?action=read') && response.request().method() === 'POST'),
+    button(A, '추억 사진 1 보기').click(),
+  ]);
+  assert.equal(read.status(), 200);
+  assert.match(read.headers()['content-type'], /^image\/jpeg/);
+  const albumImage = A.getByAltText('함께한 만남의 추억 사진', { exact: true });
+  await albumImage.scrollIntoViewIfNeeded();
+  await A.waitForFunction((alt) => Array.from(document.images)
+    .some((image) => image.alt === alt && image.complete && image.naturalWidth > 0), '함께한 만남의 추억 사진');
+  await button(A, '사진 공유 동의 철회').click();
+  await visible(button(A, '이 만남의 사진 공유에 동의'));
+  assert.equal(await albumImage.count(), 0);
+  await open(B, appointment, heading(B, '함께한 추억'));
+  assert.equal(await button(B, '추억 사진 1 보기').count(), 0);
+  console.log('PASS V15 browser: four agreed and deposited credits, checked in and received refunds, then shared text and a JPEG with revocable consent');
 }
 
 module.exports = { runV15Socialing };
