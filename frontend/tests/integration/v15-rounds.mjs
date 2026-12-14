@@ -76,6 +76,15 @@ function start(owner, window, activities = ['보드게임', '카페에서 이야
 
 const [first, second, third, fourth] = [start(1, slots), start(3, slots), start(5, slots), start(7, alternate)];
 run(`begin;
+update app_private.v15_activity_choices set activities=array['custom:이야기 산책'],open_to_new=(uid<>${quote(uid(4))})
+  where unit in (${quote(first)},${quote(second)});
+do $$begin
+  assert (app_private.v15_pair_fit(${quote(first)},${quote(second)},app_private.clock())).activity is null;
+  update app_private.v15_activity_choices set open_to_new=true where uid=${quote(uid(4))};
+  assert (app_private.v15_pair_fit(${quote(first)},${quote(second)},app_private.clock())).activity='boardgame';
+end$$;
+rollback;`);
+run(`begin;
 insert into public.user_blocks(blocker,blocked) values(${quote(uid(1))},${quote(uid(3))});
 select app_private.v15_open_round(${quote(fixed)});
 do $$begin assert not exists(select 1 from app_private.v15_candidates
@@ -121,6 +130,22 @@ const retry = asViewer(5, 'round_status');
 const rematch = (person, agree = true) => call(person, 'round_rematch', { id: third, round: retry.round, agree });
 assert.equal(retry.rematch.cost, 20);
 assert.equal(retry.rematch.waitHours, 24);
+run(`begin;
+insert into app_private.v15_responses(round,unit,uid,choices,rematch)
+  select ${quote(retry.round)},${quote(third)},uid,'{}',true from unnest(array[
+    ${quote(uid(5))}::uuid,${quote(uid(6))}::uuid]) uid;
+do $$begin
+  assert app_private.v15_close_round(${quote(retry.round)},app_private.clock())=0;
+  assert (select closed_at is null from app_private.v15_rounds where id=${quote(retry.round)});
+  assert app_private.v15_close_round(${quote(retry.round)},${quote(retry.deadline)})=0;
+  assert (select outcome='UNASSIGNED' from app_private.v15_round_teams
+    where (round,unit)=(${quote(retry.round)}::uuid,${quote(third)}::uuid));
+  assert not exists(select 1 from app_private.v15_rematches), 'A peer timeout cannot trigger credit spending';
+end$$;
+rollback;`);
+assert.equal(retry.candidates.length, 1);
+run(submit(7, fourth, [retry.candidates[0].id], retry.round));
+run(submit(8, fourth, [retry.candidates[0].id], retry.round));
 run(`delete from app_private.friend_points where owner=${quote(uid(6))};`);
 run(rematch(5));
 denied(rematch(6), '크레딧');
@@ -135,6 +160,16 @@ assert.equal(asViewer(5, 'round_status').rematch.cost, 40);
 assert.equal(asViewer(5, 'round_status').rematch.waitHours, 72);
 assert.equal(run("select count(*) from app_private.friend_points where reason='v15_rematch' and delta=-20 and synthetic"), '2');
 assert.equal(run(`select app_private.v15_search_ready(${quote(third)},app_private.clock())`), 'f');
+const firstAvailable = asViewer(5, 'round_status').availableAt;
+run(call(5, 'cancel', { id: third }));
+const restarted = asViewer(6, 'start_team', { ...template, peer: uid(5) });
+const consent = { id: restarted.id, version: restarted.version, windows: slots, budget: 20000, consent: true,
+  relationshipIntent: 1, genders: ['여성', '남성'], openToNew: true, activities: ['보드게임', '카페'] };
+asViewer(6, 'confirm', consent);
+assert.equal(asViewer(5, 'confirm', consent).state, 'WAITING');
+assert.equal(asViewer(5, 'round_status').availableAt, firstAvailable);
+assert.equal(run(`select app_private.v15_search_ready(${quote(restarted.id)},app_private.clock())`), 'f');
+assert.equal(run(`select app_private.v15_search_ready(${quote(restarted.id)},${quote(firstAvailable)})`), 't');
 
 const metricsBody = quote(JSON.stringify({ cohort: [1, 2, 3, 4, 5, 6].map(uid),
   from: '2026-12-10T00:00:00Z', through: '2026-12-10T12:00:00Z' }));

@@ -97,6 +97,7 @@ create table app_private.v15_rematches (
   unit uuid not null,
   uid uuid not null references public.profiles on delete cascade,
   created_at timestamptz not null,
+  available_at timestamptz not null check(available_at>=created_at),
   cost int not null,
   primary key(round,unit,uid),
   foreign key(round,unit) references app_private.v15_round_teams on delete cascade
@@ -199,8 +200,7 @@ language sql stable set search_path='' as $$
       app_private.v15_day_windows(opts.aw[1]*opts.aw[2]*opts.bw[1]*opts.bw[2],c.minutes,after_at) windows
     from options opts join lateral (
       select c.* from app_private.socialing_catalog() c where c.id=any(opts.common)
-        or cardinality(opts.common)=0 and opts.open and c.id=opts.preferred
-        or cardinality(opts.common)>0 and not exists(
+        or opts.open and not exists(
           select 1 from app_private.socialing_catalog() fallback where fallback.id=any(opts.common))
           and c.id=opts.preferred
       order by (c.id=opts.preferred) desc,c.id limit 1
@@ -349,6 +349,16 @@ language sql stable set search_path='' as $$
   where (r.round,r.unit)=(rid,team) and r.submitted and not r.rematch and cid=any(r.choices)
 $$;
 
+create function app_private.v15_rematch_is_voluntary(rid uuid,team uuid,t timestamptz) returns boolean
+language sql stable set search_path='' as $$
+  select coalesce(bool_and(rt.released_at is null and app_private.v15_search_ready(rt.unit,t)
+    and app_private.v15_live_windows(e,t+interval '4 hours')<>'{}'
+    and app_private.v15_unanimous(rid,rt.unit,e.id)),false)
+  from app_private.v15_candidates e
+  join app_private.v15_round_teams rt on (rt.round,rt.unit)=(e.round,case when e.a=team then e.b else e.a end)
+  where e.round=rid and team in (e.a,e.b)
+$$;
+
 create function app_private.v15_create_match(edge app_private.v15_candidates,t timestamptz) returns uuid
 language plpgsql set search_path='' as $$
 declare mid uuid; gid uuid; p app_private.socialing_preferences; q app_private.friend_group_queue;
@@ -365,8 +375,8 @@ begin
     from app_private.v15_matching_policy where singleton;
   select * into u from app_private.socialing_units where id=edge.a;
   district_name:=u.district;
-  insert into app_private.friend_group_matches(activation_v113,expires_at)
-    values(true,t+interval '2 hours') returning id into mid;
+  insert into app_private.friend_group_matches(activation_v113,created_at,expires_at)
+    values(true,t,t+interval '2 hours') returning id into mid;
   insert into app_private.socialing_matches(match,units,activity,district,composition,windows,latest_agreement,refined,v15)
     values(mid,array[edge.a,edge.b],edge.activity,district_name,'2+2',fixed_window,plan_deadline,true,true);
   for p in select * from app_private.socialing_preferences where unit in (edge.a,edge.b) order by uid loop
@@ -396,6 +406,7 @@ create function app_private.v15_close_round(rid uuid,t timestamptz) returns int
 language plpgsql set search_path='' set jit=off as $$
 declare r app_private.v15_rounds; pool int; edge app_private.v15_candidates; chosen uuid[];
   teams uuid[]; matched int:=0;
+  rematching app_private.socialing_units; quote jsonb; cost int; billed_person uuid; eligible_again_at timestamptz;
 begin
   perform app_private.lock_state();
   select * into r from app_private.v15_rounds where id=rid and closed_at is null;
@@ -407,19 +418,55 @@ begin
     where rt.round=rid and rt.released_at is null and app_private.v15_search_ready(u.id,t)
       and not exists(select 1 from app_private.v15_responses x
         where (x.round,x.unit,x.uid)=(rid,u.id,person) and x.submitted)
+      and not exists(select 1 from app_private.v15_responses x
+        where (x.round,x.unit)=(rid,u.id) and x.uid in (u.owner,u.partner) and x.rematch
+        group by x.unit having count(*)=2)
   ) then return 0; end if;
+  for rematching in
+    select u.* from app_private.v15_round_teams rt join app_private.socialing_units u on u.id=rt.unit
+    join app_private.v15_responses x on (x.round,x.unit)=(rt.round,rt.unit)
+    where rt.round=rid and rt.released_at is null and x.uid in (u.owner,u.partner) and x.rematch
+    group by u.id having count(*)=2
+  loop
+    if not app_private.v15_search_ready(rematching.id,t)
+      or not app_private.v15_rematch_is_voluntary(rid,rematching.id,t) then continue; end if;
+    quote:=app_private.v15_rematch_quote(rematching,t);
+    cost:=(quote->>'cost')::int;
+    if not (quote->>'available')::boolean or exists(
+      select 1 from unnest(array[rematching.owner,rematching.partner]) member
+      where app_private.friend_points_balance(member)<cost
+    ) then continue; end if;
+    eligible_again_at:=t+make_interval(secs=>(quote->>'waitHours')::numeric*3600);
+    foreach billed_person in array array[rematching.owner,rematching.partner] loop
+      perform app_private.v15_credit_record(billed_person,'v15_rematch','v15:rematch:'||rid||':'||rematching.id,
+        -cost,rematching.id,null);
+      insert into app_private.v15_rematches(round,unit,uid,created_at,available_at,cost)
+        values(rid,rematching.id,billed_person,t,eligible_again_at,cost);
+    end loop;
+    update app_private.v15_round_teams set released_at=t,outcome='REMATCH' where (round,unit)=(rid,rematching.id);
+    update app_private.v15_searches set available_at=eligible_again_at where unit=rematching.id;
+    update app_private.socialing_units set rematched_at=t,expires_at=greatest(expires_at,eligible_again_at+interval '1 day')
+      where id=rematching.id;
+    perform app_private.event(rematching.owner,'v15_paid_rematch',rematching.id);
+  end loop;
   for pool in select distinct component from app_private.v15_round_teams where round=rid and released_at is null loop
-    select array_agg(rt.unit order by rt.unit) into teams from app_private.v15_round_teams rt
-      where rt.round=rid and rt.component=pool and rt.released_at is null and app_private.v15_search_ready(rt.unit,t);
+    with pool_teams as materialized (
+      select rt.unit from app_private.v15_round_teams rt
+      where rt.round=rid and rt.component=pool and rt.released_at is null
+    )
+    select array_agg(unit order by unit) into teams
+      from pool_teams where app_private.v15_search_ready(unit,t);
     if cardinality(teams)<2 or teams is null then continue; end if;
-    with edges as materialized (
+    with pool_edges as materialized (
       select e.* from app_private.v15_candidates e
       where e.round=rid and e.a=any(teams) and e.b=any(teams)
-        and app_private.v15_unanimous(rid,e.a,e.id) and app_private.v15_unanimous(rid,e.b,e.id)
-        and app_private.v15_live_windows(e,t+interval '4 hours')<>'{}'
+    ), accepted_edges as materialized (
+      select e.* from pool_edges e
+      where app_private.v15_unanimous(rid,e.a,e.id) and app_private.v15_unanimous(rid,e.b,e.id)
     )
     select app_private.v15_choose_pairs(teams,array_agg(id order by id),array_agg(a order by id),
-      array_agg(b order by id),array_agg(quality order by id),array_agg(fairness order by id)) into chosen from edges;
+      array_agg(b order by id),array_agg(quality order by id),array_agg(fairness order by id)) into chosen
+      from accepted_edges e where app_private.v15_live_windows(e,t+interval '4 hours')<>'{}';
     for edge in select * from app_private.v15_candidates where id=any(chosen) order by id loop
       if app_private.v15_create_match(edge,t) is not null then matched:=matched+1; end if;
     end loop;
@@ -495,8 +542,7 @@ $$;
 
 create function app_private.v15_submit_round(who uuid,team app_private.socialing_units,action text,body jsonb)
 returns void language plpgsql set search_path='' as $$
-declare rid uuid; picked uuid[]; rematch_requested boolean; quote jsonb; cost int;
-  person uuid; t timestamptz:=app_private.clock();
+declare rid uuid; picked uuid[]; rematch_requested boolean; quote jsonb; t timestamptz:=app_private.clock();
 begin
   select r.id into rid from app_private.v15_round_teams rt
     join app_private.v15_rounds r on r.id=rt.round
@@ -533,33 +579,11 @@ begin
       values(rid,team.id,who,'{}',rematch_requested) on conflict(round,unit,uid)
       do update set rematch=excluded.rematch,submitted=false,choices='{}';
     if rematch_requested and (select count(*) from app_private.v15_responses x
-      where (x.round,x.unit)=(rid,team.id) and x.uid in (team.owner,team.partner) and x.rematch)=2 then
-      -- Rejections and system-side withdrawals never create an automatic charge.
-      if exists(select 1 from app_private.v15_candidates e
-        join app_private.v15_round_teams rt on rt.round=e.round and rt.unit=case when e.a=team.id then e.b else e.a end
-        where e.round=rid and team.id in (e.a,e.b) and (rt.released_at is not null
-          or not app_private.v15_search_ready(rt.unit,t)
-          or app_private.v15_live_windows(e,t+interval '4 hours')='{}'
-          or exists(select 1 from app_private.v15_responses x where (x.round,x.unit)=(rt.round,rt.unit)
-            and x.submitted and not e.id=any(x.choices)))) then
-        update app_private.v15_round_teams set released_at=t,outcome='UNASSIGNED' where (round,unit)=(rid,team.id);
-      else
-        cost:=(quote->>'cost')::int;
-        if exists(select 1 from unnest(array[team.owner,team.partner]) member
-          where app_private.friend_points_balance(member)<cost) then
-          raise exception '두 친구 모두 재탐색에 필요한 크레딧이 있어야 해요.';
-        end if;
-        foreach person in array array[team.owner,team.partner] loop
-          perform app_private.v15_credit_record(person,'v15_rematch','v15:rematch:'||rid||':'||team.id,-cost,team.id,null);
-          insert into app_private.v15_rematches(round,unit,uid,created_at,cost) values(rid,team.id,person,t,cost);
-        end loop;
-        update app_private.v15_round_teams set released_at=t,outcome='REMATCH' where (round,unit)=(rid,team.id);
-        update app_private.v15_searches set available_at=t+make_interval(secs=>(quote->>'waitHours')::numeric*3600)
-          where unit=team.id;
-        update app_private.socialing_units u set rematched_at=t,expires_at=greatest(u.expires_at,
-          (select available_at from app_private.v15_searches where unit=u.id)+interval '1 day') where id=team.id;
-        perform app_private.event(who,'v15_paid_rematch',team.id);
-      end if;
+      where (x.round,x.unit)=(rid,team.id) and x.uid in (team.owner,team.partner) and x.rematch)=2
+      and app_private.v15_rematch_is_voluntary(rid,team.id,t)
+      and exists(select 1 from unnest(array[team.owner,team.partner]) member
+        where app_private.friend_points_balance(member)<(quote->>'cost')::int) then
+      raise exception '두 친구 모두 재탐색에 필요한 크레딧이 있어야 해요.';
     end if;
   end if;
   perform app_private.v15_close_round(rid,t);
@@ -571,7 +595,7 @@ revoke all on function app_private.socialing_v14(text,jsonb) from public,anon,au
 create function public.socialing(action text,body jsonb default '{}') returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare who uuid:=auth.uid(); u app_private.socialing_units; peer uuid; rid uuid;
-  result jsonb; wanted text[]; t timestamptz:=app_private.clock();
+  result jsonb; wanted text[]; eligible_again_at timestamptz; t timestamptz:=app_private.clock();
 begin
   if not app_private.active(who) then raise exception '가입 및 인증을 완료해 주세요.'; end if;
   if jsonb_typeof(body) is distinct from 'object' or length(body::text)>4000 then
@@ -599,9 +623,13 @@ begin
       or not exists(select 1 from app_private.v7_venues v where v.enabled and v.area=body->>'district') then
       raise exception '활동과 만날 지역을 확인해 주세요.';
     end if;
+    select coalesce(max(h.available_at),'-infinity') into eligible_again_at
+      from app_private.v15_rematches h where h.uid in(who,peer) and h.available_at>t;
     insert into app_private.socialing_units(owner,partner,paired,activity,district,purpose,state,expires_at)
-      values(who,peer,true,body->>'activity',body->>'district',body->>'purpose','ACCEPTED',t+interval '7 days') returning * into u;
-    insert into app_private.v15_searches(unit,description) values(u.id,coalesce(btrim(body->>'description'),''));
+      values(who,peer,true,body->>'activity',body->>'district',body->>'purpose','ACCEPTED',
+        greatest(t+interval '7 days',eligible_again_at+interval '1 day')) returning * into u;
+    insert into app_private.v15_searches(unit,description,available_at)
+      values(u.id,coalesce(btrim(body->>'description'),''),eligible_again_at);
     perform app_private.notice(peer,'친구가 팀 소셜링을 시작했어요','이번에 함께할 활동과 가능한 일정을 골라 주세요.','/socialing');
     return app_private.socialing_view(who,u)||jsonb_build_object('v15',true);
   end if;

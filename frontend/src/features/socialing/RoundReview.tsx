@@ -45,8 +45,9 @@ export function RoundReview({ data, now }: { data: SocialingRound; now: number }
         { onSuccess: () => setDraft(undefined) })} />
     {data.rematch.available && <Card>
       <T type="h3">새 추천 요청</T>
-      <T type="small">두 사람이 동의하면 각자 {data.rematch.cost}C를 사용하고 {data.rematch.waitHours}시간 뒤 다시 대기해요. 새 추천이 더 잘 맞는다는 보장은 없어요.</T>
-      {data.partnerRematch && <T type="small">친구가 새 추천에 동의했어요.</T>}
+      <T type="small">둘이 동의하고 현재 후보가 모두 유효하면 라운드 종료 때 각자 {data.rematch.cost}C를 사용해요. 이후 {data.rematch.waitHours}시간 뒤 다시 대기해요.</T>
+      <T type="small">상대 팀이 거절하거나 응답하지 않으면 무료예요. 새 추천이 더 잘 맞는다는 보장은 없어요.</T>
+      {data.partnerRematch && <T type="small">{data.myRematch ? '두 사람 모두 동의했어요. 라운드 종료 때 처리돼요.' : '친구가 새 추천에 동의했어요.'}</T>}
       <Button label={data.myRematch ? '재탐색 동의 철회' : '새 추천에 동의'} busy={response.isPending} variant="secondary"
         onPress={() => response.mutate({ action: 'round_rematch', body: { ...body, agree: !data.myRematch } })} />
     </Card>}

@@ -122,7 +122,8 @@ begin
       'escrows',(select count(*) from escrows),
       'escrowsSettled',(select count(*) from escrows where settled_at<=through_at),
       'escrowsReturned',(select count(*) from escrows where state='RETURNED' and settled_at<=through_at),
-      'verifiedNoShows',(select count(*) from escrows where state='FORFEITED' and settled_at<=through_at)));
+      'verifiedNoShows',(select count(*) from escrows where state='FORFEITED' and settled_at<=through_at)))
+  into result;
   return result;
 exception when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
   raise exception '파일럿 관찰 조건을 확인해 주세요.';
