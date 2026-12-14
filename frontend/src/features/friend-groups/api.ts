@@ -59,7 +59,10 @@ const agreement = z.object({
 const wallet = z.object({
   balance: z.number(), dailyCap: z.number(), debt: z.number(), earnedToday: z.number(),
   cost: z.object({ interest: z.number(), pair: z.number(), program: z.number(), recall: z.number() }),
-  entries: z.array(z.object({ id: idSchema, delta: z.number(), reason: z.string(), at: z.string() })),
+  entries: z.array(z.object({ id: idSchema, delta: z.number(), reason: z.string(), at: z.string(),
+    source: z.string().optional(), synthetic: z.boolean().nullish() })),
+  reliability: z.object({ verified: z.number(), verifiedFailures: z.number(),
+    evidence: z.array(z.object({ id: idSchema, at: z.string(), outcome: z.enum(['ATTENDED', 'NO_SHOW']) })) }).optional(),
 });
 const activity = z.object({
   id: idSchema, title: z.string(), venue: z.string(), budget: z.number(), costNote: z.string(), minutes: z.number(), minimum: z.number(),

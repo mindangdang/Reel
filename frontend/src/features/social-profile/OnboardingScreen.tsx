@@ -14,9 +14,12 @@ import { externalBrowserNeeded, oauthAvailable, oauthLabels, oauthProviders, res
 import { usePilotAccess } from './pilot-api';
 import { PilotFaceForm, PilotIdentity, PilotPolicies } from './PilotSignup';
 import { useOnboardingAuth } from './useOnboardingAuth';
+import { useTeamOnboarding } from './api';
+import { FriendTeam } from './FriendTeam';
 
 export type OnboardingParams = { market?: string; experience?: string; source?: string; region?: string;
-  activity?: string; slot?: string; socialingInvite?: string; socialingStart?: string; identityVerificationId?: string; oauthError?: string };
+  activity?: string; slot?: string; socialingInvite?: string; socialingStart?: string; friendTeamInvite?: string;
+  identityVerificationId?: string; oauthError?: string };
 
 export function OnboardingScreen(params: OnboardingParams) {
   const colors = useColors();
@@ -25,12 +28,16 @@ export function OnboardingScreen(params: OnboardingParams) {
   const experience = experienceReturnHref(signupDestination);
   const market = marketReturnHref(signupDestination);
   const invite = signupDestination.socialingInvite;
+  const teamInvite = signupDestination.friendTeamInvite;
+  const teamDestination = typeof teamInvite === 'string' && /^[a-f0-9]{64}$/.test(teamInvite)
+    ? { pathname: '/friend-team-invite/[token]' as const, params: { token: teamInvite } } : undefined;
   const socialing = typeof invite === 'string' && /^[a-f0-9]{64}$/.test(invite)
     ? { pathname: '/socialing-invite/[token]' as const, params: { token: invite } }
     : signupDestination.socialingStart === '1' ? '/socialing' as const : undefined;
-  const destination = experience ?? market ?? socialing ?? '/';
+  const destination = teamDestination ?? experience ?? market ?? socialing ?? '/';
   const ready = useApp((state) => state.ready);
   const self = useData('self');
+  const team = useTeamOnboarding(self.data?.active ? uid : null);
   const pilot = usePilotAccess(uid);
   const external = deploymentEnvironment !== 'local';
   const supportUrl = process.env.EXPO_PUBLIC_PILOT_SUPPORT_URL;
@@ -38,7 +45,7 @@ export function OnboardingScreen(params: OnboardingParams) {
     ? <Button label="가입·신고·개인정보 문의" variant="ghost" onPress={() => void Linking.openURL(supportUrl)} />
     : null;
   const request = useCommand();
-  const [started, setStarted] = useState(Boolean(experience || socialing || params.oauthError === '1'));
+  const [started, setStarted] = useState(Boolean(experience || socialing || teamDestination || params.oauthError === '1'));
   const [consent, setConsent] = useState(false);
   const auth = useOnboardingAuth(() => setConsent(false));
   const { busy, error, email, setEmail, code, setCode, codeSent, setCodeSent,
@@ -50,7 +57,21 @@ export function OnboardingScreen(params: OnboardingParams) {
     <T color={colors.textSecondary}>로컬 Supabase와 앱 환경 설정을 확인한 뒤 앱을 다시 실행해 주세요.</T>
   </Empty></Screen>;
   if (self.error) return <Screen header={false}><ErrorText error={self.error} retry={() => void self.refetch()} /></Screen>;
-  if (self.data?.active && (!external || pilot.data?.consented)) return <Redirect href={destination} />;
+  if (self.data?.active && uid && (!external || pilot.data?.consented)) {
+    if (teamDestination || (socialing && typeof invite === 'string')) return <Redirect href={destination} />;
+    if (team.isPending) return <Screen header={false}><Busy /></Screen>;
+    if (team.error) return <Screen header={false}><ErrorText error={team.error} retry={() => void team.refetch()} /></Screen>;
+    if (team.data?.enabled && !team.data.complete) return <Screen header={false} pageWidth={565}>
+      <Brand />
+      <FriendTeam key={uid} uid={uid} />
+      <NavRow title="개인정보 및 안전" href="/settings?section=privacy" icon="shield" push />
+      <NavRow title="고객지원" href="/settings?section=support" icon="help-circle" push />
+      <NavRow title="탈퇴 및 개인정보 삭제" href="/settings?section=delete" icon="trash-2" push />
+      {support}
+      <Button label="로그아웃" variant="ghost" onPress={signOut} />
+    </Screen>;
+    return <Redirect href={team.data?.enabled && destination === '/' ? '/socialing' : destination} />;
+  }
   const limited = ['RESTRICTED', 'DELETION_REQUESTED'].includes(self.data?.status ?? '');
 
   if (!uid) return <Screen header={false} tabbed={false} pageWidth={565}

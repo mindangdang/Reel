@@ -13,6 +13,9 @@ import browser from '../frontend/tests/e2e/run.cjs';
 const integration = 'frontend/tests/integration/';
 const database = {
   'friend-groups': [integration + 'friend-groups.mjs'],
+  'v15-rounds': [integration + 'v15-rounds.mjs'],
+  'v15-commitments': integration + 'v15-commitments.sql',
+  'team-onboarding': [integration + 'team-onboarding.mjs'],
   'socialing-team': [integration + 'friend-groups.mjs', 'socialing-team'],
   socialing: [integration + 'friend-groups.mjs', 'socialing'],
   'pilot-readiness': [integration + 'pilot-readiness.mjs'],
@@ -28,6 +31,7 @@ const database = {
   'community-quality': [integration + 'supplier-programs.mjs', 'community-quality'],
 };
 const benchmarks = {
+  'v15-rounds': [integration + 'v15-rounds.mjs'],
   socialing: [integration + 'friend-groups.mjs', 'benchmark-socialing'],
   proposals: [integration + 'meeting-proposals.mjs', 'benchmark'],
   programs: [integration + 'program-enrollment.mjs', 'benchmark'],
@@ -154,7 +158,7 @@ async function verifyUpgrade(label, version, explain) {
       'app_private.friend_group_activities': ['deposit_required','system_template','closes_at','experience_match',
         ...(version < '202612090085' ? ['cost_note','quorum_notified'] : [])],
       'app_private.friend_group_ballots': version < '202612090085' ? ['absent','peers'] : [],
-      'app_private.friend_points': version < '202612090084' ? ['moderation_report','adjustment_note'] : [],
+      'app_private.friend_points': ['source','synthetic',...(version < '202612090084' ? ['moderation_report','adjustment_note'] : [])],
       'app_private.friend_group_offers': ['review_choice'],
       'app_private.socialing_units': ['rematched_at'],
       'app_private.socialing_preferences': ['relationship_intent'],
@@ -213,10 +217,9 @@ async function waitForExpo(url, web) {
   throw new Error('Expo did not become ready.');
 }
 
-function checkLegacyCatalog(stack) {
+function runSql(stack, ...files) {
   const url = new URL(stack.DB_URL);
-  const input = readFileSync(join(projectRoot, integration, 'legacy-catalog.sql'), 'utf8')
-    + readFileSync(join(projectRoot, integration, 'legacy-api.sql'), 'utf8');
+  const input = files.map((file) => readFileSync(join(projectRoot, file), 'utf8')).join('\n');
   execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1'], {
     input, env: { ...env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
       PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
@@ -254,7 +257,7 @@ async function run(kind, names, extra) {
     runDatabase('start', { workdir });
     const stack = stackEnvironment({ workdir, apiPort, dbPort });
     loadTestFixtures(stack, kind === 'legacy' ? 'database' : kind);
-    if (kind !== 'e2e') checkLegacyCatalog(stack);
+    if (kind !== 'e2e') runSql(stack, integration + 'legacy-catalog.sql', integration + 'legacy-api.sql');
     if (kind === 'legacy') {
       console.log('PASS fresh DB catalog and authenticated retired RPC rejection');
       await command(process.execPath, [integration + 'legacy-fixtures.mjs'], { env: { ...env,
@@ -292,7 +295,9 @@ async function run(kind, names, extra) {
         loadTestFixtures(stack, kind);
       }
       try {
-        await command(process.execPath, [...configurations[kind][name], ...extra], { env: testEnv });
+        const suite = configurations[kind][name];
+        if (typeof suite === 'string') runSql(stack, suite);
+        else await command(process.execPath, [...suite, ...extra], { env: testEnv });
         console.log(`PASS ${name}`);
       } catch (error) {
         failures++;
@@ -317,7 +322,7 @@ async function main() {
     const cutoffs = [
       ['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'],
       ['v11.2', '202612100087'], ['v11.3', '202612100091'], ['v12', '202612100097'], ['v12.1', '202612100102'], ['v12.2', '202612110104'], ['v12.3', '202612110108'],
-      ['v13.0', '202612120113'], ['v13.1', '202612130119'], ['v13.2', '202612130123'], ['v13.2.1', '202612130126'],
+      ['v13.0', '202612120113'], ['v13.1', '202612130119'], ['v13.2', '202612130123'], ['v13.2.1', '202612130126'], ['v14.0', '202612140132'],
     ];
     if (selection.length > 1 || selection.length === 1 && !explain && !cutoffs.some(([label]) => label === selection[0])) {
       throw new Error('Use upgrade, upgrade --plans, or upgrade followed by a version.');

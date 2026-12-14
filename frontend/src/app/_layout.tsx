@@ -60,6 +60,7 @@ function Routes() {
     <Stack.Screen name="auth-callback" />
     <Stack.Screen name="socialing-welcome" />
     <Stack.Screen name="socialing-invite/[token]" />
+    <Stack.Screen name="friend-team-invite/[token]" />
     <Stack.Screen name="payment-return" />
     <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
     <Stack.Protected guard={Boolean(pilotOrigin) && (checkingSession ||

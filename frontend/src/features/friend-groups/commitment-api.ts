@@ -8,22 +8,24 @@ import { paymentState, startDeposit } from '@/lib/pilot-payment';
 import { captureLocation, ensureLocationAccess } from '@/lib/location';
 
 const venue = z.object({ id: z.string(), label: z.string(), area: z.string(), address: z.string() });
-const reviewDecision = z.enum(['REFUND', 'CONFIRMED_ATTENDANCE', 'REJECTED']);
+const reviewDecision = z.enum(['REFUND', 'CONFIRMED_ATTENDANCE', 'REJECTED', 'NO_SHOW']);
 const commitment = z.object({
   venue: z.string().nullable(), address: z.string().nullable(),
   status: z.enum(['CONSENT_PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED', 'EXPIRED', 'INVALIDATED', 'PROPOSED']),
   startsAt: z.string(), deadline: z.string(), minimum: z.number(), funded: z.number(),
-  amount: z.number(), prepaid: z.boolean().default(false), experienceFlow: z.boolean().default(false),
+  amount: z.number(), balance: z.number().optional(), creditMode: z.boolean().default(false),
+  creditForfeited: z.boolean().default(false), moderationNote: z.string().nullish(), prepaid: z.boolean().default(false), experienceFlow: z.boolean().default(false),
   mock: z.boolean(), version: z.number(), eligible: z.boolean(),
-  canCancel: z.boolean(), canWithdraw: z.boolean(), canDeposit: z.boolean(), canCheckIn: z.boolean(), canDispute: z.boolean(),
+  canCancel: z.boolean(), cancelCount: z.number().default(0), cancelAgreed: z.boolean().default(false), canWithdraw: z.boolean(), canDeposit: z.boolean(), canCheckIn: z.boolean(), canDispute: z.boolean(),
   checkInOpens: z.string(), checkInCloses: z.string(),
   deposit: paymentState.nullable(), pointsEarned: z.number().nullish(),
   attendance: z.enum(['GPS', 'OPERATOR']).nullable(),
   review: z.union([reviewDecision, z.literal('OPEN')]).nullable(),
 });
 
-type Command = { action: 'deposit'; version: number; amount: number; agreed: boolean; mock: boolean }
-  | { action: 'withdraw' | 'cancel' | 'checkin'; version: number }
+type Command = { action: 'deposit'; version: number; amount: number; agreed: boolean; mock: boolean; creditMode?: boolean }
+  | { action: 'withdraw' | 'checkin'; version: number }
+  | { action: 'cancel'; version: number; agreed?: boolean }
   | { action: 'dispute'; version: number; reason: string };
 export type FriendCommitment = z.infer<typeof commitment>;
 export type FriendReviewDecision = z.infer<typeof reviewDecision>;
@@ -70,8 +72,8 @@ export function useFriendCommitmentWrite(id: string) {
     mutationFn: async (command: Command) => {
       if (command.action === 'checkin') return checkIn(id, command.version);
       if (command.action === 'deposit') {
-        const { action, mock, ...body } = command;
-        if (mock) return rpcOutput('friend_commitment', action, { id, ...body }, commitment.nullable());
+        const { action, mock, creditMode, ...body } = command;
+        if (mock || creditMode) return rpcOutput('friend_commitment', action, { id, ...body }, commitment.nullable());
         await startDeposit(id, body.version, body.agreed);
         return rpcOutput('friend_commitment', 'status', { id }, commitment.nullable());
       }
@@ -90,7 +92,7 @@ export function useFriendCommitmentWrite(id: string) {
 
 const reviewRow = z.object({
   activity: idSchema, person: idSchema, reviewReason: z.string().nullable(),
-  requestedAt: z.string().nullable(), startsAt: z.string(), title: z.string(), name: z.string(), mock: z.boolean().default(true),
+  requestedAt: z.string().nullable(), startsAt: z.string(), title: z.string(), name: z.string(), mock: z.boolean().default(true), creditMode: z.boolean().default(false),
 });
 
 export function useFriendCommitmentReviews(enabled: boolean) {
@@ -104,7 +106,7 @@ export function useFriendCommitmentReviews(enabled: boolean) {
 export function useFriendCommitmentReviewWrite() {
   const uid = useApp((state) => state.uid);
   return useMutation({
-    mutationFn: (body: { id: string; person: string; decision: FriendReviewDecision }) =>
+    mutationFn: (body: { id: string; person: string; decision: FriendReviewDecision; evidence?: string }) =>
       rpcOutput('friend_commitment', 'review', body, z.boolean()),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [uid, 'friend_commitment', 'review_queue'] }),
   });

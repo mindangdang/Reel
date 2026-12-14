@@ -32,6 +32,7 @@ Deno.serve(observePilotRequest('memory-photos', async (request) => {
   const photoPath = (id: string) => (socialing ? 'socialing/' : '') + id + '.jpg';
   const mid = args.get('meeting');
   const photo = args.get('photo');
+  const appointment = args.get('appointment');
   try {
     const client = serviceClient();
     const storage = client.storage.from('group-memories');
@@ -67,9 +68,13 @@ Deno.serve(observePilotRequest('memory-photos', async (request) => {
     if (['list', 'upload'].includes(action) ? !uuid.test(mid ?? '') : !['read', 'delete', 'report', 'withdraw', 'restore'].includes(action) || !uuid.test(photo ?? '')) {
       return json({ error: 'Invalid photo request' }, 400);
     }
+    if (appointment && (!socialing || action !== 'upload' || !uuid.test(appointment))) {
+      return json({ error: 'Invalid appointment' }, 400);
+    }
     if (socialing && !['read', 'upload', 'delete'].includes(action)) return json({ error: 'Invalid photo request' }, 400);
-    const access = (operation: string, id = photo) => client.rpc(socialing ? 'socialing_photo' : 'manage_memory_photo', {
+    const access = (operation: string, id = photo) => client.rpc(appointment ? 'v15_album_photo' : socialing ? 'socialing_photo' : 'manage_memory_photo', {
       actor: user.user!.id, mid, photo: id, operation, consent: args.get('consent') === '1',
+      ...(appointment ? { appointment } : {}),
     });
     if (action === 'upload') {
       if (request.headers.get('Content-Type') !== 'image/jpeg' || Number(request.headers.get('Content-Length')) > maxPhotoBytes) {

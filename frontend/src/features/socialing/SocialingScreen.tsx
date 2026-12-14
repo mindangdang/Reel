@@ -1,13 +1,15 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Share } from 'react-native';
-import { Button, Busy, Card, Choice, Empty, ErrorText, Heading, NavRow, Row, Screen, T } from '@/components/ui';
+import { Button, Busy, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, T } from '@/components/ui';
 import { useApp, useData } from '@/lib/api';
+import { useTeamOnboarding } from '@/features/social-profile/api';
 import { pilotOrigin } from '@/lib/config';
 import { ActivityConditions, MatchForm } from './MatchForm';
-import { hasOpenSocialing, useSocialingDistricts, useSocialingPeers, useSocialingStatus, useSocialingWrite } from './api';
+import { hasOpenSocialing, useSocialingDistricts, useSocialingPeers, useSocialingRound, useSocialingStatus, useSocialingWrite } from './api';
 import { PartnerChat } from './PartnerChat';
-import { activities, seoulTime, type Conditions, type SocialingUnit } from './contract';
+import { RoundReview } from './RoundReview';
+import { activities, seoulTime, type Conditions, type SocialingRound, type SocialingUnit } from './contract';
 
 type Mode = 'friend' | 'solo' | 'known';
 
@@ -29,35 +31,59 @@ export function SocialingScreen() {
 function SocialingContent() {
   const { mode } = useLocalSearchParams<{ mode?: Mode }>();
   const self = useData('self').data;
+  const uid = useApp((state) => state.uid);
   const status = useSocialingStatus(Boolean(self?.active));
+  const team = useTeamOnboarding(self?.active ? uid : null);
+  const round = useSocialingRound(Boolean(status.data?.v15), status.data?.state);
   const districts = useSocialingDistricts(Boolean(self?.active));
   const [startOver, setStartOver] = useState(false);
   const [invite, setInvite] = useState<{ id: string; token: string }>();
-  if (!self || status.isPending || districts.isPending) return <Screen back><Busy /></Screen>;
+  if (!self || status.isPending || districts.isPending || team.isPending) return <Screen back><Busy /></Screen>;
   if (status.error) return <Screen back><ErrorText error={status.error} retry={() => void status.refetch()} /></Screen>;
   if (districts.error) return <Screen back><ErrorText error={districts.error} retry={() => void districts.refetch()} /></Screen>;
+  if (team.error) return <Screen back><ErrorText error={team.error} retry={() => void team.refetch()} /></Screen>;
   const unit = status.data;
   const showStatus = unit && (!startOver || hasOpenSocialing(unit.state));
   return <Screen pageWidth={565} back>
-    {showStatus ? <PartnerStatus key={unit.id} unit={unit} now={Date.parse(self.now)} districts={districts.data} token={invite?.id === unit.id ? invite.token : undefined}
-        saveInvite={setInvite} startOver={() => { setStartOver(true); setInvite(undefined); }} />
-      : districts.data.length ? <StartSocialing initial={mode} now={Date.parse(self.now)} region={self.region} districts={districts.data} saveInvite={setInvite} />
+    {showStatus ? <PartnerStatus key={unit.id} unit={unit} round={round.data} now={Date.parse(self.now)} districts={districts.data} token={invite?.id === unit.id ? invite.token : undefined}
+        saveInvite={setInvite} roundError={<ErrorText error={round.error} retry={() => void round.refetch()} />} startOver={() => { setStartOver(true); setInvite(undefined); }} />
+      : team.data?.enabled && !team.data.complete ? <Card>
+        <Heading title="친구와 함께 팀을 만들어요" subtitle="서로 인증을 마친 뒤 함께할 활동과 일정을 고를 수 있어요." />
+        <NavRow title="친구 초대와 연결 확인" href="/onboarding" icon="users" push />
+      </Card> : districts.data.length ? <StartSocialing initial={mode} v15={team.data?.enabled} friends={team.data?.friends} now={Date.parse(self.now)} region={self.region} districts={districts.data} saveInvite={setInvite} />
         : <Empty title="소셜링 장소를 준비하고 있어요"><T>다른 동네 활동은 홈에서 볼 수 있어요.</T></Empty>}
   </Screen>;
 }
 
+type Friend = { id: string; name: string };
+
 type SaveInvite = (value: { id: string; token: string }) => void;
 
-function StartSocialing({ initial, now, region, districts, saveInvite }: {
-  initial?: Mode; now: number; region?: string | null; districts: Conditions['district'][]; saveInvite: SaveInvite;
+function StartSocialing({ initial, now, region, districts, saveInvite, v15, friends }: {
+  initial?: Mode; v15?: boolean; friends?: Friend[]; now: number; region?: string | null; districts: Conditions['district'][]; saveInvite: SaveInvite;
 }) {
   const [mode, setMode] = useState<Mode>(initial === 'solo' || initial === 'known' ? initial : 'friend');
-  const [peer, setPeer] = useState('');
+  const [peer, setPeer] = useState(friends?.length === 1 ? friends[0].id : '');
+  const [description, setDescription] = useState('');
   const [conditions, setConditions] = useState<Conditions>({
     activity: 'boardgame', purpose: 'friend', district: districts.find((district) => region?.includes(district)) ?? districts[0],
   });
-  const peers = useSocialingPeers(mode === 'known');
+  const peers = useSocialingPeers(!v15 && mode === 'known');
   const write = useSocialingWrite();
+  if (v15) return <>
+    <Heading title="친구와 시작하는 팀 소셜링" subtitle="각자 희망 활동과 가능한 일정을 고르면 팀으로 신청돼요." />
+    <Card>
+      <T type="h3">함께 갈 친구</T>
+      <Row style={{ flexWrap: 'wrap' }}>
+        {friends?.map(({ id, name }) => <Choice key={id} label={name} active={id === peer} onPress={() => setPeer(id)} />)}
+      </Row>
+      <Field label="팀 소개 (선택)" value={description} onChangeText={setDescription} maxLength={180} />
+    </Card>
+    <ActivityConditions value={conditions} change={setConditions} districts={districts} />
+    <Button label="우리 팀 조건 시작" busy={write.isPending} disabled={!peer}
+      onPress={() => write.mutate({ action: 'start_team', body: { ...conditions, peer, description } })} />
+    <ErrorText error={write.error} />
+  </>;
   // The response is kept by the screen that manages the draft, even after status changes.
   async function invite() {
     const result = await write.mutateAsync({ action: mode === 'known' ? 'invite_peer' : 'invite',
@@ -87,8 +113,8 @@ function StartSocialing({ initial, now, region, districts, saveInvite }: {
   </>;
 }
 
-function PartnerStatus({ unit, now, districts, startOver, saveInvite, token }: {
-  unit: SocialingUnit; now: number; districts: Conditions['district'][]; startOver: () => void; saveInvite: SaveInvite; token?: string;
+function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, round, roundError }: {
+  unit: SocialingUnit; now: number; districts: Conditions['district'][]; startOver: () => void; saveInvite: SaveInvite; token?: string; round?: SocialingRound; roundError?: React.ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const [conditions, setConditions] = useState<Conditions>(unit);
@@ -116,7 +142,7 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token }: {
   return <>
     <Heading title={unit.state === 'WAITING' && unit.rematching ? '새 상대 팀을 찾고 있어요' : statusCopy[unit.state]}
       subtitle={activities[unit.activity] + ' · 서울 ' + unit.district} />
-    {unit.paired && ['ACCEPTED', 'WAITING', 'MATCHED'].includes(unit.state) && <PartnerChat unit={unit.id} />}
+    {!unit.v15 && unit.paired && ['ACCEPTED', 'WAITING', 'MATCHED'].includes(unit.state) && <PartnerChat unit={unit.id} />}
     {unit.state === 'PENDING' && <Card>
       {unit.owner ? <>
         {link ? <Button label="초대 링크 공유" onPress={() => void share()} /> : <T>친구가 초대에 응답하면 알려드려요.</T>}
@@ -136,11 +162,16 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token }: {
       {unit.confirmed && <T>{unit.peerConfirmed
         ? '현재 선택에 공통 시간 또는 그룹 구성이 없어요. 조건을 다시 확인해 주세요.'
         : '파트너가 조건을 확인하면 매칭을 시작해요.'}</T>}
-      <MatchForm key={unit.version} paired now={now} busy={write.isPending} label={unit.confirmed ? '내 조건 다시 확인' : '내 일정과 조건에 동의'}
+      <MatchForm key={unit.version} paired v15={unit.v15} now={now} busy={write.isPending} label={unit.confirmed ? '내 조건 다시 확인' : '내 일정과 조건에 동의'}
         submit={(consent) => write.mutate({ action: 'confirm', body: { ...consent, id: unit.id, version: unit.version } })} />
     </>}
-    {unit.state === 'WAITING' && <T>그룹이 준비되면 수락 여부를 확인할 수 있어요.</T>}
-    {unit.paired && ['ACCEPTED', 'WAITING'].includes(unit.state) && !editing &&
+    {unit.v15 && unit.state === 'WAITING' && <>
+      {round?.activities.length ? <T>공통 희망 활동 · {round.activities.join(', ')}</T> : null}
+      {round ? <RoundReview key={round.round ?? unit.id} data={round} now={now} /> : roundError}
+    </>}
+    {!unit.v15 && unit.state === 'WAITING' && <T>그룹이 준비되면 수락 여부를 확인할 수 있어요.</T>}
+    {unit.v15 && ['ACCEPTED', 'WAITING'].includes(unit.state) && <PartnerChat unit={unit.id} />}
+    {unit.paired && ['ACCEPTED', 'WAITING'].includes(unit.state) && !editing && !round?.candidates.length &&
       <Button label="함께할 활동 조건 변경" variant="secondary" onPress={() => { setConditions(unit); setEditing(true); }} />}
     {editing && <>
       <ActivityConditions value={conditions} change={setConditions} districts={districts} />
@@ -150,7 +181,7 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token }: {
     {hasOpenSocialing(unit.state) && (unit.state !== 'PENDING' || unit.owner) &&
       <Button label={unit.state === 'PENDING' ? '초대 철회' : '소셜링 취소'} variant="ghost"
         disabled={write.isPending} onPress={() => update('cancel')} />}
-    {unit.state === 'MATCHED' && <NavRow title="내 그룹에서 결과 보기" href="/my-group" icon="users" push />}
+    {unit.state === 'MATCHED' && <NavRow title={unit.v15 ? '날짜와 그룹 대화 보기' : '내 그룹에서 결과 보기'} href="/my-group" icon="users" push />}
     {!hasOpenSocialing(unit.state) && <Button label="새 소셜링 시작" variant="secondary" onPress={startOver} />}
     <NavRow title="홈으로" href="/" icon="home" />
     <ErrorText error={write.error} />

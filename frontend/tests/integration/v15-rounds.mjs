@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict';
+import { execFile, execFileSync } from 'node:child_process';
+import { readFileSync, realpathSync } from 'node:fs';
+import { relative } from 'node:path';
+import { projectRoot } from '../../../scripts/local-db.mjs';
+import { stackEnvironment } from '../../../scripts/local-env.mjs';
+
+const workdir = realpathSync(process.env.DONGNE_TEST_STACK_DIR);
+const [apiPort, dbPort] = [process.env.DONGNE_TEST_API_PORT, process.env.DONGNE_TEST_DB_PORT];
+assert.ok(relative(projectRoot, workdir).startsWith('..'));
+assert.ok(['61631:61632', '61671:61672'].includes(apiPort + ':' + dbPort));
+const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
+assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
+assert.equal(url.port, dbPort);
+const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port,
+  PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
+const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];
+const run = (input) => execFileSync('psql', args, { input, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+const fixture = readFileSync(new URL('socialing-benchmark-profiles.sql', import.meta.url), 'utf8');
+const uid = (n) => '94000000-0000-4000-8000-' + String(n).padStart(12, '0');
+const quote = (value) => "'" + String(value).replaceAll("'", "''") + "'";
+const as = (person, expression) =>
+  `begin; set local role authenticated; set local request.jwt.claim.sub=${quote(uid(person))}; ${expression}; commit;`;
+const call = (person, action, body = {}) => as(person, `select public.socialing(${quote(action)},${quote(JSON.stringify(body))})`);
+const asViewer = (person, action, body) => JSON.parse(run(call(person, action, body)));
+const denied = (input, hint) => assert.throws(() => run(input), (error) => String(error.stderr).includes(hint));
+const parallel = (input) => new Promise((resolve, reject) => {
+  const child = execFile('psql', args, { env }, (error, stdout, stderr) => error ? reject(new Error(stderr)) : resolve(JSON.parse(stdout.trim())));
+  child.stdin.end(input);
+});
+const fixed = '2026-12-10T03:00:00Z';
+const slots = [{ start: '2026-12-13T08:00:00Z', end: '2026-12-13T11:00:00Z' }];
+const alternate = [{ start: '2026-12-14T08:00:00Z', end: '2026-12-14T11:00:00Z' }];
+
+run("do $$begin assert app_private.mock() and exists(select 1 from app_private.local_fixture_authorization); end$$;");
+if (process.argv.slice(2).some(Boolean) || dbPort === '61672') {
+  const benchmark = readFileSync(new URL('v15-round-benchmark.sql', import.meta.url), 'utf8');
+  for (const raw of process.argv.slice(2).length ? process.argv.slice(2) : [10, 30, 100, 300, 1000]) {
+    const size = Number(raw);
+    assert.ok(Number.isSafeInteger(size) && size > 1 && size <= 1000);
+    for (let iteration = 1; iteration <= 5; iteration++) {
+      const result = run(`\\set pool_size ${size}
+\\set sparse false
+begin;
+${fixture}
+${benchmark}
+rollback;`);
+      console.log(JSON.stringify({ iteration, ...JSON.parse(result.split('\n').at(-1)) }));
+    }
+  }
+  process.exit(0);
+}
+
+run(`\\set pool_size 10
+\\set sparse false
+begin; ${fixture}
+delete from public.user_blocks where blocker::text like '94000000-%';
+update app_private.v15_matching_policy set enabled=true;
+commit;`);
+const template = { activity: 'boardgame', district: '마포구', purpose: 'friend' };
+denied(call(1, 'start_team', { ...template, peer: uid(2) }), '친구 연결');
+denied(call(1, 'solo', template), '친구');
+denied(as(1, 'select * from app_private.v15_candidates'), 'permission denied');
+
+function start(owner, window, activities = ['보드게임', '카페에서 이야기하기']) {
+  const friend = owner + 1;
+  run(`select app_private.v15_link_friends(${quote(uid(owner))},${quote(uid(friend))});`);
+  const unit = asViewer(owner, 'start_team', { ...template, peer: uid(friend), description: '같이 게임해요' });
+  const consent = { id: unit.id, version: unit.version, windows: window, budget: 20000, consent: true,
+    relationshipIntent: 1, genders: ['여성', '남성'], openToNew: true };
+  denied(call(owner, 'confirm', { ...consent, activities: [] }), '하나 이상');
+  assert.equal(asViewer(owner, 'confirm', { ...consent, activities }).state, 'ACCEPTED');
+  assert.equal(asViewer(friend, 'confirm', { ...consent, activities: ['board-games', 'cafe'] }).state, 'WAITING');
+  return unit.id;
+}
+
+const [first, second, third, fourth] = [start(1, slots), start(3, slots), start(5, slots), start(7, alternate)];
+run(`begin;
+update app_private.v15_activity_choices set activities=array['custom:이야기 산책'],open_to_new=(uid<>${quote(uid(4))})
+  where unit in (${quote(first)},${quote(second)});
+do $$begin
+  assert (app_private.v15_pair_fit(${quote(first)},${quote(second)},app_private.clock())).activity is null;
+  update app_private.v15_activity_choices set open_to_new=true where uid=${quote(uid(4))};
+  assert (app_private.v15_pair_fit(${quote(first)},${quote(second)},app_private.clock())).activity='boardgame';
+end$$;
+rollback;`);
+run(`begin;
+insert into public.user_blocks(blocker,blocked) values(${quote(uid(1))},${quote(uid(3))});
+select app_private.v15_open_round(${quote(fixed)});
+do $$begin assert not exists(select 1 from app_private.v15_candidates
+  where (${quote(first)} in (a,b) and ${quote(second)} in (a,b))); end$$;
+rollback;`);
+assert.equal(run('select app_private.v15_open_round(app_private.clock())'), '3');
+const round = asViewer(1, 'round_status');
+assert.equal(round.unit, first);
+assert.equal(round.candidates.length, 2);
+assert.equal(asViewer(7, 'round_status').candidates.length, 0);
+assert.equal(asViewer(9, 'round_status').round, null);
+assert.equal(round.candidates.every((card) => card.otherTeams && card.commonActivities.includes('보드게임')
+  && !Object.hasOwn(card, 'quality') && !Object.hasOwn(card, 'opponentSelected')), true);
+const byPeer = (view, peer) => view.candidates.find((card) =>
+  card.profiles.some(({ name }) => name === '합성사용자' + peer)).id;
+const pair = byPeer(round, 3);
+const spare = byPeer(round, 5);
+const submit = (person, id, choices, roundId = round.round) => call(person, 'round_choices', { id, round: roundId, choices });
+denied(submit(9, first, [pair]), '진행 중인 추천 라운드');
+run(submit(1, first, [pair, spare]));
+assert.deepEqual(asViewer(2, 'round_status').partnerSelected.sort(), [pair, spare].sort());
+assert.equal(asViewer(3, 'round_status').partnerSelected.length, 0);
+run(submit(2, first, [pair]));
+run(submit(3, second, [pair]));
+assert.equal(run('select count(*) from app_private.socialing_matches where v15'), '0');
+await Promise.all([parallel(submit(4, second, [pair])), parallel(submit(5, third, [spare])),
+  parallel(submit(6, third, [spare]))]);
+assert.equal(asViewer(1, 'status').state, 'MATCHED');
+assert.equal(asViewer(5, 'round_status').outcome, 'UNASSIGNED');
+assert.equal(asViewer(5, 'status').state, 'WAITING');
+assert.equal(asViewer(7, 'status').id, fourth);
+assert.equal(run(`select count(*) from app_private.socialing_matches s join app_private.friend_group_matches m on m.id=s.match
+  where s.v15 and m.state='ACTIVE' and m.room is not null and cardinality(s.units)=2 and
+  (select count(distinct lower(w) at time zone 'Asia/Seoul') from unnest(s.windows) w)=1`), '1');
+assert.equal(run('select app_private.v15_close_round(' + quote(round.round) + ',app_private.clock())'), '0');
+assert.equal(run('select count(*) from app_private.v15_rematches'), '0');
+
+run(`update app_private.runtime set test_now='2026-12-11T03:00:00Z' where singleton;
+update app_private.socialing_preferences set windows=(select windows from app_private.socialing_preferences
+  where unit=${quote(third)} limit 1) where unit=${quote(fourth)};`);
+assert.equal(run('select app_private.v15_open_round(app_private.clock())'), '1');
+const retry = asViewer(5, 'round_status');
+const rematch = (person, agree = true) => call(person, 'round_rematch', { id: third, round: retry.round, agree });
+assert.equal(retry.rematch.cost, 20);
+assert.equal(retry.rematch.waitHours, 24);
+run(`begin;
+insert into app_private.v15_responses(round,unit,uid,choices,rematch)
+  select ${quote(retry.round)},${quote(third)},uid,'{}',true from unnest(array[
+    ${quote(uid(5))}::uuid,${quote(uid(6))}::uuid]) uid;
+do $$begin
+  assert app_private.v15_close_round(${quote(retry.round)},app_private.clock())=0;
+  assert (select closed_at is null from app_private.v15_rounds where id=${quote(retry.round)});
+  assert app_private.v15_close_round(${quote(retry.round)},${quote(retry.deadline)})=0;
+  assert (select outcome='UNASSIGNED' from app_private.v15_round_teams
+    where (round,unit)=(${quote(retry.round)}::uuid,${quote(third)}::uuid));
+  assert not exists(select 1 from app_private.v15_rematches), 'A peer timeout cannot trigger credit spending';
+end$$;
+rollback;`);
+assert.equal(retry.candidates.length, 1);
+run(submit(7, fourth, [retry.candidates[0].id], retry.round));
+run(submit(8, fourth, [retry.candidates[0].id], retry.round));
+run(`delete from app_private.friend_points where owner=${quote(uid(6))};`);
+run(rematch(5));
+denied(rematch(6), '크레딧');
+assert.equal(run('select count(*) from app_private.v15_rematches'), '0');
+for (const person of [5, 6]) {
+  run(`select app_private.v15_credit_record(${quote(uid(person))},'v15_welcome','v15_welcome',100,null,null);`);
+}
+await Promise.allSettled([parallel(rematch(6)), parallel(rematch(6))]).then((results) => {
+  assert.equal(results.filter(({ status }) => status === 'fulfilled').length, 1);
+});
+assert.equal(asViewer(5, 'round_status').rematch.cost, 40);
+assert.equal(asViewer(5, 'round_status').rematch.waitHours, 72);
+assert.equal(run("select count(*) from app_private.friend_points where reason='v15_rematch' and delta=-20 and synthetic"), '2');
+assert.equal(run(`select app_private.v15_search_ready(${quote(third)},app_private.clock())`), 'f');
+const firstAvailable = asViewer(5, 'round_status').availableAt;
+run(call(5, 'cancel', { id: third }));
+const restarted = asViewer(6, 'start_team', { ...template, peer: uid(5) });
+const consent = { id: restarted.id, version: restarted.version, windows: slots, budget: 20000, consent: true,
+  relationshipIntent: 1, genders: ['여성', '남성'], openToNew: true, activities: ['보드게임', '카페'] };
+asViewer(6, 'confirm', consent);
+assert.equal(asViewer(5, 'confirm', consent).state, 'WAITING');
+assert.equal(asViewer(5, 'round_status').availableAt, firstAvailable);
+assert.equal(run(`select app_private.v15_search_ready(${quote(restarted.id)},app_private.clock())`), 'f');
+assert.equal(run(`select app_private.v15_search_ready(${quote(restarted.id)},${quote(firstAvailable)})`), 't');
+
+const metricsBody = quote(JSON.stringify({ cohort: [1, 2, 3, 4, 5, 6].map(uid),
+  from: '2026-12-10T00:00:00Z', through: '2026-12-10T12:00:00Z' }));
+const metrics = `select public.v15_pilot_metrics(${metricsBody})`;
+assert.deepEqual(JSON.parse(run(as(9, metrics))), {});
+const productionFixture = `begin;
+update app_private.runtime set mock=false,test_now=null,environment='production' where singleton;
+insert into app_private.admins values(${quote(uid(9))});
+insert into app_private.v12_pilot_members(uid,approved) select user_id,true from public.profiles
+  where user_id::text like '94000000-%';
+insert into app_private.v12_policy_acceptances(uid,version,accepted_at) select user_id,'fixture-v15','2026-12-10'
+  from public.profiles where user_id::text like '94000000-%';
+update public.identity_verifications set provider='portone_v2' where user_id in(${[1, 2, 3, 4].map((person) => quote(uid(person)))});
+delete from public.face_verifications where user_id in(${[1, 2, 3, 4].map((person) => quote(uid(person)))});
+update app_private.v15_rounds set synthetic=false where id=${quote(round.round)};
+set local role authenticated;
+set local request.jwt.claims=${quote(JSON.stringify({ sub: uid(9), aal: 'aal2' }))};
+${metrics};
+rollback;`;
+const measured = JSON.parse(run(productionFixture));
+assert.equal(measured.eligiblePeople, 4);
+assert.equal(measured.matching.teamRounds, 2);
+assert.equal(measured.matching.mutuallyAcceptedEdges, 1);
+assert.equal(measured.matching.matchedEdges, 1);
+assert.equal(measured.credit.earned, 0);
+
+run(`do $$declare
+  a uuid:='20000000-0000-4000-8000-000000000001'; b uuid:='20000000-0000-4000-8000-000000000002';
+  c uuid:='20000000-0000-4000-8000-000000000003'; d uuid:='20000000-0000-4000-8000-000000000004';
+begin
+  assert app_private.v15_choose_pairs(array[a,b,c,d],array[a,b,c],array[a,b,c],array[b,c,d],
+    array[1,100,1]::numeric[],array[0,100,0]::numeric[])=array[a,c], 'Cardinality precedes weight';
+  assert app_private.v15_choose_pairs(array[a,b,c,d],array[a,b,c,d],array[a,b,a,c],array[b,c,d,d],
+    array[2,3,4,1]::numeric[],array[0,0,0,0]::numeric[])=array[c,b], 'Higher total weight wins';
+end$$;`);
+console.log('PASS V15 hard gates, activity consent, mutual candidates, no-schedule scarcity, private choices, exact selection, concurrent assignment and rematch, production-only pilot aggregates');

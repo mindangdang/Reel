@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Busy, Button, Card, ErrorText, Row, T } from '@/components/ui';
+import { Badge, Busy, Button, Card, ErrorText, Field, Row, T } from '@/components/ui';
 import { paymentStateLabel } from '@/lib/pilot-payment';
 import { money, sessionTime } from '@/features/experience-programs/contract';
 import { useFriendCommitmentReviews, useFriendCommitmentReviewWrite, usePaymentReconciliation, usePaymentReviewQueue, type FriendReviewDecision } from './commitment-api';
@@ -13,21 +13,38 @@ const actions = [
 export function CommitmentModeration({ queue }: { queue: ReturnType<typeof useFriendCommitmentReviews> }) {
   const write = useFriendCommitmentReviewWrite();
   const [selection, setSelection] = useState<{ id: string; person: string; decision: FriendReviewDecision }>();
+  const [evidence, setEvidence] = useState('');
   if (queue.isPending) return <Busy />;
   return <>
     <ErrorText error={queue.error ?? write.error} retry={queue.error ? () => void queue.refetch() : undefined} />
     {queue.data?.map((item) => <Card key={item.activity + item.person}>
-      <Badge tone="attention" icon="clock">{item.mock ? '친구 그룹 모의 보증금 심사' : '활동 보증금 심사'}</Badge>
+      <Badge tone="attention" icon="clock">{item.creditMode ? '친구 그룹 크레딧 심사' : item.mock ? '친구 그룹 모의 보증금 심사' : '활동 보증금 심사'}</Badge>
       <T>{item.title} · {item.name}</T>
       <T type="small">{sessionTime(item.startsAt)}</T>
       <T>{item.reviewReason || '체크인 시간이 지났어요.'}</T>
+      {selection?.id === item.activity && selection.person === item.person && selection.decision === 'NO_SHOW' &&
+        <Field label="검토한 불참 증거" multiline maxLength={500} value={evidence} onChangeText={setEvidence} />}
       <Row style={{ flexWrap: 'wrap' }}>
-        {actions.map(([decision, label]) => {
+        {(item.creditMode ? [
+          ['CONFIRMED_ATTENDANCE', '참석 확인 및 반환'],
+          ['REFUND', '크레딧 반환'],
+          ...(item.requestedAt ? [['NO_SHOW', '불참 확인'] as const] : []),
+        ] as const : actions).map(([decision, label]) => {
           const selected = selection?.id === item.activity && selection.person === item.person && selection.decision === decision;
           const body = { id: item.activity, person: item.person, decision };
+          const needsEvidence = decision === 'NO_SHOW';
           return <Button key={decision} label={(selected ? label + ' 확인' : label) + (item.mock && decision !== 'REJECTED' ? ' (모의)' : '')} compact busy={write.isPending}
-            variant={selected && decision === 'REJECTED' ? 'danger' : 'secondary'}
-            onPress={() => selected ? write.mutate(body, { onSuccess: () => setSelection(undefined) }) : setSelection(body)} />;
+            variant={selected && (decision === 'REJECTED' || needsEvidence) ? 'danger' : 'secondary'}
+            disabled={selected && needsEvidence && evidence.trim().length < 12}
+            onPress={() => {
+              if (selected) {
+                write.mutate({ ...body, evidence: needsEvidence ? evidence.trim() : undefined },
+                  { onSuccess: () => setSelection(undefined) });
+              } else {
+                setSelection(body);
+                setEvidence('');
+              }
+            }} />;
         })}
       </Row>
     </Card>)}

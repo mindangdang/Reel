@@ -13,12 +13,12 @@ import { GroupEngagementNotice } from './GroupEngagementNotice';
 import { IntroSafety } from './IntroSafety';
 import { PrivacyChoices } from './PrivacyChoices';
 
-export function GroupWorkspace({ group, room, initialMember, section, leaving, leaveError, onLeave }: {
-  group: FriendGroup; room: string; initialMember?: string; section?: string; leaving: boolean; leaveError: unknown; onLeave: (rematch: boolean) => void;
+export function GroupWorkspace({ group, room, initialMember, section, settings, onToggleSettings, leaving, leaveError, onLeave }: {
+  group: FriendGroup; room: string; initialMember?: string; section?: string; settings: boolean; onToggleSettings: () => void;
+  leaving: boolean; leaveError: unknown; onLeave: (rematch: boolean) => void;
 }) {
   const [peer, setPeer] = useState<string>();
   const [member, setMember] = useState(initialMember);
-  const [settings, setSettings] = useState(false);
   const [leave, setLeave] = useState<'leave' | 'rematch'>();
   const [compose, setCompose] = useState(false);
   const groupWrite = useFriendGroupWrite();
@@ -89,12 +89,14 @@ export function GroupWorkspace({ group, room, initialMember, section, leaving, l
     {groupOverview && <Card>
       <Heading title="그룹 관리" />
       <Button label={settings ? '그룹 설정 닫기' : '그룹 설정'} variant="ghost"
-        onPress={() => { setSettings(!settings); setLeave(undefined); }} />
+        onPress={() => { onToggleSettings(); setLeave(undefined); }} />
       {settings && <>
         {prefs && (group.v113 ? <Choice label="그룹원의 개인 요청 받기" active={prefs.receive}
-          onPress={() => groupWrite.mutate({ action: 'privacy', body: {
-            shareBasics: prefs.shareBasics, sharePhoto: prefs.sharePhoto, receive: !prefs.receive,
-          } })} /> : <PrivacyChoices current={prefs} change={(changes) => groupWrite.mutate({ action: 'privacy', body: changes })} />)}
+          onPress={() => {
+            if (!groupWrite.isPending) groupWrite.mutate({ action: 'privacy', body: {
+              shareBasics: prefs.shareBasics, sharePhoto: prefs.sharePhoto, receive: !prefs.receive,
+            } });
+          }} /> : <PrivacyChoices current={prefs} change={(changes) => groupWrite.mutate({ action: 'privacy', body: changes })} />)}
         {group.v113 && <IntroSafety group={group} room={room} allowLeave={false} />}
         {leave ? <>
           <T>그룹 소개와 채팅은 닫혀요. 이미 수락된 개인 관계와 내 결제·반환 기록은 보존돼요. 예정 약속과 보증금은 기존 약속의 참가·반환 조건에 따라 처리돼요.</T>

@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { Buffer } = require('node:buffer');
 const { execFileSync } = require('node:child_process');
+const { runV15Socialing } = require('./socialing-v15.cjs');
 
 const fixture = (mode, ...args) => execFileSync(process.execPath,
   [require.resolve('./socialing-db.mjs'), 'browser-' + mode, ...args], { encoding: 'utf8' }).trim();
@@ -16,10 +17,12 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
       isMobile: true, hasTouch: true, colorScheme: index % 2 === 0 ? 'light' : 'dark' })));
   const [a, b, c, d, e, f] = pages;
 
-  async function signup(page, name, invitation) {
+  async function signup(page, name, invitation, welcome = start) {
+    const teamInvite = invitation?.startsWith('/friend-team-invite/');
     if (invitation) {
-      await open(page, invitation, button(page, '로그인하고 초대 확인'));
-      await button(page, '로그인하고 초대 확인').click();
+      const login = button(page, teamInvite ? '로그인하고 친구 초대 확인' : '로그인하고 초대 확인');
+      await open(page, invitation, login);
+      await login.click();
     } else {
       await open(page, '/onboarding?socialingStart=1', button(page, '새 테스트 계정 가입'));
     }
@@ -39,10 +42,10 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await button(page, '보드게임').click();
     await button(page, '가입 완료').click();
     if (invitation) {
-      await visible(button(page, '초대 수락'));
+      await visible(button(page, teamInvite ? '친구 초대 수락' : '초대 수락'));
       assert.equal(new URL(page.url()).pathname, invitation);
     } else {
-      await visible(heading(page, start));
+      await visible(heading(page, welcome));
     }
   }
 
@@ -295,6 +298,8 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await button(a, '전체 참가자').click();
   await visible(heading(a, '공개 참가자 둘러보기'));
   console.log('PASS V14 browser: signup, rematch, free group, optional mission, revised agreement, demo credits, four holds, GPS returns, follow-up, report and participant board');
+  await Promise.all(pages.map((page) => page.context().close()));
+  await runV15Socialing({ browser, button, heading, text, visible, open, shot, signup, fixture, example });
 }
 
 module.exports = { runSocialing };
