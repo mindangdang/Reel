@@ -268,12 +268,17 @@ begin
     values(t,deadline,app_private.mock()) returning id into rid;
   delete from app_private.v15_round_observations o using app_private.v15_rounds r
     where r.id=o.round and r.opened_at<t-interval '90 days';
-  insert into app_private.v15_round_observations(round,unit,position,queued_at)
-    select rid,u.id,row_number() over(order by coalesce(s.last_offered,u.joined_at),u.joined_at,u.id)::int,u.joined_at
+  -- Evaluate readiness once per waiting team after excluding teams in an open round.
+  with waiting_units as materialized (
+    select u.id,u.joined_at,coalesce(s.last_offered,u.joined_at) priority_at
     from app_private.socialing_units u join app_private.v15_searches s on s.unit=u.id
-    where u.state='WAITING' and app_private.v15_search_ready(u.id,t)
+    where u.state='WAITING'
       and not exists(select 1 from app_private.v15_round_teams rt where rt.unit=u.id and rt.released_at is null)
-    order by coalesce(s.last_offered,u.joined_at),u.joined_at,u.id limit policy.team_limit;
+  )
+  insert into app_private.v15_round_observations(round,unit,position,queued_at)
+    select rid,u.id,row_number() over(order by u.priority_at,u.joined_at,u.id)::int,u.joined_at
+    from waiting_units u where app_private.v15_search_ready(u.id,t)
+    order by u.priority_at,u.joined_at,u.id limit policy.team_limit;
   if not found then
     delete from app_private.v15_rounds where id=rid;
     return 0;
