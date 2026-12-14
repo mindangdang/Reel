@@ -6,6 +6,8 @@ import { PilotEmailPreference } from './PilotEmailPreference';
 import { PilotIdentity, PolicyLinks } from './PilotSignup';
 import { usePilotAccess } from './pilot-api';
 import { PushSettings } from './PushSettings';
+import { useTeamOnboarding } from './api';
+import { FriendTeam } from './FriendTeam';
 import { Redirect, router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Badge, Busy, Button, Card, Choice, useColors, Empty, ErrorText, Heading, NavRow, Row, Screen, T } from '@/components/ui';
@@ -18,6 +20,7 @@ export type SettingsParams = { section: string; identityVerificationId?: string;
 export function SettingsScreen({ section, identityVerificationId, oauthError, contactSettings }: SettingsParams & { contactSettings: ReactNode }) {
   const colors = useColors();
   const self = useData('self');
+  const team = useTeamOnboarding(section === 'privacy' && self.data?.active ? self.data.id : null);
   const pilot = usePilotAccess(section === 'privacy' ? self.data?.id ?? null : null);
   const update = useCommand();
   const deposits = useData('deposits', {}, section === 'deposits');
@@ -32,7 +35,8 @@ export function SettingsScreen({ section, identityVerificationId, oauthError, co
   if (section === 'social' || section === 'recommendation' || section === 'clock')
     return <Redirect href="/me" />;
   return <Screen back>
-    {section === 'privacy' ? <><Heading title="개인정보 및 안전" /><Card>
+    {section === 'team' ? <FriendTeam key={data.id} uid={data.id} manage /> : section === 'privacy' ? <><Heading title="개인정보 및 안전" /><Card>
+        {team.data?.enabled && <NavRow href="/settings?section=team" title="친구 연결 관리" icon="users" />}
         <NavRow href="/settings?section=contacts" title="지인 차단" icon="shield" subtitle="전화번호로 친구 목록과 개인 대화의 노출을 제한해요." />
         {pilotOrigin ? <NavRow href="/settings?section=phone" title="인증된 전화번호 변경" icon="shield" /> : null}
         <NavRow href="/settings?section=blocks" title="차단한 사용자" icon="slash" />

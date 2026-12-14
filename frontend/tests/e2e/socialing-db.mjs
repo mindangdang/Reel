@@ -40,7 +40,8 @@ if (mode === 'browser-first-followup') {
   console.log(JSON.stringify({ latitude: coordinates.latitude, longitude: coordinates.longitude }));
 } else if (mode === 'browser-socialing-program') {
   const fixture = readFileSync(new URL('../../../infrastructure/supabase/fixtures/demo/socialing.sql', import.meta.url), 'utf8');
-  run(`begin; set local dongne.demo_stack_id='${'0'.repeat(64)}'; ${fixture} commit;`);
+  run(`begin; set local dongne.demo_stack_id='${'0'.repeat(64)}'; ${fixture}
+    update app_private.v15_matching_policy set enabled=false where singleton; commit;`);
   const cohort = '62000000-0000-4000-8000-000000000001';
   const viewer = run(`select user_id from public.profiles where nickname=${quote(process.argv[3])};`);
   assert.match(viewer, /^[a-f0-9-]{36}$/);
@@ -62,6 +63,34 @@ if (mode === 'browser-first-followup') {
     join public.profiles recipient on recipient.user_id=r.target_user
     where sender.nickname=${quote(reporter)} and recipient.nickname=${quote(target)} and r.status='OPEN'
       and r.reason='[불쾌한 언행] 격리 체험에서 확인한 신고입니다.';`), '1');
+} else if (mode === 'browser-v15-enable') {
+  run(`update app_private.runtime set test_now=null;
+    update app_private.v15_matching_policy set enabled=true where singleton;`);
+} else if (mode === 'browser-v15-round') {
+  console.log(run('select app_private.v15_open_round(app_private.clock());'));
+} else if (mode === 'browser-v15-state') {
+  console.log(run(`with teams as (
+    select p.nickname owner,u.state,rt.outcome result
+    from app_private.v15_round_teams rt
+    join app_private.socialing_units u on u.id=rt.unit
+    join public.profiles p on p.user_id=u.owner where p.nickname like '격리 소셜링 V15 %'
+  ), points as (
+    select f.delta,f.synthetic,f.reason,f.source from app_private.friend_points f
+    join public.profiles p on p.user_id=f.owner where p.nickname like '격리 소셜링 V15 %'
+  ), rooms as (
+    select m.room from app_private.socialing_matches s
+    join app_private.friend_group_matches m on m.id=s.match
+    where s.v15 and m.state='ACTIVE'
+  )
+  select jsonb_build_object(
+    'rooms',coalesce((select jsonb_agg(room order by room) from rooms),'[]'::jsonb),
+    'roomMembers',(select count(*) from rooms r
+      join app_private.friend_group_matches m on m.room=r.room
+      join app_private.friend_group_queue q on q.match=m.id),
+    'teams',coalesce((select jsonb_agg(to_jsonb(teams) order by owner) from teams),'[]'::jsonb),
+    'credits',coalesce((select jsonb_agg(jsonb_build_object('delta',delta,'synthetic',synthetic))
+      from points where reason='v15_welcome'),'[]'::jsonb),
+    'searchCharges',(select count(*) from points where source='search')); `));
 } else if (mode === 'browser-socialing-match') {
   console.log(run(`${guard} select app_private.socialing_match_batch();`));
 } else if (mode === 'browser-socialing-room') {

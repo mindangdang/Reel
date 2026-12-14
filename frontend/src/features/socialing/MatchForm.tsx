@@ -91,9 +91,12 @@ export function AvailableTimes({ now, windows, setWindows }: {
   </>;
 }
 
-export function MatchForm({ paired, now, busy, label, submit }: {
-  paired: boolean; now: number; busy: boolean; label: string; submit: (value: MatchConsent) => void;
+export function MatchForm({ paired, v15, now, busy, label, submit }: {
+  paired: boolean; v15?: boolean; now: number; busy: boolean; label: string; submit: (value: MatchConsent) => void;
 }) {
+  const [wanted, setWanted] = useState<string[]>([]);
+  const [custom, setCustom] = useState('');
+  const [openToNew, setOpenToNew] = useState(false);
   const [intent, setIntent] = useState<RelationshipIntent>();
   const [windows, setWindows] = useState<MatchConsent['windows']>([]);
   const [selected, setSelected] = useState<MatchConsent['formats']>([paired ? '2+2' : '1+1+1+1']);
@@ -102,6 +105,18 @@ export function MatchForm({ paired, now, busy, label, submit }: {
   const [consent, setConsent] = useState(false);
   const availableFormats: MatchConsent['formats'] = paired ? ['2+2', '2+1+1'] : ['1+1+1+1', '2+1+1'];
   return <>
+    {v15 && <Card>
+      <T type="h3">이번에 함께하고 싶은 활동</T>
+      <T type="small">하나 이상 골라 주세요. 서로 고른 활동은 팀의 희망 활동이 돼요.</T>
+      <Row style={{ flexWrap: 'wrap' }}>
+        {Object.entries(activities).map(([key, name]) => <Choice key={key} label={name}
+          active={wanted.includes(key)} onPress={() => {
+            if (wanted.includes(key) || wanted.length < 7) setWanted(toggle(wanted, key));
+          }} />)}
+      </Row>
+      <Field label="다른 활동 직접 입력 (선택)" value={custom} onChangeText={setCustom} maxLength={40} />
+      <Choice label="새로운 활동도 해 보고 싶어요" active={openToNew} onPress={() => setOpenToNew(!openToNew)} />
+    </Card>}
     <AvailableTimes now={now} windows={windows} setWindows={setWindows} />
     <Card>
       <T type="h3">어떤 관계를 기대하나요?</T>
@@ -110,11 +125,12 @@ export function MatchForm({ paired, now, busy, label, submit }: {
         {([1, 2, 3, 4, 5] as const).map((level) => <Choice key={level} label={relationshipIntentLabels[level]}
           active={intent === level} onPress={() => setIntent(level)} />)}
       </Row>
-      <T type="h3">허용할 그룹 구성</T>
+      {!v15 && <><T type="h3">허용할 그룹 구성</T>
       <Row style={{ flexWrap: 'wrap' }}>
         {availableFormats.map((value) => <Choice key={value} label={formats[value]} active={selected.includes(value)}
           onPress={() => setSelected(toggle(selected, value))} />)}
       </Row>
+      </>}
       <T type="h3">새로 만날 구성원</T>
       <Row style={{ flexWrap: 'wrap' }}>
         {(['여성', '남성', '기타']).map((value) => <Choice key={value} label={value} active={genders.includes(value)}
@@ -124,8 +140,10 @@ export function MatchForm({ paired, now, busy, label, submit }: {
       <Choice label="제안이 열리면 기본 정보와 인증 사진 공개에 동의해요" active={consent}
         onPress={() => setConsent(!consent)} />
       <Button label={label} busy={busy} disabled={!intent || !consent || !windows.length || !selected.length || !genders.length ||
-        !/^\d+$/.test(budget) || Number(budget) > 200_000}
-        onPress={() => intent && submit({ windows, formats: selected, genders, budget: Number(budget), consent, relationshipIntent: intent })} />
+        !/^\d+$/.test(budget) || Number(budget) > 200_000 || (v15 && !wanted.length && !custom.trim())}
+        onPress={() => intent && submit({ windows, formats: selected, genders, budget: Number(budget), consent, relationshipIntent: intent,
+          ...(v15 ? { activities: [...wanted, ...(custom.trim() ? [custom.trim()] : [])], openToNew } : {}),
+        })} />
     </Card>
   </>;
 }

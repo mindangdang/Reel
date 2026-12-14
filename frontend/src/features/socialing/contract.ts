@@ -35,7 +35,7 @@ export const unitSchema = z.object({
   district: z.enum(districts), purpose: z.enum(Object.keys(purposes) as [keyof typeof purposes, ...(keyof typeof purposes)[]]),
   expiresAt: z.string(), confirmed: z.boolean(), peerConfirmed: z.boolean(),
   state: z.enum(['PENDING', 'ACCEPTED', 'WAITING', 'MATCHED', 'DECLINED', 'CANCELLED', 'EXPIRED']),
-  token: inviteToken.nullish(), rematching: z.boolean().default(false),
+  token: inviteToken.nullish(), rematching: z.boolean().default(false), v15: z.boolean().default(false),
 });
 export type SocialingUnit = z.infer<typeof unitSchema>;
 export const matchReview = z.object({
@@ -59,7 +59,7 @@ export const socialingMatch = z.object({
 type Slot = { start: string; end: string };
 export type Conditions = Pick<SocialingUnit, 'activity' | 'district' | 'purpose'>;
 export type MatchConsent = {
-  windows: Slot[]; formats: (keyof typeof formats)[]; genders: string[]; budget: number; consent: boolean; relationshipIntent: RelationshipIntent;
+  activities?: string[]; openToNew?: boolean; windows: Slot[]; formats: (keyof typeof formats)[]; genders: string[]; budget: number; consent: boolean; relationshipIntent: RelationshipIntent;
 };
 
 export function seoulDays(now: number) {
@@ -76,3 +76,20 @@ export const seoulTime = (value: string, date = true) => new Intl.DateTimeFormat
   timeZone: 'Asia/Seoul', ...(date ? { month: 'numeric', day: 'numeric', weekday: 'short' } : {}),
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 }).format(new Date(value));
+
+const roundCandidate = z.object({
+  id: z.uuid(), intro: z.string(), activity: z.string(), district: z.enum(districts), purpose: z.enum(Object.keys(purposes) as [keyof typeof purposes, ...(keyof typeof purposes)[]]),
+  budget: z.number(), commonActivities: z.array(z.string()), activities: z.array(z.string()),
+  windows: z.array(z.object({ start: z.string(), end: z.string() })), otherTeams: z.boolean(),
+  profiles: z.array(z.object({ name: z.string(), age: z.number(), region: z.string() })),
+});
+export const roundSchema = z.object({
+  enabled: z.boolean(), eligible: z.boolean(), unit: z.uuid().nullable(), round: z.uuid().nullable(),
+  deadline: z.string().nullable(), availableAt: z.string().nullable(),
+  outcome: z.enum(['MATCHED', 'UNASSIGNED', 'WITHDRAWN', 'REMATCH', 'UNAVAILABLE']).nullable(),
+  activities: z.array(z.string()), candidates: z.array(roundCandidate),
+  submitted: z.boolean(), partnerSubmitted: z.boolean(), selected: z.array(z.uuid()), partnerSelected: z.array(z.uuid()),
+  myRematch: z.boolean(), partnerRematch: z.boolean(),
+  rematch: z.object({ available: z.boolean(), cost: z.number(), waitHours: z.number() }),
+});
+export type SocialingRound = z.infer<typeof roundSchema>;

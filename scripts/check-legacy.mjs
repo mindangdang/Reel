@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 assert.deepEqual(require('../frontend/tests/e2e/run.cjs'), ['socialing']);
-assert.deepEqual(readdirSync('frontend/tests/e2e').sort(), ['run.cjs', 'socialing-db.mjs', 'socialing.cjs']);
+assert.deepEqual(readdirSync('frontend/tests/e2e').sort(), ['run.cjs', 'socialing-db.mjs', 'socialing-v15.cjs', 'socialing.cjs']);
 const fixtures = 'infrastructure/supabase/fixtures';
 assert.deepEqual(readdirSync(fixtures), ['demo']);
 assert.deepEqual(readdirSync(fixtures + '/demo'), ['socialing.sql']);

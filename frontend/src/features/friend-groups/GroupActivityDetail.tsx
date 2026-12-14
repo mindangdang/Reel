@@ -9,6 +9,7 @@ import { ExperiencePlan } from './ExperiencePlan';
 import { ActivityCard } from './ActivityCard';
 import { ActivityCommitment } from './ActivityCommitment';
 import { useFriendGroup, useGroupActivities } from './api';
+import { GroupMemory } from './GroupMemory';
 import { PostActivityActions } from './PostActivityActions';
 
 export function GroupActivityDetail() {
@@ -30,7 +31,10 @@ function GroupActivity({ id }: { id?: string }) {
   if (group.isPending || (room && activities.isPending)) return <Skeleton count={2} />;
   if (group.error || activities.error) return <ErrorText error={group.error ?? activities.error}
     retry={() => void (group.error ? group.refetch() : activities.refetch())} />;
-  if (!activity) return <ActivityCommitment id={id} archived empty={<Unavailable />} />;
+  if (!activity) return <>
+    <ActivityCommitment id={id} archived empty={<Unavailable />} />
+    <GroupMemory id={id} />
+  </>;
   const starts = activity.chosen ? activity.options[activity.chosen - 1] : undefined;
   const time = now ? Date.parse(now) : new Date().getTime();
   const ended = Boolean(starts && time >= Date.parse(starts) + activity.minutes * 60_000);
@@ -40,6 +44,7 @@ function GroupActivity({ id }: { id?: string }) {
     {activity.experienceFlow && group.data?.socialing?.match &&
       <ExperiencePlan match={group.data.socialing.match} appointment={id} />}
     {activity.experienceFlow && <ExperienceFeedback id={id} phase={ended ? 'satisfaction' : 'expectation'} />}
+    {ended && activity.experienceFlow && <GroupMemory id={id} />}
     <PostActivityActions key={id} id={id} finished={finished} />
   </>;
 }

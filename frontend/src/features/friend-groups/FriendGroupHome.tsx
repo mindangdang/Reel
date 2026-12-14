@@ -6,7 +6,8 @@ import { Pressable } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Badge, Button, Card, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { money, sessionTime } from '@/features/experience-programs/contract';
-import { hasOpenSocialing, useSocialingStatus } from '@/features/socialing/api';
+import { useTeamOnboarding } from '@/features/social-profile/api';
+import { hasOpenSocialing, useSocialingRound, useSocialingStatus } from '@/features/socialing/api';
 import { formats, seoulTime } from '@/features/socialing/contract';
 import { queryClient, useApp, useCommand, useData } from '@/lib/api';
 import { useFriendGroup, useFriendGroupWrite, useGroupActivities, type FriendGroup } from './api';
@@ -29,8 +30,12 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
   const region = self?.region;
   const status = useFriendGroup();
   const socialing = useSocialingStatus(Boolean(self?.active) && status.data?.state === 'IDLE');
+  const team = useTeamOnboarding(self?.active && status.data?.state === 'IDLE' ? self.id : null);
+  const round = useSocialingRound(Boolean(socialing.data?.v15), socialing.data?.state);
   const group = status.error ? undefined : status.data;
   const [reviewRoom, setReviewRoom] = useState<string>();
+  // A privacy revision clears protected group data while it reloads.
+  const [settingsRoom, setSettingsRoom] = useState<string>();
   const write = useFriendGroupWrite();
   const leaveGroup = useCommand();
   const active = group?.state === 'ACTIVE' && group.room;
@@ -61,7 +66,17 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
     {status.isPending && <Skeleton count={2} />}
     <ErrorText error={status.error} retry={() => void status.refetch()} />
     {group && !active && <>
-      {group.state === 'IDLE' && <Card>
+      {group.state === 'IDLE' && team.data?.enabled && <Card>
+        <Heading title={round.data?.candidates.length ? '이번 추천을 친구와 확인해 주세요'
+          : socialing.data?.state === 'WAITING' ? '조건이 맞는 상대 팀을 찾고 있어요'
+            : socialing.data?.state === 'ACCEPTED' ? '우리 팀의 희망 활동과 일정을 골라 주세요'
+              : team.data.complete ? '친구와 함께할 활동을 골라 보세요'
+                : team.data.invites.some((item) => item.state === 'PENDING') ? '친구의 가입을 기다리고 있어요'
+                  : '먼저 친구와 연결해 주세요'} />
+        <NavRow title={team.data.complete ? '내 팀 소셜링 열기' : '친구 연결 확인'} href={team.data.complete ? '/socialing' : '/onboarding'}
+          icon="users" push />
+      </Card>}
+      {group.state === 'IDLE' && team.data?.enabled === false && <Card>
         <Heading title={closed ? '다음 친구 그룹을 찾아보세요' : '같이할 활동부터 골라보세요'}
           subtitle={closed ? undefined : '날짜와 활동이 맞는 친구를 찾아요.'} />
         {closed && <GroupEngagementNotice engagement={closed} />}
@@ -73,6 +88,8 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
             <NavRow href={{ pathname: '/socialing', params: { mode: 'known' } }} title="아는 사람과 새 활동하기" icon="calendar" push />
           </>}
       </Card>}
+      {group.state === 'IDLE' && team.isPending && <Skeleton count={1} />}
+      {group.state === 'IDLE' && <ErrorText error={team.error} retry={() => void team.refetch()} />}
       {invite && group.offer ? (group.socialing?.review ? <TeamOffer key={group.offer} group={group} offer={group.offer}
         review={group.socialing.review} context={<SocialingContext details={group.socialing} />} /> : <Card>
         <Badge tone="success" icon="users">새 그룹 제안</Badge>
@@ -99,10 +116,13 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
         : <>
           {group.socialing && <>
             <SocialingContext details={group.socialing} />
+            {manage && !section && !member && <NavRow href={{ pathname: '/group/[id]', params: { id: active } }}
+              title="그룹 대화 열기" icon="message-circle" push />}
             <NavRow href={{ pathname: '/socialing-group/[id]', params: { id: active } }}
               title="그룹 일상 공유와 장소 혜택" icon="users" push />
           </>}
           {manage ? <GroupWorkspace key={active + ':' + (member ?? '')} group={group} room={active} initialMember={member} section={section}
+            settings={settingsRoom === active} onToggleSettings={() => setSettingsRoom((shown) => shown === active ? undefined : active)}
             leaving={leaveGroup.isPending} leaveError={leaveGroup.error}
             onLeave={(rematch) => leaveGroup.mutate({ action: 'leave_group', body: { groupId: active } },
               { onSuccess: () => { if (rematch) router.push('/socialing'); } })} />

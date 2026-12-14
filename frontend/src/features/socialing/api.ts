@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { supabase, queryClient, useApp } from '@/lib/api';
 import type { RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
-import { districts, unitSchema } from './contract';
+import { districts, roundSchema, unitSchema } from './contract';
 
 const pending = ['PENDING', 'ACCEPTED', 'WAITING'];
 export const hasOpenSocialing = (state?: string) => state !== undefined && pending.includes(state);
@@ -42,13 +42,39 @@ export function useInvitePreview(token?: string) {
   });
 }
 
-type Action = 'solo' | 'invite' | 'invite_peer' | 'accept_link' | 'accept_peer' | 'rotate_link' | 'confirm' | 'revise' | 'decline' | 'cancel';
+type Action = 'start_team' | 'solo' | 'invite' | 'invite_peer' | 'accept_link' | 'accept_peer' | 'rotate_link' | 'confirm' | 'revise' | 'decline' | 'cancel';
 export function useSocialingWrite() {
   const uid = useApp((state) => state.uid);
   return useMutation({
     mutationFn: ({ action, body }: { action: Action; body: RpcBody }) => rpcOutput('socialing', action, body, unitSchema),
     onSuccess: ({ token: _token, ...status }) => {
-      if (uid && uid === useApp.getState().uid) queryClient.setQueryData([uid, 'socialing'], status);
+      if (uid && uid === useApp.getState().uid) {
+        queryClient.setQueryData([uid, 'socialing'], status);
+        if (status.v15) void queryClient.invalidateQueries({ queryKey: [uid, 'socialing-round'] });
+      }
+    },
+  });
+}
+
+export function useSocialingRound(enabled: boolean, state?: string) {
+  const uid = useApp((value) => value.uid);
+  return useQuery({
+    queryKey: [uid, 'socialing-round'], enabled: Boolean(uid && enabled),
+    queryFn: () => rpcOutput('socialing', 'round_status', {}, roundSchema),
+    refetchInterval: (query) => state === 'WAITING' && query.state.data?.enabled ? 15_000 : false,
+  });
+}
+
+export function useRoundResponse() {
+  const uid = useApp((state) => state.uid);
+  return useMutation({
+    mutationFn: ({ action, body }: { action: 'round_choices' | 'round_rematch'; body: RpcBody }) =>
+      rpcOutput('socialing', action, body, roundSchema),
+    onSuccess: (round) => {
+      if (uid !== useApp.getState().uid) return;
+      queryClient.setQueryData([uid, 'socialing-round'], round);
+      void Promise.all(['socialing', 'friend_group', 'friend_points'].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [uid, key] })));
     },
   });
 }

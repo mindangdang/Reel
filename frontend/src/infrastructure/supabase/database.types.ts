@@ -1238,6 +1238,8 @@ export type Database = {
       };
       transit_consent: { Args: { action: string; body?: Json }; Returns: Json };
       v5_product_metrics: { Args: { month_start: string }; Returns: Json };
+      v15_team_invite_preview: { Args: { invite: string }; Returns: Json };
+      v15_team_onboarding: { Args: { action: string; body?: Json }; Returns: Json };
       v7_discovery: { Args: { action: string; body?: Json }; Returns: Json };
       v7_market: { Args: { action: string; body?: Json }; Returns: Json };
       v7_market_metrics: { Args: { month_start: string }; Returns: Json };

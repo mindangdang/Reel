@@ -19,7 +19,7 @@ const demoCohorts = {
   taekwondo: '62000000-0000-4000-8000-000000000001',
 };
 const timeChoices = [...Object.keys(demoCohorts).flatMap((activity) => [activity + '-start', activity + '-end']),
-  'friend-start', 'friend-end', 'now'];
+  'friend-start', 'friend-end', 'round', 'now'];
 delete process.env.SUPABASE_STACK;
 
 function prepare() {
@@ -94,11 +94,38 @@ function setDemoTime(stack, choice) {
   console.log('체험 DB 시각 ' + changed);
 }
 
+function prepareSocialingRound(stack) {
+  if (checksum(stack) !== stack.identity.id) throw new Error('데모 데이터의 스택 식별자가 일치하지 않습니다.');
+  const result = query(stack, `begin;
+    select app_private.lock_state();
+    create temp table demo_actors as
+      select s.unit from app_private.v15_searches s join app_private.socialing_units u on u.id=s.unit
+      where s.unit=u.owner and u.owner::text like '10000000-0000-4000-8000-%';
+    update app_private.v15_searches set available_at=app_private.clock()
+      where unit in (select unit from demo_actors) and available_at='infinity' and app_private.mock();
+    update app_private.v15_matching_policy set last_round_at=null where app_private.mock();
+    select app_private.v15_open_round(app_private.clock());
+    insert into app_private.v15_responses(round,unit,uid,choices,submitted)
+      select rt.round,rt.unit,p.uid,array(select c.id from app_private.v15_candidates c
+        where c.round=rt.round and rt.unit in(c.a,c.b) and
+          (case when c.a=rt.unit then c.b else c.a end) not in(select unit from demo_actors)),true
+      from app_private.v15_round_teams rt join demo_actors a using(unit)
+      join app_private.socialing_preferences p using(unit) where rt.released_at is null and app_private.mock()
+      on conflict(round,unit,uid) do nothing;
+    select app_private.v15_close_round(id,app_private.clock()) from app_private.v15_rounds
+      where closed_at is null and synthetic;
+    select count(*) from app_private.v15_candidates c join app_private.v15_rounds r on r.id=c.round
+      where r.closed_at is null and
+        (c.a in (select unit from demo_actors))<>(c.b in (select unit from demo_actors));
+    commit;`);
+  console.log('응답 대기 중인 체험 상대 후보 ' + result.split('\n').at(-1) + '개');
+}
+
 function seed(stack) {
   if (!marker(stack)) {
     const fixture = readFileSync(new URL('../infrastructure/supabase/fixtures/demo/socialing.sql', import.meta.url), 'utf8');
     query(stack, "begin; set local dongne.demo_stack_id='" + stack.identity.id + "'; " + fixture + ' commit;');
-    console.log('성인 태권도 참가자 100명을 준비했습니다. 각 역할은 앱에서 새로 가입합니다.');
+    console.log('성인 태권도 참가자 100명과 2:2 체험 상대 팀 세 팀을 준비했습니다. 내 팀은 앱에서 새로 가입합니다.');
   }
   if (checksum(stack) !== stack.identity.id) throw new Error('데모 데이터의 스택 식별자가 일치하지 않습니다.');
 }
@@ -118,7 +145,7 @@ async function main() {
       return console.log(message);
     }
     if (!marker(stack) || checksum(stack) !== stack.identity.id) throw new Error('체험 데이터 상태를 확인해 주세요.');
-    if (command === 'time') return setDemoTime(stack, option);
+    if (command === 'time') return option === 'round' ? prepareSocialingRound(stack) : setDemoTime(stack, option);
     const [web, ai] = await Promise.all([
       fetch('http://localhost:' + webPort + '/status', { signal: AbortSignal.timeout(1000) }).catch(() => null),
       fetch('http://127.0.0.1:' + backendPort + '/health', { signal: AbortSignal.timeout(1000) })

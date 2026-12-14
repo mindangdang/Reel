@@ -113,3 +113,34 @@ select 'program',m.cohort,m.uid from app_private.experience_members m where m.pr
 on conflict do nothing;
 insert into app_private.interactive_demo values(true,current_setting('dongne.demo_stack_id'),jsonb_build_object(
   '프로그램','성인 태권도','참가자',(select count(*) from app_private.experience_members),'소셜링 역할',6));
+
+-- E2E starts in V14 to keep the original end-to-end compatibility assertions.
+do $$
+declare t timestamptz:=app_private.clock();
+  starts timestamptz:=date_trunc('day',t,'Asia/Seoul')+interval '2 days 16 hours';
+begin
+  if inet_server_port()<>61852 then return; end if;
+  update app_private.v15_matching_policy set enabled=true where singleton;
+  update public.private_user_data set birth_date=((t at time zone 'Asia/Seoul')::date-interval '27 years')::date,
+    age_tolerance=10 where user_id in(select uid from demo_socialing_people where n between 101 and 106);
+  update public.profiles p set gender=case when d.n%2=0 then '여성' else '남성' end
+    from demo_socialing_people d where p.user_id=d.uid and d.n between 101 and 106;
+  insert into app_private.v15_team_onboarding_links(first_member,second_member,linked_at)
+    select a.uid,b.uid,t from demo_socialing_people a join demo_socialing_people b on b.n=a.n+1
+    where a.n in(101,103,105);
+  insert into app_private.socialing_units(id,owner,partner,paired,activity,district,purpose,state,joined_at,expires_at)
+    select a.uid,a.uid,b.uid,true,'boardgame','마포구','friend','WAITING',t,t+interval '7 days'
+    from demo_socialing_people a join demo_socialing_people b on b.n=a.n+1 where a.n in(101,103,105);
+  insert into app_private.v15_searches(unit,available_at,description)
+    select uid,'infinity','보드게임과 가벼운 이야기를 좋아하는 체험용 팀이에요.'
+    from demo_socialing_people where n in(101,103,105);
+  insert into app_private.socialing_preferences(unit,uid,version,windows,formats,genders,budget,relationship_intent)
+    select s.unit,p.uid,1,tstzmultirange(tstzrange(starts,starts+interval '4 hours','[)')),
+      array['2+2'],array['여성','남성','기타'],20000,1
+    from app_private.v15_searches s join app_private.socialing_units u on u.id=s.unit
+    join demo_socialing_people p on p.uid in (u.owner,u.partner);
+  insert into app_private.v15_activity_choices(unit,uid,activities,open_to_new)
+    select p.unit,p.uid,array['boardgame','cafe'],true
+    from app_private.socialing_preferences p join app_private.v15_searches s using(unit);
+  update app_private.interactive_demo set stats=stats||jsonb_build_object('소셜링 합성 상대 팀',3);
+end $$;
