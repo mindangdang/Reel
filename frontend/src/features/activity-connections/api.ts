@@ -22,7 +22,7 @@ export type ActivityFacts = z.infer<typeof activityFacts>;
 const candidate = z.object({
   id: idSchema, nickname: z.string(), photo: z.string().nullable(), bio: z.string().nullable(),
   age: z.number().nullable(), interests: z.array(z.string()), met: z.boolean(), saved: z.boolean(),
-  contact: z.boolean(), newcomer: z.boolean(),
+  contact: z.boolean(), newcomer: z.boolean(), relationshipAllowed: z.boolean().default(false),
   reason: z.string().optional(),
 });
 export type Candidate = z.infer<typeof candidate>;

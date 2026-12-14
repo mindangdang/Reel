@@ -81,6 +81,18 @@ function addScenarioUsers(slots) {
       join public.private_user_data d on d.user_id=u.id join public.profiles p on p.user_id=u.id;
     commit;`);
 }
+function sharedHostAttendance(program, people) {
+  psql(`begin; ${guard}
+    with past as (
+      insert into app_private.experience_sessions(cohort,starts_at,ends_at,agenda)
+      values(${literal(program.id)},app_private.clock()-interval '50 hours',app_private.clock()-interval '49 hours','격리 기존 참석')
+      returning id
+    )
+    insert into app_private.experience_attendance(session,uid,source,recorded_by)
+    select past.id,r,'HOST',${literal(account(2))} from past cross join
+      unnest(array[${people.map((user) => literal(account(user))).join(',')}]::uuid[]) r;
+    commit;`);
+}
 const fixture = readFileSync(new URL('meeting-proposal-fixtures.sql', import.meta.url), 'utf8');
 psql(`begin; ${guard} ${fixture} commit;`);
 if (mode === 'benchmark-search') {
@@ -461,7 +473,11 @@ try {
     assert.equal(recommendations[0].program.id, cafe.id);
     assert.match(recommendations[0].reason, /함께 공개한 참석 기록/);
     rejected(() => joint(1, 'recommend', { ...friend, peer: account(11), preferNew: true }), /상대/);
-    const outgoing = joint(1, 'request', { ...context, cohort: next.id, version: next.version, mode: 'PREFERRED' });
+    const outgoingTerms = { ...context, cohort: next.id, version: next.version, mode: 'PREFERRED' };
+    rejected(() => joint(1, 'request', outgoingTerms), /공동 활동 참석/);
+    psql(`update public.reports set status='DISMISSED' where reporter=${literal(account(1))}
+      and target_user=${literal(account(3))};`);
+    const outgoing = joint(1, 'request', outgoingTerms);
     assert.equal(outgoing.state, 'PENDING');
     assert.equal(notices(3, '/joint-requests', '공동 참여 제안'), 1);
     assert.equal(notices(3, '/joint-requests', '같이할 활동 제안이 왔어요'), 0);
@@ -649,6 +665,10 @@ try {
     assert.ok(!JSON.stringify(notice).includes(post.text), 'An attendee post is never an official announcement');
 
     const intro = (user, target, room = context) => connection(user, 'introduce', { ...room, peer: account(target), text: '활동에 관한 메시지', source: 'activity_detail' });
+    rejected(() => intro(1, 3), /공동 활동 참석/);
+    assert.equal(connection(1, 'board', context).people.find(({ id }) => id === account(3)).relationshipAllowed, false);
+    sharedHostAttendance(create(2, gym.id), [1, 2, 3, 4, 31, 32, 33]);
+    assert.equal(connection(1, 'board', context).people.find(({ id }) => id === account(3)).relationshipAllowed, true);
     const invitation = intro(1, 2);
     const matchedFriends = (user) => connection(user, 'matched_friends');
     const privateRoom = { scope: 'private', context: invitation.id };
@@ -693,8 +713,8 @@ try {
     const report = psql(`select id from public.reports where reporter=${literal(account(1))} and reason='검사용 신고';`);
     rejected(() => connection(1, 'report_evidence', { id: report }), /관리자/);
     assert.equal(connection(30, 'report_evidence', { id: report }), '당일에 인사해요.');
-    rejected(() => intro(1, 2, { ...context, context: second.id }), /주고받은/);
-    rejected(() => intro(2, 1, { ...context, context: third.id }), /주고받은/);
+    rejected(() => intro(1, 2, { ...context, context: second.id }), /공동 활동 참석/);
+    rejected(() => intro(2, 1, { ...context, context: third.id }), /공동 활동 참석/);
     expose(2, first, false);
     rejected(() => connection(1, 'conversation', privateRoom), /열 수 없는/);
     assert.deepEqual(matchedFriends(1), [], 'Withdrawal of program disclosure hides the relation');
@@ -749,6 +769,9 @@ try {
     assert.ok(!recommend({ budget: 11999 }).some((entry) => entry.program.id === program.id));
     assert.ok(!recommend({ to: date(1) }).some((entry) => entry.program.id === program.id));
     const command = { peer: account(2), cohort: program.id, version: program.version, mode: 'REQUIRED', scope: 'global' };
+    assert.equal(psql(`select app_private.socialing_relationship_allowed(${literal(account(1))},${literal(account(2))});`), 't');
+    rejected(() => joint(1, 'request', { ...command, peer: account(3) }), /공동 활동 참석/);
+    sharedHostAttendance(create(2, gym.id), [1, 2, 3, 4]);
     const request = joint(1, 'request', { ...command, source: 'home', entry: 'person' });
     assert.equal(request.state, 'PENDING');
     assert.equal(query(2, 'detail', program.id).membership, null);

@@ -24,16 +24,17 @@ npm exec --yes --package=playwright@1.65.2 -- playwright install chromium
 npm run test:e2e
 npm run test:db
 node scripts/test-suites.mjs upgrade v13.2
+node scripts/test-suites.mjs upgrade v13.2.1
 ```
 
-`npm run test:e2e -- --list`는 `socialing` 한 줄을 출력합니다. 모바일 Chromium 세션 여섯 개에서 가입과 파트너 초대, 상대 소개, 실제 재매칭 대기, 팀 수락, 개별 예치, 미션, 약속과 GPS 반환, 신고, 공동 참여 및 태권도 정보판을 확인합니다. `DONGNE_E2E_SCREENSHOTS=1`이면 `screenshots/local/socialing/`에 결과를 저장합니다. 직접 조작하는 순서는 [대표 체험](SCENARIOS.md)에 있습니다.
+`npm run test:e2e -- --list`는 `socialing` 한 줄을 출력합니다. 모바일 Chromium 세션 여섯 개에서 가입과 파트너 초대, 상대 소개, 실제 재매칭 대기, 팀 수락과 무료 채팅, 선택 미션 및 사진, 추천 변경과 최신 동의, 크레딧·예치·GPS 반환, 후속 약속, 신고와 태권도 정보판을 확인합니다. `DONGNE_E2E_SCREENSHOTS=1`이면 `screenshots/local/socialing/`에 결과를 저장합니다. 직접 조작하는 순서는 [대표 체험](SCENARIOS.md)에 있습니다.
 
-`npm run test:db -- --list`에서 통합 테스트 이름을 확인합니다. `socialing-team`은 팀 합의, 상대 수락 전 예치 차단, 네 건의 예치, 만남 및 반환을 확인합니다. `socialing`은 개인 참여와 혼합 팀, 초대 권한, 제휴 혜택을 확인합니다. 프로그램·공동 참여·공급자 검증은 `program-enrollment`, `joint-enrollment`, `supplier-direct-meetings`, `activity-connections`를 사용합니다. `release-security`와 `pilot-readiness`는 권한 격리와 운영 설정을 검사합니다. `group-commitment`와 `friend-group-conversation`은 이전에 열린 방을 사용해 현재의 원장·약속·대화 기능을 검사합니다.
+`npm run test:db -- --list`에서 통합 테스트 이름을 확인합니다. `socialing-team`은 팀 합의와 즉시 그룹 활성화, 약속 수정 뒤 동의 초기화, 네 명 동의 이전 예치 차단, 방문과 반환, 피드백 권한 및 추천 지연 시간을 확인합니다. `socialing`은 개인 참여와 혼합 팀, 초대 권한, 제휴 혜택을 확인합니다. 프로그램·공동 참여·공급자 검증은 `program-enrollment`, `joint-enrollment`, `supplier-direct-meetings`, `activity-connections`를 사용합니다. `release-security`와 `pilot-readiness`는 권한 격리와 운영 설정을 검사합니다. `group-commitment`와 `friend-group-conversation`은 이전에 열린 방을 사용해 현재의 원장·약속·대화 기능을 검사합니다.
 
 클린 DB와 업그레이드에 같은 카탈로그 검사와 인증 사용자 SQL 호출을 적용합니다. `test:legacy`는 PostgREST에서도 폐기된 네 RPC 액션의 오류를 확인한 뒤 격리 DB에서 정리 도구를 실행합니다. 기본 읽기 전용 동작, 혼합 그룹과 금융 기록 보존, 합성 행과 Storage 객체의 백업·삭제·복구 및 반복 실행을 검사합니다. 각 검사에서 `PASS` 항목을 확인합니다.
 
-업그레이드는 기존 22개 테이블의 건수와 내용 해시를 비교합니다. 예전 대기 행이 `IDLE`로 바뀌고 두 번째 마이그레이션 적용 건수가 0인지 확인합니다. 통합 테스트 데이터는 격리 스택에만 로드합니다. 이전 로컬 데이터의 정리와 복구는 [V13.2.1 로컬 데이터 정리](V13.2.1_REPORT.md#로컬-데이터-정리)를 참고합니다.
+업그레이드는 기존 22개 테이블의 건수와 내용 해시를 비교합니다. V13.2부터의 업그레이드에서는 이전 대기 행이 `IDLE`로 바뀌는지도 확인합니다. 두 번째 마이그레이션 적용 건수는 0이어야 합니다. 통합 테스트 데이터는 격리 스택에만 로드합니다. 이전 로컬 데이터의 정리와 복구는 [V13.2.1 로컬 데이터 정리](V13.2.1_REPORT.md#로컬-데이터-정리)를 참고합니다.
 
 ## 성능
 
-`npm run test:benchmark -- socialing`은 격리 DB의 고정 입력에서 소셜링 배치 시간, 매칭 수, 점수와 안전·일정 위반을 출력합니다. 크기를 줄여 검증하려면 `npm run test:benchmark -- socialing 10 30`을 실행합니다. 측정 결과와 환경은 [V13.2 성능 보고서](V13.2_PERFORMANCE.md)에 기록합니다.
+`npm run test:benchmark -- socialing`은 격리 DB의 고정 입력에서 소셜링 배치 시간, 매칭 수, 점수와 안전·일정 위반을 출력합니다. 크기를 줄여 검증하려면 `npm run test:benchmark -- socialing 10 30`을 실행합니다. 약속 추천 지연은 `npm run test:db -- socialing-team`의 `V14 appointment recommendation`에서 봅니다. [V14.0 측정 결과](V14.0_REPORT.md)

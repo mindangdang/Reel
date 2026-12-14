@@ -874,20 +874,29 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     await t.test('그룹 초대 후보의 여러 페이지가 같은 요청 한도를 사용한다', () => {
       assert.equal(database(`
         begin;
-        insert into app_private.rate_limits(user_id, action, bucket, count)
-          values (:'uid', 'group_candidates', date_trunc('minute', clock_timestamp()), 44)
-          on conflict (user_id,action) do update set bucket=excluded.bucket,count=excluded.count;
+        delete from app_private.rate_limits where user_id=:'uid' and action='group_candidates';
         select set_config('request.jwt.claim.sub', :'uid', true);
         set local role authenticated;
         select set_config('fixture.group', :'gid', true);
-        select jsonb_typeof(public.app_query('group_candidates',jsonb_build_object('id',current_setting('fixture.group'),'offset',24)));
-        do $body$ begin
-          perform public.app_query('group_candidates',jsonb_build_object('id',current_setting('fixture.group'),'offset',48));
-          raise exception 'rate limit did not apply';
-        exception when raise_exception then
-          if sqlerrm not like '요청이 너무 많습니다.%' then raise; end if;
+        do $body$
+        declare group_id uuid:=current_setting('fixture.group')::uuid;
+          started timestamptz:=date_trunc('minute',clock_timestamp());
+        begin
+          -- Mix offsets and allow one minute boundary during the check.
+          for n in 1..92 loop
+            begin
+              perform public.app_query('group_candidates',jsonb_build_object('id',group_id,'offset',case when n%2=0 then 24 else 48 end));
+            exception when raise_exception then
+              if sqlerrm not like '요청이 너무 많습니다.%' then raise; end if;
+              if n>46 and started=date_trunc('minute',clock_timestamp()) then
+                raise exception 'offsets did not share a limit';
+              end if;
+              return;
+            end;
+          end loop;
+          raise exception 'could not observe the page limit within one minute';
         end $body$;
-        rollback;`, { uid: aId, gid: groupId }), `${aId}\n${groupId}\narray`);
+        rollback;`, { uid: aId, gid: groupId }), `${aId}\n${groupId}`);
     });
   } finally {
     await command(reference, 'clock', { reset: true });

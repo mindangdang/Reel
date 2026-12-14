@@ -13,7 +13,8 @@ const commitment = z.object({
   venue: z.string().nullable(), address: z.string().nullable(),
   status: z.enum(['CONSENT_PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED', 'EXPIRED', 'INVALIDATED', 'PROPOSED']),
   startsAt: z.string(), deadline: z.string(), minimum: z.number(), funded: z.number(),
-  amount: z.number(), prepaid: z.boolean().default(false), mock: z.boolean(), version: z.number(), eligible: z.boolean(),
+  amount: z.number(), prepaid: z.boolean().default(false), experienceFlow: z.boolean().default(false),
+  mock: z.boolean(), version: z.number(), eligible: z.boolean(),
   canCancel: z.boolean(), canWithdraw: z.boolean(), canDeposit: z.boolean(), canCheckIn: z.boolean(), canDispute: z.boolean(),
   checkInOpens: z.string(), checkInCloses: z.string(),
   deposit: paymentState.nullable(), pointsEarned: z.number().nullish(),
@@ -80,7 +81,7 @@ export function useFriendCommitmentWrite(id: string) {
     onSuccess: (data) => {
       if (!uid || uid !== useApp.getState().uid) return;
       queryClient.setQueryData([uid, 'friend_commitment', 'status', id], data);
-      return Promise.all(['friend_activity', 'friend_group', 'friend_points', 'v7_relationship', 'v7_proposal'].map((key) =>
+      return Promise.all(['friend_activity', 'friend_group', 'friend_points', 'v7_relationship', 'v7_proposal', 'socialing_activity_credit'].map((key) =>
         queryClient.invalidateQueries({ queryKey: [uid, key] })));
     },
     onError: () => queryClient.invalidateQueries({ queryKey: [uid, 'friend_commitment', 'status', id] }),

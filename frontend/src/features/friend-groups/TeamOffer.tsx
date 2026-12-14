@@ -7,6 +7,7 @@ import { relationshipIntentLabels, seoulTime, type matchReview, type Relationshi
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient, useApp } from '@/lib/api';
 import { z } from 'zod';
+import { ExperiencePlan } from './ExperiencePlan';
 import { IntroCard } from './IntroCard';
 import { useFriendGroupWrite, type FriendGroup } from './api';
 
@@ -24,9 +25,9 @@ export function TeamOffer({ group, offer, review, context }: {
   return <>
     <Card>
       <Badge tone="success" icon="users">2:2 소셜링</Badge>
-      <Heading title={paid ? '두 팀이 모두 수락했어요' : accepted ? '상대 팀의 응답을 기다려요' : '상대 팀을 먼저 알아보세요'}
+      <Heading title={paid ? '두 팀이 모두 수락했어요' : accepted ? '상대 팀의 응답을 기다려요' : '넷이서 어떤 활동을 할까요?'}
         subtitle={group.expiresAt && !paid ? seoulTime(group.expiresAt) + ' 응답 마감 · ' + review.teamsAccepted + '/2팀 수락' : undefined} />
-      {context}
+      {group.socialing?.match && !paid ? <ExperiencePlan match={group.socialing.match} preview /> : context}
       {profiles.length > 0 && <Button label={showProfiles ? '상대 팀 소개 닫기' : '상대 팀 소개 보기'} variant="secondary"
         onPress={() => setShowProfiles(!showProfiles)} />}
       {showProfiles && profiles.map((person) => <Card key={person.id}>

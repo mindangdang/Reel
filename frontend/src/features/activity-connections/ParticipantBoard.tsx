@@ -189,11 +189,12 @@ function CandidateActions({ person, id, scope, available }: { person: Candidate;
     </Row>
     <Button label={person.saved ? '저장 취소' : '이 활동에 참가자 저장'} variant="secondary" busy={write.isPending}
       onPress={() => write.mutate({ action: 'save', body: { ...body, enabled: !person.saved } })} />
-    {person.contact && (showMessage ? <InterestMessageComposer peer={person.id} nickname={person.nickname} photo={person.photo}
+    {person.relationshipAllowed && person.contact && (showMessage ? <InterestMessageComposer peer={person.id} nickname={person.nickname} photo={person.photo}
       scope={scope} context={id} source="activity_detail" onCancel={() => setShowMessage(false)} />
       : <Button label="호감 메시지 쓰기" variant="secondary" icon="message-circle" onPress={() => setShowMessage(true)} />)}
-    {available && scope === 'program' && <NavRow title="활동 같이할래요?" icon="users"
+    {person.relationshipAllowed && available && scope === 'program' && <NavRow title="활동 같이할래요?" icon="users"
       href={{ pathname: '/activities', params: { cohort: id, peer: person.id, scope, scopeId: id, source: 'activity_detail' } }} />}
+    {!person.relationshipAllowed && <T type="small">공동 참석을 확인한 뒤 개인 요청을 보낼 수 있어요.</T>}
     {podPerson && <>
       <Button label={podPerson.selected ? '같은 조 희망 취소' : '이 사람과 같은 조 희망'} variant="ghost" compact busy={write.isPending}
         onPress={() => write.mutate({ action: 'prefer', body: { scope: 'pod', cohort: id, peer: person.id, enabled: !podPerson.selected } })} />

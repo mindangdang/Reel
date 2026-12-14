@@ -10,7 +10,7 @@ import { ActivityCard } from './ActivityCard';
 import { ActivityForm } from './ActivityForm';
 import { firstActivities } from './activity-planning';
 
-export function FriendActivities({ room, groupSize }: { room: string; groupSize: number }) {
+export function FriendActivities({ room, groupSize, experienceFlow }: { room: string; groupSize: number; experienceFlow?: boolean }) {
   const read = useGroupActivities(room);
   const { activity: selectedActivity } = useLocalSearchParams<{ activity?: string }>();
   const clock = useData('self').data?.now;
@@ -29,8 +29,8 @@ export function FriendActivities({ room, groupSize }: { room: string; groupSize:
   const signals = useGroupActivitySignals(room, !read.isPending && !read.data?.some((activity) => !activity.private) || Boolean(form));
   const commonSchedule = signals.data?.schedule.map((slot) => schedules[slot as keyof typeof schedules]).filter(Boolean).join(' · ');
   return <>
-    <Heading title="우리끼리 소규모 활동" subtitle="가능한 시간에 투표하고 함께 만나요." />
-    {form ? <ActivityForm key={form} room={room} now={clock} close={() => setForm(undefined)}
+    <Heading title={experienceFlow ? "우리 그룹 약속" : "우리끼리 소규모 활동"} />
+    {!experienceFlow && (form ? <ActivityForm key={form} room={room} now={clock} close={() => setForm(undefined)}
       groupSize={groupSize} template={form} schedules={signals.data?.schedule} />
       : <>
         {!read.isPending && !read.data?.some((activity) => !activity.private) && firstActivities(signals.data).map((item) =>
@@ -41,7 +41,7 @@ export function FriendActivities({ room, groupSize }: { room: string; groupSize:
             <Button label={item.title + ' 투표 준비'} compact variant="secondary" onPress={() => setForm(item.id)} />
           </Card>)}
         <Button label="소규모 활동 제안하기" variant="secondary" icon="calendar" onPress={() => setForm('custom')} />
-      </>}
+      </>)}
     {read.isPending && <Skeleton />}
     <ErrorText error={read.error} retry={() => void read.refetch()} />
     {read.data?.some(pastActivity) && <Row>

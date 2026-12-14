@@ -42,7 +42,7 @@ const group = z.object({
   profileReady: z.boolean().default(false),
   offered: z.number(), accepted: z.number(), prefs: preferences.nullable(),
   intro: z.array(intro), members: z.array(z.object({
-    id: idSchema, name: z.string(), receive: z.boolean(), connected: z.boolean(),
+    id: idSchema, name: z.string(), receive: z.boolean(), connected: z.boolean(), relationshipAllowed: z.boolean().default(false),
   })), lastMessageAt: z.string().nullable(), inactive: z.boolean(),
   identity: z.object({
     title: z.string(), themeKey: z.string(), interests: z.array(z.string()), description: z.string(),
@@ -64,7 +64,7 @@ const wallet = z.object({
 const activity = z.object({
   id: idSchema, title: z.string(), venue: z.string(), budget: z.number(), costNote: z.string(), minutes: z.number(), minimum: z.number(),
   private: z.boolean(), mine: z.boolean(), state: z.enum(['VOTING', 'CONFIRMED', 'CANCELLED']),
-  system: z.boolean().default(false), depositRequired: z.boolean().default(false), commitmentStarted: z.boolean().default(false),
+  system: z.boolean().default(false), experienceFlow: z.boolean().default(false), depositRequired: z.boolean().default(false), commitmentStarted: z.boolean().default(false),
   chosen: z.number().nullable(), options: z.array(z.string()), votes: z.array(z.number()),
   choices: z.array(z.number()), confirmed: z.boolean(), attended: z.boolean(), confirmedCount: z.number(),
   attendance: z.enum(['NONE', 'SELF', 'PEER', 'RECEIVED', 'ABSENT', 'DISPUTED']),
@@ -147,7 +147,8 @@ export function useActivityAgreementWrite(id: string) {
     onSuccess: (value) => {
       if (!uid || uid !== useApp.getState().uid) return;
       queryClient.setQueryData([uid, 'friend_group', 'activity_agreement', { id }], value);
-      return queryClient.invalidateQueries({ queryKey: [uid, 'friend_group', 'status'] });
+      return Promise.all(['friend_group', 'friend_commitment', 'socialing_activity_credit'].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [uid, key] })));
     },
     onError: () => uid === useApp.getState().uid
       ? queryClient.invalidateQueries({ queryKey: [uid, 'friend_group', 'activity_agreement', { id }] }) : undefined,

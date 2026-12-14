@@ -54,6 +54,7 @@ const publicModules = new Map([
   ['situations/FriendSituations', ['relationships']], // Activity presets in the relationship flow.
   ['social-profile/lifestyle', ['experiences', 'people-discovery', 'recruitment']], // Public lifestyle field presentation.
   ['socialing/PartnerChat', ['friend-groups']], // Private partner chat during match review.
+  ['socialing/MatchForm', ['friend-groups']], // Reuse available time selection for a repeat meeting.
   ['social-stories/DiscoveryStories', ['meeting-opportunities']], // Story entry in discovery.
   ['social-stories/StoryPreview', ['discovery', 'meeting-opportunities', 'social-profile']],
 ]);

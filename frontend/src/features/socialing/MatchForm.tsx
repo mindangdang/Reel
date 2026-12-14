@@ -30,30 +30,37 @@ function toggle<Value>(values: Value[], value: Value) {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
 }
 
-export function MatchForm({ paired, now, busy, label, submit }: {
-  paired: boolean; now: number; busy: boolean; label: string; submit: (value: MatchConsent) => void;
+export function AvailableTimes({ now, windows, setWindows }: {
+  now: number; windows: MatchConsent['windows']; setWindows: (windows: MatchConsent['windows']) => void;
 }) {
   const days = seoulDays(now);
-  const [day, setDay] = useState(days[0]);
+  const today = new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
+  const weekday = new Date(today + 'T00:00:00Z').getUTCDay() || 7;
+  const monday = new Date(Date.parse(today + 'T00:00:00Z') + (8 - weekday) * 86_400_000).toISOString().slice(0, 10);
+  const nextMonday = new Date(Date.parse(monday + 'T00:00:00Z') + 7 * 86_400_000).toISOString().slice(0, 10);
+  const weeks = { current: days.filter((date) => date < monday), next: days.filter((date) => date >= monday && date < nextMonday) };
+  const [nextWeek, setNextWeek] = useState(weeks.current.length === 0);
+  const visibleDays = nextWeek ? weeks.next : weeks.current;
+  const [day, setDay] = useState(visibleDays[0] ?? '');
   const [startHour, setStartHour] = useState<number>();
-  const [intent, setIntent] = useState<RelationshipIntent>();
-  const [windows, setWindows] = useState<MatchConsent['windows']>([]);
-  const [selected, setSelected] = useState<MatchConsent['formats']>([paired ? '2+2' : '1+1+1+1']);
-  const [genders, setGenders] = useState(['여성', '남성', '기타']);
-  const [budget, setBudget] = useState('20000');
-  const [consent, setConsent] = useState(false);
-  const availableFormats: MatchConsent['formats'] = paired ? ['2+2', '2+1+1'] : ['1+1+1+1', '2+1+1'];
   return <>
     <Card>
       <T type="h3">실제로 가능한 일정</T>
       <T type="small">서울 시각 기준으로 최대 여덟 개까지 선택할 수 있어요.</T>
+      <T type="small">{nextWeek ? '다음 주' : '이번 주'}</T>
       <Row style={{ flexWrap: 'wrap' }}>
-        {days.map((date) => <Choice key={date} active={date === day}
+        {visibleDays.map((date) => <Choice key={date} active={date === day}
           label={new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short' })
             .format(new Date(date + 'T12:00:00+09:00'))} onPress={() => setDay(date)} compact />)}
       </Row>
+      <Button label={nextWeek ? '이번 주 일정 보기' : '다음 주 일정 보기'} variant="ghost" compact
+        onPress={() => {
+          setNextWeek(!nextWeek);
+          setDay((nextWeek ? weeks.current : weeks.next)[0] ?? '');
+        }} />
+      {visibleDays.length === 0 && <T type="small">이번 주에 선택할 수 있는 날짜가 없어요.</T>}
       <Row style={{ flexWrap: 'wrap' }}>
-        {[9, 12, 15, 18, 20].map((hour) => {
+        {day !== '' && [9, 12, 15, 18, 20].map((hour) => {
           const slot = seoulWindow(day, hour);
           const checked = windows.some(({ start, end }) => start === slot.start && end === slot.end);
           if (Date.parse(slot.start) < now + 12 * 3_600_000) return null;
@@ -64,7 +71,7 @@ export function MatchForm({ paired, now, busy, label, submit }: {
       </Row>
       {windows.length > 0 && <T type="small">{windows.map(({ start, end }) => seoulTime(start) + '–' + seoulTime(end, false)).join(' · ')}</T>}
     </Card>
-    <Card>
+    {day !== '' && <Card>
       <T type="small">시간 범위를 직접 추가할 수 있어요.</T>
       <Row style={{ flexWrap: 'wrap' }}>
         {[9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].map((hour) =>
@@ -80,7 +87,22 @@ export function MatchForm({ paired, now, busy, label, submit }: {
               : windows.length < 8 && Date.parse(slot.start) >= now + 12 * 3_600_000 ? [...windows, slot] : windows)} />;
         })}
       </Row>}
-    </Card>
+    </Card>}
+  </>;
+}
+
+export function MatchForm({ paired, now, busy, label, submit }: {
+  paired: boolean; now: number; busy: boolean; label: string; submit: (value: MatchConsent) => void;
+}) {
+  const [intent, setIntent] = useState<RelationshipIntent>();
+  const [windows, setWindows] = useState<MatchConsent['windows']>([]);
+  const [selected, setSelected] = useState<MatchConsent['formats']>([paired ? '2+2' : '1+1+1+1']);
+  const [genders, setGenders] = useState(['여성', '남성', '기타']);
+  const [budget, setBudget] = useState('20000');
+  const [consent, setConsent] = useState(false);
+  const availableFormats: MatchConsent['formats'] = paired ? ['2+2', '2+1+1'] : ['1+1+1+1', '2+1+1'];
+  return <>
+    <AvailableTimes now={now} windows={windows} setWindows={setWindows} />
     <Card>
       <T type="h3">어떤 관계를 기대하나요?</T>
       <T type="small">매칭에 쓰이는 선호예요. 연애나 호감을 표시하는 동의와는 별개예요.</T>

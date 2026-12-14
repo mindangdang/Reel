@@ -64,7 +64,11 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await visible(heading(partner, ready));
     await open(owner, '/socialing', heading(owner, ready));
     for (const page of [owner, partner]) {
-      await page.getByRole('button', { name: /\d+\. \d+\./ }).nth(3).click();
+      const dates = page.getByRole('button', { name: /\d+\. \d+\./ });
+      if (await dates.count() < 4 && await button(page, '다음 주 일정 보기').isVisible()) {
+        await button(page, '다음 주 일정 보기').click();
+      }
+      await dates.nth(3).click();
       await button(page, '18:00–21:00').click();
       await button(page, '친목 위주, 좋은 인연도 환영').click();
       await button(page, '제안이 열리면 기본 정보와 인증 사진 공개에 동의해요').click();
@@ -77,11 +81,13 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await open(a, '/socialing-welcome', heading(a, '친구와 함께, 새 친구를 만나세요'));
   await shot(a, '360-light-welcome');
   await makeTeam(a, b, 'A', 'B');
+  const program = fixture('socialing-program', example + 'A');
   await makeTeam(c, d, 'C', 'D');
   assert.equal(fixture('socialing-match'), '1');
-  const offer = '상대 팀을 먼저 알아보세요';
+  const offer = '넷이서 어떤 활동을 할까요?';
   for (const [page, peer] of [[a, 'C'], [c, 'A']]) {
     await open(page, '/my-group', heading(page, offer));
+    await visible(text(page, '보드게임 · 보드게임 라운지 (가상)'));
     await button(page, '상대 팀 소개 보기').click();
     await visible(heading(page, example + peer));
     assert.equal(await page.getByLabel('그룹 메시지').count(), 0);
@@ -117,48 +123,29 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     assert.equal(await button(second, '팀으로 수락').isDisabled(), true);
     await button(second, '이번 제안에 동의').click();
     await button(second, '팀으로 수락').click();
-    await visible(heading(second, '상대 팀의 응답을 기다려요').or(heading(second, '두 팀이 모두 수락했어요')));
+    if (first === a) await visible(heading(second, '상대 팀의 응답을 기다려요'));
+    else await open(second, '/', button(second, '그룹 대화하기'));
     if (first === a) assert.equal(await button(second, '5,000원 모의 예치').count(), 0);
   }
   const active = [a, b, e, f];
-  for (const [index, page] of active.entries()) {
-    await open(page, '/my-group', heading(page, '두 팀이 모두 수락했어요'));
-    await button(page, '모의 예치와 반환 조건에 동의').click();
-    await button(page, '5,000원 모의 예치').click();
-    if (index < 3) {
-      await visible(text(page, '예치 완료 ' + (index + 1) + '/4명 · 내 예치 완료'));
-      assert.equal(await button(page, '그룹 대화하기').count(), 0);
-    }
-  }
-  await visible(heading(f, '그룹원 소개'));
   const room = fixture('socialing-room');
   assert.match(room, /^[a-f0-9-]{36}$/);
-  await shot(f, '390-dark-group-intro');
   for (const page of active) {
-    await open(page, '/group/' + room, heading(page, '그룹원 소개'));
-    assert.equal(await page.getByLabel('그룹 메시지').count(), 0);
-    for (let card = 1; card <= 3; card++) {
-      await visible(text(page, card + ' / 3'));
-      const next = button(page, card === 3 ? '소개 확인 마치기' : '다음 멤버 보기');
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const [response] = await Promise.all([
-          page.waitForResponse((reply) => reply.url().endsWith('/rpc/friend_group')
-            && reply.request().method() === 'POST' && reply.request().postDataJSON()?.action === 'review', { timeout: 60000 }),
-          next.click(),
-        ]);
-        if (response.ok()) break;
-        const error = await response.json().catch(() => ({}));
-        const retryable = [503, 504].includes(response.status()) || ['57014', '40P01', '40001'].includes(error.code);
-        assert.ok(attempt === 0 && retryable, `Review card ${card} returned HTTP ${response.status()} (${error.code ?? 'unknown'})`);
-      }
-    }
-    await visible(heading(page, '단체 채팅'));
+    await open(page, '/group/' + room, heading(page, '단체 채팅'));
+    await visible(page.getByLabel('그룹 메시지'));
+    assert.equal(await button(page, '내 참가 확정 및 모의 예치').count(), 0);
   }
+  await shot(f, '390-dark-free-group-chat');
+  await open(a, '/my-group', button(a, new RegExp('^' + example + 'F(?: 프로필)?$')));
+  await button(a, new RegExp('^' + example + 'F(?: 프로필)?$')).click();
+  await visible(text(a, '함께한 활동의 참석이 확인되면 개인 요청을 보낼 수 있어요.'));
+  assert.equal(await button(a, '호감 메시지 쓰기').count(), 0);
+  await open(a, '/group/' + room, heading(a, '단체 채팅'));
   await a.getByLabel('그룹 메시지').fill('협력 보드게임을 찾아볼까요?');
   await button(a, '보내기').click();
   await visible(text(b, '협력 보드게임을 찾아볼까요?'));
   await button(a, '소개 미션 보기').click();
-  await button(a, '취향 세 가지 소개하기 작성').click();
+  await button(a, '네 명의 공통점 찾기 작성').click();
   await a.getByLabel('미션 메시지').fill('협력 보드게임, 주말 산책, 조용한 카페를 좋아해요.');
   await button(a, '채팅에 공유하고 완료').click();
   await visible(text(a, '크레딧 지급 완료'));
@@ -169,7 +156,7 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await button(a, '이야기 공유').click();
   await visible(text(a, '그룹에 공유했어요.'));
   await open(b, shares, text(b, '서로 도와주는 협력 게임을 좋아해요.'));
-  await visible(text(b, '현재 이 활동과 일정에 적용되는 제휴 혜택이 없어요. 그룹 약속은 계속 정할 수 있어요.'));
+  await visible(text(b, '보드게임 체험 혜택 (가상)'));
   await shot(b, '390-dark-sharing-and-benefits');
   const paint = await a.evaluate(() => {
     const canvas = document.createElement('canvas');
@@ -200,36 +187,43 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   const img = b.getByAltText('그룹에 공유한 사진');
   await visible(img);
   await img.evaluate((image) => image.decode());
-  for (const page of active) {
-    const ballot = button(page, / · 가능 \d명 · (선택하기|선택됨)/);
-    const candidates = button(page, '첫 활동 후보 보기');
-    await open(page, '/group/' + room, candidates.or(ballot).first());
-    if (await candidates.isVisible()) await candidates.click();
-    await ballot.click();
-    await visible(button(page, /선택됨/));
-  }
-  const venueLink = a.getByRole('link', { name: /최종 장소 정하기/ }).first();
-  const candidates = button(a, '첫 활동 후보 보기');
-  await open(a, '/group/' + room, candidates.or(venueLink).first());
-  if (await candidates.isVisible()) await candidates.click();
-  await venueLink.click();
-  const final = heading(a, '최종 시간과 장소 선택');
-  await visible(final);
-  await final.locator('..').getByRole('button', { name: /\d{1,2}:\d{2}$/ }).first().click();
-  await button(a, '망원한강공원 · 마포구').click();
-  await a.getByLabel('1인 활동비 (원)').fill('8000');
-  await button(a, '이 시간과 장소로 참가 모집').click();
+  await open(a, '/my-group', button(a, '이 추천으로 약속 제안'));
+  await visible(text(a, /보드게임 체험 혜택/).first());
+  await heading(a, '함께할 추천 활동').scrollIntoViewIfNeeded();
+  await shot(a, '360-light-activity-recommendation');
+  await button(a, '이 추천으로 약속 제안').click();
   await visible(button(a, '이 조건으로 참여할게요'));
+  await button(a, '이 조건으로 참여할게요').click();
+  await visible(text(a, /활동 참여 의사 1\/4명/));
+  await visible(heading(a, '이번 활동이 얼마나 기대되나요?'));
+  await button(a, '4점').click();
+  await button(a, '다른 활동과 시간 보기').click();
+  const bowling = text(a, '볼링 · 볼링장 (가상)').first().locator('..');
+  const change = bowling.getByRole('button', { name: '이 조건으로 약속 변경' });
+  await change.scrollIntoViewIfNeeded();
+  await change.press('Enter');
+  await visible(text(a, /활동 참여 의사 0\/4명/));
   const detail = new URL(a.url());
   const appointment = detail.pathname + detail.search;
   for (const page of active) {
     await open(page, appointment, button(page, '이 조건으로 참여할게요'));
     await button(page, '이 조건으로 참여할게요').click();
     await visible(button(page, '활동 참여 의사 철회'));
+    if (page !== f) assert.equal(await button(page, '내 참가 확정 및 모의 예치').count(), 0);
   }
-  await open(a, appointment, a.getByText(/모의 보증금 예치 완료/));
-  assert.equal(await button(a, '내 참가 확정 및 모의 예치').count(), 0);
+  await open(a, appointment, button(a, '2 크레딧 적용'));
+  await button(a, '2 크레딧 적용').click();
+  await visible(text(a, '활동 크레딧 적용 완료'));
+  assert.equal(await button(a, '2 크레딧 적용').count(), 0);
+  await text(a, '활동 크레딧 적용 완료').scrollIntoViewIfNeeded();
   await shot(a, '360-light-activity-agreement');
+  for (const page of active) {
+    await open(page, appointment, button(page, '내 참가 확정 및 모의 예치'));
+    await button(page, '5,000원 모의 예치에 동의').click();
+    await button(page, '내 참가 확정 및 모의 예치').click();
+    await visible(page.getByText(/모의 보증금 예치 완료/));
+  }
+  await visible(text(f, '약속 확정'));
   const coordinates = JSON.parse(fixture('checkin-clock'));
   for (const page of active) {
     await page.context().setGeolocation({ ...coordinates, accuracy: 15 });
@@ -243,10 +237,29 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await open(a, '/', followup);
   await followup.click();
   await visible(heading(a, '함께한 활동을 이어가 볼까요?'));
+  await heading(a, '함께한 활동을 이어가 볼까요?').scrollIntoViewIfNeeded();
   await shot(a, '360-light-after-visit');
+  for (const [index, page] of active.entries()) {
+    await open(page, '/my-group', button(page, '가능한 일정 추가'));
+    await button(page, '가능한 일정 추가').click();
+    const nextDates = page.getByRole('button', { name: /\d+\. \d+\./ });
+    if (await nextDates.count() < 4 && await button(page, '다음 주 일정 보기').isVisible()) {
+      await button(page, '다음 주 일정 보기').click();
+    }
+    await nextDates.nth(3).click();
+    await button(page, '18:00–21:00').click();
+    await button(page, '보드게임').click();
+    await button(page, '다음 일정 저장').click();
+    await visible(text(page, `${index + 1}/4명 일정 등록`));
+  }
+  await open(b, '/my-group', heading(b, '이 멤버와 다음 활동'));
+  await visible(button(b, '이 추천으로 약속 제안'));
+  await visible(text(b, '보드게임 · 보드게임 라운지 (가상)'));
+  await heading(b, '이 멤버와 다음 활동').scrollIntoViewIfNeeded();
+  await shot(b, '390-dark-followup');
 
-  await open(a, '/my-group', button(a, example + 'E'));
-  await button(a, example + 'E').click();
+  await open(a, '/my-group', button(a, new RegExp('^' + example + 'E(?: 프로필)?$')));
+  await button(a, new RegExp('^' + example + 'E(?: 프로필)?$')).click();
   await button(a, '그룹원 신고').click();
   await button(a, '불쾌한 언행').click();
   await a.getByLabel('신고 사유').fill('격리 체험에서 확인한 신고입니다.');
@@ -254,13 +267,16 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await visible(text(a, '신고를 접수했어요.'));
   fixture('socialing-report', example + 'A', example + 'E');
 
-  const program = fixture('socialing-program', example + 'A');
-  await open(f, '/my-group', button(f, '그룹 설정'));
-  await button(f, '그룹 설정').click();
-  await button(f, '그룹원의 개인 요청 받기').click();
+  const settings = button(f, '그룹 설정');
+  await open(f, '/my-group', settings);
+  await settings.scrollIntoViewIfNeeded();
+  await settings.press('Enter');
+  const allowRequests = f.getByRole('button', { name: '그룹원의 개인 요청 받기', pressed: false });
+  await allowRequests.scrollIntoViewIfNeeded();
+  await allowRequests.press('Enter');
   await visible(f.getByRole('button', { name: '그룹원의 개인 요청 받기', pressed: true }));
-  await open(a, '/my-group', button(a, example + 'F'));
-  await button(a, example + 'F').click();
+  await open(a, '/my-group', button(a, new RegExp('^' + example + 'F(?: 프로필)?$')));
+  await button(a, new RegExp('^' + example + 'F(?: 프로필)?$')).click();
   await a.getByRole('link', { name: '활동 같이하기' }).click();
   await visible(heading(a, '함께할 활동 고르기'));
   await visible(a.getByRole('link', { name: /성인 태권도/ }).first());
@@ -278,7 +294,7 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await visible(text(a, '추천 참가자'));
   await button(a, '전체 참가자').click();
   await visible(heading(a, '공개 참가자 둘러보기'));
-  console.log('PASS V13.2 browser: signup, private chat and rematch, team acceptance, four holds, first appointment, GPS returns, participant board, report and joint enrollment');
+  console.log('PASS V14 browser: signup, rematch, free group, optional mission, revised agreement, demo credits, four holds, GPS returns, follow-up, report and participant board');
 }
 
 module.exports = { runSocialing };

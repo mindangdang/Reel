@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { idSchema } from '@/infrastructure/supabase/contracts';
 
 export const activities = {
   boardgame: '보드게임', doubles: '배드민턴·테니스 복식', bowling: '볼링', escape: '방탈출',
@@ -52,6 +53,7 @@ export const matchReview = z.object({
 });
 export const socialingMatch = z.object({
   activity: z.string(), district: z.string(), minutes: z.number(), quorum: z.number(), composition: z.enum(['2+2', '2+1+1', '1+1+1+1']),
+  match: idSchema.nullable().default(null), experienceFlow: z.boolean().default(false),
   windows: z.array(z.object({ start: z.string(), end: z.string() })), budget: z.number(), review: matchReview.nullable().default(null),
 });
 type Slot = { start: string; end: string };
