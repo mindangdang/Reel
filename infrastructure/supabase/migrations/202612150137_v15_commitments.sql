@@ -235,13 +235,16 @@ begin
     result:=app_private.friend_commitment_v14(action,body);
     return coalesce(result,'[]')||(select coalesce(jsonb_agg(to_jsonb(q)),'[]') from (
       select e.proposal as activity,e.person,e.request_reason as "reviewReason",e.requested_at as "requestedAt",
-        p.starts_at as "startsAt",a.title,u.nickname as name,app_private.mock() as mock,true as "creditMode"
-      from app_private.v15_escrow e join app_private.v7_proposals p on (p.id,p.version)=(e.proposal,e.version)
-      join app_private.friend_group_activities a on a.id=p.friend_activity join public.profiles u on u.user_id=e.person
+        proposal.starts_at as "startsAt",activity.title,u.nickname as name,app_private.mock() as mock,true as "creditMode"
+      from app_private.v15_escrow e
+      join app_private.v7_proposals proposal on (proposal.id,proposal.version)=(e.proposal,e.version)
+      join app_private.friend_group_activities activity on activity.id=proposal.friend_activity
+      join public.profiles u on u.user_id=e.person
       cross join public.app_config c
-      where p.status='CONFIRMED' and e.state in ('HELD','FORFEITED') and (e.reviewed_at is null or e.requested_at>e.reviewed_at)
-        and app_private.clock()>p.starts_at+make_interval(mins=>c.checkin_after)
-      order by e.requested_at nulls last,p.starts_at limit 100) q);
+      where proposal.status='CONFIRMED' and e.state in ('HELD','FORFEITED')
+        and (e.reviewed_at is null or e.requested_at>e.reviewed_at)
+        and app_private.clock()>proposal.starts_at+make_interval(mins=>c.checkin_after)
+      order by e.requested_at nulls last,proposal.starts_at limit 100) q);
   end if;
   if action not in ('status','deposit','cancel','withdraw','checkin','challenge','dispute','review') then
     return app_private.friend_commitment_v14(action,body);

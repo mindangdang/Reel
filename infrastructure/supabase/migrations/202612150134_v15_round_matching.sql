@@ -412,15 +412,18 @@ begin
   select * into r from app_private.v15_rounds where id=rid and closed_at is null;
   if not found then return 0; end if;
   if t<r.deadline and exists(
-    select 1 from app_private.v15_round_teams rt
-    join app_private.socialing_units u on u.id=rt.unit
-    cross join lateral unnest(array[u.owner,u.partner]) person
-    where rt.round=rid and rt.released_at is null and app_private.v15_search_ready(u.id,t)
-      and not exists(select 1 from app_private.v15_responses x
-        where (x.round,x.unit,x.uid)=(rid,u.id,person) and x.submitted)
-      and not exists(select 1 from app_private.v15_responses x
-        where (x.round,x.unit)=(rid,u.id) and x.uid in (u.owner,u.partner) and x.rematch
-        group by x.unit having count(*)=2)
+    with awaiting_response as materialized (
+      select u.id from app_private.v15_round_teams rt
+      join app_private.socialing_units u on u.id=rt.unit
+      where rt.round=rid and rt.released_at is null
+        and exists(select 1 from unnest(array[u.owner,u.partner]) person
+          where not exists(select 1 from app_private.v15_responses x
+            where (x.round,x.unit,x.uid)=(rid,u.id,person) and x.submitted))
+        and not exists(select 1 from app_private.v15_responses x
+          where (x.round,x.unit)=(rid,u.id) and x.uid in (u.owner,u.partner) and x.rematch
+          group by x.unit having count(*)=2)
+    )
+    select 1 from awaiting_response where app_private.v15_search_ready(id,t)
   ) then return 0; end if;
   for rematching in
     select u.* from app_private.v15_round_teams rt join app_private.socialing_units u on u.id=rt.unit

@@ -165,6 +165,10 @@ begin
   result:=public.friend_commitment('dispute',command||jsonb_build_object('reason','제시된 장소에 도착하지 못했습니다.'));
   assert result->>'review'='OPEN', result::text;
   perform set_config('request.jwt.claim.sub',ops::text,true);
+  assert exists(
+    select 1 from jsonb_array_elements(public.friend_commitment('review_queue')) item
+    where item->>'activity'=pid::text and item->>'person'=roster[4]::text and item->>'creditMode'='true'
+  ), 'V15 review omitted a disputed credit escrow';
   assert public.friend_commitment('review',command||jsonb_build_object('person',roster[4],'decision','NO_SHOW',
     'evidence','지난 체크인 시각, 참가자 확인 및 본인 설명을 검토했습니다.'))='true', 'review failed';
   perform set_config('request.jwt.claim.sub',roster[4]::text,true);
