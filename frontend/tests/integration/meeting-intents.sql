@@ -13,7 +13,7 @@ declare
   base constant jsonb:='{"title":"검증용 카페 모임","status":"active","scope":"new","purpose":"hobby","intensity":3}';
   times jsonb:=jsonb_build_array(jsonb_build_object('start',t+interval '1 day','end',t+interval '1 day 2 hours'));
   primary_id uuid; secondary_id uuid; paused jsonb; input jsonb; search jsonb;
-  command_body jsonb; entries jsonb; plan jsonb; group_id uuid; i int;
+  entries jsonb; plan jsonb; group_id uuid:=gen_random_uuid(); i int;
 begin
   assert not has_table_privilege('authenticated','app_private.user_intents','SELECT');
   assert not has_table_privilege('authenticated','app_private.user_intent_activities','UPDATE');
@@ -69,18 +69,25 @@ begin
     @> jsonb_build_array(jsonb_build_object('id',primary_id));
   assert not public.app_query('profile',jsonb_build_object('id',first_friend))::text like '%나만 보는 일정%';
 
-  command_body:=jsonb_build_object('invitees',jsonb_build_array(first_friend,second_friend),'name','V6.2 SQL 활동 그룹','intent',search);
-  plan:=public.group_preflight(command_body);
-  assert plan->>'state'='ready' and plan#>>'{intentPlan,label}' like '%카페%';
-  assert (plan#>>'{intentPlan,startsAt}')::timestamptz=t+interval '1 day';
+  search:=app_private.intent_search_input(search);
+  plan:=app_private.intent_group_plan(host,array[host,first_friend,second_friend],search);
+  assert plan->>'label' like '%카페%';
+  assert (plan->>'startsAt')::timestamptz=t+interval '1 day';
   assert app_private.intent_group_plan(host,array[host,first_friend,second_friend],
     app_private.intent_search_input(search||jsonb_build_object('scheduleCondition','required','availability',
       jsonb_build_array(jsonb_build_object('start',t+interval '2 days','end',t+interval '2 days 2 hours'))))) is null;
-  group_id:=(public.app_command('create_group',command_body)->>'id')::uuid;
-  assert public.app_query('group',jsonb_build_object('id',group_id))->>'intentTitle'=plan#>>'{intentPlan,label}';
+  -- Previously formed groups retain their saved plan and invitation checks.
+  insert into public.groups(id,creator,name,description) values(group_id,host,'기존 활동 그룹','기존 활동 그룹');
+  insert into public.group_members(group_id,user_id,joined_at) values(group_id,host,app_private.clock());
+  perform public.app_command('invite',jsonb_build_object('groupId',group_id,'userId',first_friend));
+  perform public.app_command('invite',jsonb_build_object('groupId',group_id,'userId',second_friend));
+  insert into app_private.intent_group_plans(group_id,search,activity_keys,label)
+    values(group_id,search||jsonb_build_object('purpose',plan->>'purpose'),
+      array(select value from jsonb_array_elements_text(plan->'keys')),plan->>'label');
+  assert public.app_query('group',jsonb_build_object('id',group_id))->>'intentTitle'=plan->>'label';
 
   perform set_config('request.jwt.claim.sub',first_friend::text,true);
-  assert public.app_query('invites') @> jsonb_build_array(jsonb_build_object('id',group_id,'intentTitle',plan#>>'{intentPlan,label}'));
+  assert public.app_query('invites') @> jsonb_build_array(jsonb_build_object('id',group_id,'intentTitle',plan->>'label'));
   paused:=public.universal_intent('pause',jsonb_build_object('id',primary_id,'revision',1));
   assert paused->'intents' @> jsonb_build_array(jsonb_build_object('id',primary_id,'status','paused'));
   perform set_config('request.jwt.claim.sub',second_friend::text,true);

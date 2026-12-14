@@ -36,10 +36,10 @@ const engagement = z.object({
   agreedActivity: idSchema.nullable(), establishedActivity: idSchema.nullable(),
 });
 const group = z.object({
-  state: z.enum(['IDLE', 'WAITING', 'PROPOSED', 'ACCEPTED', 'ACTIVE']),
+  state: z.enum(['IDLE', 'PROPOSED', 'ACCEPTED', 'ACTIVE']),
   offer: idSchema.nullable(), room: idSchema.nullable(), expiresAt: z.string().nullable(),
   introRequired: z.boolean().default(false), v113: z.boolean().default(false), replacements: z.number().default(0),
-  profileReady: z.boolean().default(false), needsConsent: z.boolean().default(false),
+  profileReady: z.boolean().default(false),
   offered: z.number(), accepted: z.number(), prefs: preferences.nullable(),
   intro: z.array(intro), members: z.array(z.object({
     id: idSchema, name: z.string(), receive: z.boolean(), connected: z.boolean(),

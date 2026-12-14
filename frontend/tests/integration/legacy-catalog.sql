@@ -22,3 +22,24 @@ begin
   assert not has_function_privilege('authenticated','app_private.maintain_socialing_offers()','EXECUTE'),
     'Offer maintenance exposed as a user action';
 end $$;
+
+do $$
+begin
+  assert not exists(select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace
+    where n.nspname in ('public','app_private') and (
+      p.proname in ('discovery','discovery_page','recommendations','notify_intent_revision')
+      or p.prosrc ~ '\mdiscovery_exposure\M'
+      or p.prosrc ~ $retired$'(discovery_map|create_group|needsConsent)'$retired$
+      or (p.proname ~ '^app_query' and p.prosrc ~ $retired$'recommendations'$retired$))),
+    'Retired server action, routine or response key exists';
+  assert to_regclass('app_private.friend_group_waiting') is null, 'Retired queue index exists';
+  assert to_regclass('app_private.discovery_exposure') is null, 'Retired browse exposure table exists';
+  assert not exists(select 1 from pg_trigger where tgname in ('invitation_consent_revision',
+    'notify_universal_intent_revision','social_story_discovery_revision','wishlist_discovery_revision',
+    'wishlist_delete_discovery_revision')), 'Retired browse fan-out trigger exists';
+  assert not exists(select 1 from pg_constraint where conrelid='app_private.friend_group_queue'::regclass
+    and pg_get_constraintdef(oid) like '%WAITING%'), 'Retired queue state is still accepted';
+  assert not exists(select 1 from app_private.friend_group_queue where state='WAITING'), 'Queue rows were not migrated';
+  assert to_regprocedure('app_private.group_invite_candidates(uuid,integer,text,uuid)') is not null;
+  assert not has_function_privilege('authenticated','app_private.group_invite_candidates(uuid,integer,text,uuid)','EXECUTE');
+end $$;

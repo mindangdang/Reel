@@ -8,10 +8,10 @@ declare
   additional uuid:='10000000-0000-4000-8000-000000000004';
   targets uuid[]:=array[first,second,'10000000-0000-4000-8000-000000000004',
     '10000000-0000-4000-8000-000000000007','10000000-0000-4000-8000-000000000008'];
-  body jsonb:=jsonb_build_object('name','그룹 경로 검증','invitees',array[first,second]);
+  body jsonb;
   added jsonb;
   job jsonb;
-  created_group uuid;
+  created_group uuid:=gen_random_uuid();
   seen int:=0;
 begin
   delete from app_private.local_fixture_authorization;
@@ -24,12 +24,15 @@ begin
     where host in (from_id,to_id) and (from_id=any(targets) or to_id=any(targets));
 
   perform set_config('request.jwt.claim.sub',host::text,true);
+  insert into public.groups(id,creator,name,description) values(created_group,host,'그룹 경로 검증','그룹 경로 검증');
+  insert into public.group_members(group_id,user_id,joined_at) values(created_group,host,app_private.clock()),(created_group,first,app_private.clock());
+  body:=jsonb_build_object('groupId',created_group,'invitees',array[second]);
   assert not app_private.mock(), 'fixture gate must be closed';
   assert public.group_preflight(body) = '{"state":"checking"}', 'Mock routes must not satisfy a real plan';
   assert public.group_preflight(body) = '{"state":"checking"}';
   assert (select count(*) from app_private.group_route_requests where owner_id=host)=1;
   begin
-    perform public.app_command('create_group',body);
+    perform public.app_command('invite',jsonb_build_object('groupId',created_group,'userId',second));
     raise assert_failure using message='allowed to bypass preflight';
   exception when raise_exception then
     assert sqlerrm like '%이동 시간%', sqlerrm;
@@ -57,9 +60,7 @@ begin
   assert public.group_preflight(body) = '{"state":"unavailable"}';
   update public.transit_time_cache set route_status='OK',minutes=180 where from_id=first and to_id=second;
 
-  created_group:=(public.app_command('create_group',body)->>'id')::uuid;
-  perform set_config('request.jwt.claim.sub',first::text,true);
-  perform public.app_command('accept_invite',jsonb_build_object('groupId',created_group));
+  perform public.app_command('invite',jsonb_build_object('groupId',created_group,'userId',second));
   perform set_config('request.jwt.claim.sub',second::text,true);
   perform public.app_command('accept_invite',jsonb_build_object('groupId',created_group));
   perform set_config('request.jwt.claim.sub',host::text,true);
@@ -88,15 +89,6 @@ begin
   assert public.group_preflight(added)='{"state":"ready"}';
   perform public.app_command('invite',jsonb_build_object('groupId',created_group,'userId',additional));
 
-  body:=jsonb_build_object('name','여섯 명 모임','invitees',targets);
-  assert public.group_preflight(body)='{"state":"ready"}';
-  created_group:=(public.app_command('create_group',body)->>'id')::uuid;
-  assert (select count(*) from public.group_invitations i where i.group_id=created_group)=5;
-  perform public.app_command('invitation_consent','{"acceptingInvites":true}');
-  perform set_config('request.jwt.claim.sub',first::text,true);
-  perform public.app_command('accept_invite',jsonb_build_object('groupId',created_group));
-  perform set_config('request.jwt.claim.sub',host::text,true);
-  perform public.app_command('invitation_consent','{"acceptingInvites":false}');
   perform set_config('request.jwt.claim.sub',second::text,true);
   perform public.transit_consent('revoke');
   perform set_config('request.jwt.claim.sub',host::text,true);

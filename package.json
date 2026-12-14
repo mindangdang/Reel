@@ -38,6 +38,7 @@
     "test:benchmark": "node scripts/test-suites.mjs benchmark",
     "test:ai-gateway": "uv run --locked --project backend pytest backend/tests",
     "test:security:web": "npm exec --yes --package=playwright@1.65.2 -- sh -c 'PLAYWRIGHT_BIN=$(command -v playwright) node frontend/tests/integration/pilot-web-security.mjs'",
-    "test:legacy": "node scripts/check-legacy.mjs && node scripts/check-imports.mjs --reachable"
+    "test:legacy": "node scripts/check-legacy.mjs && node scripts/check-imports.mjs --reachable && node scripts/test-suites.mjs legacy",
+    "cleanup:legacy": "node scripts/cleanup-legacy.mjs"
   }
 }

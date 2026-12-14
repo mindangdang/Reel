@@ -27,7 +27,7 @@ const maintenanceNames: Record<string, string> = {
 const pendingPhotos = z.array(z.object({ uid: z.uuid(), consented_at: z.string() }));
 const pendingEmails = z.array(z.object({ id: z.uuid(), title: z.string(), created_at: z.string() }));
 const individual = z.object({ status: z.string(), identity: z.boolean(), face: z.string().nullable(), approved: z.boolean(),
-  phoneChange: z.boolean(), matchState: z.enum(['WAITING', 'PROPOSED', 'ACCEPTED', 'ACTIVE', 'IDLE']).nullable(),
+  phoneChange: z.boolean(), matchState: z.enum(['PROPOSED', 'ACCEPTED', 'ACTIVE', 'IDLE']).nullable(),
   lastMatchFailure: z.string().nullable() });
 const matchStates = { WAITING: '대기 중', PROPOSED: '응답 대기', ACCEPTED: '수락', ACTIVE: '그룹 활성', IDLE: '대기 종료' };
 
