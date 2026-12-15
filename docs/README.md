@@ -16,6 +16,7 @@
 | [TESTING.md](TESTING.md) | 검사 명령과 통과 기준 |
 | [SCENARIOS.md](SCENARIOS.md) | 직접 체험 순서 |
 | [RELEASES.md](RELEASES.md) | 릴리스 이력과 업그레이드 |
+| [V17.0_REPORT.md](V17.0_REPORT.md) | V17 사용자 흐름 재설계와 검증 |
 
 ## 운영·보안
 

@@ -19,15 +19,15 @@ const states = {
 const wrap = { flexWrap: 'wrap', gap: 8 } as const;
 
 const sections = [
-  { id: 'requests', label: '요청' }, { id: 'chats', label: '채팅' }, { id: 'notices', label: '공지' },
+  { id: 'chats', label: '대화' }, { id: 'requests', label: '요청' }, { id: 'notices', label: '공지' },
 ] as const;
 
 export function Conversations({ jointRequests }: { jointRequests?: ReactNode }) {
   const params = useLocalSearchParams<{ section?: string; request?: string }>();
-  const section = sections.find((option) => option.id === params.section)?.id ?? 'requests';
+  const section = sections.find((option) => option.id === params.section)?.id ?? 'chats';
   const showJoint = params.request === 'joint';
   return <Screen pageWidth={700}>
-    <Heading title="소셜링" />
+    <Heading title="채팅" subtitle="진행 중인 그룹과 개인 대화를 한곳에서 확인해요." />
     <Row style={wrap}>
       {sections.map((option) => <Choice key={option.id} label={option.label} active={section === option.id}
         onPress={() => router.setParams({ section: option.id })} compact />)}

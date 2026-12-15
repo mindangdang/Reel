@@ -49,3 +49,10 @@ node scripts/test-suites.mjs upgrade v13.2.1
 - npm run test:e2e -- socialing으로 360px 라이트 및 390px 다크 Chromium의 전체 흐름을 실행한다. DONGNE_E2E_SCREENSHOTS=1과 DONGNE_E2E_SCREENSHOT_DIR을 지정하면 캡처를 저장한다.
 - node scripts/test-suites.mjs upgrade v15.0 및 node scripts/test-suites.mjs upgrade v14.0은 기존 행 보존과 마이그레이션 재적용을 검사한다.
 - npm run test:benchmark -- v15-rounds로 매칭 성능을 재현하고 node scripts/simulate-v16-credit.mjs로 크레딧 모델을 실행한다.
+
+## V17 회귀 확인
+
+- 비로그인 시작 화면이 `/socialing-welcome`으로 이동하는지 확인한다.
+- 하단 탭이 홈·채팅·프로필만 표시되고 `/activities`는 보조 경로로 유지되는지 확인한다.
+- 채팅 탭의 기본 화면이 대화 목록이고 요청과 공지가 추가 섹션으로 분리되는지 확인한다.
+- 프로필에서 가입 친구와 실제 관계, 만남 기록, 공개 활동 신청 내역, 크레딧 원장을 구분해 표시하는지 확인한다.

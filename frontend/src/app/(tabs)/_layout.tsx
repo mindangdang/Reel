@@ -11,9 +11,8 @@ type Destination = { name: string; label: string; icon: IconName };
 
 const tabs: Destination[] = [
   { name: 'index', label: '홈', icon: 'home' },
-  { name: 'activities', label: '활동', icon: 'calendar' },
-  { name: 'social', label: '소셜링', icon: 'message-circle' },
-  { name: 'me', label: '내 정보', icon: 'user' },
+  { name: 'social', label: '채팅', icon: 'message-circle' },
+  { name: 'me', label: '프로필', icon: 'user' },
 ];
 
 export default function TabLayout() {
@@ -23,7 +22,7 @@ export default function TabLayout() {
   const uid = useApp((state) => state.uid);
   const self = useData('self');
   if (!ready || (uid && self.isPending)) return <View style={{ flex: 1, backgroundColor: colors.background }}><Busy /></View>;
-  if (!uid) return <Redirect href={"/experiences"} />;
+  if (!uid) return <Redirect href="/socialing-welcome" />;
   if (self.error) return <Screen header={false}><ErrorText error={self.error} retry={() => void self.refetch()} /></Screen>;
   if (!self.data?.active) return <Redirect href="/onboarding" />;
   return <Tabs screenOptions={{
@@ -40,6 +39,7 @@ export default function TabLayout() {
         <Icon name={tab.icon} color={color} size={19} />
       </View>,
     }} />)}
+    <Tabs.Screen name="activities" options={{ href: null }} />
   </Tabs>;
 }
 
