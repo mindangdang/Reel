@@ -211,7 +211,10 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   await B.unroute(uploadRoute);
   await open(B, chat, button(B, '사진 전송 확인'));
   await button(B, '사진 전송 확인').click();
-  await visible(button(B, '전송 다시 확인'));
+  const retryStatus = button(B, '전송 다시 확인');
+  await visible(retryStatus);
+  await retryStatus.click();
+  await visible(button(B, '다시 시도'));
   await shot(B, '390-dark-v16-moment-recovery');
 
   let committed;
@@ -232,7 +235,9 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
 
   await open(A, chat, button(A, '사진 확대'));
   await button(A, '사진 확대').click();
-  await visible(A.getByLabel('그룹에서 공유한 사진'));
+  const momentImage = A.getByAltText('그룹에서 공유한 사진', { exact: true });
+  await visible(momentImage);
+  await momentImage.evaluate((image) => image.decode());
   await button(A, '좋아요 반응').click();
   await visible(button(A, '반응한 사람'));
   await shot(A, '360-light-v16-moment-photo');
