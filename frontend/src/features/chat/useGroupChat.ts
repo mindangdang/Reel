@@ -7,6 +7,8 @@ import { loadMessages, useChat } from './api';
 export function useGroupChat(id: string, uid: string | null, member: boolean, activated: boolean) {
   const chat = useChat(id, activated);
   const [reply, setReply] = useState<Message>();
+  const [privacyEpoch, setPrivacyEpoch] = useState(0);
+  const [momentUpdates, setMomentUpdates] = useState<Record<string, number>>({});
   const [older, setOlder] = useState<Message[]>([]);
   const [olderError, setOlderError] = useState<unknown>();
   const [end, setEnd] = useState(false);
@@ -37,12 +39,13 @@ export function useGroupChat(id: string, uid: string | null, member: boolean, ac
 
   const refreshPrivacy = useCallback(() => {
     resetHistory();
+    setPrivacyEpoch((value) => value + 1);
+    setMomentUpdates({});
     const key = [uid, 'chat', { id }];
-    void queryClient.cancelQueries({ queryKey: key }).then(() => {
-      queryClient.setQueryData(key, []);
-      void Promise.all(['chat', 'groups', 'notifications'].map((kind) =>
-        queryClient.invalidateQueries({ queryKey: [uid, kind] })));
-    });
+    void queryClient.cancelQueries({ queryKey: key });
+    queryClient.setQueryData(key, []);
+    void Promise.all(['chat', 'groups', 'notifications'].map((kind) =>
+      queryClient.invalidateQueries({ queryKey: [uid, kind] })));
   }, [resetHistory, uid, id]);
 
   useEffect(() => {
@@ -60,6 +63,14 @@ export function useGroupChat(id: string, uid: string | null, member: boolean, ac
     };
     const channel = supabase.channel(`group:${id}:${uid}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `group_id=eq.${id}` }, refreshChat)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `group_id=eq.${id}` }, ({ new: row }) => {
+        if (typeof row.id !== 'string') return;
+        const messageId = row.id;
+        setMomentUpdates((updates) => Object.fromEntries([
+          ...Object.entries(updates).filter(([key]) => key !== messageId).slice(-99),
+          [messageId, (updates[messageId] ?? 0) + 1],
+        ]));
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_policy_revisions', filter: `viewer=eq.${uid}` }, () => {
         refreshPrivacy();
         void queryClient.invalidateQueries({ queryKey: [uid, 'chatPolicy'] });
@@ -95,5 +106,5 @@ export function useGroupChat(id: string, uid: string | null, member: boolean, ac
   }
 
   return { chat, combined, end, earlier, fetchingOlder, olderError, refreshPrivacy, reply, setReply,
-    canLoadEarlier: revision.data !== undefined };
+    canLoadEarlier: revision.data !== undefined, privacyEpoch, momentUpdates };
 }

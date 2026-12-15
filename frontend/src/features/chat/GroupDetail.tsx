@@ -2,7 +2,7 @@ import { CommunityActivity, DiscoveryPreview } from '@/features/people-discovery
 import { peopleHref } from '@/features/people-discovery/api';
 import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
-import { type ComponentRef, useRef, useState, useSyncExternalStore } from 'react';
+import { type ComponentProps, type ComponentRef, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FlatList, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Badge, Busy, Button, useColors, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, T } from '@/components/ui';
@@ -18,6 +18,10 @@ import type { Message } from '@/lib/types';
 import { useGroupChat } from './useGroupChat';
 import { ChatComposer, createChatDraft } from './ChatComposer';
 import { ChatMessageItem } from './ChatMessageItem';
+import { MomentComposer } from './MomentComposer';
+import { readReactions, setMomentReaction, useMomentConfig } from './moment-api';
+import { createMomentReactionState } from './moment-reaction-state';
+import { useMomentDraft } from './useMomentDraft';
 
 const rewardLabel: Record<ChatReward['reason'], string> = {
   first: '첫 대화를 시작했어요',
@@ -25,6 +29,7 @@ const rewardLabel: Record<ChatReward['reason'], string> = {
   reply: '답장으로 이야기를 이어갔어요',
   exchange: '서로 이야기를 주고받았어요',
 };
+const viewabilityConfig = { viewAreaCoveragePercentThreshold: 0 };
 
 export default function GroupDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -52,8 +57,57 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   const list = useRef<FlatList<Message>>(null);
   const activated = Boolean(group.data?.activatedAt);
   const controls = useChatGroupSettings(id, settings, group.data);
-  const { chat, combined, end, earlier, fetchingOlder, olderError, refreshPrivacy, reply, setReply, canLoadEarlier } =
+  const { chat, combined, end, earlier, fetchingOlder, olderError, refreshPrivacy, reply, setReply, canLoadEarlier, privacyEpoch, momentUpdates } =
     useGroupChat(id, uid, Boolean(group.data?.id) && !group.data?.introRequired, activated && !group.data?.introRequired);
+  const momentConfig = useMomentConfig(uid, id, Boolean(group.data?.friendGroup && activated && !group.data.introRequired));
+  const composingMoment = Boolean(group.data?.canChat && momentConfig.data?.enabled);
+  const [momentComposer, setMomentComposer] = useState<{ mission?: string }>();
+  const publishedMessage = useRef<string | undefined>(undefined);
+  const [visibleMoments, setVisibleMoments] = useState<Set<string>>(() => new Set());
+  const onViewableItemsChanged = useCallback<NonNullable<ComponentProps<typeof FlatList<Message>>['onViewableItemsChanged']>>(({ viewableItems }) => {
+    const next = new Set(viewableItems.filter(({ item }) => item.kind === 'MOMENT').map(({ key }) => key));
+    setVisibleMoments((current) => current.size === next.size && [...next].every((key) => current.has(key)) ? current : next);
+  }, []);
+  const upload = useMomentDraft(uid, id, composingMoment, (messageId) => {
+    setMomentComposer(undefined);
+    setFeedback('그룹에 사진을 공유했어요.');
+    publishedMessage.current = messageId;
+    list.current?.scrollToEnd({ animated: false });
+  });
+  const reactionStores = useMemo(() => {
+    const entries = new Map<string, ReturnType<typeof createMomentReactionState>>();
+    let listeners = 0;
+    function remove(key: string) {
+      entries.get(key)?.dispose();
+      entries.delete(key);
+    }
+    return {
+      forMoment(message: Message) {
+        if (!uid || !message.moment) return undefined;
+        const access = { uid, room: id, id: message.moment.id };
+        let entry = entries.get(message.id);
+        if (!entry) {
+          entry = createMomentReactionState(uid,
+            async () => (await readReactions(access)).reactions,
+            async (emoji) => (await setMomentReaction(access, emoji)).reactions);
+          entries.set(message.id, entry);
+        }
+        return entry;
+      },
+      remove,
+      retain() {
+        listeners++;
+        return () => {
+          listeners--;
+          queueMicrotask(() => {
+            if (!listeners) for (const key of entries.keys()) remove(key);
+          });
+        };
+      },
+      privacyEpoch,
+    };
+  }, [uid, id, privacyEpoch]);
+  useEffect(() => reactionStores.retain(), [reactionStores]);
 
   if (group.isPending) return <Screen back><Busy /></Screen>;
   if (group.error) return <Screen back><ErrorText error={group.error} retry={() => void group.refetch()} /></Screen>;
@@ -103,6 +157,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   const composer = item.canChat && <ChatComposer draft={draft} input={input} reply={reply} promptSelected={Boolean(promptId)}
     clearPrompt={() => setPromptId(undefined)} clearReply={() => setReply(undefined)} busy={update.isPending}
     friendGroup={item.friendGroup} feedback={feedback} onResize={setComposerHeight}
+    onMoment={composingMoment && upload.ready ? () => setMomentComposer({}) : undefined} pendingMoment={Boolean(upload.draft)}
     onSend={(text) => {
       if (update.isPending) return;
       const replyId = reply?.id;
@@ -125,7 +180,16 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
       });
     }} />;
   return <Screen back scroll={false} dock={composer}>
-    <FlatList ref={list} data={combined} keyExtractor={(message) => message.id} keyboardShouldPersistTaps="handled" initialNumToRender={10}
+    {composingMoment && momentComposer && <MomentComposer upload={upload} initialMission={momentComposer.mission}
+      close={() => setMomentComposer(undefined)} />}
+    <FlatList ref={list}
+      onViewableItemsChanged={onViewableItemsChanged} viewabilityConfig={viewabilityConfig}
+      onContentSizeChange={() => {
+        if (publishedMessage.current && combined.some((message) => message.id === publishedMessage.current)) {
+          publishedMessage.current = undefined;
+          list.current?.scrollToEnd({ animated: false });
+        }
+      }} data={combined} keyExtractor={(message) => message.id} keyboardShouldPersistTaps="handled" initialNumToRender={10}
       contentContainerStyle={{
         width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: layout.gutter,
         paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + (composer ? composerHeight + 28 : 22),
@@ -134,9 +198,11 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
         {summary}
         <Row><Icon name="message-circle" /><T type="h3" accessibilityRole="header">단체 채팅</T></Row>
         {item.friendGroup && item.canChat && <GroupChatActions room={id} now={self.data ? Date.parse(self.data.now) : loadedAt}
-          showStarters={chat.isSuccess && !combined.some((message) => message.kind === 'TEXT') && !hasDraft}
+          showStarters={chat.isSuccess && !combined.some((message) => message.kind !== 'SYSTEM') && !hasDraft}
           draft={(value) => { if (!draft.hasText()) draft.write(value); input.current?.focus(); }}
           answer={(prompt) => { setReply(undefined); setPromptId(prompt); input.current?.focus(); }} />}
+        {composingMoment && upload.ready && !upload.draft && <Button label="사진 미션" icon="image" compact variant="ghost"
+          onPress={() => setMomentComposer({ mission: '' })} />}
         {!item.canChat && <T color={colors.textSecondary}>
           지금은 채팅 기록을 읽을 수 있어요. 메시지를 보내려면 활동 중인 구성원 {item.friendGroup ? 2 : 3}명이 필요해요.
         </T>}
@@ -145,11 +211,15 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
       </View>}
       ListEmptyComponent={chat.isPending ? <Busy /> : chat.error ? <ErrorText error={chat.error} retry={() => void chat.refetch()} /> :
         <Empty title="아직 메시지가 없어요" icon="message-circle" />}
-      renderItem={({ item: message }) => <ChatMessageItem message={message} uid={uid} groupId={id}
+      renderItem={({ item: message }) => {
+        const reactions = reactionStores.forMoment(message);
+        return <ChatMessageItem key={message.id + ':' + reactionStores.privacyEpoch} message={message} uid={uid} groupId={id}
+        momentControls={reactions ? { reactions, visible: visibleMoments.has(message.id), revision: momentUpdates[message.id] ?? 0,
+          onRemove: refreshPrivacy } : undefined}
         canChat={item.canChat} showActivities={flags.data?.activities} canPropose={!item.friendGroup && item.canChat}
         onReply={(target) => { setPromptId(undefined); setReply(target); input.current?.focus(); }}
         onProfile={item.friendGroup && item.canChat && item.members.some((member) => member.id === message.author)
           ? (member) => router.push({ pathname: '/my-group', params: { member } }) : undefined}
-        onReport={(messageId) => router.push({ pathname: '/report', params: { messageId } })} />} />
+        onReport={(messageId) => router.push({ pathname: '/report', params: { messageId } })} />; }} />
   </Screen>;
 }

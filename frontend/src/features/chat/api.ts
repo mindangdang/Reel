@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { idSchema, timeSchema } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { useApp } from '@/lib/api';
+import { momentSchema } from './moment-contract';
 
 const messageSchema = z.object({
   id: idSchema,
@@ -13,7 +14,9 @@ const messageSchema = z.object({
   replyId: idSchema.nullable(),
   replyText: z.string().nullable(),
   replyName: z.string().nullish(),
-  kind: z.enum(['SYSTEM', 'TEXT']),
+  kind: z.enum(['SYSTEM', 'TEXT', 'MOMENT']),
+  moment: momentSchema.nullish(),
+  replyMomentId: idSchema.nullish(),
   createdAt: timeSchema,
 });
 
