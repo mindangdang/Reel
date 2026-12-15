@@ -6,7 +6,7 @@ import { Heading, IconButton, Row, useColors } from '@/components/ui';
 export function MomentDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  return <Modal visible animationType="none" transparent onRequestClose={onClose}>
+  return <Modal visible animationType="none" transparent accessibilityLabel={title} onRequestClose={onClose}>
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
       <View accessibilityViewIsModal style={[styles.panel, { backgroundColor: colors.surface,
         paddingBottom: Math.max(14, insets.bottom), borderColor: colors.border }]}>
