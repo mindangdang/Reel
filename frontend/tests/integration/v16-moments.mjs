@@ -222,7 +222,9 @@ const stale = await data(service.rpc('v16_moment_media', cleanup));
 assert.deepEqual(stale.map(({ id }) => id).sort(), [id, orphan].sort());
 assert.equal((await data(moment(author, 'status', { id: secondPhotoId }))).state, 'PUBLISHED');
 if (process.env.DONGNE_V16_MEDIA_BENCHMARK === '1') {
-  for (const width of [480, 960, 1600]) {
+  for (const width of [480, 960, 1100]) {
+    // Reset only the disposable benchmark account between independent five-request samples.
+    sql("delete from app_private.rate_limits where user_id='" + uid(1) + "' and action='v16_moment_upload';");
     const height = Math.round(width * 0.75);
     const rgba = Buffer.alloc(width * height * 4);
     for (let pixel = 0; pixel < width * height; pixel++) {

@@ -128,6 +128,8 @@ function seed(stack) {
     console.log('성인 태권도 참가자 100명과 2:2 체험 상대 팀 세 팀을 준비했습니다. 내 팀은 앱에서 새로 가입합니다.');
   }
   if (checksum(stack) !== stack.identity.id) throw new Error('데모 데이터의 스택 식별자가 일치하지 않습니다.');
+  query(stack, `update app_private.v16_moment_policy set enabled=true where singleton and app_private.mock()
+    and exists(select 1 from app_private.interactive_demo where singleton and stack_id='${stack.identity.id}');`);
 }
 
 async function main() {

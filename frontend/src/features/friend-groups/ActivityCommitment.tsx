@@ -105,6 +105,8 @@ function CommitmentDetail({ id, item, receiptOnly, archived, direct }: {
     {!receiptOnly && item.experienceFlow && item.mock && !item.creditMode && <ActivityCredit id={id} version={version} />}
     {item.prepaid && <T type="small">매칭에서 예치한 노쇼 방지금을 이 약속에 사용해요.</T>}
     {showCount && <T type="small">예치 완료 {item.funded}/{item.minimum}명</T>}
+    {!receiptOnly && !archived && item.creditMode && item.status === 'CONSENT_PENDING' && !item.canDeposit &&
+      <T type="small">{sessionTime(item.deadline)}까지 네 명이 약속 조건에 동의하고 예치를 마쳐야 해요.</T>}
     {!receiptOnly && canPay && <>
       <T type="small">{sessionTime(item.deadline)}까지 {item.experienceFlow ? '네 명 모두 예치하면 약속이 확정돼요.' : '보증금을 예치하면 내 참가가 확정돼요.'} 체크인하면 {depositName} 전액이 반환돼요.</T>
       {!item.mock && !item.creditMode && <T type="small">활동이 취소되거나 시작 전에 참가를 철회하면 전액 반환돼요. 체크인하지 못한 경우 검토를 요청할 수 있어요.</T>}

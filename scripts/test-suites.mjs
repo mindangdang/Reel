@@ -14,6 +14,8 @@ const integration = 'frontend/tests/integration/';
 const database = {
   'friend-groups': [integration + 'friend-groups.mjs'],
   'v15-rounds': [integration + 'v15-rounds.mjs'],
+  'v16-moments': [integration + 'v16-moments.mjs'],
+  'v16-notifications': [integration + 'v16-notifications.mjs'],
   'v15-commitments': integration + 'v15-commitments.sql',
   'team-onboarding': [integration + 'team-onboarding.mjs'],
   'socialing-team': [integration + 'friend-groups.mjs', 'socialing-team'],
@@ -149,19 +151,34 @@ async function verifyUpgrade(label, version, explain) {
         '10000000-0000-4000-8000-000000000002','기존 신고 보존 검증',statement_timestamp());`);
       tables.push('public.reports');
     }
+    if (label === 'v15.0') {
+      psql(`insert into app_private.v15_searches(unit,description)
+        values('60000000-0000-4000-8000-000000000071','기존 팀 신청 보존');
+        insert into app_private.v15_rounds(id,opened_at,deadline,closed_at,synthetic)
+        values('60000000-0000-4000-8000-000000000073',now()-interval '2 days',now()-interval '1 day',now()-interval '1 day',true);
+        insert into app_private.v15_round_teams(round,unit,component,released_at,outcome)
+        values('60000000-0000-4000-8000-000000000073','60000000-0000-4000-8000-000000000071',1,now()-interval '1 day','UNASSIGNED');
+        insert into app_private.v15_responses(round,unit,uid,choices,submitted)
+        values('60000000-0000-4000-8000-000000000073','60000000-0000-4000-8000-000000000071',
+          '10000000-0000-4000-8000-000000000001','{}',true);`);
+      tables.push('app_private.v15_searches', 'app_private.v15_rounds', 'app_private.v15_round_teams', 'app_private.v15_responses');
+    }
     const addedColumns = {
       'app_private.user_intents': ['legacy'],
       'public.private_user_data': ['social_mode', 'accepting_invites'],
       'app_private.v12_payments': ['lease_expires_at'],
       'app_private.friend_group_matches': ['activation_v113','created_at','replacements'],
       'app_private.friend_group_queue': ['disclosure_at','respond_by','reminder_at', ...(version < '202612090083' ? ['interests'] : [])],
-      'app_private.friend_group_activities': ['deposit_required','system_template','closes_at','experience_match',
+      'app_private.friend_group_activities': ['deposit_required','system_template','closes_at','experience_match','direct_estimate',
         ...(version < '202612090085' ? ['cost_note','quorum_notified'] : [])],
       'app_private.friend_group_ballots': version < '202612090085' ? ['absent','peers'] : [],
       'app_private.friend_points': ['source','synthetic',...(version < '202612090084' ? ['moderation_report','adjustment_note'] : [])],
       'app_private.friend_group_offers': ['review_choice'],
       'app_private.socialing_units': ['rematched_at'],
       'app_private.socialing_preferences': ['relationship_intent'],
+      'app_private.v15_searches': ['requested_at'],
+      'app_private.v15_round_teams': ['reconsider_until', 'reconsider_edges'],
+      'app_private.v15_responses': ['rematch_cost', 'rematch_wait_hours'],
     };
     if (version < '202612130119') {
       tables.splice(tables.indexOf('public.private_user_data'), 1);
@@ -190,6 +207,9 @@ async function verifyUpgrade(label, version, explain) {
       psql(readFileSync(join(projectRoot, integration, 'legacy-api.sql'), 'utf8'));
     }
     assert.deepEqual(snapshot(), before);
+    if (label === 'v15.0') {
+      assert.equal(psql(`select enabled from app_private.v16_moment_policy where singleton`), 'f');
+    }
     if (plans) console.log('Current execution plans\n' + psql(plans.replace(/^select 'Waiting queue';[\s\S]*?(?=^select 'Point ledger';)/m, '')));
     process.stdout.write(`PASS ${label.toUpperCase()} → current, ${pending.length} migrations, ${tables.length} preserved tables, no second application\n`);
   } finally {
@@ -323,6 +343,7 @@ async function main() {
       ['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'],
       ['v11.2', '202612100087'], ['v11.3', '202612100091'], ['v12', '202612100097'], ['v12.1', '202612100102'], ['v12.2', '202612110104'], ['v12.3', '202612110108'],
       ['v13.0', '202612120113'], ['v13.1', '202612130119'], ['v13.2', '202612130123'], ['v13.2.1', '202612130126'], ['v14.0', '202612140132'],
+      ['v15.0', '202612150139'],
     ];
     if (selection.length > 1 || selection.length === 1 && !explain && !cutoffs.some(([label]) => label === selection[0])) {
       throw new Error('Use upgrade, upgrade --plans, or upgrade followed by a version.');
