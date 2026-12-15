@@ -1,7 +1,8 @@
 import { useSyncExternalStore, type RefObject, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { Button, Row, T, useColors } from '@/components/ui';
+import { Button, IconButton, Row, T, useColors } from '@/components/ui';
 import type { Message } from '@/lib/types';
+import { momentQuestions } from './moment-contract';
 
 export function createChatDraft() {
   let text = '';
@@ -23,29 +24,31 @@ export function createChatDraft() {
 
 const followups = ['언제부터 시작하셨어요?', '어떤 점이 가장 재미있나요?', '초보자도 하기 괜찮나요?', '다음에 같이 해보는 건 어때요?'];
 
-export function ChatComposer({ draft, input, reply, promptSelected, clearPrompt, clearReply, onSend, busy, friendGroup, feedback, onResize }: {
+export function ChatComposer({ draft, input, reply, promptSelected, clearPrompt, clearReply, onSend, busy, friendGroup, feedback, onResize, onMoment, pendingMoment }: {
   draft: ReturnType<typeof createChatDraft>; input: RefObject<ComponentRef<typeof TextInput> | null>; reply?: Message;
   promptSelected: boolean; clearPrompt: () => void; clearReply: () => void; onSend: (text: string) => void; busy: boolean;
-  friendGroup?: boolean; feedback?: string; onResize: (height: number) => void;
+  friendGroup?: boolean; feedback?: string; onResize: (height: number) => void; onMoment?: () => void; pendingMoment?: boolean;
 }) {
   const colors = useColors();
   const text = useSyncExternalStore(draft.subscribe, draft.read, draft.read);
   return <View style={{ gap: 4 }} onLayout={(event) => onResize(event.nativeEvent.layout.height)}>
     {feedback ? <T type="caption" accessibilityLiveRegion="polite">{feedback}</T> : null}
     {reply && <Row style={{ paddingLeft: 9 }}>
-      <T numberOfLines={1} style={{ flex: 1 }} type="caption">{reply.name ? reply.name + '님에게 답장' : '답장'} · {reply.text}</T>
+      <T numberOfLines={1} style={{ flex: 1 }} type="caption">{reply.name ? reply.name + '님에게 답장' : '답장'} · {reply.moment?.caption || reply.text || '공유한 사진'}</T>
       <Button label="취소" compact variant="ghost" onPress={clearReply} />
     </Row>}
     {friendGroup && reply && !text.trim() && <ScrollView horizontal keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ gap: 4 }}>
-      {followups.map((copy) => <Button key={copy} label={copy} compact variant="ghost"
+      {(reply.moment ? momentQuestions(reply.moment) : followups).map((copy) => <Button key={copy} label={copy} compact variant="ghost"
         onPress={() => { draft.write(copy); input.current?.focus(); }} />)}
     </ScrollView>}
     {promptSelected && <Row style={{ paddingLeft: 9 }}>
       <T style={{ flex: 1 }} type="caption">대화 주제에 답하기</T>
       <Button label="취소" compact variant="ghost" onPress={clearPrompt} />
     </Row>}
+    {onMoment && pendingMoment && <Button label="사진 전송 확인" compact variant="secondary" onPress={onMoment} />}
     <Row style={{ alignItems: 'flex-end' }}>
+      {onMoment && <IconButton name="image" label="사진 공유" onPress={onMoment} />}
       <TextInput ref={input} accessibilityLabel="그룹 메시지" placeholder="그룹에 메시지 보내기" placeholderTextColor={colors.textMuted}
         selectionColor={colors.selection} cursorColor={colors.textPrimary}
         value={text} onChangeText={draft.write} maxLength={1500} multiline style={{

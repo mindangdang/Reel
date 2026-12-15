@@ -194,7 +194,15 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await visible(text(a, /보드게임 체험 혜택/).first());
   await heading(a, '함께할 추천 활동').scrollIntoViewIfNeeded();
   await shot(a, '360-light-activity-recommendation');
-  await button(a, '이 추천으로 약속 제안').click();
+  const [choose] = await Promise.all([
+    a.waitForResponse((response) => response.url().endsWith('/rpc/socialing_plan')
+      && response.request().postDataJSON()?.action === 'choose'),
+    button(a, '이 추천으로 약속 제안').click(),
+  ]);
+  if (!choose.ok()) {
+    const failure = await choose.json();
+    assert.fail(`Activity choice returned HTTP ${choose.status()} (${failure.code}): ${failure.message}`);
+  }
   await visible(button(a, '이 조건으로 참여할게요'));
   await button(a, '이 조건으로 참여할게요').click();
   await visible(text(a, /활동 참여 의사 1\/4명/));

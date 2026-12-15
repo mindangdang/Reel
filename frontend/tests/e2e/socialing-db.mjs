@@ -68,10 +68,35 @@ if (mode === 'browser-first-followup') {
     where sender.nickname=${quote(reporter)} and recipient.nickname=${quote(target)} and r.status='OPEN'
       and r.reason='[불쾌한 언행] 격리 체험에서 확인한 신고입니다.';`), '1');
 } else if (mode === 'browser-v15-enable') {
-  run(`update app_private.runtime set test_now=null;
-    update app_private.v15_matching_policy set enabled=true where singleton;`);
+  run(`begin;
+    select cron.alter_job(jobid,active:=false) from cron.job where jobname='dongne-friend-group-match';
+    update app_private.runtime set test_now=date_trunc('week',statement_timestamp(),'Asia/Seoul')+interval '7 days 9 hours';
+    update app_private.v15_matching_policy set enabled=true where singleton;
+    update app_private.v16_moment_policy set enabled=true where singleton;
+    select app_private.friend_group_job();
+    do $$begin
+      assert (select last_round_at=app_private.clock() from app_private.v15_matching_policy),
+        'Scheduled maintenance before signup must start the round cooldown';
+    end$$;
+    commit;`);
 } else if (mode === 'browser-v15-round') {
-  console.log(run('select app_private.v15_open_round(app_private.clock());'));
+  console.log(run(`begin;
+    do $$begin
+      assert (select count(*) from app_private.v15_searches s where app_private.v15_search_ready(s.unit,app_private.clock()))=4,
+        'All four browser teams must be eligible before forcing the round';
+      assert app_private.v15_open_round(app_private.clock())=0,
+        'The earlier maintenance tick must still block a manual round in the same clock interval';
+    end$$;
+    update app_private.runtime set test_now=test_now+(select round_interval from app_private.v15_matching_policy);
+    select app_private.v15_open_round(app_private.clock());
+    commit;`));
+} else if (mode === 'browser-v16-moments') {
+  const room = process.argv[3];
+  assert.match(room, /^[a-f\d-]{36}$/);
+  console.log(run(`select jsonb_build_object(
+    'published',count(*) filter (where state='PUBLISHED'),
+    'deleted',count(*) filter (where state='DELETED'))
+    from app_private.v16_moments where room=${quote(room)};`));
 } else if (mode === 'browser-v15-appointment') {
   const room = process.argv[3];
   assert.match(room, /^[a-f\d-]{36}$/);

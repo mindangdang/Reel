@@ -4,10 +4,13 @@ import { Badge, Button, Card, Row, T, useColors } from '@/components/ui';
 import { useActivity } from '@/features/activities/api';
 import { timeLabel } from '@/lib/format';
 import type { Message } from '@/lib/types';
+import type { ComponentProps } from 'react';
+import { MomentMessage } from './MomentMessage';
 
-export function ChatMessageItem({ message, uid, groupId, canChat, showActivities, canPropose, onReply, onProfile, onReport }: {
+export function ChatMessageItem({ message, uid, groupId, canChat, showActivities, canPropose, onReply, onProfile, onReport, momentControls }: {
   message: Message; uid: string | null; groupId: string; canChat: boolean; showActivities?: boolean; canPropose: boolean;
   onReply: (message: Message) => void; onProfile?: (id: string) => void; onReport: (id: string) => void;
+  momentControls?: Pick<ComponentProps<typeof MomentMessage>, 'visible' | 'reactions' | 'revision' | 'onRemove'>;
 }) {
   const colors = useColors();
   if (message.kind === 'SYSTEM') return <T type="caption" color={colors.textSecondary} style={{
@@ -17,18 +20,22 @@ export function ChatMessageItem({ message, uid, groupId, canChat, showActivities
     canPropose={canPropose} />;
   const author = message.author;
   const own = author === uid;
-  return <View style={{ gap: 4, marginBottom: 8, alignSelf: own ? 'flex-end' : 'flex-start', maxWidth: '91%' }}>
+  const moment = message.kind === 'MOMENT';
+  if (moment && (!message.moment || !momentControls || !uid)) return null;
+  return <View style={{ gap: 4, marginBottom: 8, alignSelf: own ? 'flex-end' : 'flex-start', maxWidth: moment ? 320 : '91%', width: moment ? '86%' : undefined }}>
     {!own && onProfile && author && message.name ? <Row>
       <Button label={message.name} compact variant="ghost" onPress={() => onProfile(author)} />
       <T type="caption" color={colors.textSecondary}>{timeLabel(message.createdAt)}</T>
     </Row> : <T type="caption" color={colors.textSecondary}>
       {own ? '나' : (message.name ?? '이전 구성원')} · {timeLabel(message.createdAt)}
     </T>}
+    {message.moment && momentControls && uid ? <MomentMessage {...momentControls} moment={message.moment} uid={uid} room={groupId}
+      own={own} canChat={canChat} onReply={() => onReply(message)} onReport={() => onReport(message.id)} /> : <>
     <View style={{
       backgroundColor: own ? colors.actionPrimary : colors.surface, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, gap: 3,
     }}>
-      {message.replyText ? <T numberOfLines={1} type="caption" color={own ? colors.actionForeground : colors.textSecondary}>
-        ↳ {message.replyName ? message.replyName + ' · ' : ''}{message.replyText}
+      {(message.replyText || message.replyMomentId) ? <T numberOfLines={1} type="caption" color={own ? colors.actionForeground : colors.textSecondary}>
+        ↳ {message.replyName ? message.replyName + ' · ' : ''}{message.replyText || '공유한 사진'}
       </T> : null}
       <T color={own ? colors.actionForeground : colors.textPrimary}>{message.text}</T>
     </View>
@@ -36,6 +43,7 @@ export function ChatMessageItem({ message, uid, groupId, canChat, showActivities
       {canChat && author ? <Button label="답장" compact variant="ghost" onPress={() => onReply(message)} /> : null}
       {!own && <Button label="신고" compact variant="ghost" onPress={() => onReport(message.id)} />}
     </Row>
+    </>}
   </View>;
 }
 

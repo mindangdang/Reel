@@ -7,6 +7,27 @@ export function RoundReview({ data, now }: { data: SocialingRound; now: number }
   const [draft, setDraft] = useState<string[]>();
   const response = useRoundResponse();
   if (data.outcome === 'MATCHED' || !data.unit) return null;
+  if (data.outcome === 'NO_RESPONSE') {
+    return <Card>
+      <Heading title="응답 기한이 지났어요" subtitle="이번 신청은 종료됐어요. 친구와 일정을 확인한 뒤 다시 신청할 수 있어요." />
+    </Card>;
+  }
+  if (data.outcome === 'REVIEW_REQUIRED' && data.round) {
+    const { available, cost, waitHours } = data.rematch;
+    return <Card>
+      <Heading title="이번 추천 검토가 끝났어요" subtitle="새 추천을 요청하거나 이번 참여를 종료할 수 있어요." />
+      {available ? <>
+        <T>두 사람이 동의하면 각자 {cost}C를 사용하고 {waitHours}시간 뒤 다음 추천을 기다려요.</T>
+        {data.partnerRematch && <T type="small" accessibilityLiveRegion="polite">친구가 새 추천에 동의했어요.</T>}
+        {data.myRematch && <T type="small" accessibilityLiveRegion="polite">친구의 동의를 기다리고 있어요.</T>}
+        <Button label={data.myRematch ? '재탐색 동의 철회' : '새 추천에 동의'} busy={response.isPending}
+          variant="secondary" onPress={() => response.mutate({ action: 'round_rematch', body: {
+            id: data.unit, round: data.round, agree: !data.myRematch, cost, waitHours,
+          } })} />
+      </> : <T>지금은 새 추천을 요청할 수 없어요.</T>}
+      <ErrorText error={response.error} />
+    </Card>;
+  }
   if (!data.round || data.outcome || !data.deadline || Date.parse(data.deadline) <= now || !data.candidates.length) {
     const cooling = data.availableAt && Date.parse(data.availableAt) > now;
     return <Card>
@@ -40,17 +61,9 @@ export function RoundReview({ data, now }: { data: SocialingRound; now: number }
     </Card>)}
     <T type="small" accessibilityLiveRegion="polite">{data.submitted ? '내 선택 제출 완료 · ' : ''}
       {data.partnerSubmitted ? '친구의 선택 제출 완료' : '친구가 선택을 제출하면 알려드려요.'}</T>
-    <Button label={selected.length ? '내 선택 제출' : '선택 없이 제출'} busy={response.isPending}
+    <Button label={selected.length ? '내 선택 제출' : '이번 후보 모두 거절'} busy={response.isPending}
       onPress={() => response.mutate({ action: 'round_choices', body: { ...body, choices: selected } },
         { onSuccess: () => setDraft(undefined) })} />
-    {data.rematch.available && <Card>
-      <T type="h3">새 추천 요청</T>
-      <T type="small">둘이 동의하고 현재 후보가 모두 유효하면 라운드 종료 때 각자 {data.rematch.cost}C를 사용해요. 이후 {data.rematch.waitHours}시간 뒤 다시 대기해요.</T>
-      <T type="small">상대 팀이 거절하거나 응답하지 않으면 무료예요. 새 추천이 더 잘 맞는다는 보장은 없어요.</T>
-      {data.partnerRematch && <T type="small">{data.myRematch ? '두 사람 모두 동의했어요. 라운드 종료 때 처리돼요.' : '친구가 새 추천에 동의했어요.'}</T>}
-      <Button label={data.myRematch ? '재탐색 동의 철회' : '새 추천에 동의'} busy={response.isPending} variant="secondary"
-        onPress={() => response.mutate({ action: 'round_rematch', body: { ...body, agree: !data.myRematch } })} />
-    </Card>}
     <ErrorText error={response.error} />
   </Card>;
 }

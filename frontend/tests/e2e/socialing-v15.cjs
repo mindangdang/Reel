@@ -73,7 +73,7 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
       await shot(page, suffix === 'A' ? '360-light-v15-round-candidates' : '390-dark-v15-round-candidates');
     }
     for (const other of choices[suffix]) await choice(page, other).click();
-    await button(page, choices[suffix].length ? '내 선택 제출' : '선택 없이 제출').click();
+    await button(page, choices[suffix].length ? '내 선택 제출' : '이번 후보 모두 거절').click();
     if (suffix !== 'H') await visible(text(page, /내 선택 제출 완료/));
     if (suffix === 'A') {
       await visible(text(A, /친구가 선택을 제출하면 알려드려요/));
@@ -98,12 +98,11 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   await open(G, '/socialing', text(G, released));
   await text(G, released).scrollIntoViewIfNeeded();
   await shot(G, '360-light-v15-unassigned');
-  const match = B.getByRole('link', { name: '날짜와 그룹 대화 보기', exact: true });
+  const match = B.getByRole('link', { name: '그룹 대화 열기', exact: true });
   await open(B, '/socialing', match);
-  await match.click();
   await visible(text(B, /\d+\. \d+\. \(.*\) 18:00–21:00/));
-  await shot(B, '390-dark-v15-assigned-date');
-  await B.getByRole('link', { name: '그룹 대화 열기', exact: true }).click();
+  await shot(B, '390-dark-v16-assigned-date');
+  await match.click();
   await visible(heading(B, '단체 채팅'));
   await visible(B.getByLabel('그룹 메시지'));
   assert.equal(new URL(B.url()).pathname, '/group/' + outcome.rooms[0]);
@@ -112,9 +111,13 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
 
   const paired = lost.owner === nickname('C') ? ['E', 'F'] : ['C', 'D'];
   const attendees = [A, B, ...paired.map((person) => pages[person])];
-  await open(B, '/my-group', button(B, '이 추천으로 약속 제안'));
-  await button(B, '이 추천으로 약속 제안').click();
+  await open(B, '/my-group', button(B, '이 장소와 시간으로 직접 제안'));
+  await button(B, '이 장소와 시간으로 직접 제안').click();
+  await B.getByLabel('직접 제안할 활동').fill('보드게임 입문 모임');
+  await B.getByLabel('활동 시간 (분)').fill('60');
+  await button(B, '직접 조건으로 약속 제안').click();
   await visible(button(B, '이 조건으로 참여할게요'));
+  await visible(heading(B, '보드게임 입문 모임'));
   const appointmentId = fixture('v15-appointment', outcome.rooms[0]);
   const appointment = '/group-activity/' + appointmentId;
   for (const [index, page] of attendees.entries()) {
@@ -184,6 +187,90 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   await open(B, appointment, heading(B, '함께한 추억'));
   assert.equal(await button(B, '추억 사진 1 보기').count(), 0);
   console.log('PASS V15 browser: four agreed and deposited credits, checked in and received refunds, then shared text and a JPEG with revocable consent');
+
+  const chat = '/group/' + outcome.rooms[0];
+  const caption = '카페에서 점심을 먹었어요';
+  const uploadRoute = (url) => url.pathname.endsWith('/group-moments') && url.searchParams.get('action') === 'upload';
+  await open(B, chat, button(B, '사진 미션'));
+  await button(B, '사진 미션').click();
+  await button(B, '좋아하는 음식').click();
+  const [momentPicker] = await Promise.all([B.waitForEvent('filechooser'), button(B, '앨범에서 사진 선택').click()]);
+  await momentPicker.setFiles({ name: 'v16-synthetic.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await B.getByLabel('모먼트 캡션').fill(caption);
+  await button(B, '이 그룹에 사진을 공유하는 데 동의해요').click();
+  await shot(B, '390-dark-v16-moment-consent');
+
+  const attempts = [];
+  await B.route(uploadRoute, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    attempts.push(new URL(route.request().url()).searchParams.get('id'));
+    await route.abort();
+  });
+  await button(B, '사진 보내기').click();
+  await visible(button(B, '다시 시도'));
+  await B.unroute(uploadRoute);
+  await open(B, chat, button(B, '사진 전송 확인'));
+  await button(B, '사진 전송 확인').click();
+  const retryStatus = button(B, '전송 다시 확인');
+  await visible(retryStatus);
+  await retryStatus.click();
+  await visible(button(B, '다시 시도'));
+  await shot(B, '390-dark-v16-moment-recovery');
+
+  let committed;
+  await B.route(uploadRoute, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    attempts.push(new URL(route.request().url()).searchParams.get('id'));
+    const result = await route.fetch();
+    committed = result.status();
+    await route.abort();
+  });
+  await button(B, '다시 시도').click();
+  await visible(button(B, '사진 확대'));
+  await B.unroute(uploadRoute);
+  assert.match(attempts[0], /^[0-9a-f-]{36}$/);
+  assert.deepEqual(attempts, [attempts[0], attempts[0]]);
+  assert.ok(committed >= 200 && committed < 300, `Photo publication returned HTTP ${committed}`);
+  assert.deepEqual(JSON.parse(fixture('v16-moments', outcome.rooms[0])), { published: 1, deleted: 0 });
+
+  await open(A, chat, button(A, '사진 확대'));
+  await button(A, '사진 확대').click();
+  const momentImage = A.getByAltText('그룹에서 공유한 사진', { exact: true });
+  await visible(momentImage);
+  await momentImage.evaluate((image) => image.decode());
+  await button(A, '좋아요 반응').click();
+  await visible(button(A, '반응한 사람'));
+  await shot(A, '360-light-v16-moment-photo');
+  await button(A, '이 사진에 답장').click();
+  const question = '이런 분위기에서 자주 시간을 보내요?';
+  await visible(button(A, '이 메뉴를 처음 먹는다면 뭘 같이 시키면 좋을까요?'));
+  await button(A, question).click();
+  assert.equal(await A.getByLabel('그룹 메시지').inputValue(), question);
+  await button(A, '보내기').click();
+  await visible(text(A, question));
+
+  const desktop = await browser.newPage({ viewport: { width: 1280, height: 900 },
+    storageState: await B.context().storageState() });
+  try {
+    await open(desktop, chat, button(desktop, '반응한 사람'));
+    const thumbnail = desktop.getByAltText('그룹에서 공유한 사진 미리보기', { exact: true });
+    await button(desktop, '사진 확대').scrollIntoViewIfNeeded();
+    await visible(thumbnail);
+    await thumbnail.evaluate((image) => image.decode());
+    await button(desktop, '반응한 사람').click();
+    await visible(text(desktop, '👍 ' + nickname('A')));
+    await visible(text(desktop, question));
+    await shot(desktop, '1280-light-v16-moment-thread');
+  } finally { await desktop.close(); }
+
+  await open(B, chat, button(B, '사진 삭제'));
+  await button(B, '사진 삭제').click();
+  await button(B, '사진 삭제 확인').click();
+  await A.reload();
+  await visible(text(A, question));
+  assert.equal(await button(A, '사진 확대').count(), 0);
+  assert.deepEqual(JSON.parse(fixture('v16-moments', outcome.rooms[0])), { published: 0, deleted: 1 });
+  console.log('PASS V16 browser: durable photo retry with one publication, reaction, suggested reply and deletion');
 }
 
 module.exports = { runV15Socialing };

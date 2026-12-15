@@ -16,6 +16,7 @@ import { PilotFaceForm, PilotIdentity, PilotPolicies } from './PilotSignup';
 import { useOnboardingAuth } from './useOnboardingAuth';
 import { useTeamOnboarding } from './api';
 import { FriendTeam } from './FriendTeam';
+import { SignupSource } from './SignupSource';
 
 export type OnboardingParams = { market?: string; experience?: string; source?: string; region?: string;
   activity?: string; slot?: string; socialingInvite?: string; socialingStart?: string; friendTeamInvite?: string;
@@ -64,6 +65,7 @@ export function OnboardingScreen(params: OnboardingParams) {
     if (team.data?.enabled && !team.data.complete) return <Screen header={false} pageWidth={565}>
       <Brand />
       <FriendTeam key={uid} uid={uid} />
+      <NavRow title="친구를 기다리는 동안 관심 활동 준비" href="/profile-edit" icon="edit-3" push />
       <NavRow title="개인정보 및 안전" href="/settings?section=privacy" icon="shield" push />
       <NavRow title="고객지원" href="/settings?section=support" icon="help-circle" push />
       <NavRow title="탈퇴 및 개인정보 삭제" href="/settings?section=delete" icon="trash-2" push />
@@ -148,6 +150,7 @@ export function OnboardingScreen(params: OnboardingParams) {
           <LocationForm key={state.id} saving={request.isPending}
             onChoose={(position) => request.mutate({ action: 'set_location', body: position })} />
         </> : <ProfileForm key={state.id} self={state} compactSignup />}
+      {!limited && <SignupSource key={'signup-source:' + uid} invited={Boolean(teamDestination || invite)} />}
       <ErrorText error={error ?? request.error} />
       {support}
       <Button label="로그아웃" variant="ghost" onPress={signOut} />

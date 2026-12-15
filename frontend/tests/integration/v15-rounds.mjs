@@ -21,6 +21,7 @@ const uid = (n) => '94000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const quote = (value) => "'" + String(value).replaceAll("'", "''") + "'";
 const as = (person, expression) =>
   `begin; set local role authenticated; set local request.jwt.claim.sub=${quote(uid(person))}; ${expression}; commit;`;
+const actor = (person) => `select set_config('request.jwt.claim.sub',${quote(uid(person))},true);`;
 const call = (person, action, body = {}) => as(person, `select public.socialing(${quote(action)},${quote(JSON.stringify(body))})`);
 const asViewer = (person, action, body) => JSON.parse(run(call(person, action, body)));
 const denied = (input, hint) => assert.throws(() => run(input), (error) => String(error.stderr).includes(hint));
@@ -127,11 +128,13 @@ update app_private.socialing_preferences set windows=(select windows from app_pr
   where unit=${quote(third)} limit 1) where unit=${quote(fourth)};`);
 assert.equal(run('select app_private.v15_open_round(app_private.clock())'), '1');
 const retry = asViewer(5, 'round_status');
-const rematch = (person, agree = true) => call(person, 'round_rematch', { id: third, round: retry.round, agree });
+const rematch = (person, agree = true, cost = 20) => call(person, 'round_rematch',
+  { id: third, round: retry.round, agree, cost, waitHours: 24 });
 assert.equal(retry.rematch.cost, 20);
 assert.equal(retry.rematch.waitHours, 24);
+denied(rematch(5), '라운드 결과');
 run(`begin;
-insert into app_private.v15_responses(round,unit,uid,choices,rematch)
+insert into app_private.v15_responses(round,unit,uid,choices,submitted)
   select ${quote(retry.round)},${quote(third)},uid,'{}',true from unnest(array[
     ${quote(uid(5))}::uuid,${quote(uid(6))}::uuid]) uid;
 do $$begin
@@ -140,12 +143,56 @@ do $$begin
   assert app_private.v15_close_round(${quote(retry.round)},${quote(retry.deadline)})=0;
   assert (select outcome='UNASSIGNED' from app_private.v15_round_teams
     where (round,unit)=(${quote(retry.round)}::uuid,${quote(third)}::uuid));
+  assert (select outcome='NO_RESPONSE' from app_private.v15_round_teams
+    where (round,unit)=(${quote(retry.round)}::uuid,${quote(fourth)}::uuid));
+  assert (select state='EXPIRED' from app_private.socialing_units where id=${quote(fourth)});
   assert not exists(select 1 from app_private.v15_rematches), 'A peer timeout cannot trigger credit spending';
 end$$;
 rollback;`);
 assert.equal(retry.candidates.length, 1);
 run(submit(7, fourth, [retry.candidates[0].id], retry.round));
 run(submit(8, fourth, [retry.candidates[0].id], retry.round));
+run(submit(5, third, [], retry.round));
+assert.equal(asViewer(5, 'round_status').outcome, null);
+run(submit(6, third, [], retry.round));
+assert.equal(asViewer(5, 'round_status').outcome, 'REVIEW_REQUIRED');
+assert.equal(asViewer(7, 'round_status').outcome, 'UNASSIGNED');
+assert.equal(run(`select app_private.v15_search_ready(${quote(third)},app_private.clock())`), 'f');
+assert.equal(run('select count(*) from app_private.v15_rematches'), '0');
+denied(rematch(5, true, 19), '최신 재탐색 비용');
+const requestReconsideration = (person) => `${actor(person)} select public.socialing('round_rematch',
+  jsonb_build_object('id',${quote(third)},'round',${quote(retry.round)},'agree',true,'cost',20,'waitHours',24));`;
+for (const revokeOffer of [
+  `insert into public.user_blocks(blocker,blocked) values(${quote(uid(5))},${quote(uid(7))});`,
+  `insert into public.reports(reporter,target_user,reason,created_at)
+    values(${quote(uid(7))},${quote(uid(5))},'합성 안전 신고',app_private.clock());`,
+  `${actor(7)} select public.socialing('cancel',jsonb_build_object('id',${quote(fourth)}));`,
+]) {
+  run(`begin;
+${requestReconsideration(5)}
+${revokeOffer}
+${requestReconsideration(6)}
+do $$begin
+  assert (select outcome='UNASSIGNED' from app_private.v15_round_teams
+    where (round,unit)=(${quote(retry.round)}::uuid,${quote(third)}::uuid));
+  assert not exists(select 1 from app_private.v15_rematches where unit=${quote(third)});
+  assert not exists(select 1 from app_private.friend_points where reason='v15_rematch');
+end$$;
+rollback;`);
+}
+console.log('PASS V16 open review releases for free after block, report or the other team cancels');
+run(`begin;
+select set_config('request.jwt.claim.sub',${quote(uid(5))},true);
+select public.socialing('cancel',jsonb_build_object('id',${quote(third)}));
+do $$begin
+  begin
+    perform public.socialing('start_team',jsonb_build_object('peer',${quote(uid(6))},'activity','boardgame','district','마포구','purpose','friend'));
+    raise exception 'cancel and reapply bypassed review';
+  exception when others then
+    assert sqlerrm='이전 신청의 재탐색 대기가 풀린 뒤 다시 신청할 수 있어요.', sqlerrm;
+  end;
+end$$;
+rollback;`);
 run(`delete from app_private.friend_points where owner=${quote(uid(6))};`);
 run(rematch(5));
 denied(rematch(6), '크레딧');
@@ -153,9 +200,7 @@ assert.equal(run('select count(*) from app_private.v15_rematches'), '0');
 for (const person of [5, 6]) {
   run(`select app_private.v15_credit_record(${quote(uid(person))},'v15_welcome','v15_welcome',100,null,null);`);
 }
-await Promise.allSettled([parallel(rematch(6)), parallel(rematch(6))]).then((results) => {
-  assert.equal(results.filter(({ status }) => status === 'fulfilled').length, 1);
-});
+await Promise.all([parallel(rematch(6)), parallel(rematch(6))]);
 assert.equal(asViewer(5, 'round_status').rematch.cost, 40);
 assert.equal(asViewer(5, 'round_status').rematch.waitHours, 72);
 assert.equal(run("select count(*) from app_private.friend_points where reason='v15_rematch' and delta=-20 and synthetic"), '2');
@@ -175,6 +220,8 @@ const metricsBody = quote(JSON.stringify({ cohort: [1, 2, 3, 4, 5, 6].map(uid),
   from: '2026-12-10T00:00:00Z', through: '2026-12-10T12:00:00Z' }));
 const metrics = `select public.v15_pilot_metrics(${metricsBody})`;
 assert.deepEqual(JSON.parse(run(as(9, metrics))), {});
+const v16Metrics = `select public.v16_pilot_metrics(${metricsBody})`;
+assert.deepEqual(JSON.parse(run(as(9, v16Metrics))), {});
 const productionFixture = `begin;
 update app_private.runtime set mock=false,test_now=null,environment='production' where singleton;
 insert into app_private.admins values(${quote(uid(9))});
@@ -195,6 +242,38 @@ assert.equal(measured.matching.teamRounds, 2);
 assert.equal(measured.matching.mutuallyAcceptedEdges, 1);
 assert.equal(measured.matching.matchedEdges, 1);
 assert.equal(measured.credit.earned, 0);
+const funnel = JSON.parse(run(productionFixture.replace(metrics + ';', v16Metrics + ';'))).v16;
+assert.equal(funnel.relationship.rooms, 1);
+assert.equal(funnel.relationship.photoRooms, 0);
+assert.equal(funnel.decisions.complete, 2);
+assert.equal(funnel.decisions.distinctSelectedEdges, 1);
+assert.deepEqual(JSON.parse(run(productionFixture.replace(metrics + ';',
+  "select public.v16_departure_summary('2026-01-01','2026-12-31');"))), {});
+
+run(`begin;
+update app_private.runtime set mock=false,test_now=null,environment='production' where singleton;
+update auth.users set created_at=now() where id in (${quote(uid(1))},${quote(uid(2))});
+update public.identity_verifications set provider='portone_v2' where user_id in (${quote(uid(1))},${quote(uid(2))});
+delete from public.face_verifications where user_id in (${quote(uid(1))},${quote(uid(2))});
+set local role authenticated;
+${actor(1)}
+select public.app_command('v16_signup_source','{"source":"friend"}');
+select public.app_command('v16_signup_source','{"source":"search"}');
+select public.app_command('delete_request','{"reason":"wait"}');
+select public.app_command('delete_request','{"reason":"wait"}');
+${actor(2)}
+select public.app_command('delete_request','{}');
+reset role;
+do $$begin
+  assert (select source='friend' from app_private.v16_signup_sources where person=${quote(uid(1))});
+  assert not exists(select 1 from app_private.v16_signup_sources where person=${quote(uid(2))});
+  assert (select count(*)=2 from public.private_user_data where user_id in (${quote(uid(1))},${quote(uid(2))})
+    and status='DELETION_REQUESTED');
+  assert (select total=1 from app_private.v16_departure_counts where reason='wait');
+  assert (select total=1 from app_private.v16_departure_counts where reason='skipped');
+end$$;
+rollback;`);
+console.log('PASS V16 signup attribution is immutable and optional departure feedback counts one deletion request');
 
 run(`do $$declare
   a uuid:='20000000-0000-4000-8000-000000000001'; b uuid:='20000000-0000-4000-8000-000000000002';

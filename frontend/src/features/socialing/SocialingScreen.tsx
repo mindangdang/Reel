@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Share } from 'react-native';
 import { Button, Busy, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, T } from '@/components/ui';
+import { useFriendGroup } from '@/features/friend-groups/api';
 import { useApp, useData } from '@/lib/api';
 import { useTeamOnboarding } from '@/features/social-profile/api';
 import { pilotOrigin } from '@/lib/config';
@@ -169,9 +170,12 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, rou
       {round?.activities.length ? <T>공통 희망 활동 · {round.activities.join(', ')}</T> : null}
       {round ? <RoundReview key={round.round ?? unit.id} data={round} now={now} /> : roundError}
     </>}
+    {unit.v15 && unit.state === 'EXPIRED' && round?.outcome === 'NO_RESPONSE' &&
+      <RoundReview key={round.round ?? unit.id} data={round} now={now} />}
     {!unit.v15 && unit.state === 'WAITING' && <T>그룹이 준비되면 수락 여부를 확인할 수 있어요.</T>}
     {unit.v15 && ['ACCEPTED', 'WAITING'].includes(unit.state) && <PartnerChat unit={unit.id} />}
     {unit.paired && ['ACCEPTED', 'WAITING'].includes(unit.state) && !editing && !round?.candidates.length &&
+      round?.outcome !== 'REVIEW_REQUIRED' &&
       <Button label="함께할 활동 조건 변경" variant="secondary" onPress={() => { setConditions(unit); setEditing(true); }} />}
     {editing && <>
       <ActivityConditions value={conditions} change={setConditions} districts={districts} />
@@ -179,11 +183,29 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, rou
       <Button label="돌아가기" variant="ghost" onPress={() => setEditing(false)} />
     </>}
     {hasOpenSocialing(unit.state) && (unit.state !== 'PENDING' || unit.owner) &&
-      <Button label={unit.state === 'PENDING' ? '초대 철회' : '소셜링 취소'} variant="ghost"
+      <Button label={unit.state === 'PENDING' ? '초대 철회' : unit.v15 ? '이번 참여 종료' : '소셜링 취소'} variant="ghost"
         disabled={write.isPending} onPress={() => update('cancel')} />}
-    {unit.state === 'MATCHED' && <NavRow title={unit.v15 ? '날짜와 그룹 대화 보기' : '내 그룹에서 결과 보기'} href="/my-group" icon="users" push />}
+    {unit.state === 'MATCHED' && (unit.v15 ? <AssignedGroup /> :
+      <NavRow title="내 그룹에서 결과 보기" href="/my-group" icon="users" push />)}
     {!hasOpenSocialing(unit.state) && <Button label="새 소셜링 시작" variant="secondary" onPress={startOver} />}
     <NavRow title="홈으로" href="/" icon="home" />
     <ErrorText error={write.error} />
   </>;
+}
+
+function AssignedGroup() {
+  const group = useFriendGroup();
+  if (group.isPending) return <Busy />;
+  if (group.error) return <ErrorText error={group.error} retry={() => void group.refetch()} />;
+  const data = group.data;
+  if (data?.state !== 'ACTIVE' || !data.room || !data.socialing || data.introRequired) {
+    return <NavRow title="내 그룹에서 결과 보기" href="/my-group" icon="users" push />;
+  }
+  return <Card>
+    <T type="h3">공통 일정</T>
+    {data.socialing.windows.map((window) => <T key={window.start}>
+      {seoulTime(window.start)}–{seoulTime(window.end, false)}
+    </T>)}
+    <NavRow title="그룹 대화 열기" href={{ pathname: '/group/[id]', params: { id: data.room } }} icon="users" push />
+  </Card>;
 }

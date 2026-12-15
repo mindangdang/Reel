@@ -33,7 +33,7 @@ jobs:
         with:
           deno-version: '2.9.9'
       - name: Type-check pilot Edge functions
-        run: deno check --no-lock --node-modules-dir=none infrastructure/supabase/functions/{pilot-payments,pilot-verification,pilot-apple-events,memory-photos}/index.ts
+        run: deno check --no-lock --node-modules-dir=none infrastructure/supabase/functions/{pilot-payments,pilot-verification,pilot-apple-events,memory-photos,group-moments,push-dispatch}/index.ts
       - name: Verify signed webhooks and safe Edge telemetry
         run: >-
           deno test --no-lock --node-modules-dir=none --allow-env=DONGNE_OBSERVABILITY_ENV,DONGNE_RELEASE_SHA,SENTRY_EDGE_DSN

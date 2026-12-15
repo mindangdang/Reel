@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { router, useIsFocused } from 'expo-router';
 import { useState } from 'react';
 import { z } from 'zod';
-import { Badge, Button, Card, Choice, Empty, ErrorText, Heading, NavRow, Row, Skeleton, T } from '@/components/ui';
+import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Skeleton, T } from '@/components/ui';
 import { money } from '@/features/experience-programs/contract';
 import { activities, seoulTime, type MatchConsent } from '@/features/socialing/contract';
 import { AvailableTimes } from '@/features/socialing/MatchForm';
@@ -20,7 +20,10 @@ const plan = z.object({
   options: z.array(option), appointment: idSchema.nullable(), version: z.number().nullable(),
   followup: z.boolean(), canChoose: z.boolean(), commonInterests: z.array(z.string()),
   canAddAvailability: z.boolean(), availabilityCount: z.number(),
+  directEnabled: z.boolean().default(false), directBudget: z.number().nullable().default(null),
 }).nullable();
+type PlanOption = z.infer<typeof option>;
+type DirectTerms = { title: string; minutes: number; estimate: number };
 
 export function ExperiencePlan({ match, preview = false, appointment }: {
   match: string; preview?: boolean; appointment?: string;
@@ -29,6 +32,7 @@ export function ExperiencePlan({ match, preview = false, appointment }: {
   const focused = useIsFocused();
   const [expanded, setExpanded] = useState(false);
   const [activity, setActivity] = useState<keyof typeof activities>();
+  const [direct, setDirect] = useState<string>();
   const key = [uid, 'socialing_plan', match];
   const read = useQuery({
     queryKey: [...key, activity ?? ''], placeholderData: (previous) => previous, enabled: Boolean(uid) && focused,
@@ -36,8 +40,8 @@ export function ExperiencePlan({ match, preview = false, appointment }: {
     queryFn: () => rpcOutput('socialing_plan', 'list', { match, activity }, plan),
   });
   const write = useMutation({
-    mutationFn: (item: z.infer<typeof option>) => rpcOutput('socialing_plan', 'choose', {
-      match, version: read.data?.version, activity: item.activity, venue: item.venue, startsAt: item.startsAt,
+    mutationFn: ({ item, terms }: { item: PlanOption; terms?: DirectTerms }) => rpcOutput('socialing_plan', 'choose', {
+      match, version: read.data?.version, activity: item.activity, venue: item.venue, startsAt: item.startsAt, direct: terms,
     }, idSchema),
     onSuccess: async (id) => {
       await Promise.all([
@@ -50,6 +54,7 @@ export function ExperiencePlan({ match, preview = false, appointment }: {
       ]);
       setExpanded(false);
       setActivity(undefined);
+      setDirect(undefined);
       if (!appointment) router.push({ pathname: '/group-activity/[id]', params: { id } });
     },
   });
@@ -58,6 +63,7 @@ export function ExperiencePlan({ match, preview = false, appointment }: {
   if (!read.data || (appointment && read.data.appointment !== appointment)) return null;
   const current = read.data.appointment;
   const canChoose = !preview && read.data.canChoose;
+  const canPropose = canChoose && read.data.directEnabled;
   const options = read.isPlaceholderData ? [] : read.data.options;
   if (current && !options.length && !appointment && !activity) return <NavRow
     href={{ pathname: '/group-activity/[id]', params: { id: current } }} title="현재 약속 보기" icon="calendar" push />;
@@ -74,13 +80,14 @@ export function ExperiencePlan({ match, preview = false, appointment }: {
     {!appointment && typeof current === 'string' && <NavRow href={{ pathname: '/group-activity/[id]', params: { id: current } }}
       title="현재 약속 보기" icon="calendar" push />}
     {expanded && !preview && <Row style={{ flexWrap: 'wrap' }}>
-      <Choice label="추천순" active={activity === undefined} onPress={() => setActivity(undefined)} />
+      <Choice label="추천순" active={activity === undefined} onPress={() => { setActivity(undefined); setDirect(undefined); }} />
       {(Object.keys(activities) as (keyof typeof activities)[]).map((id) =>
-        <Choice key={id} label={activities[id]} active={activity === id} onPress={() => setActivity(id)} />)}
+        <Choice key={id} label={activities[id]} active={activity === id} onPress={() => { setActivity(id); setDirect(undefined); }} />)}
     </Row>}
     {Boolean(activity) && options.length === 0 && <T>이 활동을 함께할 수 있는 시간과 장소가 없어요.</T>}
-    {(!appointment || expanded) && (expanded ? options : options.slice(0, 1)).map((item) =>
-      <Card key={[item.activity, item.venue, item.startsAt].join(':')}>
+    {(!appointment || expanded) && (expanded ? options : options.slice(0, 1)).map((item) => {
+      const optionKey = [item.activity, item.venue, item.startsAt].join(':');
+      return <Card key={optionKey}>
         {item.fixture && <Badge>합성 체험 장소</Badge>}
         <T type="h3">{item.label} · {item.place}</T>
         <T>{seoulTime(item.startsAt)} · {item.minutes}분</T>
@@ -90,13 +97,42 @@ export function ExperiencePlan({ match, preview = false, appointment }: {
           {item.benefitExpiresAt ? ' · ' + seoulTime(item.benefitExpiresAt) + ' 만료' : ''}</T>}
         <T type="small">{item.bookingRequired ? '사전 예약 필요 · 장소에 직접 예약을 확인해 주세요.' : '일정과 이용 가능 여부는 장소에 확인해 주세요.'}</T>
         {canChoose && <Button label={current ? '이 조건으로 약속 변경' : '이 추천으로 약속 제안'} busy={write.isPending}
-          onPress={() => write.mutate(item)} />}
-      </Card>)}
+          onPress={() => write.mutate({ item })} />}
+        {canPropose && <Button label={direct === optionKey ? '직접 제안 닫기' : '이 장소와 시간으로 직접 제안'} variant="ghost"
+          onPress={() => setDirect(direct === optionKey ? undefined : optionKey)} />}
+        {canPropose && direct === optionKey && <DirectPlanForm item={item} busy={write.isPending}
+          budget={read.data?.directBudget ?? undefined} submit={(terms) => write.mutate({ item, terms })} />}
+      </Card>;
+    })}
     {(Boolean(appointment) || expanded || (!preview && canChoose) || options.length > 1) && <Button label={expanded ? '다른 후보 접기' : '다른 활동과 시간 보기'}
-      variant="secondary" onPress={() => { setExpanded(!expanded); if (expanded) setActivity(undefined); }} />}
+      variant="secondary" onPress={() => {
+        setExpanded(!expanded);
+        if (expanded) { setActivity(undefined); setDirect(undefined); }
+      }} />}
     {Boolean(appointment) && expanded && <T type="small">조건을 바꾸면 네 명이 새 약속에 다시 동의해야 해요.</T>}
     <ErrorText error={write.error} />
     </Card>}
+  </>;
+}
+
+function DirectPlanForm({ item, budget, busy, submit }: {
+  item: PlanOption; budget?: number; busy: boolean; submit: (terms: DirectTerms) => void;
+}) {
+  const [title, setTitle] = useState('');
+  const [minutes, setMinutes] = useState(String(item.minutes));
+  const [estimate, setEstimate] = useState(String(item.finalPrice));
+  const duration = Number(minutes);
+  const price = Number(estimate);
+  const valid = title.trim().length >= 2 && /^\d{2,3}$/.test(minutes) && duration%15 === 0
+    && duration >= 30 && duration <= item.minutes && /^\d{1,6}$/.test(estimate)
+    && price >= item.finalPrice && price <= (budget ?? item.finalPrice);
+  return <>
+    <Field label="직접 제안할 활동" value={title} onChangeText={setTitle} maxLength={60} />
+    <Field label="활동 시간 (분)" value={minutes} onChangeText={setMinutes} keyboardType="number-pad" maxLength={3} />
+    <Field label="1인 예상 비용 (원)" value={estimate} onChangeText={setEstimate} keyboardType="number-pad" maxLength={6} />
+    <T type="small">최대 {item.minutes}분 · 예상 비용 {money(item.finalPrice)}~{money(budget ?? item.finalPrice)}</T>
+    <Button label="직접 조건으로 약속 제안" busy={busy} disabled={!valid}
+      onPress={() => submit({ title: title.trim(), minutes: duration, estimate: price })} />
   </>;
 }
 
