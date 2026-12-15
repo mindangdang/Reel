@@ -17,6 +17,15 @@ import { depositLabels, won } from '@/lib/format';
 
 export type SettingsParams = { section: string; identityVerificationId?: string; oauthError?: string };
 
+const departureReasons = [
+  ['no_partner', '함께 가입할 친구를 구하기 어려웠어요'], ['wait', '매칭까지 오래 걸렸어요'],
+  ['candidate_quality', '추천 팀이 마음에 들지 않았어요'], ['reconsideration', '재탐색 제한이 부담스러웠어요'],
+  ['conversation', '매칭 후 대화가 잘 이어지지 않았어요'], ['notifications', '미션이나 알림이 부담스러웠어요'],
+  ['scheduling', '약속을 잡기 어려웠어요'], ['meeting', '실제 만남이 만족스럽지 않았어요'],
+  ['credits', '크레딧 정책이 부담스러웠어요'], ['technical', '성능이나 오류 문제가 있었어요'],
+  ['safety', '개인정보나 안전 문제가 있었어요'], ['other', '기타'], ['skipped', '응답하지 않음'],
+] as const;
+
 export function SettingsScreen({ section, identityVerificationId, oauthError, contactSettings }: SettingsParams & { contactSettings: ReactNode }) {
   const colors = useColors();
   const self = useData('self');
@@ -26,6 +35,7 @@ export function SettingsScreen({ section, identityVerificationId, oauthError, co
   const deposits = useData('deposits', {}, section === 'deposits');
   const blocks = useData('blocks', {}, section === 'blocks');
   const [confirm, setConfirm] = useState(false);
+  const [departure, setDeparture] = useState<string>();
   if (self.isPending) return <Screen back><Busy /></Screen>;
   if (self.error || !self.data) return <Screen back><ErrorText error={self.error} retry={() => void self.refetch()} /></Screen>;
   const data = self.data;
@@ -77,8 +87,14 @@ export function SettingsScreen({ section, identityVerificationId, oauthError, co
       {!mockMode && <PilotEmailPreference uid={data.id} />}</> :
       section === 'delete' ? <><Heading title="회원 탈퇴 및 개인정보 삭제 요청" /><Card>
         <T color={colors.textSecondary}>요청하면 계정 이용이 중지돼요. 운영자가 처리 기준에 따라 개인정보를 검토하고 삭제합니다.</T>
+        {confirm && <>
+          <T type="h3">탈퇴 사유 (선택)</T>
+          {departureReasons.map(([id, label]) => <Choice key={id} label={label} active={departure === id}
+            onPress={() => setDeparture(departure === id ? undefined : id)} />)}
+        </>}
         <Button label={confirm ? '탈퇴 및 삭제 요청 확인' : '탈퇴 및 삭제 요청'} variant="danger" busy={update.isPending}
-          onPress={() => confirm ? update.mutate({ action: 'delete_request' }, { onSuccess: () => router.replace('/') }) : setConfirm(true)} />
+          onPress={() => confirm ? update.mutate({ action: 'delete_request', body: { reason: departure } },
+            { onSuccess: () => router.replace('/') }) : setConfirm(true)} />
       </Card></> : <><Heading title="고객지원" /><Card>
         <T type="h3">보증금이나 체크인에 문제가 있나요?</T>
         <T color={colors.textSecondary}>심사 중인 보증금은 보증금 내역에서 이의제기를 제출할 수 있어요.</T>

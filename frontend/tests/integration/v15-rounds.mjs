@@ -198,6 +198,8 @@ const metricsBody = quote(JSON.stringify({ cohort: [1, 2, 3, 4, 5, 6].map(uid),
   from: '2026-12-10T00:00:00Z', through: '2026-12-10T12:00:00Z' }));
 const metrics = `select public.v15_pilot_metrics(${metricsBody})`;
 assert.deepEqual(JSON.parse(run(as(9, metrics))), {});
+const v16Metrics = `select public.v16_pilot_metrics(${metricsBody})`;
+assert.deepEqual(JSON.parse(run(as(9, v16Metrics))), {});
 const productionFixture = `begin;
 update app_private.runtime set mock=false,test_now=null,environment='production' where singleton;
 insert into app_private.admins values(${quote(uid(9))});
@@ -218,6 +220,13 @@ assert.equal(measured.matching.teamRounds, 2);
 assert.equal(measured.matching.mutuallyAcceptedEdges, 1);
 assert.equal(measured.matching.matchedEdges, 1);
 assert.equal(measured.credit.earned, 0);
+const funnel = JSON.parse(run(productionFixture.replace(metrics + ';', v16Metrics + ';'))).v16;
+assert.equal(funnel.relationship.rooms, 1);
+assert.equal(funnel.relationship.photoRooms, 0);
+assert.equal(funnel.decisions.complete, 2);
+assert.equal(funnel.decisions.distinctSelectedEdges, 1);
+assert.deepEqual(JSON.parse(run(productionFixture.replace(metrics + ';',
+  "select public.v16_departure_summary('2026-01-01','2026-12-31');"))), {});
 
 run(`do $$declare
   a uuid:='20000000-0000-4000-8000-000000000001'; b uuid:='20000000-0000-4000-8000-000000000002';

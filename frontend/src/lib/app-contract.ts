@@ -40,7 +40,8 @@ type CommandBodies = {
   invitation_consent: { acceptingInvites: boolean };
   terms: EmptyBody;
   mock_identity: EmptyBody;
-  delete_request: EmptyBody;
+  delete_request: { reason?: string } | EmptyBody;
+  v16_signup_source: { source: string };
   set_location: Position;
   mock_face: { photo: string };
   save_profile: { nickname: string; gender: string; bio?: string; interests: string[] } & Partial<Position>;
@@ -67,7 +68,7 @@ type CommandBodies = {
 };
 export type AppCommand = {
   [Action in keyof CommandBodies]: { action: Action } &
-    (CommandBodies[Action] extends EmptyBody ? { body?: EmptyBody } : { body: CommandBodies[Action] });
+    (EmptyBody extends CommandBodies[Action] ? { body?: CommandBodies[Action] } : { body: CommandBodies[Action] });
 }[keyof CommandBodies];
 
 export const queryResponse: { [Action in AppQuery]: z.ZodType<Responses[Action]> } = {
