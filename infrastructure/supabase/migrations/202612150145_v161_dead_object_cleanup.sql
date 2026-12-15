@@ -26,8 +26,10 @@ drop function if exists app_private.friend_group_pilot(uuid[],timestamptz,timest
 
 -- Metrics views with zero references anywhere; the monthly_* operator
 -- views are preserved.
-drop view if exists app_private.trust_metrics;
+-- mvp_metrics reads trust_metrics (migration 005), so the dependent
+-- view must be dropped first; PostgreSQL refuses the reverse order.
 drop view if exists app_private.mvp_metrics;
+drop view if exists app_private.trust_metrics;
 
 -- Dead execute grants behind the revoked app_private schema usage
 -- (migration 098). Unreachable today; removed so a future schema-usage
