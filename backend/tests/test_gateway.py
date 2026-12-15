@@ -33,8 +33,6 @@ requires_live_model = pytest.mark.skipif(
 )
 
 
-
-
 @asynccontextmanager
 async def gateway_client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     async with (

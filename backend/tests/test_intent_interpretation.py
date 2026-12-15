@@ -29,8 +29,6 @@ TEXT = "이번 주말에 성수에서 카공하고 저녁 먹을 친구 구하�
 pytestmark = pytest.mark.anyio
 
 
-
-
 class IntentStub(ModelStub):
     def __init__(self) -> None:
         super().__init__()
