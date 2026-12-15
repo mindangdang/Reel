@@ -16,8 +16,10 @@ export type JsonRpc = 'app_query' | 'app_command' | 'experience_catalog' | 'expe
  * typed-argument functions go through rpcCall with the same transport/contract
  * reporting and zod validation instead of open-coding supabase.rpc per feature.
  */
-export async function rpcCall<Schema extends z.ZodType>(
-  rpc: keyof Database['public']['Functions'], args: Record<string, unknown>, schema: Schema,
+type Functions = Database['public']['Functions'];
+
+export async function rpcCall<Name extends keyof Functions, Schema extends z.ZodType>(
+  rpc: Name, args: Functions[Name]['Args'], schema: Schema,
   options?: { fallback?: string; serverMessage?: boolean },
 ): Promise<z.output<Schema>> {
   const { data, error, status } = await supabase.rpc(rpc, args);

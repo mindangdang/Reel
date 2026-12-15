@@ -189,17 +189,28 @@ export type Database = {
         ];
       };
       discovery_revisions: {
-        Row: { viewer: string; revision: number };
+        Row: {
+          revision: number;
+          viewer: string;
+        };
         ComputedFields: never;
-        Insert: { viewer: string; revision?: number };
-        Update: { viewer?: string; revision?: number };
-        Relationships: [{
-          foreignKeyName: 'discovery_revisions_viewer_fkey';
-          columns: ['viewer'];
-          isOneToOne: true;
-          referencedRelation: 'profiles';
-          referencedColumns: ['user_id'];
-        }];
+        Insert: {
+          revision?: number;
+          viewer: string;
+        };
+        Update: {
+          revision?: number;
+          viewer?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "discovery_revisions_viewer_fkey";
+            columns: ["viewer"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
       };
       disputes: {
         Row: {
@@ -844,13 +855,13 @@ export type Database = {
       };
       private_user_data: {
         Row: {
-          age_tolerance: number;
-          max_travel_minutes: number;
           accepting_invites: boolean;
+          age_tolerance: number;
           birth_date: string | null;
           created_at: string;
           face_at: string | null;
           identity_at: string | null;
+          max_travel_minutes: number;
           notifications_enabled: boolean;
           status: string;
           terms_at: string | null;
@@ -858,26 +869,26 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
-          age_tolerance?: number;
-          max_travel_minutes?: number;
           accepting_invites?: boolean;
+          age_tolerance?: number;
           birth_date?: string | null;
           created_at?: string;
           face_at?: string | null;
           identity_at?: string | null;
+          max_travel_minutes?: number;
           notifications_enabled?: boolean;
           status?: string;
           terms_at?: string | null;
           user_id: string;
         };
         Update: {
-          age_tolerance?: number;
-          max_travel_minutes?: number;
           accepting_invites?: boolean;
+          age_tolerance?: number;
           birth_date?: string | null;
           created_at?: string;
           face_at?: string | null;
           identity_at?: string | null;
+          max_travel_minutes?: number;
           notifications_enabled?: boolean;
           status?: string;
           terms_at?: string | null;
@@ -1139,91 +1150,144 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      contact_privacy: { Args: { action: string; body?: Json }; Returns: Json };
-      discovery_preferences: { Args: { action: string; body?: Json }; Returns: Json };
-      invite_readiness: { Args: { action: string; body?: Json }; Returns: Json };
-      situation_home: { Args: { action: string; body?: Json }; Returns: Json };
-      social_profile: { Args: { action: string; body?: Json }; Returns: Json };
-      social_story: { Args: { action: string; body?: Json }; Returns: Json };
-      can_read_group_message_at: { Args: { gid: string; sender: string; sent_at: string }; Returns: boolean };
-      group_journey_lightning: { Args: { mid: string; share?: boolean }; Returns: boolean };
+      activity_card_facts: { Args: { ids: string[] }; Returns: Json };
+      activity_connections: { Args: { action: string; body?: Json }; Returns: Json };
+      activity_demand: { Args: { action: string; body?: Json }; Returns: Json };
+      activity_list_context: {
+        Args: { group_ids: string[]; program_ids: string[] };
+        Returns: Json;
+      };
       app_command: { Args: { action: string; body?: Json }; Returns: Json };
-      friend_commitment: { Args: { action: string; body?: Json }; Returns: Json };
-      socialing: { Args: { action: string; body?: Json }; Returns: Json };
-      socialing_feedback: { Args: { action: string; body?: Json }; Returns: Json };
-      socialing_missions: { Args: { action: string; body?: Json }; Returns: Json };
-      socialing_hold: { Args: { action: string; body?: Json }; Returns: Json };
-      socialing_activity_credit: { Args: { action: string; body?: Json }; Returns: Json };
-      socialing_plan: { Args: { action: string; body?: Json }; Returns: Json };
-      socialing_partner_chat: { Args: { action: string; body?: Json }; Returns: Json };
-      socialing_shares: { Args: { action: string; body?: Json }; Returns: Json };
-      socialing_benefits: { Args: { action: string; body?: Json }; Returns: Json };
-      socialing_invite_preview: { Args: { invite: string }; Returns: Json };
-      friend_group: { Args: { action: string; body?: Json }; Returns: Json };
-      group_moments: { Args: { action: string; body?: Json }; Returns: Json };
-      group_notification_preferences: { Args: { action: string; body?: Json }; Returns: Json };
-      friend_group_conversation: { Args: { action: string; body?: Json }; Returns: Json };
-      friend_points: { Args: { action: string; body?: Json }; Returns: Json };
-      friend_activity: { Args: { action: string; body?: Json }; Returns: Json };
-      friend_program: { Args: { action: string; body?: Json }; Returns: Json };
-      program_exchange: { Args: { action: string; body?: Json }; Returns: Json };
-      pilot_health: { Args: { action?: string; worker?: string }; Returns: Json };
-      my_activity_facts: { Args: { action: string; body?: Json }; Returns: Json };
-      pilot_operations: { Args: { action: string; body?: Json }; Returns: Json };
-      pilot_access: { Args: { action: string; body?: Json }; Returns: Json };
-      pilot_face_review: { Args: { action: string; target?: string; photo?: string }; Returns: Json };
       app_query: { Args: { action: string; body?: Json }; Returns: Json };
+      can_draft_experience: { Args: Record<PropertyKey, never>; Returns: boolean };
+      can_read_experience_photo: { Args: { object_name: string }; Returns: boolean };
+      can_read_friend_group_photo: { Args: { object_name: string }; Returns: boolean };
       can_read_group_chat: { Args: { gid: string }; Returns: boolean };
       can_read_group_message: { Args: { gid: string; sender: string }; Returns: boolean };
+      can_read_group_message_at: {
+        Args: { gid: string; sender: string; sent_at: string };
+        Returns: boolean;
+      };
       can_read_meeting_revision: { Args: { mid: string }; Returns: boolean };
-      can_read_experience_photo: { Args: { object_name: string }; Returns: boolean };
       can_read_profile: { Args: { uid: string }; Returns: boolean };
+      can_read_v16_moment_message: { Args: { wanted_message: string }; Returns: boolean };
       claim_content_jobs: { Args: Record<PropertyKey, never>; Returns: Json };
       claim_kakao_routes: { Args: { uid?: string }; Returns: Json };
       claim_push: { Args: Record<PropertyKey, never>; Returns: Json };
       claim_routes: { Args: { uid: string }; Returns: Json };
+      community_activity_summary: { Args: { group_id: string }; Returns: Json };
+      community_quality: { Args: { ids: string[] }; Returns: Json };
+      contact_privacy: { Args: { action: string; body?: Json }; Returns: Json };
       content_operation: { Args: { action: string; body?: Json }; Returns: Json };
       content_operation_item: { Args: { activity_id: string }; Returns: Json };
       content_operation_write: { Args: { action: string; body?: Json }; Returns: Json };
-      experience_command: { Args: { action: string; body?: Json }; Returns: Json };
-      product_observation: { Args: { action: string; body?: Json }; Returns: Json };
-      experience_partner: { Args: { action: string; body?: Json }; Returns: Json };
-      experience_query: { Args: { action: string; body?: Json }; Returns: Json };
-      activity_card_facts: { Args: { ids: string[] }; Returns: Json };
-      activity_list_context: { Args: { program_ids: string[]; group_ids: string[] }; Returns: Json };
-      activity_demand: { Args: { action: string; body?: Json }; Returns: Json };
-      experience_follow: { Args: { action: string; body?: Json }; Returns: Json };
-      community_quality: { Args: { ids: string[] }; Returns: Json };
-      experience_connections: { Args: { action: string; body?: Json }; Returns: Json };
-      social_pods: { Args: { action: string; body?: Json }; Returns: Json };
-      activity_connections: { Args: { action: string; body?: Json }; Returns: Json };
-      community_activity_summary: { Args: { group_id: string }; Returns: Json };
-      experience_summary: { Args: { cohort_id: string }; Returns: Json };
+      discovery_preferences: { Args: { action: string; body?: Json }; Returns: Json };
+      discovery_preview: { Args: { action: string; body?: Json }; Returns: Json };
       experience_catalog: { Args: { action: string; body?: Json }; Returns: Json };
       experience_catalog_write: { Args: { action: string; body?: Json }; Returns: Json };
+      experience_command: { Args: { action: string; body?: Json }; Returns: Json };
+      experience_connections: { Args: { action: string; body?: Json }; Returns: Json };
+      experience_follow: { Args: { action: string; body?: Json }; Returns: Json };
+      experience_partner: { Args: { action: string; body?: Json }; Returns: Json };
+      experience_query: { Args: { action: string; body?: Json }; Returns: Json };
+      experience_summary: { Args: { cohort_id: string }; Returns: Json };
       finish_content_job: {
         Args: { candidates: Json; failure_code?: string; job_attempt: number; job_id: string };
         Returns: boolean;
       };
       finish_memory_photo_cleanup: { Args: { photos: string[] }; Returns: undefined };
       finish_push: { Args: { batch: Json }; Returns: undefined };
-      intent_catalog: { Args: { action: string; body?: Json }; Returns: Json };
-      group_recruitment: { Args: { action: string; body?: Json }; Returns: Json }
+      friend_activity: { Args: { action: string; body?: Json }; Returns: Json };
+      friend_commitment: { Args: { action: string; body?: Json }; Returns: Json };
+      friend_group: { Args: { action: string; body?: Json }; Returns: Json };
+      friend_group_conversation: { Args: { action: string; body?: Json }; Returns: Json };
+      friend_points: { Args: { action: string; body?: Json }; Returns: Json };
+      friend_program: { Args: { action: string; body?: Json }; Returns: Json };
       group_experience_read: { Args: { action: string; body?: Json }; Returns: Json };
       group_experience_write: { Args: { action: string; body?: Json }; Returns: Json };
+      group_journey_lightning: { Args: { mid: string; share?: boolean }; Returns: boolean };
+      group_moments: { Args: { action: string; body?: Json }; Returns: Json };
+      group_notification_preferences: { Args: { action: string; body?: Json }; Returns: Json };
       group_preflight: { Args: { body: Json }; Returns: Json };
-      kakao_route_current:
-        | { Args: { a: string; ar: string; b: string; br: string }; Returns: boolean }
-        | { Args: { a: string; ar: string; b: string; br: string; lease_id: string }; Returns: boolean };
+      group_recruitment: { Args: { action: string; body?: Json }; Returns: Json };
+      group_recruitment_before_pilot: { Args: { action: string; body?: Json }; Returns: Json };
+      guard_v16_group_push: { Args: { batch: Json }; Returns: Json };
+      intent_catalog: { Args: { action: string; body?: Json }; Returns: Json };
+      invite_readiness: { Args: { action: string; body?: Json }; Returns: Json };
+      joint_experience: { Args: { action: string; body?: Json }; Returns: Json };
+      kakao_route_current: {
+        Args: { a: string; ar: string; b: string; br: string; lease_id: string };
+        Returns: boolean;
+      };
       lightning_read: { Args: { action: string; body?: Json }; Returns: Json };
       lightning_write: { Args: { action: string; body?: Json }; Returns: Json };
       manage_memory_photo: {
         Args: { actor: string; consent?: boolean; mid: string; operation: string; photo: string };
         Returns: Json;
       };
-      universal_intent: { Args: { action: string; body?: Json }; Returns: Json };
+      my_activity_facts: { Args: { action: string; body?: Json }; Returns: Json };
+      partner_business: { Args: { action: string; body?: Json }; Returns: Json };
       pending_memory_photo_cleanup: { Args: Record<PropertyKey, never>; Returns: string[] };
+      pilot_access: { Args: { action: string; body?: Json }; Returns: Json };
+      pilot_ai_reserve: {
+        Args: { all_day: number; all_minute: number; user_day: number; user_minute: number };
+        Returns: number;
+      };
+      pilot_apple_event: {
+        Args: { event_id: string; kind: string; occurred_at: string; subject: string };
+        Returns: undefined;
+      };
+      pilot_face_preview_for: { Args: { actor: string; target: string }; Returns: Json };
+      pilot_face_review: {
+        Args: { action: string; photo?: string; target?: string };
+        Returns: Json;
+      };
+      pilot_health: { Args: { action?: string; worker?: string }; Returns: Json };
+      pilot_identity: {
+        Args: { actor: string; attempt?: string; operation: string; proof?: Json };
+        Returns: Json;
+      };
+      pilot_operations: { Args: { action: string; body?: Json }; Returns: Json };
+      pilot_payment_begin: {
+        Args: {
+          pg_channel: string;
+          pg_mode: string;
+          pg_store: string;
+          pid: string;
+          v: number;
+          who: string;
+        };
+        Returns: string;
+      };
+      pilot_payment_cancel_ready: {
+        Args: { payment: string; worker_lease: string };
+        Returns: boolean;
+      };
+      pilot_payment_claim: { Args: Record<PropertyKey, never>; Returns: Json };
+      pilot_payment_finish: { Args: { payment: string; worker_lease: string }; Returns: undefined };
+      pilot_payment_lookup: { Args: { payment: string; who?: string }; Returns: Json };
+      pilot_payment_observe: {
+        Args: {
+          payment: string;
+          pg_at: string;
+          pg_paid: string;
+          pg_state: string;
+          pg_transaction: string;
+        };
+        Returns: string;
+      };
+      pilot_profile_photo: {
+        Args: { actor: string; object_name?: string; operation: string };
+        Returns: Json;
+      };
+      pilot_profile_photo_readable: { Args: { object_name: string }; Returns: boolean };
+      product_observation: { Args: { action: string; body?: Json }; Returns: Json };
+      program_exchange: { Args: { action: string; body?: Json }; Returns: Json };
       record_face: {
+        Args: { photo: string; ref: string; source: string; uid: string };
+        Returns: undefined;
+      };
+      record_face_before_pilot: {
         Args: { photo: string; ref: string; source: string; uid: string };
         Returns: undefined;
       };
@@ -1231,25 +1295,77 @@ export type Database = {
         Args: { birthday: string; provider: string; ref: string; uid: string };
         Returns: undefined;
       };
-      store_kakao_route:
-        | { Args: { a: string; ar: string; b: string; br: string; outcome: string; travel_minutes: number }; Returns: undefined }
-        | { Args: { a: string; ar: string; b: string; br: string; lease_id: string; outcome: string; travel_minutes: number }; Returns: boolean };
-      store_route: {
-        Args: { a: string; ar: string; b: string; br: string; travel_minutes: number };
+      record_identity_before_pilot: {
+        Args: { birthday: string; provider: string; ref: string; uid: string };
         Returns: undefined;
       };
+      situation_home: { Args: { action: string; body?: Json }; Returns: Json };
+      social_pods: { Args: { action: string; body?: Json }; Returns: Json };
+      social_profile: { Args: { action: string; body?: Json }; Returns: Json };
+      social_story: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_activity_credit: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_benefits: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_feedback: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_hold: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_invite_preview: { Args: { invite: string }; Returns: Json };
+      socialing_missions: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_partner_chat: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_photo: {
+        Args: { actor: string; consent?: boolean; mid: string; operation: string; photo: string };
+        Returns: Json;
+      };
+      socialing_pilot_metrics: { Args: { body: Json }; Returns: Json };
+      socialing_plan: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_shares: { Args: { action: string; body?: Json }; Returns: Json };
+      store_kakao_route: {
+        Args: {
+          a: string;
+          ar: string;
+          b: string;
+          br: string;
+          lease_id: string;
+          outcome: string;
+          travel_minutes: number;
+        };
+        Returns: boolean;
+      };
       transit_consent: { Args: { action: string; body?: Json }; Returns: Json };
-      v5_product_metrics: { Args: { month_start: string }; Returns: Json };
+      universal_intent: { Args: { action: string; body?: Json }; Returns: Json };
+      v15_album_photo: {
+        Args: {
+          actor: string;
+          appointment: string;
+          consent: boolean;
+          mid: string;
+          operation: string;
+          photo: string;
+        };
+        Returns: Json;
+      };
+      v15_pilot_metrics: { Args: { body: Json }; Returns: Json };
       v15_team_invite_preview: { Args: { invite: string }; Returns: Json };
       v15_team_onboarding: { Args: { action: string; body?: Json }; Returns: Json };
+      v16_departure_summary: { Args: { first_month: string; last_month: string }; Returns: Json };
+      v16_moment_media: {
+        Args: {
+          actor: string;
+          digest?: string;
+          mission_id?: string;
+          note?: string;
+          operation: string;
+          wanted_id: string;
+          wanted_room: string;
+        };
+        Returns: Json;
+      };
+      v16_pilot_metrics: { Args: { body: Json }; Returns: Json };
+      v5_product_metrics: { Args: { month_start: string }; Returns: Json };
       v7_discovery: { Args: { action: string; body?: Json }; Returns: Json };
       v7_market: { Args: { action: string; body?: Json }; Returns: Json };
       v7_market_metrics: { Args: { month_start: string }; Returns: Json };
       v7_proposal: { Args: { action: string; body?: Json }; Returns: Json };
       v7_relationship: { Args: { action: string; body?: Json }; Returns: Json };
-      discovery_preview: { Args: { action: string; body?: Json }; Returns: Json };
-      joint_experience: { Args: { action: string; body?: Json }; Returns: Json };
-      partner_business: { Args: { action: string; body?: Json }; Returns: Json };
       v82_people: { Args: { action: string; body?: Json }; Returns: Json };
     };
     Enums: {
