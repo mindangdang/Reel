@@ -62,7 +62,7 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
   const closed = group?.engagement && ['EXPIRED', 'CLOSED'].includes(group.engagement.state) ? group.engagement : undefined;
   return <Screen pageWidth={720} location={region} back={manage}>
     {manage && <Heading title={section === 'activity' ? '그룹 활동' : '그룹 관리'} />}
-    {!manage && !active && !status.isPending && <Heading title="내 동네 친구 그룹" />}
+    {!manage && !active && !status.isPending && <Heading title="오늘의 다음 행동" subtitle="지금 필요한 한 가지를 먼저 확인해요." />}
     {status.isPending && <Skeleton count={2} />}
     <ErrorText error={status.error} retry={() => void status.refetch()} />
     {group && !active && <>
@@ -111,7 +111,6 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
       {studyingCards ? <>
         {group.engagement && <GroupEngagementNotice engagement={group.engagement} />}
         <IntroDeck key={active} group={group} room={active} initial={Math.max(0, unseen)} close={closeIntro} />
-        {!manage && <SocialShortcuts />}
       </>
         : <>
           {group.socialing && <>
@@ -133,8 +132,7 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
         </>}
       {group.introRequired && <IntroSafety group={group} room={active} />}
     </> : null}
-    {!manage && !active && <SocialShortcuts />}
-    {!active && <NavRow href="/activities" title="공개 활동 둘러보기" icon="compass" />}
+    {!active && <NavRow href="/activities" title="공개 활동 둘러보기" subtitle="소셜링과 별도로 신청할 수 있어요." icon="compass" />}
   </Screen>;
 }
 
@@ -145,13 +143,6 @@ function SocialingContext({ details }: { details: NonNullable<FriendGroup['socia
     {details.windows.map(({ start, end }) => <T key={start} type="small">{seoulTime(start)}–{seoulTime(end, false)}</T>)}
     <T type="small">함께 가능한 시간이에요. 장소와 비용을 확인하고 각자 동의하면 확정돼요.</T>
   </Card>;
-}
-
-function SocialShortcuts() {
-  return <Row style={{ flexWrap: 'wrap' }}>
-    <NavRow href={{ pathname: '/social-action', params: { intent: 'interest', source: 'home' } }} title="호감 메시지" icon="message-circle" push />
-    <NavRow href={{ pathname: '/social-action', params: { intent: 'joint', source: 'home' } }} title="공동 참여 요청" icon="users" push />
-  </Row>;
 }
 
 function GroupOverview({ group, room, self }: {
@@ -210,7 +201,6 @@ function GroupOverview({ group, room, self }: {
       </Row>
       {engagement && <GroupEngagementNotice engagement={engagement} />}
       <Button label="그룹 대화하기" icon="message-circle" onPress={() => router.push(chat)} />
-      <SocialShortcuts />
     </Card>
     <Card>
       <Heading title={next.title} subtitle={next.subtitle} />

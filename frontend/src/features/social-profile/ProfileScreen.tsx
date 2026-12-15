@@ -44,7 +44,7 @@ function ProfileContent({ self }: { self: Self }) {
     finally { setBusy(false); }
   }
   return <Screen location={self.region}>
-    <Heading title="내 정보" />
+    <Heading title="내 프로필" subtitle="관계와 만남 기록은 실제 활동과 만남을 기준으로 관리해요." />
     <Card>
       <T type="h3" accessibilityRole="header">프로필</T>
       <Row style={{ gap: 13 }}><Avatar path={self.photo} name={self.nickname ?? '내'} size={72} />
@@ -66,11 +66,14 @@ function ProfileContent({ self }: { self: Self }) {
       {copy === 'failed' && <T accessibilityLiveRegion="polite">클립보드에 복사하지 못했어요. 브라우저 권한을 확인해 주세요.</T>}
     </Card>
     <Card>
-      <T type="h3" accessibilityRole="header">기타</T>
-      <NavRow href="/my-applications" title="신청 상황" icon="calendar" />
-      <NavRow href="/activity-history" title="활동 이력" icon="clock" />
-      <NavRow href="/friend-points" title="내 포인트" icon="star" />
-      <NavRow href="/friends" title="내 친구" icon="users" />
+      <T type="h3" accessibilityRole="header">친구와 만남</T>
+      <NavRow href="/friends" title="가입 친구와 실제 관계" icon="users" />
+      <NavRow href="/activity-history" title="만남 기록" icon="clock" />
+      <NavRow href="/my-applications" title="공개 활동 신청 내역" icon="calendar" />
+    </Card>
+    <Card>
+      <T type="h3" accessibilityRole="header">크레딧과 기록</T>
+      <NavRow href="/friend-points" title="크레딧 잔액 및 원장" subtitle="잔액·예치·보상·반환 기록을 구분해요." icon="star" />
     </Card>
     <Card>
       <T type="h3" accessibilityRole="header">설정 및 지원</T>
