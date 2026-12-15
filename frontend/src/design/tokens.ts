@@ -7,7 +7,8 @@ export const light = {
   warningForeground: '#7c490b', warningSurface: '#fff1d5',
   dangerForeground: '#a92f40', dangerSurface: '#ffebee',
   mapBackground: '#d9e9f8', mapLand: '#eaf4ed', mapBorder: '#687e78',
-  glass: 'rgba(255,255,255,0.84)', glassBorder: 'rgba(255,255,255,0.92)',
+  glass: 'rgba(255,255,255,0.72)', glassBorder: 'rgba(255,255,255,0.65)',
+  glassHighlight: 'rgba(255,255,255,0.9)', glassInput: 'rgba(255,255,255,0.55)',
   shadow: '#000000', overlay: 'rgba(0,0,0,0.53)', shadowSoft: 'rgba(0,0,0,0.12)', dark: false,
 };
 
@@ -20,8 +21,15 @@ export const dark: typeof light = {
   warningForeground: '#ffcf83', warningSurface: '#3c2b16',
   dangerForeground: '#ffadb7', dangerSurface: '#48262f',
   mapBackground: '#1a2f48', mapLand: '#243a39', mapBorder: '#819d97',
-  glass: 'rgba(23,34,53,0.86)', glassBorder: 'rgba(255,255,255,0.17)',
+  glass: 'rgba(23,34,53,0.78)', glassBorder: 'rgba(255,255,255,0.22)',
+  glassHighlight: 'rgba(255,255,255,0.3)', glassInput: 'rgba(255,255,255,0.08)',
   shadow: '#000000', overlay: 'rgba(0,0,0,0.53)', shadowSoft: 'rgba(0,0,0,0.12)', dark: true,
 };
 
 export const layout = { maxWidth: 800, gutter: 20, tabsHeight: 67, dockWidth: 520, glassRadius: 28 };
+
+export const motion = {
+  pressScale: 0.96,
+  spring: { stiffness: 320, damping: 24, mass: 1 },
+  duration: { fast: 180, normal: 350 },
+};

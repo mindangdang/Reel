@@ -3,7 +3,7 @@ import { peopleHref } from '@/features/people-discovery/api';
 import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ComponentProps, type ComponentRef, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { FlatList, TextInput, View } from 'react-native';
+import { FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Badge, Busy, Button, useColors, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, T } from '@/components/ui';
 import { useExperienceFlags } from '@/features/activities/api';
@@ -116,15 +116,18 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   if (item.introRequired) return <RequiredChatIntro room={id} />;
   const remaining = daysLeft(item.deadline, self.data?.now);
   const next = meetings.data?.find((m) => m.groupId === id && ['VOTING', 'FUNDING', 'CONFIRMED'].includes(m.status));
-  const summary = <View style={{ gap: 11, paddingBottom: 8 }}>
+  const summary = <View style={{ gap: 10, paddingBottom: 4 }}>
     <Heading title={item.name} subtitle={item.description} />
     {Boolean(item.intentTitle) && <Badge icon="calendar">{item.intentTitle}</Badge>}
-    <Row style={{ flexWrap: 'wrap', gap: 5 }}>
+    <Row style={{ flexWrap: 'wrap', gap: 6 }}>
       <Badge icon="users">{groupLabels[item.status]} · {item.memberCount}명</Badge>
       {remaining !== null && !['VERIFIED', 'EXPIRED', 'DISBANDED'].includes(item.status) &&
         <Badge tone="attention" icon="clock">첫 만남까지 {remaining}일</Badge>}
     </Row>
-    <T type="small" color={colors.textSecondary}>구성원 · {item.members.map((member) => member.nickname).join(', ')}</T>
+    <Row style={{ gap: 6, alignItems: 'flex-start' }}>
+      <Icon name="users" size={15} color={colors.textMuted} />
+      <T type="small" color={colors.textSecondary} style={{ flex: 1 }}>{item.members.map((member) => member.nickname).join(', ')}</T>
+    </Row>
     {item.friendGroup ? <>
       <NavRow href="/" title="홈에서 그룹 활동과 멤버 보기" icon="users" />
       <ChatMemberIntroductions room={id} />
@@ -192,11 +195,12 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
       }} data={combined} keyExtractor={(message) => message.id} keyboardShouldPersistTaps="handled" initialNumToRender={10}
       contentContainerStyle={{
         width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: layout.gutter,
-        paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + (composer ? composerHeight + 28 : 22),
+        paddingTop: 16, paddingBottom: Math.max(insets.bottom, 12) + (composer ? composerHeight + 28 : 22),
       }}
-      ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 14 }}>
+      ListHeaderComponent={<View style={{ gap: 10, paddingBottom: 16 }}>
         {summary}
-        <Row><Icon name="message-circle" /><T type="h3" accessibilityRole="header">단체 채팅</T></Row>
+        <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: 6 }} />
+        <Row style={{ gap: 7 }}><Icon name="message-circle" size={19} /><T type="h3" accessibilityRole="header">단체 채팅</T></Row>
         {item.friendGroup && item.canChat && <GroupChatActions room={id} now={self.data ? Date.parse(self.data.now) : loadedAt}
           showStarters={chat.isSuccess && !combined.some((message) => message.kind !== 'SYSTEM') && !hasDraft}
           draft={(value) => { if (!draft.hasText()) draft.write(value); input.current?.focus(); }}

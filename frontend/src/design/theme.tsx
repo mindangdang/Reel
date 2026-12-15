@@ -42,3 +42,23 @@ export function feedback(kind: 'selection' | 'success' = 'selection') {
   const response = kind === 'success' ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : Haptics.selectionAsync();
   void response.catch(() => {});
 }
+
+export function useReduceMotion() {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      const preference = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+      if (!preference) return;
+      const sync = () => setReduced(preference.matches);
+      sync();
+      preference.addEventListener('change', sync);
+      return () => preference.removeEventListener('change', sync);
+    }
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then((value) => { if (mounted) setReduced(value); }).catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+    return () => { mounted = false; subscription.remove(); };
+  }, []);
+  return reduced;
+}

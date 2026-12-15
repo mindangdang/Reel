@@ -13,17 +13,19 @@ export function GlassSurface({ children, style, blurTarget, radius = layout.glas
   const reduced = useReduceTransparency();
   const nativeGlass = !reduced && Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   const blur = !reduced && !nativeGlass && (Platform.OS !== 'android' || (Number(Platform.Version) >= 31 && blurTarget));
+  const glassy = nativeGlass || blur;
   return <View {...props} style={[styles.shell, {
-    backgroundColor: nativeGlass ? undefined : colors.surfaceElevated, borderRadius: radius,
-    borderColor: nativeGlass ? colors.glassBorder : colors.border, shadowColor: colors.shadow,
-    boxShadow: '0 8px 24px ' + colors.shadowSoft,
-  }, (nativeGlass || blur) && { backgroundColor: 'transparent' }, style]}>
+    backgroundColor: glassy ? 'transparent' : colors.surfaceElevated, borderRadius: radius,
+    borderColor: glassy ? colors.glassBorder : colors.border, shadowColor: colors.shadow,
+    boxShadow: '0 12px 32px ' + colors.shadowSoft,
+  }, style]}>
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
       {nativeGlass ? <GlassView style={StyleSheet.absoluteFill} glassEffectStyle="regular" /> : blur ? <>
-        <BlurView style={StyleSheet.absoluteFill} tint={colors.dark ? 'dark' : 'light'} intensity={36}
+        <BlurView style={StyleSheet.absoluteFill} tint={colors.dark ? 'dark' : 'light'} intensity={52}
           blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
       </> : null}
+      {glassy && <View style={[styles.specular, { backgroundColor: colors.glassHighlight }]} />}
     </View>
     {children}
   </View>;
@@ -33,4 +35,6 @@ const styles = StyleSheet.create({
   shell: {
     borderWidth: StyleSheet.hairlineWidth,
   },
+  // Light-facing edge highlight: the detail that reads as glass, not translucent plastic.
+  specular: { position: 'absolute', top: 0, left: 18, right: 18, height: StyleSheet.hairlineWidth, opacity: 0.8 },
 });
