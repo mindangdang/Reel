@@ -41,3 +41,10 @@ node scripts/test-suites.mjs upgrade v13.2.1
 `npm run test:benchmark -- v15-rounds 10 30`은 격리 DB에서 고정 입력으로 후보 개설, 제출 정산, 후보 수와 성사 결과를 반복 측정합니다. 크기를 생략하면 10·30·100·300·1,000명 입력을 사용합니다. 결과는 로컬 합성 입력과 테스트 호스트 조건에서 해석합니다. [V15.0 측정 결과](V15.0_MATCHING_PERFORMANCE.md)
 
 `npm run test:benchmark -- socialing`은 격리 DB의 고정 입력에서 소셜링 배치 시간, 매칭 수, 점수와 안전·일정 위반을 출력합니다. 크기를 줄여 검증하려면 `npm run test:benchmark -- socialing 10 30`을 실행합니다. 약속 추천 지연은 `npm run test:db -- socialing-team`의 `V14 appointment recommendation`에서 봅니다. [V14.0 측정 결과](V14.0_REPORT.md)
+
+## V16 검증
+
+- npm run test:db -- v15-rounds friend-groups v16-moments v16-notifications release-security로 라운드, 약속, 사진, 선택 알림, 권한을 검사한다.
+- npm run test:e2e -- socialing으로 360px 라이트 및 390px 다크 Chromium의 전체 흐름을 실행한다. DONGNE_E2E_SCREENSHOTS=1과 DONGNE_E2E_SCREENSHOT_DIR을 지정하면 캡처를 저장한다.
+- node scripts/test-suites.mjs upgrade v15.0 및 node scripts/test-suites.mjs upgrade v14.0은 기존 행 보존과 마이그레이션 재적용을 검사한다.
+- npm run test:benchmark -- v15-rounds로 매칭 성능을 재현하고 node scripts/simulate-v16-credit.mjs로 크레딧 모델을 실행한다.

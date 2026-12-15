@@ -83,3 +83,9 @@ npm run dev
 - [검사 명령과 통과 기준](docs/TESTING.md) · [프로젝트 개발 기준](docs/DEVELOPMENT.md)
 - [웹·DB 배포](docs/DEPLOYMENT_RUNBOOK.md) · [공급자 설정](docs/PROVIDER_SETUP.md) · [파일럿 운영](docs/PILOT_RUNBOOK.md)
 - [이전 버전과 업그레이드](docs/RELEASES.md)
+
+## V16 사진 모먼트와 재탐색
+
+팀 소셜링을 시작하면 그룹 대화에서 선택 사진 미션, 사진 모먼트, 답장과 반응을 사용할 수 있습니다. 격리 데모는 npm run demo로 열고, npm run demo:time -- round로 합성 상대 팀의 라운드를 진행합니다. 그룹 사진은 동의를 받은 뒤 공유합니다.
+
+[V16 제품 사양](docs/V16.0_PRODUCT_SPEC.md) · [개발 보고서](docs/V16.0_REPORT.md) · [검증 명령](docs/TESTING.md)
