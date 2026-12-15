@@ -39,9 +39,13 @@ export function invalidateAccountQueries(uid: string | null | undefined, scopes?
  * Derived from the uid key prefix instead of a hand-maintained scope list, so new
  * features cannot leak stale personal data by forgetting to register a scope.
  */
-export function resetAccountQueries(uid: string | null | undefined) {
-  if (!uid) return Promise.resolve();
-  return queryClient.resetQueries({ predicate: accountQueryPredicate(uid) });
+export async function resetAccountQueries(uid: string | null | undefined) {
+  if (!uid) return;
+  // Cancel first: resetQueries alone waits for in-flight fetches to settle,
+  // which would let a stale personal response land (and block the caller)
+  // after a privacy revision.
+  await queryClient.cancelQueries({ predicate: accountQueryPredicate(uid) });
+  await queryClient.resetQueries({ predicate: accountQueryPredicate(uid) });
 }
 
 export function observeSession() {
