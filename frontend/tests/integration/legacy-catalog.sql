@@ -43,3 +43,23 @@ begin
   assert to_regprocedure('app_private.group_invite_candidates(uuid,integer,text,uuid)') is not null;
   assert not has_function_privilege('authenticated','app_private.group_invite_candidates(uuid,integer,text,uuid)','EXECUTE');
 end $$;
+
+-- V16.1 (migration 145): dead objects stay dropped; lease-aware overloads stay.
+do $$
+begin
+  assert to_regprocedure('app_private.intent_rank(numeric,numeric,numeric,numeric,int,numeric,numeric,numeric)') is null, 'Dead intent_rank exists';
+  assert to_regprocedure('app_private.group_card_v61(uuid,uuid)') is null, 'Dead group_card_v61 exists';
+  assert to_regprocedure('app_private.group_route_authorized_v61(app_private.group_route_requests)') is null, 'Dead group_route_authorized_v61 exists';
+  assert to_regprocedure('app_private.legacy_invite_pair(uuid,uuid)') is null, 'Dead legacy_invite_pair exists';
+  assert to_regprocedure('public.store_route(uuid,uuid,uuid,uuid,int)') is null, 'Dead store_route exists';
+  assert to_regprocedure('public.store_kakao_route(uuid,uuid,uuid,uuid,int,text)') is null, 'Superseded store_kakao_route exists';
+  assert to_regprocedure('public.kakao_route_current(uuid,uuid,uuid,uuid)') is null, 'Superseded kakao_route_current exists';
+  assert to_regprocedure('app_private.recruitment_refresh(uuid,uuid,uuid,jsonb,bool)') is null, 'Superseded recruitment_refresh exists';
+  assert to_regprocedure('app_private.friend_group_repeat_30d(timestamptz,timestamptz)') is null, 'Dead friend_group_repeat_30d exists';
+  assert to_regprocedure('app_private.friend_group_pilot(uuid[],timestamptz,timestamptz)') is null, 'Dead friend_group_pilot exists';
+  assert to_regclass('app_private.trust_metrics') is null, 'Dead trust_metrics view exists';
+  assert to_regclass('app_private.mvp_metrics') is null, 'Dead mvp_metrics view exists';
+  assert to_regprocedure('public.store_kakao_route(uuid,uuid,uuid,uuid,int,text,uuid)') is not null, 'Lease-aware store_kakao_route missing';
+  assert to_regprocedure('public.kakao_route_current(uuid,uuid,uuid,uuid,uuid)') is not null, 'Lease-aware kakao_route_current missing';
+  assert to_regprocedure('app_private.recruitment_refresh(uuid,uuid,uuid,jsonb,bool,bool)') is not null, 'Current recruitment_refresh missing';
+end $$;

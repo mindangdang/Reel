@@ -7,7 +7,7 @@ const categories = [
   ['NO_SHOW', '무단 불참'], ['OPERATOR', '운영 문제'], ['OTHER', '기타'],
 ] as const;
 
-export type SafetyDetails = { category: string; text: string; protect: boolean; block: boolean };
+type SafetyDetails = { category: string; text: string; protect: boolean; block: boolean };
 
 export function SafetyForm({ busy, allowMove, allowBlock, submit, cancel }: {
   busy: boolean; allowMove?: boolean; allowBlock?: boolean; submit: (details: SafetyDetails) => void; cancel: () => void;

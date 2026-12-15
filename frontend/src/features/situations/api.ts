@@ -6,7 +6,7 @@ import type { SituationCard } from './contract';
 
 const result = z.object({ ok: z.literal(true) });
 type Target = Pick<SituationCard, 'id' | 'kind'>;
-export type TrackSource = 'impression' | 'representative' | 'recommended' | 'favorite' | 'frequent' | 'recent' | 'search' | 'picker' | 'friend_search';
+type TrackSource = 'impression' | 'representative' | 'recommended' | 'favorite' | 'frequent' | 'recent' | 'search' | 'picker' | 'friend_search';
 
 /** Only catalog IDs and a fixed source leave the device. Custom search input never does. */
 export function recordSituation(uid: string, source: TrackSource, target?: Target) {

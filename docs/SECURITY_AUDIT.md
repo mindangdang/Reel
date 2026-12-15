@@ -1,5 +1,7 @@
 # V12.1 보안 감사
 
+> V12.1 시점 감사 기록입니다. 현행 보안 경계는 [아키텍처](ARCHITECTURE.md)와 V16.1 데이터베이스 감사를 따릅니다.
+
 ## 범위와 위협
 
 브라우저, PostgREST·RPC, Supabase Auth·Storage·Realtime, Edge Functions, PortOne, AI Gateway 사이의 권한 경계를 확인했습니다. 브라우저의 계정 ID·거래 결과·좌표·정확도는 검증 전까지 신뢰하지 않습니다. 일반 사용자, 차단된 상대, 소속이 다른 공급자, MFA 미완료 운영자, 지연·중복된 공급자 이벤트를 구분했습니다.
@@ -17,7 +19,7 @@
 
 ## DB 인벤토리와 회귀 검사
 
-`DONGNE_SECURITY_INVENTORY=1 npm run test:db -- release-security`는 격리 DB에서 관계·RLS, 정책, 함수 소유자·SECURITY DEFINER·search_path, EXECUTE 및 기본 ACL, 발행 테이블·열을 출력합니다. 일반 출력의 PASS는 실제 PostgREST 인증 대조까지 포함합니다. 전체 카탈로그는 Supabase 관리 스키마를 포함하며 추가 마이그레이션에 따라 수치가 달라집니다. [카탈로그 쿼리](../frontend/tests/integration/release-security-inventory.sql) · [검증 절차](TESTING.md#v121-릴리스-검증)
+`DONGNE_SECURITY_INVENTORY=1 npm run test:db -- release-security`는 격리 DB에서 관계·RLS, 정책, 함수 소유자·SECURITY DEFINER·search_path, EXECUTE 및 기본 ACL, 발행 테이블·열을 출력합니다. 일반 출력의 PASS는 실제 PostgREST 인증 대조까지 포함합니다. 전체 카탈로그는 Supabase 관리 스키마를 포함하며 추가 마이그레이션에 따라 수치가 달라집니다. [카탈로그 쿼리](../frontend/tests/integration/release-security-inventory.sql) · [검증 절차](TESTING.md)
 
 | 영역 | 발견 및 조치 |
 | --- | --- |

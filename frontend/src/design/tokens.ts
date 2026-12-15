@@ -8,7 +8,7 @@ export const light = {
   dangerForeground: '#a92f40', dangerSurface: '#ffebee',
   mapBackground: '#d9e9f8', mapLand: '#eaf4ed', mapBorder: '#687e78',
   glass: 'rgba(255,255,255,0.84)', glassBorder: 'rgba(255,255,255,0.92)',
-  shadow: '#000000', dark: false,
+  shadow: '#000000', overlay: 'rgba(0,0,0,0.53)', shadowSoft: 'rgba(0,0,0,0.12)', dark: false,
 };
 
 export const dark: typeof light = {
@@ -21,8 +21,7 @@ export const dark: typeof light = {
   dangerForeground: '#ffadb7', dangerSurface: '#48262f',
   mapBackground: '#1a2f48', mapLand: '#243a39', mapBorder: '#819d97',
   glass: 'rgba(23,34,53,0.86)', glassBorder: 'rgba(255,255,255,0.17)',
-  shadow: '#000000', dark: true,
+  shadow: '#000000', overlay: 'rgba(0,0,0,0.53)', shadowSoft: 'rgba(0,0,0,0.12)', dark: true,
 };
 
 export const layout = { maxWidth: 800, gutter: 20, tabsHeight: 67, dockWidth: 520, glassRadius: 28 };
-export type ColorTokens = typeof light;

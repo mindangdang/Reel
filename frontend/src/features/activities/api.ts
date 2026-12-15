@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput, type JsonRpc } from '@/infrastructure/supabase/rpc';
-import { queryClient, useApp } from '@/lib/api';
+import { invalidateAccountQueries, isCurrentAccount, useApp } from '@/lib/api';
 
 export const activitySchema = z.object({
   id: idSchema, kind: z.enum(['EVENT', 'ACTIVITY_RECIPE']),
@@ -59,10 +59,9 @@ export function useExperienceWrite(rpc: WriteRpc) {
     mutationFn: ({ action, body }: { action: string; body: RpcBody }) => rpcOutput(rpc, action, body, writeResult),
     onMutate: () => useApp.getState().uid,
     onSuccess: async (_result, { action }, uid) => {
-      if (!uid || uid !== useApp.getState().uid || action === 'view' || action === 'report') return;
-      const names = new Set(['activity_detail', 'activity_feed', 'social_wishlist', 'situation_home', 'intent_catalog', 'group_experience', 'groups', 'group', 'chat',
-        'meetings', 'meeting', 'invites', 'notifications']);
-      await queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === uid && names.has(String(queryKey[1])) });
+      if (!isCurrentAccount(uid) || action === 'view' || action === 'report') return;
+      await invalidateAccountQueries(uid, ['activity_detail', 'activity_feed', 'social_wishlist', 'situation_home', 'intent_catalog',
+        'group_experience', 'groups', 'group', 'chat', 'meetings', 'meeting', 'invites', 'notifications']);
     },
   });
 }

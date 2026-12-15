@@ -1,8 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
-import { rpcOutput } from '@/infrastructure/supabase/rpc';
-import { queryClient, supabase, useApp } from '@/lib/api';
+import { rpcOutput, rpcCall } from '@/infrastructure/supabase/rpc';
+import { queryClient, useApp } from '@/lib/api';
 
 import { activityFrequencies, activitySlots } from './availability';
 
@@ -47,9 +47,8 @@ export function useCommunityQuality(ids: string[]) {
   return useQuery({
     queryKey: [uid, qualityKey, selected], enabled: ready && selected.length > 0, staleTime: 30_000,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('community_quality', { ids: selected });
-      if (error) throw new Error('활동 평가를 불러오지 못했어요.');
-      return z.array(z.object({ id: idSchema, quality: publicQuality })).parse(data);
+      return rpcCall('community_quality', { ids: selected },
+        z.array(z.object({ id: idSchema, quality: publicQuality })), { fallback: '활동 평가를 불러오지 못했어요.' });
     },
   });
 }

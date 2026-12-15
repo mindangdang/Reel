@@ -12,7 +12,6 @@ export const slotLabels: Record<ActivitySlot, string> = {
 export const activityFrequencies = ['ANY', 'ONCE', 'RECURRING'] as const;
 export type ActivityFrequency = typeof activityFrequencies[number];
 export const frequencyLabels: Record<ActivityFrequency, string> = { ANY: '횟수 상관없음', ONCE: '한 번', RECURRING: '여러 회차' };
-const shortSessionMinutes = 90;
 
 const localSlot = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Seoul', weekday: 'short', hour: 'numeric', hourCycle: 'h23' });
 const slotWords = /(?:(?:평일|주말|토요일|일요일)(?:에|의)?\s*(?:오전|아침|점심|오후|저녁)?|공강(?:\s*시간)?|수업\s*(?:전후|전|후)|(?:오전|아침|점심|오후)(?:\s*시간)?|퇴근(?:\s*후)?)(?:에는|에|\s*때)?/gu;
@@ -77,18 +76,8 @@ export function matchesActivityRegion(candidate: string | null, region: string) 
     || activitySearchKey(candidate ?? '') === key;
 }
 
-export function matchesFrequency(program: Program, frequency: ActivityFrequency) {
-  if (frequency === 'ANY') return true;
-  if (program.sessionCount == null) return false;
-  return frequency === 'ONCE' ? program.sessionCount === 1 : program.sessionCount > 1;
-}
-
 export function nextSessionMinutes(program: Program) {
   const minutes = (Date.parse(program.nextEndsAt ?? '') - Date.parse(program.nextStartsAt ?? '')) / 60_000;
   return minutes > 0 && Number.isFinite(minutes) ? minutes : undefined;
 }
 
-export function matchesShortSession(program: Program) {
-  const minutes = nextSessionMinutes(program);
-  return minutes !== undefined && minutes <= shortSessionMinutes;
-}

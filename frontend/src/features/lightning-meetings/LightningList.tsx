@@ -5,12 +5,6 @@ import { invitationLabels, lightningLabels, type Lightning } from './api';
 
 export const pendingLightning = (item: Lightning) => item.status === 'PENDING' && item.myStatus === 'INVITED';
 
-export function lightningSection(item: Lightning) {
-  if (['EXPIRED', 'CANCELLED', 'COMPLETED'].includes(item.status) || ['EXPIRED', 'DECLINED', 'WITHDRAWN'].includes(item.myStatus ?? '')) return 'history';
-  if (item.status === 'CONFIRMED' && (item.host || item.myStatus === 'ACCEPTED')) return 'confirmed';
-  return pendingLightning(item) ? 'received' : 'waiting';
-}
-
 export function LightningRow({ item }: { item: Lightning }) {
   return <Card>
     <Row style={{ flexWrap: 'wrap' }}>

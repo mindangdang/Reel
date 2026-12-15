@@ -2,9 +2,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { activitySchema } from '@/features/activities/api';
 import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
-import { supabase } from '@/infrastructure/supabase/client';
-import { rpcOutput } from '@/infrastructure/supabase/rpc';
-import { useApp, queryClient } from '@/lib/api';
+import { rpcOutput, rpcCall } from '@/infrastructure/supabase/rpc';
+import { invalidateAccountQueries, isCurrentAccount, useApp } from '@/lib/api';
 
 export const accessSchema = z.object({ allowed: z.boolean(), super: z.boolean() });
 export const jobSchema = z.array(z.object({
@@ -31,9 +30,8 @@ export function useOperationItem(id: string) {
   const uid = useApp((state) => state.uid);
   return useQuery({ queryKey: [uid, 'content_operations', 'item', id], enabled: Boolean(uid && id),
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('content_operation_item', { activity_id: id });
-      if (error) throw new Error('콘텐츠를 편집할 수 없어요.');
-      return itemSchema.parse(data);
+      return rpcCall('content_operation_item', { activity_id: id }, itemSchema,
+        { fallback: '콘텐츠를 편집할 수 없어요.' });
     } });
 }
 
@@ -43,9 +41,8 @@ export function useOperationWrite() {
       rpcOutput('content_operation_write', action, body, z.object({ ok: z.boolean(), id: idSchema.optional() })),
     onMutate: () => useApp.getState().uid,
     onSuccess: async (_value, _request, uid) => {
-      if (!uid || uid !== useApp.getState().uid) return;
-      const names = new Set(['content_operations', 'activity_feed', 'activity_detail', 'experience_flags']);
-      await queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === uid && names.has(String(queryKey[1])) });
+      if (!isCurrentAccount(uid)) return;
+      await invalidateAccountQueries(uid, ['content_operations', 'activity_feed', 'activity_detail', 'experience_flags']);
     },
   });
 }

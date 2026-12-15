@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { socialingMatch } from '@/features/socialing/contract';
-import { queryClient, useApp } from '@/lib/api';
+import { invalidateAccountQueries, queryClient, useApp } from '@/lib/api';
 
 export const schedules = {
   WEEKDAY_MORNING: '평일 오전', WEEKDAY_LUNCH: '평일 점심', WEEKDAY_AFTERNOON: '평일 오후',
@@ -51,7 +51,6 @@ const group = z.object({
   socialing: socialingMatch.nullable().default(null),
 });
 export type FriendGroup = z.infer<typeof group>;
-export type GroupEngagement = z.infer<typeof engagement>;
 const agreement = z.object({
   required: z.number(), count: z.number(), version: z.number(), canAgree: z.boolean(), agreed: z.boolean(),
 }).nullable();
@@ -137,7 +136,7 @@ export function useFriendGroupWrite() {
       const scopes = action === 'review' ? ['group', 'groups', 'friend_points']
         : action === 'rematch' ? ['socialing']
           : action === 'privacy' ? ['group', 'groups', 'photo', 'friend_activity', 'friend_points'] : ['friend_points'];
-      return Promise.all(scopes.map((scope) => queryClient.invalidateQueries({ queryKey: [uid, scope] })));
+      return invalidateAccountQueries(uid, scopes);
     },
   });
 }
@@ -150,8 +149,7 @@ export function useActivityAgreementWrite(id: string) {
     onSuccess: (value) => {
       if (!uid || uid !== useApp.getState().uid) return;
       queryClient.setQueryData([uid, 'friend_group', 'activity_agreement', { id }], value);
-      return Promise.all(['friend_group', 'friend_commitment', 'socialing_activity_credit'].map((key) =>
-        queryClient.invalidateQueries({ queryKey: [uid, key] })));
+      return invalidateAccountQueries(uid, ['friend_group', 'friend_commitment', 'socialing_activity_credit']);
     },
     onError: () => uid === useApp.getState().uid
       ? queryClient.invalidateQueries({ queryKey: [uid, 'friend_group', 'activity_agreement', { id }] }) : undefined,
@@ -170,8 +168,7 @@ export function useFriendAction() {
       if (!uid || uid !== useApp.getState().uid) return;
       const keys = [rpc, 'friend_points', 'activity_connections'];
       if (rpc === 'friend_activity') keys.push('friend_group');
-      return Promise.all([...new Set(keys)].map((key) =>
-        queryClient.invalidateQueries({ queryKey: [uid, key] })));
+      return invalidateAccountQueries(uid, [...new Set(keys)]);
     },
   });
 }

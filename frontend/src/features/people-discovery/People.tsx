@@ -104,7 +104,7 @@ function PeopleResults({ scope, scopeId, personId, initialQuery, initialRegion }
   </Screen>;
 }
 
-export function PersonCard({ person, scope, scopeId }: { person: Person; scope: Scope; scopeId?: string }) {
+function PersonCard({ person, scope, scopeId }: { person: Person; scope: Scope; scopeId?: string }) {
   const colors = useColors();
   const write = usePeopleWrite();
   const safety = useCommand();

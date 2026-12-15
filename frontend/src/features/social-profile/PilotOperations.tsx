@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { z } from 'zod';
 import { Busy, Button, Card, ErrorText, Field, Heading, NavRow, Row, Screen, T } from '@/components/ui';
-import { rpcOutput } from '@/infrastructure/supabase/rpc';
+import { rpcCall, rpcOutput } from '@/infrastructure/supabase/rpc';
 import { supabase, useApp, useData } from '@/lib/api';
 import { confirmed, verification } from './pilot-api';
 
@@ -106,9 +106,8 @@ function OperatorTools({ uid }: { uid: string | null }) {
   const health = useQuery({
     queryKey: [...base, 'health'], gcTime: 0,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('pilot_health', { action: 'status' });
-      if (error) throw new Error('운영 상태를 확인할 수 없어요.');
-      return healthResult.parse(data);
+      return rpcCall('pilot_health', { action: 'status' }, healthResult,
+        { fallback: '운영 상태를 확인할 수 없어요.' });
     },
   });
   const participant = useQuery({ queryKey: [...base, 'participant', searched], enabled: Boolean(searched), gcTime: 0,
@@ -184,9 +183,8 @@ function FaceReview({ uid }: { uid: string | null }) {
   const [confirmRetake, setConfirmRetake] = useState(false);
   const list = useQuery({ queryKey: [uid, 'pilot_face_review'], enabled: false, gcTime: 0,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('pilot_face_review', { action: 'list' });
-      if (error) throw new Error('검토가 필요한 사진 목록을 가져오지 못했어요.');
-      return pendingPhotos.parse(data);
+      return rpcCall('pilot_face_review', { action: 'list' }, pendingPhotos,
+        { fallback: '검토가 필요한 사진 목록을 가져오지 못했어요.' });
     } });
   const view = useMutation({
     mutationFn: async (target: string) => {
@@ -198,8 +196,8 @@ function FaceReview({ uid }: { uid: string | null }) {
   });
   const review = useMutation({
     mutationFn: async ({ action, target }: { action: string; target: NonNullable<typeof preview> }) => {
-      const { error } = await supabase.rpc('pilot_face_review', { action, target: target.uid, photo: target.photo });
-      if (error) throw new Error('검토 결과를 저장하지 못했어요. 최신 사진으로 다시 확인해 주세요.');
+      await rpcCall('pilot_face_review', { action, target: target.uid, photo: target.photo }, z.unknown(),
+        { fallback: '검토 결과를 저장하지 못했어요. 최신 사진으로 다시 확인해 주세요.' });
     },
     onSuccess: async () => { setPreview(undefined); view.reset(); await list.refetch(); },
   });

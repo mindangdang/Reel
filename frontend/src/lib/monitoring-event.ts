@@ -1,8 +1,8 @@
 import type { ErrorEvent } from '@sentry/browser';
 
-export const browserCodes = ['unhandled', 'route', 'rpc_transport', 'rpc_contract', 'oauth_gateway', 'pass_gateway', 'payment_gateway'] as const;
+const browserCodes = ['unhandled', 'route', 'rpc_transport', 'rpc_contract', 'oauth_gateway', 'pass_gateway', 'payment_gateway'] as const;
 export type BrowserErrorCode = typeof browserCodes[number];
-export type MonitoringConfig = { origin: string; environment: 'staging' | 'production'; release: string };
+type MonitoringConfig = { origin: string; environment: 'staging' | 'production'; release: string };
 
 export function publicSentryOrigin(dsn: string | undefined) {
   if (!dsn) return null;

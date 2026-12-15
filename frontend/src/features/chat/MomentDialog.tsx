@@ -7,7 +7,7 @@ export function MomentDialog({ title, onClose, children }: { title: string; onCl
   const colors = useColors();
   const insets = useSafeAreaInsets();
   return <Modal visible animationType="none" transparent accessibilityLabel={title} onRequestClose={onClose}>
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
       <View accessibilityViewIsModal style={[styles.panel, { backgroundColor: colors.surface,
         paddingBottom: Math.max(14, insets.bottom), borderColor: colors.border }]}>
         <Row style={{ justifyContent: 'space-between' }}>
@@ -23,7 +23,7 @@ export function MomentDialog({ title, onClose, children }: { title: string; onCl
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: '#0008' },
+  backdrop: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   panel: { width: '100%', maxWidth: 550, maxHeight: '90%', paddingTop: 12, paddingHorizontal: 16, gap: 8,
     borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: StyleSheet.hairlineWidth },
 });

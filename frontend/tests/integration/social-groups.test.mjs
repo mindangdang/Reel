@@ -860,7 +860,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     await t.test('경로 작업과 월간 분석의 권한 및 소표본 비공개', () => {
       const output = database(`
         begin;
-        select has_function_privilege('authenticated','public.kakao_route_current(uuid,uuid,uuid,uuid)','execute')
+        select has_function_privilege('authenticated','public.kakao_route_current(uuid,uuid,uuid,uuid,uuid)','execute')
           or has_function_privilege('authenticated','public.v5_product_metrics(date)','execute');
         select public.v5_product_metrics((date_trunc('month',now())-interval '1 month')::date)='{}'::jsonb;
         delete from app_private.local_fixture_authorization;

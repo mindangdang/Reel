@@ -1,5 +1,5 @@
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { launchImageLibraryAsync } from 'expo-image-picker';
+import { renderJpeg } from './image-jpeg';
 import { supabase } from './api';
 import { apiKey, apiUrl } from './config';
 
@@ -18,17 +18,9 @@ export async function choosePrivatePhoto() {
   const result = await launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: false, exif: false });
   if (result.canceled) return undefined;
   const asset = result.assets[0];
-  const edit = ImageManipulator.manipulate(asset.uri);
-  if (Math.max(asset.width, asset.height) > 1100) edit.resize(asset.width >= asset.height ? { width: 1100 } : { height: 1100 });
-  const image = await edit.renderAsync();
-  try {
-    const { base64 } = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.76, base64: true });
-    if (!base64) throw new Error('선택한 사진을 열 수 없어요.');
-    return Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
-  } finally {
-    image.release();
-    edit.release();
-  }
+  const { base64 } = await renderJpeg(asset, { maxDimension: 1100, compress: 0.76, base64: true });
+  if (!base64) throw new Error('선택한 사진을 열 수 없어요.');
+  return Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
 }
 
 export async function photoDataUrl(id: string, scope?: 'socialing') {

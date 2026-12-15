@@ -1,8 +1,8 @@
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { idSchema } from '@/infrastructure/supabase/contracts';
-import { rpcOutput } from '@/infrastructure/supabase/rpc';
-import { supabase, useApp } from '@/lib/api';
+import { rpcOutput, rpcCall } from '@/infrastructure/supabase/rpc';
+import { useApp } from '@/lib/api';
 
 import { trustSchema } from './contract';
 
@@ -49,9 +49,8 @@ export function useFriendTeamInvite(token?: string) {
   return useQuery({
     queryKey: ['v15_team_invite_preview', token], enabled: Boolean(token), retry: false,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('v15_team_invite_preview', { invite: token ?? '' });
-      if (error) throw new Error('친구 초대장을 불러오지 못했어요.');
-      return z.object({ expiresAt: z.string() }).nullable().parse(data);
+      return rpcCall('v15_team_invite_preview', { invite: token ?? '' },
+        z.object({ expiresAt: z.string() }).nullable(), { fallback: '친구 초대장을 불러오지 못했어요.' });
     },
   });
 }

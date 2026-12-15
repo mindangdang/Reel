@@ -4,7 +4,7 @@ import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { observeSession, queryClient, supabase, useApp, useData } from '@/lib/api';
+import { observeSession, queryClient, resetAccountQueries, supabase, useApp, useData } from '@/lib/api';
 import { ThemeProvider, useColors } from '@/design/theme';
 import { useDiscoveryRevisions } from '@/features/discovery/api';
 import { getLocalAiOrigin } from '@/features/ai/config';
@@ -42,8 +42,7 @@ function Routes() {
       event: '*', schema: 'public', table: 'chat_policy_revisions', filter: `viewer=eq.${uid}`,
     }, () => {
       useApp.getState().clear();
-      void Promise.all(['profile', 'group', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment', 'story_discovery', 'story_photo', 'photo', 'v7_discovery', 'v7_proposal', 'v7_relationship', 'experience_programs', 'v82_people', 'v82_program_summary', 'joint_experience', 'discovery_preview', 'community_activity_summary', 'activity_connections', 'activity_card_facts', 'friend_group', 'friend_activity', 'friend_commitment', 'friend_program', 'friend_points', 'socialing', 'socialing-peers', 'socialing-shares', 'socialing-benefits'].map((action) =>
-        queryClient.resetQueries({ queryKey: [uid, action] })));
+      void resetAccountQueries(uid);
     }).subscribe();
     return () => { void supabase.removeChannel(channel); };
   }, [uid, active]);

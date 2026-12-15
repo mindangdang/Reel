@@ -1,5 +1,8 @@
 import { supabase } from '@/infrastructure/supabase/client';
 
+// Fire-and-forget pilot telemetry: deliberately bypasses rpcCall so observation
+// failures never surface to users or pollute transport/contract error reporting.
+
 export function observeDiscoverySearch() {
   void supabase.rpc('product_observation', { action: 'search' }).then(() => undefined, () => undefined);
 }
@@ -9,7 +12,7 @@ export function observeProgramDetail(cohort: string, shared: boolean) {
     .then(() => undefined, () => undefined);
 }
 
-export const socialSources = ['home', 'group_member', 'group_chat', 'private_chat', 'friend_list', 'activity_detail', 'activity_completed'] as const;
+const socialSources = ['home', 'group_member', 'group_chat', 'private_chat', 'friend_list', 'activity_detail', 'activity_completed'] as const;
 export type SocialSource = typeof socialSources[number];
 
 export function socialSource(value: unknown): SocialSource | undefined {

@@ -73,7 +73,7 @@ export type IntentAvailability = z.infer<typeof availabilitySlot>;
 export type OwnIntent = z.infer<typeof ownIntent>;
 export type PublicIntent = z.infer<typeof publicIntent>;
 export type IntentCatalog = z.infer<typeof catalogSchema>;
-export type InterpretedIntent = z.infer<typeof interpretedIntent>;
+type InterpretedIntent = z.infer<typeof interpretedIntent>;
 
 export function intentTimezone() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Seoul';

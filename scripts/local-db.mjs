@@ -23,6 +23,24 @@ function legacyStack(registered) {
   return main ?? candidates[0];
 }
 
+
+// Surface the actionable part of a Supabase CLI failure (stage, migration,
+// PostgreSQL ERROR/SQLSTATE) instead of a generic message. Lines are filtered
+// and credential-shaped values redacted so tokens never reach CI logs.
+export function failureDiagnostic(error) {
+  const raw = [error?.stderr, error?.stdout].filter(Boolean).join('\n');
+  const lines = raw.split('\n')
+    .filter((line) => /ERROR|FATAL|SQLSTATE|DETAIL:|HINT:|migration|failed/i.test(line))
+    .map((line) => line
+      .replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, 'postgresql://<redacted>')
+      .replace(/\b(?:eyJ[\w-]+\.[\w-]+\.[\w-]+|sbp_[\w-]+|sk-[\w-]+)\b/g, '<redacted>')
+      .replace(/(password|token|secret|api[_-]?key)(\s*[:=]\s*)\S+/gi, '$1$2<redacted>')
+      .trim())
+    .filter(Boolean)
+    .slice(0, 12);
+  return lines.length ? `\n진단:\n${lines.join('\n')}` : '';
+}
+
 export function databaseTarget(workdir) {
   if (workdir) return { workdir };
   const list = JSON.parse(supabaseCommand(['stack', 'list'], { workdir: infrastructure }));
@@ -50,8 +68,8 @@ export function runDatabase(command, target = databaseTarget()) {
   try {
     const output = supabaseCommand(args, command === 'install' ? { workdir: target.workdir } : target);
     return command === 'status' ? JSON.parse(output) : undefined;
-  } catch {
-    throw new Error(`로컬 Supabase ${command} 단계에 실패했습니다. 포트, 스택 상태와 잠금 파일을 확인해 주세요.`);
+  } catch (error) {
+    throw new Error(`로컬 Supabase ${command} 단계에 실패했습니다. 포트, 스택 상태와 잠금 파일을 확인해 주세요.${failureDiagnostic(error)}`);
   }
 }
 
@@ -59,8 +77,8 @@ export function applyLocalMigrations(target) {
   try {
     const { applied } = JSON.parse(supabaseCommand(['migration', 'up'], target));
     return applied.length;
-  } catch {
-    throw new Error('로컬 Supabase 마이그레이션에 실패했습니다. SQL 파일과 로컬 적용 이력을 확인해 주세요.');
+  } catch (error) {
+    throw new Error(`로컬 Supabase 마이그레이션에 실패했습니다. SQL 파일과 로컬 적용 이력을 확인해 주세요.${failureDiagnostic(error)}`);
   }
 }
 

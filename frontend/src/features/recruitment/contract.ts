@@ -4,7 +4,7 @@ import { trustSchema } from '@/features/social-profile/contract';
 import { idSchema, timeSchema } from '@/infrastructure/supabase/contracts';
 import { personCard } from '@/lib/app-contract';
 
-export const recruitmentStatus = z.enum(['CLOSED', 'OPEN', 'PAUSED']);
+const recruitmentStatus = z.enum(['CLOSED', 'OPEN', 'PAUSED']);
 export const qualification = z.enum(['eligible', 'checking', 'unavailable', 'closed']);
 export const frequency = z.enum(Object.keys(frequencyLabels) as (keyof typeof frequencyLabels)[]);
 const activityId = z.string().min(1).max(64);
@@ -16,13 +16,13 @@ export const statusLabels = {
   WITHDRAWN: '철회한 신청', EXPIRED: '신청 기간 종료', JOINED: '가입 완료', INVALIDATED: '신청 종료',
 } as const;
 
-export const cardSchema = z.object({
+const cardSchema = z.object({
   id: idSchema, name: z.string(), description: z.string(), activityIds: z.array(activityId),
   activityLabels: z.array(z.string()), activityTitle: z.string().nullable().optional(), area: z.string().nullable(),
   frequency: frequency.nullable(), memberCount: z.int(), slots: z.int(), hasMet: z.boolean(),
   meetingCount: z.int(), ageRange: z.string().nullable(), reasons: z.array(z.string()), status: recruitmentStatus,
 });
-export const applicationSchema = z.object({
+const applicationSchema = z.object({
   id: idSchema, groupId: idSchema, groupName: z.string(), status: z.enum(Object.keys(statusLabels) as (keyof typeof statusLabels)[]),
   createdAt: timeSchema, expiresAt: timeSchema, inviteId: idSchema.nullable(), message: z.string().nullable(),
   applicant: personCard.nullable(), qualification: qualification.nullable(),
