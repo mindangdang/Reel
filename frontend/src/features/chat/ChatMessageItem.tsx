@@ -22,7 +22,7 @@ export function ChatMessageItem({ message, uid, groupId, canChat, showActivities
   const own = author === uid;
   const moment = message.kind === 'MOMENT';
   if (moment && (!message.moment || !momentControls || !uid)) return null;
-  return <View style={{ gap: 4, marginBottom: 8, alignSelf: own ? 'flex-end' : 'flex-start', maxWidth: '91%', width: moment ? '86%' : undefined }}>
+  return <View style={{ gap: 4, marginBottom: 8, alignSelf: own ? 'flex-end' : 'flex-start', maxWidth: moment ? 320 : '91%', width: moment ? '86%' : undefined }}>
     {!own && onProfile && author && message.name ? <Row>
       <Button label={message.name} compact variant="ghost" onPress={() => onProfile(author)} />
       <T type="caption" color={colors.textSecondary}>{timeLabel(message.createdAt)}</T>

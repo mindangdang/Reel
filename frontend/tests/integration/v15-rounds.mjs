@@ -21,6 +21,7 @@ const uid = (n) => '94000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const quote = (value) => "'" + String(value).replaceAll("'", "''") + "'";
 const as = (person, expression) =>
   `begin; set local role authenticated; set local request.jwt.claim.sub=${quote(uid(person))}; ${expression}; commit;`;
+const actor = (person) => `select set_config('request.jwt.claim.sub',${quote(uid(person))},true);`;
 const call = (person, action, body = {}) => as(person, `select public.socialing(${quote(action)},${quote(JSON.stringify(body))})`);
 const asViewer = (person, action, body) => JSON.parse(run(call(person, action, body)));
 const denied = (input, hint) => assert.throws(() => run(input), (error) => String(error.stderr).includes(hint));
@@ -159,6 +160,27 @@ assert.equal(asViewer(7, 'round_status').outcome, 'UNASSIGNED');
 assert.equal(run(`select app_private.v15_search_ready(${quote(third)},app_private.clock())`), 'f');
 assert.equal(run('select count(*) from app_private.v15_rematches'), '0');
 denied(rematch(5, true, 19), '최신 재탐색 비용');
+const requestReconsideration = (person) => `${actor(person)} select public.socialing('round_rematch',
+  jsonb_build_object('id',${quote(third)},'round',${quote(retry.round)},'agree',true,'cost',20,'waitHours',24));`;
+for (const revokeOffer of [
+  `insert into public.user_blocks(blocker,blocked) values(${quote(uid(5))},${quote(uid(7))});`,
+  `insert into public.reports(reporter,target_user,reason,created_at)
+    values(${quote(uid(7))},${quote(uid(5))},'합성 안전 신고',app_private.clock());`,
+  `${actor(7)} select public.socialing('cancel',jsonb_build_object('id',${quote(fourth)}));`,
+]) {
+  run(`begin;
+${requestReconsideration(5)}
+${revokeOffer}
+${requestReconsideration(6)}
+do $$begin
+  assert (select outcome='UNASSIGNED' from app_private.v15_round_teams
+    where (round,unit)=(${quote(retry.round)}::uuid,${quote(third)}::uuid));
+  assert not exists(select 1 from app_private.v15_rematches where unit=${quote(third)});
+  assert not exists(select 1 from app_private.friend_points where reason='v15_rematch');
+end$$;
+rollback;`);
+}
+console.log('PASS V16 open review releases for free after block, report or the other team cancels');
 run(`begin;
 select set_config('request.jwt.claim.sub',${quote(uid(5))},true);
 select public.socialing('cancel',jsonb_build_object('id',${quote(third)}));
@@ -227,6 +249,31 @@ assert.equal(funnel.decisions.complete, 2);
 assert.equal(funnel.decisions.distinctSelectedEdges, 1);
 assert.deepEqual(JSON.parse(run(productionFixture.replace(metrics + ';',
   "select public.v16_departure_summary('2026-01-01','2026-12-31');"))), {});
+
+run(`begin;
+update app_private.runtime set mock=false,test_now=null,environment='production' where singleton;
+update auth.users set created_at=now() where id in (${quote(uid(1))},${quote(uid(2))});
+update public.identity_verifications set provider='portone_v2' where user_id in (${quote(uid(1))},${quote(uid(2))});
+delete from public.face_verifications where user_id in (${quote(uid(1))},${quote(uid(2))});
+set local role authenticated;
+${actor(1)}
+select public.app_command('v16_signup_source','{"source":"friend"}');
+select public.app_command('v16_signup_source','{"source":"search"}');
+select public.app_command('delete_request','{"reason":"wait"}');
+select public.app_command('delete_request','{"reason":"wait"}');
+${actor(2)}
+select public.app_command('delete_request','{}');
+reset role;
+do $$begin
+  assert (select source='friend' from app_private.v16_signup_sources where person=${quote(uid(1))});
+  assert not exists(select 1 from app_private.v16_signup_sources where person=${quote(uid(2))});
+  assert (select count(*)=2 from public.private_user_data where user_id in (${quote(uid(1))},${quote(uid(2))})
+    and status='DELETION_REQUESTED');
+  assert (select total=1 from app_private.v16_departure_counts where reason='wait');
+  assert (select total=1 from app_private.v16_departure_counts where reason='skipped');
+end$$;
+rollback;`);
+console.log('PASS V16 signup attribution is immutable and optional departure feedback counts one deletion request');
 
 run(`do $$declare
   a uuid:='20000000-0000-4000-8000-000000000001'; b uuid:='20000000-0000-4000-8000-000000000002';

@@ -97,14 +97,15 @@ export function MomentMessage({ moment, uid, room, own, canChat, visible, onRepl
     <View style={{ gap: 7, padding: 9, borderRadius: 14, backgroundColor: colors.surface, width: '100%', maxWidth: 320 }}>
       <Pressable accessibilityRole="button" accessibilityLabel="사진 확대" onPress={() => { setExpanded(true); }}
         style={{ borderRadius: 9, overflow: 'hidden', backgroundColor: colors.surfaceSubtle }}>
-        {media ? <Image source={media} cachePolicy="none" style={{ height: 170, width: '100%' }} contentFit="cover" accessibilityIgnoresInvertColors />
+        {media ? <Image source={media} accessible accessibilityLabel="그룹에서 공유한 사진 미리보기" cachePolicy="none"
+          style={{ height: 170, width: '100%' }} contentFit="cover" accessibilityIgnoresInvertColors />
           : <View style={{ height: 170, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
             <Icon name="image" /><T type="caption">{mediaError ? '사진을 불러오지 못했어요' : '공유한 사진'}</T>
           </View>}
       </Pressable>
       {mediaError === 'retry' && <Button label="사진 다시 불러오기" variant="ghost" compact onPress={() => setMediaRetry(mediaRetry + 1)} />}
       {mission && <T type="caption" color={colors.textSecondary}>사진 미션 · {mission.title}</T>}
-      {moment.caption && <T>{moment.caption}</T>}
+      {Boolean(moment.caption) && <T>{moment.caption}</T>}
       {!expanded && reactionControls}
     </View>
     <Row style={{ flexWrap: 'wrap', gap: 5 }}>
@@ -117,7 +118,7 @@ export function MomentMessage({ moment, uid, room, own, canChat, visible, onRepl
         style={{ width: '100%', height: 280 }} contentFit="contain" accessibilityIgnoresInvertColors />
         : <T accessibilityLiveRegion="polite">{mediaError ? '사진을 불러오지 못했어요.' : '사진을 불러오는 중이에요.'}</T>}
       {mediaError === 'retry' && <Button label="사진 다시 불러오기" variant="ghost" onPress={() => setMediaRetry(mediaRetry + 1)} />}
-      {moment.caption && <T>{moment.caption}</T>}
+      {Boolean(moment.caption) && <T>{moment.caption}</T>}
       {reactionControls}
       {canChat && <Button label="이 사진에 답장" icon="message-circle" onPress={() => {
         setExpanded(false);

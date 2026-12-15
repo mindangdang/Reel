@@ -253,6 +253,10 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
     storageState: await B.context().storageState() });
   try {
     await open(desktop, chat, button(desktop, '반응한 사람'));
+    const thumbnail = desktop.getByAltText('그룹에서 공유한 사진 미리보기', { exact: true });
+    await button(desktop, '사진 확대').scrollIntoViewIfNeeded();
+    await visible(thumbnail);
+    await thumbnail.evaluate((image) => image.decode());
     await button(desktop, '반응한 사람').click();
     await visible(text(desktop, '👍 ' + nickname('A')));
     await visible(text(desktop, question));
