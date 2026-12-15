@@ -5,7 +5,7 @@ import { intentPlan } from '@/lib/app-contract';
 import type { IntentSearch } from '@/features/meeting-intents/contract';
 import { dateLabel } from '@/lib/format';
 import { useApp } from '@/lib/api';
-import { supabase } from '@/infrastructure/supabase/client';
+import { rpcCall } from '@/infrastructure/supabase/rpc';
 
 const result = z.object({ state: z.enum(['ready', 'checking', 'too_far', 'unavailable', 'intent_conflict']), intentPlan: intentPlan.optional() });
 const labels = {
@@ -25,9 +25,8 @@ export function useGroupPreflight(invitees: string[], enabled: boolean, groupId?
     retry: false,
     refetchInterval: ({ state }) => state.data?.state === 'checking' && !state.error ? 15000 : false,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('group_preflight', { body: { invitees, groupId, intent } });
-      if (error) throw new Error(error.code === 'P0001' ? error.message : labels.unavailable);
-      return result.parse(data);
+      return rpcCall('group_preflight', { body: { invitees, groupId, intent } }, result,
+        { fallback: labels.unavailable, serverMessage: true });
     },
   });
 }

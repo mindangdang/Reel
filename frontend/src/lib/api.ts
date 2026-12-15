@@ -5,6 +5,7 @@ import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { commandResponse, queryResponse, type AppCommand, type AppQuery, type AppQueryBody } from './app-contract';
 import type { IntentSearch } from '@/features/meeting-intents/contract';
 import { configured, mockMode } from './config';
+import { accountQueryPredicate } from './account-queries';
 
 export { supabase };
 
@@ -21,6 +22,27 @@ export const useApp = create<AppStateData>((set) => ({
   clear: () => set({ intentDraft: undefined, searches: {} }),
 }));
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } });
+
+/** True while uid is still the signed-in account; guards async completions after account switches. */
+export function isCurrentAccount(uid: string | null | undefined) {
+  return Boolean(uid) && uid === useApp.getState().uid;
+}
+
+/** Invalidate every cached query for one account, or only the named query scopes. */
+export function invalidateAccountQueries(uid: string | null | undefined, scopes?: readonly string[]) {
+  if (!uid) return Promise.resolve();
+  return queryClient.invalidateQueries({ predicate: accountQueryPredicate(uid, scopes) });
+}
+
+/**
+ * Reset all account-scoped queries after a privacy revision (block/report/withdrawal).
+ * Derived from the uid key prefix instead of a hand-maintained scope list, so new
+ * features cannot leak stale personal data by forgetting to register a scope.
+ */
+export function resetAccountQueries(uid: string | null | undefined) {
+  if (!uid) return Promise.resolve();
+  return queryClient.resetQueries({ predicate: accountQueryPredicate(uid) });
+}
 
 export function observeSession() {
   if (!configured) {
@@ -55,13 +77,13 @@ export function useCommand() {
     mutationFn: command,
     onMutate: () => useApp.getState().uid,
     onSuccess: async (_result, { action }, uid) => {
-      if (!uid || uid !== useApp.getState().uid) return;
+      if (!isCurrentAccount(uid)) return;
       if (action === 'block' || action === 'unblock') useApp.getState().clear();
       if (action === 'send_message') {
-        await Promise.all(['chat', 'groups', 'group', 'friend_points', 'friend_group', 'friend_group_conversation'].map((kind) => queryClient.invalidateQueries({ queryKey: [uid, kind] })));
+        await invalidateAccountQueries(uid, ['chat', 'groups', 'group', 'friend_points', 'friend_group', 'friend_group_conversation']);
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: [uid] });
+      await invalidateAccountQueries(uid);
     },
   });
 }

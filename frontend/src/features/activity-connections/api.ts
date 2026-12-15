@@ -1,16 +1,16 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
-import { rpcOutput } from '@/infrastructure/supabase/rpc';
-import { queryClient, supabase, useApp } from '@/lib/api';
+import { rpcOutput, rpcCall } from '@/infrastructure/supabase/rpc';
+import { queryClient, useApp } from '@/lib/api';
 import type { SocialSource } from '@/lib/product-observation';
 
-export const activityScope = z.enum(['program', 'community']);
+const activityScope = z.enum(['program', 'community']);
 export type ActivityScope = z.infer<typeof activityScope>;
 export const conversationScope = z.enum(['program', 'community', 'private', 'pod']);
-export type ConversationScope = z.infer<typeof conversationScope>;
+type ConversationScope = z.infer<typeof conversationScope>;
 
-export const activityFacts = z.object({
+const activityFacts = z.object({
   id: idSchema, active30: z.number(), repeat: z.number(), confirmed: z.number(), publicCount: z.number(),
   upcoming: z.array(z.string()), sessions: z.number(), nextConfirmed: z.number().nullable(),
   peerMatch: z.boolean().optional(), commonMatch: z.boolean().optional(),
@@ -59,8 +59,8 @@ const conversation = z.object({
   })),
 });
 
-export const connectionQueryKey = 'activity_connections';
-export const factsQueryKey = 'activity_card_facts';
+const connectionQueryKey = 'activity_connections';
+const factsQueryKey = 'activity_card_facts';
 
 function useActivityQuery<Schema extends z.ZodType>(
   action: string, body: RpcBody, schema: Schema, enabled: boolean, interval?: number,
@@ -82,9 +82,8 @@ export function useActivityFacts(ids: string[]) {
   return useQuery({
     queryKey: [uid, factsQueryKey, selected], enabled: ready && selected.length > 0, staleTime: 30_000,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('activity_card_facts', { ids: selected });
-      if (error) throw new Error('활동의 참가 현황을 읽지 못했어요.');
-      return z.array(activityFacts).parse(data);
+      return rpcCall('activity_card_facts', { ids: selected }, z.array(activityFacts),
+        { fallback: '활동의 참가 현황을 읽지 못했어요.' });
     },
   });
 }
@@ -101,9 +100,8 @@ export function useActivityListContext(programs: string[], groups: string[]) {
     queryKey: [uid, 'activity_list_context', programIds, groupIds],
     enabled: Boolean(uid && (programIds.length || groupIds.length)), staleTime: 30_000,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('activity_list_context', { program_ids: programIds, group_ids: groupIds });
-      if (error) throw new Error('활동 목록의 거리와 참여 기록을 읽지 못했어요.');
-      return listContext.parse(data);
+      return rpcCall('activity_list_context', { program_ids: programIds, group_ids: groupIds }, listContext,
+        { fallback: '활동 목록의 거리와 참여 기록을 읽지 못했어요.' });
     },
   });
 }

@@ -18,7 +18,7 @@ function httpsOrigin(value: string | undefined) {
 export const pilotOrigin = httpsOrigin(process.env.EXPO_PUBLIC_PILOT_ORIGIN);
 
 const localBuild = __DEV__ && deploymentEnvironment === 'local';
-export const mockBuild = localBuild && (process.env.EXPO_PUBLIC_DONGNE_DEV_APP_MODE ?? process.env.EXPO_PUBLIC_APP_MODE) === 'mock';
+const mockBuild = localBuild && (process.env.EXPO_PUBLIC_DONGNE_DEV_APP_MODE ?? process.env.EXPO_PUBLIC_APP_MODE) === 'mock';
 export const apiUrl = (localBuild ? process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL : undefined) ?? process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 export const apiKey = (localBuild ? process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY : undefined) ?? process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
 const localUrl = /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:[0-9]+)?$/.test(apiUrl);
@@ -33,7 +33,3 @@ export const interests = [
   { id: 'movie', label: '영화' }, { id: 'food', label: '맛집' }, { id: 'music', label: '음악' }, { id: 'game', label: '보드게임' },
 ];
 
-export const mockRegions = [
-  { region: '마포구', lat: 37.556, lon: 126.920 }, { region: '서대문구', lat: 37.575, lon: 126.937 },
-  { region: '용산구', lat: 37.532, lon: 126.990 }, { region: '영등포구', lat: 37.526, lon: 126.896 },
-];

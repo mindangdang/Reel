@@ -18,6 +18,7 @@
     "test:e2e": "npm exec --yes --package=playwright@1.65.2 -- sh -c 'PLAYWRIGHT_BIN=$(command -v playwright) node scripts/test-suites.mjs e2e \"$@\"' --",
     "test:db": "node scripts/test-suites.mjs database",
     "test:structure": "node scripts/check-imports.mjs",
+    "test:quality": "node scripts/check-quality.mjs",
     "test:design": "node --test scripts/check-design.mjs",
     "setup:local": "node scripts/local-env.mjs",
     "db:start": "node scripts/local-db.mjs start",
@@ -40,5 +41,8 @@
     "test:security:web": "npm exec --yes --package=playwright@1.65.2 -- sh -c 'PLAYWRIGHT_BIN=$(command -v playwright) node frontend/tests/integration/pilot-web-security.mjs'",
     "test:legacy": "node scripts/check-legacy.mjs && node scripts/check-imports.mjs --reachable && node scripts/test-suites.mjs legacy",
     "cleanup:legacy": "node scripts/cleanup-legacy.mjs"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

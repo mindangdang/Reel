@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { idSchema, timeSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
-import { queryClient, useApp } from '@/lib/api';
+import { invalidateAccountQueries, queryClient, useApp } from '@/lib/api';
 import type { SearchCriteria } from '@/features/meeting-opportunities/api';
 
 export const statusLabels = {
@@ -76,5 +76,5 @@ export async function checkInToProposal(item: Proposal, getLocation: () => Promi
     z.object({ status: z.enum(['RETRY', 'CHECKED_IN']), message: z.string().optional() }));
   if (result.status === 'RETRY') throw new Error(result.message ?? '위치를 다시 확인해 주세요.');
   const uid = useApp.getState().uid;
-  await Promise.all(['v7_proposal', 'v7_relationship'].map((key) => queryClient.invalidateQueries({ queryKey: [uid, key] })));
+  await invalidateAccountQueries(uid, ['v7_proposal', 'v7_relationship']);
 }

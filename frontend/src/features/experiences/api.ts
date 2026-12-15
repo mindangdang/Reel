@@ -5,8 +5,8 @@ import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { useApp } from '@/lib/api';
 import { activitySchema } from '@/features/activities/api';
 
-export const windowSchema = z.object({ startsAt: z.string(), endsAt: z.string(), budget: z.int().nullable() });
-export const memorySchema = z.object({
+const windowSchema = z.object({ startsAt: z.string(), endsAt: z.string(), budget: z.int().nullable() });
+const memorySchema = z.object({
   kind: z.enum(['regular', 'lightning']), id: idSchema, title: z.string(), startsAt: z.string(), address: z.string().nullable(), place: z.string().nullable(), activity: z.string().nullable(),
   lat: z.number().nullable(), lon: z.number().nullable(), note: z.string().nullable(), revisit: z.boolean().nullable(), canWrite: z.boolean(),
   attendees: z.array(z.object({ id: idSchema, name: z.string() })),

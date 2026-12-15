@@ -17,7 +17,7 @@ from test_gateway import (
 from app.core.settings import Settings
 from app.main import create_app
 
-pytestmark = [pytest.mark.anyio, pytest.mark.parametrize("anyio_backend", ["asyncio"])]
+pytestmark = pytest.mark.anyio
 
 INFERENCE_URL = "https://inference.example.invalid/v1"
 PROJECT_URL = "https://project.example.invalid"

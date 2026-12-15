@@ -1,8 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
-import { supabase, queryClient, useApp } from '@/lib/api';
+import { queryClient, useApp } from '@/lib/api';
 import type { RpcBody } from '@/infrastructure/supabase/contracts';
-import { rpcOutput } from '@/infrastructure/supabase/rpc';
+import { rpcOutput, rpcCall } from '@/infrastructure/supabase/rpc';
 import { districts, roundSchema, unitSchema } from './contract';
 
 const pending = ['PENDING', 'ACCEPTED', 'WAITING'];
@@ -35,9 +35,9 @@ export function useInvitePreview(token?: string) {
   return useQuery({
     queryKey: ['socialing-invite', token], enabled: Boolean(token), retry: false,
     queryFn: async () => {
-      const result = await supabase.rpc('socialing_invite_preview', { invite: token ?? '' });
-      if (result.error) throw new Error('초대장을 불러오지 못했어요.');
-      return z.object({ activity: z.string(), minutes: z.number(), expiresAt: z.string() }).nullable().parse(result.data);
+      return rpcCall('socialing_invite_preview', { invite: token ?? '' },
+        z.object({ activity: z.string(), minutes: z.number(), expiresAt: z.string() }).nullable(),
+        { fallback: '초대장을 불러오지 못했어요.' });
     },
   });
 }

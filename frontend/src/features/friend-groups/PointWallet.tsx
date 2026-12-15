@@ -13,11 +13,6 @@ const reasonLabel: Record<string, string> = {
   recall: '공동 참석자에게 관심 보내기', return: '무효 요청 포인트 반환', revoke_reward: '검토 후 보상 조정',
 };
 
-export function PointLink({ balance }: { balance?: number }) {
-  return <NavRow href="/friend-points" title={balance == null ? '내 크레딧' : '내 크레딧 · ' + balance + 'C'}
-    subtitle="잔액과 획득·사용 내역" icon="award" />;
-}
-
 export default function PointWallet() {
   const wallet = useFriendWallet();
   return <Screen back pageWidth={720}>

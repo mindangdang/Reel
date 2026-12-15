@@ -78,9 +78,9 @@ npm run dev
 
 ## 체험과 테스트
 
-- [V14.0 직접 체험](docs/SCENARIOS.md) · 팀 수락, 무료 채팅, 활동 추천, GPS 반환과 다음 만남
+- [직접 체험](docs/SCENARIOS.md) · V15 팀 수락·2:2 매칭, V16 사진 Moment, 무료 채팅, GPS 반환과 다음 만남
 - [V14.0 개발 보고서](docs/V14.0_REPORT.md) · [360px·390px 화면과 동선](docs/V14.0_WORKFLOW_AUDIT.md) · [파일럿 지표](docs/V14.0_PILOT_METRICS.md)
-- [검사 명령과 통과 기준](docs/TESTING.md) · [프로젝트 개발 기준](docs/DEVELOPMENT.md)
+- [검사 명령과 통과 기준](docs/TESTING.md) · [프로젝트 개발 기준](docs/DEVELOPMENT.md) · [문서 안내](docs/README.md)
 - [웹·DB 배포](docs/DEPLOYMENT_RUNBOOK.md) · [공급자 설정](docs/PROVIDER_SETUP.md) · [파일럿 운영](docs/PILOT_RUNBOOK.md)
 - [이전 버전과 업그레이드](docs/RELEASES.md)
 
@@ -89,3 +89,5 @@ npm run dev
 팀 소셜링을 시작하면 그룹 대화에서 선택 사진 미션, 사진 모먼트, 답장과 반응을 사용할 수 있습니다. 격리 데모는 npm run demo로 열고, npm run demo:time -- round로 합성 상대 팀의 라운드를 진행합니다. 그룹 사진은 동의를 받은 뒤 공유합니다.
 
 [V16 제품 사양](docs/V16.0_PRODUCT_SPEC.md) · [개발 보고서](docs/V16.0_REPORT.md) · [검증 명령](docs/TESTING.md)
+
+V16.1은 신규 기능 없이 기술 부채를 정리한 엔지니어링 릴리스다. [V16.1 보고서](docs/V16.1_REPORT.md)

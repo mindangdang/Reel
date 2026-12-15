@@ -1,11 +1,11 @@
 import { randomUUID } from 'expo-crypto';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import {
   launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsync, type ImagePickerOptions,
 } from 'expo-image-picker';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useApp } from '@/lib/api';
+import { renderJpeg } from '@/lib/image-jpeg';
 import { loadDraft, localImage, removeDraft, saveDraft, saveOptimized, saveOriginal } from '@/lib/moment-storage';
 import { maxPhotoBytes, type LocalImage, type MomentDraft, type MomentUploadState } from '@/lib/moment-upload-types';
 import { momentStatus, postMoment, refreshMomentRoom, removeMoment } from './moment-api';
@@ -14,18 +14,11 @@ const photoOnly: ImagePickerOptions = { mediaTypes: ['images'], exif: false, qua
 
 async function prepare(draft: MomentDraft) {
   const source = await localImage(draft);
-  const editor = ImageManipulator.manipulate(source.uri);
   try {
-    if (Math.max(draft.width, draft.height) > 1100) {
-      editor.resize(draft.width >= draft.height ? { width: 1100 } : { height: 1100 });
-    }
-    const image = await editor.renderAsync();
-    try {
-      const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.72 });
-      return await saveOptimized(draft, saved.uri, maxPhotoBytes);
-    } finally { image.release(); }
+    const saved = await renderJpeg({ uri: source.uri, width: draft.width, height: draft.height },
+      { maxDimension: 1100, compress: 0.72 });
+    return await saveOptimized(draft, saved.uri, maxPhotoBytes);
   } finally {
-    editor.release();
     source.release();
   }
 }

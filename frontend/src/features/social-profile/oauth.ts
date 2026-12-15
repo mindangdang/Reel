@@ -4,7 +4,7 @@ import { pilotOrigin } from '@/lib/config';
 import { reportBrowserFailure } from '@/lib/monitoring';
 
 const providers = ['kakao', 'google', 'apple'] as const;
-export type OAuthProvider = typeof providers[number];
+type OAuthProvider = typeof providers[number];
 export const oauthLabels: Record<OAuthProvider, string> = { kakao: '카카오', google: 'Google', apple: 'Apple' };
 const configuredProviders: string = process.env.EXPO_PUBLIC_OAUTH_PROVIDERS ?? '';
 export const oauthProviders = providers.filter((value) => configuredProviders.split(',').map((entry) => entry.trim()).includes(value));

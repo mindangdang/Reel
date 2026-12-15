@@ -2,8 +2,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { StyleSheet, View, type DimensionValue } from 'react-native';
 import { Button, ErrorText, Row, T, useColors } from '@/components/ui';
-import { rpcOutput } from '@/infrastructure/supabase/rpc';
-import { queryClient, supabase, useApp } from '@/lib/api';
+import { rpcOutput, rpcCall } from '@/infrastructure/supabase/rpc';
+import { queryClient, useApp } from '@/lib/api';
 
 export function DiscoveryPreview({ id, scope, open }: { id: string; scope: 'program' | 'community'; open?: boolean }) {
   const uid = useApp((state) => state.uid);
@@ -39,7 +39,7 @@ export function DiscoveryPreview({ id, scope, open }: { id: string; scope: 'prog
 }
 
 const distribution = z.array(z.string()).nullish();
-export const compositionShape = {
+const compositionShape = {
   ageDistribution: distribution, genderDistribution: distribution,
 };
 
@@ -84,9 +84,8 @@ export function useCommunityActivity(id: string, enabled = true) {
   return useQuery({
     queryKey: [uid, 'community_activity_summary', id], enabled: Boolean(uid) && enabled,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('community_activity_summary', { group_id: id });
-      if (error) throw new Error('모임 활동 현황을 읽지 못했어요.');
-      return summaryShape.nullable().parse(data);
+      return rpcCall('community_activity_summary', { group_id: id }, summaryShape.nullable(),
+        { fallback: '모임 활동 현황을 읽지 못했어요.' });
     },
   });
 }

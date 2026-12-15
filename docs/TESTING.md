@@ -7,7 +7,8 @@ Node.js 24, npm과 PostgreSQL 클라이언트 `psql`을 준비합니다. 브라�
 | 명령 | 검증 범위 |
 | --- | --- |
 | `npm run lint`, `npm run typecheck`, `npm test` | 앱 정적 검사, 단위 테스트, 결제 웹훅과 클라이언트 보안 계약 |
-| `npm run test:structure` | 기능 경계, 런타임 순환 의존성, 소스 도달 가능성 |
+| `npm run test:structure` | 기능 경계, 순환 의존성, 앱 도달 가능성, 미사용 export, allowlist 실효성 |
+| `npm run test:quality` | 복잡도·대형 파일·억제 주석 ratchet(`scripts/quality-baseline.json` 이하 유지) |
 | `npm run test:legacy` | 단일 데모·E2E, 폐기 코드와 활성 DB 카탈로그, 인증된 RPC 거부, 합성 데이터 삭제·복구 |
 | `npm run test:design` | 화면의 디자인 토큰과 정적 자산 |
 | `npm run test:ai-gateway` | Gateway 권한, 비공개 정보 처리 및 모델 장애. 실제 모델은 `npm run test:ai:live`로 별도 검사 |

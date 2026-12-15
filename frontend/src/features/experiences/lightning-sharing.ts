@@ -1,11 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
-import { queryClient, supabase } from '@/lib/api';
+import { queryClient } from '@/lib/api';
+import { rpcCall } from '@/infrastructure/supabase/rpc';
 
 async function lightningSharing(id: string, share?: boolean) {
-  const { data, error } = await supabase.rpc('group_journey_lightning', { mid: id, share });
-  if (error) throw new Error(error.code === 'P0001' ? error.message : '기록 공유 상태를 확인하지 못했어요.');
-  return z.boolean().parse(data);
+  return rpcCall('group_journey_lightning', { mid: id, share }, z.boolean(),
+    { fallback: '기록 공유 상태를 확인하지 못했어요.', serverMessage: true });
 }
 
 export function useLightningSharing(uid: string, id: string, enabled: boolean) {

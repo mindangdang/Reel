@@ -1,27 +1,16 @@
 import { Image } from 'expo-image';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 import { ErrorText } from '@/components/ui';
+import { renderJpeg } from '@/lib/image-jpeg';
 import { useStoryPhoto } from './api';
 
 export async function chooseStoryPhoto() {
   const selection = await launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: false, exif: false });
   if (selection.canceled) return undefined;
   const asset = selection.assets[0];
-  const edit = ImageManipulator.manipulate(asset.uri);
-  try {
-    if (Math.max(asset.width, asset.height) > 800) edit.resize(asset.width >= asset.height ? { width: 800 } : { height: 800 });
-    const image = await edit.renderAsync();
-    try {
-      const { base64 } = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.68, base64: true });
-      if (!base64 || base64.length > 349528) throw new Error('다른 사진을 선택해 주세요. 사진 용량은 최대 256KB예요.');
-      return base64;
-    } finally {
-      image.release();
-    }
-  } finally {
-    edit.release();
-  }
+  const { base64 } = await renderJpeg(asset, { maxDimension: 800, compress: 0.68, base64: true });
+  if (!base64 || base64.length > 349528) throw new Error('다른 사진을 선택해 주세요. 사진 용량은 최대 256KB예요.');
+  return base64;
 }
 
 export function StoryPhotoImage({ base64 }: { base64: string }) {

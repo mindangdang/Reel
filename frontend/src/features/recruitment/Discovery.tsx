@@ -6,7 +6,7 @@ import { useIntentCatalog } from '@/features/meeting-intents/api';
 import { useRecruitmentList } from './api';
 import { routeCriteria, type RecruitmentCard } from './contract';
 
-export function GroupPreview({ item }: { item: RecruitmentCard }) {
+function GroupPreview({ item }: { item: RecruitmentCard }) {
   const colors = useColors();
   return <>
     <Row style={{ flexWrap: 'wrap' }}>

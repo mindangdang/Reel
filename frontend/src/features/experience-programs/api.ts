@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
-import { supabase } from '@/infrastructure/supabase/client';
-import { rpcOutput } from '@/infrastructure/supabase/rpc';
+import { rpcOutput, rpcCall } from '@/infrastructure/supabase/rpc';
 import type { RpcBody } from '@/infrastructure/supabase/contracts';
 import { queryClient, useApp } from '@/lib/api';
 import { configured } from '@/lib/config';
@@ -54,9 +53,8 @@ export function useProgramSummary(id: string, enabled: boolean) {
   return useQuery({
     queryKey: [uid, 'v82_program_summary', id], enabled: configured && enabled && programId.safeParse(id).success,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('experience_summary', { cohort_id: id });
-      if (error) throw new Error('참가 현황을 불러오지 못했어요.');
-      return programSummary.nullable().parse(data);
+      return rpcCall('experience_summary', { cohort_id: id }, programSummary.nullable(),
+        { fallback: '참가 현황을 불러오지 못했어요.' });
     },
   });
 }

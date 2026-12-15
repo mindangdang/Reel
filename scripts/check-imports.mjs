@@ -13,52 +13,42 @@ const retiredPaths = ['features/v7-market', 'components/invite-card', 'component
 // Cross-feature composition uses these named entry points. Each entry lists its consumers and the UI or contract shared.
 const publicModules = new Map([
   ['activity-connections/EligiblePeerPicker', ['joint-experiences']], // Shared eligible recipients for joint requests.
-  ['activity-connections/InterestMessageComposer', ['experiences', 'friend-groups']], // Same interest composer after verified attendance.
+  ['activity-connections/InterestMessageComposer', ['friend-groups']], // Same interest composer after verified attendance.
   ['activity-connections/ParticipantBoard', ['experience-programs', 'recruitment']], // Participant visibility on both activity types.
   ['activity-connections/ProgramReport', ['experience-programs']], // Reporting and safety surfaces mounted by programs.
   ['activity-connections/SafetyForm', ['experience-programs']],
   ['activity-connections/SocialPod', ['experience-programs']], // Pod UI inside the cohort journey.
-  ['ai/config', ['activities', 'experience-programs', 'meeting-intents', 'social-profile']], // Gateway capability flags.
+  ['ai/config', ['activities', 'experience-programs', 'meeting-intents']], // Gateway capability flags.
   ['contact-privacy/ContactPrivacy', ['social-profile']], // Contact controls in account settings.
-  ['discovery/PreferenceSettings', ['social-profile']], // Discovery and transit settings from the account screen.
   ['discovery/TransitConsent', ['social-profile']],
   ['discovery/preferences', ['groups']], // Refresh eligibility of an existing invitation.
   ['experience-programs/ActivitySearchFilters', ['joint-experiences']], // Same search controls in the contextual activity picker.
   ['experience-programs/activity-search', ['joint-experiences']],
-  ['experience-programs/ActivityDemand', ['discovery', 'friend-groups']], // Report unmet activity demand from both entry points.
-  ['experience-programs/ActivityList', ['discovery']], // Shared public program rail.
-  ['experience-programs/MyProgramList', ['meetings']], // Program bookings on the appointments screen.
+  ['experience-programs/ActivityDemand', ['friend-groups']], // Report unmet activity demand from both entry points.
   ['experience-programs/ProgramCard', ['recruitment']], // Program summary alongside open groups.
-  ['experience-programs/availability', ['discovery']], // Shared rules for activity filters.
-  ['experience-programs/connections-api', ['discovery', 'joint-experiences']], // Program participation facts and query keys.
+  ['experience-programs/connections-api', ['joint-experiences']], // Program participation facts and query keys.
   ['experiences/Followup', ['meetings']], // Follow-up after a verified meeting.
   ['experiences/Preferences', ['social-profile']], // Activity notification settings.
   ['experiences/lightning-sharing', ['lightning-meetings']], // Sharing a meeting in group memories.
   ['friend-groups/GroupChatActions', ['chat']], // Friend-group prompts embedded in chat.
   ['friend-groups/GroupChatIntro', ['chat']], // First-use and revisitable introductions in chat.
-  ['friend-groups/PointWallet', ['social-profile']], // Wallet embedded in the profile tab.
   ['groups/ChatGroupSettings', ['chat']], // Existing chat room membership and settings UI.
-  ['lightning-meetings/LightningList', ['meetings']], // Lightning plans on the appointments screen.
-  ['maps/SeoulBase', ['discovery', 'experiences']],
-  ['meeting-intents/ActivityPicker', ['discovery', 'people-discovery']], // Shared activity and intent inputs.
-  ['meeting-intents/IntentConditions', ['discovery']],
-  ['meeting-intents/IntentSummary', ['discovery']],
+  ['maps/SeoulBase', ['experiences']],
+  ['meeting-intents/ActivityPicker', ['people-discovery']], // Shared activity and intent inputs.
   ['meeting-opportunities/Discovery', ['activities', 'meeting-proposals', 'people-discovery']], // Person/activity entry sections.
-  ['meeting-proposals/ProposalRow', ['meeting-opportunities', 'meetings']], // Proposal summaries and terms.
+  ['meeting-proposals/ProposalRow', ['meeting-opportunities']], // Proposal summaries and terms.
   ['meeting-proposals/ProposalTerms', ['meeting-opportunities', 'people-discovery']],
   ['meetings/state', ['deposits']], // Version-specific deposit eligibility.
   ['people-discovery/DiscoveryPreview', ['activity-connections', 'chat', 'experience-programs', 'recruitment']], // Contextual people preview.
-  ['people-discovery/People', ['discovery']], // People results inside combined search.
   ['recruitment/navigation', ['activities', 'market-experiments', 'meeting-opportunities']], // Named navigation for recruitment criteria.
   ['relationships/MeetingGroup', ['meeting-proposals']], // Create a group after a verified proposal.
-  ['situations/FriendSituations', ['relationships']], // Activity presets in the relationship flow.
   ['social-profile/lifestyle', ['experiences', 'people-discovery', 'recruitment']], // Public lifestyle field presentation.
   ['socialing/PartnerChat', ['friend-groups']], // Private partner chat during match review.
   ['socialing/MatchForm', ['friend-groups']], // Reuse available time selection for a repeat meeting.
   ['social-stories/DiscoveryStories', ['meeting-opportunities']], // Story entry in discovery.
-  ['social-stories/StoryPreview', ['discovery', 'meeting-opportunities', 'social-profile']],
+  ['social-stories/StoryPreview', ['meeting-opportunities', 'social-profile']],
 ]);
-const pureRules = new Set(['discovery/model', 'discovery/search', 'experience-programs/availability', 'meetings/state']);
+const pureRules = new Set(['experience-programs/availability', 'meetings/state']);
 const problems = new Set();
 
 function references(file) {
@@ -116,6 +106,8 @@ function checkLayer(from, to) {
   let reason;
   if (targetLayer === 'app' && sourceLayer !== 'app') reason = 'Route imported outside app';
   else if (['components', 'design'].includes(sourceLayer) && targetFeature) reason = 'Shared UI imported feature';
+  else if (sourceLayer === 'lib' && targetFeature && !isPure(destination))
+    reason = 'Shared lib imported feature implementation (contract-only allowed)';
   else if (sourceLayer === 'infrastructure' && ['app', 'components', 'design', 'features'].includes(targetLayer))
     reason = 'Infrastructure imported app or UI';
   else if (sourceLayer === 'features' && isPure(from.replace(/\.[cm]?tsx?$/, '')) && (to.endsWith('.tsx')
@@ -127,6 +119,7 @@ function checkLayer(from, to) {
   if (reason) problems.add(`${reason}: ${from} → ${to}`);
 }
 
+const moduleEdges = new Set();
 const runtimeGraph = new Map();
 const dependencyGraph = new Map();
 const crossFeatureEdges = new Set();
@@ -142,6 +135,7 @@ for (const file of sourceFiles) {
       const to = describe(target);
       checkLayer(from, to);
       dependencies.add(target);
+      moduleEdges.add(from + ' -> ' + to.replace(/\.[cm]?tsx?$/, '').replace(/\.(web|native|ios|android)$/, ''));
       if (atRuntime) {
         runtime.add(target);
         if (featureOf(from) && featureOf(to) && featureOf(from) !== featureOf(to)) crossFeatureEdges.add(`${from} → ${to}`);
@@ -189,6 +183,89 @@ if (process.argv.includes('--reachable')) {
   }
   for (const file of sourceFiles) {
     if (!reachable.has(file)) problems.add('Unreachable source: ' + describe(file));
+  }
+}
+
+// Allowlist hygiene: entries must exist and have a real consumer, so the
+// cross-feature exception list cannot silently rot after deletions.
+const moduleExists = (featureModule) => [...sourceFiles].some((file) => {
+  const name = describe(file).replace(/\.[cm]?tsx?$/, '').replace(/\.(web|native|ios|android)$/, '');
+  return name === 'features/' + featureModule;
+});
+for (const [featureModule, consumers] of publicModules) {
+  if (!moduleExists(featureModule)) problems.add('Stale public module allowlist entry: ' + featureModule);
+  for (const consumer of consumers) {
+    const used = [...moduleEdges].some((edge) => {
+      const [from, to] = edge.split(' -> ');
+      return from.startsWith('features/' + consumer + '/') && to === 'features/' + featureModule;
+    });
+    if (!used) problems.add(`Unused public module allowance: ${consumer} -> ${featureModule}`);
+  }
+}
+for (const featureModule of pureRules) {
+  if (!moduleExists(featureModule)) problems.add('Stale pure rule entry: ' + featureModule);
+}
+
+// App reachability: product source must be reachable from Expo Router routes or
+// the app entry, not only from tests. Test-only helpers belong under tests/.
+{
+  const reachable = new Set();
+  const reach = (file) => {
+    if (reachable.has(file)) return;
+    reachable.add(file);
+    for (const dependency of dependencyGraph.get(file) ?? []) reach(dependency);
+  };
+  for (const file of sourceFiles) if (describe(file).startsWith('app/')) reach(file);
+  const entry = join(dirname(root), 'index.ts');
+  for (const { name } of references(entry)) {
+    for (const dependency of resolveTargets(entry, name)) reach(dependency);
+  }
+  for (const file of sourceFiles) {
+    if (!reachable.has(file)) problems.add('Unreachable from app entry: ' + describe(file));
+  }
+}
+
+// Unused named exports: a symbol no other file mentions is dead surface area.
+// Word mentions in tests/scripts count as use; route files and generated DB
+// types are exempt because the framework/generator owns their exports.
+{
+  const frontend = dirname(root);
+  const corpusRoots = [root, join(frontend, 'tests'), join(dirname(frontend), 'scripts')];
+  const wordFiles = new Map();
+  const addCorpus = (file) => {
+    const words = new Set(readFileSync(file, 'utf8').match(/[A-Za-z_$][A-Za-z0-9_$]*/g) ?? []);
+    for (const word of words) wordFiles.set(word, (wordFiles.get(word) ?? 0) + 1);
+  };
+  for (const corpusRoot of corpusRoots) {
+    for (const name of readdirSync(corpusRoot, { recursive: true })) {
+      if (/\.[cm]?[jt]sx?$/.test(name)) addCorpus(join(corpusRoot, name));
+    }
+  }
+  addCorpus(join(frontend, 'index.ts'));
+  for (const file of sourceFiles) {
+    const name = describe(file);
+    if (name.startsWith('app/') || name.endsWith('database.types.ts')) continue;
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    const exported = [];
+    (function visit(node) {
+      const modifiers = node.modifiers?.map((modifier) => modifier.kind) ?? [];
+      if (modifiers.includes(ts.SyntaxKind.ExportKeyword) && !modifiers.includes(ts.SyntaxKind.DefaultKeyword)) {
+        if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isInterfaceDeclaration(node)
+          || ts.isTypeAliasDeclaration(node) || ts.isEnumDeclaration(node)) && node.name) exported.push(node.name.text);
+        else if (ts.isVariableStatement(node)) {
+          for (const declaration of node.declarationList.declarations) {
+            if (ts.isIdentifier(declaration.name)) exported.push(declaration.name.text);
+          }
+        }
+      }
+      if (ts.isExportDeclaration(node) && node.exportClause && ts.isNamedExports(node.exportClause) && !node.moduleSpecifier) {
+        for (const element of node.exportClause.elements) exported.push(element.name.text);
+      }
+      ts.forEachChild(node, visit);
+    })(source);
+    for (const symbol of exported) {
+      if ((wordFiles.get(symbol) ?? 0) <= 1) problems.add(`Unused export: ${name}:${symbol}`);
+    }
   }
 }
 

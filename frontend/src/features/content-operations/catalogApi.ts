@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { situationMetadata } from '@/features/situations/contract';
-import { queryClient, useApp } from '@/lib/api';
+import { invalidateAccountQueries, isCurrentAccount, useApp } from '@/lib/api';
 
 const aliasSchema = z.object({ label: z.string(), active: z.boolean(), listed: z.boolean() });
 const activitySchema = z.object({
@@ -43,9 +43,7 @@ export function useCatalogWrite() {
       action, body, z.object({ ok: z.literal(true) })),
     onMutate: () => useApp.getState().uid,
     onSuccess: async (_result, _request, uid) => {
-      if (uid && uid === useApp.getState().uid) {
-        await Promise.all(['intent_catalog', 'situation_home'].map((key) => queryClient.invalidateQueries({ queryKey: [uid, key] })));
-      }
+      if (isCurrentAccount(uid)) await invalidateAccountQueries(uid, ['intent_catalog', 'situation_home']);
     },
   });
 }

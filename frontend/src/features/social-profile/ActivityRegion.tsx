@@ -3,10 +3,10 @@ import { View } from 'react-native';
 import { Button, Card, ErrorText, Field, Row, T, useColors } from '@/components/ui';
 import { currentLocation } from '@/lib/location';
 
-export type Coordinates = { lat: number; lon: number };
-export type ActivityPosition = Coordinates & { region: string };
-export type AddressSearchResult = ActivityPosition & { id: string; address: string };
-export interface AddressSearchProvider {
+type Coordinates = { lat: number; lon: number };
+type ActivityPosition = Coordinates & { region: string };
+type AddressSearchResult = ActivityPosition & { id: string; address: string };
+interface AddressSearchProvider {
   search(query: string, signal?: AbortSignal): Promise<AddressSearchResult[]>;
   reverseGeocode?(position: Coordinates): Promise<{ region: string }>;
 }

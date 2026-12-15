@@ -1,5 +1,11 @@
 # 앱과 서버 구조
 
+V16.1에서 클라이언트 경계를 검사로 고정했다. 계정 쿼리 무효화·개인정보 리셋은
+`frontend/src/lib/account-queries.ts`와 `lib/api.ts` 헬퍼가, JPEG 처리는 `lib/image-jpeg.ts`가,
+RPC 전송·검증은 `infrastructure/supabase/rpc.ts`의 `rpcOutput`/`rpcCall`이 소유한다.
+자세한 내용은 [V16.1 아키텍처 리팩터링](V16.1_ARCHITECTURE_REFACTOR.md)을 본다.
+아래 버전별 절은 당시 설계 기록을 포함한다.
+
 ## V12.1 신뢰 경계
 
 브라우저는 권한 검증 RPC와 공개 정보만 사용합니다. Realtime은 채팅 갱신용 식별자만 발행하고 본문은 RPC에서 읽습니다. 결제와 인증은 Edge에서 공급자 증거를 검증한 뒤 상태를 기록합니다. 워커는 DB에 성공 시각을 남기고 운영자는 MFA 후 집계 상태를 조회합니다. 운영 AI는 OFF이며 스테이징 원격 AI 예산은 DB에서 공유합니다. [권한과 데이터 흐름](SECURITY_AUDIT.md)

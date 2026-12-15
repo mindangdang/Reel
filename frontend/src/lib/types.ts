@@ -4,8 +4,8 @@ import type { Story } from '@/features/social-stories/contract';
 import type { z } from 'zod';
 import type { candidateSchema, participantSchema, meetingSchema, depositStatusSchema } from '@/features/meetings/contract';
 
-export type Status = 'FORMING' | 'ACTIVE' | 'MEETING_SCHEDULED' | 'VERIFIED' | 'EXPIRED' | 'DISBANDED';
-export type DepositStatus = z.infer<typeof depositStatusSchema>;
+type Status = 'FORMING' | 'ACTIVE' | 'MEETING_SCHEDULED' | 'VERIFIED' | 'EXPIRED' | 'DISBANDED';
+type DepositStatus = z.infer<typeof depositStatusSchema>;
 
 export type Person = { id: string; nickname: string; age: number; region: string; photo: string; bio: string; verified: boolean; minutes: number | null; interests: string[]; commonInterests: string[]; commonActivities?: string[]; intent?: { intensity: 1 | 2 | 3 } | null; intents?: PublicIntent[]; story?: Story | null };
 export type Profile = Person & { inviteEligible: boolean };

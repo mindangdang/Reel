@@ -1,25 +1,41 @@
 import type { z } from 'zod';
 import { supabase } from './client';
+import type { Database } from './database.types';
 import type { RpcBody } from './contracts';
 import { reportBrowserFailure } from '@/lib/monitoring';
 
 export type JsonRpc = 'app_query' | 'app_command' | 'experience_catalog' | 'experience_catalog_write'
   | 'group_recruitment' | 'universal_intent' | 'intent_catalog' | 'lightning_read' | 'lightning_write' | 'transit_consent'
-  | 'contact_privacy' | 'discovery_preferences' | 'invite_readiness' | 'social_profile' | 'social_story'
+  | 'contact_privacy' | 'invite_readiness' | 'social_profile' | 'social_story'
   | 'situation_home' | 'v7_discovery' | 'v7_proposal' | 'v7_relationship' | 'v7_market'
   | 'social_pods' | 'experience_connections' | 'activity_demand' | 'experience_follow' | 'activity_connections' | 'discovery_preview' | 'joint_experience' | 'partner_business'
   | 'group_moments' | 'group_notification_preferences' | 'v15_team_onboarding' | 'socialing' | 'socialing_partner_chat' | 'socialing_hold' | 'socialing_plan' | 'socialing_feedback' | 'socialing_activity_credit' | 'socialing_missions' | 'socialing_shares' | 'socialing_benefits' | 'friend_group' | 'friend_group_conversation' | 'friend_commitment' | 'friend_points' | 'friend_activity' | 'friend_program' | 'program_exchange' | 'v82_people' | 'experience_partner' | 'experience_query' | 'experience_command' | 'group_experience_read' | 'group_experience_write' | 'content_operation' | 'content_operation_write' | 'pilot_access' | 'pilot_operations' | 'my_activity_facts';
 
-export async function rpcOutput<Schema extends z.ZodType>(
-  rpc: JsonRpc, action: string, body: RpcBody, schema: Schema,
+/**
+ * Single validated RPC path. JsonRpc functions take {action, body}; the few
+ * typed-argument functions go through rpcCall with the same transport/contract
+ * reporting and zod validation instead of open-coding supabase.rpc per feature.
+ */
+export async function rpcCall<Schema extends z.ZodType>(
+  rpc: keyof Database['public']['Functions'], args: Record<string, unknown>, schema: Schema,
+  options?: { fallback?: string; serverMessage?: boolean },
 ): Promise<z.output<Schema>> {
-  const { data, error, status } = await supabase.rpc(rpc, { action, body });
+  const { data, error, status } = await supabase.rpc(rpc, args);
   if (error && (status === 0 || status >= 500)) reportBrowserFailure('rpc_transport');
-  if (error) throw new Error(error.code === 'P0001' ? error.message : '연결 상태를 확인한 뒤 다시 시도해 주세요.');
+  if (error) {
+    throw new Error(options?.serverMessage && error.code === 'P0001'
+      ? error.message : options?.fallback ?? '연결 상태를 확인한 뒤 다시 시도해 주세요.');
+  }
   const parsed = schema.safeParse(data);
   if (!parsed.success) {
     reportBrowserFailure('rpc_contract');
     throw new Error('최신 정보를 읽지 못했어요. 잠시 후 다시 시도해 주세요.');
   }
   return parsed.data;
+}
+
+export function rpcOutput<Schema extends z.ZodType>(
+  rpc: JsonRpc, action: string, body: RpcBody, schema: Schema,
+): Promise<z.output<Schema>> {
+  return rpcCall(rpc, { action, body }, schema, { serverMessage: true });
 }

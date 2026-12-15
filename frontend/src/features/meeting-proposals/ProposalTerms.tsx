@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Card, Choice, Field, Row, T } from '@/components/ui';
 import type { Venue } from './api';
 
-export type Terms = { startsAt: string; endsAt: string; venueId: string; budget: number };
+type Terms = { startsAt: string; endsAt: string; venueId: string; budget: number };
 
 function koreaTime(value: string) {
   const offset = new Date(new Date(value).getTime() + 9 * 60 * 60000).toISOString();

@@ -26,7 +26,7 @@ export const formats = {
   '2+1+1': '파트너 한 팀과 개인 두 명',
   '1+1+1+1': '개인 네 명',
 } as const;
-export type ActivityKey = keyof typeof activities;
+type ActivityKey = keyof typeof activities;
 
 export const inviteToken = z.string().regex(/^[a-f0-9]{64}$/);
 export const unitSchema = z.object({

@@ -16,6 +16,7 @@ export function GlassSurface({ children, style, blurTarget, radius = layout.glas
   return <View {...props} style={[styles.shell, {
     backgroundColor: nativeGlass ? undefined : colors.surfaceElevated, borderRadius: radius,
     borderColor: nativeGlass ? colors.glassBorder : colors.border, shadowColor: colors.shadow,
+    boxShadow: '0 8px 24px ' + colors.shadowSoft,
   }, (nativeGlass || blur) && { backgroundColor: 'transparent' }, style]}>
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
       {nativeGlass ? <GlassView style={StyleSheet.absoluteFill} glassEffectStyle="regular" /> : blur ? <>
@@ -31,6 +32,5 @@ export function GlassSurface({ children, style, blurTarget, radius = layout.glas
 const styles = StyleSheet.create({
   shell: {
     borderWidth: StyleSheet.hairlineWidth,
-    boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
   },
 });
