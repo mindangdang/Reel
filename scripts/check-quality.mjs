@@ -10,7 +10,7 @@ import ts from 'typescript';
 // CI, or --base <ref> locally) and fails. File length is a design-review
 // warning, not a hard cap, so cohesive components are not split artificially.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const baseline = JSON.parse(readFileSync(join(root, 'scripts/quality-baseline.json'), 'utf8'));
+const baselinePath = 'scripts/quality-baseline.json';
 const src = join(root, 'frontend/src');
 const files = readdirSync(src, { recursive: true })
   .filter((name) => /\.(ts|tsx)$/.test(name) && !name.endsWith('.d.ts') && !name.endsWith('database.types.ts'));
@@ -21,34 +21,69 @@ const metricNames = [
 ];
 const problems = [];
 const warnings = [];
-for (const name of metricNames) {
-  if (typeof baseline[name] !== 'number') problems.push(`quality-baseline.json: ${name} missing or not a number`);
-}
-for (const name of Object.keys(baseline)) {
-  if (!metricNames.includes(name)) problems.push(`quality-baseline.json: unknown metric ${name}`);
+
+function parseBaseline(text, label) {
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${label}: invalid JSON (${error.message})`);
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`${label}: expected a metrics object`);
+  }
+  const invalid = metricNames.filter((name) => !Number.isSafeInteger(value[name]) || value[name] < 0);
+  const unknown = Object.keys(value).filter((name) => !metricNames.includes(name));
+  if (invalid.length || unknown.length) {
+    throw new Error(`${label}: missing or invalid metrics [${invalid.join(', ')}]; unknown metrics [${unknown.join(', ')}]`);
+  }
+  return value;
 }
 
-// Baseline-increase detection: compare against the baseline at the base ref so
-// a PR cannot pass by raising its own limits. Absent file at base (first
-// introduction) or no base ref locally skips with a warning, never silently.
-const baseArgIndex = process.argv.indexOf('--base');
-const baseRef = process.env.QUALITY_BASELINE_BASE_SHA
-  || (baseArgIndex >= 0 ? process.argv[baseArgIndex + 1] : undefined);
-if (baseRef && !/^0+$/.test(baseRef)) {
+function readGit(args, context) {
   try {
-    const baseBaseline = JSON.parse(execFileSync(
-      'git', ['show', `${baseRef}:scripts/quality-baseline.json`], { cwd: root, encoding: 'utf8' },
-    ));
-    for (const name of metricNames) {
-      if (typeof baseBaseline[name] === 'number' && baseline[name] > baseBaseline[name]) {
-        problems.push(`quality-baseline.json: ${name} raised ${baseBaseline[name]} -> ${baseline[name]}; baselines may only shrink without explicit review`);
-      }
-    }
-  } catch {
-    warnings.push(`baseline-increase check skipped: no scripts/quality-baseline.json at ${baseRef}`);
+    return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (error) {
+    throw new Error(`${context}: ${error.stderr?.trim() || error.message}`);
   }
-} else {
-  warnings.push('baseline-increase check skipped: no QUALITY_BASELINE_BASE_SHA/--base given');
+}
+
+function compareBaseline(baseline) {
+  const baseArgIndex = process.argv.indexOf('--base', 2);
+  const baseArg = baseArgIndex >= 0 ? process.argv[baseArgIndex + 1] : undefined;
+  if (baseArgIndex >= 0 && !baseArg) throw new Error('--base requires a Git commit reference');
+  const eventBase = process.env.QUALITY_BASELINE_BASE_SHA;
+  const noPushBase = /^(?:0{40}|0{64})$/.test(eventBase ?? '');
+  const baseRef = (noPushBase ? undefined : eventBase) || baseArg;
+  if (!baseRef) {
+    warnings.push(noPushBase
+      ? 'baseline-increase check skipped: GitHub reported an all-zero before SHA; checking working-tree metrics only'
+      : 'baseline-increase check skipped: no QUALITY_BASELINE_BASE_SHA/--base given; checking working-tree metrics only');
+    return;
+  }
+  const commit = readGit(['rev-parse', '--verify', '--end-of-options', `${baseRef}^{commit}`],
+    `invalid Git base reference ${JSON.stringify(baseRef)}`).trim();
+  const entry = readGit(['ls-tree', commit, '--', baselinePath], `cannot inspect baseline at ${commit}`);
+  if (!entry) {
+    warnings.push(`baseline-increase check skipped: no ${baselinePath} at ${commit} (first introduction)`);
+    return;
+  }
+  const label = `${baselinePath} at ${commit}`;
+  const previous = parseBaseline(readGit(['show', `${commit}:${baselinePath}`], `cannot read ${label}`), label);
+  for (const name of metricNames) {
+    if (baseline[name] > previous[name]) {
+      problems.push(`quality-baseline.json: ${name} raised ${previous[name]} -> ${baseline[name]}; baselines may only shrink`);
+    }
+  }
+}
+
+let baseline;
+try {
+  baseline = parseBaseline(readFileSync(join(root, baselinePath), 'utf8'), baselinePath);
+  compareBaseline(baseline);
+} catch (error) {
+  console.error(`Quality ratchet failed:\n${error.message}`);
+  process.exit(1);
 }
 
 const branchKinds = new Set([
@@ -110,7 +145,6 @@ for (const file of files) {
 
 const metrics = { maxFileLines, maxComplexity, complexityOver15: over15, complexityOver20: over20, ...suppressions };
 for (const [name, value] of Object.entries(metrics)) {
-  if (typeof baseline[name] !== 'number') continue;
   if (name === 'maxFileLines') {
     if (value > baseline[name]) {
       warnings.push(`maxFileLines: ${value} over baseline ${baseline[name]} (warning only; review cohesion before splitting)`);

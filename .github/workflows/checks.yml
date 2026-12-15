@@ -26,6 +26,10 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - name: Code quality ratchet
+        env:
+          QUALITY_BASELINE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: npm run test:quality
       - run: npm run test:legacy
       - run: npm test
       - run: npm run test:design
