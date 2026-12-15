@@ -127,11 +127,13 @@ update app_private.socialing_preferences set windows=(select windows from app_pr
   where unit=${quote(third)} limit 1) where unit=${quote(fourth)};`);
 assert.equal(run('select app_private.v15_open_round(app_private.clock())'), '1');
 const retry = asViewer(5, 'round_status');
-const rematch = (person, agree = true) => call(person, 'round_rematch', { id: third, round: retry.round, agree });
+const rematch = (person, agree = true, cost = 20) => call(person, 'round_rematch',
+  { id: third, round: retry.round, agree, cost, waitHours: 24 });
 assert.equal(retry.rematch.cost, 20);
 assert.equal(retry.rematch.waitHours, 24);
+denied(rematch(5), '라운드 결과');
 run(`begin;
-insert into app_private.v15_responses(round,unit,uid,choices,rematch)
+insert into app_private.v15_responses(round,unit,uid,choices,submitted)
   select ${quote(retry.round)},${quote(third)},uid,'{}',true from unnest(array[
     ${quote(uid(5))}::uuid,${quote(uid(6))}::uuid]) uid;
 do $$begin
@@ -140,12 +142,35 @@ do $$begin
   assert app_private.v15_close_round(${quote(retry.round)},${quote(retry.deadline)})=0;
   assert (select outcome='UNASSIGNED' from app_private.v15_round_teams
     where (round,unit)=(${quote(retry.round)}::uuid,${quote(third)}::uuid));
+  assert (select outcome='NO_RESPONSE' from app_private.v15_round_teams
+    where (round,unit)=(${quote(retry.round)}::uuid,${quote(fourth)}::uuid));
+  assert (select state='EXPIRED' from app_private.socialing_units where id=${quote(fourth)});
   assert not exists(select 1 from app_private.v15_rematches), 'A peer timeout cannot trigger credit spending';
 end$$;
 rollback;`);
 assert.equal(retry.candidates.length, 1);
 run(submit(7, fourth, [retry.candidates[0].id], retry.round));
 run(submit(8, fourth, [retry.candidates[0].id], retry.round));
+run(submit(5, third, [], retry.round));
+assert.equal(asViewer(5, 'round_status').outcome, null);
+run(submit(6, third, [], retry.round));
+assert.equal(asViewer(5, 'round_status').outcome, 'REVIEW_REQUIRED');
+assert.equal(asViewer(7, 'round_status').outcome, 'UNASSIGNED');
+assert.equal(run(`select app_private.v15_search_ready(${quote(third)},app_private.clock())`), 'f');
+assert.equal(run('select count(*) from app_private.v15_rematches'), '0');
+denied(rematch(5, true, 19), '최신 재탐색 비용');
+run(`begin;
+select set_config('request.jwt.claim.sub',${quote(uid(5))},true);
+select public.socialing('cancel',jsonb_build_object('id',${quote(third)}));
+do $$begin
+  begin
+    perform public.socialing('start_team',jsonb_build_object('peer',${quote(uid(6))},'activity','boardgame','district','마포구','purpose','friend'));
+    raise exception 'cancel and reapply bypassed review';
+  exception when others then
+    assert sqlerrm='이전 신청의 재탐색 대기가 풀린 뒤 다시 신청할 수 있어요.', sqlerrm;
+  end;
+end$$;
+rollback;`);
 run(`delete from app_private.friend_points where owner=${quote(uid(6))};`);
 run(rematch(5));
 denied(rematch(6), '크레딧');
@@ -153,9 +178,7 @@ assert.equal(run('select count(*) from app_private.v15_rematches'), '0');
 for (const person of [5, 6]) {
   run(`select app_private.v15_credit_record(${quote(uid(person))},'v15_welcome','v15_welcome',100,null,null);`);
 }
-await Promise.allSettled([parallel(rematch(6)), parallel(rematch(6))]).then((results) => {
-  assert.equal(results.filter(({ status }) => status === 'fulfilled').length, 1);
-});
+await Promise.all([parallel(rematch(6)), parallel(rematch(6))]);
 assert.equal(asViewer(5, 'round_status').rematch.cost, 40);
 assert.equal(asViewer(5, 'round_status').rematch.waitHours, 72);
 assert.equal(run("select count(*) from app_private.friend_points where reason='v15_rematch' and delta=-20 and synthetic"), '2');
