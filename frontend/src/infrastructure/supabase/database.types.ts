@@ -1160,6 +1160,8 @@ export type Database = {
       socialing_benefits: { Args: { action: string; body?: Json }; Returns: Json };
       socialing_invite_preview: { Args: { invite: string }; Returns: Json };
       friend_group: { Args: { action: string; body?: Json }; Returns: Json };
+      group_moments: { Args: { action: string; body?: Json }; Returns: Json };
+      group_notification_preferences: { Args: { action: string; body?: Json }; Returns: Json };
       friend_group_conversation: { Args: { action: string; body?: Json }; Returns: Json };
       friend_points: { Args: { action: string; body?: Json }; Returns: Json };
       friend_activity: { Args: { action: string; body?: Json }; Returns: Json };

@@ -54,6 +54,7 @@ async function credentials({ uid, room, id }: Access, action: 'upload' | 'read' 
   checkedAccount(uid);
   if (data.session?.user.id !== uid) throw new Error('다시 로그인해 주세요.');
   const params = new URLSearchParams({ action, room, id });
+  if (action === 'upload') params.set('consent', 'true');
   if (mission) params.set('mission', mission);
   return {
     url: apiUrl + '/functions/v1/group-moments?' + params,
