@@ -2,7 +2,7 @@ import type { PublicIntent } from '@/features/meeting-intents/contract';
 import type { Story } from '@/features/social-stories/contract';
 
 import type { z } from 'zod';
-import type { candidateSchema, participantSchema, meetingSchema, depositStatusSchema } from '@/features/meetings/contract';
+import type { candidateSchema, meetingSchema, depositStatusSchema } from '@/features/meetings/contract';
 
 type Status = 'FORMING' | 'ACTIVE' | 'MEETING_SCHEDULED' | 'VERIFIED' | 'EXPIRED' | 'DISBANDED';
 type DepositStatus = z.infer<typeof depositStatusSchema>;
@@ -10,7 +10,7 @@ type DepositStatus = z.infer<typeof depositStatusSchema>;
 export type Person = { id: string; nickname: string; age: number; region: string; photo: string; bio: string; verified: boolean; minutes: number | null; interests: string[]; commonInterests: string[]; commonActivities?: string[]; intent?: { intensity: 1 | 2 | 3 } | null; intents?: PublicIntent[]; story?: Story | null };
 export type Profile = Person & { inviteEligible: boolean };
 export type Self = { id: string; now: string; active: boolean; status: string; acceptingInvites: boolean; terms: boolean; identity: boolean; face: boolean; age: number | null; admin: boolean; contentOperator?: boolean; supplierOperator?: boolean; notificationsEnabled: boolean; nickname: string | null; photo: string | null; bio: string | null; region: string | null; gender: string | null; interests: string[] };
-export type Member = { id: string; nickname: string };
+type Member = { id: string; nickname: string };
 export type Group = { id: string; intentTitle?: string; friendGroup?: boolean; introRequired?: boolean; name: string; description: string; creator: string | null; status: Status; deadline: string | null; activatedAt: string | null; canChat: boolean; memberCount: number; members: Member[]; pendingCount: number; declinedCount: number; latestMessage: string | null; latestAt: string | null; unread: number };
 export type Invite = { id: string; intentTitle?: string; name: string; description: string; sender: string | null; senderProfile: Person | null; members: Member[]; date: string; routeState: 'ready' | 'checking' | 'too_far' | 'unavailable' };
 export type MomentEmoji = '❤️' | '👍' | '😊' | '🙌';
@@ -18,7 +18,6 @@ export type MomentReaction = { userId: string; name: string; emoji: MomentEmoji 
 export type Moment = { id: string; caption: string | null; missionId: string | null; reactions: MomentReaction[] };
 export type Message = { id: string; author: string | null; name: string | null; text: string; activityId?: string | null; replyId: string | null; replyText: string | null; replyName?: string | null; kind: 'SYSTEM' | 'TEXT' | 'MOMENT'; createdAt: string; moment?: Moment | null; replyMomentId?: string | null };
 export type Candidate = z.infer<typeof candidateSchema>;
-export type Participant = z.infer<typeof participantSchema>;
 export type Meeting = z.infer<typeof meetingSchema>;
 export type Deposit = { id: string; meetingId: string; title: string; amount: number; status: DepositStatus; version: number; dispute: string | null };
 export type Notice = { id: string; title: string; body: string; path: string | null; created_at: string; read_at: string | null };

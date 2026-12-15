@@ -225,15 +225,27 @@ for (const featureModule of pureRules) {
   }
 }
 
-// Unused named exports: a symbol no other file mentions is dead surface area.
-// Word mentions in tests/scripts count as use; route files and generated DB
-// types are exempt because the framework/generator owns their exports.
+// Unused named exports: a symbol no other file references is dead surface
+// area. References are AST identifiers (plus whole-string literals, for
+// dynamic access like ns['Foo']), so mentions in comments, prose strings, or
+// JSX text no longer count as use. Same-name unrelated symbols still count:
+// this is a regression tripwire, not proof an export is used (a checker-based
+// symbol resolution is the documented follow-up). Mentions in tests/scripts
+// count as use; route files and generated DB types are exempt because the
+// framework/generator owns their exports. Default exports and re-exports
+// (export ... from) are not checked.
 {
   const frontend = dirname(root);
   const corpusRoots = [root, join(frontend, 'tests'), join(dirname(frontend), 'scripts')];
   const wordFiles = new Map();
   const addCorpus = (file) => {
-    const words = new Set(readFileSync(file, 'utf8').match(/[A-Za-z_$][A-Za-z0-9_$]*/g) ?? []);
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    const words = new Set();
+    (function visit(node) {
+      if (ts.isIdentifier(node)) words.add(node.text);
+      else if (ts.isStringLiteral(node) && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(node.text)) words.add(node.text);
+      ts.forEachChild(node, visit);
+    })(source);
     for (const word of words) wordFiles.set(word, (wordFiles.get(word) ?? 0) + 1);
   };
   for (const corpusRoot of corpusRoots) {
