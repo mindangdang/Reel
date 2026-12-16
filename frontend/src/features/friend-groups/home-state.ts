@@ -49,3 +49,34 @@ export function deriveSocialingHomeView({ unit, round, now, teamComplete, friend
   };
   return { state: 'connect' as const, title: '먼저 친구와 연결해 주세요', action: '친구 초대하기' };
 }
+
+type AppointmentEvidence = {
+  id: string;
+  live: boolean;
+  confirmed: boolean;
+  canCheckIn?: boolean;
+  canDeposit?: boolean;
+  settlement?: boolean;
+};
+
+export function deriveGroupHomeAction({ appointments, deadline, coordinating, firstConversation }: {
+  appointments: AppointmentEvidence[]; deadline?: boolean; coordinating: boolean; firstConversation: boolean;
+}) {
+  const checkIn = appointments.find((item) => item.canCheckIn);
+  if (checkIn) return { kind: 'check-in', id: checkIn.id } as const;
+  const deposit = appointments.find((item) => item.live && item.canDeposit);
+  if (deposit) return { kind: 'deposit', id: deposit.id } as const;
+  if (deadline) return { kind: 'deadline' } as const;
+  const terms = appointments.find((item) => item.live && !item.confirmed);
+  if (terms) return { kind: 'terms', id: terms.id } as const;
+  if (coordinating) return { kind: 'coordinate' } as const;
+  const current = appointments.filter((item) => item.live);
+  if (current.length > 1) return { kind: 'coordinate' } as const;
+  if (current.length === 1) return { kind: 'upcoming', id: current[0].id } as const;
+  const settling = appointments.findLast((item) => item.confirmed && item.settlement);
+  if (settling) return { kind: 'settlement', id: settling.id } as const;
+  const completed = appointments.findLast((item) => item.confirmed);
+  if (completed) return { kind: 'completed', id: completed.id } as const;
+  if (firstConversation) return { kind: 'chat' } as const;
+  return { kind: 'coordinate' } as const;
+}

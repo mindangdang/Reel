@@ -13,6 +13,7 @@ const retiredPaths = ['features/v7-market', 'components/invite-card', 'component
 // Cross-feature composition uses these named entry points. Each entry lists its consumers and the UI or contract shared.
 const publicModules = new Map([
   ['activity-connections/EligiblePeerPicker', ['joint-experiences']], // Shared eligible recipients for joint requests.
+  ['friend-groups/SocialingMissions', ['chat']], // Optional intro missions in group chat settings.
   ['activity-connections/InterestMessageComposer', ['friend-groups']], // Same interest composer after verified attendance.
   ['activity-connections/ParticipantBoard', ['experience-programs', 'recruitment']], // Participant visibility on both activity types.
   ['activity-connections/ProgramReport', ['experience-programs']], // Reporting and safety surfaces mounted by programs.

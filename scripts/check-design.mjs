@@ -41,6 +41,8 @@ for (const [name, colors] of Object.entries({ light, dark })) {
       const surface = '#' + tint.slice(0, 3)
         .map((channel) => Math.round(channel * tint[3] + backdrop * (1 - tint[3])).toString(16).padStart(2, '0')).join('');
       checkContrast({ ...colors, surface }, 'textPrimary', 'surface', 4.5);
+      for (const text of ['textSecondary', 'textMuted']) checkContrast({ ...colors, surface }, text, 'surface', 4.5);
+      for (const control of ['actionPrimary', 'focus', 'borderStrong']) checkContrast({ ...colors, surface }, control, 'surface', 3);
     }
   });
 }

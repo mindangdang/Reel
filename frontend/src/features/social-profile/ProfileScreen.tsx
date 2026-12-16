@@ -3,12 +3,13 @@ import { setStringAsync } from 'expo-clipboard';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Busy, Button, useColors, ErrorText, NavRow, Row, Screen, T } from '@/components/ui';
+import { useFriendWallet } from '@/features/friend-groups/api';
 import { useMatchedFriends } from '@/features/activity-connections/api';
 import { supabase, useApp, useData } from '@/lib/api';
 import { interests, pilotOrigin } from '@/lib/config';
 import { detachPush } from '@/lib/push';
 import type { Self } from '@/lib/types';
-import { useOwnSocialProfile, useTeamOnboarding } from './api';
+import { useOwnSocialProfile } from './api';
 import { ProfileHero } from './ProfileHero';
 
 export default function ProfileScreen() {
@@ -24,7 +25,8 @@ function ProfileContent({ self }: { self: Self }) {
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const [copy, setCopy] = useState<'copied' | 'failed'>();
-  const team = useTeamOnboarding(self.id);
+  const wallet = useFriendWallet();
+  const [showInviteId, setShowInviteId] = useState(false);
   const friends = useMatchedFriends();
   const profile = useOwnSocialProfile().result;
   async function copyInviteId() {
@@ -51,9 +53,9 @@ function ProfileContent({ self }: { self: Self }) {
   return <Screen header={false} tabbed>
     <ProfileHero self={self} />
     <Row style={{ alignItems: 'flex-start', borderColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 13 }}>
-      <ProfileStat label="가입 친구" value={team.data?.friends.length} />
-      <ProfileStat label="실제 만난 친구" value={friends.data?.length} />
       <ProfileStat label="참석한 만남" value={profile.data?.trust.meetings} />
+      <ProfileStat label="사용 가능 크레딧" value={wallet.data?.balance} unit="C" />
+      <ProfileStat label="실제 만난 친구" value={friends.data?.length} />
     </Row>
     {tags.length > 0 && <ProfileSection title="관심사">
       <Row style={{ flexWrap: 'wrap', gap: 6 }}>
@@ -75,9 +77,13 @@ function ProfileContent({ self }: { self: Self }) {
       <NavRow href="/settings?section=push" title="알림 설정" icon="bell" />
       <NavRow href="/settings?section=deposits" title="보증금·환불 내역" icon="credit-card" />
       <NavRow href="/settings?section=support" title="고객지원" icon="help-circle" />
+      <Button label={showInviteId ? '프로그램 초대 정보 접기' : '프로그램 초대 정보'} variant="ghost" compact
+        onPress={() => setShowInviteId(!showInviteId)} />
+      {showInviteId && <>
       <Button label="프로그램 초대용 ID 복사" icon="copy" variant="ghost" onPress={() => void copyInviteId()} />
       {copy === 'copied' && <T accessibilityLiveRegion="polite">프로그램 초대용 ID를 복사했어요.</T>}
       {copy === 'failed' && <T accessibilityLiveRegion="polite">클립보드에 복사하지 못했어요. 브라우저 권한을 확인해 주세요.</T>}
+      </>}
       {(self.admin || self.contentOperator || self.supplierOperator) && Boolean(pilotOrigin) &&
         <NavRow href="/pilot-operations" title="운영자 인증 및 도구" icon="settings" />}
       {self.admin && !pilotOrigin && <>
@@ -94,10 +100,10 @@ function ProfileContent({ self }: { self: Self }) {
   </Screen>;
 }
 
-function ProfileStat({ label, value }: { label: string; value?: number }) {
+function ProfileStat({ label, value, unit }: { label: string; value?: number; unit?: string }) {
   return <View style={{ flex: 1, alignItems: 'center', gap: 3 }}>
     <T accessibilityLabel={value == null ? '정보 없음' : String(value)} style={{ fontSize: 26, lineHeight: 30, fontWeight: '700',
-      fontVariant: ['tabular-nums'] }}>{value ?? '—'}</T>
+      fontVariant: ['tabular-nums'] }}>{value == null ? '—' : String(value) + (unit ?? '')}</T>
     <T type="caption" style={{ fontSize: 13, lineHeight: 18, textAlign: 'center' }}>{label}</T>
   </View>;
 }

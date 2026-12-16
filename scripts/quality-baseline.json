@@ -2,7 +2,7 @@
   "maxFileLines": 252,
   "maxComplexity": 156,
   "complexityOver15": 87,
-  "complexityOver20": 55,
+  "complexityOver20": 54,
   "any": 0,
   "tsIgnore": 0,
   "tsNocheck": 0,

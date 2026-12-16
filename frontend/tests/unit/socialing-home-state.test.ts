@@ -1,5 +1,5 @@
 import { expect, test } from '@jest/globals';
-import { deriveSocialingHomeView } from '@/features/friend-groups/home-state';
+import { deriveGroupHomeAction, deriveSocialingHomeView } from '@/features/friend-groups/home-state';
 import { roundSchema, type SocialingUnit } from '@/features/socialing/contract';
 
 const id = '11111111-1111-4111-9111-111111111111';
@@ -39,4 +39,32 @@ test('home distinguishes my conditions, my friend’s conditions, and team onboa
   expect(deriveSocialingHomeView(base).state).toBe('ready');
   expect(deriveSocialingHomeView({ ...base, teamComplete: false }).state).toBe('connect');
   expect(deriveSocialingHomeView({ ...base, teamComplete: false, friendInvitePending: true }).state).toBe('friend-invitation');
+});
+
+const past = { id: 'past', live: false, confirmed: true };
+const planned = { id: 'planned', live: true, confirmed: false };
+const upcoming = { id: 'upcoming', live: true, confirmed: true };
+
+test('active coordination and a continuation deadline outrank past meetings', () => {
+  expect(deriveGroupHomeAction({ appointments: [past], coordinating: true, firstConversation: false }))
+    .toEqual({ kind: 'coordinate' });
+  expect(deriveGroupHomeAction({ appointments: [past], coordinating: true, deadline: true, firstConversation: false }))
+    .toEqual({ kind: 'deadline' });
+});
+
+test('check-in and outstanding individual deposits outrank refunds and already confirmed meetings', () => {
+  const appointments = [{ ...past, settlement: true }, { ...planned, canDeposit: true }, upcoming];
+  expect(deriveGroupHomeAction({ appointments, coordinating: false, firstConversation: false }))
+    .toEqual({ kind: 'deposit', id: 'planned' });
+  expect(deriveGroupHomeAction({ appointments: [...appointments, { ...upcoming, id: 'today', canCheckIn: true }],
+    coordinating: true, deadline: true, firstConversation: false })).toEqual({ kind: 'check-in', id: 'today' });
+});
+
+test('with the pending appointment removed, home shows the remaining appointment or the available receipt', () => {
+  expect(deriveGroupHomeAction({ appointments: [past, upcoming], coordinating: false, firstConversation: false }))
+    .toEqual({ kind: 'upcoming', id: 'upcoming' });
+  expect(deriveGroupHomeAction({ appointments: [{ ...past, settlement: true }], coordinating: false, firstConversation: false }))
+    .toEqual({ kind: 'settlement', id: 'past' });
+  expect(deriveGroupHomeAction({ appointments: [past], coordinating: false, firstConversation: false }))
+    .toEqual({ kind: 'completed', id: 'past' });
 });

@@ -6,14 +6,13 @@ import { MomentDialog } from './MomentDialog';
 import { photoMissions } from './moment-contract';
 import { useMomentDraft } from './useMomentDraft';
 
-export function MomentComposer({ upload, initialMission, close }: {
+export function MomentComposer({ upload, close }: {
   upload: ReturnType<typeof useMomentDraft>;
-  initialMission?: string;
   close: () => void;
 }) {
   const colors = useColors();
-  const [mission, setMission] = useState<string | null>(initialMission ?? null);
-  const [chooseMission, setChooseMission] = useState(initialMission === '');
+  const [mission, setMission] = useState<string | null>(null);
+  const [chooseMission, setChooseMission] = useState(false);
   const [caption, setCaption] = useState(upload.draft?.caption ?? '');
   const [consent, setConsent] = useState(upload.draft?.consent ?? false);
   const draft = upload.draft;

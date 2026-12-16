@@ -179,10 +179,23 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   await visible(B.getByRole('link', { name: '개인 요청과 그룹 공개 설정', exact: true }));
   await button(B, '채팅 보기').click();
   await visible(B.getByLabel('그룹 메시지'));
+  fixture('moment-policy', 'false');
+  const assignedChat = '/group/' + outcome.rooms[0];
+  await open(B, assignedChat, button(B, '사진 공유'));
+  await button(B, '사진 공유').click();
+  await visible(heading(B, '그룹 사진 공유'));
+  assert.equal(await button(B, '앨범에서 선택해 공유').isEnabled(), false);
+  await shot(B, '390-dark-moment-transition-off');
+  fixture('moment-policy', 'true');
+  await open(B, assignedChat, button(B, '사진 공유'));
+  await button(B, '사진 공유').click();
+  await visible(heading(B, '모먼트 사진 공유'));
+  await button(B, '닫기').click();
   await B.getByRole('link', { name: '약속·활동 조율', exact: true }).click();
   await visible(heading(B, '그룹 약속'));
   assert.equal(new URL(B.url()).pathname, '/group-appointment/' + outcome.rooms[0]);
-  await button(B, '이 장소와 시간으로 직접 제안').click();
+  await button(B, '다른 활동과 시간 보기').click();
+  await button(B, '이 장소와 시간으로 직접 제안').first().click();
   await B.getByLabel('직접 제안할 활동').fill('보드게임 입문 모임');
   await B.getByLabel('활동 시간 (분)').fill('60');
   await button(B, '직접 조건으로 약속 제안').click();
@@ -342,6 +355,20 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   assert.equal(await button(A, '사진 확대').count(), 0);
   assert.deepEqual(JSON.parse(fixture('v16-moments', outcome.rooms[0])), { published: 0, deleted: 1 });
   console.log('PASS V16 browser: durable photo retry with one publication, reaction, suggested reply and deletion');
+  const privacy = '/my-group?section=privacy&room=' + outcome.rooms[0];
+  await open(B, privacy, button(B, '그룹원의 개인 요청 받기'));
+  const receive = B.getByRole('button', { name: '그룹원의 개인 요청 받기', pressed: false });
+  if (await receive.isVisible()) await receive.click();
+  await visible(B.getByRole('button', { name: '그룹원의 개인 요청 받기', pressed: true }));
+  await open(A, privacy, button(A, '친구 그룹 나가기'));
+  await button(A, '친구 그룹 나가기').click();
+  await button(A, '친구 그룹 나가기 확인').click();
+  await open(A, privacy, heading(A, '이 그룹의 현재 설정을 열 수 없어요'));
+  await open(A, appointment, button(A, '함께 만난 그룹원'));
+  await button(A, '함께 만난 그룹원').click();
+  await visible(heading(A, nickname('B')));
+  await shot(A, '360-light-archived-appointment-peers');
+
 }
 
 module.exports = { runV15Socialing };

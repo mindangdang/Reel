@@ -19,7 +19,6 @@ export function FriendChatHeader({ item, self, settings, toggle }: {
   const people = item.members.map((member) => ({
     id: member.id, name: member.nickname, photo: self?.id === member.id ? self.photo : intro.find(({ id }) => id === member.id)?.photo,
   }));
-  const remaining = Math.max(0, item.memberCount - 3);
   return <View pointerEvents="box-none" style={[styles.wrap, { top: inset.top + 8 }]}>
     <GlassSurface style={styles.bar}>
       <HeaderButton name="arrow-left" label="뒤로 가기" onPress={() => router.canGoBack() ? router.back() : router.replace('/social')} />
@@ -34,9 +33,6 @@ export function FriendChatHeader({ item, self, settings, toggle }: {
             style={{ marginLeft: index > 0 ? -10 : 0, borderRadius: 20, borderWidth: 1, borderColor: colors.surface }}>
             <Avatar path={person.photo} name={person.name} size={34} circle />
           </View>)}
-          {remaining > 0 && <View style={[styles.more, { backgroundColor: colors.surfaceSubtle }]}>
-            <T type="caption">+{remaining}</T>
-          </View>}
         </Row>
       </Pressable>
       <HeaderButton name={settings ? 'message-circle' : 'more-horizontal'} label={settings ? '채팅 보기' : '더보기'} onPress={toggle} />
@@ -54,7 +50,6 @@ function HeaderButton({ name, label, onPress }: { name: IconName; label: string;
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 16, right: 16, zIndex: 2, alignItems: 'center' },
-  bar: { width: '100%', maxWidth: layout.maxWidth, minHeight: 64, flexDirection: 'row', gap: 7, alignItems: 'center', padding: 7 },
+  bar: { width: '100%', maxWidth: layout.maxWidth, minHeight: 64, flexDirection: 'row', gap: 6, alignItems: 'center', padding: 7 },
   control: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  more: { width: 29, height: 29, marginLeft: -9, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
 });

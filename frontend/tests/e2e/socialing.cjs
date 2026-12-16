@@ -138,13 +138,19 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   assert.match(room, /^[a-f0-9-]{36}$/);
   for (const [page, name] of [[a, '360-light'], [f, '390-dark']]) {
     await open(page, '/me', button(page, '프로필 수정'));
-    await visible(text(page, '가입 친구'));
+    await visible(text(page, '사용 가능 크레딧'));
+    await visible(page.getByRole('link', { name: /가입 친구·팀 연결 관리/ }));
     await visible(text(page, '실제 만난 친구').first());
     await shot(page, name + '-profile');
+    await page.getByRole('link', { name: '크레딧 잔액 및 원장', exact: true }).click();
+    await visible(heading(page, '내 크레딧'));
+    await visible(text(page, '사용 가능한 크레딧'));
+    await shot(page, name + '-credit-ledger');
   }
   if (process.env.DONGNE_E2E_SCREENSHOTS === '1') {
     for (const [page, width, alternate] of [[a, 360, 'dark'], [f, 390, 'light']]) {
       await page.emulateMedia({ colorScheme: alternate });
+      await open(page, '/me', button(page, '프로필 수정'));
       await shot(page, width + '-' + alternate + '-profile');
       await page.emulateMedia({ colorScheme: alternate === 'dark' ? 'light' : 'dark' });
     }
@@ -183,6 +189,7 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
       await page.emulateMedia({ colorScheme: alternate === 'dark' ? 'light' : 'dark' });
     }
   }
+  await button(a, '더보기').click();
   await button(a, '소개 미션 보기').click();
   await button(a, '네 명의 공통점 찾기 작성').click();
   await a.getByLabel('미션 메시지').fill('협력 보드게임, 주말 산책, 조용한 카페를 좋아해요.');

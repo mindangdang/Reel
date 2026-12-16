@@ -26,7 +26,7 @@ export default function TabLayout() {
   if (self.error) return <Screen header={false}><ErrorText error={self.error} retry={() => void self.refetch()} /></Screen>;
   if (!self.data?.active) return <Redirect href="/onboarding" />;
   return <Tabs screenOptions={{
-    headerShown: false, tabBarActiveTintColor: colors.textPrimary, tabBarInactiveTintColor: colors.textPrimary,
+    headerShown: false, tabBarActiveTintColor: colors.textPrimary, tabBarInactiveTintColor: colors.textMuted,
     tabBarHideOnKeyboard: true,
     tabBarStyle: [styles.bar, { bottom: inset.bottom + 8 }],
     tabBarItemStyle: styles.item, tabBarLabelStyle: styles.label, tabBarLabelPosition: 'below-icon',
@@ -37,7 +37,7 @@ export default function TabLayout() {
       tabBarAccessibilityLabel: tab.label,
       tabBarIcon: ({ color, focused }) => <View style={[styles.tabIcon, focused && { backgroundColor: colors.surfaceSubtle }]}>
         <Icon name={tab.icon} color={color} size={24} />
-        {focused && <View style={[styles.dot, { backgroundColor: colors.accent }]} />}
+        {focused && <View style={[styles.dot, { backgroundColor: colors.accent, borderColor: colors.actionPrimary }]} />}
       </View>,
     }} />)}
     <Tabs.Screen name="activities" options={{ href: null }} />
@@ -52,6 +52,6 @@ const styles = StyleSheet.create({
   },
   item: { minHeight: 48, paddingVertical: 6 },
   label: { fontWeight: '700', fontSize: 11 },
-  tabIcon: { minWidth: 41, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
-  dot: { position: 'absolute', right: 5, top: 4, width: 4, height: 4, borderRadius: 2 },
+  tabIcon: { minWidth: 41, height: 30, alignItems: 'center', justifyContent: 'center', paddingBottom: 4, borderRadius: 14 },
+  dot: { position: 'absolute', bottom: 0, alignSelf: 'center', width: 6, height: 6, borderRadius: 3, borderWidth: 1 },
 });

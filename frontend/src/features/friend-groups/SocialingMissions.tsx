@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { z } from 'zod';
 import { Button, Card, ErrorText, Field, Heading, T } from '@/components/ui';
+import { useFriendGroup } from './api';
 import { seoulTime } from '@/features/socialing/contract';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient, useApp } from '@/lib/api';
@@ -14,6 +15,8 @@ const missions = z.array(z.object({
 
 export function SocialingMissions({ room }: { room: string }) {
   const uid = useApp((state) => state.uid);
+  const group = useFriendGroup();
+  const current = group.data?.room === room && group.data.state === 'ACTIVE' ? group.data.socialing : undefined;
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState('');
   const [message, setMessage] = useState('');
@@ -33,6 +36,7 @@ export function SocialingMissions({ room }: { room: string }) {
     },
   });
 
+  if (!current?.experienceFlow && !current?.review) return null;
   return <View style={{ alignItems: 'flex-start', gap: 6 }}>
     <Button label={open ? '소개 미션 닫기' : '소개 미션 보기'} variant="ghost" compact onPress={() => setOpen(!open)} />
     {open && <>

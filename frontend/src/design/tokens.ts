@@ -8,7 +8,7 @@ export const light = {
   warningForeground: '#7c490b', warningSurface: '#fff1d5',
   dangerForeground: '#a92f40', dangerSurface: '#ffebee',
   mapBackground: '#d9e9f8', mapLand: '#eaf4ed', mapBorder: '#687e78',
-  glass: 'rgba(255,255,255,0.72)', glassBorder: 'rgba(255,255,255,0.85)',
+  glass: 'rgba(255,255,255,0.95)', glassBorder: 'rgba(255,255,255,0.85)',
   shadow: '#000000', overlay: 'rgba(0,0,0,0.53)', shadowSoft: 'rgba(26,26,24,0.10)', dark: false,
 };
 
@@ -22,7 +22,7 @@ export const dark: typeof light = {
   warningForeground: '#ffcf83', warningSurface: '#3c2b16',
   dangerForeground: '#ffadb7', dangerSurface: '#48262f',
   mapBackground: '#1a2f48', mapLand: '#243a39', mapBorder: '#819d97',
-  glass: 'rgba(30,30,27,0.72)', glassBorder: 'rgba(255,255,255,0.16)',
+  glass: 'rgba(30,30,27,0.96)', glassBorder: 'rgba(255,255,255,0.16)',
   shadow: '#000000', overlay: 'rgba(0,0,0,0.53)', shadowSoft: 'rgba(0,0,0,0.35)', dark: true,
 };
 

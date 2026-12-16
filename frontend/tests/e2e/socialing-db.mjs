@@ -97,6 +97,10 @@ if (mode === 'browser-first-followup') {
     update app_private.runtime set test_now=test_now+(select round_interval from app_private.v15_matching_policy);
     select app_private.v15_open_round(app_private.clock());
     commit;`));
+} else if (mode === 'browser-moment-policy') {
+  const enabled = process.argv[3];
+  assert.ok(enabled === 'true' || enabled === 'false');
+  run(`update app_private.v16_moment_policy set enabled=${enabled} where singleton;`);
 } else if (mode === 'browser-v16-moments') {
   const room = process.argv[3];
   assert.match(room, /^[a-f\d-]{36}$/);

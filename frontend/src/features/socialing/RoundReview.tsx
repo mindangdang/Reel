@@ -87,29 +87,31 @@ function CandidateCard({ candidate, index, selected, partnerSelected, onToggle }
   const [first, ...later] = candidate.windows;
   const common = candidate.commonActivities.length ? candidate.commonActivities : [candidate.activity];
   return <Card>
-    {candidate.profiles.map((profile, person) => <Row key={person} style={{ gap: 10 }}>
-      <Avatar path={null} name={profile.name} size={44} />
-      <View style={{ flex: 1 }}>
+    <Row style={{ alignItems: 'flex-start', gap: 12 }}>
+      {candidate.profiles.map((profile, person) => <View key={person} style={{ flex: 1, minWidth: 0, gap: 5 }}>
+        <Avatar path={null} name={profile.name} size={54} />
         <T type="h3">{profile.name}</T>
-        <T type="small" color={colors.textSecondary}>{profile.age}세 · {profile.region}</T>
-      </View>
-    </Row>)}
+      </View>)}
+    </Row>
     <T>공통 희망 활동 · {common.join(', ')}</T>
-    <T type="small">서울 {candidate.district} · 1인 최대 {candidate.budget.toLocaleString('ko-KR')}원</T>
     {first && <T type="small">함께 가능한 일정 · {seoulTime(first.start)}–{seoulTime(first.end, false)}</T>}
-    <Button label={expanded ? '상세 조건 접기' : '상세 조건 보기'} compact variant="ghost" onPress={() => setExpanded(!expanded)} />
-    {expanded && <>
-      {candidate.intro !== '' && <T>{candidate.intro}</T>}
-      <T type="small">만남 목적 · {purposes[candidate.purpose]}</T>
-      {candidate.activities.length > 0 && <T type="small">상대 팀의 희망 활동 · {candidate.activities.join(', ')}</T>}
-      {later.map((slot) => <T type="small" key={slot.start}>{seoulTime(slot.start)}–{seoulTime(slot.end, false)}</T>)}
-    </>}
-    {candidate.otherTeams && <T type="small">이번 라운드에서 다른 팀도 이 팀을 검토할 수 있어요.</T>}
     <Row style={{ flexWrap: 'wrap' }}>
       <Choice label={selected ? '선택됨' : '이 팀 선택'}
         accessibilityLabel={`후보 ${index + 1} ${candidate.profiles.map((profile) => profile.name).join(', ')} 선택`}
         active={selected} onPress={onToggle} />
       {partnerSelected && <T type="small">친구도 선택했어요</T>}
     </Row>
+    <Button label={expanded ? '상세 조건 접기' : '상세 조건 보기'} compact variant="ghost" onPress={() => setExpanded(!expanded)} />
+    {expanded && <>
+      {candidate.profiles.map((profile, person) => <T key={person} type="small" color={colors.textSecondary}>
+        {profile.name} · {profile.age}세 · {profile.region}
+      </T>)}
+      <T type="small">서울 {candidate.district} · 1인 최대 {candidate.budget.toLocaleString('ko-KR')}원</T>
+      {candidate.intro !== '' && <T>{candidate.intro}</T>}
+      <T type="small">만남 목적 · {purposes[candidate.purpose]}</T>
+      {candidate.activities.length > 0 && <T type="small">상대 팀의 희망 활동 · {candidate.activities.join(', ')}</T>}
+      {later.map((slot) => <T type="small" key={slot.start}>{seoulTime(slot.start)}–{seoulTime(slot.end, false)}</T>)}
+      {candidate.otherTeams && <T type="small">이번 라운드에서 다른 팀도 이 팀을 검토할 수 있어요.</T>}
+    </>}
   </Card>;
 }

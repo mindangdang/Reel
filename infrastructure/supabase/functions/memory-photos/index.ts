@@ -72,7 +72,6 @@ Deno.serve(observePilotRequest('memory-photos', async (request) => {
       return json({ error: 'Invalid appointment' }, 400);
     }
     if (socialing && !['read', 'upload', 'delete'].includes(action)) return json({ error: 'Invalid photo request' }, 400);
-    if (socialing && action === 'upload' && !appointment) return json({ error: 'Upload unavailable' }, 403);
     const access = (operation: string, id = photo) => client.rpc(appointment ? 'v15_album_photo' : socialing ? 'socialing_photo' : 'manage_memory_photo', {
       actor: user.user!.id, mid, photo: id, operation, consent: args.get('consent') === '1',
       ...(appointment ? { appointment } : {}),
@@ -102,6 +101,8 @@ Deno.serve(observePilotRequest('memory-photos', async (request) => {
     if (action === 'read') {
       const { data: file, error: downloadError } = await storage.download(photoPath(photo!));
       if (downloadError) return json({ error: 'Photo unavailable' }, 404);
+      const current = await access('read');
+      if (current.error || !current.data?.allowed) return json({ error: 'Photo unavailable' }, 404);
       return new Response(file, { headers: { ...headers, 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff' } });
     }
     if (action === 'delete') await storage.remove([photoPath(photo!)]);

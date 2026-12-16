@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Badge, Busy, Button, useColors, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, T } from '@/components/ui';
 import { useExperienceFlags } from '@/features/activities/api';
 import { ChatGroupSettings, useChatGroupSettings } from '@/features/groups/ChatGroupSettings';
+import { SocialingMissions } from '@/features/friend-groups/SocialingMissions';
 import { GroupChatActions } from '@/features/friend-groups/GroupChatActions';
 import { useGroupActivities } from '@/features/friend-groups/api';
 import { ChatMemberIntroductions, RequiredChatIntro } from '@/features/friend-groups/GroupChatIntro';
@@ -20,6 +21,7 @@ import { useGroupChat } from './useGroupChat';
 import { ChatComposer, createChatDraft } from './ChatComposer';
 import { ChatMessageItem } from './ChatMessageItem';
 import { FriendChatHeader } from './FriendChatHeader';
+import { LegacyPhotoComposer } from './LegacyPhotoComposer';
 import { MomentComposer } from './MomentComposer';
 import { readReactions, setMomentReaction, useMomentConfig } from './moment-api';
 import { createMomentReactionState } from './moment-reaction-state';
@@ -32,7 +34,6 @@ const rewardLabel: Record<ChatReward['reason'], string> = {
   exchange: '서로 이야기를 주고받았어요',
 };
 const viewabilityConfig = { viewAreaCoveragePercentThreshold: 0 };
-
 export default function GroupDetail() {
   const { id, section } = useLocalSearchParams<{ id: string; section?: string }>();
   const uid = useApp((state) => state.uid);
@@ -63,7 +64,9 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
     useGroupChat(id, uid, Boolean(group.data?.id) && !group.data?.introRequired, activated && !group.data?.introRequired);
   const momentConfig = useMomentConfig(uid, id, Boolean(group.data?.friendGroup && activated && !group.data.introRequired));
   const composingMoment = Boolean(group.data?.canChat && momentConfig.data?.enabled);
-  const [momentComposer, setMomentComposer] = useState<{ mission?: string }>();
+  const legacyPhoto = Boolean(group.data?.canChat && momentConfig.data?.legacyPhoto);
+  const [legacyComposer, setLegacyComposer] = useState(false);
+  const [momentComposer, setMomentComposer] = useState(false);
   const publishedMessage = useRef<string | undefined>(undefined);
   const [visibleMoments, setVisibleMoments] = useState<Set<string>>(() => new Set());
   const onViewableItemsChanged = useCallback<NonNullable<ComponentProps<typeof FlatList<Message>>['onViewableItemsChanged']>>(({ viewableItems }) => {
@@ -71,7 +74,7 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
     setVisibleMoments((current) => current.size === next.size && [...next].every((key) => current.has(key)) ? current : next);
   }, []);
   const upload = useMomentDraft(uid, id, composingMoment, (messageId) => {
-    setMomentComposer(undefined);
+    setMomentComposer(false);
     setFeedback('그룹에 사진을 공유했어요.');
     publishedMessage.current = messageId;
     list.current?.scrollToEnd({ animated: false });
@@ -133,10 +136,10 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
     <DiscoveryPreview id={id} scope="community" />
     {next && <NavRow href={{ pathname: '/meeting/[id]', params: { id: next.id } }} title={next.title} subtitle={dateLabel(next.startsAt)} icon="calendar" />}
     <Row style={{ flexWrap: 'wrap' }}>
-      {!item.friendGroup && activated && flags.data?.activities && <Button label="그룹 소개와 기록" variant="ghost" compact icon="map"
+      {activated && flags.data?.activities && <Button label="그룹 소개와 기록" variant="ghost" compact icon="map"
         onPress={() => router.push({ pathname: '/group-experience', params: { groupId: id } })} />}
-      {!item.friendGroup && item.canChat && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}
-      {!item.friendGroup && item.status === 'VERIFIED' && <Button label="이 그룹에서 번개약속 제안" variant="ghost" compact
+      {item.canChat && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}
+      {item.status === 'VERIFIED' && <Button label="이 그룹에서 번개약속 제안" variant="ghost" compact
         icon="zap" onPress={() => router.push({ pathname: '/lightning-new', params: { groupId: id } })} /> }
       <Button variant="ghost" label={settings ? '채팅 보기' : '그룹 설정'} icon={settings ? 'message-circle' : 'settings'}
         compact onPress={() => setSettings(!settings)} />
@@ -151,6 +154,7 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
     {settings ? <>
       {item.friendGroup && <>
         <ChatMemberIntroductions room={id} />
+        {item.canChat && <SocialingMissions key={id} room={id} />}
         <NavRow href={{ pathname: '/my-group', params: { section: 'privacy', room: id } }}
           title="개인 요청과 그룹 공개 설정" icon="shield" push />
         <NavRow href={{ pathname: '/socialing-group/[id]', params: { id } }} title="지난 일상 공유" icon="image" push />
@@ -166,7 +170,8 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
   const composer = item.canChat && <ChatComposer draft={draft} input={input} reply={reply} promptSelected={Boolean(promptId)}
     clearPrompt={() => setPromptId(undefined)} clearReply={() => setReply(undefined)} busy={update.isPending}
     friendGroup={item.friendGroup} feedback={feedback} onResize={setComposerHeight}
-    onMoment={composingMoment && upload.ready ? () => setMomentComposer({}) : undefined} pendingMoment={Boolean(upload.draft)}
+    onMoment={composingMoment && upload.ready ? () => setMomentComposer(true) : legacyPhoto ? () => setLegacyComposer(true) : undefined}
+    pendingMoment={composingMoment && Boolean(upload.draft)}
     onSend={(text) => {
       if (update.isPending) return;
       const replyId = reply?.id;
@@ -189,8 +194,10 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
       });
     }} />;
   return <Screen back header={!item.friendGroup} scroll={false} dock={composer}>
-    {composingMoment && momentComposer && <MomentComposer upload={upload} initialMission={momentComposer.mission}
-      close={() => setMomentComposer(undefined)} />}
+    {legacyComposer && uid && <LegacyPhotoComposer uid={uid} room={id} available={legacyPhoto} close={() => setLegacyComposer(false)}
+      published={() => { setLegacyComposer(false); setFeedback('사진을 공유했어요. 지난 일상 공유에서 볼 수 있어요.'); }} />}
+    {composingMoment && momentComposer && <MomentComposer upload={upload}
+      close={() => setMomentComposer(false)} />}
     <FlatList ref={list}
       onViewableItemsChanged={onViewableItemsChanged} viewabilityConfig={viewabilityConfig}
       onContentSizeChange={() => {
@@ -235,8 +242,9 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
 
 function AppointmentLink({ room, now }: { room: string; now: number }) {
   const read = useGroupActivities(room);
-  const next = read.data?.find((item) => item.commitmentStarted && !item.private && item.state !== 'CANCELLED'
+  const current = read.data?.filter((item) => item.commitmentStarted && !item.private && item.state !== 'CANCELLED'
     && item.chosen != null && Date.parse(item.options[item.chosen - 1]) + item.minutes * 60_000 >= now);
+  const next = current?.length === 1 ? current[0] : undefined;
   return next ? <NavRow href={{ pathname: '/group-activity/[id]', params: { id: next.id } }}
     title={next.title} subtitle="약속 상세" icon="calendar" push />
     : <NavRow href={{ pathname: '/group-appointment/[id]', params: { id: room } }}

@@ -1,6 +1,6 @@
 # V17 실제 화면 검토
 
-2026-12-16에 격리 DB·합성 계정에서 Chromium으로 캡처했다. 캡처는 저장소 루트의 `screenshots/local/socialing/`과 [PR #21의 App checks](https://github.com/mindangdang/find_friend/pull/21/checks)에서 내려받을 수 있는 `chromium-screenshots`에 저장한다. 검토 시에는 [캡처 코드](../frontend/tests/e2e/socialing.cjs)와 [매칭·Moment 캡처 코드](../frontend/tests/e2e/socialing-v15.cjs)의 화면 진입 조건을 함께 확인한다.
+아래 표는 리뷰 기준 커밋 `b1bdcf3`에서 격리 DB·합성 계정으로 확보한 Chromium 캡처 목록이다. 캡처는 저장소 루트의 `screenshots/local/socialing/`과 [PR #21의 App checks](https://github.com/mindangdang/find_friend/pull/21/checks)에서 내려받을 수 있는 `chromium-screenshots`에 저장한다. 검토 시에는 [캡처 코드](../frontend/tests/e2e/socialing.cjs)와 [매칭·Moment 캡처 코드](../frontend/tests/e2e/socialing-v15.cjs)의 화면 진입 조건을 함께 확인한다.
 
 | 필수 화면 | 캡처 파일 |
 | --- | --- |
@@ -32,3 +32,9 @@
 - iOS와 Android의 번들 생성을 확인했다. 실제 기기의 키보드·사진 선택·GPS·스크린 리더와 접근성 설정은 별도 시험이 필요하다. 긴 이름·큰 글자·극단 휘도 사진의 화면 비교와 동작 줄이기·투명도 설정의 런타임 조합 검증은 미완료다.
 
 [디자인 명세](VISUAL_DESIGN_SPEC.md) · [개발 및 검증 보고](V17.0_REPORT.md)
+
+## 최종 수정의 시각 인수
+
+프로필 이름은 화면 폭만으로 크기를 정하던 방식을 실측으로 바꿨다. 탭 선택점은 아이콘 아래에 두고 비선택 상태의 약한 색을 복원했다. 채팅 본문에서 소개 미션 버튼을 더보기로 이동했고 질문은 바로 답할 수 있는 버튼으로 줄였다. 검정·흰색 합성 배경 위 모든 글래스 텍스트와 조작부 대비를 기존 임곗값으로 검사했다.
+
+지정된 승인 WebP 원본 두 개는 Cloud 작업 폴더와 제공 파일에 없었다. 원본 대조와 실제 iOS·Android 키보드, Safe Area, 글자 확대 및 스크린 리더 검증은 **BLOCKED**다. 최신 Chromium 캡처의 성공 범위는 [검증 보고](V17.0_REPORT.md)에 기록한다.

@@ -88,8 +88,19 @@ const legacyPhoto = (who, action, body) => fetch(stack.API_URL + '/functions/v1/
     ...(body ? { 'content-type': 'image/jpeg' } : {}) },
 });
 assert.equal((await legacyPhoto(null, 'upload', input)).status, 401);
-assert.equal((await legacyPhoto(author, 'upload', input)).status, 403);
-assert.equal(sql(`select count(*) from app_private.socialing_shares where room='${room}';`), '0');
+assert.equal((await legacyPhoto(outsider, 'upload', input)).status, 403);
+assert.ok((await rpc(author, 'socialing_shares', 'post', { room, note: 'legacy text stays closed' })).error);
+assert.deepEqual(await data(moment(author, 'config')), { enabled: false, legacyPhoto: true });
+assert.equal((await legacyPhoto(author, 'upload', input)).status, 200);
+const fallbackId = sql(`select id from app_private.socialing_shares where room='${room}' and state='READY';`);
+assert.match(fallbackId, /^[0-9a-f-]{36}$/);
+const fallbackUrl = stack.API_URL + '/functions/v1/memory-photos?' +
+  new URLSearchParams({ scope: 'socialing', action: 'read', photo: fallbackId });
+assert.equal((await fetch(fallbackUrl, { method: 'POST', headers: {
+  apikey: stack.PUBLISHABLE_KEY, authorization: 'Bearer ' + peer.token,
+} })).status, 200);
+await data(service.rpc('socialing_photo', { actor: uid(1), mid: room, photo: fallbackId, operation: 'delete' }));
+assert.equal(sql(`select count(*) from app_private.socialing_shares where room='${room}' and state<>'DELETED';`), '0');
 sql(`insert into app_private.socialing_shares (id,room,author,photo,state)
   values('${legacyId}','${room}','${uid(1)}',true,'READY');`);
 await data(service.storage.from('group-memories').upload(legacyPath, input, { contentType: 'image/jpeg' }));
@@ -104,12 +115,20 @@ assert.equal((await legacyPhoto(peer, 'delete')).status, 404);
 assert.equal((await legacyPhoto(author, 'delete')).status, 200);
 assert.equal((await legacyPhoto(peer, 'read')).status, 404);
 
-assert.deepEqual(await data(moment(author, 'config')), { enabled: false });
+assert.deepEqual(await data(moment(author, 'config')), { enabled: false, legacyPhoto: true });
 assert.equal((await send(author, 'upload', id, photo)).status, 404);
 assert.equal((await chat(author, priorRoom)).some((entry) => entry.kind === 'SYSTEM'), true);
+const reserveArgs = { actor: uid(1), mid: room, consent: true, photo: null, operation: 'reserve' };
+const reserved = await data(service.rpc('socialing_photo', reserveArgs));
+assert.ok(reserved.id);
+await data(service.storage.from('group-memories').upload('socialing/' + reserved.id + '.jpg', input, { contentType: 'image/jpeg' }));
 sql('update app_private.v16_moment_policy set enabled=true;');
-assert.deepEqual(await data(moment(author, 'config')), { enabled: true });
-assert.deepEqual(await data(moment(outsider, 'config')), { enabled: false });
+assert.equal((await legacyPhoto(author, 'upload', input)).status, 403);
+assert.deepEqual(await data(service.rpc('socialing_photo', { ...reserveArgs, photo: reserved.id, operation: 'publish' })), { allowed: true });
+assert.deepEqual(await data(service.rpc('socialing_photo', { ...reserveArgs, photo: reserved.id, operation: 'publish' })), { allowed: false });
+assert.equal(sql(`select count(*) from app_private.socialing_shares where id='${reserved.id}' and state='READY';`), '1');
+assert.deepEqual(await data(moment(author, 'config')), { enabled: true, legacyPhoto: false });
+assert.deepEqual(await data(moment(outsider, 'config')), { enabled: false, legacyPhoto: false });
 assert.equal((await send(outsider, 'upload', id, photo)).status, 404);
 assert.equal((await send(author, 'upload', id, photo, { consent: false })).status, 422);
 assert.equal((await send(author, 'upload', id, Buffer.from([0]))).status, 422);
