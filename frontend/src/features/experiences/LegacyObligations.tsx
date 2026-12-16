@@ -1,13 +1,20 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Image } from 'expo-image';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Card, Choice, ErrorText, Field, Row, T } from '@/components/ui';
+import { z } from 'zod';
+import { Button, Card, Choice, ErrorText, Field, Row, Skeleton, T } from '@/components/ui';
 import { useExperienceFlags, useExperienceWrite } from '@/features/activities/api';
+import { queryClient, useApp } from '@/lib/api';
+import { photoDataUrl, photoRequest } from '@/lib/private-photo';
 import { useGroupExperience, usePlannerRoles } from './api';
 
 // Minimal finish paths for obligations started before the group-experience
 // surface retired. New quests and role claims stay blocked server-side;
-// only completing a started quest, releasing a claimed role, and editing or
-// deleting an own attendance memory note remain reachable here.
+// only completing a started quest, releasing a claimed role, editing or
+// deleting an own attendance memory note, and managing existing regular
+// group memory photos remain reachable here. New memory-photo uploads are
+// blocked server-side (migration 155); this surface never offers one.
 
 export function GroupObligations({ groupId }: { groupId: string }) {
   const flags = useExperienceFlags();
@@ -84,5 +91,70 @@ export function MeetingMemory({ groupId, meetingId }: { groupId: string; meeting
           : setConfirmDelete(true)} /> : null}
     </Row>}
     <ErrorText error={write.error} />
+  </Card>;
+}
+
+const gallerySchema = z.object({ canUpload: z.boolean(),
+  photos: z.array(z.object({ id: z.uuid(), mine: z.boolean(), shared: z.boolean() })) });
+type PhotoAction = 'delete' | 'report' | 'withdraw' | 'restore';
+
+// Existing regular group memory photos only: list, read, own delete, own
+// sharing withdrawal and explicit re-sharing, and reporting another
+// member's shared photo. Restore requires the same two-step confirmation
+// as the retired surface, so sharing is never re-enabled silently.
+export function MeetingPhotos({ meetingId }: { meetingId: string }) {
+  const uid = useApp((state) => state.uid);
+  const key = [uid, 'memory_photos', meetingId];
+  const [selected, setSelected] = useState<string>();
+  const [confirm, setConfirm] = useState<PhotoAction>();
+  const [feedback, setFeedback] = useState('');
+  const gallery = useQuery({
+    queryKey: key, enabled: Boolean(uid), gcTime: 0,
+    queryFn: async () => gallerySchema.parse(await (await photoRequest({ action: 'list', meeting: meetingId })).json()),
+  });
+  const active = gallery.data?.photos.find((item) => item.id === selected);
+  const photo = useQuery({
+    queryKey: [...key, active?.id], enabled: Boolean(active), gcTime: 0,
+    queryFn: () => photoDataUrl(active!.id),
+  });
+  const change = useMutation({
+    mutationFn: async (action: PhotoAction) => {
+      setFeedback('');
+      if (active) await photoRequest({ action, photo: active.id });
+    },
+    onSuccess: async (_changed, action) => {
+      if (action === 'delete') setSelected(undefined);
+      if (action === 'report') setFeedback('사진 신고를 접수했어요.');
+      if (action === 'withdraw') setFeedback('이제 나만 볼 수 있어요.');
+      if (action === 'restore') setFeedback('그룹에 다시 공유했어요.');
+      setConfirm(undefined);
+      await queryClient.invalidateQueries({ queryKey: key });
+    },
+  });
+  const ask = (action: PhotoAction) => confirm === action ? change.mutate(action) : setConfirm(action);
+  if (!gallery.data?.photos.length) return <ErrorText error={gallery.error} />;
+  return <Card>
+    <T type="h3" accessibilityRole="header">함께한 사진</T>
+    <Row style={{ flexWrap: 'wrap' }}>{gallery.data.photos.map((item, index) =>
+      <Choice key={item.id} label={item.shared ? `그룹 사진 ${index + 1}` : `나만 보는 사진 ${index + 1}`}
+        active={selected === item.id}
+        onPress={() => { setSelected(selected === item.id ? undefined : item.id); setConfirm(undefined); setFeedback(''); }} />)}</Row>
+    {active && <>
+      {photo.isPending && <Skeleton count={1} />}
+      {photo.data ? <Image source={photo.data} contentFit="contain" cachePolicy="none" alt="그룹에 공유한 추억 사진"
+        style={{ width: '100%', height: 190 }} /> : null}
+      <ErrorText error={photo.error} />
+      {active.mine ? <Row style={{ flexWrap: 'wrap' }}>
+        <Button label={confirm === 'delete' ? '사진 삭제 확인' : '내 사진 삭제'} variant="ghost" busy={change.isPending}
+          onPress={() => ask('delete')} />
+        {active.shared ? <Button label={confirm === 'withdraw' ? '공유 철회 확인' : '공유 철회'} variant="ghost"
+          busy={change.isPending} onPress={() => ask('withdraw')} /> :
+          <Button label={confirm === 'restore' ? '그룹에 다시 공유 확인' : '그룹에 다시 공유'} variant="ghost"
+            busy={change.isPending} onPress={() => ask('restore')} />}
+      </Row> : <Button label={confirm === 'report' ? '사진 신고 확인' : '사진 신고'} variant="ghost"
+        busy={change.isPending} onPress={() => ask('report')} />}
+    </>}
+    {feedback ? <T>{feedback}</T> : null}
+    <ErrorText error={change.error} />
   </Card>;
 }

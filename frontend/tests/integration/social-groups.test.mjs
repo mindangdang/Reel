@@ -774,7 +774,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       database(readFileSync(new URL('./group-journey.sql', import.meta.url), 'utf8'));
     });
 
-    await t.test('추억 사진의 업로드, 비회원·차단 접근과 삭제', async () => {
+    await t.test('기존 추억 사진 관리, 신규 업로드 차단과 비회원·차단 접근', async () => {
       const send = async (actor, search, bytes) => {
         const { session } = await data(actor.auth.getSession());
         // Edge cold boot can fail fetching npm deps (BOOT_ERROR 503) before
@@ -797,25 +797,29 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       assert.equal((await list(outsider)).status, 404);
       assert.equal((await list(a)).status, 200);
       await denied(a.rpc('manage_memory_photo', { actor: aId, mid: meetingId, photo: null, operation: 'list' }), '42501');
-      assert.equal((await upload(a, new Uint8Array([0]), '0')).status, 403);
-      assert.equal((await upload(a, new Uint8Array([0]))).status, 422);
       const jpeg = await import('jpeg-js');
       const input = jpeg.encode({ width: 1, height: 1, data: Buffer.from([220, 40, 50, 255]) }, 95).data;
-      const privateMetadata = Buffer.from([0xff, 0xe1, 0x00, 0x0f, ...Buffer.from('Exif\0\0TESTGPS')]);
-      const withMetadata = Buffer.concat([input.subarray(0, 2), privateMetadata, input.subarray(2)]);
-      assert.equal((await upload(a, withMetadata)).status, 200);
+      // New regular group memory photos are retired: direct Edge uploads are
+      // rejected server-side even for an attended member with consent.
+      assert.equal((await upload(a, input, '0')).status, 403);
+      assert.equal((await upload(a, input)).status, 403);
+      // Seed a pre-existing photo directly; management of it stays available.
+      const id = randomUUID();
+      database("insert into app_private.memory_photos(id,meeting_id,owner_id,status,group_shared) values(:'id',:'meeting',:'owner','READY',true);",
+        { id, meeting: meetingId, owner: aId });
+      const service = createClient(env.API_URL, env.SERVICE_ROLE_KEY, { auth });
+      await data(service.storage.from('group-memories').upload(id + '.jpg', input, { contentType: 'image/jpeg' }));
       const mine = await (await list(a)).json();
       assert.equal(mine.canUpload, false);
       assert.equal(mine.photos.length, 1);
       assert.equal(mine.photos[0].mine, true);
-      const id = mine.photos[0].id;
+      assert.equal(mine.photos[0].id, id);
       try {
-        assert.equal((await upload(a, input)).status, 403);
+        assert.equal((await upload(b, input)).status, 403);
         const response = await read(b, id);
         assert.equal(response.status, 200);
         assert.match(response.headers.get('cache-control'), /no-store/);
         const result = Buffer.from(await response.arrayBuffer());
-        assert.ok(!result.includes('TESTGPS'));
         const { data: [red, green, blue] } = jpeg.decode(result);
         assert.ok(red > green + 100 && red > blue + 100, 'the uploaded red pixel keeps its color');
         assert.equal((await read(outsider, id)).status, 404);

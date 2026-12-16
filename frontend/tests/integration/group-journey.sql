@@ -98,6 +98,16 @@ begin
   assert entry->>'place'=snapshot#>>'{memoryMeetings,1,place}' and entry->>'lat'=snapshot#>>'{memoryMeetings,1,lat}';
   assert jsonb_array_length(entry->'attendees')=1 and entry#>>'{attendees,0,id}'=host::text;
 
+  -- Existing photos stay manageable, but new regular group photos are
+  -- retired server-side even for an attended member with consent.
+  assert public.manage_memory_photo(host,mid,null,'list')->>'canUpload'='false';
+  begin
+    perform public.manage_memory_photo(host,mid,null,'reserve',true);
+    raise exception 'Retired memory photo upload accepted';
+  exception when raise_exception then
+    assert sqlerrm='기존 그룹 사진은 관리만 할 수 있어요. 새 사진은 올릴 수 없어요.', sqlerrm;
+  end;
+  assert public.manage_memory_photo(newcomer,null,photo,'delete')->>'allowed'='false';
   assert public.manage_memory_photo(host,null,photo,'restore')->>'allowed'='true';
   assert public.manage_memory_photo(newcomer,null,photo,'read')->>'allowed'='true';
   assert public.manage_memory_photo(host,null,photo,'withdraw')->>'allowed'='true';
