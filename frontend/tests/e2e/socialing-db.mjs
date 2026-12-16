@@ -1,22 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
-import { relative } from 'node:path';
-import { projectRoot } from '../../../scripts/local-db.mjs';
+import { readFileSync } from 'node:fs';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
 const mode = process.argv[2];
-const prefix = 'DONGNE_E2E';
-const setting = (key) => process.env[prefix + '_' + key];
-const workdir = realpathSync(setting('STACK_DIR'));
-const apiPort = setting('API_PORT');
-const dbPort = setting('DB_PORT');
-assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.deepEqual([apiPort, dbPort], [process.env.DONGNE_E2E_API_PORT, process.env.DONGNE_E2E_DB_PORT]);
-const url = new URL(setting('DB_URL'));
-assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
-assert.equal(url.port, dbPort);
-const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
-  PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
+const { pgEnv: env } = verifiedTestStack({ fixture: 'e2e' });
 const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];
 const run = (input, quiet = false) => execFileSync('psql', args, {
   input, env, encoding: 'utf8', stdio: ['pipe', 'pipe', quiet ? 'pipe' : 'inherit'],

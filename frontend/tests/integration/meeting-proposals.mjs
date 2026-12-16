@@ -1,25 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
-import { relative } from 'node:path';
-import { projectRoot } from '../../../scripts/local-db.mjs';
-import { stackEnvironment } from '../../../scripts/local-env.mjs';
+import { readFileSync } from 'node:fs';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
 const action = process.argv[2];
-const prefix = 'DONGNE_TEST';
-const setting = (key) => process.env[prefix + '_' + key];
-const workdir = realpathSync(setting('STACK_DIR'));
-const apiPort = setting('API_PORT');
-const dbPort = setting('DB_PORT');
-assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.ok(apiPort && apiPort !== '54321' && dbPort && dbPort !== '54322', 'Use a separate disposable database.');
-const { DB_URL } = stackEnvironment({ workdir, apiPort, dbPort });
-const url = new URL(DB_URL);
+const { pgEnv: env } = verifiedTestStack();
 const sqlFile = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
 const fixture = sqlFile('meeting-proposal-fixtures.sql');
 const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];
-const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
-  PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
 const run = (input) => execFileSync('psql', args, {
   input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'], env,
 }).trim();

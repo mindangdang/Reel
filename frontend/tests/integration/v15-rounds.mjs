@@ -1,19 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
-import { relative } from 'node:path';
-import { projectRoot } from '../../../scripts/local-db.mjs';
-import { stackEnvironment } from '../../../scripts/local-env.mjs';
+import { readFileSync } from 'node:fs';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
-const workdir = realpathSync(process.env.DONGNE_TEST_STACK_DIR);
-const [apiPort, dbPort] = [process.env.DONGNE_TEST_API_PORT, process.env.DONGNE_TEST_DB_PORT];
-assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.deepEqual([apiPort, dbPort], [process.env.DONGNE_TEST_API_PORT, process.env.DONGNE_TEST_DB_PORT]);
-const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
-assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
-assert.equal(url.port, dbPort);
-const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port,
-  PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
+const { pgEnv: env } = verifiedTestStack();
 const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];
 const run = (input) => execFileSync('psql', args, { input, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
 const fixture = readFileSync(new URL('socialing-benchmark-profiles.sql', import.meta.url), 'utf8');
@@ -34,9 +24,10 @@ const slots = [{ start: '2026-12-13T08:00:00Z', end: '2026-12-13T11:00:00Z' }];
 const alternate = [{ start: '2026-12-14T08:00:00Z', end: '2026-12-14T11:00:00Z' }];
 
 run("do $$begin assert app_private.mock() and exists(select 1 from app_private.local_fixture_authorization); end$$;");
-if (process.argv.slice(2).some(Boolean) || dbPort === '61672') {
+const [mode, ...sizes] = process.argv.slice(2);
+if (mode === '--benchmark') {
   const benchmark = readFileSync(new URL('v15-round-benchmark.sql', import.meta.url), 'utf8');
-  for (const raw of process.argv.slice(2).length ? process.argv.slice(2) : [10, 30, 100, 300, 1000]) {
+  for (const raw of sizes.length ? sizes : [10, 30, 100, 300, 1000]) {
     const size = Number(raw);
     assert.ok(Number.isSafeInteger(size) && size > 1 && size <= 1000);
     for (let iteration = 1; iteration <= 5; iteration++) {

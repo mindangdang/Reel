@@ -4,14 +4,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
-import { stackEnvironment } from '../../../scripts/local-env.mjs';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
-const workdir = process.env.DONGNE_TEST_STACK_DIR;
-if (!workdir) throw new Error('An isolated fixture regression stack is required.');
-const env = stackEnvironment({ workdir, apiPort: process.env.DONGNE_TEST_API_PORT, dbPort: process.env.DONGNE_TEST_DB_PORT });
-const db = new URL(env.DB_URL);
-const pgEnv = { PATH: process.env.PATH, PGHOST: db.hostname, PGPORT: db.port, PGDATABASE: 'postgres',
-  PGUSER: decodeURIComponent(db.username), PGPASSWORD: decodeURIComponent(db.password) };
+const { env, pgEnv, target: { workdir } } = verifiedTestStack();
 const auth = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 const admin = createClient(env.API_URL, env.SERVICE_ROLE_KEY, { auth });
 const { storage } = admin;

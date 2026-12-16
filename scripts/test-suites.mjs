@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { get } from 'node:http';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { applyLocalMigrations, projectRoot, runDatabase } from './local-db.mjs';
-import { stackEnvironment } from './local-env.mjs';
+import { prepareTestIdentity, verifiedTestStack } from './test-stack.mjs';
 import browser from '../frontend/tests/e2e/run.cjs';
 
 const integration = 'frontend/tests/integration/';
 const database = {
+  'test-stack-isolation': [integration + 'test-stack-isolation.mjs'],
   'friend-groups': [integration + 'friend-groups.mjs'],
   'v15-rounds': [integration + 'v15-rounds.mjs'],
   'v16-moments': [integration + 'v16-moments.mjs'],
@@ -34,7 +35,7 @@ const database = {
   'community-quality': [integration + 'supplier-programs.mjs', 'community-quality'],
 };
 const benchmarks = {
-  'v15-rounds': [integration + 'v15-rounds.mjs'],
+  'v15-rounds': [integration + 'v15-rounds.mjs', '--benchmark'],
   socialing: [integration + 'friend-groups.mjs', 'benchmark-socialing'],
   proposals: [integration + 'meeting-proposals.mjs', 'benchmark'],
   programs: [integration + 'program-enrollment.mjs', 'benchmark'],
@@ -87,9 +88,9 @@ function stackFiles() {
     && !file.split('/').some((part) => part.startsWith('.env')));
 }
 
-function supabase(workdir, args) {
+function supabase({ workdir, id }, args) {
   return command('npm', ['exec', '--yes', '--package=supabase@3.5.0', '--',
-    'supabase', ...args, '--workdir', workdir], { stdio: ['ignore', 'ignore', 'inherit'] });
+    'supabase', ...args, ...(id ? ['--stack', id] : []), '--workdir', workdir], { stdio: ['ignore', 'ignore', 'inherit'] });
 }
 
 function copyStackFiles(root, accepts) {
@@ -115,22 +116,48 @@ function prepareStack(root, ports, version = '999999999999') {
   writeFileSync(config, contents);
 }
 
-async function verifyUpgrade(label, version, explain) {
-  const ports = await allocatePorts(3);
-  const [apiPort, dbPort] = ports;
-  const root = mkdtempSync(join(homedir(), '.find-friend-upgrade-'));
-  const workdir = join(root, 'infrastructure');
-  let installed = false;
+async function startTestStack(fixture, version) {
+  for (let attempt = 1; ; attempt++) {
+    const ports = await allocatePorts(3);
+    // The native Edge Runtime cannot read projects under /tmp on Linux.
+    const prefix = fixture === 'upgrade' ? '.find-friend-upgrade-' : '.find-friend-test-';
+    const root = mkdtempSync(join(realpathSync(homedir()), prefix));
+    const workdir = join(root, 'infrastructure');
+    let installed = false;
+    try {
+      prepareStack(root, ports, version);
+      const identity = prepareTestIdentity(workdir, ports, fixture);
+      runDatabase('install', { workdir });
+      installed = true;
+      runDatabase('start', { workdir });
+      const stack = verifiedTestStack({ ...identity, fixturesLoaded: false });
+      return { root, identity, stack };
+    } catch (error) {
+      try {
+        if (installed) await supabase({ workdir }, ['stack', 'destroy', '--yes']);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+      // A socket may be claimed while CLI startup is taking over the reserved ports.
+      if (attempt >= 3 || !/address already in use|EADDRINUSE/i.test(error.message)) throw error;
+      console.warn('A reserved test port was claimed during startup. Retrying with fresh ports.');
+    }
+  }
+}
+
+async function destroyTestStack(root, target) {
   try {
-    prepareStack(root, ports, version);
-    runDatabase('install', { workdir });
-    installed = true;
-    runDatabase('start', { workdir });
-    const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
-    assert.equal(url.port, dbPort);
+    await supabase(target, ['stack', 'destroy', '--yes']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+async function verifyUpgrade(label, version, explain) {
+  const { root, stack } = await startTestStack('upgrade', version);
+  try {
     const psql = (input) => execFileSync('psql', ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'], {
-      input, encoding: 'utf8', env: { ...env, PGHOST: url.hostname, PGPORT: url.port,
-        PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
+      input, encoding: 'utf8', env: stack.pgEnv,
     }).trim();
     psql(readFileSync(join(projectRoot, integration, 'group-history-fixture.sql'), 'utf8'));
     const friendGroups = label !== 'v10';
@@ -173,7 +200,7 @@ async function verifyUpgrade(label, version, explain) {
         '10000000-0000-4000-8000-000000000002','기존 신고 보존 검증',statement_timestamp());`);
       tables.push('public.reports');
     }
-    if (label === 'v15.0') {
+    if (version >= '202612150139') {
       psql(`insert into app_private.v15_searches(unit,description)
         values('60000000-0000-4000-8000-000000000071','기존 팀 신청 보존');
         insert into app_private.v15_rounds(id,opened_at,deadline,closed_at,synthetic)
@@ -184,6 +211,11 @@ async function verifyUpgrade(label, version, explain) {
         values('60000000-0000-4000-8000-000000000073','60000000-0000-4000-8000-000000000071',
           '10000000-0000-4000-8000-000000000001','{}',true);`);
       tables.push('app_private.v15_searches', 'app_private.v15_rounds', 'app_private.v15_round_teams', 'app_private.v15_responses');
+    }
+    if (version >= '202612150144') {
+      psql(readFileSync(join(projectRoot, integration, 'v16-upgrade-fixture.sql'), 'utf8'));
+      tables.push('app_private.socialing_shares', 'app_private.v16_moments', 'app_private.v16_moment_reactions',
+        'app_private.v16_group_notification_preferences', 'app_private.v16_group_push_jobs', 'app_private.v16_group_push_events');
     }
     const addedColumns = {
       'app_private.user_intents': ['legacy'],
@@ -220,8 +252,8 @@ async function verifyUpgrade(label, version, explain) {
     if (plans) console.log('V11.2 execution plans\n' + psql(plans));
     const pending = stackFiles().filter((file) => versionOf(file) > version);
     copyStackFiles(root, (file) => pending.includes(file));
-    assert.equal(applyLocalMigrations({ workdir }), pending.length);
-    assert.equal(applyLocalMigrations({ workdir }), 0);
+    assert.equal(applyLocalMigrations(stack.target), pending.length);
+    assert.equal(applyLocalMigrations(stack.target), 0);
     psql(readFileSync(join(projectRoot, integration, 'legacy-catalog.sql'), 'utf8'));
     if (label === 'v13.2') {
       assert.equal(psql(`delete from app_private.friend_group_queue
@@ -235,8 +267,7 @@ async function verifyUpgrade(label, version, explain) {
     if (plans) console.log('Current execution plans\n' + psql(plans.replace(/^select 'Waiting queue';[\s\S]*?(?=^select 'Point ledger';)/m, '')));
     process.stdout.write(`PASS ${label.toUpperCase()} → current, ${pending.length} migrations, ${tables.length} preserved tables, no second application\n`);
   } finally {
-    if (installed) await supabase(workdir, ['stack', 'destroy', '--yes']);
-    rmSync(root, { recursive: true, force: true });
+    await destroyTestStack(root, stack.target);
   }
 }
 
@@ -259,66 +290,51 @@ async function waitForExpo(url, web) {
   throw new Error('Expo did not become ready.');
 }
 
-function runSql(stack, ...files) {
-  const url = new URL(stack.DB_URL);
+function runSql(pgEnv, ...files) {
   const input = files.map((file) => readFileSync(join(projectRoot, file), 'utf8')).join('\n');
   execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1'], {
-    input, env: { ...env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
-      PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
+    input, env: pgEnv,
     stdio: ['pipe', 'inherit', 'inherit'],
   });
 }
 
-function loadTestFixtures(stack, kind) {
-  const url = new URL(stack.DB_URL);
-  const input = kind === 'e2e' ? `
+function loadTestFixtures(identity, pgEnv) {
+  const input = identity.fixture === 'e2e' ? `
     insert into app_private.local_fixture_authorization(singleton) values(true);
     update app_private.runtime set mock=true;
   ` : readFileSync(join(projectRoot, integration, 'group-history-fixture.sql'), 'utf8');
   execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-f', '-'], {
-    input, env: { ...env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
-      PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
+    input, env: pgEnv,
     stdio: ['pipe', 'inherit', 'inherit'],
   });
+  verifiedTestStack(identity);
 }
 
 async function run(kind, names, extra) {
-  const ports = await allocatePorts(kind === 'e2e' ? 4 : 3);
-  const [apiPort, dbPort] = ports;
-  // Supabase CLI v3.5.0's native Edge Runtime on Linux cannot read projects under /tmp.
-  const root = mkdtempSync(join(homedir(), '.find-friend-test-'));
-  const workdir = join(root, 'infrastructure');
-  let started = false;
+  const { root, identity, stack } = await startTestStack(kind === 'e2e' ? 'e2e' : 'history');
+  const testEnv = { ...env, DONGNE_TEST_STACK_DIR: identity.workdir, DONGNE_TEST_RUN_ID: identity.runId };
   let web;
   let webExited;
   try {
-    prepareStack(root, ports.slice(0, 3));
-    runDatabase('install', { workdir });
-    started = true;
-    runDatabase('start', { workdir });
-    const stack = stackEnvironment({ workdir, apiPort, dbPort });
-    loadTestFixtures(stack, kind === 'legacy' ? 'database' : kind);
-    if (kind !== 'e2e') runSql(stack, integration + 'legacy-catalog.sql', integration + 'legacy-api.sql');
+    loadTestFixtures(identity, stack.pgEnv);
+    if (kind !== 'e2e') runSql(stack.pgEnv, integration + 'legacy-catalog.sql', integration + 'legacy-api.sql');
     if (kind === 'legacy') {
       console.log('PASS fresh DB catalog and authenticated retired RPC rejection');
-      await command(process.execPath, [integration + 'legacy-fixtures.mjs'], { env: { ...env,
-        DONGNE_TEST_STACK_DIR: workdir, DONGNE_TEST_API_PORT: apiPort, DONGNE_TEST_DB_PORT: dbPort } });
+      await command(process.execPath, [integration + 'legacy-fixtures.mjs'], { env: testEnv });
       return;
     }
 
-    const testEnv = { ...env, DONGNE_TEST_STACK_DIR: workdir, DONGNE_TEST_API_PORT: apiPort, DONGNE_TEST_DB_PORT: dbPort };
     if (kind === 'e2e') {
-      const webPort = ports[3];
+      const [webPort] = await allocatePorts(1);
       const url = 'http://127.0.0.1:' + webPort;
-      Object.assign(testEnv, {
-        DONGNE_E2E_STACK_DIR: workdir, DONGNE_E2E_API_PORT: apiPort, DONGNE_E2E_DB_PORT: dbPort,
-        DONGNE_E2E_URL: url, DONGNE_E2E_DB_URL: stack.DB_URL,
-      });
+      testEnv.DONGNE_E2E_URL = url;
       web = spawn(process.execPath, [join(projectRoot, 'node_modules/expo/bin/cli'), 'start',
         '--web', '--host', 'localhost', '--port', webPort, '--max-workers', '2'], {
         cwd: join(projectRoot, 'frontend'), stdio: ['ignore', 'inherit', 'inherit'],
         env: { ...env, CI: 'true', EXPO_NO_DOTENV: '1',
-          EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL: stack.API_URL, EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY: stack.PUBLISHABLE_KEY,
+          EXPO_PUBLIC_DEPLOYMENT_ENV: 'local',
+          EXPO_PUBLIC_SUPABASE_URL: stack.env.API_URL, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: stack.env.PUBLISHABLE_KEY,
+          EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL: stack.env.API_URL, EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY: stack.env.PUBLISHABLE_KEY,
           EXPO_PUBLIC_DONGNE_DEV_APP_MODE: 'mock' },
       });
       webExited = once(web, 'close');
@@ -332,12 +348,14 @@ async function run(kind, names, extra) {
     for (const [index, name] of names.entries()) {
       console.log(`\n[${kind}] ${name}`);
       if (index) {
-        await supabase(workdir, ['db', 'reset', '--local']);
-        loadTestFixtures(stack, kind);
+        verifiedTestStack({ ...identity, fixturesLoaded: false });
+        await supabase(stack.target, ['db', 'reset', '--local']);
+        const resetStack = verifiedTestStack({ ...identity, fixturesLoaded: false });
+        loadTestFixtures(identity, resetStack.pgEnv);
       }
       try {
         const suite = configurations[kind][name];
-        if (typeof suite === 'string') runSql(stack, suite);
+        if (typeof suite === 'string') runSql(verifiedTestStack(identity).pgEnv, suite);
         else await command(process.execPath, [...suite, ...extra], { env: testEnv });
         console.log(`PASS ${name}`);
       } catch (error) {
@@ -351,8 +369,7 @@ async function run(kind, names, extra) {
       web.kill();
       await webExited.catch(() => undefined);
     }
-    if (started) await supabase(workdir, ['stack', 'destroy', '--yes']);
-    rmSync(root, { recursive: true, force: true });
+    await destroyTestStack(root, stack.target);
   }
 }
 
@@ -364,7 +381,7 @@ async function main() {
       ['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'],
       ['v11.2', '202612100087'], ['v11.3', '202612100091'], ['v12', '202612100097'], ['v12.1', '202612100102'], ['v12.2', '202612110104'], ['v12.3', '202612110108'],
       ['v13.0', '202612120113'], ['v13.1', '202612130119'], ['v13.2', '202612130123'], ['v13.2.1', '202612130126'], ['v14.0', '202612140132'],
-      ['v15.0', '202612150139'],
+      ['v15.0', '202612150139'], ['v16.0', '202612150144'], ['v16.1', '202612150145'],
     ];
     if (selection.length > 1 || selection.length === 1 && !explain && !cutoffs.some(([label]) => label === selection[0])) {
       throw new Error('Use upgrade, upgrade --plans, or upgrade followed by a version.');

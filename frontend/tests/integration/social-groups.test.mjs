@@ -6,14 +6,10 @@ import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { stackEnvironment } from '../../../scripts/local-env.mjs';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 import { verifyRecruitmentReservations } from './recruitment-concurrency.mjs';
 
-const isolated = process.env.DONGNE_TEST_STACK_DIR;
-if (!isolated) throw new Error('폐기 가능한 DB의 경로를 DONGNE_TEST_STACK_DIR에 지정해 주세요.');
-const env = stackEnvironment({
-  workdir: isolated, apiPort: process.env.DONGNE_TEST_API_PORT, dbPort: process.env.DONGNE_TEST_DB_PORT,
-});
+const { env, pgEnv } = verifiedTestStack();
 const auth = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 const client = () => createClient(env.API_URL, env.PUBLISHABLE_KEY, { auth });
 const fixture = (slot) => '10000000-0000-4000-8000-' + String(slot).padStart(12, '0');
@@ -44,13 +40,8 @@ async function seed(slot) {
 }
 
 function databaseProcess(vars = {}) {
-  const url = new URL(env.DB_URL);
-  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname));
   const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1', ...Object.entries(vars).flatMap(([name, value]) => ['-v', name + '=' + value])];
-  const options = { stdio: ['pipe', 'pipe', 'ignore'],
-    env: { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
-      PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
-  };
+  const options = { stdio: ['pipe', 'pipe', 'ignore'], env: pgEnv };
   return { args, options };
 }
 

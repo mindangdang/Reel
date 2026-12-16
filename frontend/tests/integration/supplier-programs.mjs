@@ -1,23 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
-import { relative } from 'node:path';
-import { stackEnvironment } from '../../../scripts/local-env.mjs';
-import { projectRoot } from '../../../scripts/local-db.mjs';
+import { readFileSync } from 'node:fs';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
 const mode = process.argv[2];
 const measuring = mode === 'benchmark' || mode === 'benchmark-scaled';
-const prefix = 'DONGNE_TEST';
-const setting = (key) => process.env[prefix + '_' + key];
-const workdir = realpathSync(setting('STACK_DIR'));
-const apiPort = setting('API_PORT');
-const dbPort = setting('DB_PORT');
-assert.ok(relative(projectRoot, workdir).startsWith('..') && apiPort && apiPort !== '54321' && dbPort && dbPort !== '54322',
-  'Use a separate disposable database.');
-const pg = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
-const env = { ...process.env, PGHOST: pg.hostname, PGPORT: pg.port, PGUSER: decodeURIComponent(pg.username),
-  PGPASSWORD: decodeURIComponent(pg.password), PGDATABASE: pg.pathname.slice(1) };
+const { pgEnv: env } = verifiedTestStack();
 const guard = 'do $$begin assert app_private.mock() and exists(select 1 from app_private.local_fixture_authorization); end$$;';
 const literal = (value) => "'" + String(value).replaceAll("'", "''") + "'";
 const account = (user) => '10000000-0000-4000-8000-' + String(user).padStart(12, '0');

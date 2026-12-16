@@ -12,10 +12,12 @@ async function main() {
   const playwright = process.env.PLAYWRIGHT_BIN;
   if (!playwright) throw new Error('Start Playwright with npm run test:e2e.');
   const { chromium } = require(dirname(realpathSync(playwright)));
-  const base = new URL(process.env.DONGNE_E2E_URL || 'http://localhost:8081');
-  assert.ok(['localhost', '127.0.0.1'].includes(base.hostname), 'Browser tests use a local Expo server.');
-  const apiPort = process.env.DONGNE_E2E_API_PORT;
-  assert.ok(apiPort, 'Set DONGNE_E2E_API_PORT to the disposable Supabase API port.');
+  assert.ok(process.env.DONGNE_E2E_URL, 'Start the disposable Expo server with npm run test:e2e.');
+  const base = new URL(process.env.DONGNE_E2E_URL);
+  assert.ok(base.protocol === 'http:' && base.hostname === '127.0.0.1' && base.port && base.port !== '8081',
+    'Browser tests use a disposable local Expo server.');
+  const { verifiedTestStack } = await import('../../../scripts/test-stack.mjs');
+  const { apiPort } = verifiedTestStack({ fixture: 'e2e' });
   const name = process.argv[2];
   assert.ok(Object.hasOwn(scenarios, name), 'Choose a browser suite.');
   const navigationTimeout = Number(process.env.DONGNE_E2E_NAVIGATION_TIMEOUT_MS ?? 180000);

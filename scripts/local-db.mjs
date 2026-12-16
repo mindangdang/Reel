@@ -30,7 +30,7 @@ function legacyStack(registered) {
 export function failureDiagnostic(error) {
   const raw = [error?.stderr, error?.stdout].filter(Boolean).join('\n');
   const lines = raw.split('\n')
-    .filter((line) => /ERROR|FATAL|SQLSTATE|DETAIL:|HINT:|migration|failed/i.test(line))
+    .filter((line) => /ERROR|FATAL|SQLSTATE|DETAIL:|HINT:|migration|failed|address already in use|EADDRINUSE/i.test(line))
     .map((line) => line
       .replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, 'postgresql://<redacted>')
       .replace(/\b(?:eyJ[\w-]+\.[\w-]+\.[\w-]+|sbp_[\w-]+|sk-[\w-]+)\b/g, '<redacted>')
