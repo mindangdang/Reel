@@ -314,6 +314,7 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   fixture('first-followup');
   const followup = button(a, '첫 활동과 다음 행동 보기');
   await open(a, '/', followup);
+  await shot(a, '360-light-home-visit-complete');
   await followup.click();
   await visible(heading(a, '함께한 활동을 이어가 볼까요?'));
   await heading(a, '함께한 활동을 이어가 볼까요?').scrollIntoViewIfNeeded();
@@ -331,6 +332,12 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await button(page, '다음 일정 저장').click();
     await visible(text(page, `${index + 1}/4명 일정 등록`));
   }
+  const nextPlan = button(a, '약속 정하기');
+  await open(a, '/', nextPlan);
+  assert.equal(await followup.count(), 0, 'active planning takes priority over the completed appointment');
+  await shot(a, '360-light-home-followup-planning');
+  await nextPlan.click();
+  await visible(heading(a, '이 멤버와 다음 활동'));
   await open(b, '/my-group?section=activity&room=' + room, heading(b, '이 멤버와 다음 활동'));
   assert.equal(new URL(b.url()).pathname, plan);
   await visible(button(b, '이 추천으로 약속 제안'));

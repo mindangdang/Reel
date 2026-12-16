@@ -196,7 +196,32 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   await visible(heading(B, '그룹 사진 공유'));
   assert.equal(await button(B, '앨범에서 선택해 공유').isEnabled(), false);
   await shot(B, '390-dark-moment-transition-off');
+  const png = await B.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 48;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#000000';
+    context.fillRect(0, 0, 24, 48);
+    context.fillStyle = '#FFFFFF';
+    context.fillRect(24, 0, 24, 48);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await button(B, '이 그룹에 사진을 공유하는 데 동의해요').click();
+  const [fallbackPicker] = await Promise.all([B.waitForEvent('filechooser'), button(B, '앨범에서 선택해 공유').click()]);
+  const [fallbackUpload] = await Promise.all([
+    B.waitForResponse((response) => response.url().includes('/memory-photos?action=upload') && response.request().method() === 'POST'),
+    fallbackPicker.setFiles({ name: 'transition-synthetic.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }),
+  ]);
+  assert.ok(fallbackUpload.ok(), `Fallback upload returned HTTP ${fallbackUpload.status()}`);
+  await visible(text(B, '사진을 공유했어요. 지난 일상 공유에서 볼 수 있어요.'));
   fixture('moment-policy', 'true');
+  await button(B, '더보기').click();
+  await B.getByRole('link', { name: '지난 일상 공유', exact: true }).click();
+  await button(B, '그룹 사진 보기').click();
+  const fallbackImage = B.getByAltText('그룹에 공유한 사진', { exact: true });
+  await visible(fallbackImage);
+  await fallbackImage.evaluate((image) => image.decode());
+  await shot(B, '390-dark-moment-transition-retained-photo');
   await open(B, assignedChat, button(B, '사진 공유'));
   await button(B, '사진 공유').click();
   await visible(heading(B, '모먼트 사진 공유'));
@@ -251,14 +276,6 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   }
   await open(B, appointment, button(B, '추억 사진 공유'));
   await button(B, '이 사진 속 모든 사람이 공개 범위에 동의했어요').click();
-  const png = await B.evaluate(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 48;
-    const context = canvas.getContext('2d');
-    context.fillStyle = '#4964e8';
-    context.fillRect(0, 0, 48, 48);
-    return canvas.toDataURL('image/png').split(',')[1];
-  });
   const [picker] = await Promise.all([B.waitForEvent('filechooser'), button(B, '추억 사진 공유').click()]);
   const [upload] = await Promise.all([
     B.waitForResponse((response) => response.url().includes('/memory-photos?action=upload') && response.request().method() === 'POST'),

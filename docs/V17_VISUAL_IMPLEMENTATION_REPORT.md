@@ -39,4 +39,6 @@
 
 중간 실행 `696b597`의 360px·390px 라이트/다크 프로필과 그룹 채팅, 긴 한국어 이름의 이니셜, 원장, Moment 비활성 작성과 업로드 복구를 검토했다. 만남 완료 캡처에서 GPS 인증과 수동 출석이 함께 표시되어 검증된 참석자에게 수동 조작을 숨겼다. 최종 캡처는 같은 PR의 최신 `chromium-screenshots`에서 제공한다. 이 아티팩트는 화면 폭·테마, 축소한 웹 뷰포트와 강제 색상/동작 줄이기 조합을 보여주는 자료다. [중간 Chromium 실행](https://github.com/mindangdang/find_friend/actions/runs/49733098572)
 
+최종 인수 시 확인할 추가 캡처는 `360-light-home-visit-complete.png`, `360-light-home-followup-planning.png`, `360-light-archived-appointment-peers.png`, `360-light-chat-focused-high-contrast.png`, `390-dark-moment-transition-retained-photo.png`다. 이 뷰포트 검사는 실제 키보드와 플랫폼 접근성 실기 검증과 별개다.
+
 지정된 승인 WebP 원본 두 개는 Cloud 작업 폴더와 제공 파일에 없었다. 원본 대조와 실제 iOS·Android 키보드, Safe Area, 글자 확대 및 스크린 리더 검증은 **BLOCKED**다. 최신 Chromium 캡처의 성공 범위는 [검증 보고](V17.0_REPORT.md)에 기록한다.
