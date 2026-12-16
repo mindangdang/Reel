@@ -79,6 +79,31 @@ const mission = 'favorite-place';
 const input = jpeg.encode({ width: 1, height: 1, data: Buffer.from([220, 40, 50, 255]) }, 95).data;
 const metadata = Buffer.from([0xff, 0xe1, 0x00, 0x0f, ...Buffer.from('Exif\0\0TESTGPS')]);
 const photo = Buffer.concat([input.subarray(0, 2), metadata, input.subarray(2)]);
+const legacyId = randomUUID();
+const legacyPath = 'socialing/' + legacyId + '.jpg';
+const legacyPhoto = (who, action, body) => fetch(stack.API_URL + '/functions/v1/memory-photos?' +
+  new URLSearchParams({ scope: 'socialing', action, meeting: room, photo: legacyId, consent: '1' }), {
+  method: 'POST', body, signal: AbortSignal.timeout(15_000),
+  headers: { apikey: stack.PUBLISHABLE_KEY, ...(who ? { authorization: 'Bearer ' + who.token } : {}),
+    ...(body ? { 'content-type': 'image/jpeg' } : {}) },
+});
+assert.equal((await legacyPhoto(null, 'upload', input)).status, 401);
+assert.equal((await legacyPhoto(author, 'upload', input)).status, 403);
+assert.equal(sql(`select count(*) from app_private.socialing_shares where room='${room}';`), '0');
+sql(`insert into app_private.socialing_shares (id,room,author,photo,state)
+  values('${legacyId}','${room}','${uid(1)}',true,'READY');`);
+await data(service.storage.from('group-memories').upload(legacyPath, input, { contentType: 'image/jpeg' }));
+const historicalPhoto = await legacyPhoto(peer, 'read');
+assert.equal(historicalPhoto.status, 200);
+assert.match(historicalPhoto.headers.get('cache-control'), /private, no-store/);
+assert.equal(historicalPhoto.headers.get('content-type'), 'image/jpeg');
+assert.deepEqual(Buffer.from(await historicalPhoto.arrayBuffer()), input);
+assert.ok((await peer.actor.storage.from('group-memories').download(legacyPath)).error);
+assert.equal((await legacyPhoto(outsider, 'read')).status, 404);
+assert.equal((await legacyPhoto(peer, 'delete')).status, 404);
+assert.equal((await legacyPhoto(author, 'delete')).status, 200);
+assert.equal((await legacyPhoto(peer, 'read')).status, 404);
+
 assert.deepEqual(await data(moment(author, 'config')), { enabled: false });
 assert.equal((await send(author, 'upload', id, photo)).status, 404);
 assert.equal((await chat(author, priorRoom)).some((entry) => entry.kind === 'SYSTEM'), true);

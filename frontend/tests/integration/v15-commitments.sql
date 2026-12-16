@@ -197,6 +197,11 @@ begin
   assert result->>'note' is null, 'deleted memory remains visible';
   assert not has_function_privilege('authenticated','public.v15_album_photo(uuid,uuid,uuid,uuid,text,boolean)','EXECUTE'),
     'only the photo service may manage reservations';
+  assert has_function_privilege('service_role','public.v15_album_photo(uuid,uuid,uuid,uuid,text,boolean)','EXECUTE'),
+    'photo service must retain appointment album access';
+  assert not has_function_privilege('service_role','app_private.socialing_photo(uuid,uuid,uuid,text,boolean)','EXECUTE')
+    and not has_function_privilege('authenticated','app_private.socialing_photo(uuid,uuid,uuid,text,boolean)','EXECUTE'),
+    'internal photo writes must be reachable only through the appointment checks';
   result:=public.v15_album_photo(roster[1],gid,pid,null,'reserve',true);
   assert result->>'allowed'='false', 'photo upload must wait for verified attendee consent';
   foreach member_id in array roster[1:3] loop
@@ -207,6 +212,8 @@ begin
   result:=public.v15_album_photo(roster[1],gid,pid,null,'reserve',true);
   photo_id:=(result->>'id')::uuid;
   assert photo_id is not null, result::text;
+  assert public.socialing_photo(roster[1],gid,photo_id,'publish',true)->>'allowed'='false',
+    'the old publish endpoint must reject even an appointment reservation';
   assert public.v15_album_photo(roster[1],gid,pid,photo_id,'publish',true)->>'allowed'='true', 'photo publication failed';
   assert public.socialing_photo(roster[2],gid,photo_id,'read')->>'allowed'='true', 'verified peer must receive access';
   assert public.socialing_photo(roster[4],gid,photo_id,'read')->>'allowed'='false', 'unverified person received photo access';

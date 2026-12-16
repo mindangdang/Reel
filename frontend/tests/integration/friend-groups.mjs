@@ -375,8 +375,13 @@ if (mode === 'benchmark-socialing') {
     for (const peer of status(slot).intro) rpc(slot, 'friend_group', 'review', { id: room, peer: peer.id });
   }
   const post = { room, id: '72000000-0000-4000-8000-000000000001', note: '협력 게임을 같이 해보고 싶어요.', mission: 'activity' };
-  assert.equal(rpc(201, 'socialing_shares', 'post', post), true);
-  assert.equal(rpc(201, 'socialing_shares', 'post', post), true);
+  rejected(201, 'socialing_shares', 'post', post, '그룹 채팅');
+  rejected(201, 'socialing_shares', 'post', { room, id: post.id, note: post.note }, '그룹 채팅');
+  assert.equal(run(`select count(*) from app_private.socialing_shares where room=${quote(room)};`), '0');
+  run(`insert into app_private.socialing_shares (id,room,author,note,mission,state)
+    values(${quote(post.id)},${quote(room)},${quote(uid(201))},${quote(post.note)},${quote(post.mission)},'READY');`);
+  rejected(201, 'socialing_shares', 'post', post, '그룹 채팅');
+  assert.equal(run(`select count(*) from app_private.socialing_shares where id=${quote(post.id)};`), '1');
   assert.equal(rpc(winner, 'socialing_shares', 'list', { room }).items[0].note, post.note);
   rejected(winner, 'socialing_shares', 'remove', post, '내 공유');
   const photoSql = (slot, action, id = null, approved = false) => `select public.socialing_photo(
@@ -384,10 +389,17 @@ if (mode === 'benchmark-socialing') {
   const photoCall = (slot, action, id, approved) => JSON.parse(run(`begin; set local role service_role;
     ${photoSql(slot, action, id, approved)}; commit;`));
   assert.throws(() => run(as(201, photoSql(201, 'reserve', null, true)), true), /permission denied/);
-  const photo = photoCall(201, 'reserve', null, true).id;
-  assert.equal(photoCall(winner, 'read', photo).allowed, false);
-  assert.equal(photoCall(winner, 'publish', photo).allowed, false);
-  assert.equal(photoCall(201, 'publish', photo).allowed, true);
+  assert.deepEqual(photoCall(201, 'reserve', null, true), { allowed: false });
+  assert.deepEqual(photoCall(201, 'reserve', null, false), { allowed: false });
+  assert.equal(run(`select count(*) from app_private.socialing_shares where room=${quote(room)} and photo;`), '0');
+  const pendingPhoto = run(`insert into app_private.socialing_shares (room,author,photo)
+    values(${quote(room)},${quote(uid(201))},true) returning id;`);
+  assert.equal(photoCall(winner, 'read', pendingPhoto).allowed, false);
+  assert.equal(photoCall(winner, 'publish', pendingPhoto).allowed, false);
+  assert.equal(photoCall(201, 'publish', pendingPhoto).allowed, false);
+  assert.equal(run(`select state from app_private.socialing_shares where id=${quote(pendingPhoto)};`), 'PENDING');
+  const photo = run(`insert into app_private.socialing_shares (room,author,photo,state)
+    values(${quote(room)},${quote(uid(201))},true,'READY') returning id;`);
   assert.equal(photoCall(winner, 'read', photo).allowed, true);
   assert.equal(photoCall(stranger, 'read', photo).allowed, false);
   assert.equal(rpc(201, 'socialing_shares', 'remove', { room, id: photo }), true);

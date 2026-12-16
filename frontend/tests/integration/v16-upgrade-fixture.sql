@@ -9,6 +9,8 @@ declare
 begin
   insert into app_private.socialing_shares(room,author,note,state)
     values(room,author,'기존 그룹 일상 기록','READY');
+  insert into app_private.socialing_shares(room,author,photo,state,created_at)
+    values(room,author,true,'READY',now_at-interval '1 day'),(room,author,true,'PENDING',now_at);
   insert into app_private.v16_group_notification_preferences values(room,reader,'digest','Asia/Seoul',19);
   insert into public.messages(group_id,author,body,kind,created_at)
     values(room,author,'사진을 공유했어요.','MOMENT',now_at) returning id into message_id;
