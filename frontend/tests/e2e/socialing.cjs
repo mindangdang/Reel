@@ -179,7 +179,26 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await visible(page.getByLabel('그룹 메시지'));
     assert.equal(await button(page, '내 참가 확정 및 모의 예치').count(), 0);
   }
-  await open(f, '/', button(f, '첫 대화 시작하기'));
+  const activityList = (url) => url.pathname.endsWith('/rpc/friend_activity');
+  const delayed = Promise.withResolvers();
+  await f.route(activityList, async (route) => {
+    await delayed.promise;
+    await route.fulfill({ status: 503, json: { message: '격리 테스트 약속 조회 오류' } });
+  });
+  const firstChat = button(f, '첫 대화 시작하기');
+  try {
+    await open(f, '/', button(f, example + 'A 프로필'));
+    await visible(f.getByRole('progressbar', { name: '불러오는 중' }));
+    assert.equal(await firstChat.count(), 0, 'loading activity details must not offer a stale primary action');
+  } finally {
+    delayed.resolve();
+  }
+  const retryActivities = button(f, '다시 시도');
+  await visible(retryActivities);
+  assert.equal(await firstChat.count(), 0, 'a failed activity lookup must surface retry');
+  await f.unroute(activityList);
+  await retryActivities.click();
+  await visible(firstChat);
   await visible(f.getByRole('link', { name: '공개 활동 둘러보기' }));
   const members = '/my-group?room=' + room;
   await open(a, members, button(a, new RegExp('^' + example + 'F(?: 프로필)?$')));

@@ -97,18 +97,24 @@ if (mode === 'browser-first-followup') {
     update app_private.runtime set test_now=test_now+(select round_interval from app_private.v15_matching_policy);
     select app_private.v15_open_round(app_private.clock());
     commit;`));
-} else if (mode === 'browser-current-team') {
+} else if (mode === 'browser-current-team' || mode === 'browser-switched-team') {
   const people = process.argv.slice(3).map((nickname) =>
     run(`select p.user_id from public.profiles p join auth.users u on u.id=p.user_id
       where p.nickname=${quote(nickname)} and u.is_anonymous;`));
   assert.equal(people.length, 3);
   assert.ok(people.every((person) => /^[a-f0-9-]{36}$/.test(person)));
   const [owner, partner, extra] = people;
-  run(`select app_private.v15_link_friends(${quote(owner)},${quote(extra)});`);
+  if (mode === 'browser-current-team') run(`select app_private.v15_link_friends(${quote(owner)},${quote(extra)});`);
   const status = JSON.parse(run(`begin; set local role authenticated; set local request.jwt.claim.sub=${quote(owner)};
     select public.socialing('status','{}'); commit;`));
-  assert.equal(status.teamFriend, partner);
-  assert.equal(status.state, 'WAITING');
+  if (mode === 'browser-current-team') {
+    assert.equal(status.teamFriend, partner);
+    assert.equal(status.state, 'WAITING');
+  } else {
+    assert.equal(status.teamFriend, extra);
+    assert.equal(status.state, 'ACCEPTED');
+    assert.equal(run(`select state from app_private.socialing_units where owner=${quote(owner)} and partner=${quote(partner)};`), 'CANCELLED');
+  }
 } else if (mode === 'browser-profile-appearance') {
   const [nickname, longName] = process.argv.slice(3);
   assert.ok(longName.length <= 24);

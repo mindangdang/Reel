@@ -165,6 +165,24 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   await open(G, '/socialing', text(G, released));
   await text(G, released).scrollIntoViewIfNeeded();
   await shot(G, '360-light-v15-unassigned');
+  const substitute = await browser.newPage({ viewport: { width: 360, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    const newFriend = example + '새 팀 친구';
+    await signup(substitute, '새 팀 친구', undefined, welcome);
+    fixture('current-team', nickname('G'), nickname('H'), newFriend);
+    await open(G, '/socialing', button(G, '이번 참여 종료'));
+    await visible(text(G, '함께할 친구 · ' + nickname('H')));
+    await visible(text(G, released));
+    await button(G, '이번 참여 종료').click();
+    await button(G, '새 소셜링 시작').click();
+    await button(G, newFriend).click();
+    await button(G, '우리 팀 조건 시작').click();
+    await visible(text(G, '함께할 친구 · ' + newFriend));
+    fixture('switched-team', nickname('G'), nickname('H'), newFriend);
+    console.log('PASS V15 team switch: pending matching survived the additional friend link, then an explicit restart used the chosen UUID');
+  } finally {
+    await substitute.close();
+  }
   const match = B.getByRole('link', { name: '그룹 채팅 시작', exact: true });
   await open(B, '/socialing', match);
   const paired = lost.owner === nickname('C') ? ['E', 'F'] : ['C', 'D'];
