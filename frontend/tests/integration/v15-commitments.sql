@@ -17,6 +17,10 @@ declare
   photo_id uuid;
   message_id uuid;
   introduction_id uuid;
+  next_room uuid:=gen_random_uuid();
+  next_match uuid:=gen_random_uuid();
+  next_roster uuid[]:=array(select ('10000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid
+    from unnest(array[1,5,6,7]) n);
   command jsonb;
   result jsonb;
   balance_before integer;
@@ -273,8 +277,21 @@ begin
   begin
     -- Leave the old context while keeping attendance and the account's receiving setting.
     update public.group_members set left_at=app_private.clock() where (group_id,user_id)=(gid,roster[1]);
+    insert into app_private.friend_group_matches(id,activation_v113,expires_at)
+      values(next_match,true,app_private.clock()+interval '1 day');
+    insert into public.groups(id,name,description,status,created_at,activated_at)
+      values(next_room,'새 친구 그룹','격리 테스트','ACTIVE',app_private.clock(),app_private.clock());
+    insert into public.group_members(group_id,user_id,joined_at)
+      select next_room,member,app_private.clock() from unnest(next_roster) member;
+    insert into app_private.friend_group_queue(uid,state,match,min_age,max_age,km,schedule,occupation,purpose,budget,
+      share_basics,share_photo,disclosure_at,receive)
+      select member,'ACTIVE',next_match,19,99,30,array['WEEKEND'],'other','friend',20000,true,true,app_private.clock(),true
+      from unnest(next_roster) member
+      on conflict(uid) do update set state=excluded.state,match=excluded.match;
+    update app_private.friend_group_matches set state='ACTIVE',room=next_room where id=next_match;
     update app_private.friend_group_queue set receive=true where uid=any(roster);
     perform set_config('request.jwt.claim.sub',roster[1]::text,true);
+    assert public.friend_group('status','{}')->>'room'=next_room::text, 'the attendee must have a different active group';
     result:=public.activity_connections('appointment_peers',command);
     assert jsonb_array_length(result)=2 and result @> jsonb_build_array(jsonb_build_object(
       'id',roster[2],'room',gid,'canRequest',true)), jsonb_build_object('peers',result,'clock',app_private.clock(),

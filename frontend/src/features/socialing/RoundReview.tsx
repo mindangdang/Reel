@@ -65,6 +65,8 @@ function CandidateSelection({ data }: { data: SocialingRound }) {
   return <>
     <Heading title="친구와 함께 상대 팀을 골라 보세요" subtitle={seoulTime(data.deadline!) + '까지 제출할 수 있어요.'} />
     <T type="small">최대 세 팀을 고를 수 있어요. 네 사람 모두 서로의 팀을 골라야 만날 수 있어요.</T>
+    {data.candidates.some((candidate) => candidate.otherTeams) &&
+      <T type="small">이번 라운드에서 다른 팀도 이 팀을 검토할 수 있어요.</T>}
     {data.candidates.map((candidate, index) => <CandidateCard key={candidate.id} candidate={candidate} index={index}
       selected={selected.includes(candidate.id)} partnerSelected={data.partnerSelected.includes(candidate.id)}
       onToggle={() => setDraft(selected.includes(candidate.id)
@@ -111,7 +113,6 @@ function CandidateCard({ candidate, index, selected, partnerSelected, onToggle }
       <T type="small">만남 목적 · {purposes[candidate.purpose]}</T>
       {candidate.activities.length > 0 && <T type="small">상대 팀의 희망 활동 · {candidate.activities.join(', ')}</T>}
       {later.map((slot) => <T type="small" key={slot.start}>{seoulTime(slot.start)}–{seoulTime(slot.end, false)}</T>)}
-      {candidate.otherTeams && <T type="small">이번 라운드에서 다른 팀도 이 팀을 검토할 수 있어요.</T>}
     </>}
   </Card>;
 }
