@@ -69,6 +69,15 @@ begin
         "activity":"coffee","purpose":"friend","venueId":"mangwon","budget":0}'::jsonb),
     ('v7_proposal','search','현재 조건으로 함께 제안할 수 없어요. 사람이나 일정을 다시 골라 주세요.',
       '{"activity":"coffee","purpose":"friend","person":"40000000-0000-4000-8000-000000000010"}'::jsonb),
+    ('v7_proposal','create','현재 조건으로 함께 제안할 수 없어요. 사람이나 일정을 다시 골라 주세요.',
+      '{"direct":true,"agreed":true,"open":false,"people":["40000000-0000-4000-8000-000000000010"],
+        "scope":"global","activity":"coffee","purpose":"friend","venueId":"mangwon","budget":0}'::jsonb),
+    ('v7_proposal','create','현재 조건으로 함께 제안할 수 없어요. 사람이나 일정을 다시 골라 주세요.',
+      '{"direct":true,"agreed":true,"open":false,"people":["40000000-0000-4000-8000-000000000010"],
+        "scope":"program","scopeId":"40000000-0000-4000-8000-000000000099",
+        "activity":"coffee","purpose":"friend","venueId":"mangwon","budget":0}'::jsonb),
+    ('v7_proposal','search','현재 조건으로 함께 제안할 수 없어요. 사람이나 일정을 다시 골라 주세요.',
+      '{"activity":"coffee","purpose":"friend","person":"40000000-0000-4000-8000-000000000010","scope":"saved"}'::jsonb),
     ('discovery_preview','set','가입 전 프로필 공개 동의는 새로 할 수 없어요. 동의 철회는 계속 할 수 있어요.',
       '{"scope":"community","id":"40000000-0000-4000-8000-000000000010","enabled":true}'::jsonb)
   ) as retired(rpc,action,error,body) loop
