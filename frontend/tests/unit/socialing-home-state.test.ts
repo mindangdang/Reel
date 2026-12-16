@@ -1,28 +1,42 @@
 import { expect, test } from '@jest/globals';
 import { deriveSocialingHomeView } from '@/features/friend-groups/home-state';
+import { roundSchema, type SocialingUnit } from '@/features/socialing/contract';
 
-test('home prioritizes the current matching state over team readiness', () => {
-  expect(deriveSocialingHomeView({
-    hasCandidates: true, state: 'WAITING', teamComplete: true, friendInvitePending: false,
-  })).toEqual({
-    state: 'review', title: '이번 추천을 친구와 확인해 주세요', action: '친구와 추천 팀 고르기',
-  });
-  expect(deriveSocialingHomeView({
-    hasCandidates: false, state: 'WAITING', teamComplete: true, friendInvitePending: false,
-  })).toMatchObject({ state: 'waiting', action: '매칭 진행 상황 확인' });
-  expect(deriveSocialingHomeView({
-    hasCandidates: false, state: 'ACCEPTED', teamComplete: true, friendInvitePending: false,
-  })).toMatchObject({ state: 'conditions', action: '내 조건 등록하기' });
+const id = '11111111-1111-4111-9111-111111111111';
+const start = Date.parse('2027-01-01T09:00:00Z');
+const deadline = '2027-01-02T09:00:00Z';
+const base = { now: start, teamComplete: true, friendInvitePending: false };
+const waiting: SocialingUnit = {
+  id, paired: true, linkInvite: false, owner: true, version: 1, activity: 'boardgame', district: '마포구', purpose: 'friend',
+  expiresAt: deadline, confirmed: true, peerConfirmed: true, state: 'WAITING', rematching: false, v15: true,
+};
+const round = roundSchema.parse({
+  enabled: true, eligible: true, unit: id, round: id, deadline, availableAt: null, outcome: null,
+  activities: ['boardgame'], candidates: [{ id, intro: '', activity: 'boardgame', district: '마포구', purpose: 'friend', budget: 15000,
+    commonActivities: ['boardgame'], activities: [], windows: [], otherTeams: true, profiles: [] }],
+  submitted: false, partnerSubmitted: false, selected: [], partnerSelected: [], myRematch: false, partnerRematch: false,
+  rematch: { available: true, cost: 1, waitHours: 24 },
 });
 
-test('home distinguishes a pending friend invite, a ready team and an unlinked friend state', () => {
-  expect(deriveSocialingHomeView({
-    hasCandidates: false, state: undefined, teamComplete: false, friendInvitePending: true,
-  })).toMatchObject({ state: 'friend-invitation', action: '친구 초대 상태 확인' });
-  expect(deriveSocialingHomeView({
-    hasCandidates: false, state: undefined, teamComplete: true, friendInvitePending: false,
-  })).toMatchObject({ state: 'ready', action: '소셜링 시작하기' });
-  expect(deriveSocialingHomeView({
-    hasCandidates: false, state: undefined, teamComplete: false, friendInvitePending: false,
-  })).toMatchObject({ state: 'connect', action: '친구 초대하기' });
+test('home shows only a live, eligible recommendation and distinguishes submission', () => {
+  const active = { ...base, unit: waiting, round };
+  expect(deriveSocialingHomeView(active)).toMatchObject({ state: 'review', action: '친구와 추천 팀 고르기' });
+  expect(deriveSocialingHomeView({ ...active, now: Date.parse(deadline) }).state).toBe('waiting');
+  expect(deriveSocialingHomeView({ ...active, round: { ...round, eligible: false } }).state).toBe('waiting');
+  expect(deriveSocialingHomeView({ ...active, round: { ...round, submitted: true } }).state).toBe('submitted');
+  expect(deriveSocialingHomeView({ ...active, round: { ...round, outcome: 'NO_RESPONSE' } }).state).toBe('expired');
+  expect(deriveSocialingHomeView({ ...active, round: { ...round, outcome: 'UNASSIGNED' } }).state).toBe('free-wait');
+  expect(deriveSocialingHomeView({ ...active, round: { ...round, outcome: 'MATCHED' } }).state).toBe('matched');
+  expect(deriveSocialingHomeView({ ...active, round: { ...round, outcome: 'REVIEW_REQUIRED' } }).state).toBe('rematch');
+  expect(deriveSocialingHomeView({ ...active, round: { ...round, outcome: 'REVIEW_REQUIRED',
+    rematch: { ...round.rematch, available: false } } }).state).toBe('rematch-limited');
+});
+
+test('home distinguishes my conditions, my friend’s conditions, and team onboarding', () => {
+  const unit = { ...waiting, state: 'ACCEPTED' as const, peerConfirmed: false };
+  expect(deriveSocialingHomeView({ ...base, unit }).state).toBe('friend-conditions');
+  expect(deriveSocialingHomeView({ ...base, unit: { ...unit, confirmed: false } }).state).toBe('conditions');
+  expect(deriveSocialingHomeView(base).state).toBe('ready');
+  expect(deriveSocialingHomeView({ ...base, teamComplete: false }).state).toBe('connect');
+  expect(deriveSocialingHomeView({ ...base, teamComplete: false, friendInvitePending: true }).state).toBe('friend-invitation');
 });

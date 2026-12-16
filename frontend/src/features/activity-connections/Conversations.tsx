@@ -1,15 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Avatar } from '@/components/photos';
-import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
-import { experienceHref, sessionTime } from '@/features/experience-programs/contract';
+import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, Icon, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { sessionTime } from '@/features/experience-programs/contract';
 import { useFriendGroup } from '@/features/friend-groups/api';
 import { idSchema } from '@/infrastructure/supabase/contracts';
+import { useData } from '@/lib/api';
 import { observeInterestReceived } from '@/lib/product-observation';
 import {
   conversationHref, conversationScope, matchedActivityHref, useActivityConnectionWrite,
-  useActivityConversation, useContactSettings, useIntroductions, usePrivateChats, useProgramNotices,
+  useActivityConversation, useContactSettings, useIntroductions, usePrivateChats,
 } from './api';
 import { SafetyForm } from './SafetyForm';
 
@@ -18,29 +19,20 @@ const states = {
 };
 const wrap = { flexWrap: 'wrap', gap: 8 } as const;
 
-const sections = [
-  { id: 'chats', label: '대화' }, { id: 'requests', label: '요청' }, { id: 'notices', label: '공지' },
-] as const;
-
 export function Conversations({ jointRequests }: { jointRequests?: ReactNode }) {
   const params = useLocalSearchParams<{ section?: string; request?: string }>();
-  const section = sections.find((option) => option.id === params.section)?.id ?? 'chats';
+  const requests = params.section === 'requests';
   const showJoint = params.request === 'joint';
   return <Screen pageWidth={700}>
-    <Heading title="채팅" subtitle="진행 중인 그룹과 개인 대화를 한곳에서 확인해요." />
-    <Row style={wrap}>
-      {sections.map((option) => <Choice key={option.id} label={option.label} active={section === option.id}
-        onPress={() => router.setParams({ section: option.id })} compact />)}
-    </Row>
-    {section === 'requests' && <>
+    <Heading title={requests ? '요청' : '채팅'} action={<Button compact variant="secondary"
+      label={requests ? '대화 목록' : '요청'} onPress={() => router.setParams({ section: requests ? 'chats' : 'requests' })} />} />
+    {requests ? <>
       <Row style={wrap}>
         <Choice label="호감 메시지" active={!showJoint} onPress={() => router.setParams({ request: 'interest' })} compact />
         <Choice label="공동 참여 요청" active={showJoint} onPress={() => router.setParams({ request: 'joint' })} compact />
       </Row>
       {showJoint ? jointRequests : <IntroductionRequests />}
-    </>}
-    {section === 'chats' && <SocialChats />}
-    {section === 'notices' && <ProgramNotices />}
+    </> : <SocialChats />}
   </Screen>;
 }
 
@@ -102,51 +94,54 @@ function SocialChats() {
   const group = useFriendGroup();
   const room = !group.error && group.data?.state === 'ACTIVE' ? group.data.room : undefined;
   return <>
-    {room && <Card>
-      <NavRow href={{ pathname: '/group/[id]', params: { id: room } }}
-        title={group.data?.introRequired ? '현재 그룹 소개 확인' : '현재 그룹 대화'} icon="users"
-        subtitle={group.data?.introRequired ? '소개를 마치면 그룹 채팅에 참여할 수 있어요.' : undefined} />
-    </Card>}
+    {room && <ActiveGroupChat room={room} introRequired={group.data?.introRequired} />}
+    {group.isPending && <Skeleton count={1} />}
     {chats.isPending && <Skeleton count={1} />}
     <ErrorText error={chats.error} retry={() => void chats.refetch()} />
     <ErrorText error={group.error} retry={() => void group.refetch()} />
-    {chats.data?.length === 0 && !chats.error && <Empty title="열린 개인 대화가 없어요" icon="message-circle" />}
-    {!chats.error && chats.data?.map((chat) => <Card key={chat.id}>
-      <Pressable accessibilityRole="button" accessibilityLabel={chat.nickname + ' 대화 열기'}
-        onPress={() => router.push(conversationHref('private', chat.id))}>
-        <Row>
-          <Avatar path={chat.photo} name={chat.nickname} size={48} />
-          <View style={{ flex: 1, gap: 3 }}>
-            <T type="h3">{chat.nickname}</T>
-            <T numberOfLines={1}>{chat.lastMessage ?? '아직 보낸 메시지가 없어요.'}</T>
-            {chat.lastMessageAt ? <T type="small">{sessionTime(chat.lastMessageAt)}</T> : null}
-          </View>
-        </Row>
-      </Pressable>
-    </Card>)}
+    {!room && group.isSuccess && chats.data?.length === 0 && !chats.error && <Empty title="열린 대화가 없어요" icon="message-circle" />}
+    {!chats.error && chats.data?.map((chat) => <ConversationRow key={chat.id} name={chat.nickname} preview={chat.lastMessage}
+      at={chat.lastMessageAt} avatar={<Avatar path={chat.photo} name={chat.nickname} size={48} circle />}
+      open={() => router.push(conversationHref('private', chat.id))} />)}
   </>;
 }
 
-const programStatus = {
-  OFFERED: '참가 초대', APPROVAL_PENDING: '승인 대기', WAITING_TERMS: '참가 동의 필요',
-  PAYMENT_PENDING: '개별 결제 대기', CONFIRMED: '참가 확정',
-};
-
-function ProgramNotices() {
-  const notices = useProgramNotices();
+function ActiveGroupChat({ room, introRequired }: { room: string; introRequired?: boolean }) {
+  const group = useData('group', { id: room }, true, 15000);
+  const item = group.data;
+  const colors = useColors();
   return <>
-    {notices.isPending && <Skeleton count={1} />}
-    <ErrorText error={notices.error} retry={() => void notices.refetch()} />
-    {notices.data?.length === 0 && !notices.error && <Empty title="참가 중인 프로그램 공지가 없어요" icon="calendar" />}
-    {!notices.error && notices.data?.map((notice) => <Card key={notice.id}>
-      <Badge>{programStatus[notice.state]}</Badge>
-      <NavRow href={experienceHref(notice.id)} title={notice.title} icon="calendar" subtitle={sessionTime(notice.nextStartsAt)} />
-      {notice.needsReconfirmation && <T>일정이나 참가 조건이 바뀌었어요. 프로그램에서 다시 확인해 주세요.</T>}
-      {notice.announcement ? <T selectable>{notice.announcement}</T> : null}
-      {notice.requirements ? <T type="small">준비물 · {notice.requirements}</T> : null}
-    </Card>)}
+    <ConversationRow name={item?.name ?? '현재 그룹 대화'} preview={introRequired ? '그룹 소개 확인' : item?.latestMessage}
+      at={item?.latestAt} unread={introRequired ? undefined : item?.unread}
+      avatar={<View style={[styles.groupIcon, { backgroundColor: colors.surfaceSubtle }]}><Icon name="users" size={22} /></View>}
+      open={() => router.push({ pathname: '/group/[id]', params: { id: room } })} />
+    <ErrorText error={group.error} retry={() => void group.refetch()} />
   </>;
 }
+
+function ConversationRow({ name, preview, at, unread, avatar, open }: {
+  name: string; preview?: string | null; at?: string | null; unread?: number; avatar: ReactNode; open: () => void;
+}) {
+  const colors = useColors();
+  const count = unread ?? 0;
+  return <Pressable accessibilityRole="button" accessibilityLabel={name + ' 대화 열기' + (count ? ` · 읽지 않은 메시지 ${count}개` : '')}
+    style={({ pressed }) => [styles.chatRow, { borderColor: colors.border, opacity: pressed ? 0.68 : 1 }]} onPress={open}>
+    {avatar}
+    <View style={{ flex: 1, gap: 3 }}>
+      <T type="h3" numberOfLines={1}>{name}</T>
+      <T type="small" numberOfLines={1}>{preview ?? '아직 보낸 메시지가 없어요.'}</T>
+    </View>
+    <View style={{ alignItems: 'flex-end', gap: 4 }}>
+      {at ? <T type="caption">{sessionTime(at)}</T> : null}
+      {count > 0 && <Badge tone="attention">{count}</Badge>}
+    </View>
+  </Pressable>;
+}
+
+const styles = StyleSheet.create({
+  chatRow: { minHeight: 64, alignItems: 'center', flexDirection: 'row', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  groupIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+});
 
 export function ContactSettings() {
   const setting = useContactSettings();

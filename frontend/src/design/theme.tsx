@@ -19,7 +19,7 @@ export function useReduceTransparency() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
     if (Platform.OS === 'web') {
-      const preference = globalThis.matchMedia?.('(prefers-reduced-transparency: reduce)');
+      const preference = globalThis.matchMedia?.('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)');
       if (!preference) return;
       const sync = () => setReduced(preference.matches);
       sync();

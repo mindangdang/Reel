@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createClient } from '@supabase/supabase-js';
 import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
 const mode = process.argv[2];
-const { pgEnv: env } = verifiedTestStack({ fixture: 'e2e' });
+const { pgEnv: env, env: stack } = verifiedTestStack({ fixture: 'e2e' });
 const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];
 const run = (input, quiet = false) => execFileSync('psql', args, {
   input, env, encoding: 'utf8', stdio: ['pipe', 'pipe', quiet ? 'pipe' : 'inherit'],
@@ -48,6 +51,22 @@ if (mode === 'browser-first-followup') {
     assert.ok(buckets.some((item) => item.label === '미공개'));
   }
   console.log(cohort);
+} else if (mode === 'browser-legacy-share') {
+  const [room, nickname, encoded] = process.argv.slice(3);
+  assert.match(room, /^[a-f\d-]{36}$/);
+  const author = run(`select user_id from public.profiles where nickname=${quote(nickname)};`);
+  assert.match(author, /^[a-f\d-]{36}$/);
+  const photo = randomUUID();
+  const jpeg = Buffer.from(encoded, 'base64');
+  assert.equal(jpeg.subarray(0, 3).toString('hex'), 'ffd8ff');
+  const storage = createClient(stack.API_URL, stack.SERVICE_ROLE_KEY);
+  const uploaded = await storage.storage.from('group-memories').upload('socialing/' + photo + '.jpg', jpeg, {
+    contentType: 'image/jpeg',
+  });
+  assert.equal(uploaded.error, null);
+  run(`insert into app_private.socialing_shares(id,room,author,state,photo,note) values
+    (${quote(randomUUID())},${quote(room)},${quote(author)},'READY',false,'서로 도와주는 협력 게임을 좋아해요.'),
+    (${quote(photo)},${quote(room)},${quote(author)},'READY',true,null);`);
 } else if (mode === 'browser-socialing-report') {
   const [reporter, target] = process.argv.slice(3);
   assert.equal(run(`select count(*) from public.reports r

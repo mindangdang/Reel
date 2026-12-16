@@ -8,7 +8,7 @@ export function Button({ label, onPress, icon, variant = 'primary', disabled = f
   const colors = useColors();
   const variants = {
     primary: { foreground: colors.actionForeground, background: colors.actionPrimary, border: 'transparent' },
-    secondary: { foreground: colors.textPrimary, background: colors.surfaceSubtle, border: 'transparent' },
+    secondary: { foreground: colors.textPrimary, background: colors.surface, border: colors.borderStrong },
     ghost: { foreground: colors.textPrimary, background: 'transparent', border: colors.border },
     danger: { foreground: colors.dangerForeground, background: colors.dangerSurface, border: colors.dangerForeground },
   };
@@ -18,9 +18,9 @@ export function Button({ label, onPress, icon, variant = 'primary', disabled = f
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: disabled || busy, busy }}
     disabled={disabled || busy} onPress={onPress}
     style={({ pressed }) => [styles.button, compact && styles.compact, { backgroundColor: background, borderColor: border },
-      pressed && { transform: [{ scale: 0.98 }] }]}>
+      pressed && { transform: [{ scale: 0.97 }] }]}>
     {busy ? <ActivityIndicator size="small" color={foreground} /> : (icon || variant === 'danger') && <Icon name={icon ?? 'alert-triangle'} size={17} color={foreground} />}
-    <T type="small" color={foreground} style={{ fontWeight: '700', flexShrink: 1, textAlign: 'center' }}>{label}</T>
+    <T type="small" color={foreground} style={{ fontSize: 15, lineHeight: 20, fontWeight: '600', flexShrink: 1, textAlign: 'center' }}>{label}</T>
   </Pressable>;
 }
 
@@ -53,7 +53,7 @@ export function Choice({ label, accessibilityLabel = label, active, onPress, ico
 
 const styles = StyleSheet.create({
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 15, paddingVertical: 8,
-    minHeight: 52, borderRadius: 14, borderWidth: 1 },
+    minHeight: 52, borderRadius: 100, borderWidth: 1 },
   compact: { minHeight: 48, paddingHorizontal: 11 },
   iconButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
   input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 12, fontSize: 16, minHeight: 50 },

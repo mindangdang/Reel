@@ -1,5 +1,6 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import type { Href } from 'expo-router';
+import type { ReactNode } from 'react';
 
 import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Heading, Row, Screen, T } from '@/components/ui';
 import { idSchema } from '@/infrastructure/supabase/contracts';
@@ -22,12 +23,21 @@ function destination(path: string | null, title: string): Href | undefined {
   return undefined;
 }
 
-export default function NotificationsScreen() {
+export default function NotificationsScreen({ programs }: { programs: ReactNode }) {
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const showPrograms = section === 'programs';
+  return <Screen back>
+    <Heading title={showPrograms ? '프로그램 공지' : '알림'} action={<Button compact variant="secondary"
+      label={showPrograms ? '알림 목록' : '프로그램 공지'} onPress={() => router.setParams({ section: showPrograms ? 'all' : 'programs' })} />} />
+    {showPrograms ? programs : <NotificationItems />}
+  </Screen>;
+}
+
+function NotificationItems() {
   const colors = useColors();
   const notices = useData('notifications', {}, true, 15000);
   const update = useCommand();
-  return <Screen back>
-    <Heading title="알림" />
+  return <>
     <ErrorText error={update.error} />
     {notices.isPending ? <Busy /> : notices.error ? <ErrorText error={notices.error} retry={() => void notices.refetch()} /> :
       !notices.data?.length ? <Empty title="새 알림이 없어요" icon="bell" /> : notices.data.map((item) => {
@@ -43,5 +53,5 @@ export default function NotificationsScreen() {
           }} />}
       </Card>;
     })}
-  </Screen>;
+  </>;
 }

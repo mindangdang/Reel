@@ -45,6 +45,7 @@ const publicModules = new Map([
   ['social-profile/lifestyle', ['experiences', 'people-discovery', 'recruitment']], // Public lifestyle field presentation.
   ['socialing/PartnerChat', ['friend-groups']], // Private partner chat during match review.
   ['socialing/MatchForm', ['friend-groups']], // Reuse available time selection for a repeat meeting.
+  ['socialing/Benefits', ['friend-groups']], // Keep applicable place benefits with the group appointment.
   ['social-stories/DiscoveryStories', ['meeting-opportunities']], // Story entry in discovery.
   ['social-stories/StoryPreview', ['meeting-opportunities', 'social-profile']],
 ]);

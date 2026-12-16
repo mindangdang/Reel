@@ -45,7 +45,7 @@ function GroupActivity({ id }: { id?: string }) {
       <ExperiencePlan match={group.data.socialing.match} appointment={id} />}
     {activity.experienceFlow && <ExperienceFeedback id={id} phase={ended ? 'satisfaction' : 'expectation'} />}
     {ended && activity.experienceFlow && <GroupMemory id={id} />}
-    <PostActivityActions key={id} id={id} finished={finished} />
+    <PostActivityActions key={id} id={id} room={room} finished={finished} />
   </>;
 }
 

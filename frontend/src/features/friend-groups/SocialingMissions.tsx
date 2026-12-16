@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { View } from 'react-native';
 import { z } from 'zod';
 import { Button, Card, ErrorText, Field, Heading, T } from '@/components/ui';
 import { seoulTime } from '@/features/socialing/contract';
@@ -32,8 +33,8 @@ export function SocialingMissions({ room }: { room: string }) {
     },
   });
 
-  return <Card>
-    <Button label={open ? '소개 미션 닫기' : '소개 미션 보기'} variant="secondary" compact onPress={() => setOpen(!open)} />
+  return <View style={{ alignItems: 'flex-start', gap: 6 }}>
+    <Button label={open ? '소개 미션 닫기' : '소개 미션 보기'} variant="ghost" compact onPress={() => setOpen(!open)} />
     {open && <>
       <T type="small">메시지는 네 사람의 채팅에 공유돼요. 미션 참여는 자유예요.</T>
       {list.isSuccess && list.data.length === 0 && <T type="small">현재 참여할 수 있는 미션이 없어요.</T>}
@@ -54,5 +55,5 @@ export function SocialingMissions({ room }: { room: string }) {
       </Card>)}
       <ErrorText error={list.error} retry={() => void list.refetch()} />
     </>}
-  </Card>;
+  </View>;
 }

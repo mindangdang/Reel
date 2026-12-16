@@ -9,6 +9,7 @@ import { Badge, Busy, Button, useColors, Empty, ErrorText, Heading, Icon, NavRow
 import { useExperienceFlags } from '@/features/activities/api';
 import { ChatGroupSettings, useChatGroupSettings } from '@/features/groups/ChatGroupSettings';
 import { GroupChatActions } from '@/features/friend-groups/GroupChatActions';
+import { useGroupActivities } from '@/features/friend-groups/api';
 import { ChatMemberIntroductions, RequiredChatIntro } from '@/features/friend-groups/GroupChatIntro';
 import { layout } from '@/design/tokens';
 import { useApp, useCommand, useData } from '@/lib/api';
@@ -18,6 +19,7 @@ import type { Message } from '@/lib/types';
 import { useGroupChat } from './useGroupChat';
 import { ChatComposer, createChatDraft } from './ChatComposer';
 import { ChatMessageItem } from './ChatMessageItem';
+import { FriendChatHeader } from './FriendChatHeader';
 import { MomentComposer } from './MomentComposer';
 import { readReactions, setMomentReaction, useMomentConfig } from './moment-api';
 import { createMomentReactionState } from './moment-reaction-state';
@@ -32,12 +34,12 @@ const rewardLabel: Record<ChatReward['reason'], string> = {
 const viewabilityConfig = { viewAreaCoveragePercentThreshold: 0 };
 
 export default function GroupDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, section } = useLocalSearchParams<{ id: string; section?: string }>();
   const uid = useApp((state) => state.uid);
-  return <GroupContent key={`${uid}:${id}`} id={id} uid={uid} />;
+  return <GroupContent key={`${uid}:${id}:${section ?? ''}`} id={id} uid={uid} initialSettings={section === 'settings'} />;
 }
 
-function GroupContent({ id, uid }: { id: string; uid: string | null }) {
+function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | null; initialSettings: boolean }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const self = useData('self');
@@ -53,7 +55,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   const [promptId, setPromptId] = useState<string>();
   const [feedback, setFeedback] = useState<string>();
   const [composerHeight, setComposerHeight] = useState(48);
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState(initialSettings);
   const list = useRef<FlatList<Message>>(null);
   const activated = Boolean(group.data?.activatedAt);
   const controls = useChatGroupSettings(id, settings, group.data);
@@ -116,19 +118,8 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   if (item.introRequired) return <RequiredChatIntro room={id} />;
   const remaining = daysLeft(item.deadline, self.data?.now);
   const next = meetings.data?.find((m) => m.groupId === id && ['VOTING', 'FUNDING', 'CONFIRMED'].includes(m.status));
-  const summary = item.friendGroup ? <View style={{ gap: 8, paddingBottom: 8 }}>
-    <Row style={{ justifyContent: 'space-between', gap: 8 }}>
-      <View style={{ flex: 1, gap: 3 }}>
-        <T type="h3" accessibilityRole="header">{item.name}</T>
-        <T type="small" color={colors.textSecondary}>{item.memberCount}명 · {item.members.map((member) => member.nickname).join(', ')}</T>
-      </View>
-      <Button variant="ghost" label={settings ? '채팅 보기' : '더보기'} icon={settings ? 'message-circle' : 'more-horizontal'}
-        compact onPress={() => setSettings(!settings)} />
-    </Row>
-    {next ? <NavRow href={{ pathname: '/meeting/[id]', params: { id: next.id } }}
-      title={next.title} subtitle={dateLabel(next.startsAt)} icon="calendar" />
-      : <NavRow href="/my-group?section=activity" title="약속·활동 조율" icon="calendar" push />}
-  </View> : <View style={{ gap: 11, paddingBottom: 8 }}>
+  const friendHeader = item.friendGroup && <FriendChatHeader item={item} self={self.data} settings={settings} toggle={() => setSettings(!settings)} />;
+  const summary = item.friendGroup ? null : <View style={{ gap: 11, paddingBottom: 8 }}>
     <Heading title={item.name} subtitle={item.description} />
     {Boolean(item.intentTitle) && <Badge icon="calendar">{item.intentTitle}</Badge>}
     <Row style={{ flexWrap: 'wrap', gap: 5 }}>
@@ -153,10 +144,17 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
     <ErrorText error={update.error} />
   </View>;
 
-  if (settings || !activated) return <Screen back>
+  if (settings || !activated) return <Screen back header={!item.friendGroup}>
+    {friendHeader}
+    {item.friendGroup && <View style={{ height: 64 }} />}
     {summary}
     {settings ? <>
-      {item.friendGroup && <ChatMemberIntroductions room={id} />}
+      {item.friendGroup && <>
+        <ChatMemberIntroductions room={id} />
+        <NavRow href={{ pathname: '/my-group', params: { section: 'privacy', room: id } }}
+          title="개인 요청과 그룹 공개 설정" icon="shield" push />
+        <NavRow href={{ pathname: '/socialing-group/[id]', params: { id } }} title="지난 일상 공유" icon="image" push />
+      </>}
       <ChatGroupSettings item={item} uid={uid} controls={controls} update={update} onBlock={refreshPrivacy} />
     </>
       : <Empty title={item.status === 'FORMING' ? '친구의 응답을 기다리고 있어요' : '모집이 종료됐어요'} icon="users">
@@ -190,7 +188,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
         },
       });
     }} />;
-  return <Screen back scroll={false} dock={composer}>
+  return <Screen back header={!item.friendGroup} scroll={false} dock={composer}>
     {composingMoment && momentComposer && <MomentComposer upload={upload} initialMission={momentComposer.mission}
       close={() => setMomentComposer(undefined)} />}
     <FlatList ref={list}
@@ -203,14 +201,13 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
       }} data={combined} keyExtractor={(message) => message.id} keyboardShouldPersistTaps="handled" initialNumToRender={10}
       contentContainerStyle={{
         width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: layout.gutter,
-        paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + (composer ? composerHeight + 28 : 22),
+        paddingTop: item.friendGroup ? insets.top + 84 : 12, paddingBottom: Math.max(insets.bottom, 12) + (composer ? composerHeight + 28 : 22),
       }}
       ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 14 }}>
         {summary}
         {!item.friendGroup && <Row><Icon name="message-circle" /><T type="h3" accessibilityRole="header">단체 채팅</T></Row>}
-        {item.friendGroup && item.canChat && <GroupChatActions room={id} now={self.data ? Date.parse(self.data.now) : loadedAt}
-          showStarters={false} draft={() => undefined} answer={() => undefined} compact />}
-        {!item.friendGroup && item.canChat && <GroupChatActions room={id} now={self.data ? Date.parse(self.data.now) : loadedAt}
+        {item.friendGroup && <AppointmentLink room={id} now={self.data ? Date.parse(self.data.now) : loadedAt} />}
+        {item.friendGroup && item.canChat && <GroupChatActions room={id}
           showStarters={chat.isSuccess && !combined.some((message) => message.kind !== 'SYSTEM') && !hasDraft}
           draft={(value) => { if (!draft.hasText()) draft.write(value); input.current?.focus(); }}
           answer={(prompt) => { setReply(undefined); setPromptId(prompt); input.current?.focus(); }} />}
@@ -230,7 +227,18 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
         canChat={item.canChat} showActivities={flags.data?.activities} canPropose={!item.friendGroup && item.canChat}
         onReply={(target) => { setPromptId(undefined); setReply(target); input.current?.focus(); }}
         onProfile={item.friendGroup && item.canChat && item.members.some((member) => member.id === message.author)
-          ? (member) => router.push({ pathname: '/my-group', params: { member } }) : undefined}
+          ? (member) => router.push({ pathname: '/my-group', params: { member, room: id } }) : undefined}
         onReport={(messageId) => router.push({ pathname: '/report', params: { messageId } })} />; }} />
+    {friendHeader}
   </Screen>;
+}
+
+function AppointmentLink({ room, now }: { room: string; now: number }) {
+  const read = useGroupActivities(room);
+  const next = read.data?.find((item) => item.commitmentStarted && !item.private && item.state !== 'CANCELLED'
+    && item.chosen != null && Date.parse(item.options[item.chosen - 1]) + item.minutes * 60_000 >= now);
+  return next ? <NavRow href={{ pathname: '/group-activity/[id]', params: { id: next.id } }}
+    title={next.title} subtitle="약속 상세" icon="calendar" push />
+    : <NavRow href={{ pathname: '/group-appointment/[id]', params: { id: room } }}
+      title="약속·활동 조율" icon="calendar" push />;
 }

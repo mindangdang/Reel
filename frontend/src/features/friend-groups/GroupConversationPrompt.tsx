@@ -1,4 +1,5 @@
-import { Badge, Button, Card, ErrorText, Row, T } from '@/components/ui';
+import { View } from 'react-native';
+import { Button, ErrorText, Row, T } from '@/components/ui';
 import { useConversationPromptAction, type ConversationPrompt } from './conversation-api';
 
 const icebreakers: Record<ConversationPrompt['theme'], [string, string, string]> = {
@@ -22,9 +23,8 @@ export function GroupConversationPrompt({ value, room, answer }: {
 }) {
   const update = useConversationPromptAction(room);
   const questions = value.kind === 'ICEBREAKER' ? icebreakers[value.theme] : suggestions[value.kind];
-  return <Card>
-    <Badge icon="message-circle">Find Friend · 대화 주제</Badge>
-    <T type="h3" accessibilityRole="header">{questions[value.variant]}</T>
+  return <View style={{ gap: 4 }}>
+    <T type="small">{questions[value.variant]}</T>
     <Row style={{ flexWrap: 'wrap' }}>
       <Button compact label="내 이야기 들려주기" variant="secondary" onPress={() => answer(value.id)} />
       {value.variant < 2 && <Button compact label="다른 질문 보기" variant="ghost" disabled={update.isPending}
@@ -33,5 +33,5 @@ export function GroupConversationPrompt({ value, room, answer }: {
         onPress={() => update.mutate({ action: 'dismiss', id: value.id })} />
     </Row>
     <ErrorText error={update.error} />
-  </Card>;
+  </View>;
 }
