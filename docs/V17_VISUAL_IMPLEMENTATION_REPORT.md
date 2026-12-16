@@ -1,0 +1,34 @@
+# V17 실제 화면 검토
+
+2026-12-16에 격리 DB·합성 계정에서 Chromium으로 캡처했다. 캡처는 저장소 루트의 `screenshots/local/socialing/`과 [PR #21의 App checks](https://github.com/mindangdang/find_friend/pull/21/checks)에서 내려받을 수 있는 `chromium-screenshots`에 저장한다. 검토 시에는 [캡처 코드](../frontend/tests/e2e/socialing.cjs)와 [매칭·Moment 캡처 코드](../frontend/tests/e2e/socialing-v15.cjs)의 화면 진입 조건을 함께 확인한다.
+
+| 필수 화면 | 캡처 파일 |
+| --- | --- |
+| 서비스 시작 | `360-light-welcome.png`, `390-dark-welcome.png` |
+| 친구 연결 | `360-light-v15-friend-onboarding.png` |
+| 홈 신청 전 | `360-light-home-friend-connect.png`, `360-light-home-conditions.png` |
+| 홈 매칭 대기 | `390-dark-home-waiting.png` |
+| 홈 후보 도착 | `360-light-home-candidates.png` |
+| 홈 약속 상태 | `360-light-home-appointment.png`, `360-light-home-appointment-detail.png` |
+| 매칭 기본 조건 | `360-light-v15-basic-settings.png` |
+| 고급 설정 | `360-light-v15-advanced-settings.png` |
+| 후보 검토 | `360-light-v15-candidate-details.png`, `390-dark-v15-round-candidates.png` |
+| 매칭 성공 | `390-dark-v16-assigned-date.png` |
+| 채팅 목록 | `360-light-conversations.png` |
+| 그룹 채팅 | `{360,390}-{light,dark}-free-group-chat.png`, `390-dark-v15-assigned-chat.png` |
+| Moment 작성 | `390-dark-v16-moment-consent.png`, `390-dark-v16-moment-recovery.png` |
+| Moment 상세 | `360-light-v16-moment-photo.png`, `1280-light-v16-moment-thread.png` |
+| 공통 약속 상세 | `360-light-activity-recommendation.png` |
+| 예치 / 체크인 | `390-dark-deposit.png`, `390-dark-checkin.png` |
+| 만남 완료 | `360-light-after-visit.png`, `390-dark-followup.png` |
+| 개인 관계 | `360-light-personal-relationship.png` |
+| 프로필 | `{360,390}-{light,dark}-profile.png` |
+| 공개 활동 | `360-light-public-program.png` |
+
+## 검토와 제약
+
+- 좁은 화면의 가로 넘침을 Chromium에서 검사한다. 합성 사진과 이니셜 표시, 사진 동의 철회, 실패한 업로드 재시도와 한 번 게시를 검증했다. 사진 하단의 블러 경계를 페이드로 완화했고 프로필 편집 버튼의 웹 렌더링을 수정했다. 실제 메시지를 보낸 라이트·다크 화면과 확인된 홈 약속, 기본 조건, 개인 관계 화면을 다시 검토했다.
+- 제공된 문서에는 `media-generation-find-friend-profile-glass-subt-0-c2c822c6-8d0e-4e69-a1ef-40408300febe.webp`, `media-generation-find-friend-chat-glass-subtle-0-2aad8afc-0724-414c-ba12-5c970862a235.webp` 경로가 적혀 있다. 작업 환경에서 두 원본 파일을 찾을 수 없어 원본 나란히 비교는 보류했다. 명세의 텍스트·색상·조작부 규격을 적용했다.
+- iOS와 Android의 번들 생성을 확인했다. 실제 기기의 키보드·사진 선택·GPS·스크린 리더와 접근성 설정은 별도 시험이 필요하다. 긴 이름·큰 글자·극단 휘도 사진의 화면 비교와 동작 줄이기·투명도 설정의 런타임 조합 검증은 미완료다.
+
+[디자인 명세](VISUAL_DESIGN_SPEC.md) · [개발 및 검증 보고](V17.0_REPORT.md)

@@ -12,6 +12,7 @@
 | [USER_WORKFLOW.md](USER_WORKFLOW.md) | 현재 사용자 흐름 |
 | [SOCIAL_ENGAGEMENT_DESIGN.md](SOCIAL_ENGAGEMENT_DESIGN.md) | 소셜링 설계 |
 | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | 디자인 토큰과 화면 기준 |
+| [VISUAL_DESIGN_SPEC.md](VISUAL_DESIGN_SPEC.md) | V17 제품 시각 명세 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 개발 기준 |
 | [TESTING.md](TESTING.md) | 검사 명령과 통과 기준 |
 | [SCENARIOS.md](SCENARIOS.md) | 직접 체험 순서 |
