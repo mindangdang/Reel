@@ -194,8 +194,8 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
       });
     }} />;
   return <Screen back header={!item.friendGroup} scroll={false} dock={composer}>
-    {legacyComposer && uid && <LegacyPhotoComposer uid={uid} room={id} available={legacyPhoto} close={() => setLegacyComposer(false)}
-      published={() => { setLegacyComposer(false); setFeedback('사진을 공유했어요. 지난 일상 공유에서 볼 수 있어요.'); }} />}
+    {legacyComposer && uid ? <LegacyPhotoComposer uid={uid} room={id} available={legacyPhoto} close={() => setLegacyComposer(false)}
+      published={() => { setLegacyComposer(false); setFeedback('사진을 공유했어요. 지난 일상 공유에서 볼 수 있어요.'); }} /> : null}
     {composingMoment && momentComposer && <MomentComposer upload={upload}
       close={() => setMomentComposer(false)} />}
     <FlatList ref={list}

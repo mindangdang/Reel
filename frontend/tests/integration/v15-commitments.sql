@@ -74,6 +74,17 @@ begin
     assert public.socialing_photo(roster[1],gid,photo_id,'publish',true)->>'allowed'='true';
     assert public.socialing_photo(roster[1],gid,photo_id,'publish',true)->>'allowed'='false';
     assert public.socialing_photo(roster[2],gid,photo_id,'read')->>'allowed'='true';
+
+    photo_id:=gen_random_uuid();
+    assert public.v16_moment_media(roster[1],gid,photo_id,'reserve',null,null,repeat('a',64))->>'state'='PENDING';
+    update app_private.v16_moment_policy set enabled=false;
+    assert public.v16_moment_media(roster[1],gid,photo_id,'finalize',null,null,repeat('a',64))->>'allowed'='false';
+    assert public.group_moments('status',jsonb_build_object('room',gid,'id',photo_id))->>'state'='PENDING';
+    update app_private.v16_moment_policy set enabled=true;
+    result:=public.v16_moment_media(roster[1],gid,photo_id,'finalize',null,null,repeat('a',64));
+    assert result->>'state'='PUBLISHED' and result->>'messageId' is not null;
+    assert public.v16_moment_media(roster[1],gid,photo_id,'finalize',null,null,repeat('a',64))=result;
+    assert (select count(*) from public.messages m where (m.id,m.group_id)=((result->>'messageId')::uuid,gid))=1;
     raise no_data_found;
   exception when no_data_found then null;
   end;
