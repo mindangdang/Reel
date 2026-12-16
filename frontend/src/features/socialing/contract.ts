@@ -34,6 +34,7 @@ export const unitSchema = z.object({
   activity: z.enum(Object.keys(activities) as [ActivityKey, ...ActivityKey[]]),
   district: z.enum(districts), purpose: z.enum(Object.keys(purposes) as [keyof typeof purposes, ...(keyof typeof purposes)[]]),
   expiresAt: z.string(), confirmed: z.boolean(), peerConfirmed: z.boolean(),
+  teamFriend: z.uuid().nullish(),
   state: z.enum(['PENDING', 'ACCEPTED', 'WAITING', 'MATCHED', 'DECLINED', 'CANCELLED', 'EXPIRED']),
   token: inviteToken.nullish(), rematching: z.boolean().default(false), v15: z.boolean().default(false),
 });

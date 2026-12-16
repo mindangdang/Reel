@@ -48,8 +48,10 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
     if (owner === 'A') {
       await open(first, '/', first.getByRole('link', { name: '내 조건 등록하기', exact: true }));
       await visible(heading(first, '우리 팀의 희망 활동과 일정을 골라 주세요'));
+      await visible(text(first, '함께할 친구 · ' + nickname(peer)));
       await shot(first, '360-light-home-conditions');
       await open(first, '/socialing', heading(first, ready));
+      await visible(text(first, '함께할 친구 · ' + nickname(peer)));
     }
     await open(second, '/socialing', heading(second, ready));
     for (const page of [first, second]) {
@@ -76,6 +78,7 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
       await button(page, '제안이 열리면 기본 정보와 인증 사진 공개에 동의해요').click();
       await visible(button(page, '상대 선호 설정 보기'));
       assert.equal(await text(page, '새로 만날 구성원').count(), 0);
+      if (owner === 'A' && page === first) await shot(page, '360-light-v15-basic-settings');
       await button(page, '상대 선호 설정 보기').click();
       await visible(text(page, '새로 만날 구성원'));
       await button(page, '새로운 활동도 해 보고 싶어요').click();

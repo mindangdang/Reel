@@ -60,9 +60,13 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
   };
   const invite = group?.state === 'PROPOSED' || group?.state === 'ACCEPTED';
   const closed = group?.engagement && ['EXPIRED', 'CLOSED'].includes(group.engagement.state) ? group.engagement : undefined;
+  const currentRound = round.data?.unit === socialing.data?.id ? round.data : undefined;
+  const currentFriend = hasOpenSocialing(socialing.data?.state)
+    ? team.data?.friends.find((friend) => friend.id === socialing.data?.teamFriend)
+    : team.data?.friends.length === 1 ? team.data.friends[0] : undefined;
   const idleHome = deriveSocialingHomeView({
     unit: socialing.data,
-    round: round.data,
+    round: currentRound,
     now,
     teamComplete: Boolean(team.data?.complete),
     friendInvitePending: Boolean(team.data?.invites.some((item) => item.state === 'PENDING'
@@ -75,7 +79,7 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
     {group && !active && <>
       {group.state === 'IDLE' && team.data?.enabled && <Card>
         <Heading title={idleHome.title} />
-        {team.data.friends.length === 1 && <T type="small">함께할 친구 · {team.data.friends[0].name}</T>}
+        {currentFriend && <T type="small">함께할 친구 · {currentFriend.name}</T>}
         <NavRow title={idleHome.action} href={team.data.complete ? '/socialing' : '/onboarding'}
           icon="users" push />
       </Card>}

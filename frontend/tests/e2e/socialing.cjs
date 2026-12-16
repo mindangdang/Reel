@@ -137,7 +137,7 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   const room = fixture('socialing-room');
   assert.match(room, /^[a-f0-9-]{36}$/);
   for (const [page, name] of [[a, '360-light'], [f, '390-dark']]) {
-    await open(page, '/me', page.getByRole('link', { name: '프로필 수정', exact: true }));
+    await open(page, '/me', button(page, '프로필 수정'));
     await visible(text(page, '가입 친구'));
     await visible(text(page, '실제 만난 친구').first());
     await shot(page, name + '-profile');
@@ -217,6 +217,10 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await a.getByRole('link', { name: '약속·활동 조율', exact: true }).click();
   await visible(button(a, '이 추천으로 약속 제안'));
   assert.equal(new URL(a.url()).pathname, plan);
+  await open(b, '/my-group?section=activity&room=' + room, button(b, '이 추천으로 약속 제안'));
+  assert.equal(new URL(b.url()).pathname, plan);
+  await open(b, '/my-group?section=activity&room=invalid', text(b, '그룹 주소를 확인해 주세요'));
+  assert.equal(new URL(b.url()).pathname, '/my-group');
   await button(a, '장소 혜택 보기').click();
   await visible(text(a, /보드게임 체험 혜택/).first());
   await heading(a, '함께할 추천 활동').scrollIntoViewIfNeeded();

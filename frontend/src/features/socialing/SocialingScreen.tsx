@@ -48,10 +48,14 @@ function SocialingContent() {
   const unit = status.data;
   const showStatus = unit && (!startOver || hasOpenSocialing(unit.state));
   const currentRound = round.data?.unit === unit?.id ? round.data : undefined;
+  const currentFriend = team.data?.friends.find((friend) => friend.id === unit?.teamFriend);
   return <Screen pageWidth={565} back>
-    {showStatus ? <PartnerStatus key={unit.id} unit={unit} round={currentRound} now={Date.parse(self.now)} districts={availableDistricts} token={invite?.id === unit.id ? invite.token : undefined}
+    {showStatus ? <>
+      {currentFriend && unit.state !== 'MATCHED' && <T type="small">함께할 친구 · {currentFriend.name}</T>}
+      <PartnerStatus key={unit.id} unit={unit} round={currentRound} now={Date.parse(self.now)} districts={availableDistricts} token={invite?.id === unit.id ? invite.token : undefined}
         saveInvite={setInvite} roundFallback={round.error ? <ErrorText error={round.error} retry={() => void round.refetch()} /> : <Busy />}
         startOver={() => { setStartOver(true); setInvite(undefined); }} />
+    </>
       : team.data?.enabled && !team.data.complete ? <Card>
         <Heading title="친구와 함께 팀을 만들어요" subtitle="서로 인증을 마친 뒤 함께할 활동과 일정을 고를 수 있어요." />
         <NavRow title="친구 초대와 연결 확인" href="/onboarding" icon="users" push />

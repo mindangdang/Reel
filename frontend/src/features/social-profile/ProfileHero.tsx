@@ -1,5 +1,5 @@
 import { BlurTargetView, BlurView } from 'expo-blur';
-import { Link, router } from 'expo-router';
+import { router } from 'expo-router';
 import { useRef, type ElementRef } from 'react';
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,11 @@ import { Icon, Row, T, useColors } from '@/components/ui';
 import { useReduceTransparency } from '@/design/theme';
 import { layout } from '@/design/tokens';
 import type { Self } from '@/lib/types';
+
+function profileMetadata(self: Self) {
+  return [self.age == null ? null : `${self.age}세`, self.region, self.identity ? '본인 인증 완료' : null,
+    self.face ? '얼굴 확인 완료' : null].filter(Boolean).join(' · ');
+}
 
 export function ProfileHero({ self }: { self: Self }) {
   const colors = useColors();
@@ -50,14 +55,11 @@ export function ProfileHero({ self }: { self: Self }) {
           <View style={{ backgroundColor: colors.accent, width: 5, height: 5, borderRadius: 3, position: 'absolute', right: 5, bottom: 5 }} />
         </View>}
       </Row>
-      <T type="small" color={colors.textSecondary}>{[self.age != null ? self.age + '세' : null, self.region,
-        self.identity ? '본인 인증 완료' : null, self.face ? '얼굴 확인 완료' : null].filter(Boolean).join(' · ')}</T>
-      <Link href="/profile-edit" asChild>
-        <Pressable accessibilityRole="link" accessibilityLabel="프로필 수정" style={[styles.edit,
-          { backgroundColor: colors.dark ? colors.actionPrimary : colors.surface, borderColor: colors.borderStrong }]}>
-          <T color={colors.dark ? colors.actionForeground : colors.textPrimary} style={{ fontWeight: '600' }}>프로필 수정</T>
-        </Pressable>
-      </Link>
+      <T type="small" color={colors.textSecondary}>{profileMetadata(self)}</T>
+      <Pressable accessibilityRole="button" onPress={() => router.push('/profile-edit')} style={[styles.edit,
+        { backgroundColor: colors.dark ? colors.actionPrimary : colors.surface, borderColor: colors.borderStrong }]}>
+        <T color={colors.dark ? colors.actionForeground : colors.textPrimary} style={{ fontWeight: '600' }}>프로필 수정</T>
+      </Pressable>
     </View>
   </View>;
 }

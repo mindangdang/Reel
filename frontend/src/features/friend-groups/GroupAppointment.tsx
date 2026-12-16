@@ -42,10 +42,12 @@ function AppointmentContent({ room, groupSize, current }: {
 
   if (canOrganize && !match) return <FriendActivities room={room} groupSize={groupSize} />;
   return <>
-    {canOrganize && match && <ExperiencePlan match={match} />}
-    {canOrganize && match && uid && <>
-      <Button label={benefits ? '장소 혜택 접기' : '장소 혜택 보기'} variant="ghost" onPress={() => setBenefits(!benefits)} />
-      {benefits && <Benefits room={room} uid={uid} />}
+    {canOrganize && match && <>
+      <ExperiencePlan match={match} />
+      {uid && <>
+        <Button label={benefits ? '장소 혜택 접기' : '장소 혜택 보기'} variant="ghost" onPress={() => setBenefits(!benefits)} />
+        {benefits && <Benefits room={room} uid={uid} />}
+      </>}
     </>}
     {appointments.isPending && <Skeleton />}
     <ErrorText error={appointments.error} retry={() => void appointments.refetch()} />
