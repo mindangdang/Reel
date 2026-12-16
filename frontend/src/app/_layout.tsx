@@ -75,6 +75,7 @@ function Routes() {
       <Stack.Screen name="social-action" />
       <Stack.Screen name="conversations" />
       <Stack.Screen name="group-activity/[id]" />
+      <Stack.Screen name="group-appointment/[id]" />
       <Stack.Screen name="meetings" />
       <Stack.Screen name="profile-edit" />
       <Stack.Screen name="activity-region" />
@@ -86,6 +87,7 @@ function Routes() {
       <Stack.Screen name="activity-library" />
       <Stack.Screen name="experience-session/[id]" />
       <Stack.Screen name="people" />
+      <Stack.Screen name="people-settings" />
       <Stack.Screen name="joint-experience" />
       <Stack.Screen name="joint-requests" />
       <Stack.Screen name="direct-proposal" />
@@ -118,7 +120,6 @@ function Routes() {
       <Stack.Screen name="dispute" />
       <Stack.Protected guard={mockMode} redirectTo="/activities">
         <Stack.Screen name="people-and-activities" />
-        <Stack.Screen name="people-settings" />
         <Stack.Screen name="availability" />
         <Stack.Screen name="meeting-opportunities" />
         <Stack.Screen name="meet-together-settings" />

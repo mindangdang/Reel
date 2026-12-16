@@ -3,6 +3,7 @@ import { Badge, Button, Card, Choice, ErrorText, Heading, Row, T } from '@/compo
 import { money, sessionTime } from '@/features/experience-programs/contract';
 import { ActivityCommitment, ActivityVenueSelection } from './ActivityCommitment';
 import { useFriendAction, type FriendActivity } from './api';
+import { useFriendCommitment } from './commitment-api';
 
 const stateLabels = { VOTING: '투표 중', CONFIRMED: '일정 확정', CANCELLED: '취소됨' };
 const attendanceLabels = {
@@ -12,6 +13,7 @@ const attendanceLabels = {
 
 export function ActivityCard({ activity, room, now }: { activity: FriendActivity; room: string; now?: string }) {
   const write = useFriendAction();
+  const receipt = useFriendCommitment(activity.id, activity.commitmentStarted);
   const [choices, setChoices] = useState(activity.choices);
   const [cancel, setCancel] = useState(false);
   const [withdraw, setWithdraw] = useState(false);
@@ -23,7 +25,8 @@ export function ActivityCard({ activity, room, now }: { activity: FriendActivity
   const isVoting = activity.state === 'VOTING' && !activity.commitmentStarted;
   const isConfirmed = activity.state === 'CONFIRMED';
   const available = (slot: string) => Date.parse(slot) > time;
-  const canRecord = isConfirmed && activity.confirmed && time >= end && time <= end + 7 * 86_400_000;
+  const showManualAttendance = isConfirmed && (!activity.commitmentStarted || (receipt.isSuccess && !receipt.data?.attendance));
+  const canRecord = showManualAttendance && activity.confirmed && time >= end && time <= end + 7 * 86_400_000;
   const future = isConfirmed && Boolean(start && available(start));
   const quorum = activity.options.some((slot, index) => available(slot) && activity.votes[index] >= activity.minimum
     && (!activity.mine || activity.choices.includes(index + 1)));
@@ -55,7 +58,7 @@ export function ActivityCard({ activity, room, now }: { activity: FriendActivity
     {isConfirmed && !activity.commitmentStarted && start ? <T>{sessionTime(start)} · {activity.confirmedCount}명 확정{activity.confirmed ? ' · 나 포함' : ''}</T> : null}
     {future && !activity.commitmentStarted && activity.confirmed && <Button label={withdraw ? '내 참여 철회 확인' : '내 참여 철회'}
       variant="secondary" busy={write.isPending} onPress={() => withdraw ? request('withdraw') : setWithdraw(true)} />}
-    {isConfirmed && (activity.attendance !== 'NONE' || canRecord) && <T type="small">{attendanceLabels[activity.attendance]}</T>}
+    {showManualAttendance && (activity.attendance !== 'NONE' || canRecord) && <T type="small">{attendanceLabels[activity.attendance]}</T>}
     {canRecord && <>
       <Row style={{ flexWrap: 'wrap' }}>
         {!activity.attended && <Button label="내 참석 기록하기" variant="secondary" busy={write.isPending}

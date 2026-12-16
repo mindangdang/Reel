@@ -1,19 +1,19 @@
 :root {
   color-scheme: light dark;
-  accent-color: #3662d4;
+  accent-color: #1a1a18;
   --focus-inner: #ffffff;
-  --focus-outer: #3662d4;
-  --selection: #d6e3ff;
-  --selection-text: #172238;
+  --focus-outer: #1a1a18;
+  --selection: #1a1a18;
+  --selection-text: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    accent-color: #8baaff;
-    --focus-inner: #172235;
-    --focus-outer: #8baaff;
-    --selection: #354d80;
-    --selection-text: #f0f4ff;
+    accent-color: #f5f3ef;
+    --focus-inner: #1e1e1b;
+    --focus-outer: #f5f3ef;
+    --selection: #f5f3ef;
+    --selection-text: #1a1a18;
   }
 }
 
@@ -26,4 +26,8 @@
   outline: 2px solid var(--focus-outer);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--focus-inner);
+}
+
+#profile-photo-blur {
+  mask-image: linear-gradient(transparent, black 72%);
 }

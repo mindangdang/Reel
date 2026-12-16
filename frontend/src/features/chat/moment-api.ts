@@ -8,7 +8,7 @@ import { uploadOptimized } from '@/lib/moment-storage';
 import type { LocalImage, MomentDraft } from '@/lib/moment-upload-types';
 import { publicationSchema, reactionSchema } from './moment-contract';
 
-const configSchema = z.object({ enabled: z.boolean() });
+const configSchema = z.object({ enabled: z.boolean(), legacyPhoto: z.boolean().default(false) });
 const reactionsSchema = z.object({ reactions: z.array(reactionSchema) });
 type Access = { uid: string; room: string; id: string };
 

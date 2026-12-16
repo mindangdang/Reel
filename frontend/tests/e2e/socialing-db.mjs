@@ -1,22 +1,13 @@
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
-import { relative } from 'node:path';
-import { projectRoot } from '../../../scripts/local-db.mjs';
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createClient } from '@supabase/supabase-js';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
 const mode = process.argv[2];
-const prefix = 'DONGNE_E2E';
-const setting = (key) => process.env[prefix + '_' + key];
-const workdir = realpathSync(setting('STACK_DIR'));
-const apiPort = setting('API_PORT');
-const dbPort = setting('DB_PORT');
-assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.deepEqual([apiPort, dbPort], ['61641', '61642']);
-const url = new URL(setting('DB_URL'));
-assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
-assert.equal(url.port, dbPort);
-const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
-  PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
+const { pgEnv: env, env: stack } = verifiedTestStack({ fixture: 'e2e' });
 const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];
 const run = (input, quiet = false) => execFileSync('psql', args, {
   input, env, encoding: 'utf8', stdio: ['pipe', 'pipe', quiet ? 'pipe' : 'inherit'],
@@ -60,6 +51,22 @@ if (mode === 'browser-first-followup') {
     assert.ok(buckets.some((item) => item.label === '미공개'));
   }
   console.log(cohort);
+} else if (mode === 'browser-legacy-share') {
+  const [room, nickname, encoded] = process.argv.slice(3);
+  assert.match(room, /^[a-f\d-]{36}$/);
+  const author = run(`select user_id from public.profiles where nickname=${quote(nickname)};`);
+  assert.match(author, /^[a-f\d-]{36}$/);
+  const photo = randomUUID();
+  const jpeg = Buffer.from(encoded, 'base64');
+  assert.equal(jpeg.subarray(0, 3).toString('hex'), 'ffd8ff');
+  const storage = createClient(stack.API_URL, stack.SERVICE_ROLE_KEY);
+  const uploaded = await storage.storage.from('group-memories').upload('socialing/' + photo + '.jpg', jpeg, {
+    contentType: 'image/jpeg',
+  });
+  assert.equal(uploaded.error, null);
+  run(`insert into app_private.socialing_shares(id,room,author,state,photo,note) values
+    (${quote(randomUUID())},${quote(room)},${quote(author)},'READY',false,'서로 도와주는 협력 게임을 좋아해요.'),
+    (${quote(photo)},${quote(room)},${quote(author)},'READY',true,null);`);
 } else if (mode === 'browser-socialing-report') {
   const [reporter, target] = process.argv.slice(3);
   assert.equal(run(`select count(*) from public.reports r
@@ -90,6 +97,39 @@ if (mode === 'browser-first-followup') {
     update app_private.runtime set test_now=test_now+(select round_interval from app_private.v15_matching_policy);
     select app_private.v15_open_round(app_private.clock());
     commit;`));
+} else if (mode === 'browser-current-team' || mode === 'browser-switched-team') {
+  const people = process.argv.slice(3).map((nickname) =>
+    run(`select p.user_id from public.profiles p join auth.users u on u.id=p.user_id
+      where p.nickname=${quote(nickname)} and u.is_anonymous;`));
+  assert.equal(people.length, 3);
+  assert.ok(people.every((person) => /^[a-f0-9-]{36}$/.test(person)));
+  const [owner, partner, extra] = people;
+  if (mode === 'browser-current-team') run(`select app_private.v15_link_friends(${quote(owner)},${quote(extra)});`);
+  const status = JSON.parse(run(`begin; set local role authenticated; set local request.jwt.claim.sub=${quote(owner)};
+    select public.socialing('status','{}'); commit;`));
+  if (mode === 'browser-current-team') {
+    assert.equal(status.teamFriend, partner);
+    assert.equal(status.state, 'WAITING');
+  } else {
+    assert.equal(status.teamFriend, extra);
+    assert.equal(status.state, 'ACCEPTED');
+    assert.equal(run(`select state from app_private.socialing_units where owner=${quote(owner)} and partner=${quote(partner)};`), 'CANCELLED');
+  }
+} else if (mode === 'browser-profile-appearance') {
+  const [nickname, longName] = process.argv.slice(3);
+  assert.ok(longName.length <= 24);
+  const account = run(`select p.user_id from public.profiles p join auth.users u on u.id=p.user_id
+    where p.nickname=${quote(nickname)} and u.is_anonymous;`);
+  assert.match(account, /^[a-f0-9-]{36}$/);
+  run(`begin;
+    update public.face_verifications set photo_path='' where user_id=${quote(account)} and provider='mock';
+    update public.profiles set nickname=${quote(longName)},photo_path='' where user_id=${quote(account)};
+    commit;`);
+  assert.equal(run(`select app_private.active(${quote(account)});`), 't');
+} else if (mode === 'browser-moment-policy') {
+  const enabled = process.argv[3];
+  assert.ok(enabled === 'true' || enabled === 'false');
+  run(`update app_private.v16_moment_policy set enabled=${enabled} where singleton;`);
 } else if (mode === 'browser-v16-moments') {
   const room = process.argv[3];
   assert.match(room, /^[a-f\d-]{36}$/);

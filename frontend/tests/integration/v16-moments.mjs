@@ -2,23 +2,11 @@ import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { realpathSync } from 'node:fs';
-import { relative } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import jpeg from 'jpeg-js';
-import { projectRoot } from '../../../scripts/local-db.mjs';
-import { stackEnvironment } from '../../../scripts/local-env.mjs';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
-const workdir = realpathSync(process.env.DONGNE_TEST_STACK_DIR);
-const [apiPort, dbPort] = [process.env.DONGNE_TEST_API_PORT, process.env.DONGNE_TEST_DB_PORT];
-assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.equal(apiPort + ':' + dbPort, '61631:61632');
-const stack = stackEnvironment({ workdir, apiPort, dbPort });
-const db = new URL(stack.DB_URL);
-assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(db.hostname));
-assert.equal(db.port, dbPort);
-const pg = { ...process.env, PGHOST: db.hostname, PGPORT: db.port,
-  PGUSER: decodeURIComponent(db.username), PGPASSWORD: decodeURIComponent(db.password), PGDATABASE: db.pathname.slice(1) };
+const { env: stack, pgEnv: pg } = verifiedTestStack();
 const uid = (n) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const room = randomUUID();
 const match = randomUUID();
@@ -91,12 +79,56 @@ const mission = 'favorite-place';
 const input = jpeg.encode({ width: 1, height: 1, data: Buffer.from([220, 40, 50, 255]) }, 95).data;
 const metadata = Buffer.from([0xff, 0xe1, 0x00, 0x0f, ...Buffer.from('Exif\0\0TESTGPS')]);
 const photo = Buffer.concat([input.subarray(0, 2), metadata, input.subarray(2)]);
-assert.deepEqual(await data(moment(author, 'config')), { enabled: false });
+const legacyId = randomUUID();
+const legacyPath = 'socialing/' + legacyId + '.jpg';
+const legacyPhoto = (who, action, body) => fetch(stack.API_URL + '/functions/v1/memory-photos?' +
+  new URLSearchParams({ scope: 'socialing', action, meeting: room, photo: legacyId, consent: '1' }), {
+  method: 'POST', body, signal: AbortSignal.timeout(15_000),
+  headers: { apikey: stack.PUBLISHABLE_KEY, ...(who ? { authorization: 'Bearer ' + who.token } : {}),
+    ...(body ? { 'content-type': 'image/jpeg' } : {}) },
+});
+assert.equal((await legacyPhoto(null, 'upload', input)).status, 401);
+assert.equal((await legacyPhoto(outsider, 'upload', input)).status, 403);
+assert.ok((await rpc(author, 'socialing_shares', 'post', { room, note: 'legacy text stays closed' })).error);
+assert.deepEqual(await data(moment(author, 'config')), { enabled: false, legacyPhoto: true });
+assert.equal((await legacyPhoto(author, 'upload', input)).status, 200);
+const fallbackId = sql(`select id from app_private.socialing_shares where room='${room}' and state='READY';`);
+assert.match(fallbackId, /^[0-9a-f-]{36}$/);
+const fallbackUrl = stack.API_URL + '/functions/v1/memory-photos?' +
+  new URLSearchParams({ scope: 'socialing', action: 'read', photo: fallbackId });
+assert.equal((await fetch(fallbackUrl, { method: 'POST', headers: {
+  apikey: stack.PUBLISHABLE_KEY, authorization: 'Bearer ' + peer.token,
+} })).status, 200);
+await data(service.rpc('socialing_photo', { actor: uid(1), mid: room, photo: fallbackId, operation: 'delete' }));
+assert.equal(sql(`select count(*) from app_private.socialing_shares where room='${room}' and state<>'DELETED';`), '0');
+sql(`insert into app_private.socialing_shares (id,room,author,photo,state)
+  values('${legacyId}','${room}','${uid(1)}',true,'READY');`);
+await data(service.storage.from('group-memories').upload(legacyPath, input, { contentType: 'image/jpeg' }));
+const historicalPhoto = await legacyPhoto(peer, 'read');
+assert.equal(historicalPhoto.status, 200);
+assert.match(historicalPhoto.headers.get('cache-control'), /private, no-store/);
+assert.equal(historicalPhoto.headers.get('content-type'), 'image/jpeg');
+assert.deepEqual(Buffer.from(await historicalPhoto.arrayBuffer()), input);
+assert.ok((await peer.actor.storage.from('group-memories').download(legacyPath)).error);
+assert.equal((await legacyPhoto(outsider, 'read')).status, 404);
+assert.equal((await legacyPhoto(peer, 'delete')).status, 404);
+assert.equal((await legacyPhoto(author, 'delete')).status, 200);
+assert.equal((await legacyPhoto(peer, 'read')).status, 404);
+
+assert.deepEqual(await data(moment(author, 'config')), { enabled: false, legacyPhoto: true });
 assert.equal((await send(author, 'upload', id, photo)).status, 404);
 assert.equal((await chat(author, priorRoom)).some((entry) => entry.kind === 'SYSTEM'), true);
+const reserveArgs = { actor: uid(1), mid: room, consent: true, photo: null, operation: 'reserve' };
+const reserved = await data(service.rpc('socialing_photo', reserveArgs));
+assert.ok(reserved.id);
+await data(service.storage.from('group-memories').upload('socialing/' + reserved.id + '.jpg', input, { contentType: 'image/jpeg' }));
 sql('update app_private.v16_moment_policy set enabled=true;');
-assert.deepEqual(await data(moment(author, 'config')), { enabled: true });
-assert.deepEqual(await data(moment(outsider, 'config')), { enabled: false });
+assert.equal((await legacyPhoto(author, 'upload', input)).status, 403);
+assert.deepEqual(await data(service.rpc('socialing_photo', { ...reserveArgs, photo: reserved.id, operation: 'publish' })), { allowed: true });
+assert.deepEqual(await data(service.rpc('socialing_photo', { ...reserveArgs, photo: reserved.id, operation: 'publish' })), { allowed: false });
+assert.equal(sql(`select count(*) from app_private.socialing_shares where id='${reserved.id}' and state='READY';`), '1');
+assert.deepEqual(await data(moment(author, 'config')), { enabled: true, legacyPhoto: false });
+assert.deepEqual(await data(moment(outsider, 'config')), { enabled: false, legacyPhoto: false });
 assert.equal((await send(outsider, 'upload', id, photo)).status, 404);
 assert.equal((await send(author, 'upload', id, photo, { consent: false })).status, 422);
 assert.equal((await send(author, 'upload', id, Buffer.from([0]))).status, 422);

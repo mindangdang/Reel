@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Badge, Button, Card, Row, T, useColors } from '@/components/ui';
 import { useActivity } from '@/features/activities/api';
 import { timeLabel } from '@/lib/format';
@@ -22,22 +22,26 @@ export function ChatMessageItem({ message, uid, groupId, canChat, showActivities
   const own = author === uid;
   const moment = message.kind === 'MOMENT';
   if (moment && (!message.moment || !momentControls || !uid)) return null;
-  return <View style={{ gap: 4, marginBottom: 8, alignSelf: own ? 'flex-end' : 'flex-start', maxWidth: moment ? 320 : '91%', width: moment ? '86%' : undefined }}>
+  return <View style={{ gap: 4, marginBottom: 8, alignSelf: own ? 'flex-end' : 'flex-start', maxWidth: moment ? 320 : '72%', width: moment ? '86%' : undefined }}>
     {!own && onProfile && author && message.name ? <Row>
-      <Button label={message.name} compact variant="ghost" onPress={() => onProfile(author)} />
-      <T type="caption" color={colors.textSecondary}>{timeLabel(message.createdAt)}</T>
-    </Row> : <T type="caption" color={colors.textSecondary}>
+      <Pressable accessibilityRole="button" accessibilityLabel={message.name} onPress={() => onProfile(author)} style={{ minHeight: 44, justifyContent: 'center', flexShrink: 1 }}>
+        <T type="caption" style={{ fontWeight: '700' }}>{message.name}</T>
+      </Pressable>
+      <T type="caption" color={colors.textSecondary} style={styles.time}>{timeLabel(message.createdAt)}</T>
+    </Row> : <T type="caption" color={colors.textSecondary} style={styles.time}>
       {own ? '나' : (message.name ?? '이전 구성원')} · {timeLabel(message.createdAt)}
     </T>}
     {message.moment && momentControls && uid ? <MomentMessage {...momentControls} moment={message.moment} uid={uid} room={groupId}
       own={own} canChat={canChat} onReply={() => onReply(message)} onReport={() => onReport(message.id)} /> : <>
     <View style={{
-      backgroundColor: own ? colors.actionPrimary : colors.surface, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, gap: 3,
+      backgroundColor: own ? colors.actionPrimary : colors.surfaceSubtle, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 20, gap: 4,
+      borderBottomRightRadius: own ? 6 : 20, borderBottomLeftRadius: own ? 20 : 6,
     }}>
-      {(message.replyText || message.replyMomentId) ? <T numberOfLines={1} type="caption" color={own ? colors.actionForeground : colors.textSecondary}>
+      {(message.replyText || message.replyMomentId) ? <T numberOfLines={1} type="caption" color={own ? colors.actionForeground : colors.textSecondary}
+        style={{ borderLeftWidth: 2, borderColor: own ? colors.actionForeground : colors.borderStrong, paddingLeft: 7 }}>
         ↳ {message.replyName ? message.replyName + ' · ' : ''}{message.replyText || '공유한 사진'}
       </T> : null}
-      <T color={own ? colors.actionForeground : colors.textPrimary}>{message.text}</T>
+      <T color={own ? colors.actionForeground : colors.textPrimary} style={{ fontSize: 15, lineHeight: 22 }}>{message.text}</T>
     </View>
     <Row style={{ flexWrap: 'wrap' }}>
       {canChat && author ? <Button label="답장" compact variant="ghost" onPress={() => onReply(message)} /> : null}
@@ -46,6 +50,8 @@ export function ChatMessageItem({ message, uid, groupId, canChat, showActivities
     </>}
   </View>;
 }
+
+const styles = StyleSheet.create({ time: { fontVariant: ['tabular-nums'] } });
 
 function ActivityMessage({ id, title, groupId, canPropose }: { id: string; title: string; groupId: string; canPropose: boolean }) {
   const activity = useActivity(id);

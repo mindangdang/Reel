@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type RefObject, type ComponentRef } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { Button, IconButton, Row, T, useColors } from '@/components/ui';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Button, Icon, Row, T, useColors } from '@/components/ui';
 import type { Message } from '@/lib/types';
 import { momentQuestions } from './moment-contract';
 
@@ -31,31 +31,54 @@ export function ChatComposer({ draft, input, reply, promptSelected, clearPrompt,
 }) {
   const colors = useColors();
   const text = useSyncExternalStore(draft.subscribe, draft.read, draft.read);
+  const ready = Boolean(text.trim());
   return <View style={{ gap: 4 }} onLayout={(event) => onResize(event.nativeEvent.layout.height)}>
     {feedback ? <T type="caption" accessibilityLiveRegion="polite">{feedback}</T> : null}
     {reply && <Row style={{ paddingLeft: 9 }}>
       <T numberOfLines={1} style={{ flex: 1 }} type="caption">{reply.name ? reply.name + '님에게 답장' : '답장'} · {reply.moment?.caption || reply.text || '공유한 사진'}</T>
       <Button label="취소" compact variant="ghost" onPress={clearReply} />
     </Row>}
-    {friendGroup && reply && !text.trim() && <ScrollView horizontal keyboardShouldPersistTaps="handled"
+    {friendGroup && reply && !ready && <ScrollView horizontal keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ gap: 4 }}>
-      {(reply.moment ? momentQuestions(reply.moment) : followups).map((copy) => <Button key={copy} label={copy} compact variant="ghost"
-        onPress={() => { draft.write(copy); input.current?.focus(); }} />)}
+      {(reply.moment ? momentQuestions(reply.moment) : followups).map((copy) =>
+        <Pressable key={copy} accessibilityRole="button" style={[styles.question, { borderColor: colors.borderStrong }]}
+          onPress={() => { draft.write(copy); input.current?.focus(); }}>
+          <T type="small" style={{ fontWeight: '500' }}>{copy}</T>
+        </Pressable>)}
     </ScrollView>}
     {promptSelected && <Row style={{ paddingLeft: 9 }}>
       <T style={{ flex: 1 }} type="caption">대화 주제에 답하기</T>
       <Button label="취소" compact variant="ghost" onPress={clearPrompt} />
     </Row>}
     {onMoment && pendingMoment && <Button label="사진 전송 확인" compact variant="secondary" onPress={onMoment} />}
-    <Row style={{ alignItems: 'flex-end' }}>
-      {onMoment && <IconButton name="image" label="사진 공유" onPress={onMoment} />}
-      <TextInput ref={input} accessibilityLabel="그룹 메시지" placeholder="그룹에 메시지 보내기" placeholderTextColor={colors.textMuted}
+    <Row style={{ alignItems: 'flex-end', gap: 4 }}>
+      {onMoment && <Pressable accessibilityRole="button" accessibilityLabel="사진 공유" style={styles.control} onPress={onMoment}>
+        <View style={[styles.photo, { backgroundColor: colors.surfaceSubtle }]}><Icon name="image" size={19} /></View>
+      </Pressable>}
+      <TextInput ref={input} accessibilityLabel="그룹 메시지" placeholder="그룹에 메시지 보내기" placeholderTextColor={colors.textPrimary}
         selectionColor={colors.selection} cursorColor={colors.textPrimary}
         value={text} onChangeText={draft.write} maxLength={1500} multiline style={{
-          flex: 1, borderRadius: 15, borderColor: colors.borderStrong, borderWidth: StyleSheet.hairlineWidth, fontSize: 16,
-          minHeight: 48, maxHeight: 105, paddingHorizontal: 10, paddingVertical: 11, color: colors.textPrimary, backgroundColor: colors.surface,
+          flex: 1, minHeight: 44, maxHeight: 105, paddingHorizontal: 9, paddingVertical: 9,
+          fontSize: 16, color: colors.textPrimary,
         }} />
-      <Button label="보내기" icon="send" compact disabled={!text.trim()} busy={busy} onPress={() => onSend(text)} />
+      <SendButton ready={ready} busy={busy} onPress={() => onSend(text)} />
     </Row>
   </View>;
 }
+
+function SendButton({ ready, busy, onPress }: { ready: boolean; busy: boolean; onPress: () => void }) {
+  const colors = useColors();
+  const disabled = !ready || busy;
+  return <Pressable accessibilityRole="button" accessibilityLabel="보내기" accessibilityState={{ disabled, busy }}
+    disabled={disabled} style={[styles.control, { backgroundColor: ready ? colors.actionPrimary : colors.surfaceSubtle }]}
+    onPress={onPress}>
+    {busy ? <ActivityIndicator color={colors.actionForeground} /> :
+      <Icon name="arrow-up" size={20} color={ready ? colors.actionForeground : colors.textMuted} />}
+  </Pressable>;
+}
+
+const styles = StyleSheet.create({
+  control: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
+  photo: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  question: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 22, borderWidth: 1 },
+});

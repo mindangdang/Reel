@@ -1,19 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { relative } from 'node:path';
-import { projectRoot } from '../../../scripts/local-db.mjs';
-import { stackEnvironment } from '../../../scripts/local-env.mjs';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
-const workdir = realpathSync(process.env.DONGNE_TEST_STACK_DIR);
-const [apiPort, dbPort] = [process.env.DONGNE_TEST_API_PORT, process.env.DONGNE_TEST_DB_PORT];
-assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.ok(['61631:61632', '61681:61682'].includes(apiPort + ':' + dbPort));
-const db = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
-assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(db.hostname));
-assert.equal(db.port, dbPort);
-const pg = { ...process.env, PGHOST: db.hostname, PGPORT: db.port,
-  PGUSER: decodeURIComponent(db.username), PGPASSWORD: decodeURIComponent(db.password), PGDATABASE: db.pathname.slice(1) };
+const { pgEnv: pg } = verifiedTestStack();
 const uid = (n) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const room = '20000000-0000-4000-8000-000000000004';
 const required = 'f1600016-0000-4000-8000-000000000009';

@@ -1,11 +1,11 @@
 import { launchImageLibraryAsync } from 'expo-image-picker';
 import { renderJpeg } from './image-jpeg';
-import { supabase } from './api';
+import { supabase, useApp } from './api';
 import { apiKey, apiUrl } from './config';
 
-export async function photoRequest(params: Record<string, string>, bytes?: Uint8Array<ArrayBuffer>) {
+export async function photoRequest(params: Record<string, string>, bytes?: Uint8Array<ArrayBuffer>, uid?: string) {
   const { data } = await supabase.auth.getSession();
-  if (!data.session) throw new Error('다시 로그인해 주세요.');
+  if (!data.session || (uid && (data.session.user.id !== uid || useApp.getState().uid !== uid))) throw new Error('다시 로그인해 주세요.');
   const response = await fetch(apiUrl + '/functions/v1/memory-photos?' + new URLSearchParams(params), {
     method: 'POST', body: bytes,
     headers: { apikey: apiKey, Authorization: 'Bearer ' + data.session.access_token, ...(bytes ? { 'Content-Type': 'image/jpeg' } : {}) },

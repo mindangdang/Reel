@@ -115,6 +115,15 @@ export function useParticipantBoard(scope: ActivityScope, context: string, filte
   return useActivityQuery('board', { scope, context, filter, offset, ...ageRange }, board, enabled, 20000);
 }
 
+const appointmentPeer = z.object({
+  id: idSchema, nickname: z.string(), photo: z.string().nullable(), room: idSchema,
+  chatId: idSchema.nullable(), jointAllowed: z.boolean(), canRequest: z.boolean(),
+});
+
+export function useAppointmentPeers(id: string) {
+  return useActivityQuery('appointment_peers', { id }, z.array(appointmentPeer), true, 15_000);
+}
+
 export function useIntroductions() {
   return useActivityQuery('inbox', {}, z.array(introduction), true, 15000);
 }

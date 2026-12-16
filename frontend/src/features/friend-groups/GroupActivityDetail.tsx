@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { z } from 'zod';
-import { Card, Choice, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
+import { Button, Card, Choice, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { idSchema } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient, useApp, useData } from '@/lib/api';
@@ -34,18 +35,18 @@ function GroupActivity({ id }: { id?: string }) {
   if (!activity) return <>
     <ActivityCommitment id={id} archived empty={<Unavailable />} />
     <GroupMemory id={id} />
+    <PostActivityActions key={id} id={id} />
   </>;
   const starts = activity.chosen ? activity.options[activity.chosen - 1] : undefined;
   const time = now ? Date.parse(now) : new Date().getTime();
   const ended = Boolean(starts && time >= Date.parse(starts) + activity.minutes * 60_000);
-  const finished = group.data?.engagement?.establishedActivity === id && ended;
   return <>
     <ActivityCard key={activity.id + ':' + activity.choices.join(',')} activity={activity} room={room} now={now} />
     {activity.experienceFlow && group.data?.socialing?.match &&
       <ExperiencePlan match={group.data.socialing.match} appointment={id} />}
-    {activity.experienceFlow && <ExperienceFeedback id={id} phase={ended ? 'satisfaction' : 'expectation'} />}
     {ended && activity.experienceFlow && <GroupMemory id={id} />}
-    <PostActivityActions key={id} id={id} finished={finished} />
+    {ended && <PostActivityActions key={id} id={id} room={room} />}
+    {activity.experienceFlow && <ExperienceFeedback key={id + ':' + ended} id={id} phase={ended ? 'satisfaction' : 'expectation'} />}
   </>;
 }
 
@@ -58,6 +59,7 @@ function Unavailable() {
 const feedback = z.object({ version: z.number(), rating: z.number().nullable() }).nullable();
 
 function ExperienceFeedback({ id, phase }: { id: string; phase: 'expectation' | 'satisfaction' }) {
+  const [expanded, setExpanded] = useState(false);
   const uid = useApp((state) => state.uid);
   const queryKey = [uid, 'socialing_feedback', id, phase];
   const read = useQuery({
@@ -72,6 +74,8 @@ function ExperienceFeedback({ id, phase }: { id: string; phase: 'expectation' | 
   });
   if (!read.data) return null;
   const title = phase === 'expectation' ? '이번 활동이 얼마나 기대되나요?' : '이번 활동은 얼마나 만족스러웠나요?';
+  if (phase === 'satisfaction' && !expanded) return <Button label="만족도 남기기" variant="ghost" compact
+    onPress={() => setExpanded(true)} />;
   return <Card>
     <Heading title={title} subtitle="선택 응답 · 그룹원에게 공개되지 않아요." />
     <Row style={{ flexWrap: 'wrap' }}>
@@ -79,6 +83,7 @@ function ExperienceFeedback({ id, phase }: { id: string; phase: 'expectation' | 
         onPress={() => { if (!save.isPending) save.mutate(rating); }} />)}
     </Row>
     <T type="small">1점은 가장 낮고 5점은 가장 높아요.</T>
+    {phase === 'satisfaction' && <Button label="만족도 접기" variant="ghost" compact onPress={() => setExpanded(false)} />}
     <ErrorText error={save.error} />
   </Card>;
 }

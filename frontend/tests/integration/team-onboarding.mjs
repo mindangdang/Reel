@@ -1,17 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { relative } from 'node:path';
-import { projectRoot } from '../../../scripts/local-db.mjs';
-import { stackEnvironment } from '../../../scripts/local-env.mjs';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
-const workdir = realpathSync(process.env.DONGNE_TEST_STACK_DIR);
-const [apiPort, dbPort] = [process.env.DONGNE_TEST_API_PORT, process.env.DONGNE_TEST_DB_PORT];
-assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.deepEqual([apiPort, dbPort], ['61631', '61632']);
-const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
-const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
-  PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
+const { pgEnv: env } = verifiedTestStack();
 const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];
 const run = (input) => execFileSync('psql', args, { input, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
 const uid = (slot) => '10000000-0000-4000-8000-' + String(slot).padStart(12, '0');

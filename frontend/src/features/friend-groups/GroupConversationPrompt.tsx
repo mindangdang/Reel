@@ -1,4 +1,6 @@
-import { Badge, Button, Card, ErrorText, Row, T } from '@/components/ui';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { Button, ErrorText, Row } from '@/components/ui';
 import { useConversationPromptAction, type ConversationPrompt } from './conversation-api';
 
 const icebreakers: Record<ConversationPrompt['theme'], [string, string, string]> = {
@@ -20,18 +22,20 @@ const suggestions: Record<Exclude<ConversationPrompt['kind'], 'ICEBREAKER'>, [st
 export function GroupConversationPrompt({ value, room, answer }: {
   value: ConversationPrompt; room: string; answer: (id: string) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const update = useConversationPromptAction(room);
   const questions = value.kind === 'ICEBREAKER' ? icebreakers[value.theme] : suggestions[value.kind];
-  return <Card>
-    <Badge icon="message-circle">Find Friend · 대화 주제</Badge>
-    <T type="h3" accessibilityRole="header">{questions[value.variant]}</T>
+  return <View style={{ gap: 4 }}>
     <Row style={{ flexWrap: 'wrap' }}>
-      <Button compact label="내 이야기 들려주기" variant="secondary" onPress={() => answer(value.id)} />
+      <Button compact label={questions[value.variant]} variant="ghost" onPress={() => answer(value.id)} />
+      <Button compact label={expanded ? '질문 옵션 접기' : '질문 옵션'} variant="ghost" onPress={() => setExpanded(!expanded)} />
+    </Row>
+    {expanded && <Row style={{ flexWrap: 'wrap' }}>
       {value.variant < 2 && <Button compact label="다른 질문 보기" variant="ghost" disabled={update.isPending}
         onPress={() => update.mutate({ action: 'rotate', id: value.id })} />}
       <Button compact label="건너뛰기" variant="ghost" disabled={update.isPending}
         onPress={() => update.mutate({ action: 'dismiss', id: value.id })} />
-    </Row>
+    </Row>}
     <ErrorText error={update.error} />
-  </Card>;
+  </View>;
 }

@@ -26,9 +26,9 @@ export default function TabLayout() {
   if (self.error) return <Screen header={false}><ErrorText error={self.error} retry={() => void self.refetch()} /></Screen>;
   if (!self.data?.active) return <Redirect href="/onboarding" />;
   return <Tabs screenOptions={{
-    headerShown: false, tabBarActiveTintColor: colors.textPrimary, tabBarInactiveTintColor: colors.textSecondary,
+    headerShown: false, tabBarActiveTintColor: colors.textPrimary, tabBarInactiveTintColor: colors.textMuted,
     tabBarHideOnKeyboard: true,
-    tabBarStyle: [styles.bar, { bottom: Math.max(inset.bottom, 10) }],
+    tabBarStyle: [styles.bar, { bottom: inset.bottom + 8 }],
     tabBarItemStyle: styles.item, tabBarLabelStyle: styles.label, tabBarLabelPosition: 'below-icon',
     tabBarBackground: () => <GlassSurface pointerEvents="none" style={StyleSheet.absoluteFill} />,
   }} safeAreaInsets={{ bottom: 0 }}>
@@ -36,7 +36,8 @@ export default function TabLayout() {
       title: tab.label,
       tabBarAccessibilityLabel: tab.label,
       tabBarIcon: ({ color, focused }) => <View style={[styles.tabIcon, focused && { backgroundColor: colors.surfaceSubtle }]}>
-        <Icon name={tab.icon} color={color} size={19} />
+        <Icon name={tab.icon} color={color} size={24} />
+        {focused && <View style={[styles.dot, { backgroundColor: colors.accent, borderColor: colors.actionPrimary }]} />}
       </View>,
     }} />)}
     <Tabs.Screen name="activities" options={{ href: null }} />
@@ -45,11 +46,12 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   bar: {
-    position: 'absolute', width: '94%', maxWidth: layout.dockWidth, marginHorizontal: 'auto',
+    position: 'absolute', left: 16, right: 16, maxWidth: layout.dockWidth, marginHorizontal: 'auto',
     height: layout.tabsHeight, minHeight: layout.tabsHeight, borderTopWidth: 0, elevation: 0,
     borderRadius: layout.glassRadius, backgroundColor: 'transparent', paddingHorizontal: 8,
   },
   item: { minHeight: 48, paddingVertical: 6 },
-  label: { fontWeight: '700', fontSize: 12 },
-  tabIcon: { minWidth: 41, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+  label: { fontWeight: '700', fontSize: 11 },
+  tabIcon: { minWidth: 41, height: 30, alignItems: 'center', justifyContent: 'center', paddingBottom: 4, borderRadius: 14 },
+  dot: { position: 'absolute', bottom: 0, alignSelf: 'center', width: 6, height: 6, borderRadius: 3, borderWidth: 1 },
 });

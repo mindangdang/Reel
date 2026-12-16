@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
 import { z } from 'zod';
 import { idSchema } from '@/infrastructure/supabase/contracts';
@@ -33,16 +33,26 @@ export type FriendReviewDecision = z.infer<typeof reviewDecision>;
 export function useFriendCommitment(id: string, enabled: boolean) {
   const uid = useApp((state) => state.uid);
   const focused = useIsFocused();
-  return useQuery({
-    queryKey: [uid, 'friend_commitment', 'status', id], enabled: Boolean(uid) && enabled && focused,
-    refetchInterval: (query) => {
+  return useQuery(commitmentQuery(uid, id, enabled && focused));
+}
+
+export function useHomeCommitments(ids: string[]) {
+  const uid = useApp((state) => state.uid);
+  const focused = useIsFocused();
+  return useQueries({ queries: ids.map((id) => commitmentQuery(uid, id, focused)) });
+}
+
+function commitmentQuery(uid: string | null, id: string, enabled: boolean) {
+  return {
+    queryKey: [uid, 'friend_commitment', 'status', id], enabled: Boolean(uid) && enabled,
+    refetchInterval: (query: { state: { data?: FriendCommitment | null } }) => {
       const item = query.state.data;
-      return focused && item && (item.status === 'CONSENT_PENDING' || item.status === 'CONFIRMED'
+      return enabled && item && (item.status === 'CONSENT_PENDING' || item.status === 'CONFIRMED'
         || (item.deposit && ['PAYMENT_PENDING', 'PAYMENT_PROCESSING', 'CANCEL_PENDING', 'REFUND_PENDING', 'REFUND_PROCESSING'].includes(item.deposit))
         || item.review === 'OPEN') ? 10_000 : false;
     },
     queryFn: () => rpcOutput('friend_commitment', 'status', { id }, commitment.nullable()),
-  });
+  } as const;
 }
 
 export function useFriendVenues(room: string, enabled: boolean) {

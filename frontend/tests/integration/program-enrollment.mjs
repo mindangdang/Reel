@@ -1,22 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { relative } from 'node:path';
 import { promisify } from 'node:util';
-import { stackEnvironment } from '../../../scripts/local-env.mjs';
-import { projectRoot } from '../../../scripts/local-db.mjs';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
 const mode = process.argv[2];
-const prefix = 'DONGNE_TEST';
-const setting = (key) => process.env[prefix + '_' + key];
-const workdir = realpathSync(setting('STACK_DIR'));
-const apiPort = setting('API_PORT');
-const dbPort = setting('DB_PORT');
-assert.ok(relative(projectRoot, workdir).startsWith('..') && apiPort && apiPort !== '54321' && dbPort && dbPort !== '54322',
-  'Use a separate disposable database.');
-const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
-const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
-  PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
+const { pgEnv: env } = verifiedTestStack();
 const psql = (input) => execFileSync('psql', ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'], {
   input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], env,
 }).trim();

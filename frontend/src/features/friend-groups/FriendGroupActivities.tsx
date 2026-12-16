@@ -14,7 +14,7 @@ export function FriendActivities({ room, groupSize, experienceFlow }: { room: st
   const read = useGroupActivities(room);
   const { activity: selectedActivity } = useLocalSearchParams<{ activity?: string }>();
   const clock = useData('self').data?.now;
-  const [form, setForm] = useState<string>();
+  const [form, setForm] = useState<string | FriendActivity>();
   const [past, setPast] = useState(false);
   const [openedAt] = useState(Date.now);
   const now = clock ? Date.parse(clock) : openedAt;
@@ -30,18 +30,8 @@ export function FriendActivities({ room, groupSize, experienceFlow }: { room: st
   const commonSchedule = signals.data?.schedule.map((slot) => schedules[slot as keyof typeof schedules]).filter(Boolean).join(' · ');
   return <>
     <Heading title={experienceFlow ? "우리 그룹 약속" : "우리끼리 소규모 활동"} />
-    {!experienceFlow && (form ? <ActivityForm key={form} room={room} now={clock} close={() => setForm(undefined)}
-      groupSize={groupSize} template={form} schedules={signals.data?.schedule} />
-      : <>
-        {!read.isPending && !read.data?.some((activity) => !activity.private) && firstActivities(signals.data).map((item) =>
-          <Card key={item.id}>
-            <T type="h3">{item.title}</T>
-            <T>{item.minutes}분 · {item.cost || '무료'}</T>
-            <T type="small">{item.reason}{commonSchedule ? ' · 공통 가능 시간 ' + commonSchedule : ''}</T>
-            <Button label={item.title + ' 투표 준비'} compact variant="secondary" onPress={() => setForm(item.id)} />
-          </Card>)}
-        <Button label="소규모 활동 제안하기" variant="secondary" icon="calendar" onPress={() => setForm('custom')} />
-      </>)}
+    {!experienceFlow && <LegacyPlanning read={read} form={form} setForm={setForm}
+      room={room} groupSize={groupSize} clock={clock} now={now} signals={signals.data} commonSchedule={commonSchedule} />}
     {read.isPending && <Skeleton />}
     <ErrorText error={read.error} retry={() => void read.refetch()} />
     {read.data?.some(pastActivity) && <Row>
@@ -49,6 +39,31 @@ export function FriendActivities({ room, groupSize, experienceFlow }: { room: st
       <Choice label="지난 활동" active={past} onPress={() => setPast(true)} />
     </Row>}
     {ordered?.map((activity) => <ActivityCard key={activity.id + ':' + activity.choices.join(',')} activity={activity} room={room} now={clock} />)}
+  </>;
+}
+
+function LegacyPlanning({ read, form, setForm, room, groupSize, clock, now, signals, commonSchedule }: {
+  read: ReturnType<typeof useGroupActivities>; form?: string | FriendActivity; setForm: (value?: string | FriendActivity) => void;
+  room: string; groupSize: number; clock?: string; now: number;
+  signals?: ReturnType<typeof useGroupActivitySignals>['data']; commonSchedule?: string;
+}) {
+  const [alternates, setAlternates] = useState(false);
+  if (form) return <ActivityForm room={room} now={clock} close={() => setForm()} groupSize={groupSize}
+    template={typeof form === 'string' ? form : undefined} reschedule={typeof form === 'object' ? form : undefined}
+    schedules={signals?.schedule} />;
+  const basis = read.data?.find((activity) => !activity.private && !activity.commitmentStarted &&
+    activity.state === 'VOTING' && (!activity.system || activity.options.every((slot) => Date.parse(slot) <= now)));
+  const suggestions = read.isSuccess && !read.data.some((activity) => !activity.private) ? firstActivities(signals) : [];
+  return <>
+    {suggestions.slice(0, alternates ? suggestions.length : 1).map((item) => <Card key={item.id}>
+      <T type="h3">{item.title}</T>
+      <T>{item.minutes}분 · {item.cost || '무료'}</T>
+      <T type="small">{item.reason}{commonSchedule ? ' · 공통 가능 시간 ' + commonSchedule : ''}</T>
+      <Button label={item.title + ' 투표 준비'} compact variant="secondary" onPress={() => setForm(item.id)} />
+    </Card>)}
+    {suggestions.length > 1 && <Button label={alternates ? '대안 접기' : '대안 보기'} variant="ghost" onPress={() => setAlternates(!alternates)} />}
+    {basis && <Button label="다른 시간 제안하기" compact variant="secondary" onPress={() => setForm(basis)} />}
+    <Button label="소규모 활동 제안하기" variant="secondary" icon="calendar" onPress={() => setForm('custom')} />
   </>;
 }
 

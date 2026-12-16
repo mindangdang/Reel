@@ -6,14 +6,13 @@ import { MomentDialog } from './MomentDialog';
 import { photoMissions } from './moment-contract';
 import { useMomentDraft } from './useMomentDraft';
 
-export function MomentComposer({ upload, initialMission, close }: {
+export function MomentComposer({ upload, close }: {
   upload: ReturnType<typeof useMomentDraft>;
-  initialMission?: string;
   close: () => void;
 }) {
   const colors = useColors();
-  const [mission, setMission] = useState<string | null>(initialMission ?? null);
-  const [chooseMission, setChooseMission] = useState(initialMission === '');
+  const [mission, setMission] = useState<string | null>(null);
+  const [chooseMission, setChooseMission] = useState(false);
   const [caption, setCaption] = useState(upload.draft?.caption ?? '');
   const [consent, setConsent] = useState(upload.draft?.consent ?? false);
   const draft = upload.draft;
@@ -34,6 +33,8 @@ export function MomentComposer({ upload, initialMission, close }: {
     </>}
     {!draft && !chooseMission && <>
       {currentMission && <T type="small">{currentMission.title}</T>}
+      <Button label={mission ? '사진 미션 변경' : '사진 미션 선택'} variant="ghost" compact
+        onPress={() => setChooseMission(true)} />
       <Button label="앨범에서 사진 선택" icon="image" variant="secondary" disabled={!upload.ready} busy={upload.busy}
         onPress={() => void upload.pick('library', mission, caption)} />
       {Platform.OS !== 'web' && <Button label="카메라로 사진 찍기" icon="camera" variant="ghost" disabled={upload.busy || !upload.ready}

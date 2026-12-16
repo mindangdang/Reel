@@ -15,15 +15,15 @@ export function GlassSurface({ children, style, blurTarget, radius = layout.glas
   const blur = !reduced && !nativeGlass && (Platform.OS !== 'android' || (Number(Platform.Version) >= 31 && blurTarget));
   return <View {...props} style={[styles.shell, {
     backgroundColor: nativeGlass ? undefined : colors.surfaceElevated, borderRadius: radius,
-    borderColor: nativeGlass ? colors.glassBorder : colors.border, shadowColor: colors.shadow,
+    borderColor: nativeGlass || blur ? colors.glassBorder : colors.border, shadowColor: colors.shadow,
     boxShadow: '0 8px 24px ' + colors.shadowSoft,
   }, (nativeGlass || blur) && { backgroundColor: 'transparent' }, style]}>
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
-      {nativeGlass ? <GlassView style={StyleSheet.absoluteFill} glassEffectStyle="regular" /> : blur ? <>
-        <BlurView style={StyleSheet.absoluteFill} tint={colors.dark ? 'dark' : 'light'} intensity={36}
+      {nativeGlass ? <GlassView style={StyleSheet.absoluteFill} glassEffectStyle="regular" /> : blur ? (
+        <BlurView style={StyleSheet.absoluteFill} tint={colors.dark ? 'dark' : 'light'} intensity={28}
           blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
-      </> : null}
+      ) : null}
+      {(nativeGlass || blur) && <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />}
     </View>
     {children}
   </View>;

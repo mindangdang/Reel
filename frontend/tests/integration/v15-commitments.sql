@@ -16,6 +16,10 @@ declare
   pid uuid;
   photo_id uuid;
   message_id uuid;
+  introduction_id uuid;
+  next_room uuid:=gen_random_uuid();
+  next_match uuid:=gen_random_uuid();
+  next_roster uuid[]:=array[roster[1],roster[4]];
   command jsonb;
   result jsonb;
   balance_before integer;
@@ -61,6 +65,32 @@ begin
     'groupId',gid,'text','그럼 망원 쪽은 어떠세요?','replyId',message_id));
   assert (select count(*) from app_private.friend_points f where f.room=gid and f.reason='v15_chat' and f.delta=5)=2,
     'reply chain should reward both contributors';
+  begin
+    -- Exercise real operations at the cutover without relying on the Edge process.
+    assert public.group_moments('config',jsonb_build_object('room',gid))='{"enabled":false,"legacyPhoto":true}';
+    result:=public.socialing_photo(roster[1],gid,null,'reserve',true);
+    photo_id:=(result->>'id')::uuid;
+    assert photo_id is not null, result::text;
+    update app_private.v16_moment_policy set enabled=true;
+    assert public.group_moments('config',jsonb_build_object('room',gid))='{"enabled":true,"legacyPhoto":false}';
+    assert public.socialing_photo(roster[1],gid,null,'reserve',true)->>'allowed'='false';
+    assert public.socialing_photo(roster[1],gid,photo_id,'publish',true)->>'allowed'='true';
+    assert public.socialing_photo(roster[1],gid,photo_id,'publish',true)->>'allowed'='false';
+    assert public.socialing_photo(roster[2],gid,photo_id,'read')->>'allowed'='true';
+
+    photo_id:=gen_random_uuid();
+    assert public.v16_moment_media(roster[1],gid,photo_id,'reserve',null,null,repeat('a',64))->>'state'='PENDING';
+    update app_private.v16_moment_policy set enabled=false;
+    assert public.v16_moment_media(roster[1],gid,photo_id,'finalize',null,null,repeat('a',64))->>'allowed'='false';
+    assert public.group_moments('status',jsonb_build_object('room',gid,'id',photo_id))->>'state'='PENDING';
+    update app_private.v16_moment_policy set enabled=true;
+    result:=public.v16_moment_media(roster[1],gid,photo_id,'finalize',null,null,repeat('a',64));
+    assert result->>'state'='PUBLISHED' and result->>'messageId' is not null;
+    assert public.v16_moment_media(roster[1],gid,photo_id,'finalize',null,null,repeat('a',64))=result;
+    assert (select count(*) from public.messages m where (m.id,m.group_id)=((result->>'messageId')::uuid,gid))=1;
+    raise no_data_found;
+  exception when no_data_found then null;
+  end;
   balance_before:=app_private.friend_points_balance(roster[1]);
   pid:=app_private.socialing_select_plan(roster[1],context,gid,jsonb_build_object('activity','cafe','venue','mangwon','startsAt',slot));
   command:=jsonb_build_object('id',pid,'version',1,'agreed',true);
@@ -197,6 +227,11 @@ begin
   assert result->>'note' is null, 'deleted memory remains visible';
   assert not has_function_privilege('authenticated','public.v15_album_photo(uuid,uuid,uuid,uuid,text,boolean)','EXECUTE'),
     'only the photo service may manage reservations';
+  assert has_function_privilege('service_role','public.v15_album_photo(uuid,uuid,uuid,uuid,text,boolean)','EXECUTE'),
+    'photo service must retain appointment album access';
+  assert not has_function_privilege('service_role','app_private.socialing_photo(uuid,uuid,uuid,text,boolean)','EXECUTE')
+    and not has_function_privilege('authenticated','app_private.socialing_photo(uuid,uuid,uuid,text,boolean)','EXECUTE'),
+    'internal photo writes must be reachable only through the appointment checks';
   result:=public.v15_album_photo(roster[1],gid,pid,null,'reserve',true);
   assert result->>'allowed'='false', 'photo upload must wait for verified attendee consent';
   foreach member_id in array roster[1:3] loop
@@ -207,6 +242,8 @@ begin
   result:=public.v15_album_photo(roster[1],gid,pid,null,'reserve',true);
   photo_id:=(result->>'id')::uuid;
   assert photo_id is not null, result::text;
+  assert public.socialing_photo(roster[1],gid,photo_id,'publish',true)->>'allowed'='false',
+    'the old publish endpoint must reject even an appointment reservation';
   assert public.v15_album_photo(roster[1],gid,pid,photo_id,'publish',true)->>'allowed'='true', 'photo publication failed';
   assert public.socialing_photo(roster[2],gid,photo_id,'read')->>'allowed'='true', 'verified peer must receive access';
   assert public.socialing_photo(roster[4],gid,photo_id,'read')->>'allowed'='false', 'unverified person received photo access';
@@ -233,6 +270,64 @@ begin
     assert exists(select 1 from app_private.friend_group_matches where id=mid and state='CLOSED'), 'reported group must close';
     assert exists(select 1 from app_private.socialing_shares where id=photo_id), 'room closure must retain photo metadata';
     assert public.socialing_photo(roster[2],gid,photo_id,'read')->>'allowed'='false', 'reported photo must be private';
+    raise no_data_found;
+  exception when no_data_found then null;
+  end;
+  begin
+    -- Leave the old context while keeping attendance and the account's receiving setting.
+    update public.group_members set left_at=app_private.clock() where group_id=gid and user_id=any(next_roster);
+    insert into app_private.friend_group_matches(id,activation_v113,expires_at)
+      values(next_match,true,app_private.clock()+interval '1 day');
+    insert into public.groups(id,name,description,status,created_at,activated_at)
+      values(next_room,'새 친구 그룹','격리 테스트','ACTIVE',app_private.clock(),app_private.clock());
+    insert into public.group_members(group_id,user_id,joined_at)
+      select next_room,member,app_private.clock() from unnest(next_roster) member;
+    insert into app_private.friend_group_queue(uid,state,match,min_age,max_age,km,schedule,occupation,purpose,budget,
+      share_basics,share_photo,disclosure_at,receive)
+      select member,'ACTIVE',next_match,19,99,30,array['WEEKEND'],'other','friend',20000,true,true,app_private.clock(),true
+      from unnest(next_roster) member
+      on conflict(uid) do update set state=excluded.state,match=excluded.match;
+    update app_private.friend_group_matches set state='ACTIVE',room=next_room where id=next_match;
+    update app_private.friend_group_queue set receive=true where uid=any(roster);
+    perform set_config('request.jwt.claim.sub',roster[1]::text,true);
+    assert public.friend_group('status','{}')->>'room'=next_room::text, 'the attendee must have a different active group';
+    result:=public.activity_connections('appointment_peers',command);
+    assert jsonb_array_length(result)=2 and result @> jsonb_build_array(jsonb_build_object(
+      'id',roster[2],'room',gid,'canRequest',true)), jsonb_build_object('peers',result,'clock',app_private.clock(),
+      'appointment',(select jsonb_build_object('status',p.status,'end',p.ends_at,'room',a.room)
+        from app_private.v7_proposals p join app_private.friend_group_activities a on a.id=p.id where p.id=pid),
+      'verified',array[app_private.v7_verified_attendee(pid,roster[1]),app_private.v7_verified_attendee(pid,roster[2])],
+      'blocked',app_private.discovery_blocked(roster[1],roster[2]))::text;
+    assert not public.can_read_group_chat(gid), 'the archived appointment must not grant room access';
+    assert not app_private.v82_people_scope(roster[1],roster[4],'friend_group',gid), 'no-show has no archived access';
+    assert not app_private.v82_people_scope(roster[1],roster[2],'friend_group',gen_random_uuid()), 'room must match attendance';
+    update app_private.friend_group_queue set receive=false where uid=roster[2];
+    assert not app_private.v82_people_scope(roster[1],roster[2],'friend_group',gid), 'must honor the receiving setting';
+    update app_private.friend_group_queue set receive=true where uid=roster[2];
+    assert public.friend_points('interest',jsonb_build_object('scope','friend_group','id',gid,
+      'peer',roster[2],'message','다음에도 산책할까요?'))='true', 'archived peer request failed';
+    select i.id into introduction_id from app_private.activity_introductions i where (i.sender,i.recipient)=(roster[1],roster[2]);
+    perform set_config('request.jwt.claim.sub',roster[2]::text,true);
+    assert public.activity_connections('inbox') @> jsonb_build_array(jsonb_build_object(
+      'id',introduction_id,'state','PENDING')), 'the archived request is missing from the recipient inbox';
+    perform public.activity_connections('accept',jsonb_build_object('id',introduction_id));
+    assert public.activity_connections('appointment_peers',command) @> jsonb_build_array(jsonb_build_object(
+      'id',roster[1],'chatId',introduction_id,'jointAllowed',true)), 'accepted conversation and joint proposal must be available';
+    perform set_config('request.jwt.claim.sub',roster[4]::text,true);
+    assert public.activity_connections('appointment_peers',command)='[]', 'nonattendee received archived profiles';
+    perform set_config('request.jwt.claim.sub',roster[1]::text,true);
+    begin
+      insert into public.reports(reporter,target_user,reason,created_at)
+        values(roster[1],roster[2],'격리된 참석자 신고 검증',app_private.clock());
+      assert not public.activity_connections('appointment_peers',command) @> jsonb_build_array(jsonb_build_object(
+        'id',roster[2])), 'reported attendees must be excluded under the existing safety gate';
+      raise no_data_found;
+    exception when no_data_found then null;
+    end;
+    insert into public.user_blocks(blocker,blocked) values(roster[1],roster[2]);
+    perform set_config('request.jwt.claim.sub',roster[1]::text,true);
+    assert not public.activity_connections('appointment_peers',command) @> jsonb_build_array(jsonb_build_object(
+      'id',roster[2])), 'blocked attendees must disappear';
     raise no_data_found;
   exception when no_data_found then null;
   end;

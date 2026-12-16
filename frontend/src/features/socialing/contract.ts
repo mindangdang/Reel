@@ -34,6 +34,7 @@ export const unitSchema = z.object({
   activity: z.enum(Object.keys(activities) as [ActivityKey, ...ActivityKey[]]),
   district: z.enum(districts), purpose: z.enum(Object.keys(purposes) as [keyof typeof purposes, ...(keyof typeof purposes)[]]),
   expiresAt: z.string(), confirmed: z.boolean(), peerConfirmed: z.boolean(),
+  teamFriend: z.uuid().nullish(),
   state: z.enum(['PENDING', 'ACCEPTED', 'WAITING', 'MATCHED', 'DECLINED', 'CANCELLED', 'EXPIRED']),
   token: inviteToken.nullish(), rematching: z.boolean().default(false), v15: z.boolean().default(false),
 });
@@ -87,9 +88,10 @@ export const roundSchema = z.object({
   enabled: z.boolean(), eligible: z.boolean(), unit: z.uuid().nullable(), round: z.uuid().nullable(),
   deadline: z.string().nullable(), availableAt: z.string().nullable(),
   outcome: z.enum(['MATCHED', 'UNASSIGNED', 'WITHDRAWN', 'REMATCH', 'UNAVAILABLE', 'NO_RESPONSE', 'REVIEW_REQUIRED']).nullable(),
-  activities: z.array(z.string()), candidates: z.array(roundCandidate),
+  activities: z.array(z.string()), candidates: z.array(roundCandidate).max(3),
   submitted: z.boolean(), partnerSubmitted: z.boolean(), selected: z.array(z.uuid()), partnerSelected: z.array(z.uuid()),
   myRematch: z.boolean(), partnerRematch: z.boolean(),
-  rematch: z.object({ available: z.boolean(), cost: z.number(), waitHours: z.number() }),
+  assignment: z.object({ match: z.uuid(), teammate: z.uuid() }).nullable().default(null),
+  rematch: z.object({ available: z.boolean(), cost: z.number(), waitHours: z.number(), limitUntil: z.iso.datetime({ offset: true }).nullish() }),
 });
 export type SocialingRound = z.infer<typeof roundSchema>;

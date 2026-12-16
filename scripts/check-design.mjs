@@ -27,12 +27,22 @@ for (const [name, colors] of Object.entries({ light, dark })) {
       for (const control of ['borderStrong', 'actionPrimary', 'focus']) checkContrast(colors, control, surface, 3);
     }
     for (const [foreground, background] of [
-      ['actionForeground', 'actionPrimary'], ['textPrimary', 'selection'], ['textSecondary', 'mapLand'],
+      ['actionForeground', 'actionPrimary'], ['selectionForeground', 'selection'], ['textSecondary', 'mapLand'],
       ['successForeground', 'successSurface'], ['warningForeground', 'warningSurface'], ['dangerForeground', 'dangerSurface'],
     ]) checkContrast(colors, foreground, background, 4.5);
     for (const mapSurface of ['mapLand', 'mapBackground']) {
       checkContrast(colors, 'actionPrimary', mapSurface, 3);
       checkContrast(colors, 'mapBorder', mapSurface, 3);
+    }
+  });
+  test(name + ' glass keeps 4.5:1 text contrast over extreme photo luminance', () => {
+    const tint = colors.glass.match(/^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/).slice(1).map(Number);
+    for (const backdrop of [0, 255]) {
+      const surface = '#' + tint.slice(0, 3)
+        .map((channel) => Math.round(channel * tint[3] + backdrop * (1 - tint[3])).toString(16).padStart(2, '0')).join('');
+      checkContrast({ ...colors, surface }, 'textPrimary', 'surface', 4.5);
+      for (const text of ['textSecondary', 'textMuted']) checkContrast({ ...colors, surface }, text, 'surface', 4.5);
+      for (const control of ['actionPrimary', 'focus', 'borderStrong']) checkContrast({ ...colors, surface }, control, 'surface', 3);
     }
   });
 }
@@ -43,7 +53,7 @@ test('web accent, keyboard focus and selection match light and dark theme tokens
   assert.equal(roots.length, 2);
   for (const [index, colors] of [light, dark].entries()) {
     for (const [property, token] of Object.entries({
-      'accent-color': 'actionPrimary', '--focus-outer': 'focus', '--selection': 'selection', '--selection-text': 'textPrimary',
+      'accent-color': 'actionPrimary', '--focus-outer': 'focus', '--selection': 'selection', '--selection-text': 'selectionForeground',
       '--focus-inner': 'surface',
     })) {
       assert.match(roots[index][1], new RegExp(`^\\s*${property}\\s*:\\s*${colors[token]}\\s*;`, 'm'));

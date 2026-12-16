@@ -1,19 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
-import { relative } from 'node:path';
-import { projectRoot } from '../../../scripts/local-db.mjs';
-import { stackEnvironment } from '../../../scripts/local-env.mjs';
+import { readFileSync } from 'node:fs';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
-const workdir = realpathSync(process.env.DONGNE_TEST_STACK_DIR);
-const [apiPort, dbPort] = [process.env.DONGNE_TEST_API_PORT, process.env.DONGNE_TEST_DB_PORT];
-assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.ok(['61631:61632', '61671:61672'].includes(apiPort + ':' + dbPort));
-const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
-assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
-assert.equal(url.port, dbPort);
-const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port,
-  PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
+const { pgEnv: env } = verifiedTestStack();
 const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];
 const run = (input) => execFileSync('psql', args, { input, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
 const fixture = readFileSync(new URL('socialing-benchmark-profiles.sql', import.meta.url), 'utf8');
@@ -34,9 +24,10 @@ const slots = [{ start: '2026-12-13T08:00:00Z', end: '2026-12-13T11:00:00Z' }];
 const alternate = [{ start: '2026-12-14T08:00:00Z', end: '2026-12-14T11:00:00Z' }];
 
 run("do $$begin assert app_private.mock() and exists(select 1 from app_private.local_fixture_authorization); end$$;");
-if (process.argv.slice(2).some(Boolean) || dbPort === '61672') {
+const [mode, ...sizes] = process.argv.slice(2);
+if (mode === '--benchmark') {
   const benchmark = readFileSync(new URL('v15-round-benchmark.sql', import.meta.url), 'utf8');
-  for (const raw of process.argv.slice(2).length ? process.argv.slice(2) : [10, 30, 100, 300, 1000]) {
+  for (const raw of sizes.length ? sizes : [10, 30, 100, 300, 1000]) {
     const size = Number(raw);
     assert.ok(Number.isSafeInteger(size) && size > 1 && size <= 1000);
     for (let iteration = 1; iteration <= 5; iteration++) {
@@ -76,6 +67,10 @@ function start(owner, window, activities = ['보드게임', '카페에서 이야
 }
 
 const [first, second, third, fourth] = [start(1, slots), start(3, slots), start(5, slots), start(7, alternate)];
+run(`select app_private.v15_link_friends(${quote(uid(1))},${quote(uid(9))});`);
+assert.equal(asViewer(1, 'status').teamFriend, uid(2));
+assert.equal(asViewer(2, 'status').teamFriend, uid(1));
+assert.equal(run(call(9, 'status')), '');
 run(`begin;
 update app_private.v15_activity_choices set activities=array['custom:이야기 산책'],open_to_new=(uid<>${quote(uid(4))})
   where unit in (${quote(first)},${quote(second)});
@@ -95,6 +90,7 @@ assert.equal(run('select app_private.v15_open_round(app_private.clock())'), '3')
 const round = asViewer(1, 'round_status');
 assert.equal(round.unit, first);
 assert.equal(round.candidates.length, 2);
+assert.equal(round.assignment, null);
 assert.equal(asViewer(7, 'round_status').candidates.length, 0);
 assert.equal(asViewer(9, 'round_status').round, null);
 assert.equal(round.candidates.every((card) => card.otherTeams && card.commonActivities.includes('보드게임')
@@ -114,6 +110,13 @@ assert.equal(run('select count(*) from app_private.socialing_matches where v15')
 await Promise.all([parallel(submit(4, second, [pair])), parallel(submit(5, third, [spare])),
   parallel(submit(6, third, [spare]))]);
 assert.equal(asViewer(1, 'status').state, 'MATCHED');
+const matched = run('select match from app_private.socialing_matches where v15');
+for (const [viewer, teammate] of [[1, 2], [2, 1], [3, 4], [4, 3]]) {
+  assert.deepEqual(asViewer(viewer, 'round_status').assignment, { match: matched, teammate: uid(teammate) });
+}
+assert.equal(asViewer(5, 'round_status').assignment, null);
+assert.equal(asViewer(9, 'round_status').assignment, null);
+denied(as(1, `select app_private.v15_round_view(${quote(uid(1))},null)`), 'permission denied');
 assert.equal(asViewer(5, 'round_status').outcome, 'UNASSIGNED');
 assert.equal(asViewer(5, 'status').state, 'WAITING');
 assert.equal(asViewer(7, 'status').id, fourth);
@@ -203,6 +206,23 @@ for (const person of [5, 6]) {
 await Promise.all([parallel(rematch(6)), parallel(rematch(6))]);
 assert.equal(asViewer(5, 'round_status').rematch.cost, 40);
 assert.equal(asViewer(5, 'round_status').rematch.waitHours, 72);
+assert.equal(Object.hasOwn(asViewer(5, 'round_status').rematch, 'limitUntil'), false);
+run(`begin;
+update app_private.v15_matching_policy set rematch_limit=1;
+do $$declare
+  team app_private.socialing_units;
+  last_spend timestamptz;
+  quote jsonb;
+begin
+  select * into team from app_private.socialing_units where id=${quote(third)};
+  select max(created_at) into last_spend from app_private.v15_rematches where unit=team.id;
+  quote:=app_private.v15_rematch_quote(team,last_spend+interval '7 days'-interval '1 second');
+  assert not (quote->>'available')::boolean;
+  assert (quote->>'limitUntil')::timestamptz=last_spend+interval '7 days';
+  quote:=app_private.v15_rematch_quote(team,last_spend+interval '7 days');
+  assert (quote->>'available')::boolean and quote->>'limitUntil' is null;
+end$$;
+rollback;`);
 assert.equal(run("select count(*) from app_private.friend_points where reason='v15_rematch' and delta=-20 and synthetic"), '2');
 assert.equal(run(`select app_private.v15_search_ready(${quote(third)},app_private.clock())`), 'f');
 const firstAvailable = asViewer(5, 'round_status').availableAt;

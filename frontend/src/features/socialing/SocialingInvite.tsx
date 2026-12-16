@@ -7,11 +7,12 @@ import { inviteToken, seoulTime } from './contract';
 export function SocialingWelcome() {
   return <Screen header={false} pageWidth={565}>
     <Brand />
-    <Heading title={'친구와 함께,\n새 친구를 만나세요'} subtitle="보드게임, 운동, 전시처럼 하고 싶은 활동부터 골라요. 친구를 초대해 2:2로 만나거나 혼자 참여할 수 있어요." />
+    <Heading title={'친구와 함께,\n새 친구를 만나세요'} subtitle="보드게임, 운동, 전시처럼 하고 싶은 활동을 고르고, 인증한 친구와 팀을 이뤄 새로운 친구를 만나요." />
     <Card>
-      <T>먼저 함께할 친구를 연결해요. 두 사람의 조건을 확인한 뒤 서로 맞는 팀을 추천받고 만나요.</T>
+      <T>친구 연결이 팀 소셜링의 시작이에요. 두 사람의 희망 활동과 일정을 확인한 뒤 서로 맞는 팀을 추천받아요.</T>
       <Button label="친구와 소셜링 시작" onPress={() => router.push({ pathname: '/onboarding', params: { socialingStart: '1' } })} />
       <NavRow title="공개 활동 둘러보기" href="/experiences" icon="compass" push />
+      <NavRow title="기존 회원 로그인" href={{ pathname: '/onboarding', params: { socialingStart: '1' } }} icon="log-in" push />
     </Card>
   </Screen>;
 }

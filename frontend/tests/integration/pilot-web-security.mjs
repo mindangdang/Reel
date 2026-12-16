@@ -111,7 +111,7 @@ async function checkBrowser(output) {
     await page.goto(app + '/ai');
     await page.waitForURL((url) => url.pathname !== '/ai', { timeout: 15000 });
     await page.goto(app + '/activities');
-    await visible(page.getByRole('tab', { name: '활동' }));
+    assert.equal(await page.getByRole('tab', { name: '활동' }).count(), 0);
     assert.equal(await page.getByRole('link', { name: /Find Friend AI/ }).count(), 0);
 
     await page.goto(app + '/meeting-intent');
@@ -121,7 +121,7 @@ async function checkBrowser(output) {
     await page.getByRole('button', { name: '대규모', exact: true }).click();
     await visible(page.getByText('검색 결과 0개', { exact: true }));
     assert.equal(new URL(page.url()).pathname, '/activities');
-    assert.equal(await page.getByRole('tab').count(), 4);
+    assert.equal(await page.getByRole('tab').count(), 3);
     assert.equal(await page.getByRole('button', { name: '만남 의사 추가', exact: true }).count(), 0);
     assert.deepEqual(browserErrors, []);
     assert.deepEqual(unexpected, []);
@@ -144,7 +144,7 @@ async function checkBrowser(output) {
     assert.equal(sent.tags.failure, 'unhandled');
     await page.goto(app + '/experiences');
     await visible(page.getByRole('heading', { name: '참여할 수 있는 체험' }));
-    console.log('Production web: public catalog, fixture account rejection, disabled legacy routes, four tabs and same-screen search verified.');
+    console.log('Production web: public catalog, fixture account rejection, disabled legacy routes, three tabs and same-screen search verified.');
   } finally {
     await browser.close();
   }

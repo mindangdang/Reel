@@ -1,19 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { realpathSync } from 'node:fs';
-import { relative } from 'node:path';
-import { projectRoot } from '../../../scripts/local-db.mjs';
-import { stackEnvironment } from '../../../scripts/local-env.mjs';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
-const workdir = realpathSync(process.env.DONGNE_TEST_STACK_DIR);
-const apiPort = process.env.DONGNE_TEST_API_PORT;
-const dbPort = process.env.DONGNE_TEST_DB_PORT;
-assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.deepEqual([apiPort, dbPort], ['61631', '61632']);
-const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
-const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
-  PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
+const { pgEnv: env } = verifiedTestStack();
 const uid = ['60000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000002'];
 const sql = `
 begin;

@@ -44,7 +44,7 @@ export function Screen({ children, location, back = false, header = true, scroll
   const inset = useSafeAreaInsets();
   const colors = useColors();
   const blurTarget = useRef<ElementRef<typeof View>>(null);
-  const dockOffset = Math.max(inset.bottom, 10) + (dockAboveTabs ? layout.tabsHeight + 12 : 0);
+  const dockOffset = inset.bottom + 8 + (dockAboveTabs ? layout.tabsHeight + 12 : 0);
   const bottom = Math.max(inset.bottom, 14) + (tabbed ? layout.tabsHeight + 22 : 14) + (dock ? 88 : 0);
   const content = scroll ? <ScrollView keyboardShouldPersistTaps="handled"
     contentContainerStyle={[styles.scroll, { paddingTop: header ? 0 : Math.max(inset.top, 16), paddingBottom: bottom }]}>
@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { alignItems: 'center' },
   page: { maxWidth: layout.maxWidth, width: '100%', paddingHorizontal: layout.gutter, paddingTop: 12, gap: 20 },
-  dock: { position: 'absolute', left: 14, right: 14, alignItems: 'center' },
+  dock: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   dockInner: { maxWidth: layout.dockWidth, width: '100%', padding: 7 },
   header: { alignItems: 'center' },
   headerInner: { width: '100%', maxWidth: layout.maxWidth, minHeight: 69, justifyContent: 'space-between', paddingHorizontal: layout.gutter },

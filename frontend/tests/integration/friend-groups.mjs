@@ -1,21 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
-import { relative } from 'node:path';
-import { projectRoot } from '../../../scripts/local-db.mjs';
-import { stackEnvironment } from '../../../scripts/local-env.mjs';
+import { readFileSync } from 'node:fs';
+import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
 const mode = process.argv[2];
-const prefix = 'DONGNE_TEST';
-const setting = (key) => process.env[prefix + '_' + key];
-const workdir = realpathSync(setting('STACK_DIR'));
-const apiPort = setting('API_PORT');
-const dbPort = setting('DB_PORT');
-assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.deepEqual([apiPort, dbPort], mode === 'benchmark-socialing' ? ['61671', '61672'] : ['61631', '61632']);
-const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
-const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
-  PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
+const { pgEnv: env } = verifiedTestStack();
 const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];
 const run = (input, quiet = false) => execFileSync('psql', args, {
   input, env, encoding: 'utf8', stdio: ['pipe', 'pipe', quiet ? 'pipe' : 'inherit'],
@@ -386,8 +375,13 @@ if (mode === 'benchmark-socialing') {
     for (const peer of status(slot).intro) rpc(slot, 'friend_group', 'review', { id: room, peer: peer.id });
   }
   const post = { room, id: '72000000-0000-4000-8000-000000000001', note: '협력 게임을 같이 해보고 싶어요.', mission: 'activity' };
-  assert.equal(rpc(201, 'socialing_shares', 'post', post), true);
-  assert.equal(rpc(201, 'socialing_shares', 'post', post), true);
+  rejected(201, 'socialing_shares', 'post', post, '그룹 채팅');
+  rejected(201, 'socialing_shares', 'post', { room, id: post.id, note: post.note }, '그룹 채팅');
+  assert.equal(run(`select count(*) from app_private.socialing_shares where room=${quote(room)};`), '0');
+  run(`insert into app_private.socialing_shares (id,room,author,note,mission,state)
+    values(${quote(post.id)},${quote(room)},${quote(uid(201))},${quote(post.note)},${quote(post.mission)},'READY');`);
+  rejected(201, 'socialing_shares', 'post', post, '그룹 채팅');
+  assert.equal(run(`select count(*) from app_private.socialing_shares where id=${quote(post.id)};`), '1');
   assert.equal(rpc(winner, 'socialing_shares', 'list', { room }).items[0].note, post.note);
   rejected(winner, 'socialing_shares', 'remove', post, '내 공유');
   const photoSql = (slot, action, id = null, approved = false) => `select public.socialing_photo(
@@ -395,16 +389,25 @@ if (mode === 'benchmark-socialing') {
   const photoCall = (slot, action, id, approved) => JSON.parse(run(`begin; set local role service_role;
     ${photoSql(slot, action, id, approved)}; commit;`));
   assert.throws(() => run(as(201, photoSql(201, 'reserve', null, true)), true), /permission denied/);
-  const photo = photoCall(201, 'reserve', null, true).id;
-  assert.equal(photoCall(winner, 'read', photo).allowed, false);
-  assert.equal(photoCall(winner, 'publish', photo).allowed, false);
-  assert.equal(photoCall(201, 'publish', photo).allowed, true);
+  run('update app_private.v16_moment_policy set enabled=true where singleton;');
+  assert.deepEqual(photoCall(201, 'reserve', null, true), { allowed: false });
+  assert.deepEqual(photoCall(201, 'reserve', null, false), { allowed: false });
+  assert.equal(run(`select count(*) from app_private.socialing_shares where room=${quote(room)} and photo;`), '0');
+  const pendingPhoto = run(`insert into app_private.socialing_shares (room,author,photo)
+    values(${quote(room)},${quote(uid(201))},true) returning id;`);
+  assert.equal(photoCall(winner, 'read', pendingPhoto).allowed, false);
+  assert.equal(photoCall(winner, 'publish', pendingPhoto).allowed, false);
+  assert.equal(photoCall(201, 'publish', pendingPhoto).allowed, false);
+  assert.equal(run(`select state from app_private.socialing_shares where id=${quote(pendingPhoto)};`), 'PENDING');
+  const photo = run(`insert into app_private.socialing_shares (room,author,photo,state)
+    values(${quote(room)},${quote(uid(201))},true,'READY') returning id;`);
   assert.equal(photoCall(winner, 'read', photo).allowed, true);
   assert.equal(photoCall(stranger, 'read', photo).allowed, false);
   assert.equal(rpc(201, 'socialing_shares', 'remove', { room, id: photo }), true);
   assert.equal(photoCall(winner, 'read', photo).allowed, false);
   assert.ok(photoCall(null, 'cleanup').includes(photo));
   assert.equal(photoCall(null, 'cleaned', photo), true);
+  run('update app_private.v16_moment_policy set enabled=false where singleton;');
   assert.deepEqual(rpc(201, 'socialing_benefits', 'list', { room }), []);
   rejected(stranger, 'socialing_benefits', 'redeem', { code: '0'.repeat(32) }, '사용할 수');
   assert.deepEqual(rpc(201, 'friend_activity', 'list', { room }), []);

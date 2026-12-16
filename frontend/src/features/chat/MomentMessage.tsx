@@ -94,12 +94,12 @@ export function MomentMessage({ moment, uid, room, own, canChat, visible, onRepl
   </View>;
 
   return <>
-    <View style={{ gap: 7, padding: 9, borderRadius: 14, backgroundColor: colors.surface, width: '100%', maxWidth: 320 }}>
+    <View style={{ gap: 7, padding: 8, borderRadius: 24, backgroundColor: colors.surface, width: '100%', maxWidth: 320 }}>
       <Pressable accessibilityRole="button" accessibilityLabel="사진 확대" onPress={() => { setExpanded(true); }}
-        style={{ borderRadius: 9, overflow: 'hidden', backgroundColor: colors.surfaceSubtle }}>
+        style={{ aspectRatio: 4 / 3, borderRadius: 19, overflow: 'hidden', backgroundColor: colors.surfaceSubtle }}>
         {media ? <Image source={media} accessible accessibilityLabel="그룹에서 공유한 사진 미리보기" cachePolicy="none"
-          style={{ height: 170, width: '100%' }} contentFit="cover" accessibilityIgnoresInvertColors />
-          : <View style={{ height: 170, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          style={{ height: '100%', width: '100%' }} contentFit="contain" accessibilityIgnoresInvertColors />
+          : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
             <Icon name="image" /><T type="caption">{mediaError ? '사진을 불러오지 못했어요' : '공유한 사진'}</T>
           </View>}
       </Pressable>

@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { supabase, useApp } from '@/lib/api';
 import { mockMode } from '@/lib/config';
-import { Icon, useColors } from './ui';
+import { Icon, T, useColors } from './ui';
 
 const demoPhotos = [
   require('@/assets/generated/person-1.webp'), require('@/assets/generated/person-2.webp'), require('@/assets/generated/person-3.webp'),
@@ -16,9 +16,22 @@ const demoPhotos = [
   require('@/assets/generated/person-19.webp'),
 ];
 
-export function Avatar({ path, size = 68, name, fillWidth = false, revision = 0, onLoad, onError }: {
+function avatarRadius(size: number, hero: boolean, circle: boolean, fillWidth: boolean) {
+  if (hero) return 0;
+  if (circle) return size / 2;
+  return fillWidth ? 12 : size / 4;
+}
+
+function AvatarFallback({ name, size, hero, circle }: { name: string; size: number; hero: boolean; circle: boolean }) {
+  if (!hero && !circle) return <Icon name="user" size={Math.min(30, size / 2)} />;
+  return <T aria-hidden style={{ fontSize: hero ? 76 : 13, lineHeight: hero ? 86 : 19, fontWeight: '800' }}>
+    {Array.from(name.trim()).slice(0, hero ? 2 : 1).join('')}
+  </T>;
+}
+
+export function Avatar({ path, size = 68, name, fillWidth = false, circle = false, hero = false, revision = 0, onLoad, onError }: {
   path: string | null | undefined; size?: number; name: string; fillWidth?: boolean; revision?: number;
-  onLoad?: () => void; onError?: () => void;
+  circle?: boolean; hero?: boolean; onLoad?: () => void; onError?: () => void;
 }) {
   const colors = useColors();
   const uid = useApp((state) => state.uid);
@@ -37,11 +50,12 @@ export function Avatar({ path, size = 68, name, fillWidth = false, revision = 0,
   useEffect(() => {
     if (path && !source && (isFixture || signed.isSuccess || signed.isError)) onError?.();
   }, [path, source, isFixture, signed.isSuccess, signed.isError, onError]);
-  return <View style={[styles.avatar, { width: fillWidth ? '100%' : size, height: size, borderRadius: fillWidth ? 12 : size / 4, backgroundColor: colors.surfaceSubtle }]}>
+  const radius = avatarRadius(size, hero, circle, fillWidth);
+  return <View style={[styles.avatar, { width: fillWidth || hero ? '100%' : size, height: size, borderRadius: radius, backgroundColor: colors.surfaceSubtle }]}>
     {source ? <Image source={source} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy={demo ? 'memory-disk' : 'none'}
       recyclingKey={demo ? path ?? undefined : signed.data ?? undefined} onLoad={onLoad} onError={onError}
       accessible accessibilityLabel={name + ' 프로필 사진'} />
-      : <Icon name="user" size={Math.min(30, size / 2)} />}
+      : <AvatarFallback name={name} size={size} hero={hero} circle={circle} />}
   </View>;
 }
 
