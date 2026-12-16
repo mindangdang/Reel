@@ -78,7 +78,7 @@ export function LocationForm({ onChoose, initialRegion = '', saving, saved, erro
     <T type="small" color={colors.textSecondary}>
       구·시·군 단위로 한 단어만 입력해 주세요. 현재 위치를 사용하면 자동으로 입력되고, 직접 고칠 수도 있어요.
     </T>
-    {notice && <T type="small" accessibilityLiveRegion="polite">{notice}</T>}
+    {Boolean(notice) && <T type="small" accessibilityLiveRegion="polite">{notice}</T>}
     {trimmedRegion.length > 0 && !regionValid &&
       <T type="small" accessibilityLiveRegion="polite">행정구역을 구·시·군 단위 한 단어로 입력해 주세요. 예: 유성구</T>}
     {regionValid && !position && !locating &&

@@ -39,8 +39,7 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await page.context().setGeolocation({ latitude: 37.556, longitude: 126.917, accuracy: 15 });
     await page.context().grantPermissions(['geolocation']);
     await button(page, '현재 위치 사용').click();
-    await visible(page.getByLabel('행정구역'));
-    assert.equal(await page.getByLabel('행정구역').inputValue(), '마포구');
+    await page.waitForFunction(() => document.querySelector('input[aria-label="행정구역"]')?.value === '마포구', null, { timeout: 20000 });
     await button(page, '활동지역 저장').click();
     await page.getByLabel('닉네임').fill(example + name);
     await button(page, '선택 프로필 항목').click();
