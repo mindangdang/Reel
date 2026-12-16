@@ -66,7 +66,7 @@ export async function startDeposit(id: string, version: number, agreed: boolean)
     || !uid || uid !== prepared.customer.customerId || uid !== useApp.getState().uid) {
     throw new Error('결제 계정과 복귀 주소를 확인해 주세요.');
   }
-  const payment = await sdk.requestPayment({ ...prepared, orderName: 'Find Friend 활동 보증금',
+  const payment = await sdk.requestPayment({ ...prepared, orderName: 'Reel 활동 보증금',
     currency: 'CURRENCY_KRW', payMethod: 'CARD', forceRedirect: true });
   if (payment?.code) throw new Error('결제가 완료되지 않았어요. 약속에서 다시 확인해 주세요.');
   if (payment?.paymentId === prepared.paymentId) await verifyPayment(prepared.paymentId);

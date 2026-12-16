@@ -2,11 +2,6 @@ import { Platform } from 'react-native';
 import appConfig from '../../app.json';
 
 export const appName = appConfig.expo.name;
-export const brandCopy = {
-  welcomeTitle: '동네에서 함께할 사람을 만나요',
-  welcomeDescription: '친구 그룹을 만나고, 관심 있는 활동에 참여해 보세요.',
-};
-
 export const deploymentEnvironment = process.env.EXPO_PUBLIC_DEPLOYMENT_ENV ?? (__DEV__ ? 'local' : 'production');
 function httpsOrigin(value: string | undefined) {
   if (!value) return null;

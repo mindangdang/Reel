@@ -1,0 +1,26 @@
+import { expect, test } from '@jest/globals';
+import { normalizeRegionToken } from '@/lib/location';
+
+test('역지오코딩 결과를 단일 구·시·군 토큰으로 정규화한다', () => {
+  // Native geocoder shape: district wins over the 광역시 city value.
+  expect(normalizeRegionToken(['유성구', '대전광역시', '대전광역시'])).toBe('유성구');
+  // Nominatim shape: city_district, then county for rural areas, then city.
+  expect(normalizeRegionToken(['강남구', undefined, '서울특별시'])).toBe('강남구');
+  expect(normalizeRegionToken([undefined, undefined, '완주군', '전주시'])).toBe('완주군');
+  expect(normalizeRegionToken([undefined, undefined, undefined, '제주시'])).toBe('제주시');
+  expect(normalizeRegionToken(['세종특별자치시'])).toBe('세종특별자치시');
+});
+
+test('여러 단어 값에서는 마지막 구·시·군 토큰만 남긴다', () => {
+  expect(normalizeRegionToken(['대전광역시 유성구'])).toBe('유성구');
+  expect(normalizeRegionToken(['경기도 성남시 분당구'])).toBe('분당구');
+  expect(normalizeRegionToken(['  유성구  '])).toBe('유성구');
+});
+
+test('지원하지 않는 지역 값은 null을 반환해 수동 입력으로 넘긴다', () => {
+  expect(normalizeRegionToken(['경기도'])).toBeNull();
+  expect(normalizeRegionToken(['궁동'])).toBeNull();
+  expect(normalizeRegionToken(['Yuseong-gu', 'Daejeon'])).toBeNull();
+  expect(normalizeRegionToken([null, undefined, ''])).toBeNull();
+  expect(normalizeRegionToken([])).toBeNull();
+});

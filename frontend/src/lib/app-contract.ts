@@ -41,7 +41,6 @@ type CommandBodies = {
   terms: EmptyBody;
   mock_identity: EmptyBody;
   delete_request: { reason?: string } | EmptyBody;
-  v16_signup_source: { source: string };
   set_location: Position;
   mock_face: { photo: string };
   save_profile: { nickname: string; gender: string; bio?: string; interests: string[] } & Partial<Position>;

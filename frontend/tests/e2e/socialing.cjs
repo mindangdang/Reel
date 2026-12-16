@@ -15,21 +15,23 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     browser.newPage({ viewport: { width: index % 2 === 0 ? 360 : 390, height: 844 },
       isMobile: true, hasTouch: true, colorScheme: index % 2 === 0 ? 'light' : 'dark' })));
   const [a, b, c, d, e, f] = pages;
-  await open(a, '/socialing-welcome', button(a, '친구와 소셜링 시작'));
-  await visible(a.getByRole('link', { name: '기존 회원 로그인' }));
-  await visible(text(a, '친구 연결이 팀 소셜링의 시작이에요. 두 사람의 희망 활동과 일정을 확인한 뒤 서로 맞는 팀을 추천받아요.'));
+  await open(a, '/socialing-welcome', button(a, 'Google 간편 로그인'));
+  await visible(button(a, '카카오 간편 로그인'));
+  await visible(button(a, 'Apple 간편 로그인'));
+  await visible(a.getByRole('link', { name: '처음이라면? 회원가입' }));
+  await visible(a.getByRole('link', { name: '가입 전 앱 둘러보기' }));
   await shot(a, '360-light-welcome');
 
   async function signup(page, name, invitation, welcome = start) {
     const teamInvite = invitation?.startsWith('/friend-team-invite/');
     if (invitation) {
-      const login = button(page, teamInvite ? '로그인하고 친구 초대 확인' : '로그인하고 초대 확인');
+      const login = button(page, teamInvite ? '회원가입하고 친구 초대 확인' : '로그인하고 초대 확인');
       await open(page, invitation, login);
       await login.click();
     } else {
-      await open(page, '/onboarding?socialingStart=1', button(page, '새 테스트 계정 가입'));
+      await open(page, '/onboarding?mode=register', button(page, 'Google로 가입하기'));
     }
-    await button(page, '새 테스트 계정 가입').click();
+    await button(page, 'Google로 가입하기').click();
     await button(page, '이용 조건과 개인정보 안내에 동의').click();
     await button(page, '동의하고 계속').click();
     await button(page, '테스트 PASS 인증').click();
@@ -37,7 +39,8 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await page.context().setGeolocation({ latitude: 37.556, longitude: 126.917, accuracy: 15 });
     await page.context().grantPermissions(['geolocation']);
     await button(page, '현재 위치 사용').click();
-    await page.getByLabel('행정구역').fill('마포구');
+    await visible(page.getByLabel('행정구역'));
+    assert.equal(await page.getByLabel('행정구역').inputValue(), '마포구');
     await button(page, '활동지역 저장').click();
     await page.getByLabel('닉네임').fill(example + name);
     await button(page, '선택 프로필 항목').click();

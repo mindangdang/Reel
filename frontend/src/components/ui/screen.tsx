@@ -13,8 +13,8 @@ import { Icon, Row, T, type IconName } from './primitives';
 export function Brand() {
   const colors = useColors();
   return <Row style={styles.brand}>
-    <View style={[styles.brandIcon, { backgroundColor: colors.actionPrimary }]}><Icon name="users" color={colors.actionForeground} size={19} /></View>
-    <T type="h3" style={{ fontWeight: '900', letterSpacing: -0.75 }}>{appName}</T>
+    <T type="h3" style={{ fontWeight: '900', letterSpacing: -0.75, fontStyle: 'italic' }}>{appName}</T>
+    <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent, marginBottom: 10 }} />
   </Row>;
 }
 

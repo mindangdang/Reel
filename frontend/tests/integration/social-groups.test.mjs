@@ -255,7 +255,8 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     await command(a, 'mock_face', { photo: 'fixture:1' });
     await rejectCommand(a, 'set_location', { region: '서울 마포구 123번지', ...venue });
     await command(a, 'set_location', { region: '마포구', ...venue });
-    await command(a, 'save_profile', { nickname: '새 산책 친구', gender: '미공개', bio: '동네 카페를 좋아해요.', interests: ['coffee', 'walk'] });
+    await rejectCommand(a, 'save_profile', { nickname: '새 산책 친구', gender: '미공개', bio: '동네 카페를 좋아해요.', interests: ['coffee', 'walk'] });
+    await command(a, 'save_profile', { nickname: '새 산책 친구', gender: '기타', bio: '동네 카페를 좋아해요.', interests: ['coffee', 'walk'] });
     assert.equal((await query(a, 'self')).active, true);
     assert.equal((await query(a, 'profile', { id: fixture(2) })).id, fixture(2));
   });

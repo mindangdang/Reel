@@ -1,11 +1,18 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, Share } from 'react-native';
 import { setStringAsync } from 'expo-clipboard';
 import { Brand, Busy, Button, Card, Empty, ErrorText, Heading, NavRow, Screen, T } from '@/components/ui';
 import { useApp, useData } from '@/lib/api';
 import { pilotOrigin } from '@/lib/config';
 import { useFriendTeamInvite, useTeamOnboarding, useTeamOnboardingWrite } from './api';
+import {
+  clearPendingFriendInvite, friendInviteCheckFailedCopy, friendInviteCopy,
+  isTerminalInviteState, rememberPendingFriendInvite,
+} from './friend-invite';
+import {
+  clearIssuedFriendInvite, loadIssuedFriendInvite, saveIssuedFriendInvite, type IssuedFriendInvite,
+} from './friend-invite-storage';
 
 const inviteState = { PENDING: '응답 대기 중', ACCEPTED: '수락됨', DECLINED: '거절됨', CANCELLED: '취소됨', EXPIRED: '만료됨' };
 const displayTime = (value: string) =>
@@ -18,16 +25,40 @@ export function FriendTeam({ uid, manage = false }: { uid: string; manage?: bool
   const [linkVisible, setLinkVisible] = useState(false);
   const [shareError, setShareError] = useState(false);
   const [disconnect, setDisconnect] = useState<string>();
+  const [confirmReissue, setConfirmReissue] = useState(false);
+  const [issued, setIssued] = useState<IssuedFriendInvite | null>(null);
   const pending = status.data?.invites.find((invite) => invite.state === 'PENDING');
   const origin = Platform.OS === 'web' ? pilotOrigin ?? globalThis.location?.origin : pilotOrigin;
-  const token = pending ? write.data?.token : undefined;
+  // Re-show the link issued on this device for the still-pending invite, so a
+  // refresh does not force a reissue that would kill the already-shared link.
+  const storedToken = pending && issued?.inviteId === pending.id ? issued.token : undefined;
+  const token = pending ? write.data?.token ?? storedToken : undefined;
   const link = token && origin ? new URL('/friend-team-invite/' + token, origin).href : undefined;
+
+  useEffect(() => {
+    let live = true;
+    void loadIssuedFriendInvite(uid).then((saved) => { if (live) setIssued(saved); });
+    return () => { live = false; };
+  }, [uid]);
+
+  // Persist a freshly issued token against its invite id, and drop a stored
+  // token whose invite is no longer pending (accepted, declined, cancelled).
+  const freshToken = write.data?.token;
+  const pendingId = pending?.id;
+  useEffect(() => {
+    if (freshToken && pendingId) void saveIssuedFriendInvite(uid, { token: freshToken, inviteId: pendingId });
+  }, [freshToken, pendingId, uid]);
+  useEffect(() => {
+    if (status.data && issued && issued.inviteId !== pendingId && !freshToken) {
+      void clearIssuedFriendInvite(uid);
+    }
+  }, [status.data, issued, pendingId, freshToken, uid]);
 
   async function share() {
     if (!link) return;
     try {
-      if (Platform.OS !== 'web') await Share.share({ message: 'Find Friend에서 함께할 팀에 초대해요.\n' + link });
-      else if (globalThis.navigator?.share) await globalThis.navigator.share({ title: 'Find Friend 친구 초대', url: link });
+      if (Platform.OS !== 'web') await Share.share({ message: 'Reel에서 함께할 팀에 초대해요.\n' + link });
+      else if (globalThis.navigator?.share) await globalThis.navigator.share({ title: 'Reel 친구 초대', url: link });
       else if (!await setStringAsync(link)) throw new Error('초대 링크를 복사하지 못했어요.');
       setShared(true);
       setShareError(false);
@@ -36,6 +67,14 @@ export function FriendTeam({ uid, manage = false }: { uid: string; manage?: bool
       setLinkVisible(true);
       setShareError(true);
     }
+  }
+
+  function issue() {
+    setShared(false);
+    setLinkVisible(false);
+    setShareError(false);
+    setConfirmReissue(false);
+    write.mutate({ action: 'invite' });
   }
 
   if (status.isPending) return <Busy />;
@@ -56,19 +95,45 @@ export function FriendTeam({ uid, manage = false }: { uid: string; manage?: bool
     </Card>)}
     {pending ? <T accessibilityLiveRegion="polite">친구가 {displayTime(pending.expiresAt)}까지 응답할 수 있어요.</T>
       : status.data.invites[0] && <T accessibilityLiveRegion="polite">최근 초대 · {inviteState[status.data.invites[0].state]}</T>}
-    {link ? <>
-      <Button label="친구 초대 링크 공유" onPress={() => void share()} />
-      <Button label={linkVisible ? '초대 링크 숨기기' : '초대 링크 직접 보기'} variant="ghost" compact
-        onPress={() => setLinkVisible(!linkVisible)} />
-      {linkVisible && <T selectable type="small">{link}</T>}
-      {shared && <T accessibilityLiveRegion="polite" type="small">친구에게 링크를 전달해 주세요.</T>}
-      {shareError && <T accessibilityLiveRegion="polite" type="small">공유나 복사가 되지 않았어요. 링크를 직접 확인해 주세요.</T>}
-    </> : <Button label={pending ? '새 초대 링크 만들기' : '친구 초대 링크 만들기'} busy={write.isPending}
-      onPress={() => { setShared(false); setLinkVisible(false); setShareError(false); write.mutate({ action: 'invite' }); }} />}
+    <InviteLinkActions link={link} hasPending={Boolean(pending)} confirmReissue={confirmReissue}
+      linkVisible={linkVisible} shared={shared} shareError={shareError} busy={write.isPending}
+      onShare={() => void share()} onToggleLink={() => setLinkVisible(!linkVisible)}
+      onRequestReissue={() => setConfirmReissue(true)} onIssue={issue}
+      onBack={() => setConfirmReissue(false)} />
     {pending && <Button label="초대 취소" variant="ghost" disabled={write.isPending}
-      onPress={() => write.mutate({ action: 'cancel', id: pending.id })} />}
+      onPress={() => write.mutate({ action: 'cancel', id: pending.id }, {
+        onSuccess: () => { setIssued(null); void clearIssuedFriendInvite(uid); },
+      })} />}
     <ErrorText error={write.error} />
   </Card>;
+}
+
+function InviteLinkActions({ link, hasPending, confirmReissue, linkVisible, shared, shareError, busy,
+  onShare, onToggleLink, onRequestReissue, onIssue, onBack }: {
+  link?: string; hasPending: boolean; confirmReissue: boolean; linkVisible: boolean;
+  shared: boolean; shareError: boolean; busy: boolean;
+  onShare: () => void; onToggleLink: () => void; onRequestReissue: () => void;
+  onIssue: () => void; onBack: () => void;
+}) {
+  if (link) return <>
+    <Button label="친구 초대 링크 공유" onPress={onShare} />
+    <Button label={linkVisible ? '초대 링크 숨기기' : '초대 링크 직접 보기'} variant="ghost" compact
+      onPress={onToggleLink} />
+    {linkVisible && <T selectable type="small">{link}</T>}
+    {shared && <T accessibilityLiveRegion="polite" type="small">친구에게 링크를 전달해 주세요.</T>}
+    {shareError && <T accessibilityLiveRegion="polite" type="small">공유나 복사가 되지 않았어요. 링크를 직접 확인해 주세요.</T>}
+  </>;
+  if (hasPending && !confirmReissue) return <>
+    <T accessibilityLiveRegion="polite">이미 보낸 초대 링크가 있어요. 새 링크를 만들면 기존 링크는 사용할 수 없게 돼요.</T>
+    <Button label="새 초대 링크 만들기" variant="ghost" compact disabled={busy}
+      onPress={onRequestReissue} />
+  </>;
+  return <>
+    {hasPending && <T accessibilityLiveRegion="polite">새 링크를 만들면 이미 공유한 기존 링크는 사용할 수 없게 돼요.</T>}
+    <Button label={hasPending ? '기존 링크를 무효로 하고 새 링크 만들기' : '친구 초대 링크 만들기'} busy={busy}
+      onPress={onIssue} />
+    {hasPending && <Button label="돌아가기" variant="ghost" compact onPress={onBack} />}
+  </>;
 }
 
 export function FriendTeamInvite() {
@@ -79,26 +144,71 @@ export function FriendTeamInvite() {
   const self = useData('self');
   const preview = useFriendTeamInvite(token);
   const write = useTeamOnboardingWrite(uid);
+  const state = preview.data?.state;
+  const terminalCopy = friendInviteCopy[state && state !== 'valid' ? state : 'unavailable'];
+
+  // Keep a valid invite resumable through onboarding; once it is accepted,
+  // declined or confirmed invalid, the stored token must not resurface.
+  useEffect(() => {
+    if (!token) return;
+    if (state === 'valid') rememberPendingFriendInvite(token);
+    else if (state && isTerminalInviteState(state)) clearPendingFriendInvite(token);
+  }, [token, state]);
+  useEffect(() => {
+    if (write.isSuccess && (write.variables?.action === 'accept' || write.variables?.action === 'decline')) {
+      clearPendingFriendInvite(token);
+    }
+  }, [write.isSuccess, write.variables, token]);
+
   if (write.isSuccess && write.variables?.action === 'accept') return <Redirect href="/socialing" />;
+  const respond = (action: 'accept' | 'decline') => {
+    if (!token) return;
+    // A failed response usually means the state just changed; re-read the
+    // preview so the screen explains the new state instead of a raw error.
+    write.mutate({ action, token }, { onError: () => void preview.refetch() });
+  };
+  const goOnboarding = (mode: 'login' | 'register') => {
+    if (!token) return;
+    rememberPendingFriendInvite(token);
+    router.push({ pathname: '/onboarding', params: { friendTeamInvite: token, mode } });
+  };
   return <Screen header={false} pageWidth={565}>
     <Brand />
     {!ready || (uid && self.isPending) || (token && preview.isPending) ? <Busy />
-      : preview.error ? <ErrorText error={preview.error} retry={() => void preview.refetch()} />
+      : preview.error ? <Empty title={friendInviteCheckFailedCopy.title} icon="wifi-off">
+        <T>{friendInviteCheckFailedCopy.body}</T>
+        <Button label="다시 확인하기" onPress={() => void preview.refetch()} />
+      </Empty>
       : write.isSuccess && write.variables?.action === 'decline' ? <Empty title="친구 초대를 거절했어요" icon="mail" />
-      : token && preview.data ? <Card>
-        <Heading title="친구와 함께 시작할래요?" subtitle="두 사람의 본인인증과 동의가 확인되면 함께 소셜링을 신청할 수 있어요." />
-        <T type="small">{displayTime(preview.data.expiresAt)}까지 응답할 수 있어요.</T>
-        {self.data?.active ? <>
-          <Button label="친구 초대 수락" busy={write.isPending} onPress={() => write.mutate({ action: 'accept', token })} />
-          <Button label="친구 초대 거절" variant="ghost" disabled={write.isPending}
-            onPress={() => write.mutate({ action: 'decline', token })} />
-        </> : <Button label="로그인하고 친구 초대 확인" onPress={() => router.push({
-          pathname: '/onboarding', params: { friendTeamInvite: token },
-        })} />}
-        <ErrorText error={write.error} />
-      </Card> : <Empty title="사용할 수 없는 친구 초대장이에요" icon="clock">
-        <T>친구에게 새 링크를 요청할 수 있어요.</T>
+      : token && state === 'valid' ? <ValidInviteCard expiresAt={preview.data?.expiresAt}
+        isActive={Boolean(self.data?.active)} hasUid={Boolean(uid)} busy={write.isPending}
+        error={write.error} onRespond={respond} onGoOnboarding={goOnboarding} />
+      : <Empty title={terminalCopy.title} icon="clock">
+        <T>{terminalCopy.body}</T>
+        {state === 'self' && <NavRow href="/onboarding" title="내 초대 링크 다시 보기" icon="users" push />}
       </Empty>}
-    <NavRow href="/onboarding" title="내 가입 상태 보기" icon="users" push />
+    <NavRow href={token ? { pathname: '/onboarding', params: { friendTeamInvite: token } } : '/onboarding'}
+      title="내 가입 상태 보기" icon="users" push />
   </Screen>;
+}
+
+function ValidInviteCard({ expiresAt, isActive, hasUid, busy, error, onRespond, onGoOnboarding }: {
+  expiresAt?: string; isActive: boolean; hasUid: boolean; busy: boolean; error: unknown;
+  onRespond: (action: 'accept' | 'decline') => void;
+  onGoOnboarding: (mode: 'login' | 'register') => void;
+}) {
+  return <Card>
+    <Heading title="친구와 함께 시작할래요?" subtitle="두 사람의 본인인증과 동의가 확인되면 함께 소셜링을 신청할 수 있어요." />
+    {expiresAt && <T type="small">{displayTime(expiresAt)}까지 응답할 수 있어요.</T>}
+    {isActive ? <>
+      <Button label="친구 초대 수락" busy={busy} onPress={() => onRespond('accept')} />
+      <Button label="친구 초대 거절" variant="ghost" disabled={busy}
+        onPress={() => onRespond('decline')} />
+    </> : hasUid ? <Button label="가입 계속하고 친구 초대 확인" onPress={() => onGoOnboarding('register')} />
+      : <>
+        <Button label="로그인하고 친구 초대 확인" onPress={() => onGoOnboarding('login')} />
+        <Button label="회원가입하고 친구 초대 확인" variant="secondary" onPress={() => onGoOnboarding('register')} />
+      </>}
+    <ErrorText error={error} />
+  </Card>;
 }

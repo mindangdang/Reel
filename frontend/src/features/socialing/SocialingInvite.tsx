@@ -1,19 +1,40 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { Brand, Busy, Button, Card, Empty, ErrorText, Heading, NavRow, Screen, T } from '@/components/ui';
+import { Pressable, View } from 'react-native';
+import { Brand, Busy, Button, Card, Empty, ErrorText, Heading, NavRow, Screen, T, useColors } from '@/components/ui';
 import { useApp, useData } from '@/lib/api';
 import { useInvitePreview, useSocialingWrite } from './api';
 import { inviteToken, seoulTime } from './contract';
 
+const loginProviders = [
+  { provider: 'google', label: 'Google 간편 로그인' },
+  { provider: 'kakao', label: '카카오 간편 로그인' },
+  { provider: 'apple', label: 'Apple 간편 로그인' },
+] as const;
+
 export function SocialingWelcome() {
+  const colors = useColors();
   return <Screen header={false} pageWidth={565}>
-    <Brand />
-    <Heading title={'친구와 함께,\n새 친구를 만나세요'} subtitle="보드게임, 운동, 전시처럼 하고 싶은 활동을 고르고, 인증한 친구와 팀을 이뤄 새로운 친구를 만나요." />
-    <Card>
-      <T>친구 연결이 팀 소셜링의 시작이에요. 두 사람의 희망 활동과 일정을 확인한 뒤 서로 맞는 팀을 추천받아요.</T>
-      <Button label="친구와 소셜링 시작" onPress={() => router.push({ pathname: '/onboarding', params: { socialingStart: '1' } })} />
-      <NavRow title="공개 활동 둘러보기" href="/experiences" icon="compass" push />
-      <NavRow title="기존 회원 로그인" href={{ pathname: '/onboarding', params: { socialingStart: '1' } }} icon="log-in" push />
-    </Card>
+    <View style={{ gap: 14, paddingTop: 48, alignItems: 'center' }}>
+      <T type="hero" accessibilityRole="header"
+        style={{ fontSize: 64, lineHeight: 72, fontWeight: '900', letterSpacing: -2.5 }}>Reel</T>
+      <T color={colors.textSecondary} style={{ textAlign: 'center' }}>
+        친구와 함께 가입하고, 새로운 친구를 만나요.
+      </T>
+    </View>
+    <View style={{ gap: 10 }}>
+      {loginProviders.map(({ provider, label }) => <Button key={provider} label={label} variant="secondary"
+        onPress={() => router.push({ pathname: '/onboarding', params: { mode: 'login', provider } })} />)}
+    </View>
+    <View style={{ gap: 6, alignItems: 'center' }}>
+      <Pressable accessibilityRole="link" accessibilityLabel="처음이라면? 회원가입" hitSlop={8}
+        onPress={() => router.push({ pathname: '/onboarding', params: { mode: 'register' } })}>
+        <T type="small" color={colors.textSecondary} style={{ textDecorationLine: 'underline' }}>처음이라면? 회원가입</T>
+      </Pressable>
+      <Pressable accessibilityRole="link" accessibilityLabel="가입 전 앱 둘러보기" hitSlop={8}
+        onPress={() => router.push('/experiences')}>
+        <T type="small" color={colors.textSecondary} style={{ textDecorationLine: 'underline' }}>가입 전 앱 둘러보기</T>
+      </Pressable>
+    </View>
   </Screen>;
 }
 
