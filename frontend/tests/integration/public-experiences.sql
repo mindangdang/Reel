@@ -119,7 +119,8 @@ begin
   insert into app_private.user_intent_activities(intent_id,position,activity_id) values(iid,1,'coffee');
   insert into app_private.v7_market_wait(user_id,region,activity,slot)
     values('10000000-0000-4000-8000-000000000006','seoul-northwest','coffee','weekend')
-    on conflict(user_id,region,activity,slot) do nothing;
+    on conflict(user_id,region,activity,slot) do update set status='WAITING',created_at=now()
+      where v7_market_wait.status='WITHDRAWN';
 end $$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000006',true);

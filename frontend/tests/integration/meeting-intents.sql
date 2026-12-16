@@ -54,7 +54,10 @@ begin
   insert into app_private.social_stories(user_id,text,scope,created_at,expires_at)
     values(first_friend,'주말에 카페에서 과제할까요?','new',t,t+interval '24 hours')
     on conflict(user_id) do update set text=excluded.text,scope=excluded.scope,kind='TEXT',
-      intensity=null,v7=false,created_at=excluded.created_at,expires_at=excluded.expires_at;
+      intensity=null,v7=false,activity_id=null,purpose=null,available_at=null,
+      duration_minutes=null,budget_max=null,accepts_proposals=false,photo=null,
+      id=gen_random_uuid(),version=gen_random_uuid(),
+      created_at=excluded.created_at,expires_at=excluded.expires_at;
   assert jsonb_array_length(public.universal_intent('list')->'intents')=1;
   insert into app_private.user_intents(user_id,title,purpose,method,combination,timezone,
     schedule_condition,frequency,frequency_condition,intensity,scope,status,
