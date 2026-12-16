@@ -161,15 +161,6 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await visible(page.getByLabel('그룹 메시지'));
     assert.equal(await button(page, '내 참가 확정 및 모의 예치').count(), 0);
   }
-  await shot(a, '360-light-free-group-chat');
-  await shot(f, '390-dark-free-group-chat');
-  if (process.env.DONGNE_E2E_SCREENSHOTS === '1') {
-    for (const [page, width, alternate] of [[a, 360, 'dark'], [f, 390, 'light']]) {
-      await page.emulateMedia({ colorScheme: alternate });
-      await shot(page, width + '-' + alternate + '-free-group-chat');
-      await page.emulateMedia({ colorScheme: alternate === 'dark' ? 'light' : 'dark' });
-    }
-  }
   await open(f, '/', button(f, '첫 대화 시작하기'));
   await visible(f.getByRole('link', { name: '공개 활동 둘러보기' }));
   const members = '/my-group?room=' + room;
@@ -181,6 +172,17 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await a.getByLabel('그룹 메시지').fill('협력 보드게임을 찾아볼까요?');
   await button(a, '보내기').click();
   await visible(text(b, '협력 보드게임을 찾아볼까요?'));
+  await visible(text(a, '협력 보드게임을 찾아볼까요?'));
+  await open(f, '/group/' + room, text(f, '협력 보드게임을 찾아볼까요?'));
+  await shot(a, '360-light-free-group-chat');
+  await shot(f, '390-dark-free-group-chat');
+  if (process.env.DONGNE_E2E_SCREENSHOTS === '1') {
+    for (const [page, width, alternate] of [[a, 360, 'dark'], [f, 390, 'light']]) {
+      await page.emulateMedia({ colorScheme: alternate });
+      await shot(page, width + '-' + alternate + '-free-group-chat');
+      await page.emulateMedia({ colorScheme: alternate === 'dark' ? 'light' : 'dark' });
+    }
+  }
   await button(a, '소개 미션 보기').click();
   await button(a, '네 명의 공통점 찾기 작성').click();
   await a.getByLabel('미션 메시지').fill('협력 보드게임, 주말 산책, 조용한 카페를 좋아해요.');
@@ -268,6 +270,8 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await visible(page.getByText(/모의 보증금 예치 완료/));
   }
   await visible(text(f, '약속 확정'));
+  await open(a, '/', button(a, '약속 상세 보기'));
+  await shot(a, '360-light-home-appointment');
   const coordinates = JSON.parse(fixture('checkin-clock'));
   for (const page of active) {
     await page.context().setGeolocation({ ...coordinates, accuracy: 15 });
@@ -323,6 +327,7 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await visible(f.getByRole('button', { name: '그룹원의 개인 요청 받기', pressed: true }));
   await open(a, members, button(a, new RegExp('^' + example + 'F(?: 프로필)?$')));
   await button(a, new RegExp('^' + example + 'F(?: 프로필)?$')).click();
+  await visible(a.getByRole('link', { name: '활동 같이하기' }));
   await shot(a, '360-light-personal-relationship');
   await a.getByRole('link', { name: '활동 같이하기' }).click();
   await visible(heading(a, '함께할 활동 고르기'));

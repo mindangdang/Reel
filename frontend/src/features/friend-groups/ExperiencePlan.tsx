@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { router, useIsFocused } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 import { z } from 'zod';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Skeleton, T } from '@/components/ui';
 import { money } from '@/features/experience-programs/contract';
@@ -71,7 +72,7 @@ export function ExperiencePlan({ match, preview = false, appointment }: {
     {!preview && !appointment && read.data.canAddAvailability &&
       <FollowupAvailability match={match} count={read.data.availabilityCount} />}
     {!options.length && !appointment && <Empty icon="calendar" title="현재 조건에 맞는 공개 장소와 시간이 없어요" />}
-    {(options.length > 0 || Boolean(activity)) && <Card>
+    {(options.length > 0 || Boolean(activity)) && <View style={{ gap: 12 }}>
     <Heading title={appointment ? '다른 시간·장소·활동' : read.data.followup ? '이 멤버와 다음 활동' : '함께할 추천 활동'}
       subtitle={preview ? '양쪽 팀 수락 후 그룹에서 시간과 장소를 정할 수 있어요.' : undefined} />
     {preview && read.data.commonInterests.length > 0 && <T type="small">
@@ -111,7 +112,7 @@ export function ExperiencePlan({ match, preview = false, appointment }: {
       }} />}
     {Boolean(appointment) && expanded && <T type="small">조건을 바꾸면 네 명이 새 약속에 다시 동의해야 해요.</T>}
     <ErrorText error={write.error} />
-    </Card>}
+    </View>}
   </>;
 }
 

@@ -67,6 +67,10 @@ function start(owner, window, activities = ['보드게임', '카페에서 이야
 }
 
 const [first, second, third, fourth] = [start(1, slots), start(3, slots), start(5, slots), start(7, alternate)];
+run(`select app_private.v15_link_friends(${quote(uid(1))},${quote(uid(9))});`);
+assert.equal(asViewer(1, 'status').teamFriend, uid(2));
+assert.equal(asViewer(2, 'status').teamFriend, uid(1));
+assert.equal(run(call(9, 'status')), '');
 run(`begin;
 update app_private.v15_activity_choices set activities=array['custom:이야기 산책'],open_to_new=(uid<>${quote(uid(4))})
   where unit in (${quote(first)},${quote(second)});
