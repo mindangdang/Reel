@@ -10,6 +10,9 @@ import { dateLabel } from '@/lib/format';
 function destination(path: string | null, title: string): Href | undefined {
   if ((path === '/groups' && title === '새 모임 초대') ||
       (path === '/group-applications' && title === '모임 참여 신청 승인')) return '/friend-invites?kind=groups';
+  // v7_market ops_review notifications still carry the retired /try-together
+  // path; send them to the live activity tab instead of a dead button.
+  if (path === '/try-together') return '/activities';
   if (path === '/joint-requests') return { pathname: '/social', params: { section: 'requests', request: 'joint' } };
   if (path === '/conversations') return title.includes('수락')
     ? { pathname: '/social', params: { section: 'chats' } }
@@ -17,8 +20,8 @@ function destination(path: string | null, title: string): Href | undefined {
   if (path === '/my-group') return '/';
   const activity = idSchema.safeParse(path?.match(/^\/my-group\?activity=([^&]+)$/)?.[1]);
   if (activity.success) return { pathname: '/group-activity/[id]', params: { id: activity.data } };
-  if (path === '/social?section=requests' || path === '/settings?section=privacy' || path === '/groups' || path === '/group-applications') return path;
-  const detail = path?.match(/^\/(?:experience-session|experiences|group-activity|group|meeting|lightning|group-recruitment-settings)\/([^/]+)$/);
+  if (path === '/social?section=requests' || path === '/settings?section=privacy' || path === '/groups' || path === '/group-applications' || path === '/socialing') return path;
+  const detail = path?.match(/^\/(?:experience-session|experiences|group-activity|group|meeting|meeting-proposal|activity|lightning|group-recruitment-settings)\/([^/]+)$/);
   if (path && detail && idSchema.safeParse(detail[1]).success) return path as Href;
   return undefined;
 }

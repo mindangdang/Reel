@@ -96,3 +96,58 @@ begin
   assert not has_function_privilege('authenticated','app_private.group_journey_lightning(uuid,boolean)','EXECUTE');
   assert not has_function_privilege('anon','public.group_journey_lightning(uuid,boolean)','EXECUTE');
 end $$;
+
+-- V17.1 (migration 153): the retired branches are removed from the private
+-- bodies themselves, not only blocked by the 152 wrappers. Scoped per
+-- routine because preserved actions reuse some words elsewhere (for
+-- example experience_catalog 'candidates' and universal_intent 'list').
+do $$
+declare bodies jsonb;
+begin
+  select jsonb_object_agg(p.proname,p.prosrc) into bodies
+  from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace
+  where (n.nspname='app_private' and p.proname in (
+      'lightning_read','lightning_write','social_story','group_experience_write',
+      'v7_market','experience_catalog','group_journey_lightning',
+      'universal_intent','v7_discovery'))
+     or (n.nspname='public' and p.proname='group_recruitment_before_pilot');
+  assert bodies->>'lightning_read' !~ $r$'(groups|candidates|venues)'$r$, 'Retired lightning_read branch exists';
+  assert bodies->>'lightning_write' !~ $r$'(create|revise)'$r$, 'Retired lightning_write branch exists';
+  assert bodies->>'lightning_write' !~ 'lightning_schedule', 'Retired lightning schedule call exists';
+  assert bodies->>'social_story' !~ $r$'(set|set_v7)'$r$, 'Retired social_story branch exists';
+  assert bodies->>'social_story' !~ $r$'canPost',true$r$, 'Story posting reported on';
+  assert bodies->>'group_experience_write' !~ $r$'(availability_set|quest_start|role_claim)'$r$,
+    'Retired group_experience_write branch exists';
+  assert bodies->>'v7_market' !~ $r$'wait'$r$, 'Retired v7_market wait branch exists';
+  assert bodies->>'experience_catalog' !~ $r$'feed'$r$, 'Retired experience_catalog feed branch exists';
+  assert bodies->>'group_journey_lightning' ~ 'journey_shared=false'
+    and bodies->>'group_journey_lightning' !~ 'journey_shared=share',
+    'Journey sharing can still be turned on in the body';
+  assert bodies->>'universal_intent' !~ $r$'(save|reactivate)'$r$, 'Retired universal_intent branch exists';
+  assert bodies->>'v7_discovery' !~ $r$'(search|profile)'$r$, 'Retired v7_discovery branch exists';
+  assert bodies->>'v7_discovery' !~ 'v7_queue_routes', 'Retired discovery route queueing exists';
+  assert bodies->>'group_recruitment_before_pilot' !~ $r$'(list|apply)'$r$,
+    'Retired group_recruitment branch exists';
+  assert bodies->>'group_recruitment_before_pilot' !~ 'recruitment_page',
+    'Retired recruitment list call exists';
+  assert bodies->>'group_recruitment_before_pilot' !~ 'insert into app_private.group_recruitment_consent',
+    'New recruitment consent can still be recorded in the body';
+  assert bodies->>'group_recruitment_before_pilot' ~ $r$next_status not in \('PAUSED','CLOSED'\)$r$,
+    'Recruitment can still be reopened in the body';
+  -- Helpers whose only caller was a removed branch stay dropped; helpers
+  -- still used by preserved paths stay.
+  assert to_regprocedure('app_private.recruitment_page(uuid,jsonb,text,integer,integer)') is null,
+    'Dead recruitment_page exists';
+  assert to_regprocedure('app_private.lightning_schedule(jsonb,timestamptz)') is null,
+    'Dead lightning_schedule exists';
+  assert to_regprocedure('app_private.v7_queue_routes(uuid,uuid)') is null,
+    'Dead v7_queue_routes exists';
+  assert to_regprocedure('app_private.v7_options(uuid,text,uuid,text)') is not null,
+    'Preserved v7_options missing';
+  assert to_regprocedure('app_private.parse_intent_terms(jsonb,uuid)') is not null,
+    'Preserved parse_intent_terms missing';
+  assert to_regprocedure('app_private.story_jpeg(bytea)') is not null,
+    'Preserved story_jpeg missing';
+  assert to_regprocedure('app_private.activity_candidates(uuid,uuid,integer)') is not null,
+    'Preserved activity_candidates missing';
+end $$;

@@ -1,4 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { Badge, Button, Card, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { lifestyleLabel } from '@/features/social-profile/lifestyle';
 import { idSchema } from '@/infrastructure/supabase/contracts';
@@ -46,6 +47,26 @@ function Review({ item }: { item: Application }) {
   </Card>;
 }
 
+function RecruitmentClose({ id, status }: { id: string; status: 'OPEN' | 'PAUSED' | 'CLOSED' }) {
+  const settings = useRecruitmentWrite('settings');
+  const [confirmClose, setConfirmClose] = useState(false);
+  return <Card>
+    <T type="h3" accessibilityRole="header">기존 모집 마무리</T>
+    <T accessibilityLiveRegion="polite">{status === 'OPEN' ? '모집이 열려 있어요. 새 신청은 종료됐으니, 모집을 일시중지하거나 종료할 수 있어요.' :
+      status === 'PAUSED' ? '모집이 일시중지 상태예요. 종료하면 검토 중인 신청도 함께 마무리돼요.' : '모집이 종료됐어요.'}</T>
+    {status !== 'CLOSED' && <Row style={{ flexWrap: 'wrap' }}>
+      {status === 'OPEN' && <Button label="모집 일시중지" variant="secondary" busy={settings.isPending}
+        onPress={() => settings.mutate({ groupId: id, status: 'PAUSED' })} />}
+      <Button label={confirmClose ? '모집 종료 확인' : '모집 종료'} variant="secondary" busy={settings.isPending}
+        onPress={() => confirmClose ? settings.mutate({ groupId: id, status: 'CLOSED' },
+          { onSuccess: () => setConfirmClose(false) }) : setConfirmClose(true)} />
+      {confirmClose && <Button label="종료하지 않기" variant="ghost" disabled={settings.isPending}
+        onPress={() => setConfirmClose(false)} />}
+    </Row>}
+    <ErrorText error={settings.error} />
+  </Card>;
+}
+
 export default function Manage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const validId = idSchema.safeParse(id).success;
@@ -64,6 +85,7 @@ export default function Manage() {
               onPress={() => consent.mutate({ groupId: id, agreed: false })} />
             <ErrorText error={consent.error} />
           </Card>}
+          {data.canManage && <RecruitmentClose id={id} status={data.status} />}
           {data.canManage ? <>
             <Heading title="받은 가입 신청" />
             {data.applications.length ? data.applications.map((item) => <Review key={item.id} item={item} />) :

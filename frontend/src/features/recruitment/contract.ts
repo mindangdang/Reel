@@ -33,14 +33,17 @@ const applicationSchema = z.object({
 export const requests = {
   detail: group, refresh: group.extend({ applicationId: idSchema.optional() }), mine: z.strictObject({}),
   summary: z.strictObject({}), manage: group, consent: group.extend({ agreed: z.boolean() }),
+  // Closing an existing recruitment stays available; opening a new one is retired server-side.
+  settings: group.extend({ status: z.enum(['PAUSED', 'CLOSED']) }),
   withdraw: application, review: application.extend({ decision: z.enum(['approve', 'decline']) }),
 };
 export const responses = {
   detail: z.object({ group: cardSchema.nullable(), state: qualification, application: applicationSchema.nullable() }),
   refresh: z.object({ state: qualification }),
   mine: z.array(applicationSchema), summary: z.object({ pending: z.int().nonnegative(), openGroupIds: z.array(idSchema) }),
-  manage: z.object({ canManage: z.boolean(), consent: z.boolean(), applications: z.array(applicationSchema) }),
-  consent: z.object({ id: idSchema }),
+  manage: z.object({ canManage: z.boolean(), consent: z.boolean(), status: recruitmentStatus,
+    applications: z.array(applicationSchema) }),
+  consent: z.object({ id: idSchema }), settings: z.object({ id: idSchema }),
   withdraw: applicationSchema, review: applicationSchema,
 };
 

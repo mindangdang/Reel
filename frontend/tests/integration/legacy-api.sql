@@ -24,6 +24,12 @@ begin
     ('v82_people','search','전체 탐색과 저장 목록 검색은 종료됐어요.','{}'::jsonb),
     ('v82_people','search','전체 탐색과 저장 목록 검색은 종료됐어요.','{"scope":"global"}'::jsonb),
     ('v82_people','search','전체 탐색과 저장 목록 검색은 종료됐어요.','{"scope":"saved"}'::jsonb),
+    ('v82_people','search','전체 탐색과 저장 목록 검색은 종료됐어요.',
+      '{"person":"10000000-0000-4000-8000-000000000002"}'::jsonb),
+    ('v82_people','search','전체 탐색과 저장 목록 검색은 종료됐어요.',
+      '{"scope":"global","person":"10000000-0000-4000-8000-000000000002"}'::jsonb),
+    ('v82_people','search','전체 탐색과 저장 목록 검색은 종료됐어요.',
+      '{"scope":"saved","person":"10000000-0000-4000-8000-000000000002"}'::jsonb),
     ('v82_people','save','사람 저장은 종료됐어요. 저장 해제는 계속 할 수 있어요.',
       '{"person":"10000000-0000-4000-8000-000000000002","enabled":true}'::jsonb),
     ('universal_intent','save','새 만남 의사는 등록할 수 없어요. 기존 의사는 일시중지하거나 삭제할 수 있어요.',
@@ -75,6 +81,7 @@ begin
   -- Preserved paths still delegate to the previous bodies.
   assert (public.social_story('get')->>'canPost')::boolean is false, 'Story posting must stay off';
   assert (public.social_story('get_v7')->>'canPost')::boolean is false, 'V7 story posting must stay off';
+  assert (public.social_story('clear')->>'canPost')::boolean is false, 'Story clear must not report posting on';
   perform public.v82_people('settings');
   perform public.universal_intent('list');
   perform public.v7_discovery('settings');

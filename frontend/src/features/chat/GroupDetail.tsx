@@ -7,6 +7,7 @@ import { FlatList, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Badge, Busy, Button, useColors, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, T } from '@/components/ui';
 import { useExperienceFlags } from '@/features/activities/api';
+import { GroupObligations } from '@/features/experiences/LegacyObligations';
 import { ChatGroupSettings, useChatGroupSettings } from '@/features/groups/ChatGroupSettings';
 import { SocialingMissions } from '@/features/friend-groups/SocialingMissions';
 import { GroupChatActions } from '@/features/friend-groups/GroupChatActions';
@@ -134,6 +135,7 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
     <NavRow href={peopleHref('community', id)} title="이 모임에서 사람 찾기" icon="users" />
     <CommunityActivity id={id} />
     <DiscoveryPreview id={id} scope="community" />
+    <GroupObligations groupId={id} />
     {next && <NavRow href={{ pathname: '/meeting/[id]', params: { id: next.id } }} title={next.title} subtitle={dateLabel(next.startsAt)} icon="calendar" />}
     <Row style={{ flexWrap: 'wrap' }}>
       {item.canChat && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}

@@ -25,7 +25,7 @@ export const availabilitySlot = z.union([
   z.strictObject({ weekday: z.int().min(1).max(7), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }),
 ]);
-export const searchSchema = z.strictObject({
+const searchSchema = z.strictObject({
   activities: z.array(term).min(1).max(5), combination, purpose: purpose.optional(), method: z.literal('offline'),
   timezone: z.string().min(1).max(64), availability: z.array(availabilitySlot).max(6),
   scheduleCondition: condition, frequencyCondition: condition, frequency,

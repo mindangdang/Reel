@@ -79,7 +79,7 @@ begin
   -- Seed the pre-existing consent and open settings directly.
   foreach gid in array array[group_id,paused_id,closed_id,expired_id,capacity_id,history_id] loop
     insert into app_private.group_recruitment_consent(group_id,user_id,joined_at)
-      select group_id,user_id,joined_at from public.group_members where group_id=gid;
+      select gm.group_id,gm.user_id,gm.joined_at from public.group_members gm where gm.group_id=gid;
     insert into app_private.group_recruitment_settings(group_id,status,activity_ids,area,updated_at)
       values(gid,'OPEN',case when gid in (group_id,history_id) then array['cafe-study'] else '{}'::text[] end,
         '마포구',t);

@@ -10,16 +10,16 @@
 
 -- People discovery: global/saved browsing and new saves end. Scoped lists
 -- (program/attended/community/friends), settings and unsaving stay. A
--- single-person lookup (person given) still delegates so existing profile
--- views keep working under the unchanged v82_people_scope policy.
+-- single-person lookup must also name one of those scopes: without a scope
+-- (or with global/saved) it would resurrect the retired random-discovery
+-- policy one known UUID at a time, so it is rejected like a list search.
 alter function public.v82_people(text,jsonb) set schema app_private;
 revoke all on function app_private.v82_people(text,jsonb) from public,anon,authenticated,service_role;
 create function public.v82_people(action text,body jsonb default '{}') returns jsonb
 language plpgsql security definer set search_path='' as $$
 begin
   if action='search' and jsonb_typeof(body)='object'
-     and coalesce(body->>'scope','global') in ('global','saved')
-     and body->>'person' is null then
+     and coalesce(body->>'scope','global') in ('global','saved') then
     raise exception '전체 탐색과 저장 목록 검색은 종료됐어요.';
   end if;
   if action='save' and body->'enabled'='true'::jsonb then

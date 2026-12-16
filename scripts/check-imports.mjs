@@ -29,6 +29,7 @@ const publicModules = new Map([
   ['experience-programs/ProgramCard', ['recruitment']], // Program summary alongside open groups.
   ['experience-programs/connections-api', ['joint-experiences']], // Program participation facts and query keys.
   ['experiences/Followup', ['meetings']], // Follow-up after a verified meeting.
+  ['experiences/LegacyObligations', ['chat', 'meetings']], // Finish pre-retirement quest/role/memory obligations.
   ['experiences/Preferences', ['social-profile']], // Activity notification settings.
   ['friend-groups/GroupChatActions', ['chat']], // Friend-group prompts embedded in chat.
   ['friend-groups/GroupChatIntro', ['chat']], // First-use and revisitable introductions in chat.

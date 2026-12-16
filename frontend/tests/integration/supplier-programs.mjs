@@ -900,10 +900,14 @@ try {
       /전체 탐색과 저장 목록 검색은 종료됐어요/);
     rejected(() => people(1, 'search', { scope: 'saved' }),
       /전체 탐색과 저장 목록 검색은 종료됐어요/);
-    // A single-person lookup still delegates under the scope policy.
-    const matches = people(1, 'search', { person: account(2), purpose: 'friend' });
-    assert.ok(matches.some((row) => row.id === account(2) && row.direct.includes('friend')));
-    assert.deepEqual(people(1, 'search', { person: account(2), region: '범위 외 지역' }), []);
+    // A single-person lookup must name a surviving scope; the retired
+    // global/saved policy cannot be reached one known UUID at a time.
+    for (const body of [{ person: account(2), purpose: 'friend' },
+      { scope: 'global', person: account(2) }, { scope: 'saved', person: account(2) }]) {
+      rejected(() => people(1, 'search', body), /전체 탐색과 저장 목록 검색은 종료됐어요/);
+    }
+    assert.ok(people(1, 'search', { ...scoped, person: account(3) })
+      .some((row) => row.id === account(3)));
     rejected(() => people(1, 'save', { person: account(2), enabled: true }),
       /사람 저장은 종료됐어요/);
     psql(`insert into app_private.v82_saved_people(owner,peer)
