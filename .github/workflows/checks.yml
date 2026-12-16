@@ -76,9 +76,30 @@ jobs:
       - run: uv run --locked --project backend ruff check backend
       - run: uv run --locked --project backend ruff format --check backend
       - run: uv run --locked --project backend pytest backend/tests
-  database:
+  db-plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      database: ${{ steps.plan.outputs.database }}
+      upgrade: ${{ steps.plan.outputs.upgrade }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - id: plan
+        run: node scripts/ci-checks.mjs matrix
+  database-integration-shards:
+    name: Database integration (${{ matrix.shard }})
+    needs: db-plan
     timeout-minutes: 35
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.db-plan.outputs.database) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -95,8 +116,51 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y postgresql-client
           fi
-      - run: npm run test:db
-      - run: node scripts/test-suites.mjs upgrade
+      - run: node scripts/test-suites.mjs database --shard "$SHARD"
+        env:
+          SHARD: ${{ matrix.shard }}
+  database-upgrade-shards:
+    name: Database upgrade (${{ matrix.shard }})
+    needs: db-plan
+    timeout-minutes: 35
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.db-plan.outputs.upgrade) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Ensure PostgreSQL client is installed
+        run: |
+          if ! command -v psql > /dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - run: node scripts/test-suites.mjs upgrade --shard "$SHARD"
+        env:
+          SHARD: ${{ matrix.shard }}
+  database:
+    needs: [db-plan, database-integration-shards, database-upgrade-shards]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: node scripts/ci-checks.mjs database-result
+        env:
+          DATABASE_JOB_RESULTS: ${{ toJSON(needs) }}
   e2e:
     timeout-minutes: 30
     runs-on: ubuntu-24.04

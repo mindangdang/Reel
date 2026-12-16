@@ -17,6 +17,34 @@ Node.js 24, npm과 PostgreSQL 클라이언트 `psql`을 준비합니다. 브라�
 
 Edge Function 검사는 [CI](../.github/workflows/checks.yml)와 동일한 Deno 버전에서 타입, 서명, 오류 이벤트의 민감 정보 제외를 확인합니다.
 
+## 원격 선택 검사
+
+로컬 검증 전 `npm run test:preflight`로 Node, npm, psql, 잠긴 Supabase CLI의 실행 여부, 로컬 쓰기 및 루프백 포트를 확인합니다. CLI가 캐시에 없으면 출력된 명령으로 준비합니다. `npm run test:preflight -- --probe`는 frozen Native Runtime을 설치·기동하고 `test-stack-isolation`을 수행한 뒤 자체 스택을 삭제합니다. 로컬 DB 검사에는 Docker가 필요하지 않습니다.
+
+Fast checks는 지정한 브랜치의 카탈로그에서 대상을 확인합니다. `database`, `upgrade`, `e2e`에는 대상이 하나 이상 필요하며 쉼표나 공백으로 구분합니다. 중복 이름은 한 번만 실행합니다. `static`, `web-security`, `ai-gateway`, `legacy`는 대상 입력을 비웁니다. Static은 lint·typecheck·structure와 main 공통 조상 기준 quality ratchet을 실행합니다.
+
+```bash
+npm run test:db -- --list
+node scripts/test-suites.mjs upgrade --list
+npm run test:e2e -- --list
+
+gh workflow run fast-checks.yml --ref BRANCH -f suite=database -f targets=social-groups,meeting-proposals
+gh workflow run fast-checks.yml --ref BRANCH -f suite=upgrade -f targets=v16.1
+gh workflow run fast-checks.yml --ref BRANCH -f suite=web-security
+gh run list --workflow fast-checks.yml --branch BRANCH --json databaseId,headSha,status,conclusion,url
+gh run view RUN_ID --json headSha,conclusion,url
+gh run watch RUN_ID --exit-status
+gh run view RUN_ID --log-failed
+```
+
+- **로컬 DB 가능** · `npm run test:db -- social-groups` 또는 `node scripts/test-suites.mjs upgrade v16.1`을 실행합니다.
+- **Actions 실행 권한 있음** · CLI 또는 `POST /repos/mindangdang/find_friend/actions/workflows/fast-checks.yml/dispatches`에 `{"ref":"BRANCH","inputs":{"suite":"database","targets":"social-groups"}}`를 보냅니다. GitHub App 또는 fine-grained 자격 증명은 이 저장소의 **Actions: write** 권한이 필요합니다. 실행 ID와 실제 checkout SHA를 비교합니다. [GitHub dispatch API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+- **Actions 실행 권한 없음** · 저장소 쓰기 권한이 있는 사용자가 Actions → Fast checks → Run workflow에서 대상 브랜치, suite 및 targets를 선택합니다. Muse의 App 설치 권한은 대상 환경에서 확인해야 합니다. [GitHub 수동 실행](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+
+GitHub는 새 workflow 파일이 기본 브랜치에 올라온 후 수동 실행을 허용합니다. 대상 브랜치에도 해당 workflow가 있어야 하므로 main을 먼저 반영합니다. 병합 후 main에서 `database / test-stack-isolation`, `upgrade / v16.1`, `web-security`를 실행하고 각각의 Run ID, checkout SHA, 결과를 확인합니다. 빈 DB 대상을 제출하면 검증 단계에서 실패해야 합니다. [GitHub 이벤트 조건](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+
+App checks는 Draft를 포함한 PR과 main에서 전체 검사를 실행합니다. DB 통합과 업그레이드는 독립 Runner에 분산됩니다. Job Summary에 대상별 시간, 실패 단계, 가능한 경우 SQLSTATE, 재현 명령이 표시됩니다. `database`는 계획과 두 매트릭스가 모두 성공했을 때 통과합니다. Fast checks는 전체 App checks의 병합 검사를 대신할 수 없습니다.
+
 ## 로컬 DB와 브라우저에서 확인
 
 ```bash
