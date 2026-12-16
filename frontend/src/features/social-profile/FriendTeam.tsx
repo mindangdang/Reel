@@ -199,7 +199,7 @@ function ValidInviteCard({ expiresAt, isActive, hasUid, busy, error, onRespond, 
 }) {
   return <Card>
     <Heading title="친구와 함께 시작할래요?" subtitle="두 사람의 본인인증과 동의가 확인되면 함께 소셜링을 신청할 수 있어요." />
-    {Boolean(expiresAt) && <T type="small">{displayTime(expiresAt)}까지 응답할 수 있어요.</T>}
+    {expiresAt ? <T type="small">{displayTime(expiresAt)}까지 응답할 수 있어요.</T> : null}
     {isActive ? <>
       <Button label="친구 초대 수락" busy={busy} onPress={() => onRespond('accept')} />
       <Button label="친구 초대 거절" variant="ghost" disabled={busy}
