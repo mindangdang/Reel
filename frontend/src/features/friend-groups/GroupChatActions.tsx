@@ -15,8 +15,8 @@ const starters = [
   { label: '인사 건네기', message: '안녕하세요! 저는 동네에서 가볍게 같이할 친구를 만나고 싶어요.' },
 ];
 
-export function GroupChatActions({ room, now, showStarters, draft, answer }: {
-  room: string; now: number; showStarters: boolean; draft: (value: string) => void; answer: (id: string) => void;
+export function GroupChatActions({ room, now, showStarters, draft, answer, compact = false }: {
+  room: string; now: number; showStarters: boolean; draft: (value: string) => void; answer: (id: string) => void; compact?: boolean;
 }) {
   const activities = useGroupActivities(room);
   const conversation = useGroupConversation(room);
@@ -35,6 +35,12 @@ export function GroupChatActions({ room, now, showStarters, draft, answer }: {
   const basis = candidates[0] ?? authored ?? activities.data?.find((item) => item.system && item.state === 'VOTING'
     && item.options.every((slot) => Date.parse(slot) <= now));
   const groupSize = (group.data?.members.length ?? 3) + 1;
+
+  if (compact && group.data?.room === room) return <>
+    {(group.data.socialing?.experienceFlow || group.data.socialing?.review)
+      && <SocialingMissions key={room} room={room} />}
+    <ErrorText error={activities.error} retry={() => void activities.refetch()} />
+  </>;
 
   if (group.data?.room === room && group.data.socialing?.experienceFlow && group.data.socialing.match) return <>
     <ExperiencePlan match={group.data.socialing.match} />

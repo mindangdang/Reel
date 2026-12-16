@@ -87,7 +87,7 @@ export const roundSchema = z.object({
   enabled: z.boolean(), eligible: z.boolean(), unit: z.uuid().nullable(), round: z.uuid().nullable(),
   deadline: z.string().nullable(), availableAt: z.string().nullable(),
   outcome: z.enum(['MATCHED', 'UNASSIGNED', 'WITHDRAWN', 'REMATCH', 'UNAVAILABLE', 'NO_RESPONSE', 'REVIEW_REQUIRED']).nullable(),
-  activities: z.array(z.string()), candidates: z.array(roundCandidate),
+  activities: z.array(z.string()), candidates: z.array(roundCandidate).max(3),
   submitted: z.boolean(), partnerSubmitted: z.boolean(), selected: z.array(z.uuid()), partnerSelected: z.array(z.uuid()),
   myRematch: z.boolean(), partnerRematch: z.boolean(),
   rematch: z.object({ available: z.boolean(), cost: z.number(), waitHours: z.number() }),

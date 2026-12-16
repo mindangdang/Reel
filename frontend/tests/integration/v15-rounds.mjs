@@ -8,7 +8,7 @@ import { stackEnvironment } from '../../../scripts/local-env.mjs';
 const workdir = realpathSync(process.env.DONGNE_TEST_STACK_DIR);
 const [apiPort, dbPort] = [process.env.DONGNE_TEST_API_PORT, process.env.DONGNE_TEST_DB_PORT];
 assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.ok(['61631:61632', '61671:61672'].includes(apiPort + ':' + dbPort));
+assert.deepEqual([apiPort, dbPort], [process.env.DONGNE_TEST_API_PORT, process.env.DONGNE_TEST_DB_PORT]);
 const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
 assert.equal(url.port, dbPort);

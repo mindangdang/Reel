@@ -16,6 +16,7 @@ import { GroupWorkspace } from './GroupWorkspace';
 import { useFriendCommitment } from './commitment-api';
 import { conversationStage, openGroupPoll } from './group-engagement';
 import { TeamOffer } from './TeamOffer';
+import { deriveSocialingHomeView } from './home-state';
 import { IntroDeck } from './IntroDeck';
 import { ExperiencePlan } from './ExperiencePlan';
 import { IntroSafety } from './IntroSafety';
@@ -60,6 +61,12 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
   };
   const invite = group?.state === 'PROPOSED' || group?.state === 'ACCEPTED';
   const closed = group?.engagement && ['EXPIRED', 'CLOSED'].includes(group.engagement.state) ? group.engagement : undefined;
+  const idleHome = deriveSocialingHomeView({
+    hasCandidates: Boolean(round.data?.candidates.length),
+    state: socialing.data?.state,
+    teamComplete: Boolean(team.data?.complete),
+    friendInvitePending: Boolean(team.data?.invites.some((item) => item.state === 'PENDING')),
+  });
   return <Screen pageWidth={720} location={region} back={manage}>
     {manage && <Heading title={section === 'activity' ? '그룹 활동' : '그룹 관리'} />}
     {!manage && !active && !status.isPending && <Heading title="오늘의 다음 행동" subtitle="지금 필요한 한 가지를 먼저 확인해요." />}
@@ -67,13 +74,8 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
     <ErrorText error={status.error} retry={() => void status.refetch()} />
     {group && !active && <>
       {group.state === 'IDLE' && team.data?.enabled && <Card>
-        <Heading title={round.data?.candidates.length ? '이번 추천을 친구와 확인해 주세요'
-          : socialing.data?.state === 'WAITING' ? '조건이 맞는 상대 팀을 찾고 있어요'
-            : socialing.data?.state === 'ACCEPTED' ? '우리 팀의 희망 활동과 일정을 골라 주세요'
-              : team.data.complete ? '친구와 함께할 활동을 골라 보세요'
-                : team.data.invites.some((item) => item.state === 'PENDING') ? '친구의 가입을 기다리고 있어요'
-                  : '먼저 친구와 연결해 주세요'} />
-        <NavRow title={team.data.complete ? '내 팀 소셜링 열기' : '친구 연결 확인'} href={team.data.complete ? '/socialing' : '/onboarding'}
+        <Heading title={idleHome.title} />
+        <NavRow title={idleHome.action} href={team.data.complete ? '/socialing' : '/onboarding'}
           icon="users" push />
       </Card>}
       {group.state === 'IDLE' && team.data?.enabled === false && <Card>
@@ -107,18 +109,14 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
       <ErrorText error={write.error} />
     </>}
     {active && group ? <>
-      {group.socialing && studyingCards && <SocialingContext details={group.socialing} />}
       {studyingCards ? <>
         {group.engagement && <GroupEngagementNotice engagement={group.engagement} />}
         <IntroDeck key={active} group={group} room={active} initial={Math.max(0, unseen)} close={closeIntro} />
       </>
         : <>
           {group.socialing && <>
-            <SocialingContext details={group.socialing} />
             {manage && !section && !member && <NavRow href={{ pathname: '/group/[id]', params: { id: active } }}
               title="그룹 대화 열기" icon="message-circle" push />}
-            <NavRow href={{ pathname: '/socialing-group/[id]', params: { id: active } }}
-              title="그룹 일상 공유와 장소 혜택" icon="users" push />
           </>}
           {manage ? <GroupWorkspace key={active + ':' + (member ?? '')} group={group} room={active} initialMember={member} section={section}
             settings={settingsRoom === active} onToggleSettings={() => setSettingsRoom((shown) => shown === active ? undefined : active)}
@@ -132,7 +130,7 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
         </>}
       {group.introRequired && <IntroSafety group={group} room={active} />}
     </> : null}
-    {!active && <NavRow href="/activities" title="공개 활동 둘러보기" subtitle="소셜링과 별도로 신청할 수 있어요." icon="compass" />}
+    <NavRow href="/activities" title="공개 활동 둘러보기" subtitle="소셜링과 별도로 신청할 수 있어요." icon="compass" />
   </Screen>;
 }
 
@@ -200,12 +198,11 @@ function GroupOverview({ group, room, self }: {
         </Pressable>)}
       </Row>
       {engagement && <GroupEngagementNotice engagement={engagement} />}
-      <Button label="그룹 대화하기" icon="message-circle" onPress={() => router.push(chat)} />
+      <Button label="그룹 대화와 약속 보기" icon="message-circle" onPress={() => router.push(chat)} />
     </Card>
     <Card>
       <Heading title={next.title} subtitle={next.subtitle} />
       <Button label={next.label} icon={next.href.pathname === chat.pathname ? 'message-circle' : 'calendar'} onPress={() => router.push(next.href)} />
     </Card>
-    <NavRow href="/my-group" title="그룹 관리 및 재매칭" icon="settings" push />
   </>;
 }

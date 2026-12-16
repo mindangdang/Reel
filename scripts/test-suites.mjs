@@ -3,6 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { get } from 'node:http';
+import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -49,6 +50,27 @@ const configurations = { database, e2e: Object.fromEntries(browser.map((name) =>
 delete process.env.SUPABASE_STACK;
 const env = { ...process.env, SUPABASE_EXPERIMENTAL_STACK: '1' };
 
+async function allocatePorts(count) {
+  const reservations = [];
+  try {
+    for (let index = 0; index < count; index += 1) {
+      const server = createServer();
+      await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', resolve);
+      });
+      reservations.push(server);
+    }
+    return reservations.map((server) => {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Could not reserve a disposable test port.');
+      return String(address.port);
+    });
+  } finally {
+    await Promise.all(reservations.map((server) => new Promise((resolve) => server.close(resolve))));
+  }
+}
+
 async function command(executable, args, options = {}) {
   const child = spawn(executable, args, { cwd: projectRoot, env, stdio: 'inherit', ...options });
   const [code, signal] = await once(child, 'exit');
@@ -94,7 +116,7 @@ function prepareStack(root, ports, version = '999999999999') {
 }
 
 async function verifyUpgrade(label, version, explain) {
-  const ports = ['61651', '61652', '61653'];
+  const ports = await allocatePorts(3);
   const [apiPort, dbPort] = ports;
   const root = mkdtempSync(join(homedir(), '.find-friend-upgrade-'));
   const workdir = join(root, 'infrastructure');
@@ -261,8 +283,7 @@ function loadTestFixtures(stack, kind) {
 }
 
 async function run(kind, names, extra) {
-  const ports = { e2e: ['61641', '61642', '61643'], legacy: ['61661', '61662', '61663'],
-    benchmark: ['61671', '61672', '61673'] }[kind] ?? ['61631', '61632', '61633'];
+  const ports = await allocatePorts(kind === 'e2e' ? 4 : 3);
   const [apiPort, dbPort] = ports;
   // Supabase CLI v3.5.0's native Edge Runtime on Linux cannot read projects under /tmp.
   const root = mkdtempSync(join(homedir(), '.find-friend-test-'));
@@ -271,7 +292,7 @@ async function run(kind, names, extra) {
   let web;
   let webExited;
   try {
-    prepareStack(root, ports);
+    prepareStack(root, ports.slice(0, 3));
     runDatabase('install', { workdir });
     started = true;
     runDatabase('start', { workdir });
@@ -287,7 +308,7 @@ async function run(kind, names, extra) {
 
     const testEnv = { ...env, DONGNE_TEST_STACK_DIR: workdir, DONGNE_TEST_API_PORT: apiPort, DONGNE_TEST_DB_PORT: dbPort };
     if (kind === 'e2e') {
-      const webPort = '18081';
+      const webPort = ports[3];
       const url = 'http://127.0.0.1:' + webPort;
       Object.assign(testEnv, {
         DONGNE_E2E_STACK_DIR: workdir, DONGNE_E2E_API_PORT: apiPort, DONGNE_E2E_DB_PORT: dbPort,

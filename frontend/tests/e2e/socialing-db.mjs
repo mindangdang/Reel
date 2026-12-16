@@ -11,7 +11,7 @@ const workdir = realpathSync(setting('STACK_DIR'));
 const apiPort = setting('API_PORT');
 const dbPort = setting('DB_PORT');
 assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.deepEqual([apiPort, dbPort], ['61641', '61642']);
+assert.deepEqual([apiPort, dbPort], [process.env.DONGNE_E2E_API_PORT, process.env.DONGNE_E2E_DB_PORT]);
 const url = new URL(setting('DB_URL'));
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
 assert.equal(url.port, dbPort);

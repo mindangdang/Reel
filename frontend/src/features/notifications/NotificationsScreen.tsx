@@ -10,7 +10,9 @@ function destination(path: string | null, title: string): Href | undefined {
   if ((path === '/groups' && title === '새 모임 초대') ||
       (path === '/group-applications' && title === '모임 참여 신청 승인')) return '/friend-invites?kind=groups';
   if (path === '/joint-requests') return { pathname: '/social', params: { section: 'requests', request: 'joint' } };
-  if (path === '/conversations') return { pathname: '/social', params: { section: title.includes('수락') ? 'chats' : 'requests' } };
+  if (path === '/conversations') return title.includes('수락')
+    ? { pathname: '/social', params: { section: 'chats' } }
+    : { pathname: '/social', params: { section: 'requests', request: 'interest' } };
   if (path === '/my-group') return '/';
   const activity = idSchema.safeParse(path?.match(/^\/my-group\?activity=([^&]+)$/)?.[1]);
   if (activity.success) return { pathname: '/group-activity/[id]', params: { id: activity.data } };

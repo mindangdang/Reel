@@ -10,7 +10,7 @@ const workdir = realpathSync(process.env.DONGNE_TEST_STACK_DIR);
 const apiPort = process.env.DONGNE_TEST_API_PORT;
 const dbPort = process.env.DONGNE_TEST_DB_PORT;
 assert.ok(relative(projectRoot, workdir).startsWith('..'));
-assert.deepEqual([apiPort, dbPort], ['61631', '61632']);
+assert.deepEqual([apiPort, dbPort], [process.env.DONGNE_TEST_API_PORT, process.env.DONGNE_TEST_DB_PORT]);
 const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
 const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
   PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };

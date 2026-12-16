@@ -1,8 +1,35 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { supabase } from '@/infrastructure/supabase/client';
+import { rpcOutput } from '@/infrastructure/supabase/rpc';
+import { queryClient, useApp } from '@/lib/api';
+import { configured } from '@/lib/config';
+import { discoveryPreferences } from './route-contract';
 
 let subscriptionNumber = 0;
+
+export function useDiscoveryPreferences(enabled: boolean) {
+  const uid = useApp((state) => state.uid);
+  const ready = useApp((state) => state.ready);
+  return useQuery({
+    queryKey: [uid, 'discovery_preferences'],
+    enabled: ready && configured && Boolean(uid && enabled),
+    queryFn: () => rpcOutput('discovery_preferences', 'get', {}, discoveryPreferences),
+  });
+}
+
+export function useSaveDiscoveryPreferences() {
+  const uid = useApp((state) => state.uid);
+  return useMutation({
+    mutationFn: (body: { ageTolerance: number; maxTravelMinutes: number }) =>
+      rpcOutput('discovery_preferences', 'set', body, discoveryPreferences),
+    onSuccess: (preferences) => {
+      if (uid && uid === useApp.getState().uid) {
+        queryClient.setQueryData([uid, 'discovery_preferences'], preferences);
+      }
+    },
+  });
+}
 
 export function useDiscoveryRevisions(uid: string | null, active: boolean | undefined) {
   const cache = useQueryClient();

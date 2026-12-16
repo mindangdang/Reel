@@ -116,7 +116,19 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   if (item.introRequired) return <RequiredChatIntro room={id} />;
   const remaining = daysLeft(item.deadline, self.data?.now);
   const next = meetings.data?.find((m) => m.groupId === id && ['VOTING', 'FUNDING', 'CONFIRMED'].includes(m.status));
-  const summary = <View style={{ gap: 11, paddingBottom: 8 }}>
+  const summary = item.friendGroup ? <View style={{ gap: 8, paddingBottom: 8 }}>
+    <Row style={{ justifyContent: 'space-between', gap: 8 }}>
+      <View style={{ flex: 1, gap: 3 }}>
+        <T type="h3" accessibilityRole="header">{item.name}</T>
+        <T type="small" color={colors.textSecondary}>{item.memberCount}명 · {item.members.map((member) => member.nickname).join(', ')}</T>
+      </View>
+      <Button variant="ghost" label={settings ? '채팅 보기' : '더보기'} icon={settings ? 'message-circle' : 'more-horizontal'}
+        compact onPress={() => setSettings(!settings)} />
+    </Row>
+    {next ? <NavRow href={{ pathname: '/meeting/[id]', params: { id: next.id } }}
+      title={next.title} subtitle={dateLabel(next.startsAt)} icon="calendar" />
+      : <NavRow href="/my-group?section=activity" title="약속·활동 조율" icon="calendar" push />}
+  </View> : <View style={{ gap: 11, paddingBottom: 8 }}>
     <Heading title={item.name} subtitle={item.description} />
     {Boolean(item.intentTitle) && <Badge icon="calendar">{item.intentTitle}</Badge>}
     <Row style={{ flexWrap: 'wrap', gap: 5 }}>
@@ -125,14 +137,9 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
         <Badge tone="attention" icon="clock">첫 만남까지 {remaining}일</Badge>}
     </Row>
     <T type="small" color={colors.textSecondary}>구성원 · {item.members.map((member) => member.nickname).join(', ')}</T>
-    {item.friendGroup ? <>
-      <NavRow href="/" title="홈에서 그룹 활동과 멤버 보기" icon="users" />
-      <ChatMemberIntroductions room={id} />
-    </> : <>
-      <NavRow href={peopleHref('community', id)} title="이 모임에서 사람 찾기" icon="users" />
-      <CommunityActivity id={id} />
-      <DiscoveryPreview id={id} scope="community" />
-    </>}
+    <NavRow href={peopleHref('community', id)} title="이 모임에서 사람 찾기" icon="users" />
+    <CommunityActivity id={id} />
+    <DiscoveryPreview id={id} scope="community" />
     {next && <NavRow href={{ pathname: '/meeting/[id]', params: { id: next.id } }} title={next.title} subtitle={dateLabel(next.startsAt)} icon="calendar" />}
     <Row style={{ flexWrap: 'wrap' }}>
       {!item.friendGroup && activated && flags.data?.activities && <Button label="그룹 소개와 기록" variant="ghost" compact icon="map"
@@ -140,14 +147,18 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
       {!item.friendGroup && item.canChat && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}
       {!item.friendGroup && item.status === 'VERIFIED' && <Button label="이 그룹에서 번개약속 제안" variant="ghost" compact
         icon="zap" onPress={() => router.push({ pathname: '/lightning-new', params: { groupId: id } })} /> }
-      <Button variant="ghost" label={settings ? '채팅 보기' : '그룹 설정'} icon={settings ? 'message-circle' : 'settings'} compact onPress={() => setSettings(!settings)} />
+      <Button variant="ghost" label={settings ? '채팅 보기' : '그룹 설정'} icon={settings ? 'message-circle' : 'settings'}
+        compact onPress={() => setSettings(!settings)} />
     </Row>
     <ErrorText error={update.error} />
   </View>;
 
   if (settings || !activated) return <Screen back>
     {summary}
-    {settings ? <ChatGroupSettings item={item} uid={uid} controls={controls} update={update} onBlock={refreshPrivacy} />
+    {settings ? <>
+      {item.friendGroup && <ChatMemberIntroductions room={id} />}
+      <ChatGroupSettings item={item} uid={uid} controls={controls} update={update} onBlock={refreshPrivacy} />
+    </>
       : <Empty title={item.status === 'FORMING' ? '친구의 응답을 기다리고 있어요' : '모집이 종료됐어요'} icon="users">
       <T color={colors.textSecondary}>참여 {item.memberCount}명 · 응답 대기 {item.pendingCount}명 · 거절 {item.declinedCount}명</T>
       {item.status === 'FORMING' && <T color={colors.textSecondary}>3명이 모이면 단체 채팅이 열려요.</T>}
@@ -196,13 +207,13 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
       }}
       ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 14 }}>
         {summary}
-        <Row><Icon name="message-circle" /><T type="h3" accessibilityRole="header">단체 채팅</T></Row>
+        {!item.friendGroup && <Row><Icon name="message-circle" /><T type="h3" accessibilityRole="header">단체 채팅</T></Row>}
         {item.friendGroup && item.canChat && <GroupChatActions room={id} now={self.data ? Date.parse(self.data.now) : loadedAt}
+          showStarters={false} draft={() => undefined} answer={() => undefined} compact />}
+        {!item.friendGroup && item.canChat && <GroupChatActions room={id} now={self.data ? Date.parse(self.data.now) : loadedAt}
           showStarters={chat.isSuccess && !combined.some((message) => message.kind !== 'SYSTEM') && !hasDraft}
           draft={(value) => { if (!draft.hasText()) draft.write(value); input.current?.focus(); }}
           answer={(prompt) => { setReply(undefined); setPromptId(prompt); input.current?.focus(); }} />}
-        {composingMoment && upload.ready && !upload.draft && <Button label="사진 미션" icon="image" compact variant="ghost"
-          onPress={() => setMomentComposer({ mission: '' })} />}
         {!item.canChat && <T color={colors.textSecondary}>
           지금은 채팅 기록을 읽을 수 있어요. 메시지를 보내려면 활동 중인 구성원 {item.friendGroup ? 2 : 3}명이 필요해요.
         </T>}

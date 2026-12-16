@@ -67,7 +67,8 @@ function ProfileContent({ self }: { self: Self }) {
     </Card>
     <Card>
       <T type="h3" accessibilityRole="header">친구와 만남</T>
-      <NavRow href="/friends" title="가입 친구와 실제 관계" icon="users" />
+      <NavRow href="/settings?section=team" title="가입 친구·팀 연결 관리" subtitle="초대, 수락, 연결 해제" icon="users" />
+      <NavRow href="/friends" title="실제 만난 친구" subtitle="개인 대화와 함께할 활동" icon="user-check" />
       <NavRow href="/activity-history" title="만남 기록" icon="clock" />
       <NavRow href="/my-applications" title="공개 활동 신청 내역" icon="calendar" />
     </Card>

@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Share } from 'react-native';
+import { Avatar } from '@/components/photos';
 import { Button, Busy, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, T } from '@/components/ui';
 import { useFriendGroup } from '@/features/friend-groups/api';
 import { useApp, useData } from '@/lib/api';
@@ -86,10 +87,13 @@ function StartSocialing({ initial, now, region, districts, saveInvite, v15, frie
     <ErrorText error={write.error} />
   </>;
   // The response is kept by the screen that manages the draft, even after status changes.
-  async function invite() {
-    const result = await write.mutateAsync({ action: mode === 'known' ? 'invite_peer' : 'invite',
-      body: { ...conditions, ...(mode === 'known' ? { peer } : {}) } });
-    if (result.token) saveInvite({ id: result.id, token: result.token });
+  function invite() {
+    write.mutate({ action: mode === 'known' ? 'invite_peer' : 'invite',
+      body: { ...conditions, ...(mode === 'known' ? { peer } : {}) } }, {
+      onSuccess: (result) => {
+        if (result.token) saveInvite({ id: result.id, token: result.token });
+      },
+    });
   }
   return <>
     <Heading title="어떤 방식으로 만날까요?" subtitle="함께할 활동을 골라요. 매칭과 첫 대화는 무료예요." />
@@ -109,7 +113,7 @@ function StartSocialing({ initial, now, region, districts, saveInvite, v15, frie
     {mode === 'solo' ? <MatchForm key={conditions.activity} paired={false} now={now} busy={write.isPending} label="매칭 신청"
       submit={(consent) => write.mutate({ action: 'solo', body: { ...conditions, ...consent, version: 1 } })} />
       : <Button label={mode === 'known' ? '파트너 요청 보내기' : '초대 링크 만들기'}
-        busy={write.isPending} disabled={mode === 'known' && !peer} onPress={() => void invite().catch(() => undefined)} />}
+        busy={write.isPending} disabled={mode === 'known' && !peer} onPress={invite} />}
     <ErrorText error={write.error} />
   </>;
 }
@@ -202,10 +206,17 @@ function AssignedGroup() {
     return <NavRow title="내 그룹에서 결과 보기" href="/my-group" icon="users" push />;
   }
   return <Card>
-    <T type="h3">공통 일정</T>
-    {data.socialing.windows.map((window) => <T key={window.start}>
-      {seoulTime(window.start)}–{seoulTime(window.end, false)}
-    </T>)}
-    <NavRow title="그룹 대화 열기" href={{ pathname: '/group/[id]', params: { id: data.room } }} icon="users" push />
+    <Heading title="매칭 성공" subtitle={`${data.socialing.activity} · 서울 ${data.socialing.district}`} />
+    <T type="h3">함께 만날 사람들</T>
+    <Row style={{ flexWrap: 'wrap', gap: 12 }}>
+      {data.members.map((member) => <Row key={member.id} style={{ gap: 6 }}>
+        <Avatar path={data.intro.find((intro) => intro.id === member.id)?.photo} name={member.name} size={38} />
+        <T type="small">{member.name}</T>
+      </Row>)}
+    </Row>
+    <T type="small">공통 희망 활동 · {data.socialing.activity}</T>
+    <T type="small">공통 가능 일정 · {data.socialing.windows.map((window) =>
+      seoulTime(window.start) + '–' + seoulTime(window.end, false)).join(' · ')}</T>
+    <NavRow title="그룹 채팅 시작" href={{ pathname: '/group/[id]', params: { id: data.room } }} icon="message-circle" push />
   </Card>;
 }

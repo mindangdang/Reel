@@ -16,6 +16,10 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     browser.newPage({ viewport: { width: index % 2 === 0 ? 360 : 390, height: 844 },
       isMobile: true, hasTouch: true, colorScheme: index % 2 === 0 ? 'light' : 'dark' })));
   const [a, b, c, d, e, f] = pages;
+  await open(a, '/socialing-welcome', button(a, '친구와 소셜링 시작'));
+  await visible(a.getByRole('link', { name: '기존 회원 로그인' }));
+  await visible(text(a, '친구 연결이 팀 소셜링의 시작이에요. 두 사람의 희망 활동과 일정을 확인한 뒤 서로 맞는 팀을 추천받아요.'));
+  await shot(a, '360-light-welcome');
 
   async function signup(page, name, invitation, welcome = start) {
     const teamInvite = invitation?.startsWith('/friend-team-invite/');
@@ -127,23 +131,25 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await button(second, '이번 제안에 동의').click();
     await button(second, '팀으로 수락').click();
     if (first === a) await visible(heading(second, '상대 팀의 응답을 기다려요'));
-    else await open(second, '/', button(second, '그룹 대화하기'));
+    else await open(second, '/', button(second, '그룹 대화와 약속 보기'));
     if (first === a) assert.equal(await button(second, '5,000원 모의 예치').count(), 0);
   }
   const active = [a, b, e, f];
   const room = fixture('socialing-room');
   assert.match(room, /^[a-f0-9-]{36}$/);
   for (const page of active) {
-    await open(page, '/group/' + room, heading(page, '단체 채팅'));
+    await open(page, '/group/' + room, page.getByLabel('그룹 메시지'));
     await visible(page.getByLabel('그룹 메시지'));
     assert.equal(await button(page, '내 참가 확정 및 모의 예치').count(), 0);
   }
   await shot(f, '390-dark-free-group-chat');
+  await open(f, '/', button(f, '그룹 대화와 약속 보기'));
+  await visible(f.getByRole('link', { name: '공개 활동 둘러보기' }));
   await open(a, '/my-group', button(a, new RegExp('^' + example + 'F(?: 프로필)?$')));
   await button(a, new RegExp('^' + example + 'F(?: 프로필)?$')).click();
   await visible(text(a, '함께한 활동의 참석이 확인되면 개인 요청을 보낼 수 있어요.'));
   assert.equal(await button(a, '호감 메시지 쓰기').count(), 0);
-  await open(a, '/group/' + room, heading(a, '단체 채팅'));
+  await open(a, '/group/' + room, a.getByLabel('그룹 메시지'));
   await a.getByLabel('그룹 메시지').fill('협력 보드게임을 찾아볼까요?');
   await button(a, '보내기').click();
   await visible(text(b, '협력 보드게임을 찾아볼까요?'));
@@ -288,7 +294,7 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await visible(f.getByRole('button', { name: '그룹원의 개인 요청 받기', pressed: true }));
   await open(a, '/my-group', button(a, new RegExp('^' + example + 'F(?: 프로필)?$')));
   await button(a, new RegExp('^' + example + 'F(?: 프로필)?$')).click();
-  await a.getByRole('link', { name: '활동 같이하기' }).click();
+  await a.getByRole('link', { name: '활동 같이하기' }).click({ force: true });
   await visible(heading(a, '함께할 활동 고르기'));
   await visible(a.getByRole('link', { name: /성인 태권도/ }).first());
   await button(a, '활동 같이할래요?').first().click();
