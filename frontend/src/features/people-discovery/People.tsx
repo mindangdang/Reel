@@ -132,7 +132,6 @@ function PersonCard({ person, scope, scopeId }: { person: Person; scope: Scope; 
         href={{ pathname: '/direct-proposal', params: { personId: person.id, scope, scopeId } }} />}
       <NavRow title="함께할 프로그램 추천" icon="compass" href={{ pathname: '/activities',
         params: { peer: person.id, scope, scopeId } }} />
-      {person.met && <NavRow title="재만남과 번개약속" icon="repeat" href={{ pathname: '/connections', params: { person: person.id } }} />}
       <Row style={styles.wrap}>
         <NavRow title="신고" icon="flag" href={{ pathname: '/report', params: { userId: person.id } }} />
         <Button label={confirmBlock ? '차단 확인' : '차단'} variant="ghost" compact busy={safety.isPending}

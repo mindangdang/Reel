@@ -7,49 +7,29 @@ import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { applyLocalMigrations, projectRoot, runDatabase } from './local-db.mjs';
+import { applyLocalMigrations, failureDiagnostic, projectRoot, runDatabase } from './local-db.mjs';
 import { prepareTestIdentity, verifiedTestStack } from './test-stack.mjs';
-import browser from '../frontend/tests/e2e/run.cjs';
+import { configurations, cutoffs, selectNames, shardNames } from './test-suite-catalog.mjs';
+import { suiteReporter } from './test-suite-report.mjs';
 
 const integration = 'frontend/tests/integration/';
-const database = {
-  'test-stack-isolation': [integration + 'test-stack-isolation.mjs'],
-  'friend-groups': [integration + 'friend-groups.mjs'],
-  'v15-rounds': [integration + 'v15-rounds.mjs'],
-  'v16-moments': [integration + 'v16-moments.mjs'],
-  'v16-notifications': [integration + 'v16-notifications.mjs'],
-  'v15-commitments': integration + 'v15-commitments.sql',
-  'team-onboarding': [integration + 'team-onboarding.mjs'],
-  'socialing-team': [integration + 'friend-groups.mjs', 'socialing-team'],
-  socialing: [integration + 'friend-groups.mjs', 'socialing'],
-  'pilot-readiness': [integration + 'pilot-readiness.mjs'],
-  'release-security': [integration + 'release-security.mjs'],
-  'group-commitment': [integration + 'friend-groups.mjs', 'commitment'],
-  'friend-group-conversation': [integration + 'friend-groups.mjs', 'conversation'],
-  'social-groups': ['--test', '--test-force-exit', integration + 'social-groups.test.mjs'],
-  'meeting-proposals': [integration + 'meeting-proposals.mjs'],
-  'program-enrollment': [integration + 'program-enrollment.mjs'],
-  'supplier-direct-meetings': [integration + 'supplier-programs.mjs'],
-  'joint-enrollment': [integration + 'supplier-programs.mjs', 'joint-business'],
-  'activity-connections': [integration + 'supplier-programs.mjs', 'activity-connections'],
-  'community-quality': [integration + 'supplier-programs.mjs', 'community-quality'],
-};
-const benchmarks = {
-  'v15-rounds': [integration + 'v15-rounds.mjs', '--benchmark'],
-  socialing: [integration + 'friend-groups.mjs', 'benchmark-socialing'],
-  proposals: [integration + 'meeting-proposals.mjs', 'benchmark'],
-  programs: [integration + 'program-enrollment.mjs', 'benchmark'],
-  suppliers: [integration + 'supplier-programs.mjs', 'benchmark'],
-  'suppliers-scaled': [integration + 'supplier-programs.mjs', 'benchmark-scaled'],
-  'community-pods': [integration + 'supplier-programs.mjs', 'community-pods-benchmark'],
-  'people-search': [integration + 'supplier-programs.mjs', 'benchmark-search'],
-};
-const configurations = { database, e2e: Object.fromEntries(browser.map((name) =>
-  [name, ['frontend/tests/e2e/run.cjs', name]])), benchmark: benchmarks };
 
 // Resolve the stack by the temporary working directory, even if a developer selected another stack.
 delete process.env.SUPABASE_STACK;
 const env = { ...process.env, SUPABASE_EXPERIMENTAL_STACK: '1' };
+let interruption;
+let activeChild;
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    interruption ??= signal;
+    activeChild?.kill(signal);
+  });
+}
+
+function checkInterrupted() {
+  if (interruption) throw Object.assign(new Error('Test run interrupted by ' + interruption), { signal: interruption });
+}
 
 async function allocatePorts(count) {
   const reservations = [];
@@ -72,10 +52,16 @@ async function allocatePorts(count) {
   }
 }
 
-async function command(executable, args, options = {}) {
+async function command(executable, args, { cleanup = false, ...options } = {}) {
+  if (!cleanup) checkInterrupted();
   const child = spawn(executable, args, { cwd: projectRoot, env, stdio: 'inherit', ...options });
-  const [code, signal] = await once(child, 'exit');
-  if (code !== 0) throw new Error(`${args[0]} failed (${signal ?? code}).`);
+  if (!cleanup) activeChild = child;
+  try {
+    const [code, signal] = await once(child, 'close');
+    if (code !== 0) throw Object.assign(new Error(`${executable} failed (${signal ?? code}).`), { status: code, signal });
+  } finally {
+    if (!cleanup) activeChild = undefined;
+  }
 }
 
 function stackFiles() {
@@ -88,9 +74,10 @@ function stackFiles() {
     && !file.split('/').some((part) => part.startsWith('.env')));
 }
 
-function supabase({ workdir, id }, args) {
+function supabase({ workdir, id }, args, cleanup = false) {
   return command('npm', ['exec', '--yes', '--package=supabase@3.5.0', '--',
-    'supabase', ...args, ...(id ? ['--stack', id] : []), '--workdir', workdir], { stdio: ['ignore', 'ignore', 'inherit'] });
+    'supabase', ...args, ...(id ? ['--stack', id] : []), '--workdir', workdir],
+  { stdio: ['ignore', 'ignore', 'inherit'], cleanup });
 }
 
 function copyStackFiles(root, accepts) {
@@ -116,9 +103,12 @@ function prepareStack(root, ports, version = '999999999999') {
   writeFileSync(config, contents);
 }
 
-async function startTestStack(fixture, version) {
+async function startTestStack(fixture, version, stage) {
   for (let attempt = 1; ; attempt++) {
+    stage('prepare stack');
+    checkInterrupted();
     const ports = await allocatePorts(3);
+    checkInterrupted();
     // The native Edge Runtime cannot read projects under /tmp on Linux.
     const prefix = fixture === 'upgrade' ? '.find-friend-upgrade-' : '.find-friend-test-';
     const root = mkdtempSync(join(realpathSync(homedir()), prefix));
@@ -127,14 +117,17 @@ async function startTestStack(fixture, version) {
     try {
       prepareStack(root, ports, version);
       const identity = prepareTestIdentity(workdir, ports, fixture);
+      stage('native runtime install');
       runDatabase('install', { workdir });
       installed = true;
+      stage('start stack and apply migrations');
       runDatabase('start', { workdir });
+      stage('verify stack identity');
       const stack = verifiedTestStack({ ...identity, fixturesLoaded: false });
       return { root, identity, stack };
     } catch (error) {
       try {
-        if (installed) await supabase({ workdir }, ['stack', 'destroy', '--yes']);
+        if (installed) await supabase({ workdir }, ['stack', 'destroy', '--yes'], true);
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
@@ -147,19 +140,22 @@ async function startTestStack(fixture, version) {
 
 async function destroyTestStack(root, target) {
   try {
-    await supabase(target, ['stack', 'destroy', '--yes']);
+    await supabase(target, ['stack', 'destroy', '--yes'], true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
 
-async function verifyUpgrade(label, version, explain) {
-  const { root, stack } = await startTestStack('upgrade', version);
+async function verifyUpgrade(label, version, explain, stage) {
+  const { root, stack } = await startTestStack('upgrade', version, stage);
+  let failed = false;
   try {
-    const psql = (input) => execFileSync('psql', ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'], {
+    const psql = (input) => execFileSync('psql', ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose'], {
       input, encoding: 'utf8', env: stack.pgEnv,
     }).trim();
+    stage('load historical fixtures', integration + 'group-history-fixture.sql');
     psql(readFileSync(join(projectRoot, integration, 'group-history-fixture.sql'), 'utf8'));
+    stage('load version fixtures');
     const friendGroups = label !== 'v10';
     const exchange = version >= '202612090086';
     const fixture = readFileSync(join(projectRoot, integration, 'friend-group-upgrade.sql'), 'utf8');
@@ -269,6 +265,7 @@ async function verifyUpgrade(label, version, explain) {
     const columns = (table) => (addedColumns[table] ?? []).map((name) => `'${name}'`).join(',');
     const snapshot = () => tables.map((table) => psql(`select count(*)||':'||md5(string_agg(row,row order by row)) from
       (select (to_jsonb(t)-array[${columns(table)}]::text[])::text row from ${table} t) s;`));
+    stage('snapshot historical rows');
     const before = snapshot();
     assert.ok(before.every(Boolean), 'Historical tables must contain fixture data');
     if (label === 'v13.2') {
@@ -279,10 +276,13 @@ async function verifyUpgrade(label, version, explain) {
     }
     const plans = explain && readFileSync(join(projectRoot, integration, 'friend-group-plans.sql'), 'utf8');
     if (plans) console.log('V11.2 execution plans\n' + psql(plans));
+    stage('apply forward migrations');
     const pending = stackFiles().filter((file) => versionOf(file) > version);
     copyStackFiles(root, (file) => pending.includes(file));
     assert.equal(applyLocalMigrations(stack.target), pending.length);
+    stage('verify migration idempotence');
     assert.equal(applyLocalMigrations(stack.target), 0);
+    stage('verify legacy catalog', integration + 'legacy-catalog.sql');
     psql(readFileSync(join(projectRoot, integration, 'legacy-catalog.sql'), 'utf8'));
     if (label === 'v13.2') {
       assert.equal(psql(`delete from app_private.friend_group_queue
@@ -291,19 +291,25 @@ async function verifyUpgrade(label, version, explain) {
     if (label === 'v13.2' || label === 'v17.0') {
       psql(readFileSync(join(projectRoot, integration, 'legacy-api.sql'), 'utf8'));
     }
+    stage('verify preserved rows');
     assert.deepEqual(snapshot(), before);
     if (label === 'v15.0') {
       assert.equal(psql(`select enabled from app_private.v16_moment_policy where singleton`), 'f');
     }
     if (plans) console.log('Current execution plans\n' + psql(plans.replace(/^select 'Waiting queue';[\s\S]*?(?=^select 'Point ledger';)/m, '')));
     process.stdout.write(`PASS ${label.toUpperCase()} → current, ${pending.length} migrations, ${tables.length} preserved tables, no second application\n`);
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
+    if (!failed) stage('destroy stack');
     await destroyTestStack(root, stack.target);
   }
 }
 
 async function waitForExpo(url, web) {
   for (let attempt = 0; attempt < 120; attempt++) {
+    checkInterrupted();
     if (web.exitCode !== null || web.signalCode !== null) throw new Error('Expo exited before it was ready.');
     const status = await new Promise((resolve) => {
       const request = get(url + '/status', { agent: false, signal: AbortSignal.timeout(5_000) }, (response) => {
@@ -323,10 +329,16 @@ async function waitForExpo(url, web) {
 
 function runSql(pgEnv, ...files) {
   const input = files.map((file) => readFileSync(join(projectRoot, file), 'utf8')).join('\n');
-  execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1'], {
-    input, env: pgEnv,
-    stdio: ['pipe', 'inherit', 'inherit'],
-  });
+  try {
+    execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose'], {
+      input, env: pgEnv,
+      stdio: ['pipe', 'inherit', 'pipe'],
+    });
+  } catch (error) {
+    const diagnostic = failureDiagnostic(error);
+    if (diagnostic) console.error(diagnostic.trim());
+    throw Object.assign(new Error('SQL test command failed.'), { status: error.status, stderr: error.stderr, code: error.code });
+  }
 }
 
 function loadTestFixtures(identity, pgEnv) {
@@ -341,102 +353,146 @@ function loadTestFixtures(identity, pgEnv) {
   verifiedTestStack(identity);
 }
 
-async function run(kind, names, extra) {
-  const { root, identity, stack } = await startTestStack(kind === 'e2e' ? 'e2e' : 'history');
-  const testEnv = { ...env, DONGNE_TEST_STACK_DIR: identity.workdir, DONGNE_TEST_RUN_ID: identity.runId };
+async function run(kind, names, extra, report) {
+  let testStack;
   let web;
   let webExited;
+  let failures = 0;
   try {
-    loadTestFixtures(identity, stack.pgEnv);
-    if (kind !== 'e2e') runSql(stack.pgEnv, integration + 'legacy-catalog.sql', integration + 'legacy-api.sql');
+    const setupError = await report.measure('stack setup', async (stage) => {
+      testStack = await startTestStack(kind === 'e2e' ? 'e2e' : 'history', undefined, stage);
+      const { identity, stack } = testStack;
+      stage('load fixtures');
+      loadTestFixtures(identity, stack.pgEnv);
+      if (kind !== 'e2e') {
+        stage('verify catalog and retired RPCs');
+        runSql(stack.pgEnv, integration + 'legacy-catalog.sql', integration + 'legacy-api.sql');
+      }
+    });
+    if (setupError) throw setupError;
+
+    const { identity, stack } = testStack;
+    const testEnv = { ...env, DONGNE_TEST_STACK_DIR: identity.workdir, DONGNE_TEST_RUN_ID: identity.runId };
     if (kind === 'legacy') {
       console.log('PASS fresh DB catalog and authenticated retired RPC rejection');
-      await command(process.execPath, [integration + 'legacy-fixtures.mjs'], { env: testEnv });
+      const error = await report.measure('legacy', async (stage) => {
+        stage('test', integration + 'legacy-fixtures.mjs');
+        await command(process.execPath, [integration + 'legacy-fixtures.mjs'], { env: testEnv });
+      });
+      if (error) throw error;
       return;
     }
 
     if (kind === 'e2e') {
-      const [webPort] = await allocatePorts(1);
-      const url = 'http://127.0.0.1:' + webPort;
-      testEnv.DONGNE_E2E_URL = url;
-      web = spawn(process.execPath, [join(projectRoot, 'node_modules/expo/bin/cli'), 'start',
-        '--web', '--host', 'localhost', '--port', webPort, '--max-workers', '2'], {
-        cwd: join(projectRoot, 'frontend'), stdio: ['ignore', 'inherit', 'inherit'],
-        env: { ...env, CI: 'true', EXPO_NO_DOTENV: '1',
-          EXPO_PUBLIC_DEPLOYMENT_ENV: 'local',
-          EXPO_PUBLIC_SUPABASE_URL: stack.env.API_URL, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: stack.env.PUBLISHABLE_KEY,
-          EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL: stack.env.API_URL, EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY: stack.env.PUBLISHABLE_KEY,
-          EXPO_PUBLIC_DONGNE_DEV_APP_MODE: 'mock' },
+      const error = await report.measure('Expo setup', async (stage) => {
+        stage('start Expo');
+        const [webPort] = await allocatePorts(1);
+        const url = 'http://127.0.0.1:' + webPort;
+        testEnv.DONGNE_E2E_URL = url;
+        web = spawn(process.execPath, [join(projectRoot, 'node_modules/expo/bin/cli'), 'start',
+          '--web', '--host', 'localhost', '--port', webPort, '--max-workers', '2'], {
+          cwd: join(projectRoot, 'frontend'), stdio: ['ignore', 'inherit', 'inherit'],
+          env: { ...env, CI: 'true', EXPO_NO_DOTENV: '1',
+            EXPO_PUBLIC_DEPLOYMENT_ENV: 'local',
+            EXPO_PUBLIC_SUPABASE_URL: stack.env.API_URL, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: stack.env.PUBLISHABLE_KEY,
+            EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL: stack.env.API_URL, EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY: stack.env.PUBLISHABLE_KEY,
+            EXPO_PUBLIC_DONGNE_DEV_APP_MODE: 'mock' },
+        });
+        webExited = once(web, 'close');
+        await Promise.race([
+          waitForExpo(url, web),
+          webExited.then(() => { throw new Error('Expo exited before it was ready.'); }),
+        ]);
       });
-      webExited = once(web, 'close');
-      await Promise.race([
-        waitForExpo(url, web),
-        webExited.then(() => { throw new Error('Expo exited before it was ready.'); }),
-      ]);
+      if (error) throw error;
     }
 
-    let failures = 0;
     for (const [index, name] of names.entries()) {
       console.log(`\n[${kind}] ${name}`);
-      if (index) {
-        verifiedTestStack({ ...identity, fixturesLoaded: false });
-        await supabase(stack.target, ['db', 'reset', '--local']);
-        const resetStack = verifiedTestStack({ ...identity, fixturesLoaded: false });
-        loadTestFixtures(identity, resetStack.pgEnv);
-      }
-      try {
+      let ready = false;
+      const error = await report.measure(name, async (stage) => {
+        stage('verify suite can start');
+        checkInterrupted();
+        if (index) {
+          stage('verify stack identity before reset');
+          verifiedTestStack({ ...identity, fixturesLoaded: false });
+          stage('reset and reapply migrations');
+          await supabase(stack.target, ['db', 'reset', '--local']);
+          stage('reload fixtures');
+          const resetStack = verifiedTestStack({ ...identity, fixturesLoaded: false });
+          loadTestFixtures(identity, resetStack.pgEnv);
+        }
+        ready = true;
         const suite = configurations[kind][name];
+        stage('test', typeof suite === 'string' ? suite : suite.find((arg) => arg.startsWith('frontend/tests/')));
         if (typeof suite === 'string') runSql(verifiedTestStack(identity).pgEnv, suite);
         else await command(process.execPath, [...suite, ...extra], { env: testEnv });
-        console.log(`PASS ${name}`);
-      } catch (error) {
-        failures++;
-        console.error(`FAIL ${name}: ${error.message}`);
-      }
+      });
+      // A failed reset invalidates the shared stack for the remaining suites.
+      if (interruption) checkInterrupted();
+      if (error && !ready) throw error;
+      if (error) failures++;
     }
     if (failures) throw new Error(`${failures}/${names.length} ${kind} suites failed.`);
   } finally {
-    if (web) {
-      web.kill();
-      await webExited.catch(() => undefined);
+    if (testStack) {
+      const error = await report.measure('stack cleanup', async (stage) => {
+        try {
+          if (web) {
+            stage('stop Expo');
+            web.kill();
+            await webExited;
+          }
+        } finally {
+          stage('destroy stack');
+          await destroyTestStack(testStack.root, testStack.stack.target);
+        }
+      });
+      if (error) throw error;
     }
-    await destroyTestStack(root, stack.target);
   }
 }
 
 async function main() {
   const [kind, ...selection] = process.argv.slice(2);
-  if (kind === 'upgrade') {
-    const explain = selection[0] === '--plans';
-    const cutoffs = [
-      ['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'],
-      ['v11.2', '202612100087'], ['v11.3', '202612100091'], ['v12', '202612100097'], ['v12.1', '202612100102'], ['v12.2', '202612110104'], ['v12.3', '202612110108'],
-      ['v13.0', '202612120113'], ['v13.1', '202612130119'], ['v13.2', '202612130123'], ['v13.2.1', '202612130126'], ['v14.0', '202612140132'],
-      ['v15.0', '202612150139'], ['v16.0', '202612150144'], ['v16.1', '202612150145'],
-      ['v17.0', '202612160151'],
-    ];
-    if (selection.length > 1 || selection.length === 1 && !explain && !cutoffs.some(([label]) => label === selection[0])) {
-      throw new Error('Use upgrade, upgrade --plans, or upgrade followed by a version.');
-    }
-    for (const [label, version] of cutoffs.filter(([item]) => explain || !selection.length || item === selection[0])) {
-      await verifyUpgrade(label, version, explain && label === 'v11.2');
-    }
+  if (!Object.hasOwn(configurations, kind) && kind !== 'upgrade' && kind !== 'legacy') {
+    throw new Error('Choose database, e2e, benchmark, upgrade or legacy.');
+  }
+  if (kind === 'legacy' && selection.length) throw new Error('Legacy does not accept suite targets.');
+  const available = kind === 'upgrade' ? cutoffs.map(([label]) => label) : Object.keys(configurations[kind] ?? {});
+  if (selection.length === 1 && selection[0] === '--list' && available.length) {
+    console.log(available.join('\n'));
     return;
   }
-  if (kind === 'legacy' && !selection.length) return run(kind, [], []);
-  if (!Object.hasOwn(configurations, kind)) throw new Error('Choose database, e2e, benchmark, or upgrade.');
-  const available = configurations[kind];
-  if (selection.length === 1 && selection[0] === '--list') {
-    console.log(Object.keys(available).join('\n'));
-    return;
-  }
+  if (selection[0] === '--shard' && selection.length !== 2) throw new Error('Pass exactly one shard index.');
+  const shard = selection[0] === '--shard' ? selection[1] : undefined;
+  const explain = kind === 'upgrade' && selection.length === 1 && selection[0] === '--plans';
+  const command = reproductionCommand(kind, selection);
   if (kind === 'benchmark' && (!selection.length || selection[0].startsWith('--'))) selection.unshift('people-search');
   const extra = kind === 'benchmark' ? selection.splice(1) : [];
-  const names = [...new Set(selection.length ? selection : Object.keys(available))];
-  if (names.some((name) => !Object.hasOwn(available, name))) {
-    throw new Error('Choose from: ' + Object.keys(available).join(', '));
+  const names = shard ? shardNames(kind, shard)
+    : kind === 'legacy' ? ['legacy'] : selectNames(kind, explain ? [] : selection);
+  const scope = shard ? 'Full CI shard ' + shard : !selection.length || explain ? 'all suites' : 'selected suites';
+  const report = suiteReporter(kind, names, { scope, command });
+  try {
+    if (kind !== 'upgrade') return await run(kind, names, extra, report);
+    let failures = 0;
+    const versions = new Map(cutoffs);
+    for (const label of names) {
+      const error = await report.measure(label, (stage) =>
+        verifyUpgrade(label, versions.get(label), explain && label === 'v11.2', stage));
+      if (interruption) checkInterrupted();
+      if (error) failures++;
+    }
+    if (failures) throw new Error(`${failures}/${names.length} upgrade suites failed.`);
+  } finally {
+    report.finish();
   }
-  await run(kind, names, extra);
+}
+
+function reproductionCommand(kind, selection) {
+  // Benchmark flags are free-form; they are not needed in CI reports.
+  return ['node', 'scripts/test-suites.mjs', kind, ...(kind === 'benchmark' ? [] : selection)].join(' ');
 }
 
 main().catch((error) => {

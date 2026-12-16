@@ -29,7 +29,7 @@ export function DiscoveryPreview({ id, scope, open }: { id: string; scope: 'prog
     },
   });
   if (consent.isPending) return null;
-  if (!consent.data && !(open ?? status.data)) return null;
+  if (!consent.data && (scope === 'community' || !(open ?? status.data))) return null;
   return <>
     <T type="small">가입을 검토 중인 사용자에게 이 곳에서 내 공개 프로필을 보여줘요.</T>
     <Button label={consent.data ? '가입 전 프로필 공개 철회' : '가입 전 프로필 공개 동의'}

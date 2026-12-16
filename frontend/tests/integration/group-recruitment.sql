@@ -8,7 +8,7 @@ declare
   candidate constant uuid:='10000000-0000-4000-8000-000000000004';
   alternate constant uuid:='10000000-0000-4000-8000-000000000005';
   alternate_two constant uuid:='10000000-0000-4000-8000-000000000006';
-  group_id uuid:=gen_random_uuid();
+  v_group_id uuid:=gen_random_uuid();
   paused_id uuid:=gen_random_uuid();
   closed_id uuid:=gen_random_uuid();
   expired_id uuid:=gen_random_uuid();
@@ -33,7 +33,7 @@ begin
   foreach uid in array array[host,first_member,second_member,candidate,alternate,alternate_two] loop
     perform app_private.mock_transit_routing(uid);
   end loop;
-  foreach gid in array array[group_id,paused_id,closed_id,expired_id,capacity_id,history_id] loop
+  foreach gid in array array[v_group_id,paused_id,closed_id,expired_id,capacity_id,history_id] loop
     insert into public.groups(id,creator,name,description,status,created_at,activated_at,deadline,first_verified_at)
       values(gid,host,'V6.2.1 검증 모임','모집 공개 소개','ACTIVE',t-interval '2 days',t-interval '2 days',deadline,
         case when gid=history_id then t-interval '1 day' end);
@@ -65,31 +65,31 @@ begin
 
   perform set_config('request.jwt.claim.sub',host::text,true);
   begin
-    perform public.group_recruitment('settings',jsonb_build_object('groupId',group_id,'status','OPEN'));
+    perform public.group_recruitment('settings',jsonb_build_object('groupId',v_group_id,'status','OPEN'));
     raise assert_failure using message='Retired recruitment opening accepted';
   exception when raise_exception then
     assert sqlerrm='모집을 새로 열 수 없어요. 일시중지와 종료는 계속 할 수 있어요.', sqlerrm;
   end;
   begin
-    perform public.group_recruitment('consent',jsonb_build_object('groupId',group_id,'agreed',true));
+    perform public.group_recruitment('consent',jsonb_build_object('groupId',v_group_id,'agreed',true));
     raise assert_failure using message='Retired recruitment consent accepted';
   exception when raise_exception then
     assert sqlerrm='모집 공개 동의는 새로 할 수 없어요. 동의 철회는 계속 할 수 있어요.', sqlerrm;
   end;
   -- Seed the pre-existing consent and open settings directly.
-  foreach gid in array array[group_id,paused_id,closed_id,expired_id,capacity_id,history_id] loop
+  foreach gid in array array[v_group_id,paused_id,closed_id,expired_id,capacity_id,history_id] loop
     insert into app_private.group_recruitment_consent(group_id,user_id,joined_at)
       select gm.group_id,gm.user_id,gm.joined_at from public.group_members gm where gm.group_id=gid;
     insert into app_private.group_recruitment_settings(group_id,status,activity_ids,area,updated_at)
-      values(gid,'OPEN',case when gid in (group_id,history_id) then array['cafe-study'] else '{}'::text[] end,
+      values(gid,'OPEN',case when gid in (v_group_id,history_id) then array['cafe-study'] else '{}'::text[] end,
         '마포구',t);
   end loop;
 
   perform set_config('request.jwt.claim.sub',candidate::text,true);
-  group_data:=public.group_recruitment('detail',jsonb_build_object('groupId',group_id,'criteria',activity));
+  group_data:=public.group_recruitment('detail',jsonb_build_object('groupId',v_group_id,'criteria',activity));
   assert group_data->>'state'='eligible', group_data::text;
-  perform public.group_recruitment('detail',jsonb_build_object('groupId',group_id,'criteria',activity));
-  assert (select count(*) from public.audit_logs where actor=candidate and entity=group_id and event='recruitment_detail')=1;
+  perform public.group_recruitment('detail',jsonb_build_object('groupId',v_group_id,'criteria',activity));
+  assert (select count(*) from public.audit_logs where actor=candidate and entity=v_group_id and event='recruitment_detail')=1;
   assert group_data#>>'{group,memberCount}'='3' and group_data#>>'{group,area}'='마포구';
   assert not (group_data->'group' ?| array['members','point','chat','meetings','deposits','availability']);
   begin
@@ -98,29 +98,29 @@ begin
   exception when raise_exception then
     assert sqlerrm='공개 모집 목록은 종료됐어요.', sqlerrm;
   end;
-  assert public.group_recruitment('detail',jsonb_build_object('groupId',group_id,'criteria',
+  assert public.group_recruitment('detail',jsonb_build_object('groupId',v_group_id,'criteria',
     activity||'{"purpose":"hobby"}'))->>'state'='unavailable';
   assert (public.group_recruitment('detail',jsonb_build_object('groupId',history_id,'criteria',activity))#>>'{group,hasMet}')::boolean;
   begin
-    perform public.group_recruitment('settings',jsonb_build_object('groupId',group_id,'status','CLOSED'));
+    perform public.group_recruitment('settings',jsonb_build_object('groupId',v_group_id,'status','CLOSED'));
     raise assert_failure using message='outsider changed group recruitment';
   exception when raise_exception then null;
   end;
   begin
-    perform public.group_recruitment('apply',jsonb_build_object('groupId',group_id,'criteria',activity,'message','010-2222-1234'));
+    perform public.group_recruitment('apply',jsonb_build_object('groupId',v_group_id,'criteria',activity,'message','010-2222-1234'));
     raise assert_failure using message='Retired recruitment application accepted';
   exception when raise_exception then
     assert sqlerrm='새 모집 신청은 종료됐어요. 기존 신청은 확인하고 철회할 수 있어요.', sqlerrm;
   end;
   update public.private_user_data set accepting_invites=false where user_id=candidate;
-  group_data:=public.group_recruitment('detail',jsonb_build_object('groupId',group_id,'criteria',activity));
+  group_data:=public.group_recruitment('detail',jsonb_build_object('groupId',v_group_id,'criteria',activity));
   assert group_data->>'state'='eligible' and not (group_data->'group' ?| array['members','point','chat','meetings','deposits','availability']);
   update public.transit_time_cache set expires_at=t-interval '1 second'
     where (from_id,to_id) in ((candidate,host),(host,candidate));
-  assert public.group_recruitment('detail',jsonb_build_object('groupId',group_id,'criteria',activity))->>'state'='checking';
-  assert public.group_recruitment('refresh',jsonb_build_object('groupId',group_id,'criteria',activity))->>'state'='eligible';
+  assert public.group_recruitment('detail',jsonb_build_object('groupId',v_group_id,'criteria',activity))->>'state'='checking';
+  assert public.group_recruitment('refresh',jsonb_build_object('groupId',v_group_id,'criteria',activity))->>'state'='eligible';
   begin
-    perform public.group_recruitment('apply',jsonb_build_object('groupId',group_id,'criteria',activity));
+    perform public.group_recruitment('apply',jsonb_build_object('groupId',v_group_id,'criteria',activity));
     raise assert_failure using message='Retired recruitment application accepted while read-only';
   exception when raise_exception then
     assert sqlerrm='새 모집 신청은 종료됐어요. 기존 신청은 확인하고 철회할 수 있어요.', sqlerrm;
@@ -129,7 +129,7 @@ begin
   update public.private_user_data set accepting_invites=true where user_id=candidate;
   -- Seed the pre-existing pending applications directly.
   insert into app_private.group_join_applications(group_id,applicant_id,criteria,message,created_at,expires_at)
-    values(group_id,candidate,app_private.intent_search_input(activity),'함께 공부해요',t,t+interval '72 hours')
+    values(v_group_id,candidate,app_private.intent_search_input(activity),'함께 공부해요',t,t+interval '72 hours')
     returning id into application_id;
   insert into app_private.group_join_applications(group_id,applicant_id,created_at,expires_at)
     values(closed_id,candidate,t,t+interval '72 hours'),(expired_id,candidate,t,t+interval '72 hours');
@@ -145,27 +145,27 @@ begin
   perform set_config('request.jwt.claim.sub',host::text,true);
   group_data:=public.group_recruitment('summary');
   assert group_data->'pending'='3'::jsonb, 'The host sees all pending requests before processing them';
-  assert group_data->'openGroupIds' @> jsonb_build_array(group_id);
+  assert group_data->'openGroupIds' @> jsonb_build_array(v_group_id);
   perform public.group_recruitment('settings',jsonb_build_object('groupId',closed_id,'status','CLOSED'));
   update app_private.group_join_applications set expires_at=t-interval '1 second' where group_join_applications.group_id=expired_id;
   perform app_private.recruitment_maintenance();
   assert exists(select 1 from app_private.group_join_applications where group_join_applications.group_id=expired_id and state='EXPIRED');
-  application:=public.group_recruitment('manage',jsonb_build_object('groupId',group_id))#>'{applications,0}';
+  application:=public.group_recruitment('manage',jsonb_build_object('groupId',v_group_id))#>'{applications,0}';
   assert application->>'qualification'='eligible' and application#>>'{applicant,id}'=candidate::text
     and application->>'message'='함께 공부해요', application::text;
-  perform public.group_recruitment('settings',jsonb_build_object('groupId',group_id,'status','PAUSED'));
+  perform public.group_recruitment('settings',jsonb_build_object('groupId',v_group_id,'status','PAUSED'));
   begin
     perform public.group_recruitment('review',jsonb_build_object('applicationId',application_id,'decision','approve'));
     raise assert_failure using message='paused group application approved';
   exception when raise_exception then null;
   end;
   begin
-    perform public.group_recruitment('settings',jsonb_build_object('groupId',group_id,'status','OPEN'));
+    perform public.group_recruitment('settings',jsonb_build_object('groupId',v_group_id,'status','OPEN'));
     raise assert_failure using message='Retired recruitment reopening accepted';
   exception when raise_exception then
     assert sqlerrm='모집을 새로 열 수 없어요. 일시중지와 종료는 계속 할 수 있어요.', sqlerrm;
   end;
-  update app_private.group_recruitment_settings set status='OPEN',updated_at=t where group_id=group_id;
+  update app_private.group_recruitment_settings s set status='OPEN',updated_at=t where s.group_id=v_group_id;
 
   perform set_config('request.jwt.claim.sub',alternate::text,true);
   begin

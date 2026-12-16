@@ -136,6 +136,7 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
     <CommunityActivity id={id} />
     <DiscoveryPreview id={id} scope="community" />
     <GroupObligations groupId={id} />
+    <NavRow href={{ pathname: '/availability', params: { groupId: id } }} title="공유 중인 가능 시간 확인" icon="clock" />
     {next && <NavRow href={{ pathname: '/meeting/[id]', params: { id: next.id } }} title={next.title} subtitle={dateLabel(next.startsAt)} icon="calendar" />}
     <Row style={{ flexWrap: 'wrap' }}>
       {item.canChat && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}

@@ -1,0 +1,96 @@
+# CI 실행 시간과 개발 반복 개선
+
+## 기준선
+
+[안정 main 성공 실행](https://github.com/mindangdang/find_friend/actions/runs/49740675191)의 SHA는 `ef7cb30feeb5295f5825cc2bba214b261ffc3329`입니다. GitHub-hosted Ubuntu 24.04 x64 이미지 `20261129.29.1`에서 통합 20개와 업그레이드 기준점 17개가 실행됐습니다. 공개 저장소의 표준 Linux Runner 사양은 4 vCPU와 16 GB이며 Node는 24.22.3입니다. 양쪽 제품 코드와 앱 lockfile은 같습니다. 아래 Runner 시간은 각 작업에서 첫 로그와 마지막 로그 사이 시간을 합산한 값입니다. [표준 GitHub-hosted Runner 사양](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+
+| Job | 첫 로그까지 대기 | 준비 | 검사와 산출물 | 후처리 | Runner 실행 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| quality | 3.6초 | 29.1초 | 221.1초 | 0.4초 | 250.7초 |
+| database | 3.7초 | 23.5초 | 712.6초 | 0.3초 | 736.4초 |
+| e2e | 3.8초 | 59.3초 | 358.0초 | 0.4초 | 417.8초 |
+| ai-gateway | 4.2초 | 15.2초 | 4.0초 | 0.3초 | 19.5초 |
+
+전체 742초, 합산 23.74 Runner분입니다. 대기는 workflow 생성부터 첫 Runner 로그까지이며 GitHub 스케줄링과 Runner 초기 부팅을 포함합니다. 준비는 첫 검사 명령까지, 후처리는 Actions 정리 로그부터 마지막 로그까지입니다. DB가 critical path였습니다.
+
+[PR #22 실패 실행](https://github.com/mindangdang/find_friend/actions/runs/49765387940) `c212341b6ed9ed9fd43e3edee4a663b516cbea6f`의 대기/Runner 실행은 quality 4.6/241.5초, DB 4.7/662.0초, E2E 4.4/344.2초, AI Gateway 4.5/15.9초였습니다. DB 설치·준비 34.5초 이후 통합 검사에서 실패했고 업그레이드 단계는 생략됐습니다. Quality는 웹 보안 단계에서 실패했습니다. 이 실행의 11분 9초를 성공한 전체 DB 기준선에서 제외했습니다.
+
+### DB 및 품질 비용
+
+- DB npm ci 16.9초, psql 확인 약 0.05초. CLI 준비·Native Runtime 설치·스택 시작·첫 마이그레이션·fixture·카탈로그는 기존 로그에서 처음 23.6초에 합쳐져 있습니다. 세부 시간은 개선 실행에서 단계별로 찍습니다.
+- 통합 449.6초, 업그레이드 263.5초. 기존 reset 로그에서 대표 reset은 5.4초(첫 SQL까지 3.2초, 전체 마이그레이션 약 2.1초)였습니다. reset 명령 전후의 CLI 호출, 스택 신원 검증, fixture 재적용 및 테스트 시간은 아래 구간에 포함됩니다.
+- 통합의 시작~다음 스위트 시작 초는 isolation 5.8, friend-groups 19.4, v15-rounds 18.2, v16-moments 33.3, v16-notifications 16.9, v15-commitments 15.9, team-onboarding 13.9, socialing-team 24.1, socialing 26.7, pilot-readiness 12.7, release-security 12.1, group-commitment 53.3, friend-group-conversation 21.2, social-groups 35.4, meeting-proposals 17.9, program-enrollment 17.1, supplier-direct-meetings 19.6, joint-enrollment 15.8, activity-connections 20.1, community-quality 26.8입니다. 마지막 구간은 종료도 포함합니다.
+- 업그레이드 명령 시작 또는 이전 PASS에서 다음 PASS까지는 v10 13.3, v11 15.4, v11.1 15.6, v11.2 15.3, v11.3 15.1, v12 15.6, v12.1 15.0, v12.2 15.3, v12.3 15.7, v13.0 15.4, v13.1 15.3, v13.2 15.6, v13.2.1 15.3, v14.0 15.5, v15.0 15.7, v16.0 15.9, v16.1 15.9초였습니다.
+- Quality 주요 단계는 lint 24.5, typecheck 5.9, ratchet 0.7, legacy 48.7(구조 검사 포함), unit 18.3, design 0.2, Deno 준비 및 검사 6.3, audit 및 자격 증명 검사 2.6, Expo Doctor 4.1, 전체 export 78.1, Playwright 준비 21.9, 웹 보안 약 10초였습니다.
+
+## 구현과 범위
+
+통합 3개 샤드는 기준선 시간으로 분배하고, 업그레이드는 시간 차가 작은 17개 기준점을 두 샤드에 교대로 배정합니다. 현재 카탈로그에서 행렬과 실행 목록을 함께 생성합니다. 새 항목은 별도의 YAML 수정 없이 분배됩니다. 각 통합 샤드는 자체 스택에서 테스트 사이에 reset을 수행하고, 업그레이드 기준점마다 검증된 과거 스택을 별도로 생성합니다. 기존 권한·원장·행 해시·재적용 0건 검증을 유지합니다.
+
+기존 `quality`, `database`, `e2e`, `ai-gateway` 이름과 PR의 전체 실행 정책을 유지합니다. `database`는 `always()`에서 계획 및 두 매트릭스의 결과가 모두 `success`인지 확인합니다. 공개 API의 main 브랜치 적용 Rules 응답은 빈 목록이었고, Branch Protection 상세는 인증 권한 부족으로 확인하지 못했습니다. 규칙은 조정하지 않았습니다.
+
+업그레이드 샤드와 Fast upgrade는 Node 표준 라이브러리, psql, 핀된 Supabase CLI만 사용하며 워크스페이스 npm 설치를 생략합니다. 기존 npm 다운로드 캐시를 사용합니다. DB 초기 상태 재사용은 Auth·Storage·Realtime·Cron·Edge와 DB marker까지 동등하게 초기화해야 하므로 이번 변경에 포함하지 않았습니다. Native·uv·Deno·브라우저 캐시 추가 효과는 cold/warm 반복 표본을 확보한 뒤 판단합니다. 전체 Expo export와 pilot HTTPS 보안 빌드는 환경·공개 설정이 달라 각각 유지했습니다. E2E와 Quality를 독립 유지하고 Draft에도 전체 CI를 실행하는 Option A를 유지합니다.
+
+## PR #22 재개
+
+PR #22는 `c212341b6ed9ed9fd43e3edee4a663b516cbea6f`, Open·Draft·미병합입니다. `git merge-tree`로 통합을 모의한 결과 두 변경은 `scripts/test-suites.mjs`의 기존 cutoff 위치에서만 충돌했습니다. Muse가 main을 반영할 때 cutoff `['v17.0', '202612160151']`를 `scripts/test-suite-catalog.mjs`에 추가하고, 제품 브랜치의 v17.0 보존 fixture와 추가 레거시 RPC 검증은 러너에 유지합니다. 임시 통합본에서 구문 검사, 기준점 18개 출력 및 Fast CI의 v17.0 선택을 확인했습니다. 제품 마이그레이션 적용 검증은 PR #22 재개 시 진행합니다.
+
+```bash
+git switch muse/v17.1-product-pruning
+git fetch origin main
+git merge origin/main
+node scripts/test-suites.mjs upgrade --list
+npm run test:db -- social-groups
+node scripts/test-suites.mjs upgrade v17.0
+```
+
+Muse GitHub App의 dispatch 권한은 이 환경에서 확인할 수 없었습니다. Actions 쓰기 권한이 있을 때만 CLI 또는 API를 사용합니다. 브랜치 갱신, 선택적 원격 실행, 병합 후 smoke는 [테스트 안내](TESTING.md#원격-선택-검사)를 따릅니다.
+
+## 비교 실행
+
+[PR #23의 측정 실행](https://github.com/mindangdang/find_friend/actions/runs/49774710693)은 `adb14a22a6f9dadffabfa54990c315ecb3d569b3`에서 성공했습니다. 기준선과 같은 Runner 이미지·Node로 실행했고, 양쪽 모두 설정된 npm 다운로드 캐시가 적중했습니다. 새 Runner마다 Native Runtime을 처음 설치했으며 이후 같은 업그레이드 작업 내에서는 설치 단계가 약 1.1~1.4초였습니다. 각 버전에 원격 표본이 한 개씩 있어 실행 간 변동 범위는 알 수 없습니다. 보고서 반영 후 커밋도 [PR #23의 검사](https://github.com/mindangdang/find_friend/pull/23/checks)에서 전체 범위로 재검증합니다.
+
+| 항목 | 기준선 | 개선 실행 | 변화 |
+| --- | ---: | ---: | ---: |
+| 단일 DB 격리 스위트, 로컬 warm | 17.38초 | 17.85초 | 0.47초 증가 |
+| 전체 DB 통합, 테스트 명령 구간 | 449.6초 | 236.5초 | 47.4% 단축 |
+| 전체 업그레이드, 테스트 명령 구간 | 263.5초 | 168.0초 | 36.2% 단축 |
+| Quality Runner | 250.7초 | 286.1초 | 14.1% 증가 |
+| E2E Runner | 417.8초 | 326.7초 | 21.8% 단축 |
+| 전체 경과 시간 | 742초 | 333초 | 55.1% 단축 |
+| 합산 Runner 시간 | 23.74분 | 26.82분 | 13.0% 증가 |
+| 통합 DB 초기화, 스택당 | 약 23.6초 | 16.8~25.3초 | 초기화가 독립 Runner 3개에서 겹쳐 실행됨 |
+
+전체 경과 시간은 GitHub workflow 생성부터 완료까지로 Runner 대기를 포함합니다. 병렬 DB 명령 구간은 같은 유형의 첫 러너 명령 시작부터 마지막 스위트와 스택 정리 완료까지입니다. 단일 스위트는 같은 macOS arm64 호스트에서 `/usr/bin/time`으로 측정했습니다. Node 26.13.1, psql 16.16, Native Runtime 캐시가 준비된 상태에서 기준선의 `npm run test:db -- test-stack-isolation`과 개선 실행기의 같은 스위트를 각각 한 번 실행했습니다. 원격 단일 스위트 목표인 1~3분은 새 workflow의 수동 dispatch에서 측정합니다.
+
+DB 결과 집계는 workflow 시작 4분 54초 후 성공했고 E2E가 마지막에 끝났습니다. 업그레이드 단축 폭은 초기 목표 40%에 3.8%p 못 미쳤습니다. Quality와 E2E 명령 구성은 같으며 작업별 시간 편차에는 Runner와 다운로드 상태의 차이가 포함될 수 있습니다. DB 준비·설치가 여러 Runner에서 반복돼 합산 실행 시간은 3.08분 늘었습니다. 합산은 Runner 점유 시간이며 표준 공개 저장소 Runner의 청구 금액과는 별개입니다.
+
+| 작업 | 첫 로그까지 대기 | Runner 실행 | DB 실행기 | 테스트 수 |
+| --- | ---: | ---: | ---: | ---: |
+| db-plan | 3.8초 | 3.1초 | | |
+| Database integration (1) | 12.1초 | 262.5초 | 226.5초 | 6 |
+| Database integration (2) | 11.2초 | 207.9초 | 181.1초 | 7 |
+| Database integration (3) | 12.0초 | 185.5초 | 150.0초 | 7 |
+| Database upgrade (1) | 11.8초 | 176.1초 | 168.0초 | 9 |
+| Database upgrade (2) | 12.3초 | 134.4초 | 117.6초 | 8 |
+| database | 281.8초 | 10.4초 | | |
+| quality | 4.7초 | 286.1초 | | |
+| e2e | 3.6초 | 326.7초 | | |
+| ai-gateway | 4.8초 | 16.6초 | | |
+
+통합 샤드의 npm ci는 약 17~27초였습니다. psql은 Runner에 설치돼 있었고, CLI 준비를 포함한 첫 Native Runtime 설치는 7.6~12.0초, 스택 시작과 초기 마이그레이션은 5.9~10.1초, 스택 신원 검증은 1.5~1.8초, 초기 fixture는 1.5~1.9초, 카탈로그는 0.09~0.13초였습니다. 다음 스위트용 reset과 마이그레이션은 5.5~9.9초, fixture 재적용은 2.8~3.8초, 종료는 1.6~2.3초였습니다. 업그레이드에서는 첫 Runtime 설치가 15.2~18.0초였고, 시작과 초기 마이그레이션 4.8~7.3초, 전진 마이그레이션 1.2~2.5초, 재적용 검사 1.2~1.4초, 스택 종료 1.3~2.0초였습니다.
+
+- 통합 1 (초) · v15-commitments 9.93, socialing-team 33.28, pilot-readiness 15.49, group-commitment 94.72, meeting-proposals 21.41, activity-connections 25.72.
+- 통합 2 (초) · test-stack-isolation 6.05, v15-rounds 20.58, v16-notifications 15.72, social-groups 41.88, supplier-direct-meetings 24.55, joint-enrollment 17.65, community-quality 27.08.
+- 통합 3 (초) · friend-groups 8.52, v16-moments 32.41, team-onboarding 15.39, socialing 26.34, release-security 11.27, friend-group-conversation 21.50, program-enrollment 16.23.
+- 업그레이드 1 (초) · v10 32.86, v11.1 16.78, v11.3 16.50, v12.1 16.52, v12.3 16.61, v13.1 17.04, v13.2.1 16.88, v15.0 17.21, v16.1 17.64.
+- 업그레이드 2 (초) · v11 27.56, v11.2 12.63, v12 12.84, v12.2 12.71, v13.0 12.97, v13.2 12.89, v14.0 12.75, v16.0 13.27.
+
+신규 workflow의 실제 수동 dispatch는 기본 브랜치에 파일이 반영된 뒤 확인합니다. 로컬에서는 같은 입력 검증과 고정된 실행 인자를 사용했고, Actions YAML은 actionlint를 통과했습니다.
+
+## 진단 및 선택 실행 확인
+
+- 로컬 macOS arm64에서 `test:preflight -- --probe`가 동일한 checkout의 합성 스택을 시작하고 isolation 검사를 통과한 뒤 삭제했습니다.
+- Fast CI와 동일한 실행기로 `database / social-groups`(32개 DB assertion, 32.26초)와 `upgrade / v16.1`(6개 마이그레이션, 보존 검사 31개, 재적용 0건, 14.34초)을 통과했습니다. 두 시간 모두 warm 로컬 실행입니다.
+- 격리 DB의 `v15-commitments.sql`에서 의도적으로 SQL 오류를 반환한 실행은 종료 코드에 실패를 반영했고, 파일·SQLSTATE 42601·단일 스위트 재현 명령을 출력했습니다. 후속 isolation 스위트와 스택 정리는 통과했습니다. 별도 SIGTERM 검사에서는 진행 중인 스위트가 실패로, 시작하지 않은 스위트가 미실행으로 기록됐고 스택 정리가 통과했습니다.
+- 실행기 단위 테스트에서 알려진 대상 선택, 중복 제거, 잘못된 이름과 샤드 번호, 빠짐없는 분배, 안전한 인자 전달과 결과 전파를 확인했습니다. `database` 결과 집계는 하위 검사의 실패·취소·건너뜀·누락을 실패로 처리합니다.

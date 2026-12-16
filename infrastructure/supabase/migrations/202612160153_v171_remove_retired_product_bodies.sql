@@ -395,7 +395,7 @@ begin
     if not found or not app_private.v7_market_can_review(w) then raise exception '현재 조건에 맞는 공개 모집이 없어요.'; end if;
     update app_private.v7_market_wait set status='READY' where id=w.id;
     insert into public.notifications(user_id,title,body,path,created_at) values(w.user_id,'희망 활동을 다시 찾아봤어요',
-      '조건에 맞는 공개 모집이 있어요. 상세 조건을 확인해 주세요.','/try-together',now());
+      '조건에 맞는 활동을 다시 확인해 주세요.','/activities',now());
   elsif action='ops_experiment' then
     if not app_private.is_admin(uid) or jsonb_typeof(body->'enabled') is distinct from 'boolean' then
       raise exception '최고관리자 확인이 필요해요.';

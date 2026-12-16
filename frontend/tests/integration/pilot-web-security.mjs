@@ -116,7 +116,8 @@ async function checkBrowser(output) {
     assert.equal(await page.getByRole('link', { name: /Find Friend AI/ }).count(), 0);
 
     await page.goto(app + '/meeting-intent');
-    await page.waitForURL((url) => url.pathname === '/activities', { timeout: 15000 });
+    assert.equal(await page.getByRole('button', { name: '만남 의사 추가', exact: true }).count(), 0);
+    await page.goto(app + '/activities');
     const search = page.getByRole('textbox', { name: '어떤 활동을 찾고 있나요?' });
     await search.fill('퇴근 후 산책');
     await page.getByRole('button', { name: '대규모', exact: true }).click();

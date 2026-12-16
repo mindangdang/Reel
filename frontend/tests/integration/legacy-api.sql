@@ -63,7 +63,14 @@ begin
     ('v7_market','wait','대기 등록은 종료됐어요. 기존 대기는 철회할 수 있어요.',
       '{"region":"seoul-northwest","activity":"coffee","slot":"weekend"}'::jsonb),
     ('experience_catalog','feed','놀거리 목록은 종료됐어요. 저장한 활동 상세는 계속 확인할 수 있어요.',
-      '{"section":"event"}'::jsonb)
+      '{"section":"event"}'::jsonb),
+    ('v7_proposal','create','현재 조건으로 함께 제안할 수 없어요. 사람이나 일정을 다시 골라 주세요.',
+      '{"direct":true,"agreed":true,"open":false,"people":["40000000-0000-4000-8000-000000000010"],
+        "activity":"coffee","purpose":"friend","venueId":"mangwon","budget":0}'::jsonb),
+    ('v7_proposal','search','현재 조건으로 함께 제안할 수 없어요. 사람이나 일정을 다시 골라 주세요.',
+      '{"activity":"coffee","purpose":"friend","person":"40000000-0000-4000-8000-000000000010"}'::jsonb),
+    ('discovery_preview','set','가입 전 프로필 공개 동의는 새로 할 수 없어요. 동의 철회는 계속 할 수 있어요.',
+      '{"scope":"community","id":"40000000-0000-4000-8000-000000000010","enabled":true}'::jsonb)
   ) as retired(rpc,action,error,body) loop
     begin
       execute format('select public.%I($1,$2)',request.rpc) using request.action,request.body;

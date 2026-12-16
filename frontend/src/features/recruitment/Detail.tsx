@@ -34,7 +34,7 @@ export default function Detail() {
             <View style={styles.hero}>
               <ProgramPhoto activity={group.activityIds[0] ?? ''} artwork hero />
               <Row style={styles.wrap}>
-                <Badge icon="users">{group.status === 'OPEN' ? '모집 중' : group.status === 'PAUSED' ? '모집 일시 중지' : '모집 종료'}</Badge>
+                <Badge icon="users">{group.status === 'OPEN' ? '기존 모집 열림 · 새 신청 종료' : group.status === 'PAUSED' ? '모집 일시 중지' : '모집 종료'}</Badge>
                 {mockMode && <T type="caption" color={colors.textSecondary}>가상 예시</T>}
               </Row>
               <Heading title={group.name} subtitle={group.description || undefined} />
