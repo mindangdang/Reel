@@ -237,6 +237,8 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   console.log('PASS V15 browser: four agreed, deposited 20C each and received refunds after GPS check-in');
   fixture('first-followup', appointmentId);
   await open(B, appointment, heading(B, '함께한 추억'));
+  assert.equal(await button(B, '내 참석 기록하기').count(), 0, 'GPS attendance does not prompt for a second record');
+  assert.equal(await button(B, '참석하지 않았어요').count(), 0, 'GPS attendance does not show the manual absence action');
   const memory = '보드게임을 같이 하며 새 친구를 만났어요.';
   await B.getByLabel('확인된 참석자에게 남길 한 줄').fill(memory);
   await button(B, '추억 남기기 · +10C').click();
@@ -373,12 +375,25 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   await open(A, privacy, button(A, '친구 그룹 나가기'));
   await button(A, '친구 그룹 나가기').click();
   await button(A, '친구 그룹 나가기 확인').click();
-  await open(A, privacy, heading(A, '이 그룹의 현재 설정을 열 수 없어요'));
+  await visible(text(A, '이 그룹의 현재 설정을 열 수 없어요'));
+  await open(A, privacy, text(A, '이 그룹의 현재 설정을 열 수 없어요'));
   await open(A, appointment, button(A, '함께 만난 그룹원'));
   await button(A, '함께 만난 그룹원').click();
   await visible(heading(A, nickname('B')));
   await shot(A, '360-light-archived-appointment-peers');
-
+  await button(A, '호감 메시지 쓰기').click();
+  await A.getByLabel('조금 더 친해지고 싶은 이유').fill('지난 만남이 즐거웠어요. 다음에도 함께 산책하고 싶어요.');
+  await button(A, '호감 메시지 보내기').click();
+  await visible(text(A, '호감 메시지를 보냈어요. 상대방이 수락하면 개인 대화가 열려요.'));
+  await open(B, '/social?section=requests&request=interest', button(B, '대화 수락'));
+  await button(B, '대화 수락').click();
+  await visible(B.getByRole('link', { name: '개인 대화 열기', exact: true }));
+  await open(A, appointment, button(A, '함께 만난 그룹원'));
+  await button(A, '함께 만난 그룹원').click();
+  await visible(A.getByRole('link', { name: '개인 대화 열기', exact: true }));
+  await A.getByRole('link', { name: '활동 같이하기', exact: true }).click();
+  await visible(heading(A, '함께할 활동 고르기'));
+  console.log('PASS archived appointment: old settings remained unavailable and an attended peer accepted a personal request');
 }
 
 module.exports = { runV15Socialing };

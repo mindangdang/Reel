@@ -19,8 +19,7 @@ declare
   introduction_id uuid;
   next_room uuid:=gen_random_uuid();
   next_match uuid:=gen_random_uuid();
-  next_roster uuid[]:=array(select ('10000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid
-    from unnest(array[1,5,6,7]) n);
+  next_roster uuid[]:=array[roster[1],roster[4]];
   command jsonb;
   result jsonb;
   balance_before integer;
@@ -276,7 +275,7 @@ begin
   end;
   begin
     -- Leave the old context while keeping attendance and the account's receiving setting.
-    update public.group_members set left_at=app_private.clock() where (group_id,user_id)=(gid,roster[1]);
+    update public.group_members set left_at=app_private.clock() where group_id=gid and user_id=any(next_roster);
     insert into app_private.friend_group_matches(id,activation_v113,expires_at)
       values(next_match,true,app_private.clock()+interval '1 day');
     insert into public.groups(id,name,description,status,created_at,activated_at)
@@ -316,6 +315,15 @@ begin
       'id',roster[1],'chatId',introduction_id,'jointAllowed',true)), 'accepted conversation and joint proposal must be available';
     perform set_config('request.jwt.claim.sub',roster[4]::text,true);
     assert public.activity_connections('appointment_peers',command)='[]', 'nonattendee received archived profiles';
+    perform set_config('request.jwt.claim.sub',roster[1]::text,true);
+    begin
+      insert into public.reports(reporter,target_user,reason,created_at)
+        values(roster[1],roster[2],'격리된 참석자 신고 검증',app_private.clock());
+      assert not public.activity_connections('appointment_peers',command) @> jsonb_build_array(jsonb_build_object(
+        'id',roster[2])), 'reported attendees must be excluded under the existing safety gate';
+      raise no_data_found;
+    exception when no_data_found then null;
+    end;
     insert into public.user_blocks(blocker,blocked) values(roster[1],roster[2]);
     perform set_config('request.jwt.claim.sub',roster[1]::text,true);
     assert not public.activity_connections('appointment_peers',command) @> jsonb_build_array(jsonb_build_object(

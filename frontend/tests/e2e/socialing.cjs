@@ -201,6 +201,17 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
       await page.emulateMedia({ colorScheme: alternate === 'dark' ? 'light' : 'dark' });
     }
   }
+  await a.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce', forcedColors: 'active' });
+  await a.setViewportSize({ width: 360, height: 540 });
+  const composer = a.getByLabel('그룹 메시지');
+  await composer.focus();
+  assert.equal(await composer.evaluate((field) => document.activeElement === field
+    && matchMedia('(prefers-reduced-motion: reduce)').matches && matchMedia('(forced-colors: active)').matches
+    && field.getBoundingClientRect().bottom <= innerHeight), true, 'focused composer stays above a reduced viewport');
+  await shot(a, '360-light-chat-focused-high-contrast');
+  await composer.blur();
+  await a.setViewportSize({ width: 360, height: 844 });
+  await a.emulateMedia({ colorScheme: 'light', reducedMotion: null, forcedColors: null });
   await button(a, '더보기').click();
   await button(a, '소개 미션 보기').click();
   await button(a, '네 명의 공통점 찾기 작성').click();

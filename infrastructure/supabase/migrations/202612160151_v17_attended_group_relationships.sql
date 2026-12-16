@@ -2,8 +2,8 @@
 -- a completed appointment in that room. Chat and group settings keep their own gates.
 create function app_private.v17_group_coattendees(viewer_id uuid,counterpart_id uuid,room_id uuid) returns boolean
 language sql stable set search_path='' as $$
-  select coalesce(viewer_id<>counterpart_id and app_private.active(viewer_id) and app_private.active(counterpart_id)
-    and not app_private.discovery_blocked(viewer_id,counterpart_id) and exists(
+  select coalesce(app_private.active(viewer_id) and app_private.active(counterpart_id)
+    and app_private.socialing_safe_pair(viewer_id,counterpart_id) and exists(
       select 1 from app_private.friend_group_activities a
       join app_private.v7_proposals p on p.id=a.id
       join app_private.v7_participants x on (x.proposal_id,x.user_id)=(p.id,viewer_id)
