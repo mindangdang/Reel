@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { availabilitySlot, purposeLabels, searchSchema } from '@/features/meeting-intents/contract';
+import { availabilitySlot, purposeLabels } from '@/features/meeting-intents/contract';
 
 export const situationIcons = ['coffee', 'sun', 'moon', 'activity', 'book-open', 'image', 'shopping-bag', 'map-pin', 'users', 'gift', 'grid'] as const;
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/)
@@ -25,9 +25,3 @@ export const reasonLabels = {
   recurring: '내가 꾸준히 하고 싶은 활동이에요', lifestyle: '내 생활 패턴과 맞아요', season: '이번 계절에 즐겨 보세요',
   time: '지금 찾기 좋은 활동이에요', day: '오늘 둘러보기 좋아요', discover: '동네에서 함께해 보세요',
 } as const;
-export type SituationCard = {
-  id: string; kind: 'preset' | 'activity'; title: string; description?: string;
-  icon: typeof situationIcons[number]; search: z.infer<typeof searchSchema>;
-  eventId?: string; favorite: boolean; activityLabel: string;
-  reason?: keyof typeof reasonLabels;
-};

@@ -27,13 +27,25 @@ assert.equal(login.data.user.id, fixture(1));
 const ownProfile = await actor.rpc('app_query', { action: 'self' });
 assert.ifError(ownProfile.error);
 assert.equal(ownProfile.data.active, true);
-for (const [rpc, action, message] of [
+for (const [rpc, action, message, body] of [
   ['app_query', 'recommendations', '지원하지 않는 조회입니다.'],
   ['app_query', 'discovery_map', '지원하지 않는 조회입니다.'],
   ['app_command', 'create_group', '지원하지 않는 요청입니다.'],
   ['experience_catalog_write', 'create_group', '놀거리 요청을 확인해 주세요.'],
+  ['v82_people', 'search', '전체 탐색과 저장 목록 검색은 종료됐어요.', {}],
+  ['universal_intent', 'save', '새 만남 의사는 등록할 수 없어요. 기존 의사는 일시중지하거나 삭제할 수 있어요.', { input: {} }],
+  ['v7_discovery', 'search', '새 친구 탐색은 종료됐어요.', {}],
+  ['group_recruitment', 'list', '공개 모집 목록은 종료됐어요.', {}],
+  ['lightning_write', 'create', '새 번개약속은 만들거나 바꿀 수 없어요. 기존 약속 응답과 취소는 계속 할 수 있어요.', {}],
+  ['lightning_read', 'venues', '번개약속 초대 대상 조회는 종료됐어요.', {}],
+  ['social_story', 'set', '새 스토리는 올릴 수 없어요. 기존 스토리는 삭제할 수 있어요.', { text: '검증', scope: 'new' }],
+  ['group_experience_write', 'availability_set', '가능 시간 등록은 종료됐어요. 등록 해제는 계속 할 수 있어요.', {}],
+  ['v7_market', 'wait', '대기 등록은 종료됐어요. 기존 대기는 철회할 수 있어요.',
+    { region: 'seoul-northwest', activity: 'coffee', slot: 'weekend' }],
+  ['experience_catalog', 'feed', '놀거리 목록은 종료됐어요. 저장한 활동 상세는 계속 확인할 수 있어요.',
+    { section: 'event' }],
 ]) {
-  const { error } = await actor.rpc(rpc, { action, body: { id: '40000000-0000-4000-8000-000000000010' } });
+  const { error } = await actor.rpc(rpc, { action, body: body ?? { id: '40000000-0000-4000-8000-000000000010' } });
   assert.equal(error?.code, 'P0001');
   assert.equal(error?.message, message);
 }

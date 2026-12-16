@@ -1,19 +1,8 @@
 import { Image } from 'expo-image';
-import { launchImageLibraryAsync } from 'expo-image-picker';
 import { ErrorText } from '@/components/ui';
-import { renderJpeg } from '@/lib/image-jpeg';
 import { useStoryPhoto } from './api';
 
-export async function chooseStoryPhoto() {
-  const selection = await launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: false, exif: false });
-  if (selection.canceled) return undefined;
-  const asset = selection.assets[0];
-  const { base64 } = await renderJpeg(asset, { maxDimension: 800, compress: 0.68, base64: true });
-  if (!base64 || base64.length > 349528) throw new Error('다른 사진을 선택해 주세요. 사진 용량은 최대 256KB예요.');
-  return base64;
-}
-
-export function StoryPhotoImage({ base64 }: { base64: string }) {
+function StoryPhotoImage({ base64 }: { base64: string }) {
   return <Image source={`data:image/jpeg;base64,${base64}`} cachePolicy="none" contentFit="contain"
     alt="스토리에 공유한 일상 사진" style={{ width: '100%', height: 190 }} />;
 }

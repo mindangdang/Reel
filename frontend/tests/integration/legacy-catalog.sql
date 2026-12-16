@@ -63,3 +63,36 @@ begin
   assert to_regprocedure('public.kakao_route_current(uuid,uuid,uuid,uuid,uuid)') is not null, 'Lease-aware kakao_route_current missing';
   assert to_regprocedure('app_private.recruitment_refresh(uuid,uuid,uuid,jsonb,bool,bool)') is not null, 'Current recruitment_refresh missing';
 end $$;
+
+-- V17.1 (migration 152): retired-action wrappers stay public with their
+-- original grants; the previous bodies live in app_private, unreachable
+-- from browser roles.
+do $$
+declare routine text;
+begin
+  foreach routine in array array[
+    'v82_people(text,jsonb)','universal_intent(text,jsonb)','v7_discovery(text,jsonb)',
+    'lightning_write(text,jsonb)','lightning_read(text,jsonb)','social_story(text,jsonb)',
+    'group_experience_write(text,jsonb)','v7_market(text,jsonb)','experience_catalog(text,jsonb)'] loop
+    assert to_regprocedure('public.'||routine) is not null, 'Missing wrapper public.'||routine;
+    assert to_regprocedure('app_private.'||routine) is not null, 'Missing retired body app_private.'||routine;
+    assert has_function_privilege('authenticated','public.'||routine,'EXECUTE'),
+      'Wrapper grant changed public.'||routine;
+    assert not has_function_privilege('authenticated','app_private.'||routine,'EXECUTE'),
+      'Retired body exposed app_private.'||routine;
+    assert not has_function_privilege('anon','app_private.'||routine,'EXECUTE'),
+      'Retired body exposed to anon app_private.'||routine;
+  end loop;
+  assert has_function_privilege('anon','public.v7_market(text,jsonb)','EXECUTE'),
+    'v7_market anon grant changed';
+  assert not has_function_privilege('anon','public.v82_people(text,jsonb)','EXECUTE');
+  assert not has_function_privilege('anon','public.universal_intent(text,jsonb)','EXECUTE');
+  assert not has_function_privilege('anon','public.group_recruitment(text,jsonb)','EXECUTE');
+  assert has_function_privilege('authenticated','public.group_recruitment(text,jsonb)','EXECUTE');
+  assert not has_function_privilege('authenticated','public.group_recruitment_before_pilot(text,jsonb)','EXECUTE');
+  assert to_regprocedure('public.group_journey_lightning(uuid,boolean)') is not null;
+  assert to_regprocedure('app_private.group_journey_lightning(uuid,boolean)') is not null;
+  assert has_function_privilege('authenticated','public.group_journey_lightning(uuid,boolean)','EXECUTE');
+  assert not has_function_privilege('authenticated','app_private.group_journey_lightning(uuid,boolean)','EXECUTE');
+  assert not has_function_privilege('anon','public.group_journey_lightning(uuid,boolean)','EXECUTE');
+end $$;

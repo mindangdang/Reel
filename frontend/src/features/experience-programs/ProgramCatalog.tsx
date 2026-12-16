@@ -1,24 +1,21 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Brand, Button, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
+import { Brand, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { useActivityFacts, useActivityListContext } from '@/features/activity-connections/api';
 import { useFriendGroup, useGroupActivities } from '@/features/friend-groups/api';
 import { useIntentCatalog } from '@/features/meeting-intents/api';
-import { useRecruitmentList } from '@/features/recruitment/api';
 import { useApp, useData } from '@/lib/api';
 import { useProgramCatalog, useSavedPrograms } from './api';
 import { ActivityList } from './ActivityList';
 import { ActivitySearchFilters } from './ActivitySearchFilters';
 import { initialFilters, activityMatcher, orderActivity, validSearchDates, type ActivitySearchFields } from './activity-search';
 import { money, sessionTime, type Program } from './contract';
-import type { RecruitmentCard } from '@/features/recruitment/contract';
 import type { FriendActivity } from '@/features/friend-groups/api';
 import { WishForm } from './ActivityDemand';
 
 type ActivitySearchItem = ActivitySearchFields & (
   { source: 'group'; activity: FriendActivity } |
-  { source: 'program'; activity: Program } |
-  { source: 'community'; activity: RecruitmentCard }
+  { source: 'program'; activity: Program }
 );
 
 export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 'activities' }) {
@@ -51,13 +48,11 @@ function SearchResults({ initial, active }: { initial: ReturnType<typeof initial
   const catalog = useProgramCatalog();
   const saved = useSavedPrograms(active && filters.saved);
   const taxonomy = useIntentCatalog(active ? uid ?? undefined : undefined);
-  const community = useRecruitmentList(undefined, active);
   const group = useFriendGroup(active);
   const room = active && group.data?.state === 'ACTIVE' && !group.data.introRequired ? group.data.room ?? '' : '';
   const groupActivities = useGroupActivities(room);
   const publicPrograms = filters.saved && active ? saved.data ?? [] : catalog.data ?? [];
-  const communityCards = active ? community.data?.pages.flatMap((page) => page.groups) ?? [] : [];
-  const local = useActivityListContext(active ? publicPrograms.map((item) => item.id) : [], communityCards.map((item) => item.id));
+  const local = useActivityListContext(active ? publicPrograms.map((item) => item.id) : [], []);
   const distances = new Map(local.data?.map((item) => [item.scope + ':' + item.id, item.km]));
   const topics = new Map(taxonomy.data?.activities.map((item) => [item.id, [item.label, ...item.aliases]]));
   const groupSlots = (item: FriendActivity) => item.chosen ? [item.options[item.chosen - 1]] : item.options;
@@ -68,11 +63,6 @@ function SearchResults({ initial, active }: { initial: ReturnType<typeof initial
       starts: [activity.nextStartsAt ?? activity.startsAt ?? ''].filter(Boolean), available: activity.available,
       price: activity.price, km: distances.get('program:' + activity.id), saved: filters.saved && active, beginner: activity.beginner,
     })),
-    ...communityCards.map((activity): ActivitySearchItem => ({
-      source: 'community', id: activity.id, title: activity.name, activity, size: 'small', region: activity.area,
-      topic: [...activity.activityIds, ...activity.activityLabels], starts: [], available: activity.status === 'OPEN' && activity.slots > 0,
-      km: distances.get('community:' + activity.id),
-    })),
     ...(room ? groupActivities.data ?? [] : []).filter((item) =>
       item.state !== 'CANCELLED' && groupSlots(item).some((slot) => Date.parse(slot) >= now)).map((activity): ActivitySearchItem => ({
       source: 'group', id: activity.id, title: activity.title, activity, size: 'small', topic: [],
@@ -82,31 +72,28 @@ function SearchResults({ initial, active }: { initial: ReturnType<typeof initial
   ];
   const visible = validSearchDates(filters) ? orderActivity(items.filter(activityMatcher(filters, now)), filters.sort) : [];
   const programs = visible.flatMap((item) => item.source === 'program' ? [item.activity] : []);
-  const groups = visible.flatMap((item) => item.source === 'community' ? [item.activity] : []);
   const facts = useActivityFacts(programs.map(({ id }) => id));
   const byId = new Map(facts.data?.map((item) => [item.id, item]));
-  const pending = (filters.saved ? saved.isLoading : catalog.isLoading) || active && (group.isLoading || community.isLoading || groupActivities.isLoading
+  const pending = (filters.saved ? saved.isLoading : catalog.isLoading) || active && (group.isLoading || groupActivities.isLoading
     || Boolean(filters.nearby) && local.isLoading);
-  const error = catalog.error ?? saved.error ?? group.error ?? community.error ?? groupActivities.error ?? (filters.nearby ? local.error : null);
+  const error = catalog.error ?? saved.error ?? group.error ?? groupActivities.error ?? (filters.nearby ? local.error : null);
   const cards = visible.filter((item) => item.source === 'group');
   return <>
     <ActivitySearchFilters value={filters} onChange={setFilters} canSave={active} distance={local.data?.some((item) => item.km != null) === true} />
     {pending && <Skeleton count={2} />}
     <ErrorText error={error} retry={() => {
-      void Promise.all([filters.saved ? saved.refetch() : catalog.refetch(), active ? community.refetch() : null,
+      void Promise.all([filters.saved ? saved.refetch() : catalog.refetch(),
         active ? group.refetch() : null, room ? groupActivities.refetch() : null, filters.nearby ? local.refetch() : null]);
     }} />
     {!pending && <T type="small" accessibilityLiveRegion="polite">검색 결과 {visible.length}개</T>}
     {!pending && !error && !visible.length && <Empty title="이 조건에 맞는 활동이 없어요" icon="search" />}
-    <ActivityList programs={programs} groups={groups} facts={byId} active={active} detailFirst
+    <ActivityList programs={programs} facts={byId} active={active} detailFirst
       order={visible.map((item) => item.source + ':' + item.id)}
       groupActivities={cards.map((item) => ({
         id: item.id, title: item.title, time: item.starts[0] ? sessionTime(item.starts[0]) : undefined,
         price: item.price === undefined ? undefined : money(item.price),
         status: item.activity.state === 'CONFIRMED' ? '일정 확정' : '친구 그룹 활동',
       }))} />
-    {active && filters.size !== 'large' && community.hasNextPage && !filters.saved &&
-      <Button label="동네 모임 더 검색" variant="secondary" busy={community.isFetchingNextPage} onPress={() => void community.fetchNextPage()} />}
     {active && Boolean(uid) && <WishForm key={uid} region={self?.region ?? ''} />}
   </>;
 }

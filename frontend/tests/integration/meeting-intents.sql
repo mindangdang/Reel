@@ -26,21 +26,57 @@ begin
   update public.private_user_data set accepting_invites=true where user_id in (first_friend,second_friend,third_friend);
 
   perform set_config('request.jwt.claim.sub',first_friend::text,true);
-  input:=base||jsonb_build_object('activities',combination_activities,'scheduleCondition','required','availability',times,
-    'frequency','weekly','frequencyCondition','required','durationMinutes',60,'publication','now');
-  entries:=public.universal_intent('save',jsonb_build_object('input',input))->'intents';
-  primary_id:=(entries#>>'{0,id}')::uuid;
-  assert entries#>>'{0,status}'='active' and (entries#>>'{0,endsAt}')::timestamptz=t+interval '2 hours';
+  begin
+    perform public.universal_intent('save',jsonb_build_object('input',base));
+    raise assert_failure using message='Retired intent creation accepted';
+  exception when raise_exception then
+    assert sqlerrm='새 만남 의사는 등록할 수 없어요. 기존 의사는 일시중지하거나 삭제할 수 있어요.', sqlerrm;
+  end;
+  -- Seed the pre-existing intents and story directly; creation is retired.
+  insert into app_private.user_intents(user_id,title,purpose,method,combination,timezone,availability,
+    schedule_condition,frequency,frequency_condition,duration_minutes,intensity,scope,status,
+    starts_at,expires_at,updated_at)
+  values(first_friend,'검증용 카페 모임','hobby','offline','all','Asia/Seoul',times,
+    'required','weekly','required',60,3,'new','active',t,t+interval '2 hours',t)
+  returning id into primary_id;
+  insert into app_private.user_intent_activities(intent_id,position,activity_id)
+    values(primary_id,1,'cafe-study'),(primary_id,2,'cafe-tour');
+  entries:=public.universal_intent('list')->'intents';
+  assert entries#>>'{0,id}'=primary_id::text and entries#>>'{0,status}'='active'
+    and (entries#>>'{0,endsAt}')::timestamptz=t+interval '2 hours';
   perform public.experience_catalog_write('save',jsonb_build_object('id',venue_event));
-  perform public.social_story('set','{"text":"주말에 카페에서 과제할까요?","scope":"new"}');
+  begin
+    perform public.social_story('set','{"text":"주말에 카페에서 과제할까요?","scope":"new"}');
+    raise assert_failure using message='Retired story posting accepted';
+  exception when raise_exception then
+    assert sqlerrm='새 스토리는 올릴 수 없어요. 기존 스토리는 삭제할 수 있어요.', sqlerrm;
+  end;
+  insert into app_private.social_stories(user_id,text,scope,created_at,expires_at)
+    values(first_friend,'주말에 카페에서 과제할까요?','new',t,t+interval '24 hours')
+    on conflict(user_id) do update set text=excluded.text,scope=excluded.scope,kind='TEXT',
+      intensity=null,v7=false,created_at=excluded.created_at,expires_at=excluded.expires_at;
   assert jsonb_array_length(public.universal_intent('list')->'intents')=1;
-  perform public.universal_intent('save',jsonb_build_object('input',base||jsonb_build_object(
-    'title','나만 보는 일정','scope','private','activities','[{"label":"테스트 공예"}]'::jsonb,'eventId',venue_event)));
+  insert into app_private.user_intents(user_id,title,purpose,method,combination,timezone,
+    schedule_condition,frequency,frequency_condition,intensity,scope,status,
+    starts_at,expires_at,updated_at,event_id)
+  values(first_friend,'나만 보는 일정','hobby','offline','all','Asia/Seoul',
+    'unknown','undecided','unknown',3,'private','draft',t,t+interval '14 days',t,venue_event)
+  returning id into secondary_id;
+  insert into app_private.user_intent_activities(intent_id,position,custom_label)
+    values(secondary_id,1,'테스트 공예');
   assert exists(select 1 from app_private.user_intents where title='나만 보는 일정' and scope='private' and status='draft' and event_id is not null);
 
   perform set_config('request.jwt.claim.sub',second_friend::text,true);
-  entries:=public.universal_intent('save',jsonb_build_object('input',input||'{"title":"검증용 다른 카페 모임","intensity":1}'))->'intents';
-  secondary_id:=(entries#>>'{0,id}')::uuid;
+  insert into app_private.user_intents(user_id,title,purpose,method,combination,timezone,availability,
+    schedule_condition,frequency,frequency_condition,duration_minutes,intensity,scope,status,
+    starts_at,expires_at,updated_at)
+  values(second_friend,'검증용 다른 카페 모임','hobby','offline','all','Asia/Seoul',times,
+    'required','weekly','required',60,1,'new','active',t,t+interval '2 hours',t)
+  returning id into secondary_id;
+  insert into app_private.user_intent_activities(intent_id,position,activity_id)
+    values(secondary_id,1,'cafe-study'),(secondary_id,2,'cafe-tour');
+  entries:=public.universal_intent('list')->'intents';
+  assert entries @> jsonb_build_array(jsonb_build_object('id',secondary_id,'status','active'));
   begin
     perform public.universal_intent('delete',jsonb_build_object('id',primary_id,'revision',1));
     raise assert_failure using message='changed another user intent';
@@ -49,15 +85,25 @@ begin
   assert not public.universal_intent('list')->'intents' @> jsonb_build_array(jsonb_build_object('id',primary_id));
 
   perform set_config('request.jwt.claim.sub',third_friend::text,true);
-  perform public.universal_intent('save',jsonb_build_object('input',base||'{"activities":[{"id":"running"}],"title":"별개 달리기"}'));
-  perform public.universal_intent('save',jsonb_build_object('input',base||'{"activities":[{"id":"cafe-tour"}],"title":"둘러보는 카페","allowSimilar":true}'));
-  for i in 1..3 loop
-    perform public.universal_intent('save',jsonb_build_object('input',base||jsonb_build_object('title','상한 확인 '||i,'activities','[{"id":"movie"}]'::jsonb)));
+  for i in 1..5 loop
+    insert into app_private.user_intents(user_id,title,purpose,method,combination,timezone,
+      schedule_condition,frequency,frequency_condition,intensity,scope,allow_similar,status,
+      starts_at,expires_at,updated_at)
+    values(third_friend,case i when 1 then '별개 달리기' when 2 then '둘러보는 카페'
+        else '상한 확인 '||(i-2) end,
+      'hobby','offline','all','Asia/Seoul','unknown','undecided','unknown',3,'new',i=2,'active',
+      t,t+interval '14 days',t)
+    returning id into secondary_id;
+    insert into app_private.user_intent_activities(intent_id,position,activity_id)
+      values(secondary_id,1,case i when 1 then 'running' when 2 then 'cafe-tour' else 'movie' end);
   end loop;
+  assert (select count(*) from app_private.user_intents
+    where user_id=third_friend and status='active' and expires_at>t)=5;
   begin
     perform public.universal_intent('save',jsonb_build_object('input',base||'{"activities":[{"id":"running"}]}'));
-    raise assert_failure using message='active cap bypassed';
-  exception when raise_exception then assert sqlerrm like '%최대 5개%';
+    raise assert_failure using message='Retired intent creation accepted at the active cap';
+  exception when raise_exception then
+    assert sqlerrm='새 만남 의사는 등록할 수 없어요. 기존 의사는 일시중지하거나 삭제할 수 있어요.', sqlerrm;
   end;
 
   perform set_config('request.jwt.claim.sub',host::text,true);
@@ -99,11 +145,22 @@ begin
   assert exists(select 1 from public.group_invitations where group_invitations.group_id=fixture.group_id and invitee=second_friend and status='PENDING');
 
   perform set_config('request.jwt.claim.sub',first_friend::text,true);
-  perform public.universal_intent('reactivate',jsonb_build_object('id',primary_id,'revision',2));
+  begin
+    perform public.universal_intent('reactivate',jsonb_build_object('id',primary_id,'revision',2));
+    raise assert_failure using message='Retired intent reactivation accepted';
+  exception when raise_exception then
+    assert sqlerrm='새 만남 의사는 등록할 수 없어요. 기존 의사는 일시중지하거나 삭제할 수 있어요.', sqlerrm;
+  end;
+  -- Restore the pre-existing active state directly to exercise the
+  -- preserved invitation acceptance path.
+  update app_private.user_intents set status='active',starts_at=t,expires_at=t+interval '2 hours',
+    updated_at=t,revision=revision+1 where id=primary_id;
   perform public.app_command('accept_invite',jsonb_build_object('groupId',group_id));
   perform set_config('request.jwt.claim.sub',second_friend::text,true);
   perform public.app_command('accept_invite',jsonb_build_object('groupId',group_id));
   assert public.app_query('group',jsonb_build_object('id',group_id))->>'status'='ACTIVE';
+  select id into strict secondary_id from app_private.user_intents
+    where user_id=second_friend and title='검증용 다른 카페 모임';
   perform public.universal_intent('delete',jsonb_build_object('id',secondary_id,'revision',1));
   assert not exists(select 1 from app_private.user_intents where id=secondary_id);
   update app_private.user_intents set starts_at=t-interval '3 hours',expires_at=t-interval '1 hour' where id=primary_id;

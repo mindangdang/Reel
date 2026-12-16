@@ -79,7 +79,17 @@ begin
   perform set_config('request.jwt.claim.sub',host::text,true);
   assert jsonb_array_length(public.group_experience_read('overview',read_body)->'memoryMeetings')=2;
   assert public.group_journey_lightning(lightning) is false;
-  assert public.group_journey_lightning(lightning,true) is true;
+  begin
+    perform public.group_journey_lightning(lightning,true);
+    raise exception 'Retired journey sharing accepted';
+  exception when raise_exception then
+    assert sqlerrm='번개약속 기록 공유는 새로 켤 수 없어요. 공유 해제는 계속 할 수 있어요.', sqlerrm;
+  end;
+  -- Seed the pre-existing sharing choice directly; withdrawal below still
+  -- goes through the RPC.
+  update app_private.lightning_attendance set journey_shared=true
+    where meeting_id=lightning and user_id=host;
+  assert public.group_journey_lightning(lightning) is true;
   perform set_config('request.jwt.claim.sub',newcomer::text,true);
   snapshot:=public.group_experience_read('overview',read_body);
   assert jsonb_array_length(snapshot->'memoryMeetings')=2 and snapshot->>'meetings'='1';

@@ -10,7 +10,10 @@ begin
   assert app_private.mock() and exists(select 1 from app_private.local_fixture_authorization), 'Disposable fixtures required';
   foreach uid in array actors loop
     perform set_config('request.jwt.claim.sub',uid::text,true);
-    perform public.v7_discovery('preferences','{"discoverable":true,"otherActivities":true}');
+    -- Discoverability can no longer be turned on through the RPC; seed the
+    -- pre-existing opt-in directly.
+    insert into app_private.v7_preferences(user_id,discoverable,other_activities) values(uid,true,true)
+      on conflict(user_id) do update set discoverable=true,other_activities=true;
     perform app_private.mock_transit_routing(uid);
     insert into app_private.user_intents(id,user_id,title,purpose,method,combination,timezone,availability,schedule_condition,
       frequency,frequency_condition,intensity,scope,status,starts_at,expires_at,updated_at,min_people,max_people)

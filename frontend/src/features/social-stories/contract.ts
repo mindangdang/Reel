@@ -15,8 +15,3 @@ export type StoryKind = z.infer<typeof storyKind>;
 export type Story = z.infer<typeof storyCard>;
 export type StoryScope = z.infer<typeof storyScope>;
 
-export const quickStoryLabels = {
-  MEETING_INTENT: '새로운 친구를 만나고 싶어요',
-  BORED_NOW: '나 지금 심심해요',
-  ACTIVITY_INTENT: '함께할 사람 찾아요',
-};

@@ -164,17 +164,37 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     const write = (actor, action, body) => data(rpc(actor, 'lightning_write', action, body));
     const verified = '20000000-0000-4000-8000-000000000004';
     const unverified = await openGroup(reference, [b, c], '첫 만남 전 번개 초대 제한');
-    const places = await read(reference, 'venues');
-    assert.ok(places.length > 0);
-    const body = { groupId: verified, recipients: [fixture(2)], venueId: places[0].id, requestId: randomUUID(),
+    for (const action of ['venues', 'groups', 'candidates']) {
+      const { error } = await rpc(reference, 'lightning_read', action, { groupId: verified });
+      assert.equal(error?.message, '번개약속 초대 대상 조회는 종료됐어요.');
+    }
+    const venueId = database("select id from app_private.lightning_venues where enabled order by name,id limit 1;");
+    const body = { groupId: verified, recipients: [fixture(2)], venueId, requestId: randomUUID(),
       activity: 'coffee', preset: '30min', note: '공원 입구에서 만나요' };
     await denied(rpc(reference, 'lightning_write', 'create', { ...body, groupId: unverified }));
     await denied(rpc(reference, 'lightning_write', 'create', { ...body, recipients: [fixture(2), fixture(3)] }));
+    // Creating and revising are retired; seed the pre-existing invitations
+    // directly and keep exercising responses, completion and expiry.
+    const seedLightning = (recipients) => {
+      const id = randomUUID();
+      database(`
+        insert into app_private.lightning_meetings(id,group_id,host,request_id,activity,venue_id,venue,address,note,starts_at,respond_by,created_at)
+        select :'id',:'group',:'host',gen_random_uuid(),'coffee',v.id,v.name,v.address,'공원 입구에서 만나요',
+          app_private.clock()+interval '30 minutes',app_private.clock()+interval '25 minutes',app_private.clock()
+        from app_private.lightning_venues v where v.id=:'venue';
+        insert into app_private.lightning_invitations(meeting_id,recipient,updated_at)
+        select :'id',recipient,app_private.clock() from unnest(string_to_array(:'recipients', ',')::uuid[]) recipient;
+      `, { id, group: verified, host: fixture(1), venue: venueId, recipients: recipients.join(',') });
+      return id;
+    };
     try {
       const multi = { ...body, recipients: [fixture(2), fixture(4)] };
-      const made = await write(reference, 'create', multi);
+      const { error: createError } = await rpc(reference, 'lightning_write', 'create', multi);
+      assert.equal(createError?.message,
+        '새 번개약속은 만들거나 바꿀 수 없어요. 기존 약속 응답과 취소는 계속 할 수 있어요.');
+      const made = await read(reference, 'detail', { id: seedLightning(multi.recipients) });
       assert.equal(made.status, 'PENDING');
-      assert.equal((await write(reference, 'create', multi)).id, made.id);
+      assert.equal((await read(reference, 'detail', { id: made.id })).id, made.id);
       assert.equal(await read(outsider, 'detail', { id: made.id }), null);
       const invited = await read(b, 'detail', { id: made.id });
       assert.deepEqual(invited.invitees, []);
@@ -188,7 +208,18 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       await write(extra, 'accept', { id: made.id, version: 1 });
       assert.equal((await query(b, 'notifications')).filter(({ title, path }) =>
         title === '번개약속 · 새 참석자가 합류했어요' && path === '/lightning/' + made.id).length, 1);
-      const revised = await write(reference, 'revise', { ...multi, id: made.id, version: 1, preset: 'hour' });
+      const { error: reviseError } = await rpc(reference, 'lightning_write', 'revise',
+        { ...multi, id: made.id, version: 1, preset: 'hour' });
+      assert.equal(reviseError?.message,
+        '새 번개약속은 만들거나 바꿀 수 없어요. 기존 약속 응답과 취소는 계속 할 수 있어요.');
+      database(`
+        update app_private.lightning_meetings set starts_at=app_private.clock()+interval '1 hour',
+          respond_by=app_private.clock()+interval '55 minutes',version=2,status='PENDING'
+        where id=:'id';
+        update app_private.lightning_invitations set status='INVITED',updated_at=app_private.clock()
+        where meeting_id=:'id' and status in ('INVITED','ACCEPTED');
+      `, { id: made.id });
+      const revised = await read(reference, 'detail', { id: made.id });
       assert.equal(revised.status, 'PENDING');
       assert.equal(revised.version, 2);
       await denied(rpc(b, 'lightning_write', 'accept', { id: made.id, version: 1 }));
@@ -201,7 +232,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       const third = await write(extra, 'complete', { id: made.id, version: 2 });
       assert.equal(third.status, 'COMPLETED');
       assert.equal(third.affirmed, true);
-      const later = await write(reference, 'create', { ...body, requestId: randomUUID() });
+      const later = await read(reference, 'detail', { id: seedLightning(body.recipients) });
       await command(reference, 'clock', { minutes: 26 });
       assert.equal((await read(b, 'detail', { id: later.id })).status, 'EXPIRED');
       await denied(rpc(b, 'lightning_write', 'accept', { id: later.id, version: 1 }));
@@ -624,8 +655,10 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       const id = '40000000-0000-4000-8000-000000000010';
       const catalog = (actor, action, body) => data(rpc(actor, 'experience_catalog', action, body));
       const edit = (actor, action, body) => data(rpc(actor, 'experience_catalog_write', action, body));
-      assert.ok((await catalog(reference, 'feed', { section: 'event' })).every((item) => item.kind === 'EVENT'));
-      assert.ok((await catalog(reference, 'feed', { section: 'recipe' })).every((item) => item.kind === 'ACTIVITY_RECIPE'));
+      for (const section of ['event', 'recipe']) {
+        const { error } = await rpc(reference, 'experience_catalog', 'feed', { section });
+        assert.equal(error?.message, '놀거리 목록은 종료됐어요. 저장한 활동 상세는 계속 확인할 수 있어요.');
+      }
       const referenceSaved = (await catalog(reference, 'detail', { id })).saved;
       await edit(extra, 'unsave', { id });
       try {
@@ -676,10 +709,20 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       }
       const startsAt = await future(a, 2);
       const endsAt = await future(a, 4);
-      await denied(rpc(a, 'group_experience_write', 'availability_set', { groupId, startsAt, endsAt: startsAt }));
+      const { error: availabilityError } = await rpc(a, 'group_experience_write', 'availability_set',
+        { groupId, startsAt, endsAt });
+      assert.equal(availabilityError?.message, '가능 시간 등록은 종료됐어요. 등록 해제는 계속 할 수 있어요.');
       try {
+        // Registering availability is retired; seed the pre-existing windows.
         for (const [index, actor] of actors.entries()) {
-          await write(actor, 'availability_set', { groupId, startsAt, endsAt, budget: 20000 + index * 5000 });
+          const { id: actorId } = await query(actor, 'self');
+          database(`
+            insert into app_private.availability_windows(user_id,scope,starts_at,ends_at,budget)
+            values(:'uid',:'scope',:'starts',:'ends',:'budget')
+            on conflict(user_id,scope) do update set starts_at=excluded.starts_at,
+              ends_at=excluded.ends_at,budget=excluded.budget;
+          `, { uid: actorId, scope: groupId, starts: startsAt, ends: endsAt,
+            budget: String(20000 + index * 5000) });
           const { windows } = await read(a, 'planner', { groupId });
           if (index < 2) assert.deepEqual(windows, []);
           else {
@@ -690,7 +733,18 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         }
         assert.equal((await read(a, 'available_friends')).some((item) => item.id === fixture(2)), false);
         const [quest] = await read(a, 'quests', { groupId });
-        await write(a, 'quest_start', { groupId, quest: quest.id });
+        const { error: questError } = await rpc(a, 'group_experience_write', 'quest_start',
+          { groupId, quest: quest.id });
+        assert.equal(questError?.message, '새 퀘스트는 시작할 수 없어요. 진행 중인 퀘스트는 완료할 수 있어요.');
+        const { error: roleError } = await rpc(a, 'group_experience_write', 'role_claim',
+          { groupId, activityId: randomUUID(), role: '준비' });
+        assert.equal(roleError?.message, '새 역할 맡기는 종료됐어요. 역할 해제는 계속 할 수 있어요.');
+        database(`
+          insert into app_private.group_quests(group_id,quest,season,chosen_at)
+          values(:'group',:'quest',
+            date_trunc('month',app_private.clock() at time zone 'Asia/Seoul')::date,app_private.clock())
+          on conflict do nothing;
+        `, { group: groupId, quest: quest.id });
         await write(a, 'quest_complete', { groupId, quest: quest.id, confirmed: true });
         const done = (await read(a, 'quests', { groupId })).find((item) => item.id === quest.id).completedAt;
         await write(a, 'quest_complete', { groupId, quest: quest.id, confirmed: true });

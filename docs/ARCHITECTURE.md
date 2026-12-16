@@ -155,7 +155,7 @@ npm exec --yes --package=oxfmt -- oxfmt frontend/src/infrastructure/supabase/dat
 3. llama.cpp가 이 컴퓨터의 GGUF 모델을 추론합니다. FastAPI가 답변 텍스트를 SSE로 전달하며, 사용자가 중지하거나 연결을 닫으면 모델 연결을 닫습니다.
 4. 화면이 완료된 질문·답변만 다음 요청에 담습니다. 새 대화, 화면 종료, 로그아웃, 계정 변경 시 대화를 지웁니다. 토큰 한도를 넘으면 새 대화나 짧은 질문을 안내합니다.
 
-`frontend/src/features/ai`의 `protocol.ts`와 `backend/app`의 API가 JSON·SSE 계약을 정의합니다. 만남 의사 해석은 FastAPI의 `/api/v1/ai/intents/interpret`에서 현재 카탈로그와 입력을 검증해 구조화한 초안만 반환합니다. 앱에서 수정한 다음 공개 또는 검색을 선택합니다. Supabase는 기존 데이터와 앱 권한을 계속 관리합니다. FastAPI의 공개 상태 경로는 자체 상태와 모델 준비 여부만 반환합니다.
+독립 AI 채팅 화면은 V17.1에서 제거했고, `frontend/src/features/ai/config.ts`와 `backend/app`의 API가 내부 해석 계약을 정의합니다. 만남 의사 해석은 FastAPI의 `/api/v1/ai/intents/interpret`에서 현재 카탈로그와 입력을 검증해 구조화한 초안만 반환합니다. 앱에서 수정한 다음 공개 또는 검색을 선택합니다. Supabase는 기존 데이터와 앱 권한을 계속 관리합니다. FastAPI의 공개 상태 경로는 자체 상태와 모델 준비 여부만 반환합니다.
 
 ## 활동 탐색과 교류
 

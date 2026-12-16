@@ -19,8 +19,8 @@ export default function FriendInvites() {
     <Heading title={title} />
     {query.isPending ? <Skeleton /> : query.error ? <ErrorText error={query.error} retry={() => void query.refetch()} /> :
       items?.length ? items : <Empty title={lightning ? '응답할 번개약속이 없어요' : '받은 그룹 초대가 없어요'} icon={lightning ? 'zap' : 'mail'}>
-        <NavRow href={lightning ? '/meetings?section=lightning' : '/group-discovery'}
-          title={lightning ? '내 번개약속 보기' : '모집 중인 그룹 보기'} icon={lightning ? 'calendar' : 'users'} />
+        <NavRow href={lightning ? '/meetings?section=lightning' : '/activities'}
+          title={lightning ? '내 번개약속 보기' : '다른 활동 살펴보기'} icon={lightning ? 'calendar' : 'compass'} />
       </Empty>}
   </Screen>;
 }

@@ -33,7 +33,7 @@ function JointExperienceContent({ peer, scope: scopeName, scopeId, cohort, sourc
   const matchedScope = scopeName === 'matched';
   const group = useFriendGroup(groupScope);
   const wallet = useFriendWallet(groupScope);
-  const scope = peopleScope.safeParse(scopeName).data ?? 'global';
+  const scope = peopleScope.safeParse(scopeName).data ?? 'friends';
   const estimate = useGroupProgramCost(groupScope ? scopeId ?? '' : '', peer ?? '');
   const cost = estimate.data;
   const person = usePeople({ person: peer, scope, scopeId }, Boolean(peer) && !recall && !groupScope && !matchedScope);

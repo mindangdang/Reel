@@ -23,7 +23,7 @@ export function jointActivityParams(params: RouteParams) {
     source: socialSource(params.source),
     cohort: idSchema.safeParse(params.cohort).data,
     scopeId: idSchema.safeParse(params.scopeId).data,
-    scope: ['friend_group', 'recall', 'matched', 'global', 'program', 'friends', 'community', 'attended', 'saved'].includes(scope) ? scope : undefined,
+    scope: ['friend_group', 'recall', 'matched', 'program', 'friends', 'community', 'attended'].includes(scope) ? scope : undefined,
   };
 }
 

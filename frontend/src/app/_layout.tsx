@@ -7,9 +7,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { observeSession, queryClient, resetAccountQueries, supabase, useApp, useData } from '@/lib/api';
 import { ThemeProvider, useColors } from '@/design/theme';
 import { useDiscoveryRevisions } from '@/features/discovery/api';
-import { getLocalAiOrigin } from '@/features/ai/config';
 import { usePilotVisit } from '@/features/social-profile/pilot-api';
-import { mockMode, pilotOrigin } from '@/lib/config';
+import { pilotOrigin } from '@/lib/config';
 import { reportBrowserFailure } from '@/lib/monitoring';
 import { Button, Heading, Screen } from '@/components/ui';
 
@@ -51,7 +50,6 @@ function Routes() {
     <StatusBar style={colors.dark ? 'light' : 'dark'} />
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
     <Stack.Screen name="(tabs)" />
-    <Stack.Screen name="try-together" />
     <Stack.Screen name="experiences/index" />
     <Stack.Screen name="experiences/[id]" />
     <Stack.Screen name="discover-search" />
@@ -84,7 +82,6 @@ function Routes() {
       <Stack.Screen name="activity-history" />
       <Stack.Screen name="activity/[id]" />
       <Stack.Screen name="activity-conversation/[id]" />
-      <Stack.Screen name="activity-library" />
       <Stack.Screen name="experience-session/[id]" />
       <Stack.Screen name="people" />
       <Stack.Screen name="people-settings" />
@@ -94,17 +91,12 @@ function Routes() {
       <Stack.Screen name="experience-partners" />
       <Stack.Screen name="experience-operations/index" />
       <Stack.Screen name="experience-operations/[id]" />
-      <Stack.Protected guard={Boolean(getLocalAiOrigin())} redirectTo="/activities">
-        <Stack.Screen name="ai" />
-      </Stack.Protected>
       <Stack.Screen name="meeting-proposal/[id]" />
       <Stack.Screen name="market-admin" />
       <Stack.Screen name="activity-search" />
       <Stack.Screen name="friend-invites" />
       <Stack.Screen name="friends" />
       <Stack.Screen name="lightning/[id]" />
-      <Stack.Screen name="lightning-new" />
-      <Stack.Screen name="group-experience" />
       <Stack.Screen name="content-admin" />
       <Stack.Screen name="propose" options={{ presentation: 'modal' }} />
       <Stack.Screen name="payment" options={{ presentation: 'modal' }} />
@@ -118,15 +110,8 @@ function Routes() {
       <Stack.Screen name="profile/[id]" />
       <Stack.Screen name="report" />
       <Stack.Screen name="dispute" />
-      <Stack.Protected guard={mockMode} redirectTo="/activities">
-        <Stack.Screen name="people-and-activities" />
-        <Stack.Screen name="availability" />
-        <Stack.Screen name="meeting-opportunities" />
-        <Stack.Screen name="meet-together-settings" />
-        <Stack.Screen name="story" />
-        <Stack.Screen name="meeting-intent" />
-        <Stack.Screen name="group-discovery" />
-      </Stack.Protected>
+      <Stack.Screen name="story" />
+      <Stack.Screen name="availability" />
       <Stack.Screen name="notifications" />
       <Stack.Screen name="settings" />
       <Stack.Protected guard={checkingSession || Boolean(self.data?.admin)} redirectTo="/me">

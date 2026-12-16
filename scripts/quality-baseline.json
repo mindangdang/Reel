@@ -1,8 +1,8 @@
 {
-  "maxFileLines": 252,
+  "maxFileLines": 251,
   "maxComplexity": 156,
-  "complexityOver15": 87,
-  "complexityOver20": 54,
+  "complexityOver15": 72,
+  "complexityOver20": 43,
   "any": 0,
   "tsIgnore": 0,
   "tsNocheck": 0,

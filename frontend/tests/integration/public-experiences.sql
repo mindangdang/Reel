@@ -104,8 +104,23 @@ insert into public.group_members(group_id,user_id,joined_at) values(
 insert into app_private.group_recruitment_consent values(
   '27000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002',now());
 select app_private.mock_transit_routing('10000000-0000-4000-8000-000000000006');
-select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
-select public.universal_intent('save','{"input":{"activities":[{"id":"coffee"}],"purpose":"friend","status":"active","scope":"new","title":"커피 모임"}}');
+-- Intent creation and waitlist registration are retired; seed the
+-- pre-existing intent and wait directly.
+do $$
+declare iid uuid;
+begin
+  insert into app_private.user_intents(user_id,title,purpose,method,combination,timezone,
+    schedule_condition,frequency,frequency_condition,intensity,scope,status,
+    starts_at,expires_at,updated_at)
+  values('10000000-0000-4000-8000-000000000002','커피 모임','friend','offline','all','Asia/Seoul',
+    'unknown','undecided','unknown',2,'new','active',
+    app_private.clock(),app_private.clock()+interval '14 days',app_private.clock())
+  returning id into iid;
+  insert into app_private.user_intent_activities(intent_id,position,activity_id) values(iid,1,'coffee');
+  insert into app_private.v7_market_wait(user_id,region,activity,slot)
+    values('10000000-0000-4000-8000-000000000006','seoul-northwest','coffee','weekend')
+    on conflict(user_id,region,activity,slot) do nothing;
+end $$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000006',true);
 do $$
@@ -119,9 +134,13 @@ begin
   end if;
   perform public.v7_market('track','{"event":"people_browsed","entity":"ignored"}');
   perform public.v7_market('track','{"event":"people_browsed"}');
-  perform public.v7_market('wait',cell);
-  perform public.v7_market('wait',cell);
-  if jsonb_array_length(public.v7_market('my_wait'))<>1 then raise exception 'Waitlist is not idempotent'; end if;
+  begin
+    perform public.v7_market('wait',cell);
+    raise exception 'Retired waitlist registration accepted' using errcode='XX000';
+  exception when raise_exception then
+    if sqlerrm<>'대기 등록은 종료됐어요. 기존 대기는 철회할 수 있어요.' then raise; end if;
+  end;
+  if jsonb_array_length(public.v7_market('my_wait'))<>1 then raise exception 'Seeded waitlist entry missing'; end if;
 end $$;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
 do $$

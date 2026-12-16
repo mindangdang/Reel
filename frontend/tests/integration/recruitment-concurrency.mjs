@@ -9,7 +9,6 @@ export async function verifyRecruitmentReservations({ database, seed, fixture, d
   const groups = [randomUUID(), randomUUID()];
   const profileIds = members.map((id) => "'" + id + "'").join(',');
   const groupIds = groups.map((id) => "'" + id + "'").join(',');
-  const setForTest = (id) => "select set_config('request.jwt.claim.sub','" + id + "',false);";
   const recruitment = (actor, action, body) => data(rpc(actor, 'group_recruitment', action, body));
   const prefs = database(`
     select jsonb_agg(jsonb_build_object('id',user_id,'accepting',accepting_invites,
@@ -26,19 +25,28 @@ export async function verifyRecruitmentReservations({ database, seed, fixture, d
       insert into public.group_members(group_id,user_id,joined_at)
       select '${groupId}',p.user_id,app_private.clock()-interval '2 days'
       from public.profiles p where p.user_id in (${groupMembers.map((id) => "'" + id + "'").join(',')});
-      ${groupMembers.map((id) => `${setForTest(id)} select public.group_recruitment('consent',
-        '{"groupId":"${groupId}","agreed":true}');`).join('\n')}
-      ${setForTest(host)} select public.group_recruitment('settings','{"groupId":"${groupId}","status":"OPEN"}');`).join('\n');
+      insert into app_private.group_recruitment_consent(group_id,user_id,joined_at)
+      select group_id,user_id,joined_at from public.group_members where group_id='${groupId}';
+      insert into app_private.group_recruitment_settings(group_id,status,updated_at)
+      values('${groupId}','OPEN',app_private.clock());`).join('\n');
 
     database(`
       update public.private_user_data set age_tolerance=10,max_travel_minutes=180,accepting_invites=true where user_id in (${profileIds});
       ${setup}`);
 
+    // Applying is retired; seed the pre-existing pending applications and
+    // verify the RPC rejects new ones.
+    const seedApplication = (groupId, applicant) => database(`
+      insert into app_private.group_join_applications(group_id,applicant_id,created_at,expires_at)
+      values('${groupId}','${applicant}',app_private.clock(),app_private.clock()+interval '72 hours')
+      returning id;`);
     for (const [index, groupId] of groups.entries()) {
-      const pendingA = await recruitment(applicantA, 'apply', { groupId });
+      await assert.rejects(recruitment(applicantA, 'apply', { groupId }),
+        /새 모집 신청은 종료됐어요/);
+      const pendingA = { id: seedApplication(groupId, fixture(5)) };
       const approve = (applicationId) => recruitment(owner, 'review', { applicationId, decision: 'approve' });
       const addSecond = index === 0
-        ? await recruitment(applicantB, 'apply', { groupId }).then(({ id }) => () => approve(id))
+        ? (() => { const id = seedApplication(groupId, fixture(12)); return () => approve(id); })()
         : () => command(owner, 'invite', { groupId, userId: fixture(12) });
 
       const outcomes = await Promise.allSettled([approve(pendingA.id), addSecond()]);

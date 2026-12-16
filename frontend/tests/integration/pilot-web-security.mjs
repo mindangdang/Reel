@@ -109,7 +109,8 @@ async function checkBrowser(output) {
     }, uid);
 
     await page.goto(app + '/ai');
-    await page.waitForURL((url) => url.pathname !== '/ai', { timeout: 15000 });
+    assert.equal(await page.getByRole('heading', { name: 'Find Friend AI' }).count(), 0);
+    assert.equal(await page.getByText('무엇이든 물어보세요.').count(), 0);
     await page.goto(app + '/activities');
     assert.equal(await page.getByRole('tab', { name: '활동' }).count(), 0);
     assert.equal(await page.getByRole('link', { name: /Find Friend AI/ }).count(), 0);

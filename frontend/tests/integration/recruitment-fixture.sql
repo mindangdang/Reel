@@ -9,7 +9,7 @@ declare
   harin constant uuid:='10000000-0000-4000-8000-000000000004';
   success constant uuid:='20000000-0000-4000-8000-000000000621';
   mid constant uuid:='30000000-0000-4000-8000-000000000621';
-  gid uuid;
+  iid uuid;
   uid uuid;
 begin
   assert app_private.mock() and exists(select 1 from app_private.local_fixture_authorization), 'Disposable development fixtures required';
@@ -28,19 +28,19 @@ begin
   perform app_private.system_message(success,'기존 그룹 대화 확인용 기록');
   insert into app_private.v7_preferences(user_id,discoverable)
   values(host,true) on conflict(user_id) do update set discoverable=excluded.discoverable;
+  -- Intent creation, recruitment consent and opening are retired RPC
+  -- actions; seed the pre-existing rows directly.
   foreach uid in array array[seoyun,junho,harin] loop
-    perform set_config('request.jwt.claim.sub',uid::text,true);
-    perform public.universal_intent('save','{"input":{"title":"가볍게 저녁 먹기","activities":[{"id":"meal"}],"method":"offline",
-      "status":"active","scope":"new","purpose":"companion","intensity":2,"publication":"now"}}');
+    insert into app_private.user_intents(user_id,title,purpose,method,combination,timezone,
+      schedule_condition,frequency,frequency_condition,intensity,scope,status,starts_at,expires_at,updated_at)
+    values(uid,'가볍게 저녁 먹기','companion','offline','all','Asia/Seoul',
+      'unknown','undecided','unknown',2,'new','active',c,c+interval '2 hours',c)
+    returning id into iid;
+    insert into app_private.user_intent_activities(intent_id,position,activity_id) values(iid,1,'meal');
   end loop;
-  foreach gid in array array[success] loop
-    for uid in select user_id from public.group_members where group_id=gid loop
-      perform set_config('request.jwt.claim.sub',uid::text,true);
-      perform public.group_recruitment('consent',jsonb_build_object('groupId',gid,'agreed',true));
-    end loop;
-    perform set_config('request.jwt.claim.sub',host::text,true);
-    perform public.group_recruitment('settings',jsonb_build_object('groupId',gid,'status','OPEN',
-      'activityIds',array['meal'],'area','마포구','frequency','once'));
-  end loop;
+  insert into app_private.group_recruitment_consent(group_id,user_id,joined_at)
+    select group_id,user_id,joined_at from public.group_members where group_id=success;
+  insert into app_private.group_recruitment_settings(group_id,status,activity_ids,area,frequency,updated_at)
+    values(success,'OPEN',array['meal'],'마포구','once',c);
 end $$;
 commit;

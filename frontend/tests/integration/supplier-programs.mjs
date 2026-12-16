@@ -114,8 +114,7 @@ if (mode === 'benchmark-search') {
       where m.cohort=${literal(cohort)} group by m.cohort,m.uid; analyze app_private.experience_events;`);
   }
   const scopes = [
-    ['name', { query: '김서윤' }],
-    ['global', {}],
+    ['friends', { scope: 'friends' }],
     ['program', { scope: 'program', scopeId: cohort }],
   ];
   const requests = density ? [['density', `public.experience_summary(${literal(cohort)})`]]
@@ -897,11 +896,21 @@ try {
     clock(null);
     console.log('PASS supplier review, tenant roles and revocation, approval and payment, invitation and suspended visibility');
 
-    const matches = people(1, 'search', { query: '김서윤', purpose: 'friend' }, 'global-people');
+    rejected(() => people(1, 'search', { query: '김서윤', purpose: 'friend' }),
+      /전체 탐색과 저장 목록 검색은 종료됐어요/);
+    rejected(() => people(1, 'search', { scope: 'saved' }),
+      /전체 탐색과 저장 목록 검색은 종료됐어요/);
+    // A single-person lookup still delegates under the scope policy.
+    const matches = people(1, 'search', { person: account(2), purpose: 'friend' });
     assert.ok(matches.some((row) => row.id === account(2) && row.direct.includes('friend')));
     assert.deepEqual(people(1, 'search', { person: account(2), region: '범위 외 지역' }), []);
-    people(1, 'save', { person: account(2), enabled: true });
-    assert.equal(people(1, 'search', { scope: 'saved' })[0].id, account(2));
+    rejected(() => people(1, 'save', { person: account(2), enabled: true }),
+      /사람 저장은 종료됐어요/);
+    psql(`insert into app_private.v82_saved_people(owner,peer)
+      values(${literal(account(1))},${literal(account(2))}) on conflict do nothing;`);
+    people(1, 'save', { person: account(2), enabled: false });
+    assert.equal(psql(`select count(*) from app_private.v82_saved_people
+      where owner=${literal(account(1))} and peer=${literal(account(2))};`), '0');
     const starts = psql("select (date_trunc('day',app_private.clock() at time zone 'Asia/Seoul')+interval '2 days 13 hours') at time zone 'Asia/Seoul';");
     const terms = { direct: true, agreed: true, people: [account(2)], activity: 'coffee', purpose: 'friend', open: false,
       startsAt: new Date(starts).toISOString(), endsAt: new Date(Date.parse(starts) + 3600000).toISOString(),
@@ -1022,8 +1031,7 @@ try {
         assert.ok(query(0, 'catalog').length > 10);
       }
       for (let i = 0; i < 30; i++) {
-        people(1, 'search', { query: '김서윤' }, 'global-people');
-        people(1, 'search', {}, 'global-people-broad');
+        people(1, 'search', { scope: 'friends' }, 'friends-people');
         people(1, 'search', { scope: 'program', scopeId: popular }, 'program-people');
         sqlCall(0, 'summary-read', `public.experience_summary(${literal(popular)})`);
         query(2, 'ops_list', undefined, 'operator-list');

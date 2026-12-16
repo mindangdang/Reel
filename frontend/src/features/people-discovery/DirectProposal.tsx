@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Button, Card, Choice, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
-import { ActivitySearch } from '@/features/meeting-opportunities/Discovery';
+import { ActivitySearch } from './ActivitySearch';
 import { ProposalTerms } from '@/features/meeting-proposals/ProposalTerms';
 import { useProposalOptions, useProposalWrite } from '@/features/meeting-proposals/api';
 import { idSchema } from '@/infrastructure/supabase/contracts';
@@ -9,20 +9,23 @@ import { useQuery } from '@tanstack/react-query';
 import { mockMode } from '@/lib/config';
 import { paymentAvailable, pilotPaymentBrowser } from '@/lib/pilot-payment';
 import { randomUUID } from 'expo-crypto';
-import { directLabel, directPurpose, usePeople } from './api';
+import { directLabel, directPurpose, peopleScope, usePeople } from './api';
 
 export default function DirectProposal() {
-  const { personId } = useLocalSearchParams<{ personId?: string }>();
+  const { personId, scope: scopeParam, scopeId: scopeIdParam } =
+    useLocalSearchParams<{ personId?: string; scope?: string; scopeId?: string }>();
   const person = idSchema.safeParse(personId).data;
-  const query = usePeople({ person }, Boolean(person));
+  const scope = peopleScope.safeParse(scopeParam).data;
+  const scopeId = idSchema.safeParse(scopeIdParam).data;
+  const query = usePeople({ person, scope, scopeId }, Boolean(person && scope));
   const target = query.data?.[0];
   return <Screen back pageWidth={610}>
     <Heading title={target ? target.nickname + '님께 1:1 활동 제안' : '1:1 활동 제안'} />
     {Boolean(person) && query.isPending && <Skeleton />}
     <ErrorText error={query.error} retry={() => void query.refetch()} />
     {target?.direct.length ? <Compose key={target.id} target={target.id} purposes={target.direct} />
-      : (!person || query.data) && <Empty title="지금은 1:1 제안을 받을 수 없어요" icon="calendar">
-        <NavRow href="/people" title="사람 찾기" icon="users" />
+      : (!person || !scope || query.data) && <Empty title="지금은 1:1 제안을 받을 수 없어요" icon="calendar">
+        <NavRow href="/activities" title="다른 활동 살펴보기" icon="compass" />
       </Empty>}
   </Screen>;
 }

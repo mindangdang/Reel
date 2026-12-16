@@ -48,21 +48,23 @@ begin
   assert public.social_profile('mine')->'trust'->'rate'='null';
   perform public.experience_catalog_write('unsave',activity);
   perform public.experience_catalog_write('save',activity||'{"publicInterest":true}');
-  -- A cleared browser story keeps its original expiry. Start this expiry check with a new story.
+  -- A cleared browser story keeps its original expiry. Seed the
+  -- pre-existing story directly; posting is retired.
   delete from app_private.social_stories where user_id=author;
-  story:=public.social_story('set','{"text":"산책 같이 갈래요?","scope":"new"}')->'story';
+  begin
+    perform public.social_story('set','{"text":"산책 같이 갈래요?","scope":"new"}');
+    raise assert_failure using message='Retired story posting accepted';
+  exception when raise_exception then
+    assert sqlerrm='새 스토리는 올릴 수 없어요. 기존 스토리는 삭제할 수 있어요.', sqlerrm;
+  end;
+  insert into app_private.social_stories(user_id,text,scope,created_at,expires_at)
+    values(author,'산책 같이 갈래요?','new',t,t+interval '24 hours');
+  story:=public.social_story('get')->'story';
   assert (story->>'expiresAt')::timestamptz=t+interval '24 hours';
-  assert (public.social_story('set','{"text":"커피도 좋아요","scope":"all"}')->'story'->>'expiresAt')=story->>'expiresAt';
-  begin
-    perform public.social_story('set',jsonb_build_object('text',repeat('가',81),'scope','all'));
-    raise assert_failure using message='long story accepted';
-  exception when raise_exception then null;
-  end;
-  begin
-    perform public.social_story('set','{"text":"가상길 100","scope":"all"}');
-    raise assert_failure using message='street address accepted';
-  exception when raise_exception then null;
-  end;
+  update app_private.social_stories set text='커피도 좋아요',scope='all',version=gen_random_uuid()
+    where user_id=author;
+  assert (public.social_story('get')->'story'->>'expiresAt')=story->>'expiresAt';
+  story:=public.social_story('get')->'story';
   perform public.app_command('invitation_consent','{"acceptingInvites":false}');
   perform set_config('request.jwt.claim.sub',viewer::text,true);
   assert app_private.story_visible(viewer,author,'new') is null;
