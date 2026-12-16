@@ -100,7 +100,7 @@ if (mode === 'browser-first-followup') {
 } else if (mode === 'browser-profile-appearance') {
   const [nickname, longName] = process.argv.slice(3);
   assert.ok(longName.length <= 24);
-  const changed = run(`update public.profiles p set nickname=${quote(longName)},photo_path=null
+  const changed = run(`update public.profiles p set nickname=${quote(longName)},photo_path=''
     from auth.users u where (p.user_id,p.nickname)=(u.id,${quote(nickname)}) and u.is_anonymous
     returning p.user_id;`);
   assert.match(changed, /^[a-f0-9-]{36}$/);
