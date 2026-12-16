@@ -2,7 +2,13 @@
 
 작업 전에 [프로젝트 개발 기준](docs/DEVELOPMENT.md)을 읽습니다. 신규 팀 수락, 버전별 약속 동의, 공동 참석 기반 개인 요청의 기준은 [사용자 흐름](docs/USER_WORKFLOW.md)과 [소셜링 설계](docs/SOCIAL_ENGAGEMENT_DESIGN.md)를 따릅니다.
 
-마무리 전 `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:structure`, `npm run test:quality`, `npm run test:legacy`를 실행합니다. 변경 기능의 DB·금융·보안 검증과 단일 Chromium 시나리오는 [테스트 안내](docs/TESTING.md)를 따릅니다.
+## 개발 중 검증 순서
+
+1. `npm run test:preflight`로 환경을 확인합니다. 로컬 DB 실행까지 확인할 때는 `npm run test:preflight -- --probe`를 사용합니다.
+2. 변경 영역의 정적 검사를 실행한 뒤 관련 단위·통합 테스트를 실행합니다.
+3. DB는 관련 스위트를, 마이그레이션은 관련 과거 버전의 업그레이드를 골라 확인합니다. 공통 스키마, 금융, 개인정보, 인증, 권한, 공유 모듈 변경은 영향 범위에 맞게 확대합니다.
+4. 실패한 스위트만 재실행합니다. 로컬 DB를 쓸 수 없으면 Actions 실행 권한을 확인하고 CLI·API 또는 GitHub UI를 사용합니다. [실행 방법](docs/TESTING.md#원격-선택-검사)
+5. 최종 변경에는 전체 App checks를 실행하고 최신 커밋의 `quality`, `database`, `e2e`, `ai-gateway` 성공을 확인합니다. Fast checks는 선택한 범위만 검증합니다.
 
 DB 변경은 새 마이그레이션으로 적용하고 클린 설치와 업그레이드를 검증합니다. 관계·예정 약속·결제 및 크레딧 원장의 보존과 개인정보 접근 권한을 확인합니다. 개발·회귀·체험 스택을 분리합니다. 기존 개발 데이터를 정리할 때는 합성 데이터의 출처와 실제 데이터와의 연결을 검사합니다.
 

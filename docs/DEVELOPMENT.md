@@ -33,6 +33,7 @@
 
 | 변경 | 실행 |
 | --- | --- |
+| 로컬 환경 | `npm run test:preflight`, 실제 격리 DB 기동은 `npm run test:preflight -- --probe` |
 | 공통 | `npm run lint`, `npm run typecheck`, `npm test` |
 | 코드 경계·가져오기 | `npm run test:structure` |
 | UI·이미지 등 앱 디자인 | `npm run test:design`, 모바일·데스크톱의 라이트·다크 화면 렌더링 |
@@ -43,3 +44,5 @@
 현재 기능의 권한·원장·참가 검증은 [DB 통합 테스트](TESTING.md#로컬-db와-브라우저에서-확인)를 사용합니다. 대표 흐름은 Chromium에서 실행합니다. 기존 로컬 합성 데이터는 `npm run cleanup:legacy -- --dry-run`으로 확인합니다. 이전 체험·폐기 테스트 스택 선택과 복구 명령은 [로컬 데이터 정리](V13.2.1_REPORT.md#로컬-데이터-정리)를 참고합니다.
 
 검증할 때 `npm run test:legacy`로 폐기 경로의 재도입을 검사합니다. 적용된 마이그레이션은 Git 이력과 새 DB 설치 절차의 일부로 보관합니다. 기능별 정상·경계·동시성·권한은 현재 경로에서 검증합니다.
+
+변경 중에는 관련 DB 스위트와 업그레이드 버전만 골라 검증할 수 있습니다. Skip 또는 취소된 하위 DB 작업은 병합 전 `database` 확인을 통과할 수 없습니다. 최종 커밋의 전체 App checks 상태를 확인합니다. [선택 실행과 결과 확인](TESTING.md#원격-선택-검사) · [CI 구성과 실측](CI_OPTIMIZATION_REPORT.md)

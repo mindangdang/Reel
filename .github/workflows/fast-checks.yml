@@ -1,0 +1,67 @@
+name: Fast checks
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Verification category
+        type: choice
+        required: true
+        options:
+          - static
+          - database
+          - upgrade
+          - e2e
+          - web-security
+          - ai-gateway
+          - legacy
+      targets:
+        description: Suite names (required for database, upgrade and e2e)
+        type: string
+permissions:
+  contents: read
+
+jobs:
+  selected-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      FAST_CHECK_SUITE: ${{ inputs.suite }}
+      FAST_CHECK_TARGETS: ${{ inputs.targets }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: ${{ inputs.suite != 'ai-gateway' && 'npm' || '' }}
+      - name: Validate category and targets
+        run: node scripts/ci-checks.mjs validate
+      - run: npm ci
+        if: inputs.suite != 'ai-gateway' && inputs.suite != 'upgrade'
+      - name: Ensure PostgreSQL client is installed
+        if: contains(fromJSON('["database","upgrade","e2e","legacy"]'), inputs.suite)
+        run: |
+          if ! command -v psql > /dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - run: npm exec --yes --package=playwright@1.65.2 -- playwright install --with-deps chromium
+        if: inputs.suite == 'e2e' || inputs.suite == 'web-security'
+      - uses: actions/setup-python@v6
+        if: inputs.suite == 'ai-gateway'
+        with:
+          python-version: '3.12'
+      - if: inputs.suite == 'ai-gateway'
+        run: python -m pip install uv==0.13.10
+      - if: inputs.suite == 'ai-gateway'
+        run: uv sync --locked --project backend --python 3.12
+      - name: Run selected checks
+        run: node scripts/ci-checks.mjs run
+      - name: Report job status
+        if: ${{ always() }}
+        env:
+          CHECK_STATUS: ${{ job.status }}
+        run: printf '\nFast checks job result **%s**\n' "$CHECK_STATUS" >> "$GITHUB_STEP_SUMMARY"
