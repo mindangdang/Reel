@@ -1,35 +1,13 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
-import type { RpcBody } from '@/infrastructure/supabase/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
-import { queryClient } from '@/lib/api';
-import { catalogSchema, intentList } from './contract';
+import { catalogSchema } from './contract';
 
 export const activityLabels = {
   meet: '가볍게 만나기', food: '밥 먹기', coffee: '커피', fitness: '운동', run: '러닝',
   pc: 'PC방', walk: '산책', movie: '영화', study: '스터디', popup: '전시·팝업', other: '기타 활동',
 } as const;
 
-export const intentLabels = ['공개 안 함', '시간 맞으면 만나요', '가까운 시일 내에 만나요', '지금도 만날 수 있어요'] as const;
-
 export function useIntentCatalog(uid?: string) {
   return useQuery({ queryKey: [uid, 'intent_catalog'], enabled: Boolean(uid), staleTime: 30000,
     queryFn: () => rpcOutput('intent_catalog', 'list', {}, catalogSchema) });
-}
-
-export function useUniversalIntents(uid?: string) {
-  return useQuery({ queryKey: [uid, 'universal_intent'], enabled: Boolean(uid), refetchInterval: 30000,
-    queryFn: () => rpcOutput('universal_intent', 'list', {}, intentList) });
-}
-
-export function useUniversalIntentWrite(uid: string) {
-  return useMutation({
-    mutationFn: ({ action, body }: { action: 'save' | 'pause' | 'reactivate' | 'delete'; body: RpcBody }) =>
-      rpcOutput('universal_intent', action, body, intentList),
-    onSuccess: (data) => {
-      queryClient.setQueryData([uid, 'universal_intent'], data);
-      for (const key of ['intent_catalog', 'situation_home', 'profile', 'lightning']) {
-        void queryClient.invalidateQueries({ queryKey: [uid, key] });
-      }
-    },
-  });
 }

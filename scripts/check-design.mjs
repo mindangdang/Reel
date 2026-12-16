@@ -61,8 +61,8 @@ test('web accent, keyboard focus and selection match light and dark theme tokens
   }
 });
 
-test('profile and map previews preserve source colors', () => {
-  for (const path of ['components/photos.tsx', 'features/maps/SeoulBase.tsx', 'features/experiences/MemoryPhotos.tsx']) {
+test('profile previews preserve source colors', () => {
+  for (const path of ['components/photos.tsx']) {
     const source = readFileSync(new URL(`../frontend/src/${path}`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /grayscale\s*\(|saturate\s*\(\s*0(?:%|\s*\))|FeColorMatrix/, path);
   }

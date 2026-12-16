@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput, type JsonRpc } from '@/infrastructure/supabase/rpc';
@@ -28,21 +28,6 @@ export function useExperienceFlags(enabled = true) {
   });
 }
 
-export const sections = [
-  ['all', '전체'], ['event', '행사'], ['recipe', '활동 레시피'], ['saved', '저장한 놀거리'],
-  ['nearby', '내 생활권'], ['first', '첫 만남'], ['budget', '2만 원 이하'], ['indoor', '실내'], ['ending', '곧 종료'],
-] as const;
-export type ActivitySection = typeof sections[number][0];
-
-export function useActivities(section: ActivitySection, enabled: boolean) {
-  const uid = useApp((state) => state.uid);
-  return useInfiniteQuery({
-    queryKey: [uid, 'activity_feed', section], initialPageParam: 0, enabled: !!uid && enabled,
-    queryFn: ({ pageParam }) => rpcOutput('experience_catalog', 'feed', { section, offset: pageParam }, z.array(activitySchema).max(12)),
-    getNextPageParam: (last, _pages, offset) => last.length === 12 && offset < 240 ? offset + 12 : undefined,
-  });
-}
-
 export function useActivity(id?: string) {
   const uid = useApp((state) => state.uid);
   return useQuery({
@@ -60,7 +45,7 @@ export function useExperienceWrite(rpc: WriteRpc) {
     onMutate: () => useApp.getState().uid,
     onSuccess: async (_result, { action }, uid) => {
       if (!isCurrentAccount(uid) || action === 'view' || action === 'report') return;
-      await invalidateAccountQueries(uid, ['activity_detail', 'activity_feed', 'social_wishlist', 'situation_home', 'intent_catalog',
+      await invalidateAccountQueries(uid, ['activity_detail', 'social_wishlist', 'situation_home', 'intent_catalog',
         'group_experience', 'groups', 'group', 'chat', 'meetings', 'meeting', 'invites', 'notifications']);
     },
   });

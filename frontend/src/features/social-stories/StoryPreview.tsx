@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Button, Choice, ErrorText, Icon, Row, T, useColors } from '@/components/ui';
@@ -9,7 +8,7 @@ import { StoryPhoto } from './StoryPhoto';
 
 const reasons = ['스팸', '성희롱', '개인정보 침해', '괴롭힘 및 기타'];
 
-export function StoryBubble({ text, kind = 'TEXT' }: { text: string; kind?: StoryKind }) {
+function StoryBubble({ text, kind = 'TEXT' }: { text: string; kind?: StoryKind }) {
   const colors = useColors();
   return <View style={{ backgroundColor: colors.surfaceSubtle, borderColor: kind === 'BORED_NOW' ? colors.actionPrimary : colors.border, borderWidth: 1, padding: 12, borderRadius: 16 }}>
     <Row style={{ gap: 8 }}>
@@ -42,7 +41,6 @@ export function StoryPreview({ story, target, v7 = false, title = '지금 한마
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
-  const activity = story.activity;
   async function submit() {
     if (!reason) return;
     setBusy(true);
@@ -54,10 +52,6 @@ export function StoryPreview({ story, target, v7 = false, title = '지금 한마
   return <>
     <T type="h3">{title}</T>
     <StoryDetails story={story} target={target} />
-    {v7 && story.acceptsProposals && activity && <Button label="이 활동 제안하기" variant="secondary" icon="calendar"
-      onPress={() => router.push({ pathname: '/meeting-opportunities', params: {
-        activity: activity.id, person: target, story: story.id, purpose: story.purpose ?? undefined,
-      } })} />}
     {sent ? <T type="caption" accessibilityLiveRegion="polite">신고를 접수했어요.</T> :
       <Button label={open ? '신고 취소' : '스토리 신고'} variant="ghost" compact icon="flag"
         onPress={() => setOpen((value) => !value)} />}

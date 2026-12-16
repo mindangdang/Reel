@@ -4,9 +4,7 @@ import { AccessibilityInfo, Animated, Platform, Pressable, StyleSheet, View, use
 import { ErrorText, Icon, Row, T, useColors, type IconName } from '@/components/ui';
 import { distanceLabel, useActivityListContext, type ActivityFacts, type ActivityScope } from '@/features/activity-connections/api';
 import { ParticipantBoard } from '@/features/activity-connections/ParticipantBoard';
-import type { RecruitmentCard } from '@/features/recruitment/contract';
 import { useApp } from '@/lib/api';
-import { mockMode } from '@/lib/config';
 import { ProgramPhoto, programStatus } from './ProgramCard';
 import { nextSessionMinutes } from './availability';
 import { experienceHref, formatLabel, money, sessionTime, type Program } from './contract';
@@ -18,13 +16,13 @@ type Entry = {
 
 type GroupSearchCard = { id: string; title: string; time?: string; price?: string; status: string };
 
-export function ActivityList({ programs = [], groups = [], facts, active, detailFirst = false, order, groupActivities = [] }: {
-  programs?: Program[]; groups?: RecruitmentCard[]; facts?: ReadonlyMap<string, ActivityFacts>; active: boolean;
+export function ActivityList({ programs = [], facts, active, detailFirst = false, order, groupActivities = [] }: {
+  programs?: Program[]; facts?: ReadonlyMap<string, ActivityFacts>; active: boolean;
   detailFirst?: boolean; order?: string[]; groupActivities?: GroupSearchCard[];
 }) {
   const width = useWindowDimensions().width;
   const uid = useApp((state) => state.uid);
-  const context = useActivityListContext(programs.map(({ id }) => id), groups.map(({ id }) => id));
+  const context = useActivityListContext(programs.map(({ id }) => id), []);
   const byId = new Map(context.data?.map((item) => [item.scope + ':' + item.id, item]));
   const entries: Entry[] = [
     ...programs.map((program): Entry => {
@@ -40,17 +38,6 @@ export function ActivityList({ programs = [], groups = [], facts, active, detail
         region: [program.region, local?.km == null ? '' : distanceLabel(local.km, local.mock)].filter(Boolean).join(' · '),
         status: program.available ? undefined : programStatus(program), href: experienceHref(program.id),
         count: record && (record.active30 > 0 || !record.confirmed ? '활동 회원 ' + record.active30 + '명' : '참가 확정 ' + record.confirmed + '명'),
-      };
-    }),
-    ...groups.map((group): Entry => {
-      const local = byId.get('community:' + group.id);
-      const recurring = group.frequency === 'weekly' || group.frequency === 'several_weekly';
-      return {
-        id: group.id, scope: 'community', title: group.name, kind: recurring ? '정기 모임' : '동네 모임',
-        icon: recurring ? 'repeat' : 'users', activity: group.activityIds[0] ?? '', region: group.area, available: group.status === 'OPEN', fixture: mockMode,
-        status: group.status === 'PAUSED' ? '모집 일시 중지' : group.status === 'CLOSED' ? '모집 종료' : undefined,
-        href: { pathname: '/group-recruitment/[id]', params: { id: group.id } },
-        count: local?.active30 == null ? undefined : '활동 회원 ' + local.active30 + '명',
       };
     }),
     ...groupActivities.map((group): Entry => ({
@@ -96,7 +83,7 @@ function ActivityCard({ entry, active, sideBySide, detailFirst }: { entry: Entry
           {[entry.fixture ? '가상 예시' : undefined, entry.status].filter(Boolean).join(' · ')}
         </T>}
       </Row>
-      {entry.scope !== 'group' && <ProgramPhoto activity={entry.activity} fixture={entry.fixture} artwork={entry.scope === 'community'} />}
+      {entry.scope !== 'group' && <ProgramPhoto activity={entry.activity} fixture={entry.fixture} />}
       <Row style={styles.title}>
         <T type="h3" style={styles.titleText}>{entry.title}</T>
         <Icon name={detailFirst ? 'arrow-right' : expanded ? 'chevron-up' : 'chevron-down'} size={19} color={colors.textSecondary} />

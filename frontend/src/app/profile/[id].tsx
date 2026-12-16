@@ -1,5 +1,3 @@
-import { OpportunityProfile } from '@/features/meeting-opportunities/OpportunityProfile';
-import { IntentSummary } from '@/features/meeting-intents/IntentSummary';
 import { ProfileDetails } from '@/features/social-profile/ProfileDetails';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Avatar } from '@/components/photos';
@@ -7,11 +5,11 @@ import { Badge, Busy, Button, Card, Empty, ErrorText, Heading, Row, Screen, T } 
 import { useCommand, useData } from '@/lib/api';
 
 export default function ProfileDetail() {
-  const { id, v7 } = useLocalSearchParams<{ id: string; v7?: string }>();
-  return v7 === '1' ? <OpportunityProfile id={id} /> : <LegacyProfile id={id} />;
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <Profile id={id} />;
 }
 
-function LegacyProfile({ id }: { id: string }) {
+function Profile({ id }: { id: string }) {
   const person = useData('profile', { id }, Boolean(id));
   const update = useCommand();
   if (person.isPending) return <Screen back><Busy /></Screen>;
@@ -32,7 +30,6 @@ function LegacyProfile({ id }: { id: string }) {
       </Row>
       <ErrorText error={update.error} />
     </Card>
-    {item.intents?.length ? <Card><IntentSummary items={item.intents} /></Card> : null}
     <ProfileDetails id={item.id} canInvite={item.inviteEligible} />
   </Screen>;
 }

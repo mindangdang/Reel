@@ -1,13 +1,9 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { Badge, Button, Card, Empty, ErrorText, Field, Heading, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { activityBudget, useActivity, useExperienceFlags, useExperienceWrite } from '@/features/activities/api';
 import { useData } from '@/lib/api';
-import { useIntentCatalog } from '@/features/meeting-intents/api';
-import { matchingActivityId } from '@/features/meeting-opportunities/Discovery';
-import { emptySearch } from '@/features/meeting-intents/contract';
-import { openGroupSearch } from '@/features/recruitment/navigation';
 import { mockMode } from '@/lib/config';
 import { dateLabel } from '@/lib/format';
 
@@ -17,7 +13,6 @@ export default function ActivityDetail() {
   const activity = detail.data;
   const flags = useExperienceFlags();
   const self = useData('self');
-  const catalog = useIntentCatalog(self.data?.id);
   const groups = useData('groups', {}, Boolean(activity));
   const write = useExperienceWrite('experience_catalog_write');
   const markViewed = write.mutate;
@@ -74,10 +69,6 @@ export default function ActivityDetail() {
       {activity.safety ? <T>안전 · {activity.safety}</T> : null}
     </Card> : null}
     <Button label={activity.saved ? '저장 해제' : '위시리스트에 저장'} icon="bookmark" busy={write.isPending} onPress={() => change(activity.saved ? 'unsave' : 'save')} />
-    {mockMode && <Button label="이 놀거리 함께할 사람 찾기" variant="secondary" icon="users" onPress={() =>
-      router.push({ pathname: '/meeting-opportunities', params: { activity: matchingActivityId(activity.title, catalog.data), q: activity.title } })} />}
-    {mockMode && activity.saved && <Button label="저장한 놀거리로 만남 의사 초안 만들기" variant="secondary" icon="clock"
-      onPress={() => router.push({ pathname: '/meeting-intent', params: { activity: activity.id } })} />}
     {canPublish && !activity.saved ? <View style={{ gap: 5 }}>
       <T type="small" color={colors.textSecondary}>위시리스트 저장은 기본으로 나만 볼 수 있어요.</T>
       <Button label="친구에게 공개하고 저장" variant="secondary" icon="users" busy={write.isPending}
@@ -89,10 +80,6 @@ export default function ActivityDetail() {
       <Button label={activity.publicInterest ? '관심 공개 끄기' : '관심 공개에 동의'} variant="secondary" busy={write.isPending}
         onPress={() => change('interest', { enabled: !activity.publicInterest })} />
     </Card>}
-    {mockMode && self.data?.active && <Button label="이 활동의 모집 그룹 찾기" variant="secondary" icon="users"
-      onPress={() => openGroupSearch({ ...emptySearch(), activities: [{ label: activity.title.slice(0, 45) }],
-        durationMinutes: activity.duration >= 15 && activity.duration <= 480 ? activity.duration : undefined,
-        budgetMax: activity.costMax >= 0 && activity.costMax <= 10_000_000 ? activity.costMax : undefined })} />}
     <Button label="내 그룹에 공유하기" variant="secondary" icon="send" onPress={() => setShowGroups((value) => !value)} />
     {showGroups && <Card>
       {groups.isPending ? <Skeleton /> : groups.error ? <ErrorText error={groups.error} /> :

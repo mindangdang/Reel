@@ -9,10 +9,8 @@ begin
   delete from app_private.rate_limits where user_id=actor;
   for example in select * from (values
     ('V6 홈 주요 조회',$call$jsonb_build_array(public.app_query('self'),public.situation_home('list','{"timezone":"Asia/Seoul"}'),public.app_query('invites'),public.lightning_read('list'))$call$),
-    ('V7 홈 주요 조회',$call$jsonb_build_array(public.app_query('self'),public.v7_market('cohort'),public.intent_catalog('list'),public.v7_discovery('search'),public.v7_proposal('list'),public.social_story('discover_v7'))$call$),
-    ('V7 사람 탐색',$call$public.v7_discovery('search')$call$),
-    ('V7 활동 탐색',$call$public.v7_discovery('search','{"activity":"coffee","purpose":"friend"}')$call$),
-    ('V7 참가자 상세',$call$public.v7_discovery('profile','{"person":"10000000-0000-4000-8000-000000000002"}')$call$),
+    ('V7 홈 주요 조회',$call$jsonb_build_array(public.app_query('self'),public.v7_market('cohort'),public.intent_catalog('list'),public.v7_discovery('settings'),public.v7_proposal('list'),public.social_story('discover_v7'))$call$),
+    ('V7 탐색 설정 조회',$call$public.v7_discovery('settings')$call$),
     ('V7 만남 기회·자동 조합',$call$public.v7_proposal('search','{"activity":"coffee","purpose":"friend"}')$call$),
     ('V7 재만남 목록',$call$public.v7_relationship('list')$call$)
   ) as cases(name, query) loop

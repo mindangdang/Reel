@@ -40,13 +40,13 @@ export default function Applications() {
         {groups.isPending ? <Skeleton /> : groups.error ? <ErrorText error={groups.error} retry={() => void groups.refetch()} /> :
           managed.length ? managed.map((group) => <NavRow key={group.id}
             href={{ pathname: '/group-recruitment-settings/[id]', params: { id: group.id } }}
-            title={group.name} subtitle="모집 설정과 신청 검토" icon="users" />) : <Empty title="관리하는 그룹이 없어요" icon="users" />}
+            title={group.name} subtitle="신청 검토" icon="users" />) : <Empty title="관리하는 그룹이 없어요" icon="users" />}
         <NavRow href="/groups" title="내 그룹 보기" icon="users" />
         {history?.length ? <><T type="h2">이전에 보낸 가입 신청</T>{history}</> : null}
       </> : <>
         {mine.isPending ? <Skeleton /> : mine.error ? <ErrorText error={mine.error} retry={() => void mine.refetch()} /> :
           history?.length ? history : <Empty title="아직 가입 신청이 없어요" icon="clipboard">
-            <NavRow href="/activities" title="모집 중인 그룹 보기" icon="compass" />
+            <NavRow href="/activities" title="다른 활동 살펴보기" icon="compass" />
           </Empty>}
       </>}
   </Screen>;

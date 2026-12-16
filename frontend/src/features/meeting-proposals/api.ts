@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { idSchema, timeSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { invalidateAccountQueries, queryClient, useApp } from '@/lib/api';
-import type { SearchCriteria } from '@/features/meeting-opportunities/api';
+import { purposeLabels } from '@/features/meeting-intents/contract';
 
 export const statusLabels = {
   PROPOSED: '참여 확인 중', CONSENT_PENDING: '최종 조건 확인 중', CONFIRMED: '확정',
@@ -28,8 +28,13 @@ const combination = z.object({ ids: z.array(idSchema), names: z.array(z.string()
 const options = z.object({ venues: z.array(venue), open: z.array(proposal), combinations: z.array(combination), directDeposit: z.number().nullish(), depositAmount: z.int().nonnegative().default(0) });
 const chat = z.array(z.object({ id: idSchema, name: z.string(), text: z.string(), sentAt: timeSchema }));
 
+type SearchCriteria = { activity?: string; person?: string; purpose?: string };
+
+export function purposeLabel(key: string) {
+  return purposeLabels[key as keyof typeof purposeLabels] ?? key;
+}
+
 export type Proposal = z.infer<typeof proposal>;
-export type Combination = z.infer<typeof combination>;
 export type Venue = z.infer<typeof venue>;
 export type ProposalAction = 'create' | 'edit' | 'accept' | 'join' | 'withdraw' | 'freeze' | 'mock_deposit' | 'consent' | 'cancel' | 'send';
 

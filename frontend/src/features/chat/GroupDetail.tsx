@@ -7,6 +7,7 @@ import { FlatList, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Badge, Busy, Button, useColors, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, T } from '@/components/ui';
 import { useExperienceFlags } from '@/features/activities/api';
+import { GroupObligations } from '@/features/experiences/LegacyObligations';
 import { ChatGroupSettings, useChatGroupSettings } from '@/features/groups/ChatGroupSettings';
 import { SocialingMissions } from '@/features/friend-groups/SocialingMissions';
 import { GroupChatActions } from '@/features/friend-groups/GroupChatActions';
@@ -134,13 +135,11 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
     <NavRow href={peopleHref('community', id)} title="이 모임에서 사람 찾기" icon="users" />
     <CommunityActivity id={id} />
     <DiscoveryPreview id={id} scope="community" />
+    <GroupObligations groupId={id} />
+    <NavRow href={{ pathname: '/availability', params: { groupId: id } }} title="공유 중인 가능 시간 확인" icon="clock" />
     {next && <NavRow href={{ pathname: '/meeting/[id]', params: { id: next.id } }} title={next.title} subtitle={dateLabel(next.startsAt)} icon="calendar" />}
     <Row style={{ flexWrap: 'wrap' }}>
-      {activated && flags.data?.activities && <Button label="그룹 소개와 기록" variant="ghost" compact icon="map"
-        onPress={() => router.push({ pathname: '/group-experience', params: { groupId: id } })} />}
       {item.canChat && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}
-      {item.status === 'VERIFIED' && <Button label="이 그룹에서 번개약속 제안" variant="ghost" compact
-        icon="zap" onPress={() => router.push({ pathname: '/lightning-new', params: { groupId: id } })} /> }
       <Button variant="ghost" label={settings ? '채팅 보기' : '그룹 설정'} icon={settings ? 'message-circle' : 'settings'}
         compact onPress={() => setSettings(!settings)} />
     </Row>

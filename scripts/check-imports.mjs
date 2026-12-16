@@ -19,7 +19,7 @@ const publicModules = new Map([
   ['activity-connections/ProgramReport', ['experience-programs']], // Reporting and safety surfaces mounted by programs.
   ['activity-connections/SafetyForm', ['experience-programs']],
   ['activity-connections/SocialPod', ['experience-programs']], // Pod UI inside the cohort journey.
-  ['ai/config', ['activities', 'experience-programs', 'meeting-intents']], // Gateway capability flags.
+  ['ai/config', ['experience-programs', 'meeting-intents']], // Gateway capability flags.
   ['contact-privacy/ContactPrivacy', ['social-profile']], // Contact controls in account settings.
   ['discovery/TransitConsent', ['social-profile']],
   ['discovery/preferences', ['groups']], // Refresh eligibility of an existing invitation.
@@ -29,26 +29,21 @@ const publicModules = new Map([
   ['experience-programs/ProgramCard', ['recruitment']], // Program summary alongside open groups.
   ['experience-programs/connections-api', ['joint-experiences']], // Program participation facts and query keys.
   ['experiences/Followup', ['meetings']], // Follow-up after a verified meeting.
+  ['experiences/LegacyObligations', ['chat', 'meetings']], // Finish pre-retirement quest/role/memory obligations.
   ['experiences/Preferences', ['social-profile']], // Activity notification settings.
-  ['experiences/lightning-sharing', ['lightning-meetings']], // Sharing a meeting in group memories.
   ['friend-groups/GroupChatActions', ['chat']], // Friend-group prompts embedded in chat.
   ['friend-groups/GroupChatIntro', ['chat']], // First-use and revisitable introductions in chat.
   ['groups/ChatGroupSettings', ['chat']], // Existing chat room membership and settings UI.
-  ['maps/SeoulBase', ['experiences']],
-  ['meeting-intents/ActivityPicker', ['people-discovery']], // Shared activity and intent inputs.
-  ['meeting-opportunities/Discovery', ['activities', 'meeting-proposals', 'people-discovery']], // Person/activity entry sections.
-  ['meeting-proposals/ProposalRow', ['meeting-opportunities']], // Proposal summaries and terms.
-  ['meeting-proposals/ProposalTerms', ['meeting-opportunities', 'people-discovery']],
+  ['meeting-intents/InterpretDraft', ['people-discovery']], // Shared activity and intent inputs.
+  ['meeting-proposals/ProposalTerms', ['people-discovery']],
   ['meetings/state', ['deposits']], // Version-specific deposit eligibility.
   ['people-discovery/DiscoveryPreview', ['activity-connections', 'chat', 'experience-programs', 'recruitment']], // Contextual people preview.
-  ['recruitment/navigation', ['activities', 'market-experiments', 'meeting-opportunities']], // Named navigation for recruitment criteria.
   ['relationships/MeetingGroup', ['meeting-proposals']], // Create a group after a verified proposal.
-  ['social-profile/lifestyle', ['experiences', 'people-discovery', 'recruitment']], // Public lifestyle field presentation.
+  ['social-profile/lifestyle', ['people-discovery', 'recruitment']], // Public lifestyle field presentation.
   ['socialing/PartnerChat', ['friend-groups']], // Private partner chat during match review.
   ['socialing/MatchForm', ['friend-groups']], // Reuse available time selection for a repeat meeting.
   ['socialing/Benefits', ['friend-groups']], // Keep applicable place benefits with the group appointment.
-  ['social-stories/DiscoveryStories', ['meeting-opportunities']], // Story entry in discovery.
-  ['social-stories/StoryPreview', ['meeting-opportunities', 'social-profile']],
+  ['social-stories/StoryPreview', ['social-profile']],
 ]);
 const pureRules = new Set(['experience-programs/availability', 'meetings/state']);
 const problems = new Set();

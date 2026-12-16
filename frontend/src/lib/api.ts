@@ -3,23 +3,15 @@ import { create } from 'zustand';
 import { supabase } from '@/infrastructure/supabase/client';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { commandResponse, queryResponse, type AppCommand, type AppQuery, type AppQueryBody } from './app-contract';
-import type { IntentSearch } from '@/features/meeting-intents/contract';
 import { configured, mockMode } from './config';
 import { accountQueryPredicate } from './account-queries';
 
 export { supabase };
 
-let searchSequence = 0;
-
-type AppStateData = { uid: string | null; ready: boolean; intentDraft?: IntentSearch; searches: Record<string, IntentSearch>; saveSearch: (criteria: IntentSearch) => string; clear: () => void };
-export const useApp = create<AppStateData>((set) => ({
-  uid: null, ready: false, searches: {},
-  saveSearch: (criteria) => {
-    const id = (searchSequence += 1).toString();
-    set(({ searches }) => ({ searches: { ...Object.fromEntries(Object.entries(searches).slice(-39)), [id]: criteria } }));
-    return id;
-  },
-  clear: () => set({ intentDraft: undefined, searches: {} }),
+type AppStateData = { uid: string | null; ready: boolean; clear: () => void };
+export const useApp = create<AppStateData>(() => ({
+  uid: null, ready: false,
+  clear: () => undefined,
 }));
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } });
 

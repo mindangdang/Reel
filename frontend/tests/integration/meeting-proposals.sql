@@ -22,8 +22,12 @@ declare
   base_count int:=(select count(*) from public.groups);
 begin
   perform set_config('request.jwt.claim.sub',a::text,true);
-  assert exists(select 1 from jsonb_array_elements(public.v7_discovery('search','{"activity":"coffee"}')) q
-    where q->>'id'=b::text and q->>'matched'='true'), 'Publication did not appear';
+  begin
+    perform public.v7_discovery('search','{"activity":"coffee"}');
+    raise exception 'Retired discovery search accepted' using errcode='XX000';
+  exception when raise_exception then
+    assert sqlerrm='새 친구 탐색은 종료됐어요.', sqlerrm;
+  end;
   assert jsonb_array_length(public.v7_proposal('search','{"activity":"coffee","purpose":"friend"}')->'combinations')
     between 1 and 5, 'Expected bounded compatible combinations';
   terms:=jsonb_build_object('activity','coffee','purpose','friend','venueId','mangwon','startsAt',starts,
@@ -47,8 +51,20 @@ begin
   exception when raise_exception then null; end;
   perform set_config('request.jwt.claim.sub',d::text,true);
   perform public.v7_discovery('preferences','{"discoverable":false,"otherActivities":false}');
+  assert public.v7_discovery('settings')->>'discoverable'='false', 'Visibility opt-out ignored';
+  begin
+    perform public.v7_discovery('preferences','{"discoverable":true,"otherActivities":false}');
+    raise exception 'Discoverability turned back on' using errcode='XX000';
+  exception when raise_exception then
+    assert sqlerrm='탐색 공개는 다시 켤 수 없어요. 공개 해제는 계속 할 수 있어요.', sqlerrm;
+  end;
   perform set_config('request.jwt.claim.sub',a::text,true);
-  assert public.v7_discovery('profile',jsonb_build_object('person',d)) is null, 'Visibility opt-out ignored';
+  begin
+    perform public.v7_discovery('profile',jsonb_build_object('person',d));
+    raise exception 'Retired discovery profile accepted' using errcode='XX000';
+  exception when raise_exception then
+    assert sqlerrm='새 친구 탐색은 종료됐어요.', sqlerrm;
+  end;
   assert original->>'depositAmount'='0', 'Free V7 proposals unexpectedly require a deposit';
   update app_private.v7_policy set mock_deposit_amount=5000;
   original:=public.v7_proposal('create',terms||jsonb_build_object('requestId',gen_random_uuid()));

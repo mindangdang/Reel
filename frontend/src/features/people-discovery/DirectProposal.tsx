@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Button, Card, Choice, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
-import { ActivitySearch } from '@/features/meeting-opportunities/Discovery';
+import { ActivitySearch } from './ActivitySearch';
 import { ProposalTerms } from '@/features/meeting-proposals/ProposalTerms';
 import { useProposalOptions, useProposalWrite } from '@/features/meeting-proposals/api';
 import { idSchema } from '@/infrastructure/supabase/contracts';
@@ -9,25 +9,28 @@ import { useQuery } from '@tanstack/react-query';
 import { mockMode } from '@/lib/config';
 import { paymentAvailable, pilotPaymentBrowser } from '@/lib/pilot-payment';
 import { randomUUID } from 'expo-crypto';
-import { directLabel, directPurpose, usePeople } from './api';
+import { directLabel, directPurpose, peopleScope, usePeople } from './api';
 
 export default function DirectProposal() {
-  const { personId } = useLocalSearchParams<{ personId?: string }>();
+  const { personId, scope: scopeParam, scopeId: scopeIdParam } =
+    useLocalSearchParams<{ personId?: string; scope?: string; scopeId?: string }>();
   const person = idSchema.safeParse(personId).data;
-  const query = usePeople({ person }, Boolean(person));
+  const scope = peopleScope.safeParse(scopeParam).data;
+  const scopeId = idSchema.safeParse(scopeIdParam).data;
+  const query = usePeople({ person, scope, scopeId }, Boolean(person && scope));
   const target = query.data?.[0];
   return <Screen back pageWidth={610}>
     <Heading title={target ? target.nickname + '님께 1:1 활동 제안' : '1:1 활동 제안'} />
     {Boolean(person) && query.isPending && <Skeleton />}
     <ErrorText error={query.error} retry={() => void query.refetch()} />
-    {target?.direct.length ? <Compose key={target.id} target={target.id} purposes={target.direct} />
-      : (!person || query.data) && <Empty title="지금은 1:1 제안을 받을 수 없어요" icon="calendar">
-        <NavRow href="/people" title="사람 찾기" icon="users" />
+    {target?.direct.length ? <Compose key={target.id} target={target.id} purposes={target.direct} scope={scope} scopeId={scopeId} />
+      : (!person || !scope || query.data) && <Empty title="지금은 1:1 제안을 받을 수 없어요" icon="calendar">
+        <NavRow href="/activities" title="다른 활동 살펴보기" icon="compass" />
       </Empty>}
   </Screen>;
 }
 
-function Compose({ target, purposes }: { target: string; purposes: (keyof typeof directLabel)[] }) {
+function Compose({ target, purposes, scope, scopeId }: { target: string; purposes: (keyof typeof directLabel)[]; scope?: string; scopeId?: string }) {
   const [activity, setActivity] = useState('');
   const [purpose, setPurpose] = useState(purposes[0]);
   const [consent, setConsent] = useState(false);
@@ -51,7 +54,7 @@ function Compose({ target, purposes }: { target: string; purposes: (keyof typeof
     {options.data && canPropose && <ProposalTerms venues={options.data.venues} depositAmount={amount} pilotDeposit={Boolean(amount)} label="1:1 제안 보내기"
       busy={write.isPending} blocked={!activity || !consent || !purposes.includes(purpose)}
       submit={(terms) => write.mutate({ action: 'create', body: {
-        ...terms, purpose, activity, requestId: key, people: [target], open: false, direct: true, agreed: true,
+        ...terms, purpose, activity, requestId: key, people: [target], open: false, direct: true, agreed: true, scope, scopeId,
       } }, { onSuccess: ({ id }) => router.replace({ pathname: '/meeting-proposal/[id]', params: { id } }) })} />}
     {options.data && !canPropose && !readiness.isFetching && <T type="small">2인 약속은 결제가 준비된 파일럿 웹에서 이용할 수 있어요.</T>}
     {readiness.isFetching && <Skeleton />}

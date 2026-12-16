@@ -32,7 +32,16 @@ begin
   returning id into independent_id;
 
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
-  own:=public.social_story('set','{"text":"기존 일상 스토리","scope":"all"}');
+  begin
+    perform public.social_story('set','{"text":"기존 일상 스토리","scope":"all"}');
+    raise exception 'Retired story posting accepted' using errcode='XX000';
+  exception when raise_exception then
+    if sqlerrm<>'새 스토리는 올릴 수 없어요. 기존 스토리는 삭제할 수 있어요.' then raise; end if;
+  end;
+  -- Seed the pre-existing stories directly; posting is retired.
+  insert into app_private.social_stories(user_id,text,scope,created_at,expires_at)
+    values(owner_id,'기존 일상 스토리','all',t,t+interval '24 hours');
+  own:=public.social_story('get');
   if own#>>'{story,kind}' is distinct from 'TEXT' then raise exception 'V6 publication failed'; end if;
   perform set_config('request.jwt.claim.sub',met_id::text,true);
   if public.social_story('view',jsonb_build_object('id',owner_id))->>'text' is distinct from '기존 일상 스토리' then
@@ -42,8 +51,8 @@ begin
   update public.private_user_data set accepting_invites=true where user_id=met_id;
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
   own:=public.social_story('get_v7');
-  if own->'canPost' is distinct from 'true'::jsonb or own->'savedScope' is distinct from 'null'::jsonb then
-    raise exception 'V6 consent was reused for V7';
+  if own->'canPost' is distinct from 'false'::jsonb or own->'savedScope' is distinct from 'null'::jsonb then
+    raise exception 'V6 consent was reused for V7 or posting stayed on';
   end if;
 
   uploaded:=substring(raw_jpeg for 2)||decode('ffe100066d657461','hex')||substring(raw_jpeg from 3)||decode('706976','hex');
@@ -52,7 +61,17 @@ begin
   end if;
   body:=jsonb_build_object('scope','met','activity','coffee','photo',encode(uploaded,'base64'),
     'expectedStoryId',own#>>'{story,id}','expectedVersion',own->>'savedVersion');
-  own:=public.social_story('set_v7',body);
+  begin
+    perform public.social_story('set_v7',body);
+    raise exception 'Retired V7 story posting accepted' using errcode='XX000';
+  exception when raise_exception then
+    if sqlerrm<>'새 스토리는 올릴 수 없어요. 기존 스토리는 삭제할 수 있어요.' then raise; end if;
+  end;
+  update app_private.social_stories set id=gen_random_uuid(),version=gen_random_uuid(),v7=true,
+    text='일상 사진',scope='met',activity_id='coffee',purpose='hobby',
+    photo=app_private.story_jpeg(uploaded),created_at=t,expires_at=t+interval '24 hours'
+    where user_id=owner_id;
+  own:=public.social_story('get_v7');
   source_id:=(own#>>'{story,id}')::uuid;
   perform set_config('request.jwt.claim.sub',met_id::text,true);
   card:=public.social_story('view_v7',jsonb_build_object('id',owner_id));
@@ -75,11 +94,18 @@ begin
   body:=jsonb_build_object('kind','ACTIVITY_INTENT','scope','all','activity','running','purpose','hobby',
     'availableAt',t+interval '1 hour','durationMinutes',45,'budgetMax',8000,'acceptsProposals',true,
     'expectedStoryId',source_id,'expectedVersion',own->>'savedVersion');
-  own:=public.social_story('set_v7',body);
+  update app_private.social_stories set id=gen_random_uuid(),version=gen_random_uuid(),
+    kind='ACTIVITY_INTENT',text='함께할 사람 찾아요',scope='all',intensity=2,
+    activity_id='running',purpose='hobby',available_at=t+interval '1 hour',
+    duration_minutes=45,budget_max=8000,accepts_proposals=true,photo=null,
+    created_at=t,expires_at=t+interval '24 hours'
+    where user_id=owner_id;
+  own:=public.social_story('get_v7');
   begin
     perform public.social_story('set_v7',body||'{"budgetMax":5000}'::jsonb);
-    raise exception 'Stale replace unexpectedly succeeded' using errcode='XX000';
-  exception when raise_exception then null;
+    raise exception 'Retired V7 story posting accepted from a stale editor' using errcode='XX000';
+  exception when raise_exception then
+    if sqlerrm<>'새 스토리는 올릴 수 없어요. 기존 스토리는 삭제할 수 있어요.' then raise; end if;
   end;
   source_id:=(own#>>'{story,id}')::uuid;
   card:=app_private.story_opportunity(new_id,owner_id,source_id,'running');
@@ -101,13 +127,20 @@ begin
     or exists(select 1 from app_private.social_stories where user_id=owner_id and
       (photo is not null or activity_id is not null or accepts_proposals)) then raise exception 'Clear left story data live'; end if;
 
-  own:=public.social_story('set_v7',jsonb_build_object('kind','MEETING_INTENT','expectedVersion',own->>'savedVersion'));
+  update app_private.social_stories set id=gen_random_uuid(),version=gen_random_uuid(),
+    kind='MEETING_INTENT',text='새로운 친구를 만나고 싶어요',intensity=2,
+    created_at=t,expires_at=t+interval '24 hours'
+    where user_id=owner_id;
+  own:=public.social_story('get_v7');
   if own#>>'{story,text}' is distinct from '새로운 친구를 만나고 싶어요'
     or (own#>>'{story,expiresAt}')::timestamptz is distinct from t+interval '24 hours' then
     raise exception 'Quick meeting intent text or duration changed';
   end if;
-  own:=public.social_story('set_v7',jsonb_build_object('kind','BORED_NOW','expectedStoryId',own#>>'{story,id}',
-    'expectedVersion',own->>'savedVersion'));
+  update app_private.social_stories set id=gen_random_uuid(),version=gen_random_uuid(),
+    kind='BORED_NOW',text='나 지금 심심해요',intensity=3,
+    created_at=t,expires_at=t+interval '2 hours'
+    where user_id=owner_id;
+  own:=public.social_story('get_v7');
   if (own#>>'{story,expiresAt}')::timestamptz is distinct from t+interval '2 hours' then
     raise exception 'BORED_NOW duration changed';
   end if;

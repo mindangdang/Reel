@@ -213,6 +213,35 @@ async function verifyUpgrade(label, version, explain, stage) {
       tables.push('app_private.socialing_shares', 'app_private.v16_moments', 'app_private.v16_moment_reactions',
         'app_private.v16_group_notification_preferences', 'app_private.v16_group_push_jobs', 'app_private.v16_group_push_events');
     }
+    if (version >= '202612160151') {
+      // V17.1 retires new creation only: every pre-existing legacy record
+      // below must survive the upgrade byte-for-byte.
+      psql(`insert into app_private.v7_preferences(user_id,discoverable,other_activities)
+          values('10000000-0000-4000-8000-000000000001',true,false);
+        insert into app_private.v82_saved_people(owner,peer)
+          values('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002');
+        insert into app_private.availability_windows(user_id,scope,starts_at,ends_at,budget)
+          values('10000000-0000-4000-8000-000000000001','friends',
+            statement_timestamp()+interval '1 day',statement_timestamp()+interval '1 day 2 hours',20000);
+        insert into app_private.social_stories(user_id,text,scope,created_at,expires_at)
+          values('10000000-0000-4000-8000-000000000001','기존 스토리 보존 검증','all',
+            statement_timestamp(),statement_timestamp()+interval '24 hours');
+        insert into app_private.group_recruitment_settings(group_id,status,activity_ids,area)
+          values('20000000-0000-4000-8000-000000000004','OPEN',array['coffee'],'마포구');
+        insert into app_private.group_join_applications(id,group_id,applicant_id,message,created_at,expires_at)
+          values('60000000-0000-4000-8000-000000000074','20000000-0000-4000-8000-000000000004',
+            '10000000-0000-4000-8000-000000000002','기존 신청 보존 검증',
+            statement_timestamp(),statement_timestamp()+interval '7 days');
+        insert into app_private.v7_market_campaigns(region,activity,slot,enabled)
+          values('seoul-northwest','coffee','weekend',true) on conflict do nothing;
+        insert into app_private.v7_market_wait(id,user_id,region,activity,slot)
+          values('60000000-0000-4000-8000-000000000075','10000000-0000-4000-8000-000000000001',
+            'seoul-northwest','coffee','weekend');`);
+      tables.push('app_private.v7_preferences', 'app_private.v82_saved_people',
+        'app_private.availability_windows', 'app_private.social_stories',
+        'app_private.group_recruitment_settings', 'app_private.group_join_applications',
+        'app_private.v7_market_wait');
+    }
     const addedColumns = {
       'app_private.user_intents': ['legacy'],
       'public.private_user_data': ['social_mode', 'accepting_invites'],
@@ -258,6 +287,8 @@ async function verifyUpgrade(label, version, explain, stage) {
     if (label === 'v13.2') {
       assert.equal(psql(`delete from app_private.friend_group_queue
         where uid='10000000-0000-4000-8000-000000000030' and state='IDLE' returning state;`), 'IDLE');
+    }
+    if (label === 'v13.2' || label === 'v17.0') {
       psql(readFileSync(join(projectRoot, integration, 'legacy-api.sql'), 'utf8'));
     }
     stage('verify preserved rows');

@@ -32,7 +32,7 @@ function GroupRow({ group, now, recruiting }: { group: Group; now?: string; recr
   const colors = useColors();
   const remaining = daysLeft(group.deadline, now);
   return <Link href={{ pathname: '/group/[id]', params: { id: group.id } }} asChild>
-    <Pressable accessibilityLabel={`${group.name}, 구성원 ${group.memberCount}명${recruiting ? ', 모집 중' : ''}${group.unread ? ', 읽지 않은 메시지 ' + group.unread + '개' : ''}`}>
+    <Pressable accessibilityLabel={`${group.name}, 구성원 ${group.memberCount}명${recruiting ? ', 기존 모집 열림' : ''}${group.unread ? ', 읽지 않은 메시지 ' + group.unread + '개' : ''}`}>
       {({ pressed }) => <Row style={{ alignItems: 'flex-start', gap: 11, paddingVertical: 14, borderBottomWidth: 1,
         borderBottomColor: colors.border, opacity: pressed ? 0.65 : 1 }}>
         <View style={{ width: 47, height: 47, borderRadius: 13, backgroundColor: colors.surfaceSubtle, alignItems: 'center', justifyContent: 'center' }}>
@@ -43,7 +43,7 @@ function GroupRow({ group, now, recruiting }: { group: Group; now?: string; recr
           <T type="small" color={colors.textSecondary} numberOfLines={2}>{group.latestMessage || group.description || '첫 대화를 기다리고 있어요.'}</T>
           <Row style={{ flexWrap: 'wrap', gap: 5 }}>
             <Badge>{groupLabels[group.status]} · {group.memberCount}명</Badge>
-            {recruiting && <Badge tone="strong">모집 중</Badge>}
+            {recruiting && <Badge tone="strong">기존 모집 열림</Badge>}
             {remaining !== null && !['VERIFIED', 'EXPIRED', 'DISBANDED'].includes(group.status) &&
               <Badge tone="attention" icon="clock">첫 만남 D-{remaining}</Badge>}
             {group.status === 'FORMING' && group.pendingCount > 0 && <Badge icon="mail">{group.pendingCount}명 응답 대기</Badge>}

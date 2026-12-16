@@ -5,7 +5,6 @@ import { Linking, View } from 'react-native';
 import { cafePhoto } from '@/components/photos';
 import { Badge, Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Screen, T, useColors } from '@/components/ui';
 import { experienceReturnHref } from '@/features/experience-programs/contract';
-import { marketReturnHref } from '@/features/market-experiments/contract';
 import { LocationForm } from '@/features/social-profile/ActivityRegion';
 import { DemoFaceForm, ProfileForm } from '@/features/social-profile/ProfileForms';
 import { useApp, useCommand, useData } from '@/lib/api';
@@ -18,8 +17,8 @@ import { useTeamOnboarding } from './api';
 import { FriendTeam } from './FriendTeam';
 import { SignupSource } from './SignupSource';
 
-export type OnboardingParams = { market?: string; experience?: string; source?: string; region?: string;
-  activity?: string; slot?: string; socialingInvite?: string; socialingStart?: string; friendTeamInvite?: string;
+export type OnboardingParams = { experience?: string; source?: string;
+  socialingInvite?: string; socialingStart?: string; friendTeamInvite?: string;
   identityVerificationId?: string; oauthError?: string };
 
 export function OnboardingScreen(params: OnboardingParams) {
@@ -27,7 +26,6 @@ export function OnboardingScreen(params: OnboardingParams) {
   const uid = useApp((state) => state.uid);
   const signupDestination = { ...resumeDestination(uid), ...params };
   const experience = experienceReturnHref(signupDestination);
-  const market = marketReturnHref(signupDestination);
   const invite = signupDestination.socialingInvite;
   const teamInvite = signupDestination.friendTeamInvite;
   const teamDestination = typeof teamInvite === 'string' && /^[a-f0-9]{64}$/.test(teamInvite)
@@ -35,7 +33,7 @@ export function OnboardingScreen(params: OnboardingParams) {
   const socialing = typeof invite === 'string' && /^[a-f0-9]{64}$/.test(invite)
     ? { pathname: '/socialing-invite/[token]' as const, params: { token: invite } }
     : signupDestination.socialingStart === '1' ? '/socialing' as const : undefined;
-  const destination = teamDestination ?? experience ?? market ?? socialing ?? '/';
+  const destination = teamDestination ?? experience ?? socialing ?? '/';
   const ready = useApp((state) => state.ready);
   const self = useData('self');
   const team = useTeamOnboarding(self.data?.active ? uid : null);
@@ -51,7 +49,7 @@ export function OnboardingScreen(params: OnboardingParams) {
   const auth = useOnboardingAuth(() => setConsent(false));
   const { busy, error, email, setEmail, code, setCode, codeSent, setCodeSent,
     openNew, emailCode, oauthLogin, signOut } = auth;
-  const publicBrowse = experience ?? market ?? '/experiences';
+  const publicBrowse = experience ?? '/experiences';
 
   if (!ready || (uid && self.isPending)) return <Screen header={false}><Busy /></Screen>;
   if (!configured) return <Screen header={false}><Empty title="서버 연결 설정이 필요해요" icon="wifi-off">

@@ -1,10 +1,9 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useApp, useData } from '@/lib/api';
 import { updateMarketOps, useMarketOps } from './api';
-import { marketCell, marketHref, marketRegion, marketRegions, marketSlot, marketSlots, type MarketFilters } from './contract';
+import { marketCell, marketRegion, marketRegions, marketSlot, marketSlots, type MarketFilters } from './contract';
 
 export default function MarketAdmin() {
   const colors = useColors();
@@ -87,7 +86,6 @@ export default function MarketAdmin() {
             onPress={() => change.mutate({ action: 'ops_experiment', body: { enabled: !options.enabled } })} />
         </Card>}
         <ErrorText error={change.error} />
-        <Button label="공개 화면 보기" variant="secondary" icon="external-link" onPress={() => router.push(marketHref())} />
       </>}
   </Screen>;
 }
