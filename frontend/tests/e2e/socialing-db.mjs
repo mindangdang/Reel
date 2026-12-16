@@ -97,6 +97,13 @@ if (mode === 'browser-first-followup') {
     update app_private.runtime set test_now=test_now+(select round_interval from app_private.v15_matching_policy);
     select app_private.v15_open_round(app_private.clock());
     commit;`));
+} else if (mode === 'browser-profile-appearance') {
+  const [nickname, longName] = process.argv.slice(3);
+  assert.ok(longName.length <= 24);
+  const changed = run(`update public.profiles p set nickname=${quote(longName)},photo_path=null
+    from auth.users u where (p.user_id,p.nickname)=(u.id,${quote(nickname)}) and u.is_anonymous
+    returning p.user_id;`);
+  assert.match(changed, /^[a-f0-9-]{36}$/);
 } else if (mode === 'browser-moment-policy') {
   const enabled = process.argv[3];
   assert.ok(enabled === 'true' || enabled === 'false');

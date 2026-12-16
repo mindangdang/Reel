@@ -389,6 +389,7 @@ if (mode === 'benchmark-socialing') {
   const photoCall = (slot, action, id, approved) => JSON.parse(run(`begin; set local role service_role;
     ${photoSql(slot, action, id, approved)}; commit;`));
   assert.throws(() => run(as(201, photoSql(201, 'reserve', null, true)), true), /permission denied/);
+  run('update app_private.v16_moment_policy set enabled=true where singleton;');
   assert.deepEqual(photoCall(201, 'reserve', null, true), { allowed: false });
   assert.deepEqual(photoCall(201, 'reserve', null, false), { allowed: false });
   assert.equal(run(`select count(*) from app_private.socialing_shares where room=${quote(room)} and photo;`), '0');
@@ -406,6 +407,7 @@ if (mode === 'benchmark-socialing') {
   assert.equal(photoCall(winner, 'read', photo).allowed, false);
   assert.ok(photoCall(null, 'cleanup').includes(photo));
   assert.equal(photoCall(null, 'cleaned', photo), true);
+  run('update app_private.v16_moment_policy set enabled=false where singleton;');
   assert.deepEqual(rpc(201, 'socialing_benefits', 'list', { room }), []);
   rejected(stranger, 'socialing_benefits', 'redeem', { code: '0'.repeat(32) }, '사용할 수');
   assert.deepEqual(rpc(201, 'friend_activity', 'list', { room }), []);

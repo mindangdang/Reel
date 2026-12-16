@@ -155,6 +155,18 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
       await page.emulateMedia({ colorScheme: alternate === 'dark' ? 'light' : 'dark' });
     }
   }
+  const longName = '다같이산책하고이야기나누기를좋아하는친구';
+  fixture('profile-appearance', example + 'D', longName);
+  await d.setViewportSize({ width: 360, height: 844 });
+  await open(d, '/me', heading(d, longName));
+  assert.equal(await d.getByLabel(longName + ' 프로필 사진', { exact: true }).count(), 0);
+  await visible(text(d, longName.slice(0, 2)));
+  await shot(d, '360-dark-profile-long-name-no-photo');
+  await d.getByRole('link', { name: /실제 만난 친구/ }).click();
+  await visible(heading(d, '실제 만난 친구'));
+  await d.goBack();
+  await d.getByRole('link', { name: '개인정보 및 안전', exact: true }).click();
+  await visible(heading(d, '개인정보 및 안전'));
   await open(a, '/social', heading(a, '채팅'));
   const groupChat = a.getByRole('button', { name: /대화 열기/ }).first();
   await visible(groupChat);

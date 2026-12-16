@@ -101,6 +101,10 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   for (const pairs of [[['A', 'B'], ['C', 'D']], [['E', 'F'], ['G', 'H']]]) {
     await Promise.all(pairs.map(([owner, peer]) => connectAndEnter(owner, peer)));
   }
+  await open(A, '/me', A.getByRole('link', { name: /가입 친구·팀 연결 관리/ }));
+  await A.getByRole('link', { name: /가입 친구·팀 연결 관리/ }).click();
+  await visible(heading(A, '친구 연결'));
+  await visible(text(A, nickname('B')));
   console.log('PASS V15 browser: eight verified signups, four friend invitations, four team applications');
   assert.equal(fixture('v15-round'), '6');
   const competition = '이번 라운드에서 다른 팀도 이 팀을 검토할 수 있어요.';
