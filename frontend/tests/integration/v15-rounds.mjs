@@ -86,6 +86,7 @@ assert.equal(run('select app_private.v15_open_round(app_private.clock())'), '3')
 const round = asViewer(1, 'round_status');
 assert.equal(round.unit, first);
 assert.equal(round.candidates.length, 2);
+assert.equal(round.assignment, null);
 assert.equal(asViewer(7, 'round_status').candidates.length, 0);
 assert.equal(asViewer(9, 'round_status').round, null);
 assert.equal(round.candidates.every((card) => card.otherTeams && card.commonActivities.includes('보드게임')
@@ -105,6 +106,13 @@ assert.equal(run('select count(*) from app_private.socialing_matches where v15')
 await Promise.all([parallel(submit(4, second, [pair])), parallel(submit(5, third, [spare])),
   parallel(submit(6, third, [spare]))]);
 assert.equal(asViewer(1, 'status').state, 'MATCHED');
+const matched = run('select match from app_private.socialing_matches where v15');
+for (const [viewer, teammate] of [[1, 2], [2, 1], [3, 4], [4, 3]]) {
+  assert.deepEqual(asViewer(viewer, 'round_status').assignment, { match: matched, teammate: uid(teammate) });
+}
+assert.equal(asViewer(5, 'round_status').assignment, null);
+assert.equal(asViewer(9, 'round_status').assignment, null);
+denied(as(1, `select app_private.v15_round_view(${quote(uid(1))},null)`), 'permission denied');
 assert.equal(asViewer(5, 'round_status').outcome, 'UNASSIGNED');
 assert.equal(asViewer(5, 'status').state, 'WAITING');
 assert.equal(asViewer(7, 'status').id, fourth);
@@ -194,6 +202,23 @@ for (const person of [5, 6]) {
 await Promise.all([parallel(rematch(6)), parallel(rematch(6))]);
 assert.equal(asViewer(5, 'round_status').rematch.cost, 40);
 assert.equal(asViewer(5, 'round_status').rematch.waitHours, 72);
+assert.equal(Object.hasOwn(asViewer(5, 'round_status').rematch, 'limitUntil'), false);
+run(`begin;
+update app_private.v15_matching_policy set rematch_limit=1;
+do $$declare
+  team app_private.socialing_units;
+  last_spend timestamptz;
+  quote jsonb;
+begin
+  select * into team from app_private.socialing_units where id=${quote(third)};
+  select max(created_at) into last_spend from app_private.v15_rematches where unit=team.id;
+  quote:=app_private.v15_rematch_quote(team,last_spend+interval '7 days'-interval '1 second');
+  assert not (quote->>'available')::boolean;
+  assert (quote->>'limitUntil')::timestamptz=last_spend+interval '7 days';
+  quote:=app_private.v15_rematch_quote(team,last_spend+interval '7 days');
+  assert (quote->>'available')::boolean and quote->>'limitUntil' is null;
+end$$;
+rollback;`);
 assert.equal(run("select count(*) from app_private.friend_points where reason='v15_rematch' and delta=-20 and synthetic"), '2');
 assert.equal(run(`select app_private.v15_search_ready(${quote(third)},app_private.clock())`), 'f');
 const firstAvailable = asViewer(5, 'round_status').availableAt;

@@ -40,19 +40,22 @@ function SocialingContent() {
   const districts = useSocialingDistricts(Boolean(self?.active));
   const [startOver, setStartOver] = useState(false);
   const [invite, setInvite] = useState<{ id: string; token: string }>();
-  if (!self || status.isPending || districts.isPending || team.isPending) return <Screen back><Busy /></Screen>;
-  if (status.error) return <Screen back><ErrorText error={status.error} retry={() => void status.refetch()} /></Screen>;
-  if (districts.error) return <Screen back><ErrorText error={districts.error} retry={() => void districts.refetch()} /></Screen>;
-  if (team.error) return <Screen back><ErrorText error={team.error} retry={() => void team.refetch()} /></Screen>;
+  const requests = [status, districts, team];
+  if (!self || requests.some((query) => query.isPending)) return <Screen back><Busy /></Screen>;
+  const failed = requests.find((query) => query.error);
+  if (failed) return <Screen back><ErrorText error={failed.error} retry={() => void failed.refetch()} /></Screen>;
+  const availableDistricts = districts.data ?? [];
   const unit = status.data;
   const showStatus = unit && (!startOver || hasOpenSocialing(unit.state));
+  const currentRound = round.data?.unit === unit?.id ? round.data : undefined;
   return <Screen pageWidth={565} back>
-    {showStatus ? <PartnerStatus key={unit.id} unit={unit} round={round.data} now={Date.parse(self.now)} districts={districts.data} token={invite?.id === unit.id ? invite.token : undefined}
-        saveInvite={setInvite} roundError={<ErrorText error={round.error} retry={() => void round.refetch()} />} startOver={() => { setStartOver(true); setInvite(undefined); }} />
+    {showStatus ? <PartnerStatus key={unit.id} unit={unit} round={currentRound} now={Date.parse(self.now)} districts={availableDistricts} token={invite?.id === unit.id ? invite.token : undefined}
+        saveInvite={setInvite} roundFallback={round.error ? <ErrorText error={round.error} retry={() => void round.refetch()} /> : <Busy />}
+        startOver={() => { setStartOver(true); setInvite(undefined); }} />
       : team.data?.enabled && !team.data.complete ? <Card>
         <Heading title="친구와 함께 팀을 만들어요" subtitle="서로 인증을 마친 뒤 함께할 활동과 일정을 고를 수 있어요." />
         <NavRow title="친구 초대와 연결 확인" href="/onboarding" icon="users" push />
-      </Card> : districts.data.length ? <StartSocialing initial={mode} v15={team.data?.enabled} friends={team.data?.friends} now={Date.parse(self.now)} region={self.region} districts={districts.data} saveInvite={setInvite} />
+      </Card> : availableDistricts.length ? <StartSocialing initial={mode} v15={team.data?.enabled} friends={team.data?.friends} now={Date.parse(self.now)} region={self.region} districts={availableDistricts} saveInvite={setInvite} />
         : <Empty title="소셜링 장소를 준비하고 있어요"><T>다른 동네 활동은 홈에서 볼 수 있어요.</T></Empty>}
   </Screen>;
 }
@@ -118,8 +121,9 @@ function StartSocialing({ initial, now, region, districts, saveInvite, v15, frie
   </>;
 }
 
-function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, round, roundError }: {
-  unit: SocialingUnit; now: number; districts: Conditions['district'][]; startOver: () => void; saveInvite: SaveInvite; token?: string; round?: SocialingRound; roundError?: React.ReactNode;
+function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, round, roundFallback }: {
+  unit: SocialingUnit; now: number; districts: Conditions['district'][]; startOver: () => void; saveInvite: SaveInvite;
+  token?: string; round?: SocialingRound; roundFallback: React.ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const [conditions, setConditions] = useState<Conditions>(unit);
@@ -144,9 +148,14 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, rou
       setShared(true);
     } catch { setShowLink(true); }
   }
+  if (unit.v15 && unit.state === 'MATCHED') return round
+    ? <AssignedGroup assignment={round.assignment} />
+    : roundFallback;
+  const showRoundHeading = unit.v15 && (unit.state === 'WAITING' && Boolean(round?.outcome || round?.candidates.length)
+    || unit.state === 'EXPIRED' && round?.outcome === 'NO_RESPONSE');
   return <>
-    <Heading title={unit.state === 'WAITING' && unit.rematching ? '새 상대 팀을 찾고 있어요' : statusCopy[unit.state]}
-      subtitle={activities[unit.activity] + ' · 서울 ' + unit.district} />
+    {!showRoundHeading && <Heading title={unit.state === 'WAITING' && unit.rematching ? '새 상대 팀을 찾고 있어요' : statusCopy[unit.state]}
+      subtitle={activities[unit.activity] + ' · 서울 ' + unit.district} />}
     {!unit.v15 && unit.paired && ['ACCEPTED', 'WAITING', 'MATCHED'].includes(unit.state) && <PartnerChat unit={unit.id} />}
     {unit.state === 'PENDING' && <Card>
       {unit.owner ? <>
@@ -171,8 +180,8 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, rou
         submit={(consent) => write.mutate({ action: 'confirm', body: { ...consent, id: unit.id, version: unit.version } })} />
     </>}
     {unit.v15 && unit.state === 'WAITING' && <>
-      {round?.activities.length ? <T>공통 희망 활동 · {round.activities.join(', ')}</T> : null}
-      {round ? <RoundReview key={round.round ?? unit.id} data={round} now={now} /> : roundError}
+      {!showRoundHeading && round?.activities.length ? <T>공통 희망 활동 · {round.activities.join(', ')}</T> : null}
+      {round ? <RoundReview key={round.round ?? unit.id} data={round} now={now} /> : roundFallback}
     </>}
     {unit.v15 && unit.state === 'EXPIRED' && round?.outcome === 'NO_RESPONSE' &&
       <RoundReview key={round.round ?? unit.id} data={round} now={now} />}
@@ -189,34 +198,49 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, rou
     {hasOpenSocialing(unit.state) && (unit.state !== 'PENDING' || unit.owner) &&
       <Button label={unit.state === 'PENDING' ? '초대 철회' : unit.v15 ? '이번 참여 종료' : '소셜링 취소'} variant="ghost"
         disabled={write.isPending} onPress={() => update('cancel')} />}
-    {unit.state === 'MATCHED' && (unit.v15 ? <AssignedGroup /> :
-      <NavRow title="내 그룹에서 결과 보기" href="/my-group" icon="users" push />)}
+    {unit.state === 'MATCHED' && <NavRow title="내 그룹에서 결과 보기" href="/my-group" icon="users" push />}
     {!hasOpenSocialing(unit.state) && <Button label="새 소셜링 시작" variant="secondary" onPress={startOver} />}
     <NavRow title="홈으로" href="/" icon="home" />
     <ErrorText error={write.error} />
   </>;
 }
 
-function AssignedGroup() {
-  const group = useFriendGroup();
+function AssignedGroup({ assignment }: { assignment: SocialingRound['assignment'] }) {
+  const uid = useApp((state) => state.uid);
+  const self = useData('self').data;
+  const group = useFriendGroup(Boolean(assignment));
+  if (!assignment) return <NavRow title="채팅 목록에서 그룹 찾기" href="/social" icon="message-circle" />;
   if (group.isPending) return <Busy />;
   if (group.error) return <ErrorText error={group.error} retry={() => void group.refetch()} />;
   const data = group.data;
-  if (data?.state !== 'ACTIVE' || !data.room || !data.socialing || data.introRequired) {
-    return <NavRow title="내 그룹에서 결과 보기" href="/my-group" icon="users" push />;
+  if (data?.state !== 'ACTIVE' || !data.room || data.socialing?.match !== assignment.match || data.introRequired) {
+    return <NavRow title="채팅 목록에서 그룹 찾기" href="/social" icon="message-circle" />;
   }
+  const teammate = data.members.find(({ id }) => id === assignment.teammate);
+  const others = data.members.filter(({ id }) => id !== assignment.teammate);
+  return <>
+    <Heading title="매칭 성공" />
+    {uid && self?.nickname && teammate && <AssignedTeam title="우리 팀"
+      members={[{ id: uid, name: self.nickname }, teammate]}
+      intro={[{ id: uid, photo: self?.photo ?? null }, ...data.intro]} uid={uid} />}
+    {others.length > 0 && <AssignedTeam title="함께 만날 팀" members={others} intro={data.intro} uid={uid} />}
+    <T type="small">공통 희망 활동 · {data.socialing.activity}</T>
+    {data.socialing.windows.length > 0 && <T type="small">공통 가능 일정 · {data.socialing.windows.map((window) =>
+      seoulTime(window.start) + '–' + seoulTime(window.end, false)).join(' · ')}</T>}
+    <NavRow title="그룹 채팅 시작" href={{ pathname: '/group/[id]', params: { id: data.room } }} icon="message-circle" push />
+  </>;
+}
+
+function AssignedTeam({ title, members, intro, uid }: {
+  title: string; members: { id: string; name: string }[]; intro: { id: string; photo: string | null }[]; uid: string | null;
+}) {
   return <Card>
-    <Heading title="매칭 성공" subtitle={`${data.socialing.activity} · 서울 ${data.socialing.district}`} />
-    <T type="h3">함께 만날 사람들</T>
+    <T type="h3" accessibilityRole="header">{title}</T>
     <Row style={{ flexWrap: 'wrap', gap: 12 }}>
-      {data.members.map((member) => <Row key={member.id} style={{ gap: 6 }}>
-        <Avatar path={data.intro.find((intro) => intro.id === member.id)?.photo} name={member.name} size={38} />
-        <T type="small">{member.name}</T>
+      {members.map(({ id, name }) => <Row key={id} style={{ gap: 6 }}>
+        <Avatar path={intro.find((profile) => profile.id === id)?.photo} name={name} size={38} />
+        <T type="small">{name}{id === uid ? ' (나)' : ''}</T>
       </Row>)}
     </Row>
-    <T type="small">공통 희망 활동 · {data.socialing.activity}</T>
-    <T type="small">공통 가능 일정 · {data.socialing.windows.map((window) =>
-      seoulTime(window.start) + '–' + seoulTime(window.end, false)).join(' · ')}</T>
-    <NavRow title="그룹 채팅 시작" href={{ pathname: '/group/[id]', params: { id: data.room } }} icon="message-circle" push />
   </Card>;
 }

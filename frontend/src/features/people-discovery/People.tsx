@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { useDiscoveryPreferences, useSaveDiscoveryPreferences } from '@/features/discovery/api';
 import { InterpretDraft } from '@/features/meeting-intents/ActivityPicker';
 import { useIntentCatalog } from '@/features/meeting-intents/api';
 import { emptySearch } from '@/features/meeting-intents/contract';
@@ -59,6 +60,7 @@ function PeopleResults({ scope, scopeId, personId, initialQuery, initialRegion }
   return <Screen back pageWidth={710}>
     <Heading title={labels[scope]} />
     {!fixedScope && !personId && <Row style={styles.wrap}>
+      <NavRow href="/people-settings" title="친구 탐색 설정" icon="sliders" />
       {(['global', 'saved', 'friends'] as const).filter((entry) => entry !== scope).map((entry) =>
         <NavRow key={entry} href={peopleHref(entry)} title={labels[entry]} icon={entry === 'saved' ? 'bookmark' : 'users'} />)}
     </Row>}
@@ -159,6 +161,7 @@ function PersonCard({ person, scope, scopeId }: { person: Person; scope: Scope; 
 }
 
 export function PeopleSettings() {
+  const uid = useApp((state) => state.uid);
   const query = usePeopleSettings();
   const write = usePeopleWrite();
   const current = query.data;
@@ -166,6 +169,7 @@ export function PeopleSettings() {
     <Heading title="1:1 제안과 프로필 공개" />
     {query.isPending && <Skeleton />}
     <ErrorText error={query.error ?? write.error} retry={() => void query.refetch()} />
+    <DiscoveryPreferenceSettings key={uid} />
     {current && <Card>
       <T type="h3">받고 싶은 1:1 제안</T>
       <T>발견에 내 프로필을 공개한 경우, 선택한 목적으로만 제안을 받아요. 약속은 내가 조건을 수락하면 확정돼요.</T>
@@ -184,6 +188,35 @@ export function PeopleSettings() {
     </Card>}
     {write.isSuccess && <T accessibilityLiveRegion="polite">공개 설정을 저장했어요.</T>}
   </Screen>;
+}
+
+function DiscoveryPreferenceSettings() {
+  const discovery = useDiscoveryPreferences(true);
+  const save = useSaveDiscoveryPreferences();
+  const [age, setAge] = useState<string>();
+  const [travel, setTravel] = useState<string>();
+  const ageInput = age ?? String(discovery.data?.ageTolerance ?? '');
+  const travelInput = travel ?? String(discovery.data?.maxTravelMinutes ?? '');
+  const ageValue = Number(ageInput);
+  const travelValue = Number(travelInput);
+  const valid = /^\d+$/.test(ageInput) && ageValue <= 10 && /^\d+$/.test(travelInput)
+    && travelValue >= 1 && travelValue <= 180;
+  return <Card>
+    <T type="h3">친구 탐색 범위</T>
+    <T type="small">새 친구 탐색과 초대에서 적용하는 범위예요.</T>
+    {discovery.isPending && <T>친구 탐색 설정을 불러오고 있어요.</T>}
+    <ErrorText error={discovery.error} retry={() => void discovery.refetch()} />
+    {discovery.data && <>
+      <Field label="허용할 나이 차이 (최대, 세)" value={ageInput} onChangeText={setAge} keyboardType="number-pad" maxLength={2} />
+      <Field label="최대 이동 시간 (분)" value={travelInput} onChangeText={setTravel} keyboardType="number-pad" maxLength={3} />
+      <Button label="친구 탐색 범위 저장" busy={save.isPending}
+        disabled={!valid || save.isPending}
+        onPress={() => save.mutate({ ageTolerance: ageValue, maxTravelMinutes: travelValue })} />
+      <ErrorText error={save.error} />
+      {save.data?.ageTolerance === ageValue && save.data.maxTravelMinutes === travelValue
+        && <T accessibilityLiveRegion="polite">친구 탐색 범위를 저장했어요.</T>}
+    </>}
+  </Card>;
 }
 
 const styles = StyleSheet.create({

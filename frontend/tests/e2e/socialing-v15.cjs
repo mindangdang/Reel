@@ -53,6 +53,19 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
     }
     await open(second, '/socialing', heading(second, ready));
     for (const page of [first, second]) {
+      const age = page.getByLabel('허용할 나이 차이 (최대, 세)');
+      const travel = page.getByLabel('최대 이동 시간 (분)');
+      await open(page, '/people-settings', age);
+      assert.equal(await age.inputValue(), '3');
+      assert.equal(await travel.inputValue(), '90');
+      await age.fill('4');
+      await travel.fill('120');
+      await button(page, '친구 탐색 범위 저장').click();
+      await visible(text(page, '친구 탐색 범위를 저장했어요.'));
+      await open(page, '/people-settings', age);
+      assert.equal(await age.inputValue(), '4');
+      assert.equal(await travel.inputValue(), '120');
+      await open(page, '/socialing', heading(page, ready));
       await button(page, '보드게임').click();
       const nextWeek = button(page, '다음 주 일정 보기');
       if (await nextWeek.isVisible()) await nextWeek.click();
@@ -66,15 +79,8 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
       await button(page, '상대 선호 설정 보기').click();
       await visible(text(page, '새로 만날 구성원'));
       await button(page, '새로운 활동도 해 보고 싶어요').click();
-      const age = page.getByLabel('허용할 나이 차이 (최대, 세)');
-      const travel = page.getByLabel('최대 이동 시간 (분)');
-      await visible(age);
-      assert.equal(await age.inputValue(), '3');
-      assert.equal(await travel.inputValue(), '90');
-      await age.fill('4');
-      await travel.fill('120');
-      await button(page, '친구 탐색 범위 저장').click();
-      await visible(text(page, '친구 탐색 범위를 저장했어요.'));
+      assert.equal(await age.count(), 0);
+      assert.equal(await travel.count(), 0);
       if (page === first) await shot(page, '360-light-v15-advanced-settings');
       await button(page, '상대 선호 설정 접기').click();
       await button(page, '내 일정과 조건에 동의').click();
@@ -106,11 +112,19 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
       await shot(page, '360-light-home-candidates');
       await open(page, '/socialing', heading(page, review));
     } else await open(page, '/socialing', heading(page, review));
+    assert.equal(await heading(page, waiting).count(), 0);
     assert.equal(await page.getByRole('button', { name: /^후보 \d+ .* 선택$/ }).count(), 3);
     await visible(text(page, competition));
     if (suffix === 'A' || suffix === 'B') {
       await heading(page, review).scrollIntoViewIfNeeded();
       await shot(page, suffix === 'A' ? '360-light-v15-round-candidates' : '390-dark-v15-round-candidates');
+      assert.equal(await text(page, '만남 목적 · 친목').count(), 0);
+      await button(page, '상세 조건 보기').click();
+      await visible(text(page, '만남 목적 · 친목'));
+      await visible(text(page, '상대 팀의 희망 활동 · 보드게임'));
+      if (suffix === 'A') await shot(page, '360-light-v15-candidate-details');
+      await button(page, '상세 조건 접기').click();
+      assert.equal(await text(page, '만남 목적 · 친목').count(), 0);
     }
     for (const other of choices[suffix]) await choice(page, other).click();
     await button(page, choices[suffix].length ? '내 선택 제출' : '이번 후보 모두 거절').click();
@@ -140,18 +154,31 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   await shot(G, '360-light-v15-unassigned');
   const match = B.getByRole('link', { name: '그룹 채팅 시작', exact: true });
   await open(B, '/socialing', match);
+  const paired = lost.owner === nickname('C') ? ['E', 'F'] : ['C', 'D'];
+  await visible(heading(B, '매칭 성공'));
+  await visible(heading(B, '우리 팀'));
+  await visible(heading(B, '함께 만날 팀'));
+  for (const name of [nickname('B') + ' (나)', nickname('A'), ...paired.map(nickname)]) {
+    await visible(text(B, name));
+  }
+  assert.equal(await button(B, '새 소셜링 시작').count(), 0);
+  assert.equal(await B.getByRole('link', { name: '홈으로', exact: true }).count(), 0);
   await visible(text(B, /\d+\. \d+\. \(.*\) 18:00–21:00/));
   await shot(B, '390-dark-v16-assigned-date');
   await match.click();
-  await visible(B.getByLabel('그룹 메시지'));
   await visible(B.getByLabel('그룹 메시지'));
   assert.equal(new URL(B.url()).pathname, '/group/' + outcome.rooms[0]);
   await shot(B, '390-dark-v15-assigned-chat');
   console.log('PASS V15 browser: all eight submitted choices, one shared candidate assigned, two teams returned to free matching, and the four-person room opened');
 
-  const paired = lost.owner === nickname('C') ? ['E', 'F'] : ['C', 'D'];
   const attendees = [A, B, ...paired.map((person) => pages[person])];
-  await open(B, '/my-group', button(B, '이 장소와 시간으로 직접 제안'));
+  await button(B, '더보기').click();
+  await visible(B.getByRole('link', { name: '개인 요청과 그룹 공개 설정', exact: true }));
+  await button(B, '채팅 보기').click();
+  await visible(B.getByLabel('그룹 메시지'));
+  await B.getByRole('link', { name: '약속·활동 조율', exact: true }).click();
+  await visible(heading(B, '그룹 약속'));
+  assert.equal(new URL(B.url()).pathname, '/group-appointment/' + outcome.rooms[0]);
   await button(B, '이 장소와 시간으로 직접 제안').click();
   await B.getByLabel('직접 제안할 활동').fill('보드게임 입문 모임');
   await B.getByLabel('활동 시간 (분)').fill('60');

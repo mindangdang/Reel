@@ -90,6 +90,7 @@ export const roundSchema = z.object({
   activities: z.array(z.string()), candidates: z.array(roundCandidate).max(3),
   submitted: z.boolean(), partnerSubmitted: z.boolean(), selected: z.array(z.uuid()), partnerSelected: z.array(z.uuid()),
   myRematch: z.boolean(), partnerRematch: z.boolean(),
-  rematch: z.object({ available: z.boolean(), cost: z.number(), waitHours: z.number() }),
+  assignment: z.object({ match: z.uuid(), teammate: z.uuid() }).nullable().default(null),
+  rematch: z.object({ available: z.boolean(), cost: z.number(), waitHours: z.number(), limitUntil: z.iso.datetime({ offset: true }).nullish() }),
 });
 export type SocialingRound = z.infer<typeof roundSchema>;
