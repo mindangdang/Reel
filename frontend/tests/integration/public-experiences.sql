@@ -179,7 +179,7 @@ begin
     raise exception 'Repeated telemetry was not deduplicated or exposed an entity';
   end if;
   if (select count(*) from public.notifications where user_id='10000000-0000-4000-8000-000000000006'
-      and path='/try-together')<>1 then raise exception 'Operator review did not emit exactly one private notification'; end if;
+      and path='/activities')<>1 then raise exception 'Operator review did not emit exactly one private notification'; end if;
 end $$;
 
 update app_private.runtime set mock=false;

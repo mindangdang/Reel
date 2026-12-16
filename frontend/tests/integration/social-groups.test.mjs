@@ -777,11 +777,19 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     await t.test('추억 사진의 업로드, 비회원·차단 접근과 삭제', async () => {
       const send = async (actor, search, bytes) => {
         const { session } = await data(actor.auth.getSession());
-        return fetch(env.API_URL + '/functions/v1/memory-photos?' + new URLSearchParams(search), {
-          method: 'POST', body: bytes,
-          headers: { apikey: env.PUBLISHABLE_KEY, authorization: 'Bearer ' + session.access_token,
-            ...(bytes ? { 'content-type': 'image/jpeg' } : {}) },
-        });
+        // Edge cold boot can fail fetching npm deps (BOOT_ERROR 503) before
+        // the handler runs; retry only that, keeping status assertions intact.
+        for (let attempt = 0; ; attempt++) {
+          const response = await fetch(env.API_URL + '/functions/v1/memory-photos?' + new URLSearchParams(search), {
+            method: 'POST', body: bytes,
+            headers: { apikey: env.PUBLISHABLE_KEY, authorization: 'Bearer ' + session.access_token,
+              ...(bytes ? { 'content-type': 'image/jpeg' } : {}) },
+          });
+          if (response.status !== 503 || attempt >= 5) return response;
+          const body = await response.clone().text();
+          if (!body.includes('BOOT_ERROR')) return response;
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
       };
       const list = (actor) => send(actor, { action: 'list', meeting: meetingId });
       const read = (actor, id) => send(actor, { action: 'read', photo: id });

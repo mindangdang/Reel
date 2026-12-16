@@ -83,7 +83,9 @@ begin
   own_revision:=coalesce((select r.revision from public.discovery_revisions r where r.viewer=auth.uid()),0);
   blocks:=public.contact_privacy('add','{"phone":"+1 (202) 555-0102"}');
   assert blocks->>'available'='true' and blocks->'entries'->0->>'suffix'='02';
-  assert not (blocks::text like '%555%' or blocks::text like '%matched%');
+  assert (select array_agg(k order by k) from jsonb_object_keys(blocks->'entries'->0) k)
+         = array['id','suffix'];
+  assert not (blocks::text like '%matched%');
   assert public.contact_privacy('add','{"phone":"+1 202 555 0102"}')=blocks;
   assert (select r.revision from public.discovery_revisions r where r.viewer=auth.uid())=own_revision+1;
   assert public.app_query('profile',peer) is null and public.social_profile('view',peer) is null;

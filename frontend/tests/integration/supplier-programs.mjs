@@ -790,10 +790,13 @@ try {
     const community = () => people(2, 'search', { scope: 'community', scopeId: group, person: account(1) });
     const reveal = (enabled) => call(1, 'discovery_preview', 'set', { scope: 'community', id: group, enabled });
     assert.deepEqual(community(), []);
-    assert.equal(reveal(true), true);
+    // New community preview consent is retired; seed the pre-existing consent
+    // row directly and keep exercising visibility and withdrawal.
+    psql(`${guard} insert into app_private.discovery_preview_consent values('community',${literal(group)},${literal(account(1))});`);
     assert.equal(community()[0]?.id, account(1));
     assert.equal(reveal(false), false);
     assert.deepEqual(community(), []);
+    rejected(() => reveal(true), /새로 할 수 없어요/);
     const partnerB = supply(3, 'HOST');
     review(partnerB, 'APPROVED');
     rejected(() => business(3, 'list', {}), /권한/);
