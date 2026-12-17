@@ -35,7 +35,7 @@ async function runSocialing({ base, browser, button, heading, text, visible, ope
   await visible(text(a, '가입된 계정이 없어요'));
   await visible(button(a, 'Apple로 회원가입'));
 
-  async function signup(page, name, invitation, welcome = start, provider = 'Google', afterRegister) {
+  async function signup(page, name, invitation, welcome = start, provider = 'Google', { afterRegister, manualRegion } = {}) {
     const inviteRoute = invitation && new URL(invitation).pathname;
     const teamInvite = inviteRoute?.startsWith('/friend-team-invite/');
     if (invitation) {
@@ -57,11 +57,14 @@ async function runSocialing({ base, browser, button, heading, text, visible, ope
     await button(page, '동의하고 계속').click();
     await button(page, '테스트 PASS 인증').click();
     await button(page, '테스트 얼굴 인증 완료').click();
-    await page.context().setGeolocation({ latitude: 37.556, longitude: 126.917, accuracy: 15 });
-    await page.context().grantPermissions(['geolocation']);
-    await button(page, '현재 위치 사용').click();
-    await page.waitForFunction(() => document.querySelector('input[aria-label="행정구역"]')?.value === '마포구', null, { timeout: 20000 });
-    if (name === 'A') await shot(page, '360-light-location-suggestion');
+    if (manualRegion) await page.getByLabel('행정구역').fill(manualRegion);
+    else {
+      await page.context().setGeolocation({ latitude: 37.556, longitude: 126.917, accuracy: 15 });
+      await page.context().grantPermissions(['geolocation']);
+      await button(page, '현재 위치 사용').click();
+      await page.waitForFunction(() => document.querySelector('input[aria-label="행정구역"]')?.value === '마포구', null, { timeout: 20000 });
+      if (name === 'A') await shot(page, '360-light-location-suggestion');
+    }
     await button(page, '활동지역 저장').click();
     await page.getByLabel('닉네임').fill(example + name);
     await button(page, '선택 프로필 항목').click();

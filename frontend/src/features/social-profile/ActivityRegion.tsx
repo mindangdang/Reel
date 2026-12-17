@@ -38,7 +38,7 @@ export function LocationForm({ onChoose, initialRegion = '', hasStoredPosition, 
         setRegion(value);
       }} />
     <T type="small" color={colors.textSecondary}>
-      구·시·군 단위로 한 단어만 입력해 주세요. 현재 위치를 사용하면 자동으로 입력되고, 직접 고칠 수도 있어요.
+      구·시·군 단위로 한 단어만 입력해 주세요. 자동으로 확인할 수 있는 지역은 제안해 드려요.
     </T>
     {Boolean(notice) && <T type="small" accessibilityLiveRegion="polite">{notice}</T>}
     {trimmedRegion.length > 0 && !regionValid &&
@@ -62,7 +62,7 @@ function MatchingPositionNotice({ locating, hasPosition, regionValid, canRemove,
 }) {
   return <>
     {!locating && hasPosition &&
-      <T type="small" accessibilityLiveRegion="polite">거리 매칭에는 확인한 현재 위치를 사용하고, 다른 사람에게는 선택한 활동지역을 표시해요.</T>}
+      <T type="small" accessibilityLiveRegion="polite">거리 매칭에는 마지막으로 확인한 위치를 사용하고, 다른 사람에게는 선택한 활동지역을 표시해요.</T>}
     {canRemove && <Choice label="거리 매칭에 사용하는 위치 삭제" active={remove} onPress={toggle} />}
     {!locating && !hasPosition && regionValid &&
       <T type="small" accessibilityLiveRegion="polite">행정구역만 저장할 수 있어요. 거리 기반 매칭을 신청하려면 현재 위치를 확인해 주세요.</T>}

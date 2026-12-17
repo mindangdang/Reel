@@ -160,13 +160,31 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
       await open(second, invite, heading(second, '친구와 함께 시작할래요?'));
       await shot(second, '390-dark-valid-invitation');
     }
-    await signup(second, 'V15 ' + peer, invite, undefined, peer === 'B' ? 'Apple' : 'Google', owner === 'A' ? async (page) => {
-      const terms = button(page, '이용 조건과 개인정보 안내에 동의');
-      await visible(terms);
-      await page.reload();
-      await visible(terms);
+    await signup(second, 'V15 ' + peer, invite, undefined, peer === 'B' ? 'Apple' : 'Google', owner === 'A' ? {
+      manualRegion: '마포구',
+      afterRegister: async (page) => {
+        const terms = button(page, '이용 조건과 개인정보 안내에 동의');
+        await visible(terms);
+        await page.reload();
+        await visible(terms);
+      },
     } : undefined);
     await button(second, '친구 초대 수락').click();
+    if (owner === 'A') {
+      await visible(heading(second, '매칭 전에 현재 위치를 확인해 주세요'));
+      const registered = JSON.parse(fixture('matching-point', nickname(peer)));
+      assert.deepEqual([registered.region, registered.lat, registered.lon, registered.eligible], ['마포구', null, null, false]);
+      await second.getByRole('link', { name: '활동지역 설정' }).click();
+      await second.context().setGeolocation({ latitude: 37.556, longitude: 126.917, accuracy: 15 });
+      await second.context().grantPermissions(['geolocation']);
+      await location(second).click();
+      await visible(text(second, '현재 위치 주변의 추정 행정구역이에요. 맞는지 확인하고, 다르면 직접 고쳐서 저장해 주세요.'));
+      await button(second, '활동지역 저장').click();
+      await visible(saved(second));
+      assert.deepEqual(JSON.parse(fixture('matching-point', nickname(peer))), { ...registered, lat: 37.556, lon: 126.917, eligible: true });
+      await open(second, '/socialing', heading(second, start));
+      console.log('PASS V17.2 manual-region registration: invite accepted before GPS and existing account recovered matching after GPS');
+    }
     await visible(heading(second, start));
     if (owner === 'A') {
       await shot(second, '390-dark-friend-connected');
@@ -680,11 +698,6 @@ async function checkInvitationFlow({ browser, sender, recipient, senderName, rec
     await button(recipient, '로그아웃').click();
     await visible(login);
   };
-  const kakao = async () => {
-    await login.click();
-    await recipient.waitForURL((url) => url.searchParams.get('provider') === 'kakao');
-    await login.click();
-  };
   const invite = await issue();
   await logout();
   const register = button(recipient, '회원가입하고 친구 초대 확인');
@@ -703,11 +716,11 @@ async function checkInvitationFlow({ browser, sender, recipient, senderName, rec
     // A V17.2 tab may still have its pre-fix continuation URL in history.
     const oldContinuation = '/onboarding?friendTeamInvite=' + new URL(invite).pathname.split('/').at(-1);
     await open(recipient, oldContinuation, login);
-    await kakao();
+    await login.click();
     await visible(heading(recipient, welcome));
+    assert.equal(new URL(recipient.url()).pathname, '/onboarding');
     await open(recipient, '/me', text(recipient, recipientName));
-    assert.notEqual(new URL(recipient.url()).href, invite);
-    await visible(heading(stillOpen, '로그인 계정이 바뀌었어요'));
+    await visible(text(stillOpen, '로그인 계정이 바뀌었어요'));
     assert.equal(await button(stillOpen, '친구 초대 수락').count(), 0);
     await button(stillOpen, '현재 계정으로 초대 다시 확인').click();
     await visible(button(stillOpen, '친구 초대 수락'));
@@ -722,7 +735,7 @@ async function checkInvitationFlow({ browser, sender, recipient, senderName, rec
   await button(recipient, '다시 확인하기').click();
   await visible(enterLogin);
   await enterLogin.click();
-  await kakao();
+  await login.click();
   await visible(accept);
   assert.equal(new URL(recipient.url()).href, invite);
   const acceptWrite = '**/rest/v1/rpc/v15_team_onboarding';
