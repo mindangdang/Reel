@@ -2,6 +2,7 @@ import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { focusManager } from '@tanstack/react-query';
+import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { AppState, Platform } from 'react-native';
 import { apiKey, apiUrl, configured } from '@/lib/config';
@@ -19,7 +20,7 @@ const nativeStorage = migratingStorage(
     getItem: (key) => SecureStore.getItemAsync(key),
     setItem: (key, value) => SecureStore.setItemAsync(key, value),
     removeItem: (key) => SecureStore.deleteItemAsync(key),
-  }),
+  }, (value) => digestStringAsync(CryptoDigestAlgorithm.SHA256, value)),
   AsyncStorage,
 );
 
