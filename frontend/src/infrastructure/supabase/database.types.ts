@@ -103,15 +103,18 @@ export type Database = {
       };
       chat_policy_revisions: {
         Row: {
+          private_revision: number;
           revision: number;
           viewer: string;
         };
         ComputedFields: never;
         Insert: {
+          private_revision?: number;
           revision?: number;
           viewer: string;
         };
         Update: {
+          private_revision?: number;
           revision?: number;
           viewer?: string;
         };

@@ -71,7 +71,11 @@ export function useGroupChat(id: string, uid: string | null, member: boolean, ac
           [messageId, (updates[messageId] ?? 0) + 1],
         ]));
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_policy_revisions', filter: `viewer=eq.${uid}` }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_policy_revisions', filter: `viewer=eq.${uid}` }, (payload) => {
+        const next = payload.new as { revision?: number; private_revision?: number };
+        const prev = payload.old as { revision?: number; private_revision?: number };
+        if (next.revision !== undefined && next.revision === prev.revision
+          && next.private_revision !== prev.private_revision) return;
         refreshPrivacy();
         void queryClient.invalidateQueries({ queryKey: [uid, 'chatPolicy'] });
       })

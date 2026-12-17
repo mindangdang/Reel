@@ -55,8 +55,13 @@ const evidence = z.string().nullable();
 const conversation = z.object({
   context: introduction.nullable(), posts: z.array(z.object({
     id: idSchema, text: z.string(), mine: z.boolean(), nickname: z.string(), role: z.string().nullable(),
-    createdAt: z.string(),
+    createdAt: z.string(), clientId: idSchema.nullable().optional(),
   })),
+  hasMore: z.boolean().optional(),
+  nextCursor: z.object({ beforeAt: z.string(), beforeId: idSchema }).nullable().optional(),
+});
+const postAck = z.object({
+  id: idSchema, clientId: idSchema, createdAt: z.string(), duplicate: z.boolean(),
 });
 
 const connectionQueryKey = 'activity_connections';
@@ -160,7 +165,7 @@ export function useActivityConnectionWrite() {
   const uid = useApp((state) => state.uid);
   return useMutation({
     mutationFn: ({ action, body }: { action: Action; body: RpcBody }) =>
-      rpcOutput(body.scope === 'pod' || action === 'report_program' ? 'social_pods' : 'activity_connections', action, body, z.union([z.boolean(), introduction])),
+      rpcOutput(body.scope === 'pod' || action === 'report_program' ? 'social_pods' : 'activity_connections', action, body, z.union([z.boolean(), introduction, postAck])),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: [uid, connectionQueryKey] });
     },

@@ -27,6 +27,7 @@ const rewardLabel: Record<ChatReward['reason'], string> = {
   restart: '다시 대화를 시작했어요',
   reply: '답장으로 이야기를 이어갔어요',
   exchange: '서로 이야기를 주고받았어요',
+  v15_chat: '서로 이야기를 주고받았어요',
 };
 const viewabilityConfig = { viewAreaCoveragePercentThreshold: 0 };
 export default function GroupDetail() {
@@ -161,8 +162,8 @@ function GroupComposer({ item, id, draft, input, reply, setReply, promptId, setP
     onSend={(text) => {
       if (update.isPending) return;
       const replyId = reply?.id;
-      if (item.friendGroup && (attemptRef.current?.text !== text || attemptRef.current.replyId !== replyId
-        || attemptRef.current.promptId !== promptId)) {
+      if (attemptRef.current?.text !== text || attemptRef.current.replyId !== replyId
+        || attemptRef.current.promptId !== promptId) {
         attemptRef.current = { token: randomUUID(), text, replyId, promptId };
       }
       setFeedback(undefined);

@@ -1,5 +1,6 @@
+import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, Icon, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
@@ -168,6 +169,7 @@ export function ActivityConversation({ pairForm }: {
   const [report, setReport] = useState<string>();
   const [reason, setReason] = useState('');
   const [pairOpen, setPairOpen] = useState(false);
+  const attemptRef = useRef<{ token: string; text: string } | undefined>(undefined);
   const data = read.error ? undefined : read.data;
   const match = scope === 'private' ? data?.context : undefined;
   const { title, subtitle, notice } = conversationHeading(scope, data);
@@ -188,7 +190,13 @@ export function ActivityConversation({ pairForm }: {
       <Card>
         <Field label="메시지" value={text} onChangeText={setText} maxLength={400} multiline />
         <Button label="보내기" icon="send" busy={write.isPending} disabled={!text.trim()}
-          onPress={() => write.mutate({ action: 'post', body: { ...context, text } }, { onSuccess: () => setText('') })} />
+          onPress={() => {
+            if (scope === 'private' && attemptRef.current?.text !== text) {
+              attemptRef.current = { token: randomUUID(), text };
+            }
+            write.mutate({ action: 'post', body: { ...context, text, clientId: attemptRef.current?.token } },
+              { onSuccess: () => { attemptRef.current = undefined; setText(''); } });
+          }} />
       </Card>
     </>}
   </Screen>;

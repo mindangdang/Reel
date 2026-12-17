@@ -107,12 +107,12 @@ export const queryResponse: { [Action in AppQuery]: z.ZodType<Responses[Action]>
   }),
 };
 
-const chatRewardSchema = z.object({ reason: z.enum(['first', 'restart', 'reply', 'exchange']), delta: z.int().positive() });
+const chatRewardSchema = z.object({ reason: z.enum(['first', 'restart', 'reply', 'exchange', 'v15_chat']), delta: z.int().positive() });
 
 export type ChatReward = z.infer<typeof chatRewardSchema>;
 
 export const commandResponse = z.union([
-  z.object({ id: idSchema, status: z.string().optional(), version: z.int().positive().optional(), rewards: z.array(chatRewardSchema).optional() }),
+  z.object({ id: idSchema, status: z.string().optional(), version: z.int().positive().optional(), rewards: z.array(chatRewardSchema).optional(), clientId: idSchema.nullable().optional(), createdAt: z.string().optional(), duplicate: z.boolean().optional() }),
   z.object({ ok: z.literal(true), id: idSchema.optional(), status: z.string().optional() }),
   z.object({ status: z.string(), id: idSchema.optional() }),
 ]);
