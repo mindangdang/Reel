@@ -14,6 +14,7 @@ import {
   useActivityConversation, useContactSettings, useIntroductions, usePrivateChats,
 } from './api';
 import { MatchCard, PostCard, ReportForm } from './ConversationCards';
+import { PrivateChat } from './PrivateChat';
 
 const states = {
   PENDING: '응답 대기', ACCEPTED: '1대1 매칭 완료', DECLINED: '거절됨', WITHDRAWN: '철회 또는 대화 종료', EXPIRED: '그룹 종료',
@@ -163,6 +164,15 @@ export function ActivityConversation({ pairForm }: {
   const params = useLocalSearchParams<{ id: string; scope?: string }>();
   const scope = conversationScope.safeParse(params.scope).data;
   const id = idSchema.safeParse(params.id).data;
+  if (scope === 'private' && id) return <PrivateChat key={id} id={id} pairForm={pairForm} />;
+  return <LegacyConversation scope={scope} id={id} pairForm={pairForm} />;
+}
+
+function LegacyConversation({ scope, id, pairForm }: {
+  scope: ReturnType<typeof conversationScope.safeParse>['data'];
+  id: string | undefined;
+  pairForm?: (room: string, peer: string, close: () => void) => ReactNode;
+}) {
   const read = useActivityConversation(scope ?? 'private', id ?? '', Boolean(scope && id));
   const write = useActivityConnectionWrite();
   const [text, setText] = useState('');

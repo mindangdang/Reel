@@ -145,8 +145,23 @@ export function useProgramNotices() {
   return useActivityQuery('program_notices', {}, z.array(programNotice), true, 30000);
 }
 
-export function useActivityConversation(scope: ConversationScope, context: string, enabled: boolean) {
-  return useActivityQuery('conversation', { scope, context }, conversation, enabled, 12000);
+export function useActivityConversation(scope: ConversationScope, context: string, enabled: boolean, interval?: number) {
+  return useActivityQuery('conversation', { scope, context }, conversation, enabled,
+    interval ?? (scope === 'private' ? undefined : 12000));
+}
+
+export type ConversationPost = z.infer<typeof conversation>['posts'][number];
+
+/** Cursor page of a private conversation (Phase 1 contract, migration 175). */
+export function loadPrivatePage(context: string, cursor?: { beforeAt: string; beforeId: string }) {
+  return rpcOutput('activity_connections', 'conversation',
+    { scope: 'private', context, ...cursor }, conversation);
+}
+
+/** Idempotent private send returning the authoritative ack. */
+export function sendPrivatePost(context: string, text: string, clientId: string) {
+  return rpcOutput('activity_connections', 'post',
+    { scope: 'private', context, text, clientId }, postAck);
 }
 
 export function useContactSettings() {

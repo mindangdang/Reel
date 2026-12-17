@@ -26,8 +26,12 @@ export async function rpcCall<Name extends keyof Functions, Schema extends z.Zod
   const { data, error, status } = await (options?.signal ? request.abortSignal(options.signal) : request);
   if (error && (status === 0 || status >= 500)) reportBrowserFailure('rpc_transport');
   if (error) {
-    throw new Error(options?.serverMessage && error.code === 'P0001'
-      ? error.message : options?.fallback ?? '연결 상태를 확인한 뒤 다시 시도해 주세요.');
+    // Keep the Postgres code on the error so callers can distinguish a
+    // permanent server rejection (P0001) from a transient transport failure.
+    const failure = new Error(options?.serverMessage && error.code === 'P0001'
+      ? error.message : options?.fallback ?? '연결 상태를 확인한 뒤 다시 시도해 주세요.') as Error & { code?: string };
+    failure.code = error.code;
+    throw failure;
   }
   const parsed = schema.safeParse(data);
   if (!parsed.success) {

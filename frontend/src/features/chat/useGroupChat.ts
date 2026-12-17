@@ -5,7 +5,8 @@ import type { Message } from '@/lib/types';
 import { loadMessages, useChat } from './api';
 
 export function useGroupChat(id: string, uid: string | null, member: boolean, activated: boolean) {
-  const chat = useChat(id, activated);
+  const [realtimeHealthy, setRealtimeHealthy] = useState(false);
+  const chat = useChat(id, activated, realtimeHealthy);
   const [reply, setReply] = useState<Message>();
   const [privacyEpoch, setPrivacyEpoch] = useState(0);
   const [momentUpdates, setMomentUpdates] = useState<Record<string, number>>({});
@@ -18,7 +19,7 @@ export function useGroupChat(id: string, uid: string | null, member: boolean, ac
   const revision = useQuery({
     queryKey: [uid, 'chatPolicy'],
     enabled: Boolean(uid && activated),
-    refetchInterval: 10000,
+    refetchInterval: realtimeHealthy ? 30000 : 10000,
     queryFn: async () => {
       const { data, error } = await supabase.from('chat_policy_revisions').select('revision').maybeSingle();
       if (error) throw error;
@@ -56,10 +57,16 @@ export function useGroupChat(id: string, uid: string | null, member: boolean, ac
 
   useEffect(() => {
     if (!member || !uid) return;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     const refreshChat = () => {
-      void queryClient.invalidateQueries({ queryKey: [uid, 'chat', { id }] });
-      void queryClient.invalidateQueries({ queryKey: [uid, 'friend_group_conversation', id] });
-      if (!activated) void queryClient.invalidateQueries({ queryKey: [uid, 'group', { id }] });
+      // Coalesce bursts of realtime events into one targeted refetch.
+      if (refreshTimer) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        void queryClient.invalidateQueries({ queryKey: [uid, 'chat', { id }] });
+        void queryClient.invalidateQueries({ queryKey: [uid, 'friend_group_conversation', id] });
+        if (!activated) void queryClient.invalidateQueries({ queryKey: [uid, 'group', { id }] });
+      }, 250);
     };
     const channel = supabase.channel(`group:${id}:${uid}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `group_id=eq.${id}` }, refreshChat)
@@ -83,9 +90,14 @@ export function useGroupChat(id: string, uid: string | null, member: boolean, ac
         if (extension === 'postgres_changes' && status === 'ok') refreshChat();
       })
       .subscribe((status) => {
+        setRealtimeHealthy(status === 'SUBSCRIBED');
         if (status === 'SUBSCRIBED') refreshChat();
       });
-    return () => { void supabase.removeChannel(channel); };
+    return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      setRealtimeHealthy(false);
+      void supabase.removeChannel(channel);
+    };
   }, [uid, id, member, activated, refreshPrivacy]);
 
   useEffect(() => {

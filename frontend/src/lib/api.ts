@@ -7,6 +7,7 @@ import { commandResponse, queryResponse, type AppCommand, type AppQuery, type Ap
 import { configured } from './config';
 import { syncPendingFriendInviteAccount } from './pending-friend-invite';
 import { accountQueryPredicate } from './account-queries';
+import { clearOutboxAccount } from './messaging/storage';
 import { AUTH_INTENT_STORAGE_KEY, authSessionId, sessionTransition } from './session-state';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
@@ -80,6 +81,9 @@ export function observeSession() {
 
 export async function signOutCurrentSession() {
   const uid = useApp.getState().uid;
+  // Explicit logout removes this account's pending private messages from
+  // the device; they must not remain accessible on a shared device.
+  if (uid) await clearOutboxAccount(uid);
   const { error } = await supabase.auth.signOut({ scope: 'local' });
   // Supabase clears the local session before attempting remote revocation.
   if (error && isCurrentAccount(uid)) throw new Error('로그아웃을 완료하지 못했어요.');

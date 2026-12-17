@@ -18,18 +18,20 @@ const messageSchema = z.object({
   moment: momentSchema.nullish(),
   replyMomentId: idSchema.nullish(),
   createdAt: timeSchema,
+  clientId: idSchema.nullable().optional(),
 });
 
 export function loadMessages(id: string, before?: { id: string; createdAt: string }) {
   return rpcOutput('app_query', 'chat', { id, beforeAt: before?.createdAt, beforeId: before?.id }, z.array(messageSchema).max(60));
 }
 
-export function useChat(id: string, activated: boolean) {
+export function useChat(id: string, activated: boolean, realtimeHealthy = false) {
   const uid = useApp((state) => state.uid);
   return useQuery({
     queryKey: [uid, 'chat', { id }],
     queryFn: () => loadMessages(id),
     enabled: Boolean(uid && activated),
-    refetchInterval: 10000,
+    // Realtime is primary; bounded polling only while it is unhealthy.
+    refetchInterval: realtimeHealthy ? false : 10000,
   });
 }

@@ -128,4 +128,10 @@ assert.equal(Number(sql(
 assert.equal(Number(sql(
   "select count(*) from public.notifications where title='새 그룹 메시지';")), groupNotices);
 
+// Group chat reads annotate only the viewer's own client identity.
+const ownView = as(1, `public.app_query('chat',${json({ id: room })})`);
+assert.equal(ownView.find((m) => m.id === groupFirst.id)?.clientId, groupToken);
+const peerView = as(2, `public.app_query('chat',${json({ id: room })})`);
+assert.equal(peerView.find((m) => m.id === groupFirst.id)?.clientId ?? null, null);
+
 console.log('PASS V17.4 messaging contracts: identity, ack, conflict, pagination, revision, authorization');
