@@ -110,7 +110,7 @@ if (mode === 'browser-first-followup') {
 } else if (mode === 'browser-expire-invite') {
   const token = new URL(process.argv[3]).pathname.split('/').at(-1);
   assert.match(token, /^[a-f0-9]{64}$/);
-  assert.equal(run(`update app_private.v15_team_onboarding_invites set state='EXPIRED'
+  assert.equal(run(`update app_private.v15_team_onboarding_invites set expires_at=app_private.clock()-interval '1 second'
     where state='PENDING' and token_hash=extensions.digest(${quote(token)},'sha256') returning 'expired';`), 'expired');
 } else if (mode === 'browser-current-team' || mode === 'browser-switched-team') {
   const people = process.argv.slice(3).map((nickname) =>

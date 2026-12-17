@@ -9,6 +9,7 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   const suffixes = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   const nickname = (suffix) => example + 'V15 ' + suffix;
   fixture('v15-enable');
+  await verifyInviteAccountSwitch({ browser, button, heading, text, visible, open, fixture, signup, example, welcome });
   const pages = Object.fromEntries(await Promise.all(suffixes.map(async (suffix, index) => {
     const context = await browser.newContext({ viewport: { width: index % 2 === 0 ? 360 : 390, height: 844 },
       isMobile: true, hasTouch: true, colorScheme: index % 2 === 0 ? 'light' : 'dark' });
@@ -49,17 +50,31 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
     await visible(text(page, '위치 권한이 필요해요. 기기 설정에서 허용한 뒤 다시 시도해 주세요.'));
     assert.equal(await regionField(page).inputValue(), '강서구');
     assert.deepEqual(locationState(), cleared);
-    await session.send('Browser.setPermission', { ...permission, setting: 'granted' });
+    await session.send('Browser.resetPermissions', { browserContextId });
     await session.detach();
+    await page.context().grantPermissions(['geolocation']);
+    await page.waitForFunction(async () => (await navigator.permissions.query({ name: 'geolocation' })).state === 'granted');
 
-    // Songjeong Beach (해운대구) is well outside the conservative center suggestion.
-    await page.context().setGeolocation({ latitude: 35.1799, longitude: 129.1994, accuracy: 15 });
-    await location(page).click();
-    await visible(text(page, '이 위치의 행정구역을 자동으로 확인하지 못했어요. 구·시·군 단위로 직접 입력해 주세요.'));
-    await regionField(page).fill('해운대구');
-    await button(page, '활동지역 저장').click();
-    await visible(saved(page));
-    assert.deepEqual(locationState(), { ...seoul, region: '해운대구', lat: 35.1799, lon: 129.1994 });
+    const unresolved = [
+      // Songjeong Beach in 해운대구, away from the district center.
+      ['해운대구', 35.1799, 129.1994],
+      // Cheonggyecheon, near the 종로구–중구 boundary.
+      ['종로구', 37.5688, 126.98845],
+      // Busan's 강서구 has the same name as the Seoul district selected above.
+      ['강서구', 35.2124, 128.9805],
+      // The activity region is a preference even when visiting elsewhere.
+      ['강서구', 35.6812, 139.7671],
+    ];
+    for (const [region, lat, lon] of unresolved) {
+      await open(page, '/activity-region', location(page));
+      await page.context().setGeolocation({ latitude: lat, longitude: lon, accuracy: 15 });
+      await location(page).click();
+      await visible(text(page, '이 위치의 행정구역을 자동으로 확인하지 못했어요. 구·시·군 단위로 직접 입력해 주세요.'));
+      await regionField(page).fill(region);
+      await button(page, '활동지역 저장').click();
+      await visible(saved(page));
+      assert.deepEqual(locationState(), { ...seoul, region, lat, lon });
+    }
 
     await open(page, '/activity-region', location(page));
     await page.context().setGeolocation({ latitude: 37.556, longitude: 126.917, accuracy: 15 });
@@ -79,7 +94,7 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
     assert.equal(await regionField(page).inputValue(), '종로구');
     await button(page, '활동지역 저장').click();
     await visible(saved(page));
-    assert.deepEqual(locationState(), { ...seoul, region: '종로구', lat: 35.1799, lon: 129.1994 });
+    assert.deepEqual(locationState(), { ...seoul, region: '종로구', lat: 35.6812, lon: 139.7671 });
 
     await open(page, '/activity-region', location(page));
     await location(page).click();
@@ -477,9 +492,9 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
     await button(page, 'GPS 체크인').click();
     await visible(text(page, '보증금 전액 반환 · 20C'));
     await visible(text(page, 'GPS 참석 확인 완료'));
-    await visible(text(page, '참석 보상 +30C'));
   }
-  console.log('PASS V15 browser: four agreed, deposited 20C each and received refunds after GPS check-in');
+  for (const page of attendees) await open(page, appointment, text(page, '참석 보상 +30C'));
+  console.log('PASS V15 browser: four agreed, deposited 20C each, and received refunds and attendance rewards');
   fixture('first-followup', appointmentId);
   await open(B, appointment, heading(B, '함께한 추억'));
   assert.equal(await button(B, '내 참석 기록하기').count(), 0, 'GPS attendance does not prompt for a second record');
@@ -631,11 +646,22 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   await A.getByRole('link', { name: '공동 참여할 활동 찾기', exact: true }).click();
   await visible(heading(A, '함께할 활동 고르기'));
   console.log('PASS archived appointment: old settings remained unavailable and an attended peer accepted a personal request');
-  await verifyInviteAccountSwitch({ browser, sender: H, recipient: A, senderName: nickname('H'),
-    recipientName: nickname('A'), button, heading, text, visible, open, fixture });
 }
 
-async function verifyInviteAccountSwitch({ browser, sender, recipient, senderName, recipientName, button, heading, text, visible, open, fixture }) {
+async function verifyInviteAccountSwitch({ browser, button, heading, text, visible, open, fixture, signup, example, welcome }) {
+  const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
+  const [sender, recipient] = await Promise.all(contexts.map((context) => context.newPage()));
+  try {
+    await Promise.all([signup(sender, '초대 보낸 계정', undefined, welcome, 'Google'),
+      signup(recipient, '초대 받을 계정', undefined, welcome, '카카오')]);
+    await checkInvitationFlow({ browser, sender, recipient, senderName: example + '초대 보낸 계정',
+      recipientName: example + '초대 받을 계정', button, heading, text, visible, open, fixture, welcome });
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()));
+  }
+}
+
+async function checkInvitationFlow({ browser, sender, recipient, senderName, recipientName, button, heading, text, visible, open, fixture, welcome }) {
   const manage = '/settings?section=team';
   const login = button(recipient, '카카오 간편 로그인');
   const accept = button(recipient, '친구 초대 수락');
@@ -672,13 +698,13 @@ async function verifyInviteAccountSwitch({ browser, sender, recipient, senderNam
   try {
     await open(stillOpen, invite, button(stillOpen, '가입 계속하고 친구 초대 확인'));
     await button(recipient, '로그아웃').click();
-    await visible(login);
+    await visible(button(recipient, '이미 가입했어요? 로그인'));
     assert.equal(await recipient.evaluate(() => sessionStorage.getItem('reel.pendingFriendInvite')), null);
     // A V17.2 tab may still have its pre-fix continuation URL in history.
     const oldContinuation = '/onboarding?friendTeamInvite=' + new URL(invite).pathname.split('/').at(-1);
     await open(recipient, oldContinuation, login);
     await kakao();
-    await recipient.waitForURL((url) => url.pathname === '/');
+    await visible(heading(recipient, welcome));
     await open(recipient, '/me', text(recipient, recipientName));
     assert.notEqual(new URL(recipient.url()).href, invite);
     await visible(heading(stillOpen, '로그인 계정이 바뀌었어요'));
@@ -713,6 +739,7 @@ async function verifyInviteAccountSwitch({ browser, sender, recipient, senderNam
   await accept.click();
   await previewAfterFailure;
   assert.equal(interrupted, true);
+  await visible(text(recipient, '연결 상태를 확인한 뒤 다시 시도해 주세요.'));
   await recipient.unroute(acceptWrite, failAccept);
   await accept.click();
   await recipient.waitForURL((url) => url.pathname === '/socialing');

@@ -103,6 +103,8 @@ const submit = (person, id, choices, roundId = round.round) => call(person, 'rou
 denied(submit(9, first, [pair]), '진행 중인 추천 라운드');
 const setPoint = (person, body) => as(person, `select public.app_command('set_location',${quote(JSON.stringify(body))})`);
 const originalPoint = run(`select point::text from public.user_locations where user_id=${quote(uid(2))};`);
+const originalCoords = JSON.parse(run(`select jsonb_build_object('lat',extensions.st_y(point::extensions.geometry),
+  'lon',extensions.st_x(point::extensions.geometry)) from public.user_locations where user_id=${quote(uid(2))};`));
 run(setPoint(2, { region: '종로구', keepCurrentPosition: true }));
 assert.equal(run(`select point::text from public.user_locations where user_id=${quote(uid(2))};`), originalPoint);
 assert.equal(asViewer(1, 'status').teamCanMatch, true);
@@ -117,7 +119,11 @@ denied(call(1, 'start_team', { ...template, peer: uid(2) }), '친구 연결');
 const withdrawal = run(`begin; set local role authenticated; ${actor(2)}
   select public.socialing('cancel',jsonb_build_object('id',${quote(first)}))->>'state'; rollback;`).split('\n').at(-1);
 assert.equal(withdrawal, 'CANCELLED');
-run(setPoint(2, { region: '마포구', lat: 37.556, lon: 126.917 }));
+// The same activity label cannot make a distant position eligible for these candidates.
+run(setPoint(2, { region: '마포구', lat: 35.2124, lon: 128.9805 }));
+assert.equal(asViewer(2, 'status').teamCanMatch, true);
+assert.deepEqual(asViewer(1, 'round_status').candidates, []);
+run(setPoint(2, { region: '마포구', ...originalCoords }));
 assert.equal(asViewer(2, 'status').id, first);
 assert.equal(asViewer(2, 'status').teamCanMatch, true);
 assert.equal(asViewer(1, 'round_status').candidates.length, 2);

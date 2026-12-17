@@ -367,8 +367,8 @@ async function runSocialing({ base, browser, button, heading, text, visible, ope
     if (page === f) await shot(page, '390-dark-checkin');
     await button(page, 'GPS 체크인').click();
     await visible(text(page, '모의 보증금 전액 반환 · 5,000원'));
-    await visible(text(page, '참석 보상 +5C'));
   }
+  await open(f, appointment, text(f, '참석 보상 +5C'));
   fixture('first-followup');
   const followup = button(a, '첫 활동과 다음 행동 보기');
   await open(a, '/', followup);
