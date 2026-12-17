@@ -28,6 +28,9 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
       const login = button(page, teamInvite ? '회원가입하고 친구 초대 확인' : '로그인하고 초대 확인');
       await open(page, invitation, login);
       await login.click();
+      // Socialing invites land on the login intent; a new member switches to
+      // register (the invite params carry over) before creating the account.
+      if (!teamInvite) await button(page, '처음이라면? 회원가입').click();
     } else {
       await open(page, '/onboarding?mode=register', button(page, 'Google로 가입하기'));
     }
@@ -86,7 +89,8 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await open(owner, '/socialing', heading(owner, waiting));
   }
 
-  await open(a, '/socialing-welcome', heading(a, '친구와 함께, 새 친구를 만나세요'));
+  await open(a, '/socialing-welcome', heading(a, 'Reel'));
+  await visible(text(a, '친구와 함께 가입하고, 새로운 친구를 만나요.'));
   await shot(a, '360-light-welcome');
   await makeTeam(a, b, 'A', 'B');
   const program = fixture('socialing-program', example + 'A');

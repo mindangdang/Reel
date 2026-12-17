@@ -96,7 +96,8 @@ async function checkBrowser(output) {
     await visible(page.getByText('로그인을 완료하지 못했어요. 같은 브라우저에서 다시 시작해 주세요.'));
 
     await page.goto(app + '/onboarding?accounts=1');
-    await visible(page.getByRole('button', { name: '계속하기' }));
+    await visible(page.getByRole('button', { name: '처음이라면? 회원가입' }));
+    await visible(page.getByRole('button', { name: '가입 전 앱 둘러보기' }));
     await visible(page.getByRole('button', { name: '가입·신고·개인정보 문의' }));
     assert.equal(await page.getByText('지우로 시작하기').count(), 0);
     assert.equal(await page.getByText('테스트 계정으로 전환').count(), 0);
