@@ -32,7 +32,10 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
       // register (the invite params carry over) before creating the account.
       if (!teamInvite) await button(page, '처음이라면? 회원가입').click();
     } else {
-      await open(page, '/onboarding?mode=register', button(page, 'Google로 가입하기'));
+      // socialingStart carries the post-signup destination (/socialing, or the
+      // friend-team onboarding when team signup is enabled); mode=register
+      // alone lands on home and the welcome heading never appears.
+      await open(page, '/onboarding?mode=register&socialingStart=1', button(page, 'Google로 가입하기'));
     }
     await button(page, 'Google로 가입하기').click();
     await button(page, '이용 조건과 개인정보 안내에 동의').click();
@@ -260,10 +263,19 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await open(b, shares, text(b, '서로 도와주는 협력 게임을 좋아해요.'));
   await shot(b, '390-dark-past-sharing');
   await open(b, shares, button(b, '그룹 사진 보기'));
-  const [read] = await Promise.all([
-    b.waitForResponse((response) => response.url().includes('/memory-photos?action=read') && response.request().method() === 'POST'),
-    button(b, '그룹 사진 보기').click(),
-  ]);
+  // Edge cold boot can fail (BOOT_ERROR 503) or take well over the 30s
+  // default before the first memory-photos response; retry only that,
+  // keeping the status/content assertions intact.
+  let read;
+  for (let attempt = 0; ; attempt++) {
+    [read] = await Promise.all([
+      b.waitForResponse((response) => response.url().includes('/memory-photos?action=read') && response.request().method() === 'POST',
+        { timeout: 60000 }),
+      button(b, '그룹 사진 보기').click(),
+    ]);
+    if (read.status() !== 503 || attempt >= 5) break;
+    await button(b, '사진 닫기').click();
+  }
   assert.equal(read.status(), 200);
   assert.match(read.headers()['content-type'], /^image\/jpeg/);
   const img = b.getByAltText('그룹에 공유한 사진');

@@ -15,6 +15,8 @@ const run = (input, quiet = false) => execFileSync('psql', args, {
 const quote = (value) => "'" + String(value).replaceAll("'", "''") + "'";
 const guard = "do $$begin assert app_private.mock() and exists(select 1 from app_private.local_fixture_authorization), 'Disposable fixtures required'; end$$;";
 run(guard);
+// Browser signups are mock email accounts (reel-mock-<provider>-<uuid>@
+// example.com), not anonymous users, since the V17.2 login/register split.
 if (mode === 'browser-first-followup') {
   const activity = process.argv[3] ?? run(`select established_activity from app_private.friend_group_engagement
     where established_activity is not null order by established_at desc limit 1;`);
@@ -100,7 +102,7 @@ if (mode === 'browser-first-followup') {
 } else if (mode === 'browser-current-team' || mode === 'browser-switched-team') {
   const people = process.argv.slice(3).map((nickname) =>
     run(`select p.user_id from public.profiles p join auth.users u on u.id=p.user_id
-      where p.nickname=${quote(nickname)} and u.is_anonymous;`));
+      where p.nickname=${quote(nickname)} and u.email like 'reel-mock-%@example.com';`));
   assert.equal(people.length, 3);
   assert.ok(people.every((person) => /^[a-f0-9-]{36}$/.test(person)));
   const [owner, partner, extra] = people;
@@ -119,7 +121,7 @@ if (mode === 'browser-first-followup') {
   const [nickname, longName] = process.argv.slice(3);
   assert.ok(longName.length <= 24);
   const account = run(`select p.user_id from public.profiles p join auth.users u on u.id=p.user_id
-    where p.nickname=${quote(nickname)} and u.is_anonymous;`);
+    where p.nickname=${quote(nickname)} and u.email like 'reel-mock-%@example.com';`);
   assert.match(account, /^[a-f0-9-]{36}$/);
   run(`begin;
     update public.face_verifications set photo_path='' where user_id=${quote(account)} and provider='mock';
