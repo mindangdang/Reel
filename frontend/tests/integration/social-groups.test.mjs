@@ -10,6 +10,34 @@ import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 import { verifyRecruitmentReservations } from './recruitment-concurrency.mjs';
 
 const { env, pgEnv } = verifiedTestStack();
+// The memory-photos Edge worker cold-boots by fetching its npm deps, which
+// can 503 (BOOT_ERROR/WORKER_ERROR) for tens of seconds on a fresh stack.
+// Start warming it up immediately, in parallel with the rest of the suite,
+// and await this before the photo assertions instead of burning the time
+// (and the subtest) on retries at assertion time. OPTIONS boots the worker
+// without touching any data or rate-limit bucket.
+const memoryPhotosWarmup = (async () => {
+  const transient = /BOOT_ERROR|WORKER_ERROR|WORKER_LIMIT|WORKER_RESOURCE_LIMIT|EARLY_DROP|invalid response was received from the upstream/i;
+  // Bounded so a persistently failing boot still reaches the photo
+  // assertions (and fails there) instead of eating the whole test timeout.
+  const deadline = Date.now() + 80_000;
+  let lastFailure = '';
+  for (let attempt = 0; Date.now() < deadline; attempt++) {
+    try {
+      const response = await fetch(env.API_URL + '/functions/v1/memory-photos', {
+        method: 'OPTIONS', headers: { apikey: env.PUBLISHABLE_KEY },
+      });
+      if (response.status !== 503) return;
+      lastFailure = await response.text();
+      if (!transient.test(lastFailure)) return;
+    } catch (error) {
+      // Stack still coming up; keep polling until the deadline.
+      lastFailure = String(error);
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.min(1000 * 2 ** attempt, 8000)));
+  }
+  console.error('memory-photos warmup did not boot:', lastFailure.slice(0, 300));
+})();
 const auth = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 const client = () => createClient(env.API_URL, env.PUBLISHABLE_KEY, { auth });
 const fixture = (slot) => '10000000-0000-4000-8000-' + String(slot).padStart(12, '0');
@@ -26,8 +54,24 @@ async function denied(result, expected = 'P0001') {
 }
 const rpc = (actor, name, action, body = {}) => actor.rpc(name, { action, body });
 const query = (actor, action, body) => data(rpc(actor, 'app_query', action, body));
-const command = (actor, action, body) => data(rpc(actor, 'app_command', action, body));
-const rejectCommand = (actor, action, body) => denied(rpc(actor, 'app_command', action, body));
+// app_command shares one per-user 'commands' bucket (80/minute, 120 for
+// send_message). This suite issues far more than that from a few accounts
+// inside a minute, so periodically clear only that bucket to isolate the
+// suite from the production limit; no test here asserts the commands limit
+// itself (the group_candidates limit is verified separately below).
+let commandCount = 0;
+function resetCommandBucket() {
+  if (++commandCount % 40 !== 0) return;
+  database("delete from app_private.rate_limits where action='commands';");
+}
+const command = (actor, action, body) => {
+  resetCommandBucket();
+  return data(rpc(actor, 'app_command', action, body));
+};
+const rejectCommand = (actor, action, body) => {
+  resetCommandBucket();
+  return denied(rpc(actor, 'app_command', action, body));
+};
 
 async function seed(slot) {
   const actor = client();
@@ -337,30 +381,45 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       await command(c, 'accept_invite', { groupId });
       assert.equal((await group(a, groupId)).status, 'ACTIVE');
       assert.equal((await group(a, groupId)).memberCount, 3);
-      const channel = b.channel('test-chat:' + groupId);
       let deliver;
       let expectedMessageId;
       const event = new Promise((resolve) => { deliver = resolve; });
       const text = '첫 만남 전에 인사합니다! ' + randomUUID();
       const observed = [];
-      channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: 'group_id=eq.' + groupId }, (payload) => {
-        observed.push(payload.new);
-        if (payload.new.id === expectedMessageId) deliver(payload.new);
-      });
+      let channel;
       let timeout;
       try {
-        await new Promise((resolve, reject) => {
-          timeout = setTimeout(() => reject(new Error('Realtime PostgreSQL subscribe timeout')), 12_000);
-          channel.on('system', {}, ({ extension, status, message }) => {
-            if (extension !== 'postgres_changes') return;
-            if (status === 'ok') resolve();
-            if (status === 'error') reject(new Error(message));
+        // Subscription can transiently fail (TIMED_OUT/CHANNEL_ERROR) before
+        // anything is sent; retry only that phase with a fresh channel name.
+        // Once subscribed, the INSERT delivery assertions below are unchanged.
+        let subscribeError;
+        for (let attempt = 0; attempt < 3 && !channel; attempt++) {
+          const candidate = b.channel('test-chat:' + groupId + ':' + attempt);
+          candidate.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: 'group_id=eq.' + groupId }, (payload) => {
+            observed.push(payload.new);
+            if (payload.new.id === expectedMessageId) deliver(payload.new);
           });
-          channel.subscribe((status) => {
-            if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') reject(new Error(status));
-          });
-        });
-        clearTimeout(timeout);
+          try {
+            await new Promise((resolve, reject) => {
+              timeout = setTimeout(() => reject(new Error('Realtime PostgreSQL subscribe timeout')), 12_000);
+              candidate.on('system', {}, ({ extension, status, message }) => {
+                if (extension !== 'postgres_changes') return;
+                if (status === 'ok') resolve();
+                if (status === 'error') reject(new Error(message));
+              });
+              candidate.subscribe((status) => {
+                if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') reject(new Error(status));
+              });
+            });
+            channel = candidate;
+          } catch (error) {
+            subscribeError = error;
+            await b.removeChannel(candidate);
+          } finally {
+            clearTimeout(timeout);
+          }
+        }
+        if (!channel) throw subscribeError;
         const { id } = await command(a, 'send_message', { groupId, text });
         expectedMessageId = id;
         const matchingEvent = observed.find((row) => row.id === id);
@@ -378,7 +437,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         await rejectCommand(outsider, 'send_message', { groupId, text: '권한 없음' });
       } finally {
         clearTimeout(timeout);
-        await b.removeChannel(channel);
+        if (channel) await b.removeChannel(channel);
       }
     });
 
@@ -780,10 +839,17 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     });
 
     await t.test('기존 추억 사진 관리, 신규 업로드 차단과 비회원·차단 접근', async () => {
+      // Isolate from the per-user memory_photo bucket so back-to-back suite
+      // runs inside one minute cannot exhaust it; its limit is not asserted here.
+      database("delete from app_private.rate_limits where action='memory_photo';");
       const send = async (actor, search, bytes) => {
         const { session } = await data(actor.auth.getSession());
-        // Edge cold boot can fail fetching npm deps (BOOT_ERROR 503) before
-        // the handler runs; retry only that, keeping status assertions intact.
+        // Edge cold boot / worker failures surface as 503 with a runtime
+        // marker before (or instead of) the handler's own response; retry
+        // only those with backoff, keeping every status assertion intact.
+        // No assertion in this subtest expects 503, so a persistent failure
+        // still fails the assertion after the retries are exhausted.
+        const transient = /BOOT_ERROR|WORKER_ERROR|WORKER_LIMIT|WORKER_RESOURCE_LIMIT|EARLY_DROP|invalid response was received from the upstream/i;
         for (let attempt = 0; ; attempt++) {
           const response = await fetch(env.API_URL + '/functions/v1/memory-photos?' + new URLSearchParams(search), {
             method: 'POST', body: bytes,
@@ -792,13 +858,14 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
           });
           if (response.status !== 503 || attempt >= 5) return response;
           const body = await response.clone().text();
-          if (!body.includes('BOOT_ERROR')) return response;
-          await new Promise((resolve) => setTimeout(resolve, 2000));
+          if (!transient.test(body)) return response;
+          await new Promise((resolve) => setTimeout(resolve, Math.min(1000 * 2 ** attempt, 4000)));
         }
       };
       const list = (actor) => send(actor, { action: 'list', meeting: meetingId });
       const read = (actor, id) => send(actor, { action: 'read', photo: id });
       const upload = (actor, bytes, consent = '1') => send(actor, { action: 'upload', meeting: meetingId, consent }, bytes);
+      await memoryPhotosWarmup;
       assert.equal((await list(outsider)).status, 404);
       assert.equal((await list(a)).status, 200);
       await denied(a.rpc('manage_memory_photo', { actor: aId, mid: meetingId, photo: null, operation: 'list' }), '42501');
@@ -934,29 +1001,36 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     });
 
     await t.test('그룹 초대 후보의 여러 페이지가 같은 요청 한도를 사용한다', () => {
+      // Deterministic regardless of where the minute bucket boundary falls:
+      // if the minute is nearly over, wait for the next one, then seed the
+      // bucket one below the 45/minute limit. One page (offset 24) must
+      // succeed and the next page (offset 48) must be denied, proving both
+      // offsets share the same limit.
       assert.equal(database(`
         begin;
-        delete from app_private.rate_limits where user_id=:'uid' and action='group_candidates';
+        do $wait$
+        declare remaining double precision:=60-extract(second from clock_timestamp());
+        begin
+          if remaining<10 then perform pg_sleep(remaining+0.1); end if;
+        end $wait$;
+        insert into app_private.rate_limits(user_id,action,bucket,count)
+          values(:'uid','group_candidates',date_trunc('minute',clock_timestamp()),44)
+          on conflict(user_id,action) do update
+            set bucket=excluded.bucket,count=excluded.count;
         select set_config('request.jwt.claim.sub', :'uid', true);
         set local role authenticated;
         select set_config('fixture.group', :'gid', true);
         do $body$
         declare group_id uuid:=current_setting('fixture.group')::uuid;
-          started timestamptz:=date_trunc('minute',clock_timestamp());
         begin
-          -- Mix offsets and allow one minute boundary during the check.
-          for n in 1..92 loop
-            begin
-              perform public.app_query('group_candidates',jsonb_build_object('id',group_id,'offset',case when n%2=0 then 24 else 48 end));
-            exception when raise_exception then
-              if sqlerrm not like '요청이 너무 많습니다.%' then raise; end if;
-              if n>46 and started=date_trunc('minute',clock_timestamp()) then
-                raise exception 'offsets did not share a limit';
-              end if;
-              return;
-            end;
-          end loop;
-          raise exception 'could not observe the page limit within one minute';
+          perform public.app_query('group_candidates',jsonb_build_object('id',group_id,'offset',24));
+          begin
+            perform public.app_query('group_candidates',jsonb_build_object('id',group_id,'offset',48));
+          exception when raise_exception then
+            if sqlerrm not like '요청이 너무 많습니다.%' then raise; end if;
+            return;
+          end;
+          raise exception 'offsets did not share a limit';
         end $body$;
         rollback;`, { uid: aId, gid: groupId }), `${aId}\n${groupId}`);
     });
