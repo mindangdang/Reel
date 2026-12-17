@@ -23,7 +23,7 @@ export default function PointWallet() {
       <Card>
         <T type="small">사용 가능한 크레딧</T>
         <T type="hero">{wallet.data.balance}C</T>
-        {wallet.data.debt > 0 && <T type="small">조정된 {wallet.data.debt}P는 다음 지급분에서 차감돼요.</T>}
+        {wallet.data.debt > 0 && <T type="small">조정된 {wallet.data.debt}C는 다음 지급분에서 차감돼요.</T>}
         <T type="small">친구 동반 가입, 첫 상호 대화, 선택 미션과 확인된 만남에 크레딧을 받을 수 있어요.</T>
       </Card>
       <Card>

@@ -75,7 +75,7 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
     friendInvitePending: Boolean(team.data?.invites.some((item) => item.state === 'PENDING'
       && Date.parse(item.expiresAt) > now)),
   });
-  return <Screen pageWidth={720} location={region} back={manage}>
+  return <Screen pageWidth={720} location={region} back={manage} homeHeader={!manage}>
     {manage && <Heading title={section === 'activity' ? '그룹 활동' : '그룹 관리'} />}
     {status.isPending && <Skeleton count={2} />}
     <ErrorText error={status.error} retry={() => void status.refetch()} />
@@ -83,7 +83,7 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
       {group.state === 'IDLE' && team.data?.enabled && !matchingError && !matchingLoading && <Card>
         <Heading title={idleHome.title} />
         {currentFriend && <T type="small">함께할 친구 · {currentFriend.name}</T>}
-        <NavRow title={idleHome.action} href={team.data.complete ? '/socialing' : '/onboarding'}
+        <NavRow title={idleHome.action} href={team.data.complete ? '/socialing' : team.data.setupFinished ? '/settings?section=team' : '/onboarding'}
           icon="users" push />
       </Card>}
       {group.state === 'IDLE' && team.data?.enabled === false && !matchingError && !matchingLoading && <Card>
@@ -153,7 +153,8 @@ function GroupOverview({ group, room, self }: {
   group: FriendGroup; room: string; self?: { nickname?: string | null; photo?: string | null };
 }) {
   const schedule = useGroupActivities(room);
-  const planning = useExperiencePlan(group.socialing?.experienceFlow ? group.socialing.match : undefined);
+  const planMatch = group.socialing?.experienceFlow ? group.socialing.match : undefined;
+  const planning = useExperiencePlan(planMatch);
   const followup = planning.data;
   const coordinatingFollowup = Boolean(followup?.followup && !followup.appointment && followup.availabilityCount > 0);
   const clock = useData('self').data?.now;
@@ -188,6 +189,10 @@ function GroupOverview({ group, room, self }: {
     }),
     deadline: group.engagement?.deadlineNotice, coordinating: Boolean(poll) || coordinatingFollowup, firstConversation: stage === 'first',
   });
+  const planStatus = planActionStatus(planMatch, action.kind, planning);
+  const pendingAction = schedule.isPending || awaiting || planStatus?.isPending;
+  const actionError = schedule.error ?? failed?.error ?? planStatus?.error;
+  const retryAction = () => void (schedule.error ? schedule.refetch() : failed ? failed.refetch() : planning.refetch());
   const next = groupHomeLink(action, { chat, plan, extension });
   const activity = 'id' in action ? scheduled.find(({ item }) => item.id === action.id) : undefined;
   return <>
@@ -204,13 +209,19 @@ function GroupOverview({ group, room, self }: {
         </Pressable>)}
       </Row>
     </Card>
-    {(schedule.isPending || awaiting) && <Skeleton count={1} />}
-    <ErrorText error={schedule.error ?? failed?.error} retry={() => void (failed ? failed.refetch() : schedule.refetch())} />
-    {!schedule.isPending && !schedule.error && !awaiting && !failed && <Card>
+    {pendingAction && <Skeleton count={1} />}
+    <ErrorText error={actionError} retry={retryAction} />
+    {!pendingAction && !actionError && <Card>
       <Heading title={next.title} subtitle={activity ? activity.item.title + ' · ' + sessionTime(activity.start) : poll?.title} />
       <Button label={next.label} icon={action.kind === 'chat' ? 'message-circle' : 'calendar'} onPress={() => router.push(next.href)} />
     </Card>}
   </>;
+}
+
+function planActionStatus(match: string | null | undefined, action: ReturnType<typeof deriveGroupHomeAction>['kind'],
+  query: ReturnType<typeof useExperiencePlan>) {
+  const timeSensitive = ['check-in', 'deposit', 'deadline', 'terms'].includes(action);
+  return match && !timeSensitive ? query : undefined;
 }
 
 const activityActions = {

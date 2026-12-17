@@ -4,7 +4,7 @@ import { nearestRegionToken, normalizeRegionToken, resolveRegion } from '@/lib/l
 test('역지오코딩 결과를 단일 구·시·군 토큰으로 정규화한다', () => {
   // Native geocoder shape: district wins over the 광역시 city value.
   expect(normalizeRegionToken(['유성구', '대전광역시', '대전광역시'])).toBe('유성구');
-  // Nominatim shape: city_district, then county for rural areas, then city.
+  // District, county and city fallbacks.
   expect(normalizeRegionToken(['강남구', undefined, '서울특별시'])).toBe('강남구');
   expect(normalizeRegionToken([undefined, undefined, '완주군', '전주시'])).toBe('완주군');
   expect(normalizeRegionToken([undefined, undefined, undefined, '제주시'])).toBe('제주시');
@@ -37,4 +37,9 @@ test('오프라인 폴백 결과는 추정으로 표시해 조용한 오입력�
   expect(resolveRegion(null, { lat: 37.556, lon: 126.917 }))
     .toEqual({ region: '마포구', approximate: true });
   expect(resolveRegion(null, { lat: 34.0, lon: 126.0 })).toBeNull();
+});
+
+test('경계처럼 가까운 중심이 여럿이거나 중심에서 멀면 행정구역을 추정하지 않는다', () => {
+  expect(nearestRegionToken({ lat: 37.5688, lon: 126.98845 })).toBeNull();
+  expect(nearestRegionToken({ lat: 37.69, lon: 126.92 })).toBeNull();
 });

@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { PENDING_FRIEND_INVITE_KEY, storedFriendInvite } from './auth-intent';
 
 /** Coarse invite states reported by v15_team_invite_preview to the token holder. */
 export type FriendInviteState = 'valid' | 'expired' | 'consumed' | 'cancelled' | 'self' | 'unavailable';
@@ -39,20 +40,24 @@ export function isTerminalInviteState(state: FriendInviteState): boolean {
   return state !== 'valid';
 }
 
-export const pendingFriendInviteKey = 'reel.pendingFriendInvite';
-
-/** Remember a valid invite across the onboarding detour (web session only). */
-export function rememberPendingFriendInvite(token: string): void {
-  if (Platform.OS !== 'web') return;
-  try { globalThis.sessionStorage?.setItem(pendingFriendInviteKey, token); } catch { /* storage unavailable */ }
+export function readPendingFriendInvite(uid: string | null) {
+  if (Platform.OS !== 'web') return null;
+  try { return storedFriendInvite(globalThis.sessionStorage?.getItem(PENDING_FRIEND_INVITE_KEY) ?? null, uid); }
+  catch { return null; }
 }
 
-/** Drop the pending invite once it is accepted, declined or confirmed invalid. */
-export function clearPendingFriendInvite(token?: string): void {
+/** The destination URL carries native continuation. Web also survives refreshes in the same tab. */
+export function rememberPendingFriendInvite(token: string, uid: string | null): void {
+  if (Platform.OS !== 'web') return;
+  try { globalThis.sessionStorage?.setItem(PENDING_FRIEND_INVITE_KEY, JSON.stringify({ friendTeamInvite: token, owner: uid })); }
+  catch { /* The explicit URL remains available. */ }
+}
+
+export function clearPendingFriendInvite(token?: string, uid: string | null = null): void {
   if (Platform.OS !== 'web') return;
   try {
-    if (!token || globalThis.sessionStorage?.getItem(pendingFriendInviteKey) === token) {
-      globalThis.sessionStorage?.removeItem(pendingFriendInviteKey);
+    if (!token || readPendingFriendInvite(uid)?.friendTeamInvite === token) {
+      globalThis.sessionStorage?.removeItem(PENDING_FRIEND_INVITE_KEY);
     }
-  } catch { /* storage unavailable */ }
+  } catch { /* Storage unavailable. */ }
 }

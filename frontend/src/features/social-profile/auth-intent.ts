@@ -109,8 +109,7 @@ export function mockAccountLabel(account: MockAccount, index: number): string {
 /**
  * Pending friend-invite token survives a refresh during signup/login. The
  * invite track owns acceptance/rejection and clears this key; auth only
- * stores it. Value shape: the raw 64-char lowercase hex friendTeamInvite
- * token (same format the invite track writes and clears).
+ * stores it. The storage record is bound to the first authenticated account.
  */
 export const PENDING_FRIEND_INVITE_KEY = 'reel.pendingFriendInvite';
 
@@ -122,7 +121,13 @@ export function pendingFriendInviteToken(params: { friendTeamInvite?: string }):
     : null;
 }
 
-export function storedFriendInvite(raw: string | null): { friendTeamInvite: string } | null {
-  const token = pendingFriendInviteToken({ friendTeamInvite: raw ?? undefined });
-  return token ? { friendTeamInvite: token } : null;
+export function storedFriendInvite(raw: string | null, uid: string | null): { friendTeamInvite: string } | null {
+  try {
+    const saved = JSON.parse(raw ?? 'null');
+    if (!saved || (saved.owner !== null && saved.owner !== uid)) return null;
+    const token = pendingFriendInviteToken(saved);
+    return token ? { friendTeamInvite: token } : null;
+  } catch {
+    return null;
+  }
 }

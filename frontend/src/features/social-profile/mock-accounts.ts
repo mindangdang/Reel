@@ -57,8 +57,14 @@ export async function loginMockAccount(account: MockAccount): Promise<void> {
   const { data, error } = await supabase.auth.signInWithPassword({
     email: account.email, password: account.password,
   });
-  if (error || !data.user) {
-    throw new Error('저장된 계정으로 로그인하지 못했어요. 로컬 데이터가 초기화된 경우 새로 가입해 주세요.');
+  if (error?.code === 'invalid_credentials') {
+    const remaining = (await loadMockAccounts()).filter((saved) => saved.uid !== account.uid);
+    await AsyncStorage.setItem(registryKey, JSON.stringify(remaining));
+    throw new Error('이 데모 계정을 찾을 수 없어요. 다른 계정을 선택하거나 새로 가입해 주세요.');
   }
-  if (data.user.id !== account.uid) throw new Error('저장된 계정 정보가 일치하지 않아요.');
+  if (error || !data.user) throw new Error('로그인하지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.');
+  if (data.user.id !== account.uid) {
+    await supabase.auth.signOut({ scope: 'local' });
+    throw new Error('저장된 계정 정보가 일치하지 않아요. 다른 계정으로 로그인해 주세요.');
+  }
 }

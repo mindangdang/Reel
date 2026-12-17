@@ -1,5 +1,5 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { Brand, Busy, Button, Card, Empty, ErrorText, Heading, NavRow, Screen, T, useColors } from '@/components/ui';
 import { useApp, useData } from '@/lib/api';
 import { useInvitePreview, useSocialingWrite } from './api';
@@ -15,23 +15,24 @@ export function SocialingWelcome() {
   const colors = useColors();
   return <Screen header={false} pageWidth={565}>
     <View style={{ gap: 14, paddingTop: 48, alignItems: 'center' }}>
-      <T type="hero" accessibilityRole="header"
-        style={{ fontSize: 64, lineHeight: 72, fontWeight: '900', letterSpacing: -2.5 }}>Reel</T>
+      <View accessible accessibilityRole="header" accessibilityLabel="Reel">
+        <Image source={require('../../../assets/reel/reel.png')} style={{ width: 112, height: 112, borderRadius: 26 }} />
+      </View>
       <T color={colors.textSecondary} style={{ textAlign: 'center' }}>
         친구와 함께 가입하고, 새로운 친구를 만나요.
       </T>
     </View>
     <View style={{ gap: 10 }}>
-      {loginProviders.map(({ provider, label }) => <Button key={provider} label={label} variant="secondary"
+      {loginProviders.map(({ provider, label }) => <Button key={provider} label={label} variant={provider}
         onPress={() => router.push({ pathname: '/onboarding', params: { mode: 'login', provider } })} />)}
     </View>
     <View style={{ gap: 6, alignItems: 'center' }}>
-      <Pressable accessibilityRole="link" accessibilityLabel="처음이라면? 회원가입" hitSlop={8}
+      <Pressable accessibilityRole="link" accessibilityLabel="처음이라면? 회원가입" style={{ minHeight: 44, justifyContent: 'center' }}
         onPress={() => router.push({ pathname: '/onboarding', params: { mode: 'register' } })}>
         <T type="small" color={colors.textSecondary} style={{ textDecorationLine: 'underline' }}>처음이라면? 회원가입</T>
       </Pressable>
-      <Pressable accessibilityRole="link" accessibilityLabel="가입 전 앱 둘러보기" hitSlop={8}
-        onPress={() => router.push('/experiences')}>
+      <Pressable accessibilityRole="link" accessibilityLabel="가입 전 앱 둘러보기" style={{ minHeight: 44, justifyContent: 'center' }}
+        onPress={() => router.push('/reel-preview')}>
         <T type="small" color={colors.textSecondary} style={{ textDecorationLine: 'underline' }}>가입 전 앱 둘러보기</T>
       </Pressable>
     </View>

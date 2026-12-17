@@ -5,7 +5,7 @@ const { runV15Socialing } = require('./socialing-v15.cjs');
 const fixture = (mode, ...args) => execFileSync(process.execPath,
   [require.resolve('./socialing-db.mjs'), 'browser-' + mode, ...args], { encoding: 'utf8' }).trim();
 
-async function runSocialing({ browser, button, heading, text, visible, open, shot }) {
+async function runSocialing({ base, browser, button, heading, text, visible, open, shot }) {
   const start = '어떤 방식으로 만날까요?';
   const pending = '파트너의 응답을 기다려요';
   const ready = '파트너와 조건을 확인해 주세요';
@@ -15,16 +15,31 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     browser.newPage({ viewport: { width: index % 2 === 0 ? 360 : 390, height: 844 },
       isMobile: true, hasTouch: true, colorScheme: index % 2 === 0 ? 'light' : 'dark' })));
   const [a, b, c, d, e, f] = pages;
-  await open(a, '/socialing-welcome', button(a, 'Google 간편 로그인'));
+  await open(a, '/', button(a, 'Google 간편 로그인'));
   await visible(button(a, '카카오 간편 로그인'));
   await visible(button(a, 'Apple 간편 로그인'));
   await visible(a.getByRole('link', { name: '처음이라면? 회원가입' }));
   await visible(a.getByRole('link', { name: '가입 전 앱 둘러보기' }));
   await shot(a, '360-light-welcome');
+  await a.getByRole('link', { name: '가입 전 앱 둘러보기' }).click();
+  await visible(heading(a, '친구와 함께 시작해요'));
+  await shot(a, '360-light-guest-preview');
+  for (const step of ['만나고 싶은 팀을 확인해요', '그룹에서 첫 대화를 나눠요', '함께할 약속을 정해요']) {
+    await button(a, '다음 단계 보기').click();
+    await visible(heading(a, step));
+  }
+  await button(a, '로그인하고 친구와 시작').click();
+  await visible(button(a, 'Google 간편 로그인'));
 
-  async function signup(page, name, invitation, welcome = start) {
-    const teamInvite = invitation?.startsWith('/friend-team-invite/');
+  await button(a, 'Apple 간편 로그인').click();
+  await visible(text(a, '가입된 계정이 없어요'));
+  await visible(button(a, 'Apple로 회원가입'));
+
+  async function signup(page, name, invitation, welcome = start, provider = 'Google') {
+    const inviteRoute = invitation && new URL(invitation).pathname;
+    const teamInvite = inviteRoute?.startsWith('/friend-team-invite/');
     if (invitation) {
+      assert.equal(new URL(invitation).origin, base.origin, 'Issued invitation must use the running app origin');
       const login = button(page, teamInvite ? '회원가입하고 친구 초대 확인' : '로그인하고 초대 확인');
       await open(page, invitation, login);
       await login.click();
@@ -32,12 +47,11 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
       // register (the invite params carry over) before creating the account.
       if (!teamInvite) await button(page, '처음이라면? 회원가입').click();
     } else {
-      // socialingStart carries the post-signup destination (/socialing, or the
-      // friend-team onboarding when team signup is enabled); mode=register
-      // alone lands on home and the welcome heading never appears.
-      await open(page, '/onboarding?mode=register&socialingStart=1', button(page, 'Google로 가입하기'));
+      const register = page.getByRole('link', { name: '처음이라면? 회원가입' });
+      await open(page, '/', register);
+      await register.click();
     }
-    await button(page, 'Google로 가입하기').click();
+    await button(page, provider + '로 가입하기').click();
     await button(page, '이용 조건과 개인정보 안내에 동의').click();
     await button(page, '동의하고 계속').click();
     await button(page, '테스트 PASS 인증').click();
@@ -46,6 +60,7 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await page.context().grantPermissions(['geolocation']);
     await button(page, '현재 위치 사용').click();
     await page.waitForFunction(() => document.querySelector('input[aria-label="행정구역"]')?.value === '마포구', null, { timeout: 20000 });
+    if (name === 'A') await shot(page, '360-light-location-suggestion');
     await button(page, '활동지역 저장').click();
     await page.getByLabel('닉네임').fill(example + name);
     await button(page, '선택 프로필 항목').click();
@@ -54,8 +69,12 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await button(page, '가입 완료').click();
     if (invitation) {
       await visible(button(page, teamInvite ? '친구 초대 수락' : '초대 수락'));
-      assert.equal(new URL(page.url()).pathname, invitation);
+      assert.equal(new URL(page.url()).pathname, inviteRoute);
     } else {
+      if (welcome === start) {
+        await visible(button(page, '친구와 2:2 소셜링'));
+        await button(page, '친구와 2:2 소셜링').click();
+      }
       await visible(heading(page, welcome));
     }
   }
@@ -72,8 +91,8 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await button(owner, '초대 링크 공유').click();
     const reveal = owner.getByText(/http:\/\/(?:localhost|127\.0\.0\.1):\d+\/socialing-invite\/[0-9a-f]{64}/);
     await visible(reveal);
-    const route = new URL(await reveal.textContent()).pathname;
-    await signup(partner, second, route);
+    const invite = (await reveal.textContent()).trim();
+    await signup(partner, second, invite);
     await button(partner, '초대 수락').click();
     await visible(heading(partner, ready));
     await open(owner, '/socialing', heading(owner, ready));
@@ -384,6 +403,10 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
 
   await open(a, members, button(a, new RegExp('^' + example + 'E(?: 프로필)?$')));
   await button(a, new RegExp('^' + example + 'E(?: 프로필)?$')).click();
+  await button(a, '그룹원 차단').click();
+  await visible(button(a, '그룹원 차단 확인'));
+  await button(a, '차단 취소').click();
+  assert.equal(await button(a, '그룹원 차단 확인').count(), 0);
   await button(a, '그룹원 신고').click();
   await button(a, '불쾌한 언행').click();
   await a.getByLabel('신고 사유').fill('격리 체험에서 확인한 신고입니다.');

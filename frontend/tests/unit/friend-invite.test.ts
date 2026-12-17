@@ -1,6 +1,8 @@
 import { expect, test } from '@jest/globals';
+import { PENDING_FRIEND_INVITE_KEY } from '@/features/social-profile/auth-intent';
+
 import {
-  friendInviteCheckFailedCopy, friendInviteCopy, isTerminalInviteState, pendingFriendInviteKey,
+  friendInviteCheckFailedCopy, friendInviteCopy, isTerminalInviteState,
   type FriendInviteState,
 } from '@/features/social-profile/friend-invite';
 
@@ -29,5 +31,5 @@ test('유효한 초대만 보관 대상이고 나머지는 정리 대상이다',
   for (const state of ['expired', 'consumed', 'cancelled', 'self', 'unavailable'] as const) {
     expect(isTerminalInviteState(state)).toBe(true);
   }
-  expect(pendingFriendInviteKey).toBe('reel.pendingFriendInvite');
+  expect(PENDING_FRIEND_INVITE_KEY).toBe('reel.pendingFriendInvite');
 });

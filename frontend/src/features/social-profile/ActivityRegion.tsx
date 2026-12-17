@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { Button, Card, ErrorText, Field, T, useColors } from '@/components/ui';
 import { currentLocation, reverseGeocodeRegion } from '@/lib/location';
 
@@ -17,7 +17,7 @@ export function LocationForm({ onChoose, initialRegion = '', saving, saved, erro
 }) {
   const colors = useColors();
   const [region, setRegion] = useState('');
-  const [position, setPosition] = useState<Coordinates>();
+  const [position, setPosition] = useState<Coordinates & { region: string }>();
   const [locationError, setLocationError] = useState<unknown>();
   const [notice, setNotice] = useState<string>();
   const [locating, setLocating] = useState(false);
@@ -25,35 +25,26 @@ export function LocationForm({ onChoose, initialRegion = '', saving, saved, erro
   // and a region the user typed manually is never overwritten by a
   // reverse-geocode response that was already in flight.
   const requestGeneration = useRef(0);
-  const manualRegion = useRef(false);
   useEffect(() => () => { requestGeneration.current += 1; }, []);
 
   async function locate() {
     const generation = ++requestGeneration.current;
     const current = () => requestGeneration.current === generation;
     setLocating(true);
+    setPosition(undefined);
     setLocationError(undefined);
     setNotice(undefined);
     try {
       const coordinates = await currentLocation();
       if (!current()) return;
       if (coordinates.mocked) throw new Error('기기 위치가 시뮬레이션으로 표시돼요. 현재 위치를 다시 확인해 주세요.');
-      setPosition(coordinates);
-      try {
-        const resolved = await reverseGeocodeRegion(coordinates);
-        if (!current()) return;
-        if (manualRegion.current) {
-          setNotice('직접 입력한 행정구역을 유지했어요. 자동으로 바꾸려면 입력값을 지우고 현재 위치를 다시 사용해 주세요.');
-        } else {
-          setRegion(resolved.region);
-          setNotice(resolved.approximate
-            ? '행정구역을 정확히 확인하지 못해 가까운 지역으로 추정해 입력했어요. 맞는지 확인하고, 다르면 직접 고쳐서 저장해 주세요.'
-            : '현재 위치의 행정구역을 입력했어요. 맞는지 확인하고 저장해 주세요.');
-        }
-      } catch (failure) {
-        // Coordinates are kept so manual entry below can still be saved.
-        if (current()) setLocationError(failure);
-      }
+      const resolved = await reverseGeocodeRegion(coordinates);
+      if (!current()) return;
+      setPosition({ lat: coordinates.lat, lon: coordinates.lon, region: resolved.region });
+      setRegion(resolved.region);
+      setNotice(resolved.approximate
+        ? '현재 위치 주변의 추정 행정구역이에요. 맞는지 확인하고, 다르면 직접 고쳐서 저장해 주세요.'
+        : '현재 위치의 행정구역을 입력했어요. 맞는지 확인하고 저장해 주세요.');
     } catch (failure) {
       if (current()) { setPosition(undefined); setLocationError(failure); }
     } finally {
@@ -71,12 +62,13 @@ export function LocationForm({ onChoose, initialRegion = '', saving, saved, erro
     <T color={colors.textSecondary}>가까운 활동과 그룹을 찾는 데 위치를 사용해요. 다른 사용자에게는 행정구역만 표시돼요.</T>
     <Button variant="secondary" label="현재 위치 사용" icon="map-pin" disabled={saving} busy={locating}
       onPress={() => void locate()} />
-    {Platform.OS === 'web' && <T type="small" color={colors.textSecondary}>
-      웹에서는 행정구역 확인을 위해 현재 좌표가 OpenStreetMap으로 전송돼요.
-    </T>}
     <Field label="행정구역" placeholder="예: 유성구" maxLength={13} autoCorrect={false}
       value={region} onChangeText={(value) => {
-        manualRegion.current = value.trim().length > 0;
+        requestGeneration.current += 1;
+        setLocating(false);
+        setPosition(undefined);
+        setNotice(undefined);
+        setLocationError(undefined);
         setRegion(value);
       }} />
     <T type="small" color={colors.textSecondary}>
@@ -86,9 +78,9 @@ export function LocationForm({ onChoose, initialRegion = '', saving, saved, erro
     {trimmedRegion.length > 0 && !regionValid &&
       <T type="small" accessibilityLiveRegion="polite">행정구역을 구·시·군 단위 한 단어로 입력해 주세요. 예: 유성구</T>}
     {regionValid && !position && !locating &&
-      <T type="small" accessibilityLiveRegion="polite">위치 확인 없이 행정구역만 저장할 수 있어요.</T>}
+      <T type="small" accessibilityLiveRegion="polite">행정구역만 저장할 수 있어요. 거리 기반 매칭을 신청하려면 현재 위치를 확인해 주세요.</T>}
     <Button label="활동지역 저장" icon="check" busy={saving} disabled={locating || !regionValid}
-      onPress={() => onChoose(position
+      onPress={() => onChoose(position?.region === trimmedRegion
         ? { region: trimmedRegion, lat: position.lat, lon: position.lon }
         : { region: trimmedRegion })} />
     <ErrorText error={locationError ?? error} retry={locationError ? () => void locate() : undefined} />

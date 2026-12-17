@@ -89,49 +89,12 @@ async function reverseGeocodeNative({ lat, lon }: Coordinates): Promise<string |
   });
   const address = addresses[0];
   if (!address) return null;
-  return normalizeRegionToken([address.district, address.subregion, address.city, address.region]);
+  if (address.isoCountryCode !== 'KR') return null;
+  return normalizeRegionToken([address.district, address.subregion, address.city]);
 }
 
-type NominatimAddress = {
-  city_district?: string; borough?: string; county?: string; city?: string;
-  town?: string; municipality?: string; state?: string;
-};
-
-async function reverseGeocodeWeb({ lat, lon }: Coordinates): Promise<string | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), GEOCODE_TIMEOUT_MS);
-  let address: NominatimAddress | undefined;
-  try {
-    const query = new URLSearchParams({
-      format: 'jsonv2', lat: String(lat), lon: String(lon),
-      zoom: '18', addressdetails: '1', 'accept-language': 'ko',
-    });
-    const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${query}`, {
-      signal: controller.signal, headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) throw new Error(`Nominatim ${response.status}`);
-    const payload = await response.json() as { address?: NominatimAddress };
-    address = payload.address;
-  } catch {
-    if (controller.signal.aborted) {
-      throw new LocationError('timeout', '행정구역 확인이 오래 걸리고 있어요. 직접 입력하거나 다시 시도해 주세요.');
-    }
-    throw new LocationError('geocode-failed', '현재 위치의 행정구역을 확인하지 못했어요. 직접 입력해 주세요.');
-  } finally {
-    clearTimeout(timer);
-  }
-  if (!address) return null;
-  return normalizeRegionToken([
-    address.city_district, address.borough, address.county,
-    address.city, address.town, address.municipality, address.state,
-  ]);
-}
-
-
-// Offline fallback for the densest service areas, used only when the platform
-// geocoder / Nominatim is unreachable (for example CI or a blocked network).
-// Centroids are approximate; resolveRegion flags the result so the caller
-// discloses the estimate and the user confirms or corrects it before saving.
+// Local suggestions intentionally cover only a small area around known centers.
+// A suggestion is not a district boundary and requires user confirmation.
 const REGION_CENTROIDS: readonly (readonly [string, number, number])[] = [
   ['종로구', 37.5735, 126.9790], ['중구', 37.5641, 126.9979], ['용산구', 37.5326, 126.9905],
   ['성동구', 37.5633, 127.0371], ['광진구', 37.5385, 127.0823], ['동대문구', 37.5744, 127.0396],
@@ -150,17 +113,24 @@ const REGION_CENTROIDS: readonly (readonly [string, number, number])[] = [
 
 export function nearestRegionToken({ lat, lon }: Coordinates): string | null {
   let best: string | null = null;
-  let bestDistance = 0.25; // roughly 25 km in latitude degrees
+  let bestDistance = Infinity;
+  let nextDistance = Infinity;
   for (const [name, centerLat, centerLon] of REGION_CENTROIDS) {
     const distance = Math.hypot(lat - centerLat, (lon - centerLon) * 0.8);
-    if (distance < bestDistance) { bestDistance = distance; best = name; }
+    if (distance < bestDistance) {
+      nextDistance = bestDistance;
+      bestDistance = distance;
+      best = name;
+    } else {
+      nextDistance = Math.min(nextDistance, distance);
+    }
   }
-  return best;
+  return bestDistance <= 0.02 && nextDistance - bestDistance >= 0.007 ? best : null;
 }
 
 type ResolvedRegion = { region: string; approximate: boolean };
 
-// A geocoder result is exact; the offline centroid fallback is only an
+// A native geocoder result identifies an administrative area. The local suggestion is only an
 // estimate and must be flagged so the caller can disclose it and let the
 // user confirm or correct it instead of silently saving a wrong region.
 export function resolveRegion(geocoded: string | null, position: Coordinates): ResolvedRegion | null {
@@ -169,15 +139,9 @@ export function resolveRegion(geocoded: string | null, position: Coordinates): R
   return nearest ? { region: nearest, approximate: true } : null;
 }
 
-// Resolves coordinates to a single 구/시/군 token. Native uses the platform
-// geocoder; web sends the coordinates to OpenStreetMap Nominatim (no key).
-// Throws LocationError('unsupported-region') when neither geocoding nor the
-// offline fallback can derive a supported token, so callers can offer
-// manual entry.
+// Web keeps the captured position on-device until the user chooses to save.
 export async function reverseGeocodeRegion(position: Coordinates): Promise<ResolvedRegion> {
-  const geocoded = await (Platform.OS === 'web'
-    ? reverseGeocodeWeb(position)
-    : reverseGeocodeNative(position)).catch(() => null);
+  const geocoded = Platform.OS === 'web' ? null : await reverseGeocodeNative(position);
   const resolved = resolveRegion(geocoded, position);
   if (!resolved) {
     throw new LocationError('unsupported-region', '이 위치의 행정구역을 자동으로 확인하지 못했어요. 구·시·군 단위로 직접 입력해 주세요.');

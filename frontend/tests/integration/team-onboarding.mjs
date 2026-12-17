@@ -23,7 +23,7 @@ run("do $$begin assert app_private.mock() and exists(select 1 from app_private.l
 assert.equal(rpc(2, 'status').enabled, false);
 denied(call(2, 'invite'), '친구 연결을 사용할 수 없어요.');
 run('update app_private.v15_matching_policy set enabled=true;');
-assert.deepEqual(rpc(2, 'status'), { enabled: true, complete: false, invites: [], friends: [] });
+assert.deepEqual(rpc(2, 'status'), { enabled: true, complete: false, setupFinished: false, invites: [], friends: [] });
 assert.equal(run('select app_private.v15_team_eligible(gen_random_uuid())'), 'f');
 denied(as(2, 'select * from app_private.v15_team_onboarding_links'), 'permission denied');
 denied(as(2, "select public.socialing('solo','{}')"), '친구');
@@ -70,6 +70,10 @@ assert.equal(run("select count(*) from app_private.friend_points where reason='v
 const team = run(`insert into app_private.socialing_units(owner,partner,paired,activity,district,purpose,state,expires_at)
   values(${quote(uid(2))},${quote(uid(winner))},true,'cafe','마포구','friend','ACCEPTED',app_private.clock()+interval '7 days')
   returning id;`);
+assert.equal(rpc(2, 'status').setupFinished, true);
+assert.equal(rpc(winner, 'status').setupFinished, true);
+assert.equal(rpc(loser, 'status').setupFinished, false);
+denied(as(2, 'select * from app_private.v172_team_setup'), 'permission denied');
 const eligible = () => run(`select app_private.v15_team_eligible(${quote(team)});`);
 assert.equal(eligible(), 't');
 assert.equal(rpc(loser, 'disconnect', { id: uid(2) }).complete, false);
@@ -78,7 +82,9 @@ run(`insert into public.user_blocks(blocker,blocked) values(${quote(uid(2))},${q
 assert.equal(eligible(), 'f');
 assert.equal(rpc(2, 'status').complete, false);
 run(`delete from public.user_blocks where (blocker,blocked)=(${quote(uid(2))},${quote(uid(winner))});`);
-assert.equal(rpc(2, 'disconnect', { id: uid(winner) }).complete, false);
+const disconnected = rpc(2, 'disconnect', { id: uid(winner) });
+assert.equal(disconnected.complete, false);
+assert.equal(disconnected.setupFinished, true);
 assert.equal(eligible(), 'f');
 assert.equal(run(`select state from app_private.socialing_units where id=${quote(team)};`), 'ACCEPTED');
 const retry = rpc(2, 'invite');

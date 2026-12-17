@@ -16,7 +16,7 @@ const wishlistSchema = z.object({
 type WishlistPage = z.infer<typeof wishlistSchema> | null;
 
 const friendTeam = z.object({
-  enabled: z.boolean(), complete: z.boolean(), token: z.string().nullable().optional(),
+  enabled: z.boolean(), complete: z.boolean(), setupFinished: z.boolean().optional(), token: z.string().nullable().optional(),
   friends: z.array(z.object({ id: idSchema, name: z.string() })),
   invites: z.array(z.object({ id: idSchema, expiresAt: z.string(),
     state: z.enum(['PENDING', 'ACCEPTED', 'DECLINED', 'CANCELLED', 'EXPIRED']) })),

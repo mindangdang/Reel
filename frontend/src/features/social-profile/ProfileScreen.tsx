@@ -1,3 +1,4 @@
+import { clearPendingFriendInvite } from './friend-invite';
 import { router } from 'expo-router';
 import { setStringAsync } from 'expo-clipboard';
 import { useState, type ReactNode } from 'react';
@@ -46,6 +47,7 @@ function ProfileContent({ self }: { self: Self }) {
       await detachPush();
       const { error: failure } = await supabase.auth.signOut({ scope: 'local' });
       if (failure) throw new Error('로그아웃을 완료하지 못했어요.');
+      clearPendingFriendInvite();
     } catch (failure) { setError(failure); }
     finally { setBusy(false); }
   }

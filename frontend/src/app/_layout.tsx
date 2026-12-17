@@ -56,6 +56,7 @@ function Routes() {
     <Stack.Screen name="discover" />
     <Stack.Screen name="auth-callback" />
     <Stack.Screen name="socialing-welcome" />
+    <Stack.Screen name="reel-preview" />
     <Stack.Screen name="socialing-invite/[token]" />
     <Stack.Screen name="friend-team-invite/[token]" />
     <Stack.Screen name="payment-return" />

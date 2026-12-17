@@ -6,7 +6,7 @@
     "scheme": "dongnefriend",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "./assets/generated/icon.png",
+    "icon": "./assets/reel/reel.png",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.dongnefriend.mobile"
@@ -17,12 +17,12 @@
         "android.permission.WRITE_CONTACTS"
       ],
       "adaptiveIcon": {
-        "foregroundImage": "./assets/generated/adaptive.png",
+        "foregroundImage": "./assets/reel/reel.png",
         "backgroundColor": "#111111"
       }
     },
     "web": {
-      "favicon": "./assets/generated/icon.png",
+      "favicon": "./assets/reel/reel.png",
       "output": "single"
     },
     "plugins": [
@@ -51,11 +51,11 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/generated/splash.png",
+          "image": "./assets/reel/reel.png",
           "imageWidth": 112,
           "backgroundColor": "#ffffff",
           "dark": {
-            "image": "./assets/generated/splash.png",
+            "image": "./assets/reel/reel.png",
             "backgroundColor": "#121212"
           }
         }

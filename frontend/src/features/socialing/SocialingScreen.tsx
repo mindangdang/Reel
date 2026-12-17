@@ -1,16 +1,16 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Share } from 'react-native';
-import { Avatar } from '@/components/photos';
 import { Button, Busy, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, T } from '@/components/ui';
-import { useFriendGroup } from '@/features/friend-groups/api';
 import { useApp, useData } from '@/lib/api';
 import { useTeamOnboarding } from '@/features/social-profile/api';
 import { pilotOrigin } from '@/lib/config';
+import { AssignedGroup } from './AssignedGroup';
 import { ActivityConditions, MatchForm } from './MatchForm';
 import { hasOpenSocialing, useSocialingDistricts, useSocialingPeers, useSocialingRound, useSocialingStatus, useSocialingWrite } from './api';
 import { PartnerChat } from './PartnerChat';
 import { RoundReview } from './RoundReview';
+import { SavedMatchConditions } from './SavedMatchConditions';
 import { activities, seoulTime, type Conditions, type SocialingRound, type SocialingUnit } from './contract';
 
 type Mode = 'friend' | 'solo' | 'known';
@@ -49,8 +49,13 @@ function SocialingContent() {
   const showStatus = unit && (!startOver || hasOpenSocialing(unit.state));
   const currentRound = round.data?.unit === unit?.id ? round.data : undefined;
   const currentFriend = team.data?.friends.find((friend) => friend.id === unit?.teamFriend);
+  const needsLocation = needsMatchingLocation(self.hasMatchingLocation, unit?.state);
   return <Screen pageWidth={565} back>
-    {showStatus ? <>
+    {needsLocation ? <Card>
+      <Heading title="매칭 전에 현재 위치를 확인해 주세요"
+        subtitle="활동지역만 저장되어 있어요. 가까운 팀을 찾으려면 현재 위치를 확인하고 저장해 주세요." />
+      <NavRow title="활동지역 설정" href="/activity-region" icon="map-pin" push />
+    </Card> : showStatus ? <>
       {currentFriend && unit.state !== 'MATCHED' && <T type="small">함께할 친구 · {currentFriend.name}</T>}
       <PartnerStatus key={unit.id} unit={unit} round={currentRound} now={Date.parse(self.now)} districts={availableDistricts} token={invite?.id === unit.id ? invite.token : undefined}
         saveInvite={setInvite} roundFallback={round.error ? <ErrorText error={round.error} retry={() => void round.refetch()} /> : <Busy />}
@@ -58,10 +63,14 @@ function SocialingContent() {
     </>
       : team.data?.enabled && !team.data.complete ? <Card>
         <Heading title="친구와 함께 팀을 만들어요" subtitle="서로 인증을 마친 뒤 함께할 활동과 일정을 고를 수 있어요." />
-        <NavRow title="친구 초대와 연결 확인" href="/onboarding" icon="users" push />
+        <NavRow title="친구 초대와 연결 확인" href={team.data.setupFinished ? "/settings?section=team" : "/onboarding"} icon="users" push />
       </Card> : availableDistricts.length ? <StartSocialing initial={mode} v15={team.data?.enabled} friends={team.data?.friends} now={Date.parse(self.now)} region={self.region} districts={availableDistricts} saveInvite={setInvite} />
         : <Empty title="소셜링 장소를 준비하고 있어요"><T>다른 동네 활동은 홈에서 볼 수 있어요.</T></Empty>}
   </Screen>;
+}
+
+function needsMatchingLocation(confirmed?: boolean, state?: SocialingUnit['state']) {
+  return confirmed === false && !['MATCHED', 'CANCELLED', 'EXPIRED', 'DECLINED'].includes(state ?? '');
 }
 
 type Friend = { id: string; name: string };
@@ -155,10 +164,11 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, rou
   if (unit.v15 && unit.state === 'MATCHED') return round
     ? <AssignedGroup assignment={round.assignment} />
     : roundFallback;
+  const unavailable = unit.v15 && unit.teamCanMatch === false && ['ACCEPTED', 'WAITING'].includes(unit.state);
   const showRoundHeading = unit.v15 && (unit.state === 'WAITING' && Boolean(round?.outcome || round?.candidates.length)
     || unit.state === 'EXPIRED' && round?.outcome === 'NO_RESPONSE');
   return <>
-    {!showRoundHeading && <Heading title={unit.state === 'WAITING' && unit.rematching ? '새 상대 팀을 찾고 있어요' : statusCopy[unit.state]}
+    {!unavailable && !showRoundHeading && <Heading title={unit.state === 'WAITING' && unit.rematching ? '새 상대 팀을 찾고 있어요' : statusCopy[unit.state]}
       subtitle={activities[unit.activity] + ' · 서울 ' + unit.district} />}
     {!unit.v15 && unit.paired && ['ACCEPTED', 'WAITING', 'MATCHED'].includes(unit.state) && <PartnerChat unit={unit.id} />}
     {unit.state === 'PENDING' && <Card>
@@ -176,16 +186,26 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, rou
       </>}
       <T type="small">{seoulTime(unit.expiresAt)}까지 응답할 수 있어요.</T>
     </Card>}
-    {unit.state === 'ACCEPTED' && !editing && <>
+    {unavailable && <Card>
+      <Heading title="현재 팀 조건으로 매칭할 수 없어요"
+        subtitle="두 사람의 활동지역, 가입 인증과 다른 매칭 신청 상태를 확인해 주세요." />
+      <NavRow title="내 활동지역 확인" href="/activity-region" icon="map-pin" push />
+      <NavRow title="내 프로필 확인" href="/profile-edit" icon="user" push />
+    </Card>}
+    {unit.state === 'ACCEPTED' && !editing && !unavailable && <>
       {unit.confirmed && <T>{unit.peerConfirmed
         ? '현재 선택에 공통 시간 또는 그룹 구성이 없어요. 조건을 다시 확인해 주세요.'
         : '파트너가 조건을 확인하면 매칭을 시작해요.'}</T>}
-      <MatchForm key={unit.version} paired v15={unit.v15} now={now} busy={write.isPending} label={unit.confirmed ? '내 조건 다시 확인' : '내 일정과 조건에 동의'}
+      {unit.confirmed && <T type="small">아래는 저장한 내 조건이에요. 수정한 사항은 다시 저장해야 적용돼요.</T>}
+      <MatchForm key={unit.version + ':' + JSON.stringify(unit.myConditions)} initial={unit.myConditions}
+        teamActivity={unit.v15 ? unit.activity : undefined} paired v15={unit.v15} now={now} busy={write.isPending}
+        label={unit.confirmed ? '수정한 내 조건 저장' : '내 일정과 조건에 동의'}
         submit={(consent) => write.mutate({ action: 'confirm', body: { ...consent, id: unit.id, version: unit.version } })} />
     </>}
-    {unit.v15 && unit.state === 'WAITING' && <>
+    {unit.v15 && unit.state === 'WAITING' && !unavailable && <>
       {!showRoundHeading && round?.activities.length ? <T>공통 희망 활동 · {round.activities.join(', ')}</T> : null}
       {round ? <RoundReview key={round.round ?? unit.id} data={round} now={now} /> : roundFallback}
+      {unit.myConditions && <SavedMatchConditions conditions={unit.myConditions} />}
     </>}
     {unit.v15 && unit.state === 'EXPIRED' && round?.outcome === 'NO_RESPONSE' &&
       <RoundReview key={round.round ?? unit.id} data={round} now={now} />}
@@ -207,44 +227,4 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, rou
     <NavRow title="홈으로" href="/" icon="home" />
     <ErrorText error={write.error} />
   </>;
-}
-
-function AssignedGroup({ assignment }: { assignment: SocialingRound['assignment'] }) {
-  const uid = useApp((state) => state.uid);
-  const self = useData('self').data;
-  const group = useFriendGroup(Boolean(assignment));
-  if (!assignment) return <NavRow title="채팅 목록에서 그룹 찾기" href="/social" icon="message-circle" />;
-  if (group.isPending) return <Busy />;
-  if (group.error) return <ErrorText error={group.error} retry={() => void group.refetch()} />;
-  const data = group.data;
-  if (data?.state !== 'ACTIVE' || !data.room || data.socialing?.match !== assignment.match || data.introRequired) {
-    return <NavRow title="채팅 목록에서 그룹 찾기" href="/social" icon="message-circle" />;
-  }
-  const teammate = data.members.find(({ id }) => id === assignment.teammate);
-  const others = data.members.filter(({ id }) => id !== assignment.teammate);
-  return <>
-    <Heading title="매칭 성공" />
-    {uid && self?.nickname && teammate && <AssignedTeam title="우리 팀"
-      members={[{ id: uid, name: self.nickname }, teammate]}
-      intro={[{ id: uid, photo: self?.photo ?? null }, ...data.intro]} uid={uid} />}
-    {others.length > 0 && <AssignedTeam title="함께 만날 팀" members={others} intro={data.intro} uid={uid} />}
-    <T type="small">공통 희망 활동 · {data.socialing.activity}</T>
-    {data.socialing.windows.length > 0 && <T type="small">공통 가능 일정 · {data.socialing.windows.map((window) =>
-      seoulTime(window.start) + '–' + seoulTime(window.end, false)).join(' · ')}</T>}
-    <NavRow title="그룹 채팅 시작" href={{ pathname: '/group/[id]', params: { id: data.room } }} icon="message-circle" push />
-  </>;
-}
-
-function AssignedTeam({ title, members, intro, uid }: {
-  title: string; members: { id: string; name: string }[]; intro: { id: string; photo: string | null }[]; uid: string | null;
-}) {
-  return <Card>
-    <T type="h3" accessibilityRole="header">{title}</T>
-    <Row style={{ flexWrap: 'wrap', gap: 12 }}>
-      {members.map(({ id, name }) => <Row key={id} style={{ gap: 6 }}>
-        <Avatar path={intro.find((profile) => profile.id === id)?.photo} name={name} size={38} />
-        <T type="small">{name}{id === uid ? ' (나)' : ''}</T>
-      </Row>)}
-    </Row>
-  </Card>;
 }

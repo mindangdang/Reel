@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Avatar } from '@/components/photos';
-import { Button, Card, Choice, ErrorText, Heading, Row, T, useColors } from '@/components/ui';
+import { Button, Card, Choice, ErrorText, Heading, NavRow, Row, T, useColors } from '@/components/ui';
 import { useFriendWallet } from '@/features/friend-groups/api';
 import { useRoundResponse } from './api';
 import { purposes, seoulTime, type SocialingRound } from './contract';
@@ -11,8 +11,12 @@ export function RoundReview({ data, now }: { data: SocialingRound; now: number }
   if (data.outcome === 'NO_RESPONSE') return <Card>
     <Heading title="응답 기한이 지났어요" subtitle="이번 신청은 종료됐어요. 친구와 일정을 확인한 뒤 다시 신청할 수 있어요." />
   </Card>;
-  if (!data.enabled || !data.eligible || data.outcome === 'UNAVAILABLE') return <Card>
-    <Heading title="팀의 참여 조건을 확인해 주세요" subtitle="친구 연결과 가입 인증이 확인되면 추천을 받을 수 있어요." />
+  if (!data.enabled) return <Card>
+    <Heading title="지금은 새로운 팀을 추천할 수 없어요" subtitle="잠시 후 소셜링 화면에서 다시 확인해 주세요." />
+  </Card>;
+  if (!data.eligible || data.outcome === 'UNAVAILABLE') return <Card>
+    <Heading title="현재 이 팀으로 추천을 받을 수 없어요" subtitle="함께 신청한 친구와 연결 상태를 확인해 주세요." />
+    <NavRow title="친구 연결 확인" href="/settings?section=team" icon="users" push />
   </Card>;
   if (data.outcome === 'REVIEW_REQUIRED' && data.round) return <RematchReview data={data} />;
   if (data.outcome || !data.round || !data.deadline || !data.candidates.length || Date.parse(data.deadline) <= now) {
@@ -64,7 +68,7 @@ function CandidateSelection({ data }: { data: SocialingRound }) {
   const changed = selected.length !== saved.length || selected.some((id) => !saved.includes(id));
   return <>
     <Heading title="친구와 함께 상대 팀을 골라 보세요" subtitle={seoulTime(data.deadline!) + '까지 제출할 수 있어요.'} />
-    <T type="small">최대 세 팀을 고를 수 있어요. 네 사람 모두 서로의 팀을 골라야 만날 수 있어요.</T>
+    <T type="small">최대 세 팀을 고를 수 있어요. 네 사람 모두 서로의 팀을 골라야 만날 수 있어요. 인증 사진은 그룹이 열린 뒤 볼 수 있어요.</T>
     {data.candidates.some((candidate) => candidate.otherTeams) &&
       <T type="small">이번 라운드에서 다른 팀도 이 팀을 검토할 수 있어요.</T>}
     {data.candidates.map((candidate, index) => <CandidateCard key={candidate.id} candidate={candidate} index={index}

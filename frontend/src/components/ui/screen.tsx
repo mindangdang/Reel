@@ -1,7 +1,7 @@
 import { BlurTargetView } from 'expo-blur';
 import { Link, router, type Href } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentProps, type ElementRef, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/design/theme';
 import { layout } from '@/design/tokens';
@@ -18,9 +18,23 @@ export function Brand() {
   </Row>;
 }
 
-export function Header({ location, back = false }: { location?: string | null; back?: boolean }) {
+export function Header({ location, back = false, notifications = true, home = false }: { location?: string | null; back?: boolean; notifications?: boolean; home?: boolean }) {
   const inset = useSafeAreaInsets();
   const colors = useColors();
+  if (home) return <View style={[styles.header, { paddingTop: inset.top + 8, paddingBottom: 12, paddingHorizontal: 16 }]}>
+    <GlassSurface radius={999} style={styles.homeCapsule}>
+      <Link href="/" asChild>
+        <Pressable accessibilityLabel="Reel 홈" style={styles.homeTitle}>
+          <Image source={require('../../../assets/reel/reel.png')} style={styles.homeIcon} />
+          <View>
+            <T style={{ fontWeight: '800' }}>홈</T>
+            {location ? <T type="small" color={colors.textSecondary}>{location}</T> : null}
+          </View>
+        </Pressable>
+      </Link>
+      <IconButton name="bell" label="알림" onPress={() => router.push('/notifications')} />
+    </GlassSurface>
+  </View>;
   return <View style={[styles.header, { paddingTop: inset.top, backgroundColor: colors.background }]}>
     <Row style={styles.headerInner}>
       {back ? <IconButton name="arrow-left" label="뒤로 가기" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} /> :
@@ -31,15 +45,15 @@ export function Header({ location, back = false }: { location?: string | null; b
         {Boolean(location) && <Row accessibilityLabel={`활동지역, ${location}`} style={styles.headerLocation}>
           <Icon name="map-pin" size={15} /><T type="small" numberOfLines={1} style={{ flexShrink: 1 }}>{location}</T>
         </Row>}
-        <IconButton name="bell" label="알림" onPress={() => router.push('/notifications')} />
+        {notifications && <IconButton name="bell" label="알림" onPress={() => router.push('/notifications')} />}
       </Row>
     </Row>
   </View>;
 }
 
-type ScreenProps = { children: ReactNode; location?: string | null; back?: boolean; header?: boolean;
+type ScreenProps = { children: ReactNode; location?: string | null; back?: boolean; header?: boolean; notifications?: boolean; homeHeader?: boolean;
   scroll?: boolean; tabbed?: boolean; dock?: ReactNode; dockAboveTabs?: boolean; pageWidth?: number };
-export function Screen({ children, location, back = false, header = true, scroll = true, tabbed = !back && header,
+export function Screen({ children, location, back = false, header = true, notifications, homeHeader, scroll = true, tabbed = !back && header,
   dock, dockAboveTabs = false, pageWidth }: ScreenProps) {
   const inset = useSafeAreaInsets();
   const colors = useColors();
@@ -51,7 +65,7 @@ export function Screen({ children, location, back = false, header = true, scroll
     <View style={[styles.page, pageWidth ? { maxWidth: pageWidth } : null]}>{children}</View>
   </ScrollView> : children;
   return <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.screen, { backgroundColor: colors.background }]}>
-    {header && <Header location={location} back={back} />}
+    {header && <Header location={location} back={back} notifications={notifications} home={homeHeader} />}
     {dock ? <BlurTargetView ref={blurTarget} style={styles.screen}>{content}</BlurTargetView> : content}
     {dock && <Dock bottom={dockOffset} blurTarget={blurTarget}>{dock}</Dock>}
   </KeyboardAvoidingView>;
@@ -104,6 +118,10 @@ const styles = StyleSheet.create({
   headerInner: { width: '100%', maxWidth: layout.maxWidth, minHeight: 69, justifyContent: 'space-between', paddingHorizontal: layout.gutter },
   brand: { gap: 8 },
   brandIcon: { width: 34, height: 34, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
+  homeCapsule: { width: '100%', maxWidth: layout.maxWidth - 32, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', paddingRight: 6, paddingLeft: 8, minHeight: 58, alignSelf: 'center' },
+  homeTitle: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 48 },
+  homeIcon: { height: 38, width: 38, borderRadius: 12 },
   headerLocation: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 48, flexShrink: 1 },
   heading: { justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   navRow: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 54, paddingVertical: 4 },

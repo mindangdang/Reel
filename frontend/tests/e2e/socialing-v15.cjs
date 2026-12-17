@@ -18,7 +18,7 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   async function connectAndEnter(owner, peer) {
     const first = pages[owner];
     const second = pages[peer];
-    await signup(first, 'V15 ' + owner, undefined, welcome);
+    await signup(first, 'V15 ' + owner, undefined, welcome, owner === 'A' ? '카카오' : 'Google');
     if (owner === 'A') {
       await open(first, '/', first.getByRole('link', { name: '친구 초대하기', exact: true }));
       await visible(heading(first, '먼저 친구와 연결해 주세요'));
@@ -36,10 +36,31 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
     await button(first, '초대 링크 직접 보기').click();
     const reveal = first.getByText(/http:\/\/(?:localhost|127\.0\.0\.1):\d+\/friend-team-invite\/[0-9a-f]{64}/);
     await visible(reveal);
-    const route = new URL(await reveal.textContent()).pathname;
-    await signup(second, 'V15 ' + peer, route);
+    const invite = (await reveal.textContent()).trim();
+    if (owner === 'A') {
+      await first.reload();
+      await visible(button(first, '초대 링크 직접 보기'));
+      await button(first, '초대 링크 직접 보기').click();
+      await visible(reveal);
+      assert.equal((await reveal.textContent()).trim(), invite);
+    }
+    await signup(second, 'V15 ' + peer, invite, undefined, peer === 'B' ? 'Apple' : 'Google');
     await button(second, '친구 초대 수락').click();
     await visible(heading(second, start));
+    if (owner === 'A') {
+      await shot(second, '390-dark-friend-connected');
+      await open(first, '/activity-region', button(first, '현재 위치 사용'));
+      await first.getByLabel('행정구역').fill('마포구');
+      await button(first, '활동지역 저장').click();
+      await visible(text(first, '활동지역을 저장했어요.'));
+      await open(first, '/socialing', heading(first, '매칭 전에 현재 위치를 확인해 주세요'));
+      const recovery = first.getByRole('link', { name: '활동지역 설정' });
+      await recovery.click();
+      await button(first, '현재 위치 사용').click();
+      await first.waitForFunction(() => document.querySelector('input[aria-label="행정구역"]')?.value === '마포구');
+      await button(first, '활동지역 저장').click();
+      await visible(text(first, '활동지역을 저장했어요.'));
+    }
     await open(first, '/socialing', heading(first, start));
     await first.getByLabel('팀 소개 (선택)').fill(nickname(owner) + '와 함께하는 보드게임');
     await button(first, '우리 팀 조건 시작').click();
@@ -68,7 +89,7 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
       assert.equal(await age.inputValue(), '4');
       assert.equal(await travel.inputValue(), '120');
       await open(page, '/socialing', heading(page, ready));
-      await button(page, '보드게임').click();
+      assert.equal(await button(page, '보드게임').getAttribute('aria-pressed'), 'true');
       const nextWeek = button(page, '다음 주 일정 보기');
       if (await nextWeek.isVisible()) await nextWeek.click();
       const dates = page.getByRole('button', { name: /\d+\. \d+\./ });
@@ -86,14 +107,28 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
       assert.equal(await travel.count(), 0);
       if (page === first) await shot(page, '360-light-v15-advanced-settings');
       await button(page, '상대 선호 설정 접기').click();
+      if (owner === 'A' && page === first) await page.getByLabel('1인 최대 활동비 (원)').fill('23000');
       await button(page, '내 일정과 조건에 동의').click();
       await visible(text(page, '파트너가 조건을 확인하면 매칭을 시작해요.').or(heading(page, waiting)));
+      if (owner === 'A' && page === first) {
+        await open(page, '/socialing', button(page, '수정한 내 조건 저장'));
+        assert.equal(await page.getByLabel('1인 최대 활동비 (원)').inputValue(), '23000');
+        assert.equal(await button(page, '보드게임').getAttribute('aria-pressed'), 'true');
+        await visible(text(page, '선택한 시간 1/8개'));
+        await button(page, '상대 선호 설정 보기').click();
+        assert.equal(await button(page, '새로운 활동도 해 보고 싶어요').getAttribute('aria-pressed'), 'true');
+        await shot(page, '360-light-saved-matching-conditions');
+      }
     }
     if (owner === 'A') {
       await open(second, '/', second.getByRole('link', { name: '매칭 진행 상황 확인', exact: true }));
       await visible(heading(second, waiting));
       await shot(second, '390-dark-home-waiting');
       await open(second, '/socialing', heading(second, waiting));
+      await button(second, '내가 제출한 조건 보기').click();
+      await visible(text(second, '1인 최대 활동비 · 20,000원'));
+      await visible(text(second, '희망 활동 · 보드게임'));
+
     }
     await visible(heading(second, waiting));
   }

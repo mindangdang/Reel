@@ -31,8 +31,7 @@ export function FriendTeam({ uid, manage = false }: { uid: string; manage?: bool
   const origin = Platform.OS === 'web' ? pilotOrigin ?? globalThis.location?.origin : pilotOrigin;
   // Re-show the link issued on this device for the still-pending invite, so a
   // refresh does not force a reissue that would kill the already-shared link.
-  const storedToken = pending && issued?.inviteId === pending.id ? issued.token : undefined;
-  const token = pending ? write.data?.token ?? storedToken : undefined;
+  const token = pending && issued?.inviteId === pending.id ? issued.token : undefined;
   const link = token && origin ? new URL('/friend-team-invite/' + token, origin).href : undefined;
 
   useEffect(() => {
@@ -40,19 +39,6 @@ export function FriendTeam({ uid, manage = false }: { uid: string; manage?: bool
     void loadIssuedFriendInvite(uid).then((saved) => { if (live) setIssued(saved); });
     return () => { live = false; };
   }, [uid]);
-
-  // Persist a freshly issued token against its invite id, and drop a stored
-  // token whose invite is no longer pending (accepted, declined, cancelled).
-  const freshToken = write.data?.token;
-  const pendingId = pending?.id;
-  useEffect(() => {
-    if (freshToken && pendingId) void saveIssuedFriendInvite(uid, { token: freshToken, inviteId: pendingId });
-  }, [freshToken, pendingId, uid]);
-  useEffect(() => {
-    if (status.data && issued && issued.inviteId !== pendingId && !freshToken) {
-      void clearIssuedFriendInvite(uid);
-    }
-  }, [status.data, issued, pendingId, freshToken, uid]);
 
   async function share() {
     if (!link) return;
@@ -74,15 +60,20 @@ export function FriendTeam({ uid, manage = false }: { uid: string; manage?: bool
     setLinkVisible(false);
     setShareError(false);
     setConfirmReissue(false);
-    write.mutate({ action: 'invite' });
+    write.mutate({ action: 'invite' }, { onSuccess: (result) => {
+      const inviteId = result.invites.find((invite) => invite.state === 'PENDING')?.id;
+      if (!result.token || !inviteId || uid !== useApp.getState().uid) return;
+      const newInvite = { token: result.token, inviteId };
+      setIssued(newInvite);
+      void saveIssuedFriendInvite(uid, newInvite);
+    } });
   }
 
   if (status.isPending) return <Busy />;
   if (status.error) return <ErrorText error={status.error} retry={() => void status.refetch()} />;
   if (!status.data?.enabled) return <Empty title="친구 초대를 사용할 수 없어요" icon="users" />;
   return <Card>
-    <Heading title={manage ? '친구 연결' : '친구와 함께 가입하기'}
-      subtitle={status.data.complete ? '함께 소셜링에 참여할 수 있어요.' : '본인인증을 마친 친구가 초대를 수락하면 가입이 완료돼요.'} />
+    <FriendTeamHeading manage={manage} complete={status.data.complete} />
     {status.data.friends.map((friend) => <Card key={friend.id}>
       <T type="h3">{friend.name}</T>
       {disconnect === friend.id && <T>연결을 해제하면 이 친구와 새 매칭을 신청하려면 다시 초대해야 해요.</T>}
@@ -108,6 +99,12 @@ export function FriendTeam({ uid, manage = false }: { uid: string; manage?: bool
   </Card>;
 }
 
+function FriendTeamHeading({ manage, complete }: { manage: boolean; complete: boolean }) {
+  const next = manage ? '함께할 친구에게 초대 링크를 보내세요.' : '본인인증을 마친 친구가 초대를 수락하면 가입이 완료돼요.';
+  return <Heading title={manage ? '친구 연결' : '친구와 함께 가입하기'}
+    subtitle={complete ? '함께 소셜링에 참여할 수 있어요.' : next} />;
+}
+
 function InviteLinkActions({ link, hasPending, confirmReissue, linkVisible, shared, shareError, busy,
   onShare, onToggleLink, onRequestReissue, onIssue, onBack }: {
   link?: string; hasPending: boolean; confirmReissue: boolean; linkVisible: boolean;
@@ -115,13 +112,14 @@ function InviteLinkActions({ link, hasPending, confirmReissue, linkVisible, shar
   onShare: () => void; onToggleLink: () => void; onRequestReissue: () => void;
   onIssue: () => void; onBack: () => void;
 }) {
-  if (link) return <>
+  if (link && !confirmReissue) return <>
     <Button label="친구 초대 링크 공유" onPress={onShare} />
     <Button label={linkVisible ? '초대 링크 숨기기' : '초대 링크 직접 보기'} variant="ghost" compact
       onPress={onToggleLink} />
     {linkVisible && <T selectable type="small">{link}</T>}
     {shared && <T accessibilityLiveRegion="polite" type="small">친구에게 링크를 전달해 주세요.</T>}
     {shareError && <T accessibilityLiveRegion="polite" type="small">공유나 복사가 되지 않았어요. 링크를 직접 확인해 주세요.</T>}
+    <Button label="새 초대 링크 만들기" variant="ghost" compact disabled={busy} onPress={onRequestReissue} />
   </>;
   if (hasPending && !confirmReissue) return <>
     <T accessibilityLiveRegion="polite">이미 보낸 초대 링크가 있어요. 새 링크를 만들면 기존 링크는 사용할 수 없게 돼요.</T>
@@ -151,14 +149,13 @@ export function FriendTeamInvite() {
   // declined or confirmed invalid, the stored token must not resurface.
   useEffect(() => {
     if (!token) return;
-    if (state === 'valid') rememberPendingFriendInvite(token);
-    else if (state && isTerminalInviteState(state)) clearPendingFriendInvite(token);
-  }, [token, state]);
+    if (state && isTerminalInviteState(state)) clearPendingFriendInvite(token, uid);
+  }, [token, state, uid]);
   useEffect(() => {
     if (write.isSuccess && (write.variables?.action === 'accept' || write.variables?.action === 'decline')) {
-      clearPendingFriendInvite(token);
+      clearPendingFriendInvite(token, uid);
     }
-  }, [write.isSuccess, write.variables, token]);
+  }, [write.isSuccess, write.variables, token, uid]);
 
   if (write.isSuccess && write.variables?.action === 'accept') return <Redirect href="/socialing" />;
   const respond = (action: 'accept' | 'decline') => {
@@ -169,7 +166,7 @@ export function FriendTeamInvite() {
   };
   const goOnboarding = (mode: 'login' | 'register') => {
     if (!token) return;
-    rememberPendingFriendInvite(token);
+    rememberPendingFriendInvite(token, uid);
     router.push({ pathname: '/onboarding', params: { friendTeamInvite: token, mode } });
   };
   return <Screen header={false} pageWidth={565}>
@@ -187,7 +184,7 @@ export function FriendTeamInvite() {
         <T>{terminalCopy.body}</T>
         {state === 'self' && <NavRow href="/onboarding" title="내 초대 링크 다시 보기" icon="users" push />}
       </Empty>}
-    <NavRow href={token ? { pathname: '/onboarding', params: { friendTeamInvite: token } } : '/onboarding'}
+    <NavRow href="/onboarding"
       title="내 가입 상태 보기" icon="users" push />
   </Screen>;
 }

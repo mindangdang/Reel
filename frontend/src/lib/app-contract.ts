@@ -78,6 +78,7 @@ export const queryResponse: { [Action in AppQuery]: z.ZodType<Responses[Action]>
     acceptingInvites: z.boolean(), terms: z.boolean(), identity: z.boolean(), face: z.boolean(), age: z.int().nullable(),
     admin: z.boolean(), notificationsEnabled: z.boolean(), nickname: z.string().nullable(), photo: z.string().nullable(),
     contentOperator: z.boolean().optional(), supplierOperator: z.boolean().optional(),
+    hasMatchingLocation: z.boolean().optional(),
     bio: z.string().nullable(), region: z.string().nullable(), gender: z.string().nullable(), interests: z.array(z.string()),
   }),
   groups: z.array(group), group: group.nullable(),

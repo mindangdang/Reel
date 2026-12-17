@@ -1,6 +1,6 @@
 import { Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, Platform, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Screen, T, useColors } from '@/components/ui';
 import { experienceReturnHref } from '@/features/experience-programs/contract';
 import { LocationForm } from '@/features/social-profile/ActivityRegion';
@@ -8,9 +8,9 @@ import { DemoFaceForm, ProfileForm } from '@/features/social-profile/ProfileForm
 import { useApp, useCommand, useData } from '@/lib/api';
 import { appName, configured, deploymentEnvironment, mockMode } from '@/lib/config';
 import {
-  PENDING_FRIEND_INVITE_KEY, authActionLabel, authHeading, authProviderLabels, authProviders,
+  authActionLabel, authHeading, authProviderLabels, authProviders,
   mockAccountLabel, parseAuthMode, parseAuthProvider, pendingFriendInviteToken,
-  selectMockLogin, storedFriendInvite, type AuthMode, type AuthProvider,
+  selectMockLogin, type AuthMode, type AuthProvider,
 } from './auth-intent';
 import { externalBrowserNeeded, oauthAvailable, oauthProviders, resumeDestination } from './oauth';
 import { usePilotAccess } from './pilot-api';
@@ -18,37 +18,23 @@ import { PilotFaceForm, PilotIdentity, PilotPolicies } from './PilotSignup';
 import { useOnboardingAuth } from './useOnboardingAuth';
 import { useTeamOnboarding } from './api';
 import { FriendTeam } from './FriendTeam';
+import { readPendingFriendInvite, rememberPendingFriendInvite } from './friend-invite';
 
 export type OnboardingParams = { experience?: string; source?: string;
   socialingInvite?: string; socialingStart?: string; friendTeamInvite?: string;
   mode?: 'login' | 'register'; provider?: AuthProvider;
   identityVerificationId?: string; oauthError?: string };
 
-function readPendingInvite() {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
-  try {
-    return storedFriendInvite(window.sessionStorage.getItem(PENDING_FRIEND_INVITE_KEY));
-  } catch {
-    return null;
-  }
-}
-
 export function OnboardingScreen(params: OnboardingParams) {
   const colors = useColors();
   const uid = useApp((state) => state.uid);
   const mode = parseAuthMode(params.mode);
   const provider = parseAuthProvider(params.provider);
-  // Invite tokens are stored so a refresh mid-signup can resume; the invite
-  // track clears PENDING_FRIEND_INVITE_KEY when the invite is accepted/rejected.
-  const [storedInvite] = useState(readPendingInvite);
-  const { friendTeamInvite: paramTeamInvite } = params;
+  const storedInvite = readPendingFriendInvite(uid);
+  const pending = pendingFriendInviteToken(params) ?? storedInvite?.friendTeamInvite;
   useEffect(() => {
-    const pending = pendingFriendInviteToken({ friendTeamInvite: paramTeamInvite });
-    if (!pending || Platform.OS !== 'web' || typeof window === 'undefined') return;
-    try {
-      window.sessionStorage.setItem(PENDING_FRIEND_INVITE_KEY, pending);
-    } catch { /* The URL params still carry the invite for this session. */ }
-  }, [paramTeamInvite]);
+    if (pending) rememberPendingFriendInvite(pending, uid);
+  }, [pending, uid]);
   const definedParams = Object.fromEntries(
     Object.entries(params).filter(([, value]) => value !== undefined),
   ) as OnboardingParams;
@@ -76,7 +62,7 @@ export function OnboardingScreen(params: OnboardingParams) {
   const auth = useOnboardingAuth(mode, () => setConsent(false));
   const { busy, error, email, setEmail, code, setCode, codeSent, setCodeSent,
     mockAccounts, mockAccountsLoaded, mockRegister, mockLogin, emailCode, oauthLogin, signOut } = auth;
-  const publicBrowse = experience ?? '/experiences';
+  const publicBrowse = experience ?? '/reel-preview';
   const switchMode = (next: AuthMode, nextProvider?: AuthProvider) => router.replace({
     pathname: '/onboarding',
     params: {
@@ -99,7 +85,7 @@ export function OnboardingScreen(params: OnboardingParams) {
     if (teamDestination || (socialing && typeof invite === 'string')) return <Redirect href={destination} />;
     if (team.isPending) return <Screen header={false}><Busy /></Screen>;
     if (team.error) return <Screen header={false}><ErrorText error={team.error} retry={() => void team.refetch()} /></Screen>;
-    if (team.data?.enabled && !team.data.complete) return <Screen header={false} pageWidth={565}>
+    if (team.data?.enabled && !team.data.complete && !team.data.setupFinished) return <Screen header={false} pageWidth={565}>
       <Brand />
       <FriendTeam key={uid} uid={uid} />
       <NavRow title="친구를 기다리는 동안 관심 활동 준비" href="/profile-edit" icon="edit-3" push />
@@ -109,7 +95,7 @@ export function OnboardingScreen(params: OnboardingParams) {
       {support}
       <Button label="로그아웃" variant="ghost" onPress={signOut} />
     </Screen>;
-    return <Redirect href={team.data?.enabled && destination === '/' ? '/socialing' : destination} />;
+    return <Redirect href={destination} />;
   }
   const limited = ['RESTRICTED', 'DELETION_REQUESTED'].includes(self.data?.status ?? '');
 
