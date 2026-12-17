@@ -23,6 +23,7 @@ const database = {
   'joint-enrollment': [integration + 'supplier-programs.mjs', 'joint-business'],
   'activity-connections': [integration + 'supplier-programs.mjs', 'activity-connections'],
   'community-quality': [integration + 'supplier-programs.mjs', 'community-quality'],
+  'v174-messaging': [integration + 'v174-messaging.mjs'],
 };
 const benchmarks = {
   'v15-rounds': [integration + 'v15-rounds.mjs', '--benchmark'],
@@ -54,7 +55,7 @@ const databaseSeconds = {
   'socialing-team': 24, socialing: 27, 'pilot-readiness': 13, 'release-security': 12,
   'group-commitment': 53, 'friend-group-conversation': 21, 'social-groups': 35,
   'meeting-proposals': 18, 'program-enrollment': 17, 'supplier-direct-meetings': 20,
-  'joint-enrollment': 16, 'activity-connections': 20, 'community-quality': 27,
+  'joint-enrollment': 16, 'activity-connections': 20, 'community-quality': 27, 'v174-messaging': 19,
 };
 
 export function availableNames(kind) {
