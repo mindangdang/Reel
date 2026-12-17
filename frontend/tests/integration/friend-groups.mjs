@@ -632,7 +632,8 @@ if (mode === 'benchmark-socialing') {
   assert.deepEqual(results.flatMap(({ error }) => error ? [error.message] : []), [], 'Simultaneous sends should both succeed');
   const [first, retried] = results.slice(0, 2).map(({ output }) => JSON.parse(output));
   assert.deepEqual(first.rewards, [{ delta: 5, reason: 'first' }]);
-  assert.deepEqual(retried, first);
+  assert.deepEqual({ ...retried, duplicate: first.duplicate }, first);
+  assert.deepEqual([first.duplicate, retried.duplicate].sort(), [false, true]);
   assert.equal(countChatPoints(), 1);
   assert.equal(countAudit('friend_conversation_prompt_answered', nextPrompt.id), 1);
   assert.equal(getStage().stage, 'one_sided');

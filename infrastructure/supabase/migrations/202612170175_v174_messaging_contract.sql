@@ -186,6 +186,9 @@ begin
     raise exception '대화 페이지를 확인해 주세요.';
   end;
   result:=app_private.activity_connections_before_push('conversation',body);
+  update public.notifications n set read_at=app_private.clock()
+  where n.user_id=who and n.read_at is null and private_post in (
+    select (post->>'id')::uuid from jsonb_array_elements(result->'posts') post);
   if before_at is null then
     select coalesce(jsonb_agg(post || jsonb_build_object('clientId',p.client_id)
       order by (post->>'createdAt')::timestamptz,(post->>'id')::uuid),'[]'::jsonb),
