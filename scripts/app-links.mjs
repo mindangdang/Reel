@@ -3,22 +3,14 @@
 // the caller supplies the approved HTTPS origin and store identifiers, and
 // generation fails closed on malformed values instead of publishing an
 // association file Apple/Google would silently ignore.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // Routes that must open the installed app when present and fall back to the
 // web app otherwise: invitations, OAuth/PASS/payment returns, and the
 // auth-required destinations push notifications point at.
-export const APP_LINK_PATHS = [
-  '/friend-team-invite/*',
-  '/auth-callback',
-  '/payment-return',
-  '/onboarding',
-  '/notifications',
-  '/group/*',
-  '/my-group',
-];
+export const APP_LINK_PATHS = JSON.parse(readFileSync(new URL('../frontend/app-links.json', import.meta.url), 'utf8'));
 
 const TEAM_ID = /^[A-Z0-9]{10}$/;
 const BUNDLE_ID = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;

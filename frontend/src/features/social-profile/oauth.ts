@@ -5,7 +5,7 @@ import { authConfig, pilotOrigin } from '@/lib/config';
 import { reportBrowserFailure } from '@/lib/monitoring';
 import { parseAuthMode, type AuthMode, type AuthProvider } from './auth-intent';
 import {
-  oauthFlowKey, recordIntent, safeDestination, type OAuthResult, type ReturnParams,
+  exchangeWithIntent, oauthFlowKey, safeDestination, type OAuthResult, type ReturnParams,
 } from './oauth-flow';
 import {
   finishNativeOAuth, startNativeApple, startNativeBrowserOAuth, startNativeGoogle,
@@ -111,14 +111,13 @@ async function finishWebOAuth(): Promise<OAuthResult> {
   const failure = { params: safeDestination(flow?.params ?? {}), failed: true };
   const code = webFlowCode(query, flow);
   if (!code) return failure;
-  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  const { data, error } = await exchangeWithIntent(parseAuthMode(flow.mode), flow.provider, () => supabase.auth.exchangeCodeForSession(code));
   if (error || !data.user) {
     if (!error?.status || error.status >= 500) reportBrowserFailure('oauth_gateway');
     return failure;
   }
   const params = safeDestination(flow.params);
   window.sessionStorage.setItem(destinationKey, JSON.stringify({ uid: data.user.id, params, expiresAt: Date.now() + 24 * 60 * 60_000 }));
-  await recordIntent(data.user.id, parseAuthMode(flow.mode), flow.provider ?? 'google');
   return { params };
 }
 

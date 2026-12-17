@@ -76,6 +76,30 @@ jobs:
       - run: uv run --locked --project backend ruff check backend
       - run: uv run --locked --project backend ruff format --check backend
       - run: uv run --locked --project backend pytest backend/tests
+  native-extension:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Verify Swift payload timestamps
+        run: |
+          swiftc frontend/plugins/reel-communication-notifications/ios/AvatarReference.swift frontend/tests/integration/push-avatar.swift -o "$RUNNER_TEMP/reel-avatar"
+          "$RUNNER_TEMP/reel-avatar" "$(node -p "new Date('2026-12-17T07:00:00Z').toISOString()")"
+      - name: Build unsigned notification extension for the simulator
+        working-directory: frontend
+        run: |
+          npx expo prebuild --clean --no-install --platform ios
+          project=$(find ios -maxdepth 1 -name '*.xcodeproj' -print -quit)
+          test -n "$project"
+          xcodebuild -project "$project" -target ReelNotificationService -configuration Debug -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build
   db-plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

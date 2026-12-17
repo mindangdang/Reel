@@ -83,6 +83,7 @@ const reelCommSchema = z.object({
 const pushDataSchema = z.object({
   v: z.literal(PUSH_CONTRACT_VERSION),
   eventId: uuid,
+  accountId: uuid.optional(),
   kind: pushEventKindSchema,
   path: boundedText(200).optional(),
   conversationId: uuid.optional(),
@@ -109,7 +110,7 @@ export function parsePushData(raw: unknown): PushData | null {
  * inbox destinations; anything else (external URLs, unknown routes, malformed
  * ids) falls back to the notification inbox instead of navigating blindly.
  */
-const DETAIL_ROUTE = /^\/(group|meeting|activity|lightning|group-applications|group-recruitment|profile)\/([^/?#]+)$/;
+const DETAIL_ROUTE = /^\/(group|group-activity|group-appointment|meeting|meeting-proposal|activity|experience-session|lightning|group-applications|group-recruitment|profile|friend-team-invite)\/([^/?#]+)$/;
 const STATIC_ROUTES = new Set([
   '/notifications', '/groups', '/group-applications', '/conversations', '/friend-invites',
   '/friends', '/meetings', '/socialing', '/settings', '/my-group',
@@ -118,6 +119,11 @@ const STATIC_ROUTES = new Set([
 export function validatedDestination(path: string | null | undefined): string {
   if (!path || path.length > 200 || path.includes('://') || path.startsWith('//')) return '/notifications';
   if (STATIC_ROUTES.has(path)) return path;
+  const privateChat = path.match(/^\/activity-conversation\/([^/?#]+)\?scope=private$/);
+  if (privateChat && uuid.safeParse(privateChat[1]).success) return path;
+  const record = path.match(/^\/my-group\?activity=([^/?#&]+)$/);
+  if (record && uuid.safeParse(record[1]).success) return '/group-activity/' + record[1];
+  if (['/friend-invites?kind=groups', '/social?section=requests', '/settings?section=privacy', '/activity-history'].includes(path)) return path;
   const detail = path.match(DETAIL_ROUTE);
   if (detail && uuid.safeParse(detail[2]).success) return path;
   return '/notifications';
@@ -131,7 +137,7 @@ export function validatedDestination(path: string | null | undefined): string {
 export function shouldSuppressForeground(data: PushData | null, activePath: string | null): boolean {
   if (!data || !activePath) return false;
   const target = data.reelComm?.path ?? data.path;
-  return Boolean(target) && validatedDestination(target) === activePath && activePath !== '/notifications';
+  return Boolean(target) && validatedDestination(target).split('?')[0] === activePath && activePath !== '/notifications';
 }
 
 /** Dedupe key for tap handling across fg/bg/terminated delivery paths. */
@@ -139,17 +145,5 @@ export function tapDedupeKey(notificationId: string, data: PushData | null): str
   return `${notificationId}:${data?.eventId ?? 'unknown'}`;
 }
 
-/**
- * Account-switch isolation decision for the locally stored device token.
- * A token registered under account A must be re-registered (which reassigns
- * it server-side) before account B can receive anything on this device, and
- * must never keep receiving A's private messages in the meantime. The server
- * enforces the same rule at dispatch by rechecking token ownership.
- */
-type TokenSyncAction = 'register' | 'keep' | 'detach-stale';
-export function tokenSyncAction(stored: { token: string; uid: string } | null, currentUid: string | null, freshToken: string | null): TokenSyncAction {
-  if (!currentUid) return stored ? 'detach-stale' : 'keep';
-  if (!freshToken) return 'keep';
-  if (!stored || stored.uid !== currentUid || stored.token !== freshToken) return 'register';
-  return 'keep';
-}
+export const pendingPushTap = z.object({ accountId: uuid, eventId: uuid });
+export type PendingPushTap = z.infer<typeof pendingPushTap>;

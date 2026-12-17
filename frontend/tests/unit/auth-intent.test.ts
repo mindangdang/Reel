@@ -84,7 +84,7 @@ test('login-intent first-time identity is gated until registration is confirmed'
   expect(intentGate({ intentMode: 'login', isMember: false, registrationConfirmed: true })).toBe('proceed');
   expect(intentGate({ intentMode: 'login', isMember: true, registrationConfirmed: false })).toBe('proceed');
   expect(intentGate({ intentMode: 'register', isMember: false, registrationConfirmed: false })).toBe('proceed');
-  expect(intentGate({ intentMode: null, isMember: false, registrationConfirmed: false })).toBe('proceed');
+  expect(intentGate({ intentMode: null, isMember: false, registrationConfirmed: false })).toBe('confirm-registration');
 });
 
 test('recorded intent is uid-bound and expires', () => {

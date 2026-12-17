@@ -27,7 +27,7 @@ export function onboardingDestination(params: OnboardingParams, uid: string | nu
   const socialing = typeof invite === 'string' && /^[a-f0-9]{64}$/.test(invite)
     ? { pathname: '/socialing-invite/[token]' as const, params: { token: invite } }
     : signupDestination.socialingStart === '1' ? '/socialing' as const : undefined;
-  const destination = teamDestination ?? experience ?? socialing ?? '/';
+  const destination = teamDestination ?? experience ?? socialing ?? ('/' as const);
   return { signupDestination, experience, invite, teamDestination, socialing, destination };
 }
 

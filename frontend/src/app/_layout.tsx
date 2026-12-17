@@ -36,7 +36,7 @@ function Routes() {
   const active = self.data?.active;
   useDiscoveryRevisions(uid, active);
   usePilotVisit(uid, active);
-  usePushRuntime(uid, active);
+  usePushRuntime(uid, active, Boolean(self.data?.notificationsEnabled), ready);
   useEffect(() => {
     if (!uid || !active) return;
     const channel = supabase.channel(`privacy:${uid}`).on('postgres_changes', {

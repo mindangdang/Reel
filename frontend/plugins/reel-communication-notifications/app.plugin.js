@@ -80,10 +80,9 @@ function withExtensionFiles(config) {
     async (cfg) => {
       const targetDir = path.join(cfg.modRequest.platformProjectRoot, TARGET_NAME);
       fs.mkdirSync(targetDir, { recursive: true });
-      fs.copyFileSync(
-        path.join(__dirname, 'ios', 'NotificationService.swift'),
-        path.join(targetDir, 'NotificationService.swift'),
-      );
+      for (const source of ['NotificationService.swift', 'AvatarReference.swift']) {
+        fs.copyFileSync(path.join(__dirname, 'ios', source), path.join(targetDir, source));
+      }
       fs.writeFileSync(path.join(targetDir, 'Info.plist'), EXTENSION_INFO_PLIST);
       return cfg;
     },
@@ -94,62 +93,58 @@ function withExtensionTarget(config, props) {
   return withXcodeProject(config, (cfg) => {
     const project = cfg.modResults;
     const bundleId = extensionBundleId(cfg, props);
-    if (project.pbxTargetByName(TARGET_NAME)) return cfg; // idempotent
+    const main = project.getFirstTarget();
+    const existing = project.pbxTargetByName(TARGET_NAME);
+    const extension = existing || addExtensionTarget(project, bundleId);
 
-    const mainTarget = project.getFirstTarget();
-    const target = project.addTarget(TARGET_NAME, 'app_extension', TARGET_NAME, bundleId);
-
-    const groupKey = project.pbxCreateGroup(TARGET_NAME, TARGET_NAME);
-    const mainGroup = project.getFirstProject().firstProject.mainGroup;
-    project.addToPbxGroup({ fileRef: groupKey, basename: TARGET_NAME }, mainGroup);
-
-    project.addBuildPhase(
-      [`${TARGET_NAME}/NotificationService.swift`],
-      'PBXSourcesBuildPhase',
-      'Sources',
-      target.uuid,
-    );
-    project.addBuildPhase([], 'PBXFrameworksBuildPhase', 'Frameworks', target.uuid);
-    project.addFile(`${TARGET_NAME}/NotificationService.swift`, groupKey, { target: target.uuid });
-    project.addFile(`${TARGET_NAME}/Info.plist`, groupKey, { target: target.uuid });
-
-    // Embed the .appex in the app and depend on the extension target.
-    project.addBuildPhase(
-      [`${TARGET_NAME}.appex`],
-      'PBXCopyFilesBuildPhase',
-      'Embed App Extensions',
-      mainTarget.uuid,
-      'app_extension',
-    );
-    // node-xcode silently skips the dependency when these sections do not
-    // exist yet in a fresh template project; create them first.
-    const objects = project.hash.project.objects;
-    objects.PBXTargetDependency = objects.PBXTargetDependency || {};
-    objects.PBXContainerItemProxy = objects.PBXContainerItemProxy || {};
-    project.addTargetDependency(mainTarget.uuid, [target.uuid]);
-
-    // Build settings for the extension configurations only.
-    const configList = project.pbxXCConfigurationList()[target.pbxNativeTarget.buildConfigurationList];
+    const lists = project.pbxXCConfigurationList();
     const configurations = project.pbxXCBuildConfigurationSection();
-    for (const entry of configList.buildConfigurations) {
-      const buildConfig = configurations[entry.value];
-      if (!buildConfig) continue;
+    const mainSettings = new Map(lists[main.firstTarget.buildConfigurationList].buildConfigurations.map(({ value }) =>
+      [configurations[value].name, configurations[value].buildSettings]));
+    for (const { value } of lists[extension.buildConfigurationList].buildConfigurations) {
+      const buildConfig = configurations[value];
+      const host = mainSettings.get(buildConfig.name) || {};
       Object.assign(buildConfig.buildSettings, {
         PRODUCT_BUNDLE_IDENTIFIER: `"${bundleId}"`,
         PRODUCT_NAME: `"${TARGET_NAME}"`,
         INFOPLIST_FILE: `"${TARGET_NAME}/Info.plist"`,
-        IPHONEOS_DEPLOYMENT_TARGET: '15.1',
+        IPHONEOS_DEPLOYMENT_TARGET: host.IPHONEOS_DEPLOYMENT_TARGET ?? '16.4',
         SWIFT_VERSION: '5.0',
         TARGETED_DEVICE_FAMILY: '"1,2"',
         SKIP_INSTALL: 'YES',
         GENERATE_INFOPLIST_FILE: 'NO',
-        MARKETING_VERSION: '"1.0.0"',
-        CURRENT_PROJECT_VERSION: '"1"',
+        MARKETING_VERSION: host.MARKETING_VERSION ?? `"${cfg.version ?? '1.0.0'}"`,
+        CURRENT_PROJECT_VERSION: host.CURRENT_PROJECT_VERSION ?? `"${cfg.ios?.buildNumber ?? '1'}"`,
+        VERSIONING_SYSTEM: 'apple-generic',
+        APPLICATION_EXTENSION_API_ONLY: 'YES',
         CODE_SIGN_STYLE: 'Automatic',
       });
     }
+
     return cfg;
   });
+}
+
+function addExtensionTarget(project, bundleId) {
+  const objects = project.hash.project.objects;
+  objects.PBXTargetDependency ||= {};
+  objects.PBXContainerItemProxy ||= {};
+  const target = project.addTarget(TARGET_NAME, 'app_extension', TARGET_NAME, bundleId);
+  const group = project.pbxCreateGroup(TARGET_NAME, TARGET_NAME);
+  project.addToPbxGroup({ fileRef: group, basename: TARGET_NAME }, project.getFirstProject().firstProject.mainGroup);
+  const sources = ['NotificationService.swift', 'AvatarReference.swift'];
+  project.addBuildPhase(sources.map((source) => `${TARGET_NAME}/${source}`), 'PBXSourcesBuildPhase', 'Sources', target.uuid);
+  project.addBuildPhase([], 'PBXFrameworksBuildPhase', 'Frameworks', target.uuid);
+  const references = project.pbxFileReferenceSection();
+  for (const basename of sources) {
+    const entry = Object.entries(references).find(([, reference]) => reference.path === `"${TARGET_NAME}/${basename}"`);
+    if (!entry) throw new Error(`Missing notification extension source reference: ${basename}`);
+    const [fileRef, reference] = entry;
+    reference.path = `"${basename}"`;
+    project.addToPbxGroup({ fileRef, basename }, group);
+  }
+  // addTarget adds the application dependency and embeds the .appex.
+  return target.pbxNativeTarget;
 }
 
 function withCommunicationNotifications(config, props = {}) {
@@ -172,6 +167,7 @@ function withCommunicationNotifications(config, props = {}) {
   config.extra.eas.build.experimental = config.extra.eas.build.experimental || {};
   config.extra.eas.build.experimental.ios = config.extra.eas.build.experimental.ios || {};
   config.extra.eas.build.experimental.ios.appExtensions = [
+    ...(config.extra.eas.build.experimental.ios.appExtensions ?? []).filter((extension) => extension.targetName !== TARGET_NAME),
     { targetName: TARGET_NAME, bundleIdentifier: extensionBundleId(config, props) },
   ];
   return config;

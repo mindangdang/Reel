@@ -20,9 +20,10 @@ type Functions = Database['public']['Functions'];
 
 export async function rpcCall<Name extends keyof Functions, Schema extends z.ZodType>(
   rpc: Name, args: Functions[Name]['Args'], schema: Schema,
-  options?: { fallback?: string; serverMessage?: boolean },
+  options?: { fallback?: string; serverMessage?: boolean; signal?: AbortSignal },
 ): Promise<z.output<Schema>> {
-  const { data, error, status } = await supabase.rpc(rpc, args);
+  const request = supabase.rpc(rpc, args);
+  const { data, error, status } = await (options?.signal ? request.abortSignal(options.signal) : request);
   if (error && (status === 0 || status >= 500)) reportBrowserFailure('rpc_transport');
   if (error) {
     throw new Error(options?.serverMessage && error.code === 'P0001'

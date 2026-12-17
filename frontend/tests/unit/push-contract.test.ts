@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import {
   isCommunicationEligible, parsePushData, shouldSuppressForeground, tapDedupeKey,
-  tokenSyncAction, validatedDestination,
+  pendingPushTap, validatedDestination,
 } from '@/lib/push-contract';
 
 const eventId = '11111111-1111-4111-8111-111111111111';
@@ -89,23 +89,11 @@ describe('foreground suppression', () => {
   });
 });
 
-describe('account-switch token isolation', () => {
-  const stored = { token: 'ExponentPushToken[aaa]', uid: 'account-a' };
-  it('re-registers when the account changed on this device', () => {
-    expect(tokenSyncAction(stored, 'account-b', 'ExponentPushToken[aaa]')).toBe('register');
-  });
-  it('re-registers on token rotation for the same account', () => {
-    expect(tokenSyncAction(stored, 'account-a', 'ExponentPushToken[bbb]')).toBe('register');
-  });
-  it('keeps a matching registration and does nothing without permission token', () => {
-    expect(tokenSyncAction(stored, 'account-a', 'ExponentPushToken[aaa]')).toBe('keep');
-    expect(tokenSyncAction(stored, 'account-a', null)).toBe('keep');
-    expect(tokenSyncAction(null, 'account-a', 'ExponentPushToken[aaa]')).toBe('register');
-  });
-  it('marks stale when signed out with a stored token', () => {
-    expect(tokenSyncAction(stored, null, null)).toBe('detach-stale');
-    expect(tokenSyncAction(null, null, null)).toBe('keep');
-  });
+it('binds a pending tap to its recipient and only allows private conversation scope', () => {
+  expect(pendingPushTap.safeParse({ accountId: senderId, eventId }).data).toEqual({ accountId: senderId, eventId });
+  expect(pendingPushTap.safeParse({ path: '/notifications', eventId }).success).toBe(false);
+  expect(validatedDestination(`/activity-conversation/${groupId}?scope=private`)).toBe(`/activity-conversation/${groupId}?scope=private`);
+  expect(validatedDestination(`/activity-conversation/${groupId}?scope=private&redirect=elsewhere`)).toBe('/notifications');
 });
 
 describe('tap dedupe', () => {

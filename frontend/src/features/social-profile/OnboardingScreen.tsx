@@ -1,3 +1,4 @@
+import { useAuthTransition } from './oauth-flow';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useColors } from '@/components/ui';
@@ -41,17 +42,21 @@ export function OnboardingScreen(params: OnboardingParams) {
   const support = <SupportButton external={external} />;
   const request = useCommand();
   const [consent, setConsent] = useState(false);
+  const intentPending = useAuthTransition((state) => state.pending);
+  const attempt = useAuthTransition((state) => state.revision);
+  const session = useApp((state) => state.sessionRevision);
+  const intentKey = session + ':' + attempt;
   const [loadedIntent, setLoadedIntent] = useState<LoadedAuthIntent>(null);
   useEffect(() => {
-    if (!uid) return;
+    if (!uid || intentPending) return;
     let mounted = true;
     void readAuthIntent(uid).then((intent) => {
-      if (mounted) setLoadedIntent({ uid, intent });
+      if (mounted) setLoadedIntent({ key: intentKey, intent });
     });
     return () => { mounted = false; };
-  }, [uid]);
-  const authIntent = loadedIntent?.uid === uid ? loadedIntent.intent : null;
-  const intentLoadedFor = loadedIntent?.uid ?? null;
+  }, [uid, intentPending, intentKey]);
+  const authIntent = loadedIntent?.key === intentKey ? loadedIntent.intent : null;
+  const intentLoaded = !intentPending && loadedIntent?.key === intentKey;
   const auth = useOnboardingAuth(mode, () => setConsent(false));
   const { busy, error, signOut } = auth;
   const switchMode = (next: AuthMode, nextProvider?: AuthProvider) => router.replace({
@@ -66,7 +71,7 @@ export function OnboardingScreen(params: OnboardingParams) {
       socialing={socialing} invite={invite} team={team} uid={uid} support={support} signOut={signOut} />;
   }
   const limited = ['RESTRICTED', 'DELETION_REQUESTED'].includes(self.data?.status ?? '');
-  const intentGate = intentGateScreen({ uid, self, limited, intentLoadedFor, authIntent,
+  const intentGate = intentGateScreen({ uid, self, limited, intentKey, intentLoaded, authIntent,
     busy, error, colors, signOut, setLoadedIntent });
   if (intentGate) return intentGate;
   if (!uid) {

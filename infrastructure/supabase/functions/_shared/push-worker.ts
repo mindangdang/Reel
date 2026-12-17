@@ -1,0 +1,109 @@
+import type { serviceClient } from './http.ts';
+import { buildExpoMessage, chunk, classifyReceipt, classifyTicket, type ClaimedMessage } from './push-delivery.ts';
+
+type Client = ReturnType<typeof serviceClient>;
+type Job = { id: string; attempt: number; optional?: boolean; messages: ClaimedMessage[] };
+type Claim = { id: string; claim: string };
+type Authorized = Claim & {
+  jobId: string; accountId: string; message: ClaimedMessage | null; avatarAllowed: boolean; ttl: number;
+};
+type ReceiptClaim = Claim & { ticketId: string };
+type ExpoResult = { status?: string; id?: string; details?: { error?: string } };
+type RequestExpo = (operation: 'send' | 'getReceipts', body: unknown) => Promise<unknown>;
+
+const avatarSeconds = 120;
+
+async function rpc<T>(client: Client, name: string, args?: Record<string, unknown>) {
+  const { data, error } = await client.rpc(name, args);
+  if (error) throw new Error(name);
+  return data as T;
+}
+
+async function materialize(client: Client) {
+  const jobs = await rpc<Job[]>(client, 'claim_push');
+  const entries = jobs.flatMap((job) => job.messages.map(({ to }) =>
+    ({ jobId: job.id, optional: Boolean(job.optional), attempt: job.attempt, token: to })));
+  for (const batch of chunk(entries, 400)) await rpc(client, 'push_materialize_deliveries', { batch });
+  if (jobs.length) await rpc(client, 'finish_push', { batch: jobs.map(({ id, attempt }) => ({ id, attempt })) });
+  return jobs.length;
+}
+
+async function prepare(client: Client, row: Authorized & { message: ClaimedMessage }) {
+  const message = structuredClone(row.message);
+  const comm = message.data.reelComm;
+  const avatarPath = comm?.sender.avatarPath;
+  if (comm) {
+    comm.eventId = row.jobId;
+    delete comm.sender.avatarPath;
+    if (avatarPath && row.avatarAllowed) {
+      const { data } = await client.storage.from('profile-photos').createSignedUrl(avatarPath, avatarSeconds);
+      if (data?.signedUrl.startsWith('https://')) {
+        comm.sender.avatarUrl = data.signedUrl;
+        comm.sender.avatarExpiresAt = new Date(Date.now() + avatarSeconds * 1000).toISOString();
+      }
+    }
+  }
+  const kind = comm?.kind ?? message.data.kind;
+  message.data = { ...message.data, v: 1, eventId: row.jobId, accountId: row.accountId, kind };
+  const send = buildExpoMessage(message, undefined);
+  send.ttl = Math.min(send.ttl, row.ttl, comm ? avatarSeconds : 3600);
+  return send;
+}
+
+function configurationError(error: string) {
+  return ['InvalidCredentials', 'MismatchSenderId', 'UNAUTHORIZED', 'UNAUTHORIZED_ACCESS_TOKEN'].includes(error);
+}
+
+async function requestTickets(expo: RequestExpo, messages: unknown[]) {
+  try {
+    const result = await expo('send', messages) as { data?: ExpoResult[]; errors?: { code?: string }[] };
+    if (Array.isArray(result.data)) return result.data;
+    const code = result.errors?.[0]?.code;
+    if (code) return messages.map(() => ({ status: 'error', details: { error: code } }));
+  } catch { /* Per-device backoff recovers from an ambiguous transport failure. */ }
+  return messages.map(() => ({ status: 'error', details: { error: 'TransportError' } }));
+}
+
+async function send(client: Client, expo: RequestExpo, batch: Claim[]) {
+  const rows = await rpc<Authorized[]>(client, 'push_authorize_deliveries', { batch });
+  const eligible = rows.filter((row): row is Authorized & { message: ClaimedMessage } => Boolean(row.message) && row.ttl > 0);
+  const suppressed = rows.filter((row) => !row.message || row.ttl <= 0)
+    .map(({ id, claim }) => ({ id, claim, state: 'suppressed', error: 'guard_recheck' }));
+  if (suppressed.length) await rpc(client, 'push_record_tickets', { batch: suppressed });
+  if (!eligible.length) return { sent: 0, suppressed: suppressed.length };
+  const tickets = await requestTickets(expo, await Promise.all(eligible.map((row) => prepare(client, row))));
+  const records = eligible.map(({ id, claim }, index) => {
+    const outcome = classifyTicket(tickets[index]);
+    if (outcome.state === 'ticketed') return { id, claim, state: outcome.state, ticketId: outcome.ticketId };
+    return { id, claim, state: configurationError(outcome.error) ? 'config_error' : outcome.state, error: outcome.error };
+  });
+  await rpc(client, 'push_record_tickets', { batch: records });
+  return { sent: eligible.length, suppressed: suppressed.length };
+}
+
+async function receipts(client: Client, expo: RequestExpo) {
+  const rows = await rpc<ReceiptClaim[]>(client, 'push_claim_receipts', { batch_limit: 1000 });
+  if (!rows.length) return 0;
+  const result = await expo('getReceipts', { ids: rows.map(({ ticketId }) => ticketId) }) as { data?: Record<string, ExpoResult> };
+  if (!result.data) throw new Error('Expo receipts unavailable');
+  const records = rows.flatMap(({ id, claim, ticketId }) => {
+    const outcome = classifyReceipt(result.data?.[ticketId]);
+    return outcome ? [{ id, claim, ticketId, ...outcome }] : [];
+  });
+  if (records.length) await rpc(client, 'push_record_receipts', { batch: records });
+  return records.length;
+}
+
+export async function dispatchPush(client: Client, expo: RequestExpo) {
+  const jobs = await materialize(client);
+  const pending = await rpc<Claim[]>(client, 'push_claim_retries', { batch_limit: 100 });
+  let sent = 0;
+  let suppressed = 0;
+  // Just-in-time guards and bounded provider calls keep sends inside the lease.
+  for (const batch of chunk(pending, 25)) {
+    const result = await send(client, expo, batch);
+    sent += result.sent;
+    suppressed += result.suppressed;
+  }
+  return { jobs, sent, suppressed, receipts: await receipts(client, expo) };
+}

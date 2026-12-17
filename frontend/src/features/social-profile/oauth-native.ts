@@ -9,7 +9,7 @@ import {
   appleNameMetadata, noncePair, parseAuthMode, type AuthMode, type AuthProvider,
 } from './auth-intent';
 import {
-  oauthFlowKey, recordIntent, safeDestination, storageGet, storageRemove, storageSet,
+  exchangeWithIntent, oauthFlowKey, safeDestination, storageGet, storageRemove, storageSet,
   type OAuthResult, type ReturnParams,
 } from './oauth-flow';
 
@@ -50,9 +50,8 @@ export async function startNativeGoogle(mode: AuthMode): Promise<void> {
   if (isCancelledResponse(response)) throw new AuthCancelledError();
   const idToken = response.data?.idToken;
   if (!idToken) throw new Error('로그인을 완료하지 못했어요. 다시 시도해 주세요.');
-  const { data, error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: idToken });
+  const { data, error } = await exchangeWithIntent(mode, 'google', () => supabase.auth.signInWithIdToken({ provider: 'google', token: idToken }));
   if (error || !data.user) throw new Error('로그인을 완료하지 못했어요. 다시 시도해 주세요.');
-  await recordIntent(data.user.id, mode, 'google');
 }
 
 export async function startNativeApple(mode: AuthMode): Promise<void> {
@@ -73,12 +72,12 @@ export async function startNativeApple(mode: AuthMode): Promise<void> {
     if ((error as { code?: string })?.code === 'ERR_REQUEST_CANCELED') throw new AuthCancelledError();
     throw new Error('로그인을 완료하지 못했어요. 다시 시도해 주세요.');
   }
-  if (!credential.identityToken) throw new Error('로그인을 완료하지 못했어요. 다시 시도해 주세요.');
-  const { data, error } = await supabase.auth.signInWithIdToken({
-    provider: 'apple', token: credential.identityToken, nonce: nonce.raw,
-  });
+  const idToken = credential.identityToken;
+  if (!idToken) throw new Error('로그인을 완료하지 못했어요. 다시 시도해 주세요.');
+  const { data, error } = await exchangeWithIntent(mode, 'apple', () => supabase.auth.signInWithIdToken({
+    provider: 'apple', token: idToken, nonce: nonce.raw,
+  }));
   if (error || !data.user) throw new Error('로그인을 완료하지 못했어요. 다시 시도해 주세요.');
-  await recordIntent(data.user.id, mode, 'apple');
   // Apple sends the name only on first authorization; capture it into user
   // metadata and never overwrite it with an absent name on later sign-ins.
   const name = appleNameMetadata(credential.fullName);
@@ -109,20 +108,33 @@ export async function startNativeBrowserOAuth(provider: AuthProvider, params: Re
     await storageRemove(oauthFlowKey);
     throw new Error('로그인을 완료하지 못했어요. 다시 시도해 주세요.');
   }
-  const code = new URL(result.url).searchParams.get('code');
+  const callback = new URL(result.url);
+  if (callback.protocol !== 'dongnefriend:' || callback.hostname !== 'auth-callback'
+      || callback.pathname || callback.port || callback.username || callback.password || callback.hash || callback.searchParams.has('error')) {
+    await storageRemove(oauthFlowKey);
+    throw new Error('로그인 주소를 확인해 주세요.');
+  }
+  const code = callback.searchParams.get('code');
   const finished = await finishNativeOAuth(code);
   if (finished.failed) throw new Error('로그인을 완료하지 못했어요. 같은 기기에서 다시 시작해 주세요.');
 }
 
-export async function finishNativeOAuth(code: string | null): Promise<OAuthResult> {
+let nativeCompletion: { code: string | null; result: Promise<OAuthResult> } | undefined;
+export function finishNativeOAuth(code: string | null): Promise<OAuthResult> {
+  if (nativeCompletion?.code === code) return nativeCompletion.result;
+  const result = completeNativeOAuth(code);
+  nativeCompletion = { code, result };
+  return result;
+}
+
+async function completeNativeOAuth(code: string | null): Promise<OAuthResult> {
   const saved = await storageGet(oauthFlowKey);
   await storageRemove(oauthFlowKey);
   let flow: SavedFlow | null = null;
   try { flow = JSON.parse(saved ?? 'null') as SavedFlow | null; } catch { flow = null; }
   const params = safeDestination(flow?.params ?? {});
   if (!code || code.length > 256 || !flow || flow.expiresAt <= Date.now()) return { params, failed: true };
-  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  const { data, error } = await exchangeWithIntent(parseAuthMode(flow.mode), flow.provider, () => supabase.auth.exchangeCodeForSession(code));
   if (error || !data.user) return { params, failed: true };
-  await recordIntent(data.user.id, parseAuthMode(flow.mode), flow.provider);
   return { params };
 }

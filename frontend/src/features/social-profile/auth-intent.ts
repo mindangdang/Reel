@@ -42,8 +42,7 @@ export function authHeading(mode: AuthMode): { title: string } {
  * authentication: a login-intent identity that is not yet an active member
  * stops at an explicit "continue as registration" confirmation instead of
  * silently flowing into signup. Register intent, active members, restored
- * sessions without a recorded intent, and already-confirmed conversions
- * proceed. Membership itself still requires the full onboarding contract
+ * and already-confirmed conversions proceed. Missing intent requires explicit confirmation. Membership itself still requires the full onboarding contract
  * (policy consent, PASS identity, face, region, profile).
  */
 type IntentGate = 'proceed' | 'confirm-registration';
@@ -54,13 +53,13 @@ export function intentGate(input: {
   registrationConfirmed: boolean;
 }): IntentGate {
   if (input.isMember || input.registrationConfirmed) return 'proceed';
-  return input.intentMode === 'login' ? 'confirm-registration' : 'proceed';
+  return input.intentMode === 'register' ? 'proceed' : 'confirm-registration';
 }
 
 export type RecordedAuthIntent = {
   uid: string;
   mode: AuthMode;
-  provider: AuthProvider;
+  provider: AuthProvider | 'email';
   expiresAt: number;
   registrationConfirmed?: boolean;
 };
@@ -72,7 +71,7 @@ export function parseAuthIntent(raw: string | null, uid: string | null, now: num
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== 'object') return null;
     const record = value as Record<string, unknown>;
-    const provider = parseAuthProvider(record.provider);
+    const provider = record.provider === 'email' ? 'email' : parseAuthProvider(record.provider);
     if (record.uid !== uid || !provider) return null;
     if (record.mode !== 'login' && record.mode !== 'register') return null;
     if (typeof record.expiresAt !== 'number' || record.expiresAt <= now) return null;

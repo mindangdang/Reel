@@ -1,3 +1,4 @@
+import { useApp } from '@/lib/api';
 import { Redirect } from 'expo-router';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { Linking, View } from 'react-native';
@@ -22,7 +23,7 @@ type Pilot = ReturnType<typeof usePilotAccess>;
 type Team = ReturnType<typeof useTeamOnboarding>;
 type Request = ReturnType<typeof useCommand>;
 type Colors = ReturnType<typeof useColors>;
-export type LoadedAuthIntent = { uid: string; intent: RecordedAuthIntent | null } | null;
+export type LoadedAuthIntent = { key: string; intent: RecordedAuthIntent | null } | null;
 
 /** Pilot support contact, shown on external deployments when configured. */
 export function SupportButton({ external }: { external: boolean }) {
@@ -74,15 +75,15 @@ export function ActiveMemberGate({ destination, teamDestination, socialing, invi
  * silently. Wait for the recorded intent, then require an explicit
  * registration confirmation before any onboarding step. Null to proceed.
  */
-export function intentGateScreen({ uid, self, limited, intentLoadedFor, authIntent,
+export function intentGateScreen({ uid, self, limited, intentKey, intentLoaded, authIntent,
   busy, error, colors, signOut, setLoadedIntent }: {
   uid: string | null; self: SelfQuery; limited: boolean;
-  intentLoadedFor: string | null; authIntent: RecordedAuthIntent | null;
+  intentKey: string; intentLoaded: boolean; authIntent: RecordedAuthIntent | null;
   busy: boolean; error: unknown; colors: Colors; signOut: () => void;
   setLoadedIntent: Dispatch<SetStateAction<LoadedAuthIntent>>;
 }): ReactNode | null {
-  if (uid && self.data && !self.data.active && !limited && !mockMode) {
-    if (intentLoadedFor !== uid) return <Screen header={false}><Busy /></Screen>;
+  if (uid && self.data && !self.data.active && !self.data.terms && !limited && !mockMode) {
+    if (!intentLoaded) return <Screen header={false}><Busy /></Screen>;
     if (intentGate({
       intentMode: authIntent?.mode ?? null,
       isMember: false,
@@ -94,9 +95,8 @@ export function intentGateScreen({ uid, self, limited, intentLoadedFor, authInte
           <T type="h3">가입된 계정이 없어요</T>
           <T color={colors.textSecondary}>이 로그인 수단으로 가입된 Reel 계정이 없어요. 회원가입으로 계속하면 본인인증부터 진행해요.</T>
           <Button label="회원가입으로 계속" busy={busy} onPress={() => {
-            void confirmRegistrationIntent(uid).then(() => {
-              setLoadedIntent((current) => current?.intent
-                ? { uid: current.uid, intent: { ...current.intent, registrationConfirmed: true } } : current);
+            void confirmRegistrationIntent(uid).then((intent) => {
+              if (useApp.getState().uid === uid) setLoadedIntent({ key: intentKey, intent });
             });
           }} />
           <Button label="로그아웃" variant="ghost" busy={busy} onPress={signOut} />

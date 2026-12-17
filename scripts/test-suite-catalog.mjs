@@ -7,6 +7,7 @@ const database = {
   'v15-rounds': [integration + 'v15-rounds.mjs'],
   'v16-moments': [integration + 'v16-moments.mjs'],
   'v16-notifications': [integration + 'v16-notifications.mjs'],
+  'push-lifecycle': [integration + 'push-lifecycle.mjs'],
   'v15-commitments': integration + 'v15-commitments.sql',
   'team-onboarding': [integration + 'team-onboarding.mjs'],
   'socialing-team': [integration + 'friend-groups.mjs', 'socialing-team'],

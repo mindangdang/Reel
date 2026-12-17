@@ -1,0 +1,11 @@
+[
+  "/friend-team-invite/*",
+  "/auth-callback",
+  "/payment-return",
+  "/onboarding",
+  "/notifications",
+  "/group/*",
+  "/group-activity/*",
+  "/activity-conversation/*",
+  "/my-group"
+]

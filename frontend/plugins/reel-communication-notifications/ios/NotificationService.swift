@@ -1,4 +1,5 @@
 import Intents
+import ImageIO
 import UserNotifications
 
 /// Reel Communication Notifications (V17.3 Workstream C).
@@ -65,9 +66,14 @@ final class NotificationService: UNNotificationServiceExtension {
         // Expo Push places `data` fields at the APNs payload root; accept a
         // nested `data` dictionary too so a provider change degrades safely.
         let root = (userInfo["data"] as? [String: Any]) ?? userInfo
-        guard let comm = root["reelComm"] as? [String: Any],
+        guard (root["v"] as? NSNumber)?.intValue == 1,
+              let account = root["accountId"] as? String, isUUID(account),
+              let eventId = root["eventId"] as? String, isUUID(eventId),
+              let comm = root["reelComm"] as? [String: Any],
               (comm["v"] as? NSNumber)?.intValue == 1,
+              comm["eventId"] as? String == eventId,
               let kind = comm["kind"] as? String,
+              root["kind"] as? String == kind,
               ["direct_message", "group_message", "moment_reply"].contains(kind),
               let messageId = comm["messageId"] as? String, isUUID(messageId),
               let sender = comm["sender"] as? [String: Any],
@@ -77,21 +83,17 @@ final class NotificationService: UNNotificationServiceExtension {
               let conversation = comm["conversation"] as? [String: Any],
               let conversationId = conversation["id"] as? String, isUUID(conversationId),
               let conversationType = conversation["type"] as? String,
-              let path = comm["path"] as? String, path.hasPrefix("/"), path.count <= 200
+              let path = comm["path"] as? String, root["path"] as? String == path,
+              root["conversationId"] as? String == conversationId
         else { return nil }
 
-        if kind == "direct_message", conversationType != "direct" { return nil }
-        if kind != "direct_message", conversationType != "group" { return nil }
-
-        var avatarURL: URL?
-        if let rawAvatar = sender["avatarUrl"] as? String {
-            guard let url = URL(string: rawAvatar), url.scheme == "https",
-                  let expiryRaw = sender["avatarExpiresAt"] as? String,
-                  let expiry = ISO8601DateFormatter().date(from: expiryRaw),
-                  expiry > Date()
-            else { return nil } // expired/malformed avatar reference: ordinary notification
-            avatarURL = url
+        if kind == "direct_message" {
+            guard conversationType == "direct", path == "/activity-conversation/\(conversationId)?scope=private" else { return nil }
+        } else {
+            guard conversationType == "group", path == "/group/\(conversationId)" else { return nil }
         }
+
+        let avatarURL = NotificationAvatar.avatarReference(sender: sender, now: Date())
 
         var others: [(id: String, name: String)] = []
         if let rawOthers = conversation["others"] as? [[String: Any]] {
@@ -127,10 +129,25 @@ final class NotificationService: UNNotificationServiceExtension {
         config.timeoutIntervalForRequest = 8
         config.timeoutIntervalForResource = 10
         do {
-            let (data, response) = try await URLSession(configuration: config).data(for: request)
+            let session = URLSession(configuration: config)
+            defer { session.invalidateAndCancel() }
+            let (bytes, response) = try await session.bytes(for: request)
+            let limit = 512 * 1024
             guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-                  data.count <= 512 * 1024,
-                  (http.value(forHTTPHeaderField: "Content-Type") ?? "").hasPrefix("image/")
+                  http.url?.scheme == "https", http.url?.host == url.host,
+                  http.expectedContentLength <= Int64(limit),
+                  ["image/jpeg", "image/png"].contains(http.mimeType ?? "")
+            else { return nil }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < limit else { return nil }
+                data.append(byte)
+            }
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let metadata = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = metadata[kCGImagePropertyPixelWidth] as? Int,
+                  let height = metadata[kCGImagePropertyPixelHeight] as? Int,
+                  (1...1024).contains(width), (1...1024).contains(height)
             else { return nil }
             return INImage(imageData: data)
         } catch {
@@ -175,10 +192,6 @@ final class NotificationService: UNNotificationServiceExtension {
             sender: sender,
             attachments: nil
         )
-        if let avatar, speakableGroupName != nil {
-            intent.setImage(avatar, forParameterNamed: \INSendMessageIntent.speakableGroupName)
-        }
-
         let interaction = INInteraction(intent: intent, response: nil)
         interaction.direction = .incoming
         do {

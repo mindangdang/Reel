@@ -30,7 +30,8 @@ export type ReelComm = {
 export type PushData = {
   v: 1;
   eventId: string;
-  kind: string;
+  accountId?: string;
+  kind?: string;
   path?: string;
   conversationId?: string;
   reelComm?: ReelComm;
@@ -85,7 +86,9 @@ export function ordinaryKindForPath(path: string | undefined): string {
   if (path.startsWith('/deposit/')) return 'deposit';
   if (path.startsWith('/checkin/')) return 'checkin';
   if (path.startsWith('/meeting')) return 'appointment';
-  if (path.startsWith('/group')) return 'invite';
+  if (path.startsWith('/group-activity/') || path.startsWith('/my-group?activity=')) return 'appointment';
+  if (path.startsWith('/socialing')) return 'matching';
+  if (path.startsWith('/friend-') || path === '/groups') return 'invite';
   return 'system';
 }
 

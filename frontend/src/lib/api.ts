@@ -13,9 +13,9 @@ import { Platform } from 'react-native';
 
 export { supabase };
 
-type AppStateData = { uid: string | null; ready: boolean; clear: () => void };
+type AppStateData = { uid: string | null; ready: boolean; sessionRevision: number; clear: () => void };
 export const useApp = create<AppStateData>(() => ({
-  uid: null, ready: false,
+  uid: null, ready: false, sessionRevision: 0,
   clear: () => undefined,
 }));
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } });
@@ -71,9 +71,17 @@ export function observeSession() {
       void Image.clearMemoryCache().catch(() => undefined);
       void Image.clearDiskCache().catch(() => undefined);
     }
-    useApp.setState({ uid: transition.uid, ready: true });
+    useApp.setState((state) => ({ uid: transition.uid, ready: true,
+      sessionRevision: state.sessionRevision + Number(transition.accountChanged) }));
   });
   return () => subscription.unsubscribe();
+}
+
+export async function signOutCurrentSession() {
+  const uid = useApp.getState().uid;
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  // Supabase clears the local session before attempting remote revocation.
+  if (error && isCurrentAccount(uid)) throw new Error('로그아웃을 완료하지 못했어요.');
 }
 
 export function useData<Action extends AppQuery>(action: Action, body?: AppQueryBody<NoInfer<Action>>, enabled = true, interval?: number) {
