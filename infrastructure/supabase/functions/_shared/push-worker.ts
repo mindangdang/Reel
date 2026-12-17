@@ -34,7 +34,7 @@ async function signedAvatar(client: Client, path: string) {
     return await Promise.race([
       client.storage.from('profile-photos').createSignedUrl(path, avatarSeconds)
         .then(({ data }) => data?.signedUrl),
-      new Promise<undefined>((resolve) => { timer = setTimeout(resolve, 3000); }),
+      new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), 3000); }),
     ]);
   } catch {
     return undefined;
