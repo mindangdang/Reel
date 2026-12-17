@@ -2,6 +2,8 @@ import { launchImageLibraryAsync } from 'expo-image-picker';
 import { renderJpeg } from './image-jpeg';
 import { supabase, useApp } from './api';
 import { apiKey, apiUrl } from './config';
+import { mediaCoordinator } from './media/coordinator';
+import { bytesToMediaValue } from './media/profile-photo';
 
 export async function photoRequest(params: Record<string, string>, bytes?: Uint8Array<ArrayBuffer>, uid?: string) {
   const { data } = await supabase.auth.getSession();
@@ -24,9 +26,18 @@ export async function choosePrivatePhoto() {
 }
 
 export async function photoDataUrl(id: string, scope?: 'socialing') {
-  const response = await photoRequest({ action: 'read', photo: id, ...(scope ? { scope } : {}) });
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  const chunks: string[] = [];
-  for (let i = 0; i < bytes.length; i += 8192) chunks.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));
-  return 'data:image/jpeg;base64,' + btoa(chunks.join(''));
+  const uid = useApp.getState().uid;
+  if (!uid) throw new Error('다시 로그인해 주세요.');
+  const handle = mediaCoordinator.acquire(
+    { account: uid, category: 'memory', resource: (scope ?? 'memory') + ':' + id },
+    async () => {
+      const response = await photoRequest({ action: 'read', photo: id, ...(scope ? { scope } : {}) }, undefined, uid);
+      return bytesToMediaValue(new Uint8Array(await response.arrayBuffer()));
+    },
+  );
+  try {
+    return (await handle.promise).uri;
+  } finally {
+    handle.release();
+  }
 }

@@ -67,7 +67,8 @@ Deno.serve(observePilotRequest('pilot-verification', async (request) => {
       if (error || !Array.isArray(data)) throw new Error('Cleanup unavailable');
       let failed = false;
       for (const path of data) {
-        const removal = await storage.remove([path]);
+        const thumb = path.endsWith('.jpg') ? path.slice(0, -4) + '.thumb.jpg' : path + '.thumb.jpg';
+        const removal = await storage.remove([path, thumb]);
         if (removal.error) {
           failed = true;
           continue;
@@ -103,6 +104,20 @@ Deno.serve(observePilotRequest('pilot-verification', async (request) => {
       await photo('publish', path);
       // Cleanup is separately retryable and must never undo a successful replacement.
       await cleanPhotos().catch(() => undefined);
+      return json({ ok: true, photo: path });
+    }
+    if (action === 'photo-thumb-upload') {
+      // Thumbnail bound to the owner's current submission photo revision;
+      // the RPC authorizes and derives the object name server-side.
+      const objectName = new URL(request.url).searchParams.get('photo') ?? '';
+      if (request.headers.get('Content-Type') !== 'image/jpeg' ||
+        Number(request.headers.get('Content-Length')) > 65_536) return json({ error: 'JPEG required' }, 415);
+      const thumbBytes = privateJpeg(await boundedBody(request, 65_536));
+      const { data: thumbPath, error: thumbError } = await client.rpc('pilot_profile_photo_thumb',
+        { actor, object_name: objectName });
+      if (thumbError || typeof thumbPath !== 'string') return json({ error: 'Photo operation denied' }, 403);
+      const { error } = await storage.upload(thumbPath, thumbBytes, { contentType: 'image/jpeg', cacheControl: '0', upsert: true });
+      if (error) throw new Error('Upload unavailable');
       return json({ ok: true });
     }
     if (action === 'face-preview') {

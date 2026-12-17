@@ -1309,6 +1309,7 @@ export type Database = {
         Returns: Json;
       };
       pilot_profile_photo_readable: { Args: { object_name: string }; Returns: boolean };
+      pilot_profile_photo_thumb: { Args: { actor: string; object_name: string }; Returns: string };
       product_observation: { Args: { action: string; body?: Json }; Returns: Json };
       program_exchange: { Args: { action: string; body?: Json }; Returns: Json };
       push_authorize_deliveries: { Args: { batch: Json }; Returns: Json };

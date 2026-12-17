@@ -102,7 +102,7 @@ export async function fetchMomentImage(access: Access, signal: AbortSignal): Pro
     const blob = await response.blob();
     checkedAccount(access.uid);
     const uri = URL.createObjectURL(blob);
-    return { uri, release: () => URL.revokeObjectURL(uri) };
+    return { uri, bytes: blob.size, release: () => URL.revokeObjectURL(uri) };
   }
   const encoded: string[] = [];
   const bytes = new Uint8Array(await response.arrayBuffer());
@@ -110,5 +110,5 @@ export async function fetchMomentImage(access: Access, signal: AbortSignal): Pro
   for (let offset = 0; offset < bytes.length; offset += 8192) {
     encoded.push(String.fromCharCode(...bytes.subarray(offset, offset + 8192)));
   }
-  return { uri: 'data:image/jpeg;base64,' + btoa(encoded.join('')), release: () => undefined };
+  return { uri: 'data:image/jpeg;base64,' + btoa(encoded.join('')), bytes: bytes.length, release: () => undefined };
 }

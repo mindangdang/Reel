@@ -184,7 +184,26 @@ export function PilotFaceForm({ uid }: { uid: string }) {
           if (!base64) throw new Error('선택한 사진을 열 수 없어요.');
           const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
           if (bytes.length > 950_000) throw new Error('더 작은 사진을 선택해 주세요.');
-          await verification('photo-upload', confirmed, bytes);
+          const uploaded = await verification('photo-upload',
+            z.object({ ok: z.literal(true), photo: z.string() }), bytes);
+          // Small authorized thumbnail for avatars/notifications; failure is
+          // non-fatal because readers fall back to the full photo.
+          try {
+            const thumbEdit = photoEdit(image, turns);
+            try {
+              thumbEdit.resize({ width: 192 });
+              const thumb = await thumbEdit.renderAsync();
+              try {
+                const thumbSaved = await thumb.saveAsync({ format: SaveFormat.JPEG, compress: 0.72, base64: true });
+                if (thumbSaved.base64) {
+                  const thumbBytes = Uint8Array.from(atob(thumbSaved.base64), (character) => character.charCodeAt(0));
+                  if (thumbBytes.length <= 65_536) {
+                    await verification('photo-thumb-upload', confirmed, thumbBytes, { photo: uploaded.photo });
+                  }
+                }
+              } finally { thumb.release(); }
+            } finally { thumbEdit.release(); }
+          } catch { /* Full-size fallback remains available. */ }
         } finally { rendered.release(); }
       } finally { edit.release(); }
     },

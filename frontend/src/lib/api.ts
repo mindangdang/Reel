@@ -8,6 +8,8 @@ import { configured } from './config';
 import { syncPendingFriendInviteAccount } from './pending-friend-invite';
 import { accountQueryPredicate } from './account-queries';
 import { clearOutboxAccount } from './messaging/storage';
+import { mediaCoordinator } from './media/coordinator';
+import { clearMomentDrafts } from './moment-storage';
 import { AUTH_INTENT_STORAGE_KEY, authSessionId, sessionTransition } from './session-state';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
@@ -39,6 +41,8 @@ export function invalidateAccountQueries(uid: string | null | undefined, scopes?
  */
 export async function resetAccountQueries(uid: string | null | undefined) {
   if (!uid) return;
+  // Privacy revision: cached private media must not survive it.
+  mediaCoordinator.clearAccount(uid);
   // Cancel first: resetQueries alone waits for in-flight fetches to settle,
   // which would let a stale personal response land (and block the caller)
   // after a privacy revision.
@@ -64,6 +68,8 @@ export function observeSession() {
       }
     }
     if (transition.clearAccountCaches) {
+      const previousUid = useApp.getState().uid;
+      if (previousUid) mediaCoordinator.clearAccount(previousUid);
       queryClient.clear();
       useApp.getState().clear();
       // Media isolation: private photos are rendered with cachePolicy
@@ -83,7 +89,12 @@ export async function signOutCurrentSession() {
   const uid = useApp.getState().uid;
   // Explicit logout removes this account's pending private messages from
   // the device; they must not remain accessible on a shared device.
-  if (uid) await clearOutboxAccount(uid);
+  if (uid) {
+    await clearOutboxAccount(uid);
+    // Explicit logout also removes sensitive Moment draft files.
+    await clearMomentDrafts(uid).catch(() => undefined);
+    mediaCoordinator.clearAccount(uid);
+  }
   const { error } = await supabase.auth.signOut({ scope: 'local' });
   // Supabase clears the local session before attempting remote revocation.
   if (error && isCurrentAccount(uid)) throw new Error('로그아웃을 완료하지 못했어요.');

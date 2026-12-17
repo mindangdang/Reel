@@ -1,4 +1,7 @@
-import { type LocalImage, type MomentDraft, type UploadPhoto, draftKey, maxPhotoBytes, uploadPercent } from './moment-upload-types';
+import {
+  draftBudgetExceeded, draftKey, isAbandonedDraft, maxPhotoBytes, parseDraft, uploadPercent,
+  type LocalImage, type MomentDraft, type UploadPhoto,
+} from './moment-upload-types';
 
 type StoredDraft = { draft: MomentDraft; original?: Blob; optimized?: Blob };
 let database: Promise<IDBDatabase> | undefined;
@@ -47,7 +50,46 @@ function replace(draft: MomentDraft, update: (old: StoredDraft | undefined) => S
 }
 
 export async function loadDraft(uid: string, room: string) {
-  return (await read(uid, room))?.draft;
+  const stored = await read(uid, room);
+  return stored ? parseDraft(stored.draft, uid, room) : undefined;
+}
+
+export type DraftRecovery = { draft: MomentDraft; originalExists: boolean; preparedExists: boolean };
+
+export async function recoverDraft(uid: string, room: string): Promise<DraftRecovery | undefined> {
+  const stored = await read(uid, room);
+  const draft = stored ? parseDraft(stored.draft, uid, room) : undefined;
+  if (!stored || !draft) return undefined;
+  return { draft, originalExists: Boolean(stored.original?.size), preparedExists: Boolean(stored.optimized?.size) };
+}
+
+async function accountDrafts(uid: string): Promise<MomentDraft[]> {
+  const db = await openDatabase();
+  const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+    const request = db.transaction('room-drafts', 'readonly').objectStore('room-drafts').getAllKeys();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const drafts: MomentDraft[] = [];
+  for (const key of keys) {
+    if (typeof key !== 'string' || !key.startsWith('moment:' + uid + ':')) continue;
+    const room = key.slice(('moment:' + uid + ':').length);
+    const draft = await loadDraft(uid, room);
+    if (draft) drafts.push(draft);
+  }
+  return drafts;
+}
+
+export async function sweepDrafts(uid: string, now = Date.now()) {
+  for (const draft of await accountDrafts(uid)) {
+    if (isAbandonedDraft(draft, now)) await removeDraft(draft).catch(() => undefined);
+  }
+}
+
+export async function clearMomentDrafts(uid: string) {
+  for (const draft of await accountDrafts(uid)) {
+    await removeDraft(draft).catch(() => undefined);
+  }
 }
 
 export function saveDraft(draft: MomentDraft) {
@@ -56,6 +98,10 @@ export function saveDraft(draft: MomentDraft) {
 
 export async function saveOriginal(draft: MomentDraft, uri: string) {
   const original = await (await fetch(uri)).blob();
+  const existing = (await accountDrafts(draft.uid)).filter((item) => item.id !== draft.id);
+  if (draftBudgetExceeded(existing, original.size)) {
+    throw new Error('이 브라우저에 저장된 사진 초안이 너무 많아요. 기존 초안을 먼저 정리해 주세요.');
+  }
   await replace(draft, (existing) => existing ?? { draft, original });
   if ((await loadDraft(draft.uid, draft.room))?.id !== draft.id) throw new Error('다른 탭에 작성 중인 사진이 있어요.');
 }

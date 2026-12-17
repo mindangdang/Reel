@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Pressable, View } from 'react-native';
 import { Button, Choice, Icon, Row, T, useColors } from '@/components/ui';
-import type { LocalImage } from '@/lib/moment-upload-types';
+import { useMediaResource } from '@/lib/media/use-media-resource';
 import type { Moment } from '@/lib/types';
 import { fetchMomentImage, MomentRequestError, refreshMomentRoom, removeMoment } from './moment-api';
 import { emojiNames, emojis, photoMissions } from './moment-contract';
@@ -89,27 +89,21 @@ export function MomentMessage({ moment, uid, room, own, canChat, visible, onRepl
 function useMomentImage({ readImage, removed, uid, room, id, mediaRetry }: {
   readImage: boolean; removed: boolean; uid: string; room: string; id: string; mediaRetry: number;
 }) {
-  const [photo, setPhoto] = useState<{ revision: number; uri?: string; error?: 'unavailable' | 'retry' }>();
-  const media = readImage && photo?.revision === mediaRetry ? photo.uri : undefined;
-  const mediaError = readImage && photo?.revision === mediaRetry ? photo.error : undefined;
-  useEffect(() => {
-    if (!readImage || removed) {
-      queueMicrotask(() => setPhoto(undefined));
-      return;
-    }
-    const abort = new AbortController();
-    let image: LocalImage | undefined;
-    void fetchMomentImage({ uid, room, id }, abort.signal).then((result) => {
-      if (abort.signal.aborted) { result.release(); return; }
-      image = result;
-      setPhoto({ revision: mediaRetry, uri: result.uri });
-    }).catch((error: unknown) => {
-      if (abort.signal.aborted) return;
-      setPhoto({ revision: mediaRetry, error: error instanceof MomentRequestError && error.status === 404 ? 'unavailable' : 'retry' });
-    });
-    return () => { abort.abort(); image?.release(); };
-  }, [readImage, id, uid, room, mediaRetry, removed]);
-  return { media, mediaError };
+  // Card and expanded view share one coordinated resource; concurrent
+  // consumers dedupe to a single authorized fetch, and the bounded memory
+  // cache releases object URLs on eviction/invalidation.
+  const resource = useMediaResource(
+    readImage && !removed ? { account: uid, category: 'moment', resource: room + ':' + id, revision: mediaRetry } : null,
+    async (signal) => {
+      const image = await fetchMomentImage({ uid, room, id }, signal);
+      return { uri: image.uri, bytes: image.bytes ?? 0, release: image.release };
+    },
+    readImage && !removed,
+  );
+  const mediaError = resource.error
+    ? (resource.error instanceof MomentRequestError && resource.error.status === 404 ? 'unavailable' as const : 'retry' as const)
+    : undefined;
+  return { media: resource.uri, mediaError };
 }
 
 type ShownReactions = ReturnType<typeof visibleReactions>;

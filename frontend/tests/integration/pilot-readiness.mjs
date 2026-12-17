@@ -65,6 +65,13 @@ begin
   path:=public.pilot_profile_photo('${uid[1]}','reserve')->>'photo';
   insert into storage.objects(bucket_id,name) values('profile-photos',path);
   perform public.pilot_profile_photo('${uid[1]}','publish',path);
+  -- V17.4 thumbnail: bound to this photo revision, owner-only authorization.
+  assert public.pilot_profile_photo_thumb('${uid[1]}',path)
+    = left(path,length(path)-length('.jpg'))||'.thumb.jpg';
+  begin perform public.pilot_profile_photo_thumb('${uid[0]}',path);
+    raise exception 'Other account authorized a thumbnail' using errcode='ZX000'; exception when raise_exception then null; end;
+  insert into storage.objects(bucket_id,name)
+    values('profile-photos',left(path,length(path)-length('.jpg'))||'.thumb.jpg');
   assert public.pilot_face_preview_for('${uid[0]}','${uid[1]}')->>'photo'=path;
   perform set_config('test.photo_path',path,true);
   assert app_private.v12_enabled('matching') and not app_private.v12_allowed('${uid[0]}','matching');
@@ -84,6 +91,13 @@ end$$;
 set local request.jwt.claims='{"sub":"${uid[1]}","aal":"aal1"}';
 do $$begin
   assert exists(select 1 from storage.objects where name=current_setting('test.photo_path'));
+  assert exists(select 1 from storage.objects
+    where name=left(current_setting('test.photo_path'),length(current_setting('test.photo_path'))-length('.jpg'))||'.thumb.jpg');
+end$$;
+set local request.jwt.claims='{"sub":"${uid[0]}","aal":"aal2"}';
+do $$begin
+  assert not exists(select 1 from storage.objects
+    where name=left(current_setting('test.photo_path'),length(current_setting('test.photo_path'))-length('.jpg'))||'.thumb.jpg');
 end$$;
 reset role;
 do $$begin

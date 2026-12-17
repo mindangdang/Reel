@@ -34,11 +34,12 @@ export async function refreshPilot(uid: string) {
 
 export async function verification<Schema extends z.ZodType>(
   action: string, schema: Schema, body: Record<string, string> | Uint8Array<ArrayBuffer> = {},
+  params: Record<string, string> = {},
 ): Promise<z.output<Schema>> {
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error('다시 로그인해 주세요.');
   const jpeg = body instanceof Uint8Array;
-  const response = await fetch(apiUrl + '/functions/v1/pilot-verification?' + new URLSearchParams({ action, ...(jpeg ? { consent: '1' } : {}) }), {
+  const response = await fetch(apiUrl + '/functions/v1/pilot-verification?' + new URLSearchParams({ action, ...params, ...(jpeg ? { consent: '1' } : {}) }), {
     method: 'POST', body: jpeg ? body : JSON.stringify(body),
     headers: {
       apikey: apiKey, Authorization: 'Bearer ' + data.session.access_token,

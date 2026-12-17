@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useApp } from '@/lib/api';
 import { renderJpeg } from '@/lib/image-jpeg';
-import { loadDraft, localImage, removeDraft, saveDraft, saveOptimized, saveOriginal } from '@/lib/moment-storage';
+import { localImage, recoverDraft, removeDraft, saveDraft, saveOptimized, saveOriginal, sweepDrafts } from '@/lib/moment-storage';
 import { maxPhotoBytes, type LocalImage, type MomentDraft, type MomentUploadState } from '@/lib/moment-upload-types';
 import { momentStatus, postMoment, refreshMomentRoom, removeMoment } from './moment-api';
 
@@ -108,8 +108,19 @@ export function useMomentDraft(uid: string | null, room: string, enabled: boolea
     if (!uid || !enabled) return;
     active.current = true;
     let alive = true;
-    void loadDraft(uid, room).then((loaded) => {
+    void sweepDrafts(uid).catch(() => undefined);
+    void recoverDraft(uid, room).then((recovery) => {
       if (!alive || useApp.getState().uid !== uid) return;
+      let loaded = recovery?.draft;
+      if (loaded && recovery && !recovery.preparedExists && recovery.originalExists && loaded.prepared) {
+        // Prepared file lost (interrupted write/cleanup): regenerate from the
+        // original under the same draft identity instead of a new publication.
+        loaded = { ...loaded, prepared: false, byteLength: undefined, state: 'FAILED' };
+        void saveDraft(loaded).catch(() => undefined);
+        setError('준비한 사진이 없어 원본에서 다시 준비할 수 있어요.');
+      } else if (loaded && recovery && !recovery.originalExists && !recovery.preparedExists && !loaded.attempts) {
+        setError('기기에 저장한 사진을 찾을 수 없어요. 초안을 버리고 다시 선택해 주세요.');
+      }
       live.current = loaded;
       setDraft(loaded);
       if (loaded?.attempts) void checkRecovered();

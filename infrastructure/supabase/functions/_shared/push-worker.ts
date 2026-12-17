@@ -51,7 +51,10 @@ async function prepare(client: Client, row: Authorized & { message: ClaimedMessa
     comm.eventId = row.jobId;
     delete comm.sender.avatarPath;
     if (avatarPath && row.avatarAllowed) {
-      const url = await signedAvatar(client, avatarPath);
+      // Same authorized representation, smaller: prefer the thumbnail bound
+      // to this photo revision, fall back to the full photo.
+      const thumbPath = avatarPath.endsWith('.jpg') ? avatarPath.slice(0, -4) + '.thumb.jpg' : avatarPath + '.thumb.jpg';
+      const url = await signedAvatar(client, thumbPath) ?? await signedAvatar(client, avatarPath);
       if (url?.startsWith('https://')) {
         comm.sender.avatarUrl = url;
         comm.sender.avatarExpiresAt = new Date(Date.now() + avatarSeconds * 1000).toISOString();

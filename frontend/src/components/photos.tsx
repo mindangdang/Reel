@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
-import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { supabase, useApp } from '@/lib/api';
+import { useApp } from '@/lib/api';
+import { avatarMediaKey, loadProfilePhoto } from '@/lib/media/profile-photo';
+import { useMediaResource } from '@/lib/media/use-media-resource';
 import { mockMode } from '@/lib/config';
 import { Icon, T, useColors } from './ui';
 
@@ -37,23 +38,20 @@ export function Avatar({ path, size = 68, name, fillWidth = false, circle = fals
   const uid = useApp((state) => state.uid);
   const isFixture = path?.startsWith('fixture:');
   const demo = isFixture && mockMode ? demoPhotos[Number(path?.split(':')[1]) - 1] : null;
-  const signed = useQuery({
-    queryKey: [uid, 'photo', path, revision],
-    enabled: Boolean(uid && path && !isFixture),
-    staleTime: 45000,
-    queryFn: async () => {
-      const { data } = await supabase.storage.from('profile-photos').createSignedUrl(path!, 60);
-      return data?.signedUrl ?? null;
-    },
-  });
-  const source = demo ?? signed.data;
+  const mediaKey = avatarMediaKey(uid, path, size, hero, revision);
+  const photo = useMediaResource(
+    mediaKey,
+    (signal) => loadProfilePhoto(path!, mediaKey?.variant ?? 'full', signal),
+    Boolean(mediaKey),
+  );
+  const source = demo ?? photo.uri;
   useEffect(() => {
-    if (path && !source && (isFixture || signed.isSuccess || signed.isError)) onError?.();
-  }, [path, source, isFixture, signed.isSuccess, signed.isError, onError]);
+    if (path && !source && (isFixture || photo.error)) onError?.();
+  }, [path, source, isFixture, photo.error, onError]);
   const radius = avatarRadius(size, hero, circle, fillWidth);
   return <View style={[styles.avatar, { width: fillWidth || hero ? '100%' : size, height: size, borderRadius: radius, backgroundColor: colors.surfaceSubtle }]}>
     {source ? <Image source={source} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy={demo ? 'memory-disk' : 'none'}
-      recyclingKey={demo ? path ?? undefined : signed.data ?? undefined} onLoad={onLoad} onError={onError}
+      recyclingKey={demo ? path ?? undefined : photo.uri ?? undefined} onLoad={onLoad} onError={onError}
       accessible accessibilityLabel={name + ' 프로필 사진'} />
       : <AvatarFallback name={name} size={size} hero={hero} circle={circle} />}
   </View>;
