@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { createClient } from '@supabase/supabase-js';
 import jpeg from 'jpeg-js';
