@@ -1,5 +1,6 @@
 import { observePilotRequest } from '../_shared/pilot-monitoring.ts';
 import { cors, json, serviceClient } from '../_shared/http.ts';
+import { authorizedWorker } from '../_shared/worker-auth.ts';
 import { maxPhotoBytes, privateJpeg } from './jpeg.ts';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,8 +39,7 @@ Deno.serve(observePilotRequest('memory-photos', async (request) => {
     const storage = client.storage.from('group-memories');
     const auth = request.headers.get('Authorization');
     if (action === 'cleanup') {
-      const worker = Deno.env.get('CONTENT_WORKER_SECRET');
-      if (!worker || auth !== 'Bearer ' + worker) return json({ error: 'Unauthorized' }, 401);
+      if (!await authorizedWorker(request, Deno.env.get('CONTENT_WORKER_SECRET'))) return json({ error: 'Unauthorized' }, 401);
       const { data, error } = await client.rpc('pending_memory_photo_cleanup');
       if (error) return json({ error: 'Cleanup unavailable' }, 503);
       const photos = data as string[];

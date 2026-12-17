@@ -24,7 +24,12 @@ enable_manual_linking = false
 enabled = true
 site_url = "http://localhost:8081"
 enable_signup = true
-enable_anonymous_sign_ins = true
+# No anonymous product flow exists; edge functions and RLS already reject
+# anonymous users. Keep hosted projects aligned (disable there too).
+enable_anonymous_sign_ins = false
+# Native browser OAuth (Kakao, Apple on Android) returns via the app scheme;
+# hosted projects must allowlist the exact per-environment URLs instead.
+additional_redirect_urls = ["dongnefriend://auth-callback", "http://localhost:8081/auth-callback"]
 
 [auth.email]
 enable_signup = true

@@ -5,9 +5,11 @@ import type { ReactNode } from 'react';
 import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Heading, Row, Screen, T } from '@/components/ui';
 import { idSchema } from '@/infrastructure/supabase/contracts';
 import { useCommand, useData } from '@/lib/api';
+import { validatedDestination } from '@/lib/push-contract';
 import { dateLabel } from '@/lib/format';
 
 function destination(path: string | null, title: string): Href | undefined {
+  if (path?.startsWith('/activity-conversation/')) return validatedDestination(path) as Href;
   if ((path === '/groups' && title === '새 모임 초대') ||
       (path === '/group-applications' && title === '모임 참여 신청 승인')) return '/friend-invites?kind=groups';
   // v7_market ops_review notifications still carry the retired /try-together

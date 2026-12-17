@@ -1,5 +1,6 @@
 import { observePilotRequest } from '../_shared/pilot-monitoring.ts';
 import { serviceClient } from '../_shared/http.ts';
+import { authorizedWorker } from '../_shared/worker-auth.ts';
 import { maxPhotoBytes, privateJpeg } from '../memory-photos/jpeg.ts';
 import { fetchIdentityVerification, identityId, validAttempt } from './identity.ts';
 
@@ -58,6 +59,10 @@ Deno.serve(observePilotRequest('pilot-verification', async (request) => {
     const client = serviceClient();
     const storage = client.storage.from('profile-photos');
     async function cleanPhotos() {
+      // Retention sweep first: stale PENDING/RETAKE submissions queue their
+      // photos for deletion, then the object cleanup below removes them.
+      const retention = await client.rpc('pilot_photo_retention');
+      if (retention.error) throw new Error('Cleanup unavailable');
       const { data, error } = await client.rpc('pilot_profile_photo', { actor: null, operation: 'cleanup' });
       if (error || !Array.isArray(data)) throw new Error('Cleanup unavailable');
       let failed = false;
@@ -73,8 +78,7 @@ Deno.serve(observePilotRequest('pilot-verification', async (request) => {
       if (failed) throw new Error('Cleanup incomplete');
     }
     if (action === 'photo-cleanup') {
-      const worker = Deno.env.get('DONGNE_PHOTO_WORKER_SECRET');
-      if (!worker || worker.length < 32 || token !== 'Bearer ' + worker) return json({ error: 'Unauthorized' }, 401);
+      if (!await authorizedWorker(request, Deno.env.get('DONGNE_PHOTO_WORKER_SECRET'))) return json({ error: 'Unauthorized' }, 401);
       await cleanPhotos();
       return json({ ok: true });
     }

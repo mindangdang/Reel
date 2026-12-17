@@ -1,4 +1,5 @@
 import { json, serviceClient } from '../_shared/http.ts';
+import { authorizedWorker } from '../_shared/worker-auth.ts';
 
 type Job = { id: string; attempt: number; sourceId: string; fixture: boolean; cap: number };
 
@@ -23,8 +24,7 @@ function localCandidates(now: number, cap: number) {
 }
 
 Deno.serve(async (request) => {
-  const worker = Deno.env.get('CONTENT_WORKER_SECRET');
-  if (request.method !== 'POST' || !worker || request.headers.get('Authorization') !== 'Bearer ' + worker) {
+  if (request.method !== 'POST' || !await authorizedWorker(request, Deno.env.get('CONTENT_WORKER_SECRET'))) {
     return json({ error: 'Unauthorized' }, 401);
   }
   try {

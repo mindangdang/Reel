@@ -1,14 +1,12 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Avatar } from '@/components/photos';
-import { Badge, Button, Card, Choice, ErrorText, Field, Heading, NavRow, Row, Skeleton, T, useColors } from '@/components/ui';
+import { StyleSheet, View } from 'react-native';
+import { Button, Choice, ErrorText, Field, NavRow, Row, Skeleton, T } from '@/components/ui';
 import { useProgramSummary } from '@/features/experience-programs/api';
 import { CompositionSummary, useCommunityActivity } from '@/features/people-discovery/DiscoveryPreview';
 import { peopleHref } from '@/features/people-discovery/api';
-import { conversationHref, useActivityConnectionWrite, useParticipantBoard, usePodStatus, type ActivityScope, type Candidate } from './api';
+import { conversationHref, useParticipantBoard, type ActivityScope } from './api';
 
-import { ProgramReport } from './ProgramReport';
-import { InterestMessageComposer } from './InterestMessageComposer';
+import { CandidateActions, CandidateGrid } from './ParticipantCandidates';
 
 const filters = [
   ['all', '전체'], ['peers', '비슷한 나이'], ['common', '공통 관심사'], ['new', '첫 참여'],
@@ -33,6 +31,53 @@ function ageLabel(range?: AgeRange) {
 export function ParticipantBoard({ scope, id, active = true, available = true, inline = false }: {
   scope: ActivityScope; id: string; active?: boolean; available?: boolean; inline?: boolean;
 }) {
+  const board = useBoardState({ scope, id, active, inline });
+  const { full, filtered, people } = board;
+  return <View style={styles.board}>
+    <T type="h3" accessibilityRole="header">{full ? '공개 참가자 둘러보기' : '참가자 정보판'}</T>
+    {!active && <T type="small">로그인하면 공개에 동의한 참가자를 볼 수 있어요.</T>}
+    <BoardSummary board={board} scope={scope} />
+    {active && board.query.isPending && <Skeleton count={1} />}
+    <ErrorText error={board.query.error} retry={() => void board.query.refetch()} />
+    {board.data?.open === false && <T type="small">가입 전 참가자 공개가 열려 있지 않아요.</T>}
+    {board.data?.open && <>
+      <Row style={styles.wrap}>
+        <T type="small">공개 동의 {board.data.publicCount}명</T>
+        {full && <Button label="참가자 요약" compact variant="ghost" onPress={board.switchMode} />}
+      </Row>
+      {!full && people.length > 0 && <T type="small" style={styles.strong}>{filtered ? '조건에 맞는 참가자' : '추천 참가자'}</T>}
+      {full && <BoardFilters board={board} scope={scope} />}
+      <BoardPeople board={board} scope={scope} id={id} available={available} inline={inline} />
+    </>}
+    {active && !inline && scope === 'program' && <NavRow href={peopleHref(scope, id)} title="이 프로그램에서 사람 찾기" icon="users" />}
+  </View>;
+}
+
+function BoardPeople({ board, scope, id, available, inline }: {
+  board: BoardState; scope: ActivityScope; id: string; available: boolean; inline: boolean;
+}) {
+  const { full, filter, ages, filtered, people, person, selected, select, offset, more } = board;
+  const emptyText = filter === 'saved' ? '이 활동에서 저장한 참가자가 없어요.'
+    : full || filtered ? '이 조건에서 볼 수 있는 참가자가 없어요.' : '추천할 공개 참가자가 아직 없어요.';
+  return <>
+    {(full || filtered) && <T type="small" accessibilityLiveRegion="polite">
+      {filters.find(([value]) => value === filter)?.[1]} · 나이 {ageLabel(ages)} · {people.length}명 표시
+    </T>}
+    {people.length > 0 ? <CandidateGrid people={people} select={select} selected={selected} /> :
+      <T type="small">{emptyText}</T>}
+    {person && <CandidateActions key={person.id} person={person} id={id} scope={scope} available={available} />}
+    {full && (offset > 0 || more) && <Row style={styles.wrap}>
+      {offset > 0 && <Button label="이전 참가자" variant="secondary" compact onPress={() => board.page(-pageSize)} />}
+      {more && <Button label="다음 참가자" variant="secondary" compact onPress={() => board.page(pageSize)} />}
+    </Row>}
+    {!full && <Button label="전체 참가자" variant="secondary" compact icon="users" onPress={board.switchMode} />}
+    {!inline && <NavRow href={conversationHref(scope, id)} title="참여 전 활동 대화" icon="message-circle" />}
+  </>;
+}
+
+function useBoardState({ scope, id, active, inline }: {
+  scope: ActivityScope; id: string; active: boolean; inline: boolean;
+}) {
   const [full, setFull] = useState(false);
   const [filter, setFilter] = useState('all');
   const [offset, setOffset] = useState(0);
@@ -50,13 +95,10 @@ export function ParticipantBoard({ scope, id, active = true, available = true, i
     || Boolean(min && max && +min > +max);
   const filtered = filter !== 'all' || ages !== undefined;
   const query = useParticipantBoard(scope, id, filter === 'saved' ? 'all' : filter, full ? offset : 0, active, ages);
-  const board = query.error ? undefined : query.data;
-  const total = program.data?.currentMembers ?? board?.facts?.confirmed;
-  const demoComposition = board?.demoComposition;
-  const matching = filter === 'saved' ? board?.saved.slice(full ? offset : 0, (full ? offset : 0) + pageSize) : board?.people;
-  const source = full ? matching : filtered ? matching?.slice(0, 4) : board?.recommended;
-  const people = Array.from(new Map(source?.map((candidate) => [candidate.id, candidate])).values());
-  const more = filter === 'saved' ? (board?.saved.length ?? 0) > offset + pageSize : board?.more && offset + pageSize <= 300;
+  const data = query.error ? undefined : query.data;
+  const total = program.data?.currentMembers ?? data?.facts?.confirmed;
+  const demoComposition = data?.demoComposition;
+  const { people, more } = visiblePeople({ data, filter, full, filtered, offset });
   const person = people.find((candidate) => candidate.id === selected);
   function chooseFilter(value: string) {
     setFilter(value);
@@ -90,120 +132,75 @@ export function ParticipantBoard({ scope, id, active = true, available = true, i
     setMax(ages?.maxAge?.toString() ?? '');
   }
 
-  return <View style={styles.board}>
-    <T type="h3" accessibilityRole="header">{full ? '공개 참가자 둘러보기' : '참가자 정보판'}</T>
-    {!active && <T type="small">로그인하면 공개에 동의한 참가자를 볼 수 있어요.</T>}
+  function page(delta: number) {
+    setOffset(offset + delta);
+    select(undefined);
+  }
+  return { full, filter, offset, selected, select, extra, setExtra, ageMenu, setAgeMenu,
+    customAge, setCustomAge, min, setMin, max, setMax, ages, summary, invalidAges, filtered,
+    query, data, total, demoComposition, people, more, person, chooseFilter, applyAge, switchMode, page };
+}
+
+function visiblePeople({ data, filter, full, filtered, offset }: {
+  data: ReturnType<typeof useParticipantBoard>['data'] | undefined;
+  filter: string; full: boolean; filtered: boolean; offset: number;
+}) {
+  const matching = filter === 'saved' ? data?.saved.slice(full ? offset : 0, (full ? offset : 0) + pageSize) : data?.people;
+  const source = full ? matching : filtered ? matching?.slice(0, 4) : data?.recommended;
+  const people = Array.from(new Map(source?.map((candidate) => [candidate.id, candidate])).values());
+  const more = filter === 'saved' ? (data?.saved.length ?? 0) > offset + pageSize
+    : data?.more && offset + pageSize <= 300;
+  return { people, more };
+}
+
+type BoardState = ReturnType<typeof useBoardState>;
+
+function BoardSummary({ board, scope }: { board: BoardState; scope: ActivityScope }) {
+  const { full, total, demoComposition, summary } = board;
+  return <>
     {!full && scope === 'program' && total !== undefined && <T type="small">전체 참가자 {total}명</T>}
     {!full && demoComposition && total ? <>
       <T type="small">성별 · {demoComposition.genders.map(({ label, count }) => label + ' ' + count + '명 (' + Math.round(count / total * 100) + '%)').join(' · ')}</T>
       <T type="small">연령대 · {demoComposition.ages.map(({ label, count }) => label + ' ' + count + '명 (' + Math.round(count / total * 100) + '%)').join(' · ')}</T>
     </> : !full && summary.data && <CompositionSummary ageDistribution={summary.data.ageDistribution} genderDistribution={summary.data.genderDistribution} />}
     {!full && <ErrorText error={summary.error} retry={() => void summary.refetch()} />}
-    {active && query.isPending && <Skeleton count={1} />}
-    <ErrorText error={query.error} retry={() => void query.refetch()} />
-    {board?.open === false && <T type="small">가입 전 참가자 공개가 열려 있지 않아요.</T>}
-    {board?.open && <>
-      <Row style={styles.wrap}>
-        <T type="small">공개 동의 {board.publicCount}명</T>
-        {full && <Button label="참가자 요약" compact variant="ghost" onPress={switchMode} />}
-      </Row>
-      {!full && people.length > 0 && <T type="small" style={styles.strong}>{filtered ? '조건에 맞는 참가자' : '추천 참가자'}</T>}
-      {full && <>
-        <Row style={styles.wrap}>{filters.slice(0, 3).map(([value, label]) =>
-          <Choice compact key={value} label={label} active={filter === value} onPress={() => chooseFilter(value)} />)}</Row>
-        <Row style={styles.wrap}>
-          {filter !== 'saved' && <Choice compact label={'나이: ' + ageLabel(ages)} active={ageMenu} icon={ageMenu ? 'chevron-up' : 'chevron-down'}
-            onPress={() => setAgeMenu(!ageMenu)} />}
-          <Choice compact label={extra ? '추가 필터 접기' : '추가 필터'} active={extra} icon="sliders" onPress={() => setExtra(!extra)} />
-        </Row>
-        {extra && <Row style={styles.wrap}>{filters.slice(3).filter(([value]) => value !== 'confirmed' || scope === 'program')
-          .map(([value, label]) => <Choice compact key={value} label={label} active={filter === value} onPress={() => chooseFilter(value)} />)}</Row>}
-        {ageMenu && <View style={styles.board}>
-          <Row style={styles.wrap}>{ageOptions.map(({ label, ...range }) =>
-            <Choice compact key={label} label={label} active={ages?.minAge === range.minAge && ages?.maxAge === range.maxAge}
-              onPress={() => applyAge(range)} />)}
-            <Choice compact label="직접 설정" active={customAge} onPress={() => setCustomAge(!customAge)} />
-          </Row>
-          {customAge && <View style={styles.ageFields}>
-            <Row style={styles.wrap}>
-              <Field label="최소 공개 나이" value={min} onChangeText={setMin} maxLength={3} keyboardType="number-pad" style={styles.ageField} />
-              <Field label="최대 공개 나이" value={max} onChangeText={setMax} maxLength={3} keyboardType="number-pad" style={styles.ageField} />
-            </Row>
-            <Button label="나이 범위 적용" compact variant="secondary" disabled={invalidAges} onPress={() =>
-              applyAge({ minAge: min ? +min : undefined, maxAge: max ? +max : undefined })} />
-            {invalidAges && <T type="small">19세부터 120세 사이의 범위를 입력해 주세요.</T>}
-          </View>}
-        </View>}
-      </>}
-      {(full || filtered) && <T type="small" accessibilityLiveRegion="polite">
-        {filters.find(([value]) => value === filter)?.[1]} · 나이 {ageLabel(ages)} · {people.length}명 표시
-      </T>}
-      {people.length > 0 ? <CandidateGrid people={people} select={select} selected={selected} /> :
-        <T type="small">{filter === 'saved' ? '이 활동에서 저장한 참가자가 없어요.' : full || filtered ?
-          '이 조건에서 볼 수 있는 참가자가 없어요.' : '추천할 공개 참가자가 아직 없어요.'}</T>}
-      {person && <CandidateActions key={person.id} person={person} id={id} scope={scope} available={available} />}
-      {full && (offset > 0 || more) && <Row style={styles.wrap}>
-        {offset > 0 && <Button label="이전 참가자" variant="secondary" compact onPress={() => { setOffset(offset - pageSize); select(undefined); }} />}
-        {more && <Button label="다음 참가자" variant="secondary" compact onPress={() => { setOffset(offset + pageSize); select(undefined); }} />}
-      </Row>}
-      {!full && <Button label="전체 참가자" variant="secondary" compact icon="users" onPress={switchMode} />}
-      {!inline && <NavRow href={conversationHref(scope, id)} title="참여 전 활동 대화" icon="message-circle" />}
-    </>}
-    {active && !inline && scope === 'program' && <NavRow href={peopleHref(scope, id)} title="이 프로그램에서 사람 찾기" icon="users" />}
-  </View>;
+  </>;
 }
 
-function CandidateGrid({ people, select, selected }: { people: Candidate[]; select: (id?: string) => void; selected?: string }) {
-  const colors = useColors();
-  const [width, setWidth] = useState(0);
-  const columns = width >= 500 ? 4 : width >= 280 ? 3 : 2;
-  const size = columns >= 3 ? 64 : 58;
-  return <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)} style={styles.grid}>
-    {people.map((person) => <Pressable key={person.id} accessibilityRole="button" accessibilityLabel={person.nickname + ' 보기'}
-      aria-expanded={selected === person.id} accessibilityHint={[
-        person.age === null ? undefined : person.age + '세', ...person.interests.slice(0, 2),
-      ].filter(Boolean).join(', ') || undefined} onPress={() => select(selected === person.id ? undefined : person.id)}
-      style={({ pressed }) => [styles.tile, { flexBasis: width ? Math.floor((width - 8 * (columns - 1)) / columns) : '46%',
-        backgroundColor: selected === person.id || pressed ? colors.surfaceSubtle : colors.surface,
-        borderColor: selected === person.id ? colors.actionPrimary : colors.border }]}>
-      <Avatar path={person.photo} name={person.nickname} size={size} />
-      <T type="small" style={styles.strong} numberOfLines={1}>{person.nickname}</T>
-      {person.age !== null && <T type="caption" color={colors.textSecondary}>{person.age}세</T>}
-      <T type="caption" color={colors.textSecondary} numberOfLines={2}>{person.interests.slice(0, 2).join(' · ') || '관심사 비공개'}</T>
-      {person.reason ? <T type="caption" color={colors.textSecondary} numberOfLines={2}>{person.reason}</T> : null}
-    </Pressable>)}
-  </View>;
-}
-
-function CandidateActions({ person, id, scope, available }: { person: Candidate; id: string; scope: ActivityScope; available: boolean }) {
-  const [showMessage, setShowMessage] = useState(false);
-  const write = useActivityConnectionWrite();
-  const body = { peer: person.id, scope, context: id };
-  const pod = usePodStatus(id, scope === 'program');
-  const podPerson = pod.data?.enabled && !pod.data.room ? pod.data.people.find((item) => item.id === person.id) : undefined;
-  return <Card>
-    <Heading title={person.nickname} subtitle={person.bio || undefined} />
+function BoardFilters({ board, scope }: { board: BoardState; scope: ActivityScope }) {
+  const { filter, ages, extra, setExtra, ageMenu, setAgeMenu, chooseFilter } = board;
+  return <>
+    <Row style={styles.wrap}>{filters.slice(0, 3).map(([value, label]) =>
+      <Choice compact key={value} label={label} active={filter === value} onPress={() => chooseFilter(value)} />)}</Row>
     <Row style={styles.wrap}>
-      {person.met && <Badge>함께한 기록 있음</Badge>}
-      {person.newcomer && <Badge>확인된 이전 참석 없음</Badge>}
+      {filter !== 'saved' && <Choice compact label={'나이: ' + ageLabel(ages)} active={ageMenu} icon={ageMenu ? 'chevron-up' : 'chevron-down'}
+        onPress={() => setAgeMenu(!ageMenu)} />}
+      <Choice compact label={extra ? '추가 필터 접기' : '추가 필터'} active={extra} icon="sliders" onPress={() => setExtra(!extra)} />
     </Row>
-    <Button label={person.saved ? '저장 취소' : '이 활동에 참가자 저장'} variant="secondary" busy={write.isPending}
-      onPress={() => write.mutate({ action: 'save', body: { ...body, enabled: !person.saved } })} />
-    {person.relationshipAllowed && person.contact && (showMessage ? <InterestMessageComposer peer={person.id} nickname={person.nickname} photo={person.photo}
-      scope={scope} context={id} source="activity_detail" onCancel={() => setShowMessage(false)} />
-      : <Button label="호감 메시지 쓰기" variant="secondary" icon="message-circle" onPress={() => setShowMessage(true)} />)}
-    {person.relationshipAllowed && available && scope === 'program' && <NavRow title="활동 같이할래요?" icon="users"
-      href={{ pathname: '/activities', params: { cohort: id, peer: person.id, scope, scopeId: id, source: 'activity_detail' } }} />}
-    {!person.relationshipAllowed && <T type="small">공동 참석을 확인한 뒤 개인 요청을 보낼 수 있어요.</T>}
-    {podPerson && <>
-      <Button label={podPerson.selected ? '같은 조 희망 취소' : '이 사람과 같은 조 희망'} variant="ghost" compact busy={write.isPending}
-        onPress={() => write.mutate({ action: 'prefer', body: { scope: 'pod', cohort: id, peer: person.id, enabled: !podPerson.selected } })} />
-      <T type="caption">같은 조를 서로 희망하면 편성에 반영돼요. 내 선택은 비공개예요.</T>
-    </>}
-    <NavRow title={person.nickname + '님과 알아가기'} icon="user" href={peopleHref(scope, id, person.id)} />
-    {scope === 'program' && <ProgramReport cohort={id} peer={person.id} />}
-    <ErrorText error={write.error} />
-  </Card>;
+    {extra && <Row style={styles.wrap}>{filters.slice(3).filter(([value]) => value !== 'confirmed' || scope === 'program')
+      .map(([value, label]) => <Choice compact key={value} label={label} active={filter === value} onPress={() => chooseFilter(value)} />)}</Row>}
+    {ageMenu && <AgeMenu board={board} />}
+  </>;
+}
+
+function AgeMenu({ board }: { board: BoardState }) {
+  const { ages, customAge, setCustomAge, min, setMin, max, setMax, invalidAges, applyAge } = board;
+  return <View style={styles.board}>
+    <Row style={styles.wrap}>{ageOptions.map(({ label, ...range }) =>
+      <Choice compact key={label} label={label} active={ages?.minAge === range.minAge && ages?.maxAge === range.maxAge}
+        onPress={() => applyAge(range)} />)}
+      <Choice compact label="직접 설정" active={customAge} onPress={() => setCustomAge(!customAge)} />
+    </Row>
+    {customAge && <View style={styles.ageFields}>
+      <Row style={styles.wrap}>
+        <Field label="최소 공개 나이" value={min} onChangeText={setMin} maxLength={3} keyboardType="number-pad" style={styles.ageField} />
+        <Field label="최대 공개 나이" value={max} onChangeText={setMax} maxLength={3} keyboardType="number-pad" style={styles.ageField} />
+      </Row>
+      <Button label="나이 범위 적용" compact variant="secondary" disabled={invalidAges} onPress={() =>
+        applyAge({ minAge: min ? +min : undefined, maxAge: max ? +max : undefined })} />
+      {invalidAges && <T type="small">19세부터 120세 사이의 범위를 입력해 주세요.</T>}
+    </View>}
+  </View>;
 }
 
 const styles = StyleSheet.create({

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import jpeg from 'jpeg-js';
+import { dispatchPush } from '../../../infrastructure/supabase/functions/_shared/push-worker.ts';
 import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
 
 const { env: stack, pgEnv: pg } = verifiedTestStack();
@@ -42,7 +43,7 @@ async function viewer(slot) {
 const rpc = (who, name, action, body = {}) => who.actor.rpc(name, { action, body });
 const moment = (who, action, body = {}) => rpc(who, 'group_moments', action, { room, ...body });
 const chat = (who, group = room) => data(rpc(who, 'app_query', 'chat', { id: group }));
-const send = (who, action, id, body, options = {}) => {
+const send = async (who, action, id, body, options = {}) => {
   const query = new URLSearchParams({ action, room: options.room ?? room, id });
   if (action === 'upload' && options.consent !== false) query.set('consent', 'true');
   if (options.mission) query.set('mission', options.mission);
@@ -51,7 +52,7 @@ const send = (who, action, id, body, options = {}) => {
     headers: { apikey: stack.PUBLISHABLE_KEY, authorization: 'Bearer ' + who.token,
       ...(body ? { 'content-type': 'image/jpeg' } : {}),
       ...(options.caption ? { 'x-moment-caption': encodeURIComponent(options.caption) } : {}) },
-  });
+  }).catch((cause) => { throw new Error('group-moments request failed during ' + action, { cause }); });
 };
 
 sql(`
@@ -172,9 +173,32 @@ assert.equal(JSON.stringify(card).includes('.jpg'), false);
 assert.equal((await data(peer.actor.from('messages').select('id').eq('id', card.id))).length, 1);
 assert.equal((await data(outsider.actor.from('messages').select('id').eq('id', card.id))).length, 0);
 
+sql(`update public.private_user_data set notifications_enabled=true where user_id='${uid(1)}';`);
+const momentDevice = 'ExpoPushToken[moment-lifecycle]';
+const registration = await data(author.actor.rpc('reconcile_push_installation', {
+  secret: randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', ''),
+  revision: 1, account: uid(1), expo_token: momentDevice, device_platform: 'ios', version: 'test',
+}));
+assert.equal(registration.registered, true);
 const reply = await data(rpc(peer, 'app_command', 'send_message', {
   groupId: room, replyId: card.id, text: '평소에도 카페에서 공부하는 편이에요?', clientId: randomUUID(),
 }));
+sql("update app_private.runtime set test_now=statement_timestamp()+interval '1 minute';");
+const outgoing = [];
+await dispatchPush(service, async (operation, messages) => {
+  assert.equal(operation, 'send');
+  outgoing.push(...messages);
+  return { data: messages.map(() => ({ status: 'ok', id: randomUUID() })) };
+});
+sql('update app_private.runtime set test_now=null;');
+const notification = outgoing.find((item) => item.data.reelComm?.messageId === reply.id);
+assert.equal(notification?.to, momentDevice);
+assert.equal(notification.data.kind, 'moment_reply');
+assert.equal(notification.data.accountId, uid(1));
+assert.equal(notification.data.reelComm.sender.id, uid(2));
+assert.equal(notification.data.reelComm.conversation.id, room);
+assert.equal(notification.data.reelComm.eventId, notification.data.eventId);
+assert.equal(notification.mutableContent, true);
 assert.equal((await chat(author)).find(({ id }) => id === reply.id).replyMomentId, id);
 assert.ok((await rpc(peer, 'app_command', 'send_message', {
   groupId: priorRoom, replyId: card.id, text: '다른 그룹 답장', clientId: randomUUID(),

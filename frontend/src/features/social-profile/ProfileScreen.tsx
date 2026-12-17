@@ -5,9 +5,8 @@ import { StyleSheet, View } from 'react-native';
 import { Busy, Button, useColors, ErrorText, NavRow, Row, Screen, T } from '@/components/ui';
 import { useFriendWallet } from '@/features/friend-groups/api';
 import { useMatchedFriends } from '@/features/activity-connections/api';
-import { supabase, useApp, useData } from '@/lib/api';
+import { signOutCurrentSession, useApp, useData } from '@/lib/api';
 import { interests, pilotOrigin } from '@/lib/config';
-import { detachPush } from '@/lib/push';
 import type { Self } from '@/lib/types';
 import { useOwnSocialProfile } from './api';
 import { ProfileHero } from './ProfileHero';
@@ -43,9 +42,7 @@ function ProfileContent({ self }: { self: Self }) {
     setBusy(true);
     setError(undefined);
     try {
-      await detachPush();
-      const { error: failure } = await supabase.auth.signOut({ scope: 'local' });
-      if (failure) throw new Error('로그아웃을 완료하지 못했어요.');
+      await signOutCurrentSession();
     } catch (failure) { setError(failure); }
     finally { setBusy(false); }
   }

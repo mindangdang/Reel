@@ -163,20 +163,41 @@ export type Database = {
       };
       device_tokens: {
         Row: {
+          app_version: string | null;
           created_at: string;
+          installation: string | null;
+          invalidated_at: string | null;
+          last_seen_at: string | null;
+          platform: string | null;
+          registration_id: string;
           token: string;
           user_id: string;
+          valid_until: string | null;
         };
         ComputedFields: never;
         Insert: {
+          app_version?: string | null;
           created_at: string;
+          installation?: string | null;
+          invalidated_at?: string | null;
+          last_seen_at?: string | null;
+          platform?: string | null;
+          registration_id?: string;
           token: string;
           user_id: string;
+          valid_until?: string | null;
         };
         Update: {
+          app_version?: string | null;
           created_at?: string;
+          installation?: string | null;
+          invalidated_at?: string | null;
+          last_seen_at?: string | null;
+          platform?: string | null;
+          registration_id?: string;
           token?: string;
           user_id?: string;
+          valid_until?: string | null;
         };
         Relationships: [
           {
@@ -761,6 +782,7 @@ export type Database = {
           experience_kind: string | null;
           id: string;
           path: string | null;
+          private_post: string | null;
           push_attempts: number;
           push_lease_until: string | null;
           push_processed_at: string | null;
@@ -776,6 +798,7 @@ export type Database = {
           experience_kind?: string | null;
           id?: string;
           path?: string | null;
+          private_post?: string | null;
           push_attempts?: number;
           push_lease_until?: string | null;
           push_processed_at?: string | null;
@@ -790,6 +813,7 @@ export type Database = {
           experience_kind?: string | null;
           id?: string;
           path?: string | null;
+          private_post?: string | null;
           push_attempts?: number;
           push_lease_until?: string | null;
           push_processed_at?: string | null;
@@ -1276,6 +1300,7 @@ export type Database = {
         };
         Returns: string;
       };
+      pilot_photo_retention: { Args: Record<PropertyKey, never>; Returns: Json };
       pilot_profile_photo: {
         Args: { actor: string; object_name?: string; operation: string };
         Returns: Json;
@@ -1283,6 +1308,26 @@ export type Database = {
       pilot_profile_photo_readable: { Args: { object_name: string }; Returns: boolean };
       product_observation: { Args: { action: string; body?: Json }; Returns: Json };
       program_exchange: { Args: { action: string; body?: Json }; Returns: Json };
+      push_authorize_deliveries: { Args: { batch: Json }; Returns: Json };
+      push_claim_receipts: { Args: { batch_limit: number }; Returns: Json };
+      push_claim_retries: { Args: { batch_limit: number }; Returns: Json };
+      push_delivery_metrics: { Args: Record<PropertyKey, never>; Returns: Json };
+      push_destination: { Args: { event: string }; Returns: string };
+      push_materialize_deliveries: { Args: { batch: Json }; Returns: Json };
+      push_preview_preference: { Args: Record<PropertyKey, never>; Returns: boolean };
+      push_record_receipts: { Args: { batch: Json }; Returns: undefined };
+      push_record_tickets: { Args: { batch: Json }; Returns: undefined };
+      reconcile_push_installation: {
+        Args: {
+          account?: string;
+          device_platform?: string;
+          expo_token?: string;
+          revision: number;
+          secret: string;
+          version?: string;
+        };
+        Returns: Json;
+      };
       record_face: {
         Args: { photo: string; ref: string; source: string; uid: string };
         Returns: undefined;

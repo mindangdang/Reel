@@ -37,6 +37,92 @@ export function authHeading(mode: AuthMode): { title: string } {
 }
 
 /**
+ * OAuth intent enforcement. Supabase creates an auth user for a first-time
+ * OAuth identity even on the login path, so membership must be gated after
+ * authentication: a login-intent identity that is not yet an active member
+ * stops at an explicit "continue as registration" confirmation instead of
+ * silently flowing into signup. Register intent, active members, restored
+ * and already-confirmed conversions proceed. Missing intent requires explicit confirmation. Membership itself still requires the full onboarding contract
+ * (policy consent, PASS identity, face, region, profile).
+ */
+type IntentGate = 'proceed' | 'confirm-registration';
+
+export function intentGate(input: {
+  intentMode: AuthMode | null;
+  isMember: boolean;
+  registrationConfirmed: boolean;
+}): IntentGate {
+  if (input.isMember || input.registrationConfirmed) return 'proceed';
+  return input.intentMode === 'register' ? 'proceed' : 'confirm-registration';
+}
+
+export type RecordedAuthIntent = {
+  uid: string;
+  mode: AuthMode;
+  provider: AuthProvider | 'email';
+  expiresAt: number;
+  sessionId?: string | null;
+  registrationConfirmed?: boolean;
+};
+
+/** Corrupt, expired or foreign-account intent records degrade to "no intent". */
+export function parseAuthIntent(raw: string | null, uid: string | null, now: number, sessionId: string | null): RecordedAuthIntent | null {
+  if (!raw || !uid) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object') return null;
+    const record = value as Record<string, unknown>;
+    const provider = record.provider === 'email' ? 'email' : parseAuthProvider(record.provider);
+    if (record.uid !== uid || !provider || !sessionId || record.sessionId !== sessionId) return null;
+    if (record.mode !== 'login' && record.mode !== 'register') return null;
+    if (typeof record.expiresAt !== 'number' || record.expiresAt <= now) return null;
+    return {
+      uid, sessionId, provider, mode: record.mode, expiresAt: record.expiresAt,
+      registrationConfirmed: record.registrationConfirmed === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Apple nonce pair: the SHA-256 hash goes to Apple, the raw nonce goes to
+ * Supabase, which hashes and compares it with the ID-token claim. Sending
+ * the same value to both sides, or only one side, fails verification.
+ */
+export function noncePair(rawNonce: string, hashedNonce: string): { raw: string; hashed: string } {
+  if (!/^[A-Za-z0-9-]{16,128}$/.test(rawNonce)) throw new Error('Invalid auth nonce');
+  if (!/^[0-9a-f]{64}$/.test(hashedNonce) || hashedNonce === rawNonce) throw new Error('Invalid auth nonce hash');
+  return { raw: rawNonce, hashed: hashedNonce };
+}
+
+type AppleFullName = {
+  givenName?: string | null;
+  familyName?: string | null;
+  middleName?: string | null;
+  nickname?: string | null;
+};
+
+/**
+ * Apple returns the name only on the first authorization. Capture it then;
+ * a later sign-in without a name must never overwrite the captured value,
+ * and Private Relay email is never used as an account-linking key.
+ */
+export function appleNameMetadata(name: AppleFullName | null | undefined): Record<string, string> | null {
+  if (!name) return null;
+  const given = name.givenName?.trim();
+  const family = name.familyName?.trim();
+  const full = [family, given].filter(Boolean).join('').trim()
+    || [given, name.middleName?.trim(), family].filter(Boolean).join(' ').trim();
+  if (!full) return null;
+  return {
+    full_name: full,
+    ...(given ? { given_name: given } : {}),
+    ...(family ? { family_name: family } : {}),
+  };
+}
+
+/**
  * Demo-only mock account. The password is a generated throwaway credential for
  * a local Supabase stack; it is only ever stored by the mock registry, which
  * is unreachable outside mock mode.

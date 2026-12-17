@@ -23,21 +23,43 @@ export function ChatMessageItem({ message, uid, groupId, canChat, showActivities
   const moment = message.kind === 'MOMENT';
   if (moment && (!message.moment || !momentControls || !uid)) return null;
   return <View style={{ gap: 4, marginBottom: 8, alignSelf: own ? 'flex-end' : 'flex-start', maxWidth: moment ? 320 : '72%', width: moment ? '86%' : undefined }}>
-    {!own && onProfile && author && message.name ? <Row>
+    <MessageHeader message={message} own={own} author={author} onProfile={onProfile} />
+    {message.moment && momentControls && uid ? <MomentMessage {...momentControls} moment={message.moment} uid={uid} room={groupId}
+      own={own} canChat={canChat} onReply={() => onReply(message)} onReport={() => onReport(message.id)} />
+      : <TextBubble message={message} own={own} canChat={canChat} author={author}
+          onReply={onReply} onReport={onReport} />}
+  </View>;
+}
+
+function MessageHeader({ message, own, author, onProfile }: {
+  message: Message; own: boolean; author?: string | null; onProfile?: (id: string) => void;
+}) {
+  const colors = useColors();
+  if (!own && onProfile && author && message.name) {
+    return <Row>
       <Pressable accessibilityRole="button" accessibilityLabel={message.name} onPress={() => onProfile(author)} style={{ minHeight: 44, justifyContent: 'center', flexShrink: 1 }}>
         <T type="caption" style={{ fontWeight: '700' }}>{message.name}</T>
       </Pressable>
       <T type="caption" color={colors.textSecondary} style={styles.time}>{timeLabel(message.createdAt)}</T>
-    </Row> : <T type="caption" color={colors.textSecondary} style={styles.time}>
-      {own ? '나' : (message.name ?? '이전 구성원')} · {timeLabel(message.createdAt)}
-    </T>}
-    {message.moment && momentControls && uid ? <MomentMessage {...momentControls} moment={message.moment} uid={uid} room={groupId}
-      own={own} canChat={canChat} onReply={() => onReply(message)} onReport={() => onReport(message.id)} /> : <>
+    </Row>;
+  }
+  return <T type="caption" color={colors.textSecondary} style={styles.time}>
+    {own ? '나' : (message.name ?? '이전 구성원')} · {timeLabel(message.createdAt)}
+  </T>;
+}
+
+function TextBubble({ message, own, canChat, author, onReply, onReport }: {
+  message: Message; own: boolean; canChat: boolean; author?: string | null;
+  onReply: (message: Message) => void; onReport: (id: string) => void;
+}) {
+  const colors = useColors();
+  const reply = message.replyText || message.replyMomentId;
+  return <>
     <View style={{
       backgroundColor: own ? colors.actionPrimary : colors.surfaceSubtle, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 20, gap: 4,
       borderBottomRightRadius: own ? 6 : 20, borderBottomLeftRadius: own ? 20 : 6,
     }}>
-      {(message.replyText || message.replyMomentId) ? <T numberOfLines={1} type="caption" color={own ? colors.actionForeground : colors.textSecondary}
+      {reply ? <T numberOfLines={1} type="caption" color={own ? colors.actionForeground : colors.textSecondary}
         style={{ borderLeftWidth: 2, borderColor: own ? colors.actionForeground : colors.borderStrong, paddingLeft: 7 }}>
         ↳ {message.replyName ? message.replyName + ' · ' : ''}{message.replyText || '공유한 사진'}
       </T> : null}
@@ -47,8 +69,7 @@ export function ChatMessageItem({ message, uid, groupId, canChat, showActivities
       {canChat && author ? <Button label="답장" compact variant="ghost" onPress={() => onReply(message)} /> : null}
       {!own && <Button label="신고" compact variant="ghost" onPress={() => onReport(message.id)} />}
     </Row>
-    </>}
-  </View>;
+  </>;
 }
 
 const styles = StyleSheet.create({ time: { fontVariant: ['tabular-nums'] } });

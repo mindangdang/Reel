@@ -62,16 +62,8 @@ function Application({ partner, done }: { partner?: Partner; done: () => void })
 }
 
 function PartnerCard({ partner }: { partner: Partner }) {
-  const [business, setBusiness] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [managing, setManaging] = useState(false);
   const [resubmit, setResubmit] = useState(false);
-  const [introduction, setIntroduction] = useState(partner.introduction);
-  const [contact, setContact] = useState(partner.contact ?? '');
-  const [note, setNote] = useState('');
-  const [review, setReview] = useState<Partner['status']>();
   const write = usePartnerWrite();
-  const [demand, setDemand] = useState(false);
   const manage = partner.status === 'APPROVED' && (partner.role === 'ADMIN' || partner.role === 'PLATFORM');
   return <Card>
     <Row style={{ flexWrap: 'wrap' }}>
@@ -85,38 +77,69 @@ function PartnerCard({ partner }: { partner: Partner }) {
     {partner.status === 'NEEDS_CHANGES' && partner.role !== 'PLATFORM' &&
       <Button label="수정 요청 확인" variant="secondary" onPress={() => setResubmit(!resubmit)} />}
     {resubmit && <Application partner={partner} done={() => setResubmit(false)} />}
-    {partner.role === 'PLATFORM' && transitions[partner.status] && <>
-      <T type="h3">운영 자격 검토</T>
-      <Row style={{ flexWrap: 'wrap' }}>{transitions[partner.status]?.map((entry) =>
-        <Choice key={entry} label={statusLabels[entry]} active={entry === review} onPress={() => setReview(entry)} />)}</Row>
-      {review && <>
-        <Field label="검토 의견" value={note} onChangeText={setNote} maxLength={500} multiline />
-        <Button label="운영 자격 변경 확정" busy={write.isPending} disabled={review !== 'APPROVED' && note.trim().length < 2}
-          onPress={() => write.mutate({ action: 'review', body: { id: partner.id, status: review, note } })} />
-      </>}
+    {partner.role === 'PLATFORM' && transitions[partner.status] &&
+      <ReviewSection partner={partner} write={write} />}
+    {manage && <ManageSection partner={partner} write={write} />}
+    {partner.status === 'APPROVED' && (manage || partner.role === 'OPERATOR') &&
+      <DemandToggle partner={partner} />}
+    {(partner.role === 'PLATFORM' || partner.role === 'ADMIN' || partner.role === 'OPERATOR') &&
+      <BusinessToggle partner={partner} />}
+    <ErrorText error={write.error} />
+  </Card>;
+}
+
+type PartnerWrite = ReturnType<typeof usePartnerWrite>;
+
+function ReviewSection({ partner, write }: { partner: Partner; write: PartnerWrite }) {
+  const [note, setNote] = useState('');
+  const [review, setReview] = useState<Partner['status']>();
+  return <>
+    <T type="h3">운영 자격 검토</T>
+    <Row style={{ flexWrap: 'wrap' }}>{transitions[partner.status]?.map((entry) =>
+      <Choice key={entry} label={statusLabels[entry]} active={entry === review} onPress={() => setReview(entry)} />)}</Row>
+    {review && <>
+      <Field label="검토 의견" value={note} onChangeText={setNote} maxLength={500} multiline />
+      <Button label="운영 자격 변경 확정" busy={write.isPending} disabled={review !== 'APPROVED' && note.trim().length < 2}
+        onPress={() => write.mutate({ action: 'review', body: { id: partner.id, status: review, note } })} />
     </>}
-    {manage && <Row style={{ flexWrap: 'wrap' }}>
+  </>;
+}
+
+function ManageSection({ partner, write }: { partner: Partner; write: PartnerWrite }) {
+  const [editing, setEditing] = useState(false);
+  const [managing, setManaging] = useState(false);
+  const [introduction, setIntroduction] = useState(partner.introduction);
+  const [contact, setContact] = useState(partner.contact ?? '');
+  return <>
+    <Row style={{ flexWrap: 'wrap' }}>
       <Button label={editing ? '프로필 수정 닫기' : '공급자 프로필 편집'} variant="secondary" onPress={() => setEditing(!editing)} />
       <Button label={managing ? '권한 관리 닫기' : '운영 권한 관리'} variant="secondary" onPress={() => setManaging(!managing)} />
-    </Row>}
-    {manage && editing && <>
+    </Row>
+    {editing && <>
       <Field label="공개 소개" value={introduction} onChangeText={setIntroduction} maxLength={1000} multiline />
       <Field label="비공개 운영 연락처" value={contact} onChangeText={setContact} maxLength={200} />
       <Button label="공급자 프로필 저장" busy={write.isPending} disabled={introduction.trim().length < 5 || contact.trim().length < 5}
         onPress={() => write.mutate({ action: 'profile', body: { id: partner.id, introduction, contact } },
           { onSuccess: () => setEditing(false) })} />
     </>}
-    {manage && managing && <MemberEditor partner={partner} />}
-    {partner.status === 'APPROVED' && (manage || partner.role === 'OPERATOR') && <>
-      <Button label={demand ? '희망 활동 닫기' : '생활권의 희망 활동 보기'} variant="secondary" onPress={() => setDemand(!demand)} />
-      {demand && <ProviderDemand partner={partner.id} />}
-    </>}
-    {(partner.role === 'PLATFORM' || partner.role === 'ADMIN' || partner.role === 'OPERATOR') && <>
-      <Button label={business ? '사업 성과 닫기' : '고객 유입과 수수료 보기'} variant="secondary" onPress={() => setBusiness(!business)} />
-      {business && <PartnerBusiness partner={partner.id} platform={partner.role === 'PLATFORM'} />}
-    </>}
-    <ErrorText error={write.error} />
-  </Card>;
+    {managing && <MemberEditor partner={partner} />}
+  </>;
+}
+
+function DemandToggle({ partner }: { partner: Partner }) {
+  const [demand, setDemand] = useState(false);
+  return <>
+    <Button label={demand ? '희망 활동 닫기' : '생활권의 희망 활동 보기'} variant="secondary" onPress={() => setDemand(!demand)} />
+    {demand && <ProviderDemand partner={partner.id} />}
+  </>;
+}
+
+function BusinessToggle({ partner }: { partner: Partner }) {
+  const [business, setBusiness] = useState(false);
+  return <>
+    <Button label={business ? '사업 성과 닫기' : '고객 유입과 수수료 보기'} variant="secondary" onPress={() => setBusiness(!business)} />
+    {business && <PartnerBusiness partner={partner.id} platform={partner.role === 'PLATFORM'} />}
+  </>;
 }
 
 function MemberEditor({ partner }: { partner: Partner }) {
