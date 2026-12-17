@@ -18,7 +18,7 @@ struct RegionStepView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
-    private enum Notice: Equatable { case denied, failed, unnamed, approximate, format }
+    private enum Notice: Equatable { case denied, failed, unnamed, approximate, format, broad, unknown }
 
     private static let seoul = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 37.5535, longitude: 126.9810),
@@ -30,7 +30,11 @@ struct RegionStepView: View {
     ]
 
     private var trimmed: String { model.region.trimmingCharacters(in: .whitespaces) }
-    private var isValid: Bool { trimmed.wholeMatch(of: /[가-힣]{1,12}[구시군]/) != nil }
+    /// 서울시·부산광역시처럼 구까지 적어야 하는 이름. 광주시는 경기도에도 있어서 막지 않는다.
+    private var isBroad: Bool {
+        trimmed.hasSuffix("특별시") || trimmed.hasSuffix("광역시") || ["서울시", "부산시", "대구시", "인천시", "대전시", "울산시"].contains(trimmed)
+    }
+    private var isValid: Bool { trimmed.wholeMatch(of: /[가-힣]{1,12}[구시군]/) != nil && !isBroad }
     private var suggestions: [String] {
         guard isFocused, !trimmed.isEmpty, !isValid else { return [] }
         return Array(Self.seoulDistricts.filter { $0.hasPrefix(trimmed) }.prefix(3))
@@ -82,6 +86,7 @@ struct RegionStepView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { controls }
         .background(ReelBrand.background.ignoresSafeArea())
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)  // 더 커지면 글이 지도와 동네 이름을 덮는다
         .navigationBarTitleDisplayMode(.inline)
         .task(id: model.region) { await showTypedRegion() }
         .task {
@@ -137,10 +142,10 @@ struct RegionStepView: View {
                 }
             }
 
-            OnboardingPrimaryButton(title: tr("이 동네로 할게요"), isReady: isValid && !isLocating, onNotReady: { if !isLocating { notice = .format } }) {
+            OnboardingPrimaryButton(title: tr("이 동네로 할게요"), isReady: isValid && !isLocating, onNotReady: { if !isLocating { notice = isBroad ? .broad : .format } }) {
                 isFocused = false
                 model.region = trimmed
-                model.path.append(.nickname)
+                model.advance(from: .region)
             }
             OnboardingProgressBar(progress: OnboardingStep.region.progress)
         }
@@ -159,7 +164,7 @@ struct RegionStepView: View {
                 .autocorrectionDisabled()
                 .submitLabel(.done)
                 .focused($isFocused)
-                .onSubmit { if !trimmed.isEmpty, !isValid { notice = .format } }
+                .onSubmit { if !trimmed.isEmpty, !isValid { notice = isBroad ? .broad : .format } }
             if !model.region.isEmpty {
                 Button(tr("지우기"), systemImage: "xmark.circle.fill") {
                     model.region = ""
@@ -205,6 +210,8 @@ struct RegionStepView: View {
         case .failed: tr("위치를 찾지 못했어요. 동네 이름을 직접 적어 주세요.")
         case .unnamed: tr("여기 동네 이름은 못 찾았어요. 직접 적어 주세요.")
         case .approximate: tr("동네가 다르면 직접 고쳐 주세요.")
+        case .broad: tr("조금 넓어요! 구 이름으로 적어 주세요. 예: 마포구")
+        case .unknown: tr("지도에는 없는 이름이에요. 맞는지 한번 봐 주세요.")
         case .format: tr("구·시·군까지 한 단어로 적어 주세요. 예: 마포구")
         }
     }
@@ -214,6 +221,9 @@ struct RegionStepView: View {
     private func pick(_ name: String) {
         Haptic.select()
         model.region = name
+        // 예전 자리를 비워야 고른 동네로 지도가 옮겨 간다.
+        model.coordinate = nil
+        center = nil
         isFocused = false
     }
 
@@ -224,17 +234,20 @@ struct RegionStepView: View {
     }
 
     private func useCurrentLocation() async {
+        guard !isLocating else { return }  // 자동으로 찾는 중에 화살표를 눌러도 한 번만 찾는다
         isFocused = false
         notice = nil
         isLocating = true
+        let before = model.region
         defer { isLocating = false }
         do {
             let location = try await locator.current()
+            guard model.path.last == .region else { return }  // 찾는 사이에 나갔다
             // 이름을 찾기 전에 지도부터 내 자리로 옮긴다.
             showsMe = true
             focusMap(on: location.coordinate)
             guard let region = try? await RegionLocator.district(at: location) else { notice = .unnamed; return }
-            guard !isFocused else { return }  // 찾는 사이에 직접 적기 시작했으면 그 글을 지킨다
+            guard model.path.last == .region, !isFocused, model.region == before else { return }  // 찾는 사이에 직접 적기 시작했으면 그 글을 지킨다
             model.coordinate = location.coordinate
             center = location.coordinate
             model.region = region
@@ -249,14 +262,24 @@ struct RegionStepView: View {
 
     /// 손으로 적은 동네를 지도에서 보여 준다. 거리 매칭용 위치로 저장하지는 않는다.
     private func showTypedRegion() async {
-        if isFocused || (isValid && notice == .format) { notice = nil }
-        guard isValid, isFocused || center == nil else { return }
+        if isFocused || (isValid && (notice == .format || notice == .broad)) { notice = nil }
+        guard isValid, isFocused || (center == nil && model.coordinate == nil) else { return }
+        // 적은 동네와 예전 위치가 짝이 맞지 않게 저장되지 않도록 먼저 비운다.
+        model.coordinate = nil
+        center = nil
         try? await Task.sleep(for: .milliseconds(350))
         guard !Task.isCancelled else { return }
         let query = Self.seoulDistricts.contains(trimmed) ? "서울특별시 \(trimmed)" : trimmed
-        guard let found = try? await CLGeocoder().geocodeAddressString(query, in: nil, preferredLocale: Locale(identifier: "ko_KR")).first?.location,
-              !Task.isCancelled else { return }
-        model.coordinate = nil
+        let found: CLLocation
+        do {
+            guard let place = try await CLGeocoder().geocodeAddressString(query, in: nil, preferredLocale: Locale(identifier: "ko_KR")).first?.location else { return }
+            found = place
+        } catch {
+            // 연결이 끊긴 것과 없는 이름을 가린다. 없는 이름이어도 막지는 않는다.
+            if !Task.isCancelled, (error as? CLError)?.code == .geocodeFoundNoResult { notice = .unknown }
+            return
+        }
+        guard !Task.isCancelled else { return }
         showsMe = false
         center = found.coordinate
         focusMap(on: found.coordinate)
@@ -305,13 +328,18 @@ final class RegionLocator: NSObject, CLLocationManagerDelegate {
         var words: [String] = []
         if #available(iOS 26.0, *), let request = MKReverseGeocodingRequest(location: location) {
             request.preferredLocale = Locale(identifier: "ko_KR")
-            let address = try await request.mapItems.first?.address
+            let item = try await request.mapItems.first
+            // 도쿄의 "신주쿠구"처럼 한국 밖에도 구로 끝나는 이름이 있다.
+            guard item?.addressRepresentations?.region?.identifier == "KR" else { throw Failure.notFound }
+            let address = item?.address
             words = (address?.shortAddress ?? address?.fullAddress ?? "").split(separator: " ").map(String.init)
         } else {
             let place = try await CLGeocoder().reverseGeocodeLocation(location, preferredLocale: Locale(identifier: "ko_KR")).first
+            guard place?.isoCountryCode == "KR" else { throw Failure.notFound }
             words = [place?.subAdministrativeArea, place?.locality].compactMap { $0 }
         }
         let isMetropolis = { (word: String) in ["특별시", "광역시", "특별자치시"].contains { word.hasSuffix($0) } }
+        if words.contains("세종특별자치시") { return "세종시" }  // 세종에는 구가 없다
         // 구가 있으면 구를, 없으면 시·군을 쓴다. 특별시·광역시까지만 나오면 너무 넓어서 직접 적게 한다.
         guard let found = words.first(where: { $0.hasSuffix("구") })
             ?? words.first(where: { ($0.hasSuffix("시") && !isMetropolis($0)) || $0.hasSuffix("군") }) else { throw Failure.notFound }

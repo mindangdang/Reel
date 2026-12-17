@@ -38,12 +38,13 @@ struct InterestsStepView: View {
         }.sorted { $0.people > $1.people })
     }
 
+    private var word: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var results: [Section] {
-        let word = query.trimmingCharacters(in: .whitespaces)
         guard !word.isEmpty else { return Self.sections }
         return Self.sections.compactMap { section in
             if section.category.label.localizedStandardContains(word) { return section }
-            let items = section.items.filter { $0.label.localizedStandardContains(word) }
+            // id가 영어 낱말이라 한국어 화면에서 "run"을 쳐도 찾는다.
+            let items = section.items.filter { $0.label.localizedStandardContains(word) || $0.id.hasPrefix(word.lowercased()) }
             return items.isEmpty ? nil : Section(category: section.category, items: items)
         }
     }
@@ -53,7 +54,7 @@ struct InterestsStepView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 30) {
-                if query.isEmpty {
+                if word.isEmpty {
                     Text(tr("숫자는 같은 걸 좋아하는 사람 수예요."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -76,7 +77,7 @@ struct InterestsStepView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.immediately)
-        .overlay { if results.isEmpty { ContentUnavailableView.search(text: query) } }
+        .overlay { if results.isEmpty { ContentUnavailableView.search(text: word) } }
         .background(ReelBrand.background.ignoresSafeArea())
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(tr("관심사 검색")))
         .autocorrectionDisabled()
@@ -91,7 +92,7 @@ struct InterestsStepView: View {
                 .padding(.vertical, 7)
                 .background(.regularMaterial, in: Capsule())
                 .animation(.rState, value: model.interests.count)
-            OnboardingPrimaryButton(title: tr("다음"), isReady: isReady) { model.path.append(.friend) }
+            OnboardingPrimaryButton(title: tr("다음"), isReady: isReady) { model.advance(from: .interests) }
             OnboardingProgressBar(progress: OnboardingStep.interests.progress)
         }
     }

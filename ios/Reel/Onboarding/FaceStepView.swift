@@ -106,7 +106,7 @@ struct FaceStepView: View {
     @ViewBuilder private var footer: some View {
         switch phase {
         case .ready, .retake:
-            HStack(spacing: 10) {
+            OnboardingButtonPair {
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     OnboardingSecondaryLabel(title: tr("앨범"))
                 }
@@ -115,7 +115,7 @@ struct FaceStepView: View {
                 OnboardingPrimaryButton(title: phase == .ready ? tr("사진 찍기") : tr("다시 찍기"), showsArrow: false, action: takePhoto)
             }
         case .review, .checking:
-            HStack(spacing: 10) {
+            OnboardingButtonPair {
                 Button { reset() } label: { OnboardingSecondaryLabel(title: tr("다시 고르기")) }
                     .onboardingSecondaryButton()
                     .disabled(phase == .checking)
@@ -126,7 +126,7 @@ struct FaceStepView: View {
                 ) { submit(passes: true) }
             }
         case .verified:
-            OnboardingPrimaryButton(title: tr("계속")) { model.path.append(.region) }
+            OnboardingPrimaryButton(title: tr("계속")) { model.advance(from: .face) }
         }
     }
 
@@ -142,6 +142,7 @@ struct FaceStepView: View {
 
     private func review(_ image: UIImage) {
         Haptic.medium()
+        let image = Self.shrunk(image)
         withAnimation(.smooth(duration: 0.35)) {
             candidate = image
             ring = 0
@@ -154,7 +155,17 @@ struct FaceStepView: View {
         withAnimation(.rState) { candidate = nil; ring = 0; phase = .ready }
     }
 
+    /// 긴 쪽 1600픽셀로 줄인다. 원본은 너무 커서 들고 있거나 올리기에 무겁다.
+    private static func shrunk(_ image: UIImage) -> UIImage {
+        let longest = max(image.size.width, image.size.height) * image.scale
+        guard longest > 1600 else { return image }
+        let ratio = 1600 / longest
+        let size = CGSize(width: image.size.width * image.scale * ratio, height: image.size.height * image.scale * ratio)
+        return image.preparingThumbnail(of: size) ?? image
+    }
+
     private func submit(passes: Bool) {
+        guard phase != .checking else { return }
         Task {
             withAnimation(.rState) { phase = .checking }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 1.8)) { ring = passes ? 1 : 0.45 }

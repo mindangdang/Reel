@@ -52,13 +52,20 @@ final class OnboardingModel {
     /// 초대를 보낸 친구들. 한 팀은 둘이라 가장 먼저 수락한 친구와 팀이 된다.
     var invited: [OnboardingFriend] = []
     var hasInvited: Bool { friend.map(isInvited) ?? false }
-    func isInvited(_ friend: OnboardingFriend) -> Bool { invited.contains { $0.digits == friend.digits } }
+    func isInvited(_ friend: OnboardingFriend) -> Bool { invited.contains { country.key($0.phone) == country.key(friend.phone) } }
+    func isMe(_ friend: OnboardingFriend) -> Bool { country.key(friend.phone) == country.key(phone) }
     var acceptsMarketing = false
 
     /// 서버 대신 이 기기에 "가입한 방법"을 기억한다 (민준님 mock-accounts.ts와 같은 역할).
     private static let registryKey = "reel.mock.providers"
     static func hasAccount(_ provider: AuthProvider) -> Bool {
         (UserDefaults.standard.stringArray(forKey: registryKey) ?? []).contains(provider.rawValue)
+    }
+
+    /// 다음 단계로 한 칸 간다. 지금 보고 있는 단계가 아니면 무시해서, 빠르게 두 번 누르거나 뒤로 간 뒤에 늦게 끝난 일이 화면을 또 밀지 않는다.
+    func advance(from step: OnboardingStep?) {
+        guard path.last == step, let next = OnboardingStep(rawValue: (step?.rawValue ?? -1) + 1) else { return }
+        path.append(next)
     }
 
     func begin(with provider: AuthProvider) {
@@ -100,6 +107,25 @@ final class OnboardingModel {
         }
         store.createTeam(tagline: user.bio)
         store.phase = .main
+    }
+}
+
+// MARK: 글자 검사
+
+extension String {
+    /// 0~9만. 전각·태국어·아랍어 숫자는 0~9로 바꾸고, ²·①·½ 같은 모양 글자는 버린다.
+    var plainDigits: String {
+        String(unicodeScalars.compactMap { scalar -> Character? in
+            guard scalar.properties.generalCategory == .decimalNumber, let value = scalar.properties.numericValue else { return nil }
+            return Character(String(Int(value)))
+        })
+    }
+    /// 공백이나 폭 없는 글자만 있으면 거짓
+    var hasVisibleText: Bool {
+        unicodeScalars.contains {
+            !$0.properties.isWhitespace && !$0.properties.isDefaultIgnorableCodePoint && $0.value != 0x2800
+                && ![.control, .format].contains($0.properties.generalCategory)
+        }
     }
 }
 
@@ -275,6 +301,7 @@ extension View {
             .padding(.horizontal, 20)
             .padding(.top, 10)
             .padding(.bottom, 16)
+            .modifier(LargeTextBacking())
         if #available(iOS 26.0, *) {
             safeAreaBar(edge: .bottom, spacing: 0) { content }
         } else {
@@ -289,6 +316,18 @@ extension View {
             glassEffect(selected ? .regular.tint(accent).interactive() : .regular.interactive(), in: shape)
         } else {
             background(selected ? AnyShapeStyle(accent) : AnyShapeStyle(.ultraThinMaterial), in: shape)
+        }
+    }
+}
+
+/// 글자를 아주 크게 쓰면 내용이 아래 버튼 뒤로 길게 지나가서 글자끼리 겹쳐 보인다. 그때만 바탕을 깐다.
+private struct LargeTextBacking: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    func body(content: Content) -> some View {
+        if typeSize.isAccessibilitySize {
+            content.frame(maxWidth: .infinity).background(ReelBrand.background.ignoresSafeArea(edges: .bottom))
+        } else {
+            content
         }
     }
 }
@@ -420,6 +459,15 @@ struct OnboardingSecondaryLabel: View {
     }
 }
 
+/// 버튼 두 개를 나란히. 글자를 아주 크게 쓰는 사람에게는 위아래로 쌓아 글자가 잘리지 않게 한다.
+struct OnboardingButtonPair<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var body: some View {
+        (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) { content }
+    }
+}
+
 extension View {
     func onboardingSecondaryButton() -> some View { buttonStyle(TapStyle()) }
 }
@@ -447,6 +495,7 @@ struct ProviderButton: View {
             }
             .font(.headline)
             .foregroundStyle(isInverted ? .white : .black)
+            .padding(.horizontal, 20)
             .frame(maxWidth: .infinity, minHeight: 54)
             .background(isInverted ? .black : .white, in: Capsule())
             .overlay { if scheme == .light, provider == .google { Capsule().strokeBorder(.black.opacity(0.16)) } }

@@ -9,8 +9,6 @@ struct OnboardingFriend: Equatable {
     var name: String
     var phone: String
     var photo: UIImage?
-    /// 같은 사람인지 가릴 때 쓴다. "010-1234-5678"과 "010 1234 5678"은 같다.
-    var digits: String { phone.filter(\.isNumber) }
 }
 
 struct FriendStepView: View {
@@ -21,7 +19,7 @@ struct FriendStepView: View {
     @State private var warning: String?
 
     /// 가운데 자리에 있는 친구를 뺀, 이미 초대한 친구들
-    private var others: [OnboardingFriend] { model.invited.filter { $0.digits != model.friend?.digits } }
+    private var others: [OnboardingFriend] { model.invited.filter { invited in model.friend.map { model.country.key($0.phone) != model.country.key(invited.phone) } ?? true } }
 
     var body: some View {
         OnboardingPage(title: title, subtitle: warning ?? subtitle, isWarning: warning != nil, progress: OnboardingStep.friend.progress) {
@@ -43,7 +41,7 @@ struct FriendStepView: View {
             }
             .padding(.vertical, 8)
         } footer: {
-            HStack(spacing: 10) {
+            OnboardingButtonPair {
                 Button(action: secondaryAction) { OnboardingSecondaryLabel(title: secondaryTitle) }
                     .onboardingSecondaryButton()
                     .disabled(isSending)
@@ -53,7 +51,7 @@ struct FriendStepView: View {
                     isBusy: isSending,
                     demo: model.friend == nil || model.hasInvited ? [] : [("초대 실패", { send(fails: true) })]
                 ) {
-                    if model.hasInvited { model.path.append(.consent) } else if model.friend == nil { choose() } else { send(fails: false) }
+                    if model.hasInvited { model.advance(from: .friend) } else if model.friend == nil { choose() } else { send(fails: false) }
                 }
             }
         }
@@ -79,7 +77,7 @@ struct FriendStepView: View {
     }
 
     private func secondaryAction() {
-        if model.friend == nil { model.path.append(.consent); return }
+        if model.friend == nil { model.advance(from: .friend); return }
         guard !model.hasInvited, let last = model.invited.last else { choose(); return }
         // 더 초대하려다 그만두면 마지막에 초대한 친구로 돌아간다.
         warning = nil
@@ -89,7 +87,7 @@ struct FriendStepView: View {
     private var invitedRow: some View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 12) {
-                ForEach(others, id: \.digits) { friend in
+                ForEach(others, id: \.phone) { friend in
                     VStack(spacing: 6) {
                         FriendFace(friend: friend, size: 48)
                         Text(friend.name).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.secondary)
@@ -121,6 +119,11 @@ struct FriendStepView: View {
 
     private func choose() {
         picker.present { friend in
+            guard !model.isMe(friend) else {
+                Haptic.warning()
+                warning = tr("그건 내 번호예요! 친구를 골라 주세요.")
+                return
+            }
             guard !model.isInvited(friend) else {
                 Haptic.warning()
                 warning = tr("\(friend.name) 님은 벌써 초대했어요!")
@@ -133,7 +136,7 @@ struct FriendStepView: View {
     }
 
     private func send(fails: Bool) {
-        guard let friend = model.friend else { return }
+        guard !isSending, let friend = model.friend else { return }
         Task {
             isSending = true
             warning = nil
@@ -169,7 +172,7 @@ private struct FriendFace: View {
     }
 }
 
-/// 시스템 주소록 선택 창. 전화번호가 있는 사람만 고를 수 있다.
+/// 시스템 주소록 선택 창. 전화번호가 있는 사람만 고를 수 있고, 번호가 여러 개면 시스템이 어느 번호인지 물어본다.
 @MainActor
 final class ContactPicker: NSObject, CNContactPickerDelegate {
     private var onPick: ((OnboardingFriend) -> Void)?
@@ -182,12 +185,21 @@ final class ContactPicker: NSObject, CNContactPickerDelegate {
         let picker = CNContactPickerViewController()
         picker.delegate = self
         picker.predicateForEnablingContact = NSPredicate(format: "phoneNumbers.@count > 0")
+        picker.predicateForSelectionOfContact = NSPredicate(format: "phoneNumbers.@count == 1")
         picker.displayedPropertyKeys = [CNContactPhoneNumbersKey]
         top.present(picker, animated: true)
     }
 
     nonisolated func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
-        let phone = contact.phoneNumbers.first?.value.stringValue ?? ""
+        finish(contact, phone: contact.phoneNumbers.first?.value.stringValue)
+    }
+
+    nonisolated func contactPicker(_ picker: CNContactPickerViewController, didSelect property: CNContactProperty) {
+        finish(property.contact, phone: (property.value as? CNPhoneNumber)?.stringValue)
+    }
+
+    private nonisolated func finish(_ contact: CNContact, phone: String?) {
+        guard let phone else { return }
         let name = CNContactFormatter.string(from: contact, style: .fullName) ?? phone
         let photo = (contact.imageDataAvailable ? contact.thumbnailImageData : nil).flatMap(UIImage.init(data:))
         Task { @MainActor in onPick?(OnboardingFriend(name: name, phone: phone, photo: photo)) }

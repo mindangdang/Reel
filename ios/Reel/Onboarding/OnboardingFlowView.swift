@@ -92,7 +92,7 @@ private struct IdentityStepView: View {
                 demo: [("인증 실패", { verify(.failed) }), ("만 19세 미만", { verify(.underage) })]
             ) {
                 switch phase {
-                case .verified: model.path.append(.face)
+                case .verified: model.advance(from: .identity)
                 case .underage: store.phase = .welcome
                 default: verify(.verified)
                 }
@@ -141,6 +141,7 @@ private struct IdentityStepView: View {
     }
 
     private func verify(_ result: Phase) {
+        guard phase != .checking else { return }
         Task {
             withAnimation(.rState) { phase = .checking }
             try? await Task.sleep(for: .seconds(1.4))
@@ -185,7 +186,7 @@ private struct NicknameStepView: View {
     @FocusState private var isFocused: Bool
     private let limit = 24
 
-    private var isValid: Bool { !model.nickname.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var isValid: Bool { model.nickname.hasVisibleText }
 
     var body: some View {
         @Bindable var model = model
@@ -199,6 +200,7 @@ private struct NicknameStepView: View {
                 OnboardingPhoto(size: 84)
                 OnboardingInput(placeholder: tr("닉네임"), text: $model.nickname, isFocused: $isFocused)
                     .textContentType(.nickname)
+                    .accessibilityLabel(tr("닉네임"))
                     .autocorrectionDisabled()
                     .submitLabel(.next)
                     .onSubmit(next)
@@ -215,7 +217,7 @@ private struct NicknameStepView: View {
     private func next() {
         guard isValid else { return }
         isFocused = false
-        model.path.append(.gender)
+        model.advance(from: .nickname)
     }
 }
 
@@ -276,7 +278,7 @@ private struct GenderStepView: View {
             }
         } footer: {
             OnboardingPrimaryButton(title: tr("다음"), isReady: model.gender != nil) {
-                model.path.append(.bio)
+                model.advance(from: .gender)
             }
         }
     }
@@ -293,7 +295,7 @@ private struct BioStepView: View {
 
     /// 쓰는 중에는 커서와 겹치므로 예시를 아래 안내 글에 보여 준다.
     private var example: String { tr("주말엔 새로 생긴 카페를 찾아다녀요") }
-    private var isReady: Bool { model.bio.trimmingCharacters(in: .whitespacesAndNewlines).count >= minimum }
+    private var isReady: Bool { model.bio.trimmingCharacters(in: .whitespacesAndNewlines).count >= minimum && model.bio.hasVisibleText }
 
     var body: some View {
         @Bindable var model = model
@@ -312,10 +314,14 @@ private struct BioStepView: View {
                 .onSubmit(next)
                 .focused($isFocused)
                 .accessibilityLabel(tr("자기소개"))
-                .onChange(of: model.bio) { _, new in
+                .onChange(of: model.bio) { old, new in
                     showsWarning = false
-                    // 세로로 늘어나는 입력칸은 "다음" 키가 줄바꿈으로 들어온다.
-                    if new.contains("\n") { model.bio = new.replacingOccurrences(of: "\n", with: ""); next() } else if new.count > limit { model.bio = String(new.prefix(limit)) }
+                    // 세로로 늘어나는 입력칸은 "다음" 키가 줄바꿈으로 들어온다. 여러 줄을 붙여넣은 것이면 띄어쓰기로 잇고 넘어가지 않는다.
+                    if new.contains(where: \.isNewline) {
+                        let isNextKey = new.filter { !$0.isNewline } == old
+                        model.bio = isNextKey ? old : String(new.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(limit))
+                        if isNextKey { next() }
+                    } else if new.count > limit { model.bio = String(new.prefix(limit)) }
                 }
         } footer: {
             OnboardingPrimaryButton(title: tr("다음"), isReady: isReady, onNotReady: { showsWarning = true }, action: next)
@@ -325,8 +331,7 @@ private struct BioStepView: View {
 
     private func next() {
         guard isReady else { showsWarning = true; return }
-        guard model.path.last == .bio else { return }  // 줄바꿈과 "다음" 키가 함께 들어와도 한 번만 넘어간다.
         isFocused = false
-        model.path.append(.interests)
+        model.advance(from: .bio)
     }
 }

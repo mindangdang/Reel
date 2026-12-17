@@ -97,6 +97,7 @@ struct ConsentStepView: View {
     }
 
     private func start(fails: Bool) {
+        guard !isSaving else { return }
         Task {
             isSaving = true
             warning = nil

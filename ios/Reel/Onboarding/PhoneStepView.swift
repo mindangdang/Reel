@@ -27,7 +27,7 @@ struct PhoneCountry: Identifiable, Hashable {
 
     /// 자동 완성이 "+82 10-…"처럼 국가 번호까지 넣어 줘도 받아들인다.
     func digits(from raw: String) -> String {
-        var digits = raw.filter(\.isNumber)
+        var digits = raw.plainDigits
         let prefix = code.dropFirst()
         if raw.contains("+"), digits.hasPrefix(prefix) {
             digits.removeFirst(prefix.count)
@@ -44,6 +44,15 @@ struct PhoneCountry: Identifiable, Hashable {
             if mark.isNumber { result.append(next); rest.removeFirst() } else { result.append(mark) }
         }
         return result
+    }
+
+    /// 같은 번호인지 가릴 때 쓴다. "010-1234-5678"과 "+82 10-1234-5678"은 같다. 국가 번호가 없으면 이 나라 번호로 본다.
+    func key(_ raw: String) -> String {
+        let digits = raw.plainDigits
+        let prefix = String(code.dropFirst())
+        let isFull = raw.contains("+")
+        guard !isFull || digits.hasPrefix(prefix) else { return digits }
+        return prefix + (isFull ? digits.dropFirst(prefix.count) : digits[...]).drop { $0 == "0" }
     }
 
     func isValid(_ digits: String) -> Bool {
@@ -73,6 +82,8 @@ struct PhoneStepView: View {
                 countryPicker
                 OnboardingInput(placeholder: model.country.pattern, text: $number, isFocused: $isFocused)
                     .onChange(of: number) { _, new in
+                        // 보내는 중에는 번호를 바꾸지 못한다. 보낸 번호와 다음 화면에 적힌 번호가 달라지지 않게.
+                        guard !isSending else { number = model.country.format(model.phone); return }
                         let digits = model.country.digits(from: new)
                         if digits != model.phone { message = nil }
                         model.phone = digits
@@ -88,13 +99,16 @@ struct PhoneStepView: View {
                 showsArrow: false,
                 isBusy: isSending,
                 isReady: model.country.isValid(model.phone),
-                onNotReady: { message = tr("숫자 \(model.country.digitCount)개가 다 있어야 해요") },
+                onNotReady: {
+                    message = model.phone.count < model.country.digitCount ? tr("숫자 \(model.country.digitCount)개가 다 있어야 해요") : tr("010으로 시작하는 번호를 적어 주세요")
+                },
                 demo: [("문자 보내기 실패", { send(fails: true) })]
             ) { send(fails: false) }
         }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button(tr("가입 그만두기"), systemImage: "xmark") {
+                    guard !isSending else { return }
                     if model.phone.isEmpty { store.phase = .welcome } else { confirmsExit = true }
                 }
                 .confirmationDialog(tr("여기서 그만둘까요?"), isPresented: $confirmsExit, titleVisibility: .visible) {
@@ -110,6 +124,7 @@ struct PhoneStepView: View {
     private var countryPicker: some View {
         Menu {
             Picker(tr("국가 번호"), selection: Binding { model.country } set: { new in
+                guard !isSending else { return }
                 model.country = new
                 model.phone = ""
                 number = ""
@@ -146,7 +161,7 @@ struct PhoneStepView: View {
                 message = tr("문자를 보내지 못했어요. 다시 눌러 주세요.")
             } else {
                 model.codeSentAt = Date()
-                model.path.append(.code)
+                model.advance(from: nil)
             }
         }
     }
@@ -159,6 +174,7 @@ struct CodeStepView: View {
     @State private var code = ""
     @State private var isChecking = false
     @State private var message: String?
+    @State private var hasResent = false
     @FocusState private var isFocused: Bool
 
     private let length = 6
@@ -166,14 +182,14 @@ struct CodeStepView: View {
     var body: some View {
         OnboardingPage(
             title: tr("문자 갔어요! 숫자 여섯 개요"),
-            subtitle: message ?? tr("\(model.country.format(model.phone)) 번호로 보냈어요"),
+            subtitle: message ?? (hasResent ? tr("문자를 다시 보냈어요!") + "\n" : "") + tr("\(model.country.format(model.phone)) 번호로 보냈어요"),
             isWarning: message != nil,
             progress: OnboardingStep.code.progress
         ) {
             VStack(spacing: 22) {
                 resendButton
                 OnboardingInput(placeholder: "000000", text: Binding { code } set: { new in
-                    let next = String(new.filter(\.isNumber).prefix(length))
+                    let next = String(new.plainDigits.prefix(length))
                     guard next != code else { return }
                     code = next
                     message = nil
@@ -192,6 +208,7 @@ struct CodeStepView: View {
                 onNotReady: { message = tr("숫자 여섯 개가 다 있어야 해요") }
             ) { check() }
         }
+        .onboardingBackHidden(isChecking)
         .onboardingFocus($isFocused)
     }
 
@@ -202,6 +219,7 @@ struct CodeStepView: View {
                 Haptic.select()
                 code = ""
                 message = nil
+                hasResent = true
                 model.codeSentAt = Date()
             } label: {
                 Text(left > 0 ? tr("\(left)초 뒤 다시 받기") : tr("문자 다시 받기"))
@@ -214,23 +232,24 @@ struct CodeStepView: View {
                     .onboardingGlass(in: Capsule())
             }
             .buttonStyle(TapStyle())
-            .disabled(left > 0)
+            .disabled(left > 0 || isChecking)
         }
     }
 
     private func check() {
-        guard !isChecking else { return }
+        guard !isChecking, code.count == length else { return }
+        let submitted = code  // 확인하는 사이에 숫자를 고쳐도 낸 번호로 판정한다
         Task {
             isChecking = true
             try? await Task.sleep(for: .seconds(0.9))
             isChecking = false
-            if code == "000000" {
+            if submitted == "000000" {
                 Haptic.warning()
                 code = ""
                 message = tr("숫자가 달라요. 문자를 다시 봐 주세요.")
             } else {
                 Haptic.success()
-                model.path.append(.identity)
+                model.advance(from: .code)
             }
         }
     }
