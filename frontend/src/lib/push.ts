@@ -94,7 +94,8 @@ async function reconcile(uid: string | null, enabled: boolean | undefined, attem
 export function syncPushRegistration(uid: string | null, enabled: boolean | undefined) {
   if (Platform.OS === 'web' || !projectId || useApp.getState().uid !== uid) return Promise.resolve(false);
   const attempt = ++generation;
-  if (!enabled || usePushRegistration.getState().uid !== uid) {
+  const registration = usePushRegistration.getState();
+  if (!enabled || registration.uid !== uid || !registration.validUntil || Date.parse(registration.validUntil) <= Date.now()) {
     usePushRegistration.setState({ uid: null, validUntil: null });
   }
   request = request.catch(() => false).then(() => reconcile(uid, enabled, attempt));

@@ -16,7 +16,9 @@ jest.mock('expo-secure-store', () => ({
 }));
 jest.mock('@/lib/config', () => ({ projectId: 'mock-project' }));
 jest.mock('@/lib/api', () => ({ useApp: { getState: () => ({ uid: mockUid }) } }));
-jest.mock('@/infrastructure/supabase/rpc', () => ({ rpcCall: (...args: Parameters<typeof mockRPC>) => mockRPC(...args) }));
+jest.mock('@/infrastructure/supabase/rpc', () => ({
+  rpcCall: (name: string, body: Parameters<typeof mockRPC>[1]) => mockRPC(name, body),
+}));
 jest.mock('@/lib/push-native', () => ({
   notificationsModule: async () => ({
     getPermissionsAsync: async () => ({ granted: true }),
@@ -28,7 +30,9 @@ beforeEach(() => {
   mockUid = 'account-a';
   mockSaved = null;
   mockToken.mockReset().mockResolvedValue({ data: token });
-  mockRPC.mockReset().mockImplementation(async (_name, body) => ({ registered: Boolean(body.expo_token), validUntil: body.expo_token ? 'tomorrow' : null }));
+  mockRPC.mockReset().mockImplementation(async (_name, body) => ({
+    registered: Boolean(body.expo_token), validUntil: body.expo_token ? '2100-01-01T00:00:00.000Z' : null,
+  }));
 });
 
 test('an offline sign-out preserves the pending installation cleanup for a disabled next account', async () => {

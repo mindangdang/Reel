@@ -28,6 +28,21 @@ async function materialize(client: Client) {
   return jobs.length;
 }
 
+async function signedAvatar(client: Client, path: string) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      client.storage.from('profile-photos').createSignedUrl(path, avatarSeconds)
+        .then(({ data }) => data?.signedUrl),
+      new Promise<undefined>((resolve) => { timer = setTimeout(resolve, 3000); }),
+    ]);
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function prepare(client: Client, row: Authorized & { message: ClaimedMessage }) {
   const message = structuredClone(row.message);
   const comm = message.data.reelComm;
@@ -36,9 +51,9 @@ async function prepare(client: Client, row: Authorized & { message: ClaimedMessa
     comm.eventId = row.jobId;
     delete comm.sender.avatarPath;
     if (avatarPath && row.avatarAllowed) {
-      const { data } = await client.storage.from('profile-photos').createSignedUrl(avatarPath, avatarSeconds);
-      if (data?.signedUrl.startsWith('https://')) {
-        comm.sender.avatarUrl = data.signedUrl;
+      const url = await signedAvatar(client, avatarPath);
+      if (url?.startsWith('https://')) {
+        comm.sender.avatarUrl = url;
         comm.sender.avatarExpiresAt = new Date(Date.now() + avatarSeconds * 1000).toISOString();
       }
     }
@@ -97,12 +112,13 @@ async function receipts(client: Client, expo: RequestExpo) {
 
 export async function dispatchPush(client: Client, expo: RequestExpo) {
   const jobs = await materialize(client);
-  const pending = await rpc<Claim[]>(client, 'push_claim_retries', { batch_limit: 100 });
   let attempted = 0;
   let suppressed = 0;
   let configErrors = 0;
-  // Just-in-time guards and bounded provider calls keep sends inside the lease.
-  for (const batch of chunk(pending, 25)) {
+  // Take only the leases this worker can use immediately.
+  for (let index = 0; index < 4; index += 1) {
+    const batch = await rpc<Claim[]>(client, 'push_claim_retries', { batch_limit: 25 });
+    if (!batch.length) break;
     const result = await send(client, expo, batch);
     attempted += result.attempted;
     suppressed += result.suppressed;
