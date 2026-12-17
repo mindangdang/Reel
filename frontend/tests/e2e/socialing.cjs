@@ -35,7 +35,7 @@ async function runSocialing({ base, browser, button, heading, text, visible, ope
   await visible(text(a, '가입된 계정이 없어요'));
   await visible(button(a, 'Apple로 회원가입'));
 
-  async function signup(page, name, invitation, welcome = start, provider = 'Google') {
+  async function signup(page, name, invitation, welcome = start, provider = 'Google', afterRegister) {
     const inviteRoute = invitation && new URL(invitation).pathname;
     const teamInvite = inviteRoute?.startsWith('/friend-team-invite/');
     if (invitation) {
@@ -52,6 +52,7 @@ async function runSocialing({ base, browser, button, heading, text, visible, ope
       await register.click();
     }
     await button(page, provider + '로 가입하기').click();
+    if (afterRegister) await afterRegister(page);
     await button(page, '이용 조건과 개인정보 안내에 동의').click();
     await button(page, '동의하고 계속').click();
     await button(page, '테스트 PASS 인증').click();
@@ -366,6 +367,7 @@ async function runSocialing({ base, browser, button, heading, text, visible, ope
     if (page === f) await shot(page, '390-dark-checkin');
     await button(page, 'GPS 체크인').click();
     await visible(text(page, '모의 보증금 전액 반환 · 5,000원'));
+    await visible(text(page, '참석 보상 +5C'));
   }
   fixture('first-followup');
   const followup = button(a, '첫 활동과 다음 행동 보기');
@@ -424,9 +426,9 @@ async function runSocialing({ base, browser, button, heading, text, visible, ope
   await visible(f.getByRole('button', { name: '그룹원의 개인 요청 받기', pressed: true }));
   await open(a, members, button(a, new RegExp('^' + example + 'F(?: 프로필)?$')));
   await button(a, new RegExp('^' + example + 'F(?: 프로필)?$')).click();
-  await visible(a.getByRole('link', { name: '활동 같이하기' }));
+  await visible(a.getByRole('link', { name: '공동 참여할 활동 찾기' }));
   await shot(a, '360-light-personal-relationship');
-  await a.getByRole('link', { name: '활동 같이하기' }).click();
+  await a.getByRole('link', { name: '공동 참여할 활동 찾기' }).click();
   await visible(heading(a, '함께할 활동 고르기'));
   await visible(a.getByRole('link', { name: /성인 태권도/ }).first());
   await button(a, '활동 같이할래요?').first().click();

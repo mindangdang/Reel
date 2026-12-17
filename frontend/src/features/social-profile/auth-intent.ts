@@ -105,29 +105,3 @@ export function mockAccountLabel(account: MockAccount, index: number): string {
   const date = `${created.getFullYear()}.${created.getMonth() + 1}.${created.getDate()}`;
   return `${authProviderLabels[account.provider]} 계정 ${index + 1} · ${date} 가입`;
 }
-
-/**
- * Pending friend-invite token survives a refresh during signup/login. The
- * invite track owns acceptance/rejection and clears this key; auth only
- * stores it. The storage record is bound to the first authenticated account.
- */
-export const PENDING_FRIEND_INVITE_KEY = 'reel.pendingFriendInvite';
-
-const inviteTokenPattern = /^[a-f0-9]{64}$/;
-
-export function pendingFriendInviteToken(params: { friendTeamInvite?: string }): string | null {
-  return typeof params.friendTeamInvite === 'string' && inviteTokenPattern.test(params.friendTeamInvite)
-    ? params.friendTeamInvite
-    : null;
-}
-
-export function storedFriendInvite(raw: string | null, uid: string | null): { friendTeamInvite: string } | null {
-  try {
-    const saved = JSON.parse(raw ?? 'null');
-    if (!saved || (saved.owner !== null && saved.owner !== uid)) return null;
-    const token = pendingFriendInviteToken(saved);
-    return token ? { friendTeamInvite: token } : null;
-  } catch {
-    return null;
-  }
-}

@@ -37,7 +37,7 @@ function AttendedPeers({ id }: { id: string }) {
         {person.chatId ? <>
           <NavRow href={conversationHref('private', person.chatId)} title="개인 대화 열기" icon="message-circle" />
           {person.jointAllowed && <NavRow
-            href={matchedActivityHref(person.id, person.chatId, 'group_member')} title="활동 같이하기" icon="calendar" />}
+            href={matchedActivityHref(person.id, person.chatId, 'group_member')} title="공동 참여할 활동 찾기" icon="calendar" />}
         </> : null}
         {person.canRequest && <Button label="호감 메시지 쓰기" variant="ghost" onPress={() => setCompose(person.id)} />}
         {!person.chatId && !person.canRequest && <T type="small">지금은 새 개인 요청을 보낼 수 없어요.</T>}

@@ -7,9 +7,10 @@ import { useApp, useData } from '@/lib/api';
 import { pilotOrigin } from '@/lib/config';
 import { useFriendTeamInvite, useTeamOnboarding, useTeamOnboardingWrite } from './api';
 import {
-  clearPendingFriendInvite, friendInviteCheckFailedCopy, friendInviteCopy,
-  isTerminalInviteState, rememberPendingFriendInvite,
+  friendInviteCheckFailedCopy, friendInviteCopy,
+  isTerminalInviteState, type FriendInviteState,
 } from './friend-invite';
+import { clearPendingFriendInvite, pendingFriendInviteToken, rememberPendingFriendInvite } from '@/lib/pending-friend-invite';
 import {
   clearIssuedFriendInvite, loadIssuedFriendInvite, saveIssuedFriendInvite, type IssuedFriendInvite,
 } from './friend-invite-storage';
@@ -136,7 +137,26 @@ function InviteLinkActions({ link, hasPending, confirmReissue, linkVisible, shar
 
 export function FriendTeamInvite() {
   const { token: raw } = useLocalSearchParams<{ token?: string }>();
-  const token = typeof raw === 'string' && /^[a-f0-9]{64}$/.test(raw) ? raw : undefined;
+  const token = pendingFriendInviteToken(raw) ?? undefined;
+  return <FriendTeamInviteFlow key={token} token={token} />;
+}
+
+function FriendTeamInviteFlow({ token }: { token?: string }) {
+  const uid = useApp((state) => state.uid);
+  const [owner, setOwner] = useState(uid);
+  if (!owner && uid) setOwner(uid);
+  if (owner && owner !== uid) return <Screen header={false} pageWidth={565}>
+    <Brand />
+    <Empty title="로그인 계정이 바뀌었어요" icon="users">
+      <T>이 계정으로 진행하려면 초대를 다시 확인해 주세요.</T>
+      <Button label="현재 계정으로 초대 다시 확인" onPress={() => setOwner(uid)} />
+    </Empty>
+    <NavRow href="/onboarding" title="내 가입 상태 보기" icon="users" push />
+  </Screen>;
+  return <FriendTeamInviteDetails key={uid} token={token} />;
+}
+
+function FriendTeamInviteDetails({ token }: { token?: string }) {
   const ready = useApp((state) => state.ready);
   const uid = useApp((state) => state.uid);
   const self = useData('self');
@@ -145,19 +165,10 @@ export function FriendTeamInvite() {
   const state = preview.data?.state;
   const terminalCopy = friendInviteCopy[state && state !== 'valid' ? state : 'unavailable'];
 
-  // Keep a valid invite resumable through onboarding; once it is accepted,
-  // declined or confirmed invalid, the stored token must not resurface.
-  useEffect(() => {
-    if (!token) return;
-    if (state && isTerminalInviteState(state)) clearPendingFriendInvite(token, uid);
-  }, [token, state, uid]);
-  useEffect(() => {
-    if (write.isSuccess && (write.variables?.action === 'accept' || write.variables?.action === 'decline')) {
-      clearPendingFriendInvite(token, uid);
-    }
-  }, [write.isSuccess, write.variables, token, uid]);
+  const response = write.isSuccess ? write.variables?.action : undefined;
+  useInviteCleanup(token, uid, state, response);
 
-  if (write.isSuccess && write.variables?.action === 'accept') return <Redirect href="/socialing" />;
+  if (response === 'accept') return <Redirect href="/socialing" />;
   const respond = (action: 'accept' | 'decline') => {
     if (!token) return;
     // A failed response usually means the state just changed; re-read the
@@ -167,16 +178,17 @@ export function FriendTeamInvite() {
   const goOnboarding = (mode: 'login' | 'register') => {
     if (!token) return;
     rememberPendingFriendInvite(token, uid);
-    router.push({ pathname: '/onboarding', params: { friendTeamInvite: token, mode } });
+    router.push({ pathname: '/onboarding', params: { mode } });
   };
   return <Screen header={false} pageWidth={565}>
     <Brand />
     {!ready || (uid && self.isPending) || (token && preview.isPending) ? <Busy />
+      : self.error ? <ErrorText error={self.error} retry={() => void self.refetch()} />
       : preview.error ? <Empty title={friendInviteCheckFailedCopy.title} icon="wifi-off">
         <T>{friendInviteCheckFailedCopy.body}</T>
         <Button label="다시 확인하기" onPress={() => void preview.refetch()} />
       </Empty>
-      : write.isSuccess && write.variables?.action === 'decline' ? <Empty title="친구 초대를 거절했어요" icon="mail" />
+      : response === 'decline' ? <Empty title="친구 초대를 거절했어요" icon="mail" />
       : token && state === 'valid' ? <ValidInviteCard expiresAt={preview.data?.expiresAt}
         isActive={Boolean(self.data?.active)} hasUid={Boolean(uid)} busy={write.isPending}
         error={write.error} onRespond={respond} onGoOnboarding={goOnboarding} />
@@ -187,6 +199,14 @@ export function FriendTeamInvite() {
     <NavRow href="/onboarding"
       title="내 가입 상태 보기" icon="users" push />
   </Screen>;
+}
+
+function useInviteCleanup(token: string | undefined, uid: string | null, state: FriendInviteState | undefined, response: string | undefined) {
+  useEffect(() => {
+    if (token && ((state && isTerminalInviteState(state)) || response === 'accept' || response === 'decline')) {
+      clearPendingFriendInvite(token, uid);
+    }
+  }, [token, state, response, uid]);
 }
 
 function ValidInviteCard({ expiresAt, isActive, hasUid, busy, error, onRespond, onGoOnboarding }: {

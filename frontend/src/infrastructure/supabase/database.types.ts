@@ -1124,7 +1124,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
-          point: unknown;
+          point?: unknown;
           region: string;
           revision?: string;
           user_id: string;

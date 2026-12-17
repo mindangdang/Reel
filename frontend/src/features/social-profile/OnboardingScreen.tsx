@@ -1,5 +1,5 @@
 import { Redirect, router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Screen, T, useColors } from '@/components/ui';
 import { experienceReturnHref } from '@/features/experience-programs/contract';
@@ -9,7 +9,7 @@ import { useApp, useCommand, useData } from '@/lib/api';
 import { appName, configured, deploymentEnvironment, mockMode } from '@/lib/config';
 import {
   authActionLabel, authHeading, authProviderLabels, authProviders,
-  mockAccountLabel, parseAuthMode, parseAuthProvider, pendingFriendInviteToken,
+  mockAccountLabel, parseAuthMode, parseAuthProvider,
   selectMockLogin, type AuthMode, type AuthProvider,
 } from './auth-intent';
 import { externalBrowserNeeded, oauthAvailable, oauthProviders, resumeDestination } from './oauth';
@@ -18,10 +18,10 @@ import { PilotFaceForm, PilotIdentity, PilotPolicies } from './PilotSignup';
 import { useOnboardingAuth } from './useOnboardingAuth';
 import { useTeamOnboarding } from './api';
 import { FriendTeam } from './FriendTeam';
-import { readPendingFriendInvite, rememberPendingFriendInvite } from './friend-invite';
+import { readPendingFriendInvite } from '@/lib/pending-friend-invite';
 
 export type OnboardingParams = { experience?: string; source?: string;
-  socialingInvite?: string; socialingStart?: string; friendTeamInvite?: string;
+  socialingInvite?: string; socialingStart?: string;
   mode?: 'login' | 'register'; provider?: AuthProvider;
   identityVerificationId?: string; oauthError?: string };
 
@@ -30,19 +30,14 @@ export function OnboardingScreen(params: OnboardingParams) {
   const uid = useApp((state) => state.uid);
   const mode = parseAuthMode(params.mode);
   const provider = parseAuthProvider(params.provider);
-  const storedInvite = readPendingFriendInvite(uid);
-  const pending = pendingFriendInviteToken(params) ?? storedInvite?.friendTeamInvite;
-  useEffect(() => {
-    if (pending) rememberPendingFriendInvite(pending, uid);
-  }, [pending, uid]);
   const definedParams = Object.fromEntries(
     Object.entries(params).filter(([, value]) => value !== undefined),
   ) as OnboardingParams;
-  const signupDestination = { ...resumeDestination(uid), ...(storedInvite ?? {}), ...definedParams };
+  const signupDestination = { ...resumeDestination(uid), ...definedParams };
   const experience = experienceReturnHref(signupDestination);
   const invite = signupDestination.socialingInvite;
-  const teamInvite = signupDestination.friendTeamInvite;
-  const teamDestination = typeof teamInvite === 'string' && /^[a-f0-9]{64}$/.test(teamInvite)
+  const teamInvite = readPendingFriendInvite(uid);
+  const teamDestination = teamInvite
     ? { pathname: '/friend-team-invite/[token]' as const, params: { token: teamInvite } } : undefined;
   const socialing = typeof invite === 'string' && /^[a-f0-9]{64}$/.test(invite)
     ? { pathname: '/socialing-invite/[token]' as const, params: { token: invite } }
@@ -70,7 +65,6 @@ export function OnboardingScreen(params: OnboardingParams) {
       ...(signupDestination.source ? { source: signupDestination.source } : {}),
       ...(signupDestination.socialingInvite ? { socialingInvite: signupDestination.socialingInvite } : {}),
       ...(signupDestination.socialingStart ? { socialingStart: signupDestination.socialingStart } : {}),
-      ...(signupDestination.friendTeamInvite ? { friendTeamInvite: signupDestination.friendTeamInvite } : {}),
       mode: next,
       ...(nextProvider ? { provider: nextProvider } : {}),
     },

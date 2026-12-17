@@ -4,6 +4,7 @@ import { supabase } from '@/infrastructure/supabase/client';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { commandResponse, queryResponse, type AppCommand, type AppQuery, type AppQueryBody } from './app-contract';
 import { configured } from './config';
+import { syncPendingFriendInviteAccount } from './pending-friend-invite';
 import { accountQueryPredicate } from './account-queries';
 
 export { supabase };
@@ -45,8 +46,9 @@ export function observeSession() {
     useApp.setState({ uid: null, ready: true });
     return () => undefined;
   }
-  const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+  const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
     const uid = session?.user.id ?? null;
+    syncPendingFriendInviteAccount(uid, event === 'SIGNED_OUT');
     if (uid !== useApp.getState().uid) {
       queryClient.clear();
       useApp.getState().clear();

@@ -1,5 +1,8 @@
 import { expect, test } from '@jest/globals';
-import { PENDING_FRIEND_INVITE_KEY } from '@/features/social-profile/auth-intent';
+import {
+  PENDING_FRIEND_INVITE_KEY, clearPendingFriendInvite, pendingFriendInviteToken,
+  readPendingFriendInvite, rememberPendingFriendInvite, syncPendingFriendInviteAccount,
+} from '@/lib/pending-friend-invite';
 
 import {
   friendInviteCheckFailedCopy, friendInviteCopy, isTerminalInviteState,
@@ -32,4 +35,25 @@ test('유효한 초대만 보관 대상이고 나머지는 정리 대상이다',
     expect(isTerminalInviteState(state)).toBe(true);
   }
   expect(PENDING_FRIEND_INVITE_KEY).toBe('reel.pendingFriendInvite');
+});
+
+test('claims an anonymous handoff once and clears it for another account or logout', () => {
+  const token = 'a'.repeat(64);
+  expect(pendingFriendInviteToken(token)).toBe(token);
+  expect(pendingFriendInviteToken('short')).toBeNull();
+  expect(pendingFriendInviteToken('Z'.repeat(64))).toBeNull();
+  rememberPendingFriendInvite(token, null);
+  expect(readPendingFriendInvite('account-a')).toBeUndefined();
+  syncPendingFriendInviteAccount('account-a', false);
+  expect(readPendingFriendInvite('account-a')).toBe(token);
+  expect(readPendingFriendInvite('account-b')).toBeUndefined();
+  clearPendingFriendInvite(token, 'account-b');
+  expect(readPendingFriendInvite('account-a')).toBe(token);
+  syncPendingFriendInviteAccount('account-b', false);
+  expect(readPendingFriendInvite('account-a')).toBeUndefined();
+  expect(readPendingFriendInvite('account-b')).toBeUndefined();
+  rememberPendingFriendInvite(token, 'account-b');
+  syncPendingFriendInviteAccount(null, true);
+  expect(readPendingFriendInvite('account-b')).toBeUndefined();
+  expect(readPendingFriendInvite(null)).toBeUndefined();
 });

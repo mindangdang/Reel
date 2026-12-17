@@ -180,7 +180,7 @@ export function ActivityConversation({ pairForm }: {
     {!scope || !id ? <Empty title="열 수 없는 대화예요" /> : read.isPending && <Skeleton />}
     <ErrorText error={read.error ?? write.error} retry={read.error ? () => void read.refetch() : undefined} />
     {match && <Card>
-      {match.jointAllowed && <NavRow href={matchedActivityHref(match.peer, match.id, 'private_chat')} title="활동 같이하기" icon="calendar" />}
+      {match.jointAllowed && <NavRow href={matchedActivityHref(match.peer, match.id, 'private_chat')} title="공동 참여할 활동 찾기" icon="calendar" />}
       {match.pairAllowed && pairForm && <Button label={pairOpen ? '2인 활동 작성 접기' : '2인 활동 제안'} variant="secondary" compact
         onPress={() => setPairOpen(!pairOpen)} />}
       <Button label={safetyOpen ? '대화 옵션 닫기' : '대화 옵션'} variant="ghost" compact

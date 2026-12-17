@@ -99,6 +99,19 @@ if (mode === 'browser-first-followup') {
     update app_private.runtime set test_now=test_now+(select round_interval from app_private.v15_matching_policy);
     select app_private.v15_open_round(app_private.clock());
     commit;`));
+} else if (mode === 'browser-matching-point') {
+  const nickname = quote(process.argv[3]);
+  console.log(run(`select jsonb_build_object('region',l.region,
+    'lat',extensions.st_y(l.point::extensions.geometry),'lon',extensions.st_x(l.point::extensions.geometry),
+    'eligible',app_private.socialing_available(p.user_id),
+    'applications',(select count(*) from app_private.socialing_units u where p.user_id in (u.owner,u.partner)),
+    'balance',app_private.friend_points_balance(p.user_id))
+    from public.profiles p join public.user_locations l using(user_id) where p.nickname=${nickname};`));
+} else if (mode === 'browser-expire-invite') {
+  const token = new URL(process.argv[3]).pathname.split('/').at(-1);
+  assert.match(token, /^[a-f0-9]{64}$/);
+  assert.equal(run(`update app_private.v15_team_onboarding_invites set state='EXPIRED'
+    where state='PENDING' and token_hash=extensions.digest(${quote(token)},'sha256') returning 'expired';`), 'expired');
 } else if (mode === 'browser-current-team' || mode === 'browser-switched-team') {
   const people = process.argv.slice(3).map((nickname) =>
     run(`select p.user_id from public.profiles p join auth.users u on u.id=p.user_id

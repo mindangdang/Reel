@@ -1,4 +1,3 @@
-import { clearPendingFriendInvite } from './friend-invite';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/api';
 import { mockMode } from '@/lib/config';
@@ -39,7 +38,6 @@ export function useOnboardingAuth(mode: AuthMode, resetRegistration: () => void)
   async function signOut() {
     const { error: signout } = await supabase.auth.signOut({ scope: 'local' });
     if (signout) throw new Error('로그아웃을 완료하지 못했어요.');
-    clearPendingFriendInvite();
   }
   /** Register intent in mock mode: create + remember a demo account under this provider. */
   function mockRegister(provider: AuthProvider) {

@@ -1,8 +1,8 @@
 import { expect, test } from '@jest/globals';
 import {
-  PENDING_FRIEND_INVITE_KEY, accountsForProvider, authActionLabel, authHeading,
+  accountsForProvider, authActionLabel, authHeading,
   mockAccountLabel, parseAuthMode, parseAuthProvider, parseMockRegistry,
-  pendingFriendInviteToken, selectMockLogin, storedFriendInvite,
+  selectMockLogin,
   shouldCreateUserForMode, upsertMockAccount, type MockAccount,
 } from '@/features/social-profile/auth-intent';
 
@@ -76,22 +76,4 @@ test('upsert replaces the same uid or email instead of duplicating', () => {
   expect(upsertMockAccount([googleA], sameEmail)).toEqual([sameEmail]);
   expect(mockAccountLabel(googleA, 0)).toContain('Google 계정 1');
   expect(mockAccountLabel(googleA, 0)).not.toContain(googleA.password);
-});
-
-test('pending friend invite is resumable only by the bound account', () => {
-  const token = 'a'.repeat(64);
-  expect(PENDING_FRIEND_INVITE_KEY).toBe('reel.pendingFriendInvite');
-  expect(pendingFriendInviteToken({ friendTeamInvite: token })).toBe(token);
-  expect(pendingFriendInviteToken({ friendTeamInvite: 'short' })).toBeNull();
-  expect(pendingFriendInviteToken({ friendTeamInvite: 'Z'.repeat(64) })).toBeNull();
-  expect(pendingFriendInviteToken({})).toBeNull();
-  const pending = JSON.stringify({ friendTeamInvite: token, owner: null });
-  const claimed = JSON.stringify({ friendTeamInvite: token, owner: 'account-a' });
-  expect(storedFriendInvite(pending, null)).toEqual({ friendTeamInvite: token });
-  expect(storedFriendInvite(pending, 'account-a')).toEqual({ friendTeamInvite: token });
-  expect(storedFriendInvite(claimed, 'account-a')).toEqual({ friendTeamInvite: token });
-  expect(storedFriendInvite(claimed, 'account-b')).toBeNull();
-  expect(storedFriendInvite(claimed, null)).toBeNull();
-  expect(storedFriendInvite(token, null)).toBeNull();
-  expect(storedFriendInvite(null, null)).toBeNull();
 });

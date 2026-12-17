@@ -43,3 +43,11 @@ test('경계처럼 가까운 중심이 여럿이거나 중심에서 멀면 행�
   expect(nearestRegionToken({ lat: 37.5688, lon: 126.98845 })).toBeNull();
   expect(nearestRegionToken({ lat: 37.69, lon: 126.92 })).toBeNull();
 });
+
+test('같은 이름의 다른 도시나 먼 지역에 서울 중심점 제안을 재사용하지 않는다', () => {
+  expect(nearestRegionToken({ lat: 37.5509, lon: 126.8495 })).toBe('강서구');
+  // 부산 강서구청과 도쿄는 근처 중심점 제안이 없다.
+  expect(nearestRegionToken({ lat: 35.2124, lon: 128.9805 })).toBeNull();
+  expect(nearestRegionToken({ lat: 35.6812, lon: 139.7671 })).toBeNull();
+  expect(nearestRegionToken({ lat: 35.1799, lon: 129.1994 })).toBeNull();
+});

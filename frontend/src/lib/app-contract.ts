@@ -43,7 +43,7 @@ type CommandBodies = {
   delete_request: { reason?: string } | EmptyBody;
   // Coordinates are optional so a manually chosen region can be saved
   // without location permission; the server stores a null point then.
-  set_location: { region: string } & Partial<Omit<Position, 'region'>>;
+  set_location: { region: string; keepCurrentPosition?: boolean } & Partial<Omit<Position, 'region'>>;
   mock_face: { photo: string };
   save_profile: { nickname: string; gender: string; bio?: string; interests: string[] } & Partial<Position>;
   invite: { groupId: string; userId: string };

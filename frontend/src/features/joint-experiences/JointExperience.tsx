@@ -101,10 +101,10 @@ function JointExperienceContent({ peer, scope: scopeName, scopeId, cohort, sourc
           active={mode === option} onPress={() => setMode(option)} />)}</Row>}
         <T type="small">{recipientRegistered ? '내 신청 조건을 확인하고, 상대는 확정된 자리를 유지해요.' :
           mode === 'REQUIRED' ? '두 사람의 참가 조건이 모두 충족돼야 확정돼요.' : '승인과 수납은 각자 진행해요.'}</T>
-        {groupScope && cost != null && <T type="small">{cost ? '보유 ' + (wallet.data?.balance ?? 0) + 'P · 제안 비용 ' + cost + 'P' : '공동 참여 제안 무료'}</T>}
-        {!groupScope && <T type="small">필요 포인트 0P</T>}
+        {groupScope && cost != null && cost > 0 && <T type="small">보유 {wallet.data?.balance ?? 0}C · 제안 비용 {cost}C</T>}
+        {(!groupScope || cost === 0) && <T type="small">공동 참여 제안 무료</T>}
         <T type="small">요청을 수락한 뒤 각자가 참가 조건을 확인하고 결제해요.</T>
-        <Button label={'같이하자고 제안 보내기' + (groupScope && cost ? ' · ' + cost + 'P' : '')}
+        <Button label={'같이하자고 제안 보내기' + (groupScope && cost ? ' · ' + cost + 'C' : '')}
           disabled={groupScope && (cost == null || (wallet.data?.balance ?? 0) < cost)} busy={write.isPending} onPress={() => write.mutate({
           action: 'request', body: { ...context, cohort: program.id, version, mode: recipientRegistered ? 'PREFERRED' : mode, source, entry: cohort ? 'activity' : 'person' },
         }, { onSuccess: () => setProposal(undefined) })} />

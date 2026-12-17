@@ -34,7 +34,7 @@ function ManagedProfile({ self, section }: { self: Self; section: ManagementSect
       <ProfileForm self={self} />
     </> : section === 'region' ? <>
       <Heading title="활동지역 설정" />
-      <LocationForm initialRegion={self.region ?? ''} saving={save.isPending} saved={save.isSuccess} error={save.error}
+      <LocationForm key={`${self.id}:${self.region}:${self.hasMatchingLocation}`} initialRegion={self.region ?? ''} hasStoredPosition={self.hasMatchingLocation} saving={save.isPending} saved={save.isSuccess} error={save.error}
         onChoose={(position) => save.mutate({ action: 'set_location', body: position })} />
     </> : <>
       <Heading title="프로필 사진 변경" />

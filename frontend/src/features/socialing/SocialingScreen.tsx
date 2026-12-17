@@ -4,6 +4,7 @@ import { Platform, Share } from 'react-native';
 import { Button, Busy, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, T } from '@/components/ui';
 import { useApp, useData } from '@/lib/api';
 import { useTeamOnboarding } from '@/features/social-profile/api';
+import type { Self } from '@/lib/types';
 import { pilotOrigin } from '@/lib/config';
 import { AssignedGroup } from './AssignedGroup';
 import { ActivityConditions, MatchForm } from './MatchForm';
@@ -40,37 +41,46 @@ function SocialingContent() {
   const districts = useSocialingDistricts(Boolean(self?.active));
   const [startOver, setStartOver] = useState(false);
   const [invite, setInvite] = useState<{ id: string; token: string }>();
-  const requests = [status, districts, team];
-  if (!self || requests.some((query) => query.isPending)) return <Screen back><Busy /></Screen>;
-  const failed = requests.find((query) => query.error);
-  if (failed) return <Screen back><ErrorText error={failed.error} retry={() => void failed.refetch()} /></Screen>;
-  const availableDistricts = districts.data ?? [];
   const unit = status.data;
   const showStatus = unit && (!startOver || hasOpenSocialing(unit.state));
+  const requests = showStatus ? [status] : [status, districts, team];
+  if (!self || requests.some((query) => query.isPending)) return <Screen back><Busy /></Screen>;
+  const failed = requests.find((query) => query.error);
+  if (failed && !showStatus) return <Screen back><ErrorText error={failed.error} retry={() => void failed.refetch()} /></Screen>;
+  const availableDistricts = districts.data ?? [];
   const currentRound = round.data?.unit === unit?.id ? round.data : undefined;
   const currentFriend = team.data?.friends.find((friend) => friend.id === unit?.teamFriend);
-  const needsLocation = needsMatchingLocation(self.hasMatchingLocation, unit?.state);
   return <Screen pageWidth={565} back>
-    {needsLocation ? <Card>
-      <Heading title="매칭 전에 현재 위치를 확인해 주세요"
-        subtitle="활동지역만 저장되어 있어요. 가까운 팀을 찾으려면 현재 위치를 확인하고 저장해 주세요." />
-      <NavRow title="활동지역 설정" href="/activity-region" icon="map-pin" push />
-    </Card> : showStatus ? <>
+    {showStatus ? <>
       {currentFriend && unit.state !== 'MATCHED' && <T type="small">함께할 친구 · {currentFriend.name}</T>}
       <PartnerStatus key={unit.id} unit={unit} round={currentRound} now={Date.parse(self.now)} districts={availableDistricts} token={invite?.id === unit.id ? invite.token : undefined}
         saveInvite={setInvite} roundFallback={round.error ? <ErrorText error={round.error} retry={() => void round.refetch()} /> : <Busy />}
+        needsLocation={self.hasMatchingLocation === false}
         startOver={() => { setStartOver(true); setInvite(undefined); }} />
-    </>
-      : team.data?.enabled && !team.data.complete ? <Card>
-        <Heading title="친구와 함께 팀을 만들어요" subtitle="서로 인증을 마친 뒤 함께할 활동과 일정을 고를 수 있어요." />
-        <NavRow title="친구 초대와 연결 확인" href={team.data.setupFinished ? "/settings?section=team" : "/onboarding"} icon="users" push />
-      </Card> : availableDistricts.length ? <StartSocialing initial={mode} v15={team.data?.enabled} friends={team.data?.friends} now={Date.parse(self.now)} region={self.region} districts={availableDistricts} saveInvite={setInvite} />
-        : <Empty title="소셜링 장소를 준비하고 있어요"><T>다른 동네 활동은 홈에서 볼 수 있어요.</T></Empty>}
+    </> : <NewSocialing mode={mode} self={self} team={team.data} districts={availableDistricts} saveInvite={setInvite} />}
   </Screen>;
 }
 
-function needsMatchingLocation(confirmed?: boolean, state?: SocialingUnit['state']) {
-  return confirmed === false && !['MATCHED', 'CANCELLED', 'EXPIRED', 'DECLINED'].includes(state ?? '');
+function NewSocialing({ mode, self, team, districts, saveInvite }: {
+  mode?: Mode; self: Self;
+  team: ReturnType<typeof useTeamOnboarding>['data']; districts: Conditions['district'][]; saveInvite: SaveInvite;
+}) {
+  if (self.hasMatchingLocation === false) return <MatchingLocation />;
+  if (team?.enabled && !team.complete) return <Card>
+    <Heading title="친구와 함께 팀을 만들어요" subtitle="서로 인증을 마친 뒤 함께할 활동과 일정을 고를 수 있어요." />
+    <NavRow title="친구 초대와 연결 확인" href={team.setupFinished ? '/settings?section=team' : '/onboarding'} icon="users" push />
+  </Card>;
+  return districts.length ? <StartSocialing initial={mode} v15={team?.enabled} friends={team?.friends}
+    now={Date.parse(self.now)} region={self.region} districts={districts} saveInvite={saveInvite} />
+    : <Empty title="소셜링 장소를 준비하고 있어요"><T>다른 동네 활동은 홈에서 볼 수 있어요.</T></Empty>;
+}
+
+function MatchingLocation() {
+  return <Card>
+    <Heading title="매칭 전에 현재 위치를 확인해 주세요"
+      subtitle="활동지역만 저장되어 있어요. 가까운 팀을 찾으려면 현재 위치를 확인하고 저장해 주세요." />
+    <NavRow title="활동지역 설정" href="/activity-region" icon="map-pin" push />
+  </Card>;
 }
 
 type Friend = { id: string; name: string };
@@ -134,9 +144,9 @@ function StartSocialing({ initial, now, region, districts, saveInvite, v15, frie
   </>;
 }
 
-function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, round, roundFallback }: {
+function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, round, roundFallback, needsLocation }: {
   unit: SocialingUnit; now: number; districts: Conditions['district'][]; startOver: () => void; saveInvite: SaveInvite;
-  token?: string; round?: SocialingRound; roundFallback: React.ReactNode;
+  token?: string; round?: SocialingRound; roundFallback: React.ReactNode; needsLocation: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [conditions, setConditions] = useState<Conditions>(unit);
@@ -164,11 +174,12 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, rou
   if (unit.v15 && unit.state === 'MATCHED') return round
     ? <AssignedGroup assignment={round.assignment} />
     : roundFallback;
-  const unavailable = unit.v15 && unit.teamCanMatch === false && ['ACCEPTED', 'WAITING'].includes(unit.state);
+  const unavailable = (needsLocation || unit.teamCanMatch === false) && ['ACCEPTED', 'WAITING'].includes(unit.state);
   const showRoundHeading = unit.v15 && (unit.state === 'WAITING' && Boolean(round?.outcome || round?.candidates.length)
     || unit.state === 'EXPIRED' && round?.outcome === 'NO_RESPONSE');
   return <>
-    {!unavailable && !showRoundHeading && <Heading title={unit.state === 'WAITING' && unit.rematching ? '새 상대 팀을 찾고 있어요' : statusCopy[unit.state]}
+    {(unavailable || !showRoundHeading) && <Heading title={unavailable && unit.state === 'WAITING' ? '팀 신청 대기 중 · 조건 확인 필요'
+        : unit.state === 'WAITING' && unit.rematching ? '새 상대 팀을 찾고 있어요' : statusCopy[unit.state]}
       subtitle={activities[unit.activity] + ' · 서울 ' + unit.district} />}
     {!unit.v15 && unit.paired && ['ACCEPTED', 'WAITING', 'MATCHED'].includes(unit.state) && <PartnerChat unit={unit.id} />}
     {unit.state === 'PENDING' && <Card>
@@ -186,7 +197,8 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, rou
       </>}
       <T type="small">{seoulTime(unit.expiresAt)}까지 응답할 수 있어요.</T>
     </Card>}
-    {unavailable && <Card>
+    {needsLocation && hasOpenSocialing(unit.state) && <MatchingLocation />}
+    {unavailable && !needsLocation && <Card>
       <Heading title="현재 팀 조건으로 매칭할 수 없어요"
         subtitle="두 사람의 활동지역, 가입 인증과 다른 매칭 신청 상태를 확인해 주세요." />
       <NavRow title="내 활동지역 확인" href="/activity-region" icon="map-pin" push />
@@ -205,13 +217,13 @@ function PartnerStatus({ unit, now, districts, startOver, saveInvite, token, rou
     {unit.v15 && unit.state === 'WAITING' && !unavailable && <>
       {!showRoundHeading && round?.activities.length ? <T>공통 희망 활동 · {round.activities.join(', ')}</T> : null}
       {round ? <RoundReview key={round.round ?? unit.id} data={round} now={now} /> : roundFallback}
-      {unit.myConditions && <SavedMatchConditions conditions={unit.myConditions} />}
     </>}
+    {unit.myConditions && (unit.state === 'WAITING' || unavailable) && <SavedMatchConditions conditions={unit.myConditions} />}
     {unit.v15 && unit.state === 'EXPIRED' && round?.outcome === 'NO_RESPONSE' &&
       <RoundReview key={round.round ?? unit.id} data={round} now={now} />}
     {!unit.v15 && unit.state === 'WAITING' && <T>그룹이 준비되면 수락 여부를 확인할 수 있어요.</T>}
     {unit.v15 && ['ACCEPTED', 'WAITING'].includes(unit.state) && <PartnerChat unit={unit.id} />}
-    {unit.paired && ['ACCEPTED', 'WAITING'].includes(unit.state) && !editing && !round?.candidates.length &&
+    {unit.paired && ['ACCEPTED', 'WAITING'].includes(unit.state) && !editing && districts.length > 0 && !round?.candidates.length &&
       round?.outcome !== 'REVIEW_REQUIRED' &&
       <Button label="함께할 활동 조건 변경" variant="secondary" onPress={() => { setConditions(unit); setEditing(true); }} />}
     {editing && <>
