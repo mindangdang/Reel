@@ -1,0 +1,231 @@
+import SwiftUI
+
+// A01 시작 화면 + A02 로그인 + A03 가입 수단. 둘러보기(A04)는 뺐다 (2026-12-18 사용자 결정).
+// 한 글자씩 써지는 문구는 ReelLogoHero.swift에 있다.
+
+struct OnboardingStartView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(OnboardingModel.self) private var model
+    @AppStorage("reel.showDemoButtons") private var showDemoButtons = true
+
+    private enum SheetKind: Identifiable {
+        case signup, noAccount(AuthProvider)
+        var id: String {
+            switch self { case .signup: "signup"; case .noAccount(let provider): provider.rawValue }
+        }
+    }
+
+    @State private var sheet: SheetKind?
+    @State private var busy: AuthProvider?
+    @State private var signingUp: AuthProvider?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            ReelLogoHero(showsLogo: false)
+            Spacer(minLength: 0)
+
+            VStack(spacing: 10) {
+                ForEach(AuthProvider.allCases) { provider in
+                    ProviderButton(provider: provider, title: provider.loginTitle, isBusy: busy == provider) {
+                        login(provider)
+                    }
+                }
+                .disabled(busy != nil)
+
+                Button { sheet = .signup } label: {
+                    Text(tr("처음이라면") + " ").foregroundStyle(.secondary) + Text(tr("회원가입")).bold()
+                }
+                .buttonStyle(TapStyle())
+                .font(.subheadline)
+                .frame(minHeight: 44)
+                .contextMenu {
+                    if showDemoButtons { Button("시연: 가입 건너뛰기") { store.demoQuickStart() } }
+                }
+
+                LegalNotice()
+            }
+            .frame(maxWidth: 480)
+            .padding(.horizontal, 20)
+            .padding(.bottom, LegalNotice.bottomPadding)
+            // 시트가 떠 있을 때 흰 버튼이 유리 시트에 비치지 않게 잠깐 숨긴다.
+            .opacity(sheet == nil ? 1 : 0)
+            .animation(.rState, value: sheet == nil)
+        }
+        .background(ReelBrand.background.ignoresSafeArea())
+        // 시트가 다 닫힌 뒤에 넘어간다. 닫히는 중에 바꾸면 다음 화면 위쪽 막대의 유리가 그려지지 않는다 (iOS 26.0).
+        .sheet(item: $sheet, onDismiss: {
+            guard let provider = signingUp else { return }
+            signingUp = nil
+            model.begin(with: provider)
+            store.phase = .signup
+        }) { kind in
+            switch kind {
+            case .signup:
+                SignupSheet(onPick: startSignup)
+            case .noAccount(let provider):
+                NoAccountSheet(provider: provider, onSignup: { startSignup(provider) })
+            }
+        }
+    }
+
+    private func login(_ provider: AuthProvider) {
+        Task {
+            busy = provider
+            try? await Task.sleep(for: .seconds(0.9))
+            busy = nil
+            if OnboardingModel.hasAccount(provider) {
+                Haptic.success()
+                store.demoQuickStart()
+            } else {
+                sheet = .noAccount(provider)
+            }
+        }
+    }
+
+    private func startSignup(_ provider: AuthProvider) {
+        signingUp = provider
+        sheet = nil
+    }
+}
+
+// MARK: - 시트 (A03, A02의 "계정 없음")
+
+private struct SignupSheet: View {
+    let onPick: (AuthProvider) -> Void
+    @State private var busy: AuthProvider?
+
+    var body: some View {
+        OnboardingSheet(title: tr("어서 와요, 기다렸어요!"), message: tr("만 19세부터 함께할 수 있어요."), hugsBottom: true) {
+            ForEach(AuthProvider.allCases) { provider in
+                ProviderButton(provider: provider, title: provider.signupTitle, isBusy: busy == provider) {
+                    Task {
+                        busy = provider
+                        try? await Task.sleep(for: .seconds(0.9))
+                        onPick(provider)
+                    }
+                }
+            }
+            .disabled(busy != nil)
+            LegalNotice().padding(.top, 14)
+        }
+    }
+}
+
+private struct NoAccountSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let provider: AuthProvider
+    let onSignup: () -> Void
+
+    var body: some View {
+        OnboardingSheet(title: tr("아직 계정이 없네요"), message: tr("\(provider.label)로 바로 만들거나,\n다른 방법으로 로그인해 주세요."), hugsBottom: true) {
+            OnboardingPrimaryButton(title: provider.signupTitle, isWide: true, action: onSignup)
+            Button { dismiss() } label: { OnboardingSecondaryLabel(title: tr("다른 방법으로 로그인"), isWide: true) }
+                .onboardingSecondaryButton()
+            LegalNotice().padding(.top, 14)
+        }
+    }
+}
+
+/// 내용 높이에 맞춰 뜨는 시트. 바탕을 칠하지 않아서 iOS 26에서는 시스템이 유리로 그린다.
+struct OnboardingSheet<Actions: View>: View {
+    let title: String
+    let message: String
+    /// 맨 아래가 약관 안내일 때 바닥에 붙인다.
+    var hugsBottom = false
+    @ViewBuilder var actions: Actions
+    @State private var height: CGFloat = 340
+
+    var body: some View {
+        VStack(spacing: 24) {
+            VStack(spacing: 8) {
+                OnboardingTitle(text: title)
+                Text(message).font(.callout).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            VStack(spacing: 10) { actions }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 24)
+        .padding(.top, 38)
+        .padding(.bottom, hugsBottom ? LegalNotice.bottomPadding : 12)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+// MARK: - 약관 (시작 화면의 작은 안내 + 마지막 동의 화면, 2026-12-18 사용자 결정)
+
+/// 요약은 시연용이다. 출시 전에 전문을 연결한다.
+enum LegalDocument: String, CaseIterable, Identifiable {
+    case terms, privacy, location, marketing
+    static let required: Set<LegalDocument> = [.terms, .privacy, .location]
+    var id: String { rawValue }
+    var isRequired: Bool { Self.required.contains(self) }
+    var title: String {
+        switch self {
+        case .terms: tr("이용약관")
+        case .privacy: tr("개인정보 수집·이용")
+        case .location: tr("위치 정보 이용")
+        case .marketing: tr("새 소식과 혜택 알림")
+        }
+    }
+    var summary: String {
+        switch self {
+        case .terms: tr("만 19세부터 이용할 수 있어요. 본인인증과 얼굴 확인을 마쳐야 매칭을 시작할 수 있어요.")
+        case .privacy: tr("생년월일은 나이 확인에, 전화번호는 중복 가입을 막는 데, 사진과 소개는 프로필에 써요. 전화번호는 다른 사람에게 보이지 않아요.")
+        case .location: tr("가까운 팀을 찾고 약속 장소에 도착했는지 확인할 때 써요. 상대에게는 구 이름만 보여요.")
+        case .marketing: tr("새 기능과 이벤트를 알려 드려요. 설정에서 언제든 끌 수 있어요.")
+        }
+    }
+}
+
+struct LegalSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let document: LegalDocument
+    var body: some View {
+        OnboardingSheet(title: document.title, message: document.summary) {
+            Text(tr("전체 내용은 출시 전에 여기에 연결돼요."))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.bottom, 4)
+            OnboardingPrimaryButton(title: tr("확인"), isWide: true) { dismiss() }
+        }
+    }
+}
+
+struct LegalNotice: View {
+    @State private var reading: LegalDocument?
+
+    /// 홈 표시줄 바로 위까지 내린다. 홈 버튼이 있는 아이폰은 아래 여백이 없으므로 조금 띄운다.
+    @MainActor static var bottomPadding: CGFloat {
+        let inset = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 0
+        return inset > 0 ? -12 : 14
+    }
+
+    private var sentences: some View {
+        VStack(spacing: 3) {
+            Text(AttributedString(localized: "회원가입 또는 로그인을 진행하면 Reel [이용약관](reel-legal://terms)에 동의하게 됩니다.", table: "Onboarding"))
+            Text(AttributedString(localized: "회원 정보 처리 방식은 [개인정보 처리방침](reel-legal://privacy)을 확인해 주세요.", table: "Onboarding"))
+        }
+    }
+
+    var body: some View {
+        // 문장 하나가 한 줄이다. 화면보다 길 때(긴 언어, 큰 글자)만 줄을 바꾼다.
+        ViewThatFits(in: .horizontal) {
+            sentences.fixedSize()
+            sentences.fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .tint(.primary)
+        .multilineTextAlignment(.center)
+        .environment(\.openURL, OpenURLAction { url in
+            reading = url.host().flatMap(LegalDocument.init(rawValue:))
+            return .handled
+        })
+        .sheet(item: $reading) { LegalSheet(document: $0) }
+    }
+}

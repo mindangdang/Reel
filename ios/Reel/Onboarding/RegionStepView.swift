@@ -1,0 +1,345 @@
+import CoreLocation
+import MapKit
+import SwiftUI
+
+// A08 활동지역. 지도가 화면을 채우고 조작 부품만 유리로 떠 있다.
+// 규칙은 민준님 ActivityRegion.tsx와 같다: 구·시·군 한 단어, 위치를 거절해도 손으로 적어 저장할 수 있다.
+
+struct RegionStepView: View {
+    @Environment(OnboardingModel.self) private var model
+    @State private var camera: MapCameraPosition = .region(Self.seoul)
+    @State private var center: CLLocationCoordinate2D?
+    @State private var locator = RegionLocator()
+    @State private var isLocating = false
+    @State private var notice: Notice?
+    @State private var showsMe = false
+    @State private var hasTried = false
+    @FocusState private var isFocused: Bool
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+
+    private enum Notice: Equatable { case denied, failed, unnamed, approximate, format }
+
+    private static let seoul = MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: 37.5535, longitude: 126.9810),
+        span: MKCoordinateSpan(latitudeDelta: 0.24, longitudeDelta: 0.24)
+    )
+    private static let seoulDistricts = [
+        "종로구", "중구", "용산구", "성동구", "광진구", "동대문구", "중랑구", "성북구", "강북구", "도봉구", "노원구", "은평구", "서대문구",
+        "마포구", "양천구", "강서구", "구로구", "금천구", "영등포구", "동작구", "관악구", "서초구", "강남구", "송파구", "강동구"
+    ]
+
+    private var trimmed: String { model.region.trimmingCharacters(in: .whitespaces) }
+    private var isValid: Bool { trimmed.wholeMatch(of: /[가-힣]{1,12}[구시군]/) != nil }
+    private var suggestions: [String] {
+        guard isFocused, !trimmed.isEmpty, !isValid else { return [] }
+        return Array(Self.seoulDistricts.filter { $0.hasPrefix(trimmed) }.prefix(3))
+    }
+
+    var body: some View {
+        Map(position: $camera) {
+            if showsMe { UserAnnotation().tint(ReelBrand.accent) }
+            if let center, isValid {
+                MapCircle(center: center, radius: 2_200)
+                    .foregroundStyle(ReelBrand.accent.opacity(0.18))
+                    .stroke(ReelBrand.accent.opacity(0.8), lineWidth: 1.5)
+                Annotation("", coordinate: center, anchor: .bottom) {
+                    Text(trimmed)
+                        .font(.headline)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .modifier(MapLabelGlass())
+                        .padding(.bottom, showsMe ? 18 : 0)  // 내 위치 점을 가리지 않게 위에 띄운다
+                }
+            }
+        }
+        .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
+        .mapControlVisibility(.hidden)
+        .ignoresSafeArea()
+        .overlay(alignment: .top) {
+            VStack(spacing: 10) {
+                OnboardingTitle(text: isValid && !isFocused ? tr("오, \(trimmed)에 있네요!") : tr("지금 어디예요?"))
+                OnboardingCaption(text: tr("가까운 팀부터 보여 줄게요!\n상대에게는 구 이름만 보여요."), isOnMap: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.top, 20)
+            .padding(.bottom, 76)
+            .background(alignment: .top) {
+                // 흐림과 바탕색을 함께 천천히 옅어지게 해서, 경계 없이 지도가 어두워진다(밝은 화면에서는 밝아진다).
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    ReelBrand.background.opacity(0.45)
+                }
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.92), location: 0.35),
+                                           .init(color: .black.opacity(0.62), location: 0.6), .init(color: .black.opacity(0.22), location: 0.82),
+                                           .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                }
+                .ignoresSafeArea(.container, edges: .top)
+                .allowsHitTesting(false)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { controls }
+        .background(ReelBrand.background.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: model.region) { await showTypedRegion() }
+        .task {
+            if let saved = model.coordinate { center = saved; showsMe = true; focusMap(on: saved); return }
+            // 화면이 다 밀려 들어온 다음 바로 실제 위치를 찾는다. 이미 적은 동네가 있으면 건드리지 않는다.
+            guard !hasTried, trimmed.isEmpty else { return }
+            hasTried = true
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            await useCurrentLocation()
+        }
+        .onChange(of: scenePhase) {
+            // 설정에서 위치를 켜고 돌아오면 이어서 찾는다.
+            if scenePhase == .active, notice == .denied, locator.isAllowed { Task { await useCurrentLocation() } }
+        }
+    }
+
+    // MARK: 아래 조작 부품
+
+    private var controls: some View {
+        VStack(spacing: 12) {
+            if let notice {
+                Text(text(for: notice))
+                    .font(.footnote.weight(.medium))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 11)
+                    .modifier(MapLabelGlass())
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+
+            GlassGroup(spacing: 10) {
+                VStack(spacing: 12) {
+                    if !suggestions.isEmpty {
+                        HStack(spacing: 8) {
+                            ForEach(suggestions, id: \.self) { name in
+                                Button { pick(name) } label: {
+                                    Text(name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .padding(.horizontal, 18)
+                                        .frame(minHeight: 44)
+                                        .contentShape(Capsule())
+                                        .onboardingGlass(in: Capsule())
+                                }
+                                .buttonStyle(TapStyle())
+                            }
+                        }
+                    }
+                    HStack(spacing: 10) {
+                        field
+                        locationButton
+                    }
+                }
+            }
+
+            OnboardingPrimaryButton(title: tr("이 동네로 할게요"), isReady: isValid && !isLocating, onNotReady: { if !isLocating { notice = .format } }) {
+                isFocused = false
+                model.region = trimmed
+                model.path.append(.nickname)
+            }
+            OnboardingProgressBar(progress: OnboardingStep.region.progress)
+        }
+        .frame(maxWidth: 480)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
+        .animation(.rState, value: notice)
+        .animation(.rState, value: suggestions)
+    }
+
+    private var field: some View {
+        @Bindable var model = model
+        return HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField(tr("동네 이름, 예: 마포구"), text: $model.region)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .focused($isFocused)
+                .onSubmit { if !trimmed.isEmpty, !isValid { notice = .format } }
+            if !model.region.isEmpty {
+                Button(tr("지우기"), systemImage: "xmark.circle.fill") {
+                    model.region = ""
+                    model.coordinate = nil
+                    center = nil
+                }
+                .labelStyle(.iconOnly)
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+            }
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 4)
+        .frame(minHeight: 54)
+        .onboardingGlass(in: Capsule())
+    }
+
+    private var locationButton: some View {
+        Button {
+            // 한 번 거절하면 앱이 다시 물어볼 수 없어서 설정을 열어 준다.
+            if notice == .denied, let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings); return }
+            Task { await useCurrentLocation() }
+        } label: {
+            Group {
+                if isLocating { ProgressView() } else {
+                    Image(systemName: model.coordinate == nil ? "location" : "location.fill")
+                        .font(.title3)
+                        .foregroundStyle(ReelBrand.accent)
+                }
+            }
+            .frame(width: 54, height: 54)
+            .contentShape(Circle())
+            .onboardingGlass(in: Circle())
+        }
+        .buttonStyle(TapStyle())
+        .disabled(isLocating)
+        .accessibilityLabel(notice == .denied ? tr("설정에서 위치 켜기") : tr("현재 위치로 찾기"))
+    }
+
+    private func text(for notice: Notice) -> String {
+        switch notice {
+        case .denied: tr("위치가 꺼져 있어요. 화살표를 누르면 켤 수 있고,\n동네 이름을 직접 적어도 돼요.")
+        case .failed: tr("위치를 찾지 못했어요. 동네 이름을 직접 적어 주세요.")
+        case .unnamed: tr("여기 동네 이름은 못 찾았어요. 직접 적어 주세요.")
+        case .approximate: tr("동네가 다르면 직접 고쳐 주세요.")
+        case .format: tr("구·시·군까지 한 단어로 적어 주세요. 예: 마포구")
+        }
+    }
+
+    // MARK: 동작
+
+    private func pick(_ name: String) {
+        Haptic.select()
+        model.region = name
+        isFocused = false
+    }
+
+    private func focusMap(on coordinate: CLLocationCoordinate2D) {
+        withAnimation(.smooth(duration: 1.0)) {
+            camera = .region(MKCoordinateRegion(center: coordinate, latitudinalMeters: showsMe ? 7_000 : 11_000, longitudinalMeters: showsMe ? 7_000 : 11_000))
+        }
+    }
+
+    private func useCurrentLocation() async {
+        isFocused = false
+        notice = nil
+        isLocating = true
+        defer { isLocating = false }
+        do {
+            let location = try await locator.current()
+            // 이름을 찾기 전에 지도부터 내 자리로 옮긴다.
+            showsMe = true
+            focusMap(on: location.coordinate)
+            guard let region = try? await RegionLocator.district(at: location) else { notice = .unnamed; return }
+            guard !isFocused else { return }  // 찾는 사이에 직접 적기 시작했으면 그 글을 지킨다
+            model.coordinate = location.coordinate
+            center = location.coordinate
+            model.region = region
+            notice = .approximate
+            Haptic.select()
+        } catch RegionLocator.Failure.denied {
+            notice = .denied
+        } catch {
+            notice = .failed
+        }
+    }
+
+    /// 손으로 적은 동네를 지도에서 보여 준다. 거리 매칭용 위치로 저장하지는 않는다.
+    private func showTypedRegion() async {
+        if isFocused || (isValid && notice == .format) { notice = nil }
+        guard isValid, isFocused || center == nil else { return }
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !Task.isCancelled else { return }
+        let query = Self.seoulDistricts.contains(trimmed) ? "서울특별시 \(trimmed)" : trimmed
+        guard let found = try? await CLGeocoder().geocodeAddressString(query, in: nil, preferredLocale: Locale(identifier: "ko_KR")).first?.location,
+              !Task.isCancelled else { return }
+        model.coordinate = nil
+        showsMe = false
+        center = found.coordinate
+        focusMap(on: found.coordinate)
+    }
+
+    private struct MapLabelGlass: ViewModifier {
+        func body(content: Content) -> some View {
+            if #available(iOS 26.0, *) {
+                content.glassEffect(.regular, in: .capsule)
+            } else {
+                content.background(.regularMaterial, in: Capsule())
+            }
+        }
+    }
+}
+
+/// 위치 권한은 동네를 고르는 화면에 왔을 때 처음 묻는다.
+@MainActor
+final class RegionLocator: NSObject, CLLocationManagerDelegate {
+    enum Failure: Error { case denied, notFound }
+    private let manager = CLLocationManager()
+    private var waiting: CheckedContinuation<CLLocation, Error>?
+
+    var isAllowed: Bool { [.authorizedAlways, .authorizedWhenInUse].contains(manager.authorizationStatus) }
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    }
+
+    func current() async throws -> CLLocation {
+        guard waiting == nil else { throw Failure.notFound }
+        return try await withCheckedThrowingContinuation { continuation in
+            waiting = continuation
+            if manager.authorizationStatus == .notDetermined {
+                manager.requestWhenInUseAuthorization()
+            } else {
+                proceed()
+            }
+        }
+    }
+
+    static func district(at location: CLLocation) async throws -> String {
+        // 한국 주소에서 구 이름은 iOS 26의 새 주소 기능만 준다. 옛 기능은 "서울특별시"에서 멈춘다.
+        var words: [String] = []
+        if #available(iOS 26.0, *), let request = MKReverseGeocodingRequest(location: location) {
+            request.preferredLocale = Locale(identifier: "ko_KR")
+            let address = try await request.mapItems.first?.address
+            words = (address?.shortAddress ?? address?.fullAddress ?? "").split(separator: " ").map(String.init)
+        } else {
+            let place = try await CLGeocoder().reverseGeocodeLocation(location, preferredLocale: Locale(identifier: "ko_KR")).first
+            words = [place?.subAdministrativeArea, place?.locality].compactMap { $0 }
+        }
+        let isMetropolis = { (word: String) in ["특별시", "광역시", "특별자치시"].contains { word.hasSuffix($0) } }
+        // 구가 있으면 구를, 없으면 시·군을 쓴다. 특별시·광역시까지만 나오면 너무 넓어서 직접 적게 한다.
+        guard let found = words.first(where: { $0.hasSuffix("구") })
+            ?? words.first(where: { ($0.hasSuffix("시") && !isMetropolis($0)) || $0.hasSuffix("군") }) else { throw Failure.notFound }
+        return found
+    }
+
+    private func proceed() {
+        switch manager.authorizationStatus {
+        case .authorizedAlways, .authorizedWhenInUse: manager.requestLocation()
+        case .notDetermined: break
+        default: finish(.failure(Failure.denied))
+        }
+    }
+
+    private func finish(_ result: Result<CLLocation, Error>) {
+        waiting?.resume(with: result)
+        waiting = nil
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor in if waiting != nil { proceed() } }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        Task { @MainActor in if let last = locations.last { finish(.success(last)) } }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor in finish(.failure(Failure.notFound)) }
+    }
+}
