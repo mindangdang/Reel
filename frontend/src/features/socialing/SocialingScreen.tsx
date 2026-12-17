@@ -52,6 +52,7 @@ function SocialingContent() {
   const currentFriend = team.data?.friends.find((friend) => friend.id === unit?.teamFriend);
   return <Screen pageWidth={565} back>
     {showStatus ? <>
+      <ErrorText error={status.error} retry={() => void status.refetch()} />
       {currentFriend && unit.state !== 'MATCHED' && <T type="small">함께할 친구 · {currentFriend.name}</T>}
       <PartnerStatus key={unit.id} unit={unit} round={currentRound} now={Date.parse(self.now)} districts={availableDistricts} token={invite?.id === unit.id ? invite.token : undefined}
         saveInvite={setInvite} roundFallback={round.error ? <ErrorText error={round.error} retry={() => void round.refetch()} /> : <Busy />}
