@@ -9,10 +9,11 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   const suffixes = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   const nickname = (suffix) => example + 'V15 ' + suffix;
   fixture('v15-enable');
-  const pages = Object.fromEntries(await Promise.all(suffixes.map(async (suffix, index) => [suffix,
-    await browser.newPage({ viewport: { width: index % 2 === 0 ? 360 : 390, height: 844 },
-      isMobile: true, hasTouch: true, colorScheme: index % 2 === 0 ? 'light' : 'dark' }),
-  ])));
+  const pages = Object.fromEntries(await Promise.all(suffixes.map(async (suffix, index) => {
+    const context = await browser.newContext({ viewport: { width: index % 2 === 0 ? 360 : 390, height: 844 },
+      isMobile: true, hasTouch: true, colorScheme: index % 2 === 0 ? 'light' : 'dark' });
+    return [suffix, await context.newPage()];
+  })));
   const { A, B, G, H } = pages;
 
   async function connectAndEnter(owner, peer) {
@@ -36,19 +37,54 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
     await button(first, '초대 링크 직접 보기').click();
     const reveal = first.getByText(/http:\/\/(?:localhost|127\.0\.0\.1):\d+\/friend-team-invite\/[0-9a-f]{64}/);
     await visible(reveal);
-    const invite = (await reveal.textContent()).trim();
+    let invite = (await reveal.textContent()).trim();
     if (owner === 'A') {
       await first.reload();
       await visible(button(first, '초대 링크 직접 보기'));
       await button(first, '초대 링크 직접 보기').click();
       await visible(reveal);
       assert.equal((await reveal.textContent()).trim(), invite);
+      const ownInvitation = await first.context().newPage();
+      try {
+        await open(ownInvitation, invite, text(ownInvitation, '내가 보낸 초대장이에요'));
+        assert.equal(await button(ownInvitation, '친구 초대 수락').count(), 0);
+      } finally {
+        await ownInvitation.close();
+      }
+      await button(first, '초대 링크 숨기기').click();
+      await visible(button(first, '초대 링크 직접 보기'));
+      await button(first, '새 초대 링크 만들기').click();
+      await button(first, '기존 링크를 무효로 하고 새 링크 만들기').click();
+      await button(first, '초대 링크 직접 보기').click();
+      await visible(reveal);
+      const replacement = (await reveal.textContent()).trim();
+      assert.ok(replacement !== invite, 'Reissue must generate a different invitation URL');
+      await open(second, invite, text(second, '취소된 초대장이에요'));
+      await shot(second, '390-dark-cancelled-invitation');
+      invite = replacement;
+      await open(second, invite, heading(second, '친구와 함께 시작할래요?'));
+      await shot(second, '390-dark-valid-invitation');
     }
     await signup(second, 'V15 ' + peer, invite, undefined, peer === 'B' ? 'Apple' : 'Google');
     await button(second, '친구 초대 수락').click();
     await visible(heading(second, start));
     if (owner === 'A') {
       await shot(second, '390-dark-friend-connected');
+      const replay = await browser.newPage();
+      try {
+        await open(replay, invite, text(replay, '이미 응답이 끝난 초대장이에요'));
+        assert.equal(await button(replay, '친구 초대 수락').count(), 0);
+      } finally {
+        await replay.close();
+      }
+      await open(first, '/me', button(first, '로그아웃'));
+      await button(first, '로그아웃').click();
+      await first.waitForURL((url) => url.pathname !== '/me');
+      await open(first, '/', button(first, '카카오 간편 로그인'));
+      await button(first, '카카오 간편 로그인').click();
+      await first.waitForURL((url) => url.pathname === '/onboarding' && url.searchParams.get('provider') === 'kakao');
+      await first.getByRole('button', { name: '카카오 간편 로그인', exact: true }).filter({ visible: true }).click();
+      await visible(first.getByRole('link', { name: '소셜링 시작하기', exact: true }));
       await open(first, '/activity-region', button(first, '현재 위치 사용'));
       await first.getByLabel('행정구역').fill('마포구');
       await button(first, '활동지역 저장').click();
@@ -93,6 +129,23 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
       const nextWeek = button(page, '다음 주 일정 보기');
       if (await nextWeek.isVisible()) await nextWeek.click();
       const dates = page.getByRole('button', { name: /\d+\. \d+\./ });
+      if (owner === 'A' && page === first) {
+        const slots = ['09:00–12:00', '12:00–15:00', '15:00–18:00', '18:00–21:00'];
+        for (const day of [0, 1]) {
+          await dates.nth(day).click();
+          for (const slot of slots) await button(page, slot).click();
+        }
+        await visible(text(page, '선택한 시간 8/8개'));
+        await visible(text(page, '시간을 더 고르려면 아래에서 선택한 시간 하나를 삭제해 주세요.'));
+        assert.equal(await button(page, '20:00–23:00').isDisabled(), true);
+        const remove = page.getByRole('button', { name: /\d\d:\d\d–\d\d:\d\d 삭제$/ });
+        assert.equal(await remove.count(), 8);
+        await remove.first().click();
+        await visible(text(page, '선택한 시간 7/8개'));
+        assert.equal(await button(page, '20:00–23:00').isEnabled(), true);
+        for (let remaining = 7; remaining > 0; remaining--) await remove.first().click();
+        await visible(text(page, '선택한 시간 0/8개'));
+      }
       await dates.nth(2).click();
       await button(page, '18:00–21:00').click();
       await button(page, '친목 위주, 좋은 인연도 환영').click();
@@ -118,6 +171,11 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
         await button(page, '상대 선호 설정 보기').click();
         assert.equal(await button(page, '새로운 활동도 해 보고 싶어요').getAttribute('aria-pressed'), 'true');
         await shot(page, '360-light-saved-matching-conditions');
+        await page.getByLabel('1인 최대 활동비 (원)').fill('24000');
+        await button(page, '수정한 내 조건 저장').click();
+        await visible(text(page, '파트너가 조건을 확인하면 매칭을 시작해요.'));
+        await open(page, '/socialing', button(page, '수정한 내 조건 저장'));
+        assert.equal(await page.getByLabel('1인 최대 활동비 (원)').inputValue(), '24000');
       }
     }
     if (owner === 'A') {
@@ -128,7 +186,6 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
       await button(second, '내가 제출한 조건 보기').click();
       await visible(text(second, '1인 최대 활동비 · 20,000원'));
       await visible(text(second, '희망 활동 · 보드게임'));
-
     }
     await visible(heading(second, waiting));
   }
@@ -279,9 +336,21 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
   await button(B, '사진 공유').click();
   await visible(heading(B, '모먼트 사진 공유'));
   await button(B, '닫기').click();
+  const recommendations = (url) => url.pathname.endsWith('/rpc/socialing_plan');
+  await B.route(recommendations, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    assert.ok(response.ok() && data.canChoose, 'Assigned group must have permission to propose an appointment');
+    await route.fulfill({ response, json: { ...data, options: [] } });
+  });
   await B.getByRole('link', { name: '약속·활동 조율', exact: true }).click();
   await visible(heading(B, '그룹 약속'));
   assert.equal(new URL(B.url()).pathname, '/group-appointment/' + outcome.rooms[0]);
+  await visible(text(B, '현재 조건에 맞는 공개 장소와 시간이 없어요'));
+  await button(B, '다른 활동과 시간 보기').click();
+  await visible(button(B, '추천순'));
+  await B.unroute(recommendations);
+  await B.reload();
   await button(B, '다른 활동과 시간 보기').click();
   await button(B, '이 장소와 시간으로 직접 제안').first().click();
   await B.getByLabel('직접 제안할 활동').fill('보드게임 입문 모임');
