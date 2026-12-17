@@ -286,7 +286,15 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
   });
 
   await t.test('새 계정에서 인증 및 프로필 등록', async () => {
-    const { user } = await data(a.auth.signInAnonymously());
+    // Anonymous sign-ins are disabled (no anonymous product flow); a new
+    // account is provisioned through the admin API and signed in by link,
+    // mirroring seed() above.
+    const adminClient = createClient(env.API_URL, env.SERVICE_ROLE_KEY, { auth });
+    const email = 'newcomer-' + randomUUID() + '@example.invalid';
+    const { user: created } = await data(adminClient.auth.admin.createUser({ email, email_confirm: true }));
+    const { properties } = await data(adminClient.auth.admin.generateLink({ type: 'magiclink', email }));
+    const { user } = await data(a.auth.verifyOtp({ token_hash: properties.hashed_token, type: 'magiclink' }));
+    assert.equal(user.id, created.id);
     aId = user.id;
     assert.equal((await query(a, 'self')).active, false);
     assert.equal((await query(a, 'self')).acceptingInvites, false);
