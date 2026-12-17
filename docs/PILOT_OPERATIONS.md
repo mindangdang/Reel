@@ -1,4 +1,4 @@
-# Find Friend 첫 파일럿 운영
+# Reel 첫 파일럿 운영
 
 > V8/V9 시점 파일럿 운영 기록입니다. 현행 운영은 [파일럿 런북](PILOT_RUNBOOK.md)을 따릅니다.
 

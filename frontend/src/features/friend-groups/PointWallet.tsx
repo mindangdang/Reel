@@ -10,7 +10,7 @@ const reasonLabel: Record<string, string> = {
   v15_attended: '오프라인 만남 인증', v15_memory: '공동 추억 기록', v15_repeat: '재만남 인증',
   v15_deposit: '약속 크레딧 예치', v15_release: '예치 크레딧 반환', v15_rematch: '자발적 재매칭',
   interest: '그룹원에게 관심 보내기', pair: '2인 활동 제안', program: '특정 그룹원에게 프로그램 제안',
-  recall: '공동 참석자에게 관심 보내기', return: '무효 요청 포인트 반환', revoke_reward: '검토 후 보상 조정',
+  recall: '공동 참석자에게 관심 보내기', return: '무효 요청 크레딧 반환', revoke_reward: '검토 후 보상 조정',
 };
 
 export default function PointWallet() {
@@ -23,7 +23,7 @@ export default function PointWallet() {
       <Card>
         <T type="small">사용 가능한 크레딧</T>
         <T type="hero">{wallet.data.balance}C</T>
-        {wallet.data.debt > 0 && <T type="small">조정된 {wallet.data.debt}P는 다음 지급분에서 차감돼요.</T>}
+        {wallet.data.debt > 0 && <T type="small">조정된 {wallet.data.debt}C는 다음 지급분에서 차감돼요.</T>}
         <T type="small">친구 동반 가입, 첫 상호 대화, 선택 미션과 확인된 만남에 크레딧을 받을 수 있어요.</T>
       </Card>
       <Card>
@@ -39,7 +39,7 @@ export default function PointWallet() {
           title={entry.outcome === 'ATTENDED' ? '참석 확인' : '무단 불참 확인'} subtitle={sessionTime(entry.at)} icon="calendar" />)}
       </Card>}
       <Heading title="최근 획득·사용 내역" />
-      {wallet.data.entries.length === 0 && <T>아직 포인트 내역이 없어요.</T>}
+      {wallet.data.entries.length === 0 && <T>아직 크레딧 내역이 없어요.</T>}
       {wallet.data.entries.map((item) => <Card key={item.id}>
         <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <T>{reasonLabel[item.reason] ?? '크레딧 내역'}</T>

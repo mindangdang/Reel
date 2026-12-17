@@ -101,6 +101,35 @@ const pair = byPeer(round, 3);
 const spare = byPeer(round, 5);
 const submit = (person, id, choices, roundId = round.round) => call(person, 'round_choices', { id, round: roundId, choices });
 denied(submit(9, first, [pair]), '진행 중인 추천 라운드');
+const setPoint = (person, body) => as(person, `select public.app_command('set_location',${quote(JSON.stringify(body))})`);
+const originalPoint = run(`select point::text from public.user_locations where user_id=${quote(uid(2))};`);
+const originalCoords = JSON.parse(run(`select jsonb_build_object('lat',extensions.st_y(point::extensions.geometry),
+  'lon',extensions.st_x(point::extensions.geometry)) from public.user_locations where user_id=${quote(uid(2))};`));
+run(setPoint(2, { region: '종로구', keepCurrentPosition: true }));
+assert.equal(run(`select point::text from public.user_locations where user_id=${quote(uid(2))};`), originalPoint);
+assert.equal(asViewer(1, 'status').teamCanMatch, true);
+const savedConditions = asViewer(1, 'status').myConditions;
+run(setPoint(2, { region: '마포구' }));
+assert.equal(asViewer(1, 'status').teamCanMatch, false);
+assert.equal(asViewer(2, 'status').id, first);
+assert.deepEqual(asViewer(1, 'status').myConditions, savedConditions);
+assert.deepEqual(asViewer(1, 'round_status').candidates, []);
+denied(submit(1, first, [pair]), '진행 중인 추천 라운드');
+denied(call(1, 'start_team', { ...template, peer: uid(2) }), '친구 연결');
+const withdrawal = run(`begin; set local role authenticated; ${actor(2)}
+  select public.socialing('cancel',jsonb_build_object('id',${quote(first)}))->>'state'; rollback;`).split('\n').at(-1);
+assert.equal(withdrawal, 'CANCELLED');
+// The same activity label cannot make a distant position eligible for these candidates.
+run(setPoint(2, { region: '마포구', lat: 35.2124, lon: 128.9805 }));
+assert.equal(asViewer(2, 'status').teamCanMatch, true);
+assert.deepEqual(asViewer(1, 'round_status').candidates, []);
+run(setPoint(2, { region: '마포구', ...originalCoords }));
+assert.equal(asViewer(2, 'status').id, first);
+assert.equal(asViewer(2, 'status').teamCanMatch, true);
+assert.equal(asViewer(1, 'round_status').candidates.length, 2);
+assert.equal(run(`select count(*) from app_private.socialing_units where ${quote(uid(2))} in (owner,partner);`), '1');
+assert.equal(run("select count(*) from app_private.friend_points where reason='v15_rematch'"), '0');
+console.log('PASS V17.2 location loss preserves and permits withdrawal of an existing application; GPS recovers without a charge');
 run(submit(1, first, [pair, spare]));
 assert.deepEqual(asViewer(2, 'round_status').partnerSelected.sort(), [pair, spare].sort());
 assert.equal(asViewer(3, 'round_status').partnerSelected.length, 0);
@@ -162,6 +191,11 @@ assert.equal(asViewer(5, 'round_status').outcome, 'REVIEW_REQUIRED');
 assert.equal(asViewer(7, 'round_status').outcome, 'UNASSIGNED');
 assert.equal(run(`select app_private.v15_search_ready(${quote(third)},app_private.clock())`), 'f');
 assert.equal(run('select count(*) from app_private.v15_rematches'), '0');
+const missingLocation = run(`select point::text from public.user_locations where user_id=${quote(uid(6))};`);
+run(setPoint(6, { region: '마포구' }));
+denied(rematch(5), '현재 위치');
+assert.equal(run('select count(*) from app_private.v15_rematches'), '0');
+run(`update public.user_locations set point=${quote(missingLocation)}::extensions.geography where user_id=${quote(uid(6))};`);
 denied(rematch(5, true, 19), '최신 재탐색 비용');
 const requestReconsideration = (person) => `${actor(person)} select public.socialing('round_rematch',
   jsonb_build_object('id',${quote(third)},'round',${quote(retry.round)},'agree',true,'cost',20,'waitHours',24));`;
@@ -275,13 +309,29 @@ update app_private.runtime set mock=false,test_now=null,environment='production'
 update auth.users set created_at=now() where id in (${quote(uid(1))},${quote(uid(2))});
 update public.identity_verifications set provider='portone_v2' where user_id in (${quote(uid(1))},${quote(uid(2))});
 delete from public.face_verifications where user_id in (${quote(uid(1))},${quote(uid(2))});
+-- Existing attribution records are preserved; new collection is rejected.
+insert into app_private.v16_signup_sources(person,source) values(${quote(uid(1))},'friend');
 set local role authenticated;
 ${actor(1)}
-select public.app_command('v16_signup_source','{"source":"friend"}');
-select public.app_command('v16_signup_source','{"source":"search"}');
+do $$begin
+  begin
+    perform public.app_command('v16_signup_source','{"source":"search"}');
+    raise exception 'signup attribution collection is still open';
+  exception when others then
+    if sqlerrm='signup attribution collection is still open' then raise; end if;
+  end;
+end$$;
 select public.app_command('delete_request','{"reason":"wait"}');
 select public.app_command('delete_request','{"reason":"wait"}');
 ${actor(2)}
+do $$begin
+  begin
+    perform public.app_command('v16_signup_source','{"source":"friend"}');
+    raise exception 'signup attribution collection is still open';
+  exception when others then
+    if sqlerrm='signup attribution collection is still open' then raise; end if;
+  end;
+end$$;
 select public.app_command('delete_request','{}');
 reset role;
 do $$begin
@@ -293,7 +343,7 @@ do $$begin
   assert (select total=1 from app_private.v16_departure_counts where reason='skipped');
 end$$;
 rollback;`);
-console.log('PASS V16 signup attribution is immutable and optional departure feedback counts one deletion request');
+console.log('PASS V16 signup attribution collection is closed, existing records preserved, and optional departure feedback counts one deletion request');
 
 run(`do $$declare
   a uuid:='20000000-0000-4000-8000-000000000001'; b uuid:='20000000-0000-4000-8000-000000000002';

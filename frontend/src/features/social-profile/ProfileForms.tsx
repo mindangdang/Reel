@@ -8,11 +8,16 @@ import { interests } from '@/lib/config';
 import { profileSchema } from '@/lib/format';
 import type { Self } from '@/lib/types';
 
-const genders = ['미공개', '여성', '남성', '기타'] as const;
+// '미공개' is not an option: it structurally excludes the user from matching,
+// so gender must be chosen explicitly. Existing '미공개' profiles start
+// unselected and must pick a value before saving; their stored value is
+// never rewritten silently.
+const genders = ['여성', '남성', '기타'] as const;
 export function ProfileForm({ self, compactSignup = false }: { self: Self; compactSignup?: boolean }) {
   const colors = useColors();
   const [nickname, setNickname] = useState(self.nickname ?? '');
-  const [gender, setGender] = useState(self.gender ?? '미공개');
+  const [gender, setGender] = useState<(typeof genders)[number] | undefined>(
+    genders.find((item) => item === self.gender));
   const [bio, setBio] = useState(self.bio ?? '');
   const [tags, setTags] = useState(self.interests);
   const [error, setError] = useState<string>();
@@ -25,24 +30,38 @@ export function ProfileForm({ self, compactSignup = false }: { self: Self; compa
     {self.active && <ProfileDraftProtection dirty={dirty} />}
     <T type="small" color={colors.textSecondary}>인증된 나이 · {self.age != null ? self.age + '세' : '미확인'}</T>
     <Field label="닉네임" maxLength={24} value={nickname} onChangeText={setNickname} />
+    <GenderField gender={gender} storedGender={self.gender} onSelect={setGender} />
     {compactSignup && <Choice label="선택 프로필 항목" active={showOptional} onPress={() => setShowOptional(!showOptional)} />}
-    {(!compactSignup || showOptional) && <>
-      <Field label="자기소개" placeholder="예. 공강에 카공하거나 저녁에 가볍게 산책해요." maxLength={300} value={bio} onChangeText={setBio} multiline />
-      <T type="small">성별</T>
-      <Row style={{ flexWrap: 'wrap' }}>{genders.map((item) => <Choice key={item} label={item} active={gender === item} onPress={() => setGender(item)} />)}</Row>
-    </>}
+    {(!compactSignup || showOptional) &&
+      <Field label="자기소개" placeholder="예. 공강에 카공하거나 저녁에 가볍게 산책해요." maxLength={300} value={bio} onChangeText={setBio} multiline />}
     <T type="small">{compactSignup ? '관심사 한 가지 이상 선택' : '관심사'}</T>
     <Row style={{ flexWrap: 'wrap' }}>{interests.map((item) => <Choice key={item.id} label={item.label} active={tags.includes(item.id)}
       onPress={() => setTags((previous) => previous.includes(item.id) ? previous.filter((tag) => tag !== item.id) : [...previous, item.id])} />)}</Row>
     <ErrorText error={error ?? save.error} />
     {save.isSuccess && !dirty && <T accessibilityLiveRegion="polite">프로필을 저장했어요.</T>}
     <Button label={self.active ? '변경사항 저장' : '가입 완료'} icon="check" disabled={self.active && !dirty} busy={save.isPending} onPress={() => {
+      if (!gender) { setError('성별을 선택해 주세요.'); return; }
       const data = profileSchema.safeParse({ nickname, gender, bio, interests: tags });
       if (!data.success) { setError('닉네임과 관심사를 확인해 주세요.'); return; }
       setError(undefined);
       save.mutate({ action: 'save_profile', body: data.data }, { onSuccess: () => setSaved(JSON.stringify(draft)) });
     }} />
   </Card>;
+}
+
+function GenderField({ gender, storedGender, onSelect }: {
+  gender: (typeof genders)[number] | undefined; storedGender: string | null;
+  onSelect: (item: (typeof genders)[number]) => void;
+}) {
+  return <>
+    <T type="small">성별 (필수)</T>
+    <Row style={{ flexWrap: 'wrap' }}>{genders.map((item) => <Choice key={item} label={item} active={gender === item} onPress={() => onSelect(item)} />)}</Row>
+    {!gender && <T type="small" accessibilityLiveRegion="polite">
+      {storedGender === '미공개'
+        ? '기존 성별이 미공개로 설정돼 있어 매칭 대상에서 제외되고 있어요. 성별을 다시 선택해야 저장할 수 있어요.'
+        : '매칭을 위해 성별을 선택해 주세요.'}
+    </T>}
+  </>;
 }
 
 function ProfileDraftProtection({ dirty }: { dirty: boolean }) {

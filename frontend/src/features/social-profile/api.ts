@@ -16,7 +16,7 @@ const wishlistSchema = z.object({
 type WishlistPage = z.infer<typeof wishlistSchema> | null;
 
 const friendTeam = z.object({
-  enabled: z.boolean(), complete: z.boolean(), token: z.string().nullable().optional(),
+  enabled: z.boolean(), complete: z.boolean(), setupFinished: z.boolean().optional(), token: z.string().nullable().optional(),
   friends: z.array(z.object({ id: idSchema, name: z.string() })),
   invites: z.array(z.object({ id: idSchema, expiresAt: z.string(),
     state: z.enum(['PENDING', 'ACCEPTED', 'DECLINED', 'CANCELLED', 'EXPIRED']) })),
@@ -45,12 +45,20 @@ export function useTeamOnboardingWrite(uid: string | null) {
   });
 }
 
+const friendInvitePreview = z.object({
+  state: z.enum(['valid', 'expired', 'consumed', 'cancelled', 'self', 'unavailable']),
+  expiresAt: z.string().optional(),
+});
+
 export function useFriendTeamInvite(token?: string) {
+  // The preview state depends on who is signed in (own link, blocked pair),
+  // so the cache key carries the uid and never reuses an anonymous verdict.
+  const uid = useApp((state) => state.uid);
   return useQuery({
-    queryKey: ['v15_team_invite_preview', token], enabled: Boolean(token), retry: false,
+    queryKey: [uid, 'v15_team_invite_preview', token], enabled: Boolean(token), retry: false,
     queryFn: async () => {
       return rpcCall('v15_team_invite_preview', { invite: token ?? '' },
-        z.object({ expiresAt: z.string() }).nullable(), { fallback: '친구 초대장을 불러오지 못했어요.' });
+        friendInvitePreview, { fallback: '친구 초대장을 불러오지 못했어요.' });
     },
   });
 }

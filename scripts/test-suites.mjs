@@ -254,7 +254,7 @@ async function verifyUpgrade(label, version, explain, stage) {
       'app_private.friend_points': ['source','synthetic',...(version < '202612090084' ? ['moderation_report','adjustment_note'] : [])],
       'app_private.friend_group_offers': ['review_choice'],
       'app_private.socialing_units': ['rematched_at'],
-      'app_private.socialing_preferences': ['relationship_intent'],
+      'app_private.socialing_preferences': ['relationship_intent', 'submitted_windows'],
       'app_private.v15_searches': ['requested_at'],
       'app_private.v15_round_teams': ['reconsider_until', 'reconsider_edges'],
       'app_private.v15_responses': ['rematch_cost', 'rematch_wait_hours'],
@@ -293,6 +293,10 @@ async function verifyUpgrade(label, version, explain, stage) {
     }
     stage('verify preserved rows');
     assert.deepEqual(snapshot(), before);
+    if (version >= '202612120113') {
+      assert.equal(psql(`select submitted_windows is null from app_private.socialing_preferences
+        where unit='60000000-0000-4000-8000-000000000071';`), 't');
+    }
     if (label === 'v15.0') {
       assert.equal(psql(`select enabled from app_private.v16_moment_policy where singleton`), 'f');
     }

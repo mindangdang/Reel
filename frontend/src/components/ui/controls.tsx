@@ -3,10 +3,13 @@ import { useColors } from '@/design/theme';
 import { Icon, T, type IconName } from './primitives';
 
 export function Button({ label, onPress, icon, variant = 'primary', disabled = false, busy = false, compact = false }: {
-  label: string; onPress: () => void; icon?: IconName; variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; disabled?: boolean; busy?: boolean; compact?: boolean;
+  label: string; onPress: () => void; icon?: IconName; variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'google' | 'kakao' | 'apple'; disabled?: boolean; busy?: boolean; compact?: boolean;
 }) {
   const colors = useColors();
   const variants = {
+    google: { foreground: '#1a1a18', background: '#ffffff', border: colors.borderStrong },
+    kakao: { foreground: '#1a1a18', background: '#fee500', border: 'transparent' },
+    apple: { foreground: '#ffffff', background: '#1a1a18', border: colors.borderStrong },
     primary: { foreground: colors.actionForeground, background: colors.actionPrimary, border: 'transparent' },
     secondary: { foreground: colors.textPrimary, background: colors.surface, border: colors.borderStrong },
     ghost: { foreground: colors.textPrimary, background: 'transparent', border: colors.border },
@@ -39,13 +42,13 @@ export function Field({ label, style, ...props }: TextInputProps & { label: stri
   </View>;
 }
 
-export function Choice({ label, accessibilityLabel = label, active, onPress, icon, compact = false }: {
-  label: string; accessibilityLabel?: string; active: boolean; onPress: () => void; icon?: IconName; compact?: boolean;
+export function Choice({ label, accessibilityLabel = label, active, onPress, icon, compact = false, disabled = false }: {
+  label: string; disabled?: boolean; accessibilityLabel?: string; active: boolean; onPress: () => void; icon?: IconName; compact?: boolean;
 }) {
   const colors = useColors();
-  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected: active }} aria-pressed={active} onPress={onPress}
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected: active, disabled }} aria-pressed={active} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.choice, compact && styles.choiceCompact, { backgroundColor: active ? colors.actionPrimary : colors.surface,
-      borderColor: active ? colors.actionPrimary : colors.border }, pressed && { transform: [{ scale: 0.98 }] }]}>
+      borderColor: active ? colors.actionPrimary : colors.border, opacity: disabled ? 0.55 : 1 }, pressed && { transform: [{ scale: 0.98 }] }]}>
     {icon && <Icon name={icon} size={15} color={active ? colors.actionForeground : colors.textPrimary} />}
     <T type="small" color={active ? colors.actionForeground : colors.textPrimary} style={{ fontWeight: '700', flexShrink: 1 }}>{label}</T>
   </Pressable>;
@@ -53,7 +56,7 @@ export function Choice({ label, accessibilityLabel = label, active, onPress, ico
 
 const styles = StyleSheet.create({
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 15, paddingVertical: 8,
-    minHeight: 52, borderRadius: 100, borderWidth: 1 },
+    minHeight: 56, borderRadius: 100, borderWidth: 1 },
   compact: { minHeight: 48, paddingHorizontal: 11 },
   iconButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
   input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 12, fontSize: 16, minHeight: 50 },

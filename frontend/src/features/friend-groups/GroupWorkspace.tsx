@@ -4,7 +4,8 @@ import { Avatar } from '@/components/photos';
 import { Button, Card, Choice, ErrorText, Heading, NavRow, Row, T } from '@/components/ui';
 import { InterestMessageComposer } from '@/features/activity-connections/InterestMessageComposer';
 import { conversationHref, useMatchedFriends } from '@/features/activity-connections/api';
-import { useCommand, useData } from '@/lib/api';
+import { useData } from '@/lib/api';
+import { BlockMember } from './BlockMember';
 import { ActivityForm } from './ActivityForm';
 import { occupations, useFriendGroupWrite, type FriendGroup } from './api';
 import { GroupPrograms } from './FriendGroupActivities';
@@ -21,7 +22,6 @@ export function GroupWorkspace({ group, room, initialMember, section, leaving, l
   const [leave, setLeave] = useState<'leave' | 'rematch'>();
   const [compose, setCompose] = useState(false);
   const groupWrite = useFriendGroupWrite();
-  const groups = useCommand();
   const clock = useData('self').data?.now;
   const groupSize = group.members.length + 1;
   const selected = group.members.find((person) => person.id === member);
@@ -77,21 +77,19 @@ export function GroupWorkspace({ group, room, initialMember, section, leaving, l
         {selected.connected ? <>
           {friend?.chatId ? <NavRow href={conversationHref('private', friend.chatId)} title="개인 대화 열기" icon="message-circle" /> : null}
           {personalActions && <>
-            {peer !== selected.id && <Button label="2인 활동 작성하기" variant="secondary" onPress={() => setPeer(selected.id)} />}
+            {peer !== selected.id && <Button label="2인 일정 제안 작성" variant="secondary" onPress={() => setPeer(selected.id)} />}
             <T type="small">서로 관심을 확인했어요. 2인 활동을 무료로 제안할 수 있어요.</T>
           </>}
         </> : personalActions && !compose && <Button label="호감 메시지 쓰기" variant="secondary" onPress={() => setCompose(true)} />}
         {!selected.relationshipAllowed && <T type="small">함께한 활동의 참석이 확인되면 개인 요청을 보낼 수 있어요.</T>}
         {personalActions && <NavRow href={{ pathname: '/activities', params: { peer: selected.id, scope: 'friend_group', scopeId: room, source: 'group_member' } }}
-          title="활동 같이하기" icon="calendar" push />}
+          title="공동 참여할 활동 찾기" icon="calendar" push />}
         <Button label="그룹원 신고" variant="ghost" onPress={() => router.push({
           pathname: '/report', params: { userId: selected.id, ...(group.socialing?.review ? { context: 'socialing' } : {}) },
         })} />
-        <Button label="그룹원 차단" variant="ghost" busy={groups.isPending}
-          onPress={() => groups.mutate({ action: 'block', body: { userId: selected.id } })} />
+        <BlockMember key={selected.id} id={selected.id} />
       </>}
       {initialMember && !selected ? <T>이 그룹원의 소개를 열 수 없어요.</T> : null}
-      <ErrorText error={groups.error} />
     </Card>
     {selected && personalActions && !selected.connected && compose && <InterestMessageComposer key={selected.id} peer={selected.id}
       nickname={selected.name} photo={selectedIntro?.photo} scope="friend_group" context={room} source="group_member" onCancel={() => setCompose(false)} />}

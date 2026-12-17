@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Button, Card, Choice, ErrorText, Row, T } from '@/components/ui';
 import { useCommand } from '@/lib/api';
+import { BlockMember } from './BlockMember';
 import { useFriendGroupWrite, type FriendGroup } from './api';
 
 export function IntroSafety({ group, room, allowLeave = true }: { group: FriendGroup; room: string; allowLeave?: boolean }) {
@@ -20,12 +21,11 @@ export function IntroSafety({ group, room, allowLeave = true }: { group: FriendG
         {group.intro.map((item, index) => <Choice key={item.id} label={`소개 카드 ${index + 1}`} active={member?.id === item.id}
           onPress={() => setPeer(item.id)} />)}
       </Row>
-      {member && <Row style={{ flexWrap: 'wrap' }}>
+      {member && <>
         <Button label="그룹원 신고" variant="ghost"
           onPress={() => router.push({ pathname: '/report', params: { userId: member.id } })} />
-        <Button label="그룹원 차단" variant="secondary" busy={command.isPending}
-          onPress={() => command.mutate({ action: 'block', body: { userId: member.id } })} />
-      </Row>}
+        <BlockMember key={member.id} id={member.id} />
+      </>}
       <Button label={withdraw ? '공개 철회 및 그룹 나가기 확인' : '공개 동의 철회'} variant={withdraw ? 'danger' : 'ghost'}
         busy={write.isPending} onPress={() => withdraw ? write.mutate({
           action: 'privacy', body: { shareBasics: false, sharePhoto: false, receive: group.prefs?.receive ?? false },

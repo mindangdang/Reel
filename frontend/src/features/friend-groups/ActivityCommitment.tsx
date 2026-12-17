@@ -125,7 +125,7 @@ function CommitmentDetail({ id, item, receiptOnly, archived, direct }: {
       {paymentStateLabel[item.deposit]} · {amountLabel}</T>}
     {item.creditForfeited && <T type="small">확인된 무단 불참 · {amountLabel} 차감</T>}
     {item.moderationNote && <T type="small">{item.moderationNote}</T>}
-    {typeof item.pointsEarned === 'number' && <T type="small">참석 보상 +{item.pointsEarned}{item.creditMode ? 'C' : 'P'}</T>}
+    {typeof item.pointsEarned === 'number' && <T type="small">참석 보상 +{item.pointsEarned}C</T>}
     {item.attendance && <T type="small">{item.attendance === 'GPS' ? 'GPS 참석 확인 완료' : '운영자 참석 확인 완료'}</T>}
     {!receiptOnly && item.status === 'CONFIRMED' && item.deposit === 'HELD' && <T type="small">
       체크인 가능 시간 · {sessionTime(item.checkInOpens)}부터 {sessionTime(item.checkInCloses)}까지

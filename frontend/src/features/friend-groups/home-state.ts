@@ -9,6 +9,9 @@ type SocialingHomeInput = {
 };
 
 export function deriveSocialingHomeView({ unit, round, now, teamComplete, friendInvitePending }: SocialingHomeInput) {
+  if (unit?.v15 && (unit.state === 'ACCEPTED' || unit.state === 'WAITING') && unit.teamCanMatch === false) return {
+    state: 'unavailable' as const, title: '팀의 매칭 조건을 확인해 주세요', action: '매칭 조건 확인',
+  };
   if (round?.outcome === 'REVIEW_REQUIRED') return round.rematch.available
     ? { state: 'rematch', title: '다음 추천을 받기 전에 확인해 주세요', action: '재탐색 조건 확인' }
     : { state: 'rematch-limited', title: '지금은 재탐색을 신청할 수 없어요', action: '재탐색 제한 확인' };

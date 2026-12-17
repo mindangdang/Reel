@@ -62,7 +62,7 @@ export function InterestMessageComposer({ peer, nickname, photo, scope, context,
       <Field label="조금 더 친해지고 싶은 이유" value={draft} onChangeText={setDraft} maxLength={160} multiline />
       <Button label={showExamples ? '작성 예시 접기' : '작성 예시 보기'} variant="ghost" compact onPress={() => setShowExamples(!showExamples)} />
       {showExamples && examples.map((example) => <Choice key={example} label={example} active={draft === example} onPress={() => setDraft(example)} />)}
-      {cost != null && <T type="small">{cost > 0 ? `필요 ${cost}P · 보유 ${wallet.data?.balance ?? 0}P` : '무료로 보낼 수 있어요.'}</T>}
+      {cost != null && <T type="small">{cost > 0 ? `필요 ${cost}C · 보유 ${wallet.data?.balance ?? 0}C` : '무료로 보낼 수 있어요.'}</T>}
       <Button label="호감 메시지 보내기" icon="send" busy={pending} disabled={!draft.trim() || unavailable || inbox.isPending ||
         friends.isPending || cost == null || charged && (wallet.data?.balance ?? 0) < cost} onPress={send} />
     </>}

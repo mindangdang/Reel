@@ -30,9 +30,12 @@ export function parseSeoul(value: string) {
   return Number.isFinite(timestamp.getTime()) && seoulInput(timestamp).replace(' ', 'T') === normalized ? timestamp.toISOString() : null;
 }
 
+// Write-side validation: '미공개' is no longer accepted for new saves because
+// it structurally excludes the user from matching. Reading existing profiles
+// stays compatible through the nullable string gender in app-contract.
 export const profileSchema = z.object({
   nickname: z.string().trim().min(1).max(24), bio: z.string().trim().max(300),
-  gender: z.enum(['미공개', '여성', '남성', '기타']), interests: z.array(z.string()).min(1).max(10),
+  gender: z.enum(['여성', '남성', '기타']), interests: z.array(z.string()).min(1).max(10),
 });
 
 export const groupLabels = { FORMING: '모집 중', ACTIVE: '활동 중', MEETING_SCHEDULED: '약속 확정', VERIFIED: '만남 인증', EXPIRED: '기간 만료', DISBANDED: '해체됨' };

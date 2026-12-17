@@ -3,7 +3,8 @@ import { create } from 'zustand';
 import { supabase } from '@/infrastructure/supabase/client';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { commandResponse, queryResponse, type AppCommand, type AppQuery, type AppQueryBody } from './app-contract';
-import { configured, mockMode } from './config';
+import { configured } from './config';
+import { syncPendingFriendInviteAccount } from './pending-friend-invite';
 import { accountQueryPredicate } from './account-queries';
 
 export { supabase };
@@ -45,8 +46,9 @@ export function observeSession() {
     useApp.setState({ uid: null, ready: true });
     return () => undefined;
   }
-  const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+  const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
     const uid = session?.user.id ?? null;
+    syncPendingFriendInviteAccount(uid, event === 'SIGNED_OUT');
     if (uid !== useApp.getState().uid) {
       queryClient.clear();
       useApp.getState().clear();
@@ -82,11 +84,4 @@ export function useCommand() {
       await invalidateAccountQueries(uid);
     },
   });
-}
-
-export async function createMockAccount() {
-  if (!mockMode) throw new Error('개발 환경 전용 기능이에요.');
-  const { data, error } = await supabase.auth.signInAnonymously();
-  if (error || !data.user) throw new Error('가입을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.');
-  return data.user.id;
 }

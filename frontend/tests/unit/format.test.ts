@@ -16,8 +16,9 @@ test('첫 만남 마감 표시는 서버 시간에 따라 계산한다', () => {
 });
 
 test('프로필 작성에서 닉네임과 관심사가 필수다', () => {
-  const valid = { nickname: ' 지우 ', bio: '', gender: '미공개', interests: ['walk'] };
+  const valid = { nickname: ' 지우 ', bio: '', gender: '여성', interests: ['walk'] };
   expect(profileSchema.parse(valid).nickname).toBe('지우');
+  expect(profileSchema.safeParse({ ...valid, gender: '미공개' }).success).toBe(false);
   expect(profileSchema.safeParse({ ...valid, interests: [] }).success).toBe(false);
   expect(profileSchema.safeParse({ ...valid, nickname: ' ' }).success).toBe(false);
 });

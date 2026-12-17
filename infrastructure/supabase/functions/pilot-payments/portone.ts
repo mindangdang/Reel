@@ -107,7 +107,7 @@ export class PortOnePayments {
 
   async cancel(payment: PaymentRecord) {
     const result = await this.request(payment, '/cancel', {
-      amount: payment.amount, currentCancellableAmount: payment.amount, reason: 'Find Friend 활동 보증금 반환',
+      amount: payment.amount, currentCancellableAmount: payment.amount, reason: 'Reel 활동 보증금 반환',
     });
     if (!result.ok) throw new Error('Cancellation response unavailable');
   }

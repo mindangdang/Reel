@@ -41,8 +41,9 @@ type CommandBodies = {
   terms: EmptyBody;
   mock_identity: EmptyBody;
   delete_request: { reason?: string } | EmptyBody;
-  v16_signup_source: { source: string };
-  set_location: Position;
+  // Coordinates are optional so a manually chosen region can be saved
+  // without location permission; the server stores a null point then.
+  set_location: { region: string; keepCurrentPosition?: boolean } & Partial<Omit<Position, 'region'>>;
   mock_face: { photo: string };
   save_profile: { nickname: string; gender: string; bio?: string; interests: string[] } & Partial<Position>;
   invite: { groupId: string; userId: string };
@@ -77,6 +78,7 @@ export const queryResponse: { [Action in AppQuery]: z.ZodType<Responses[Action]>
     acceptingInvites: z.boolean(), terms: z.boolean(), identity: z.boolean(), face: z.boolean(), age: z.int().nullable(),
     admin: z.boolean(), notificationsEnabled: z.boolean(), nickname: z.string().nullable(), photo: z.string().nullable(),
     contentOperator: z.boolean().optional(), supplierOperator: z.boolean().optional(),
+    hasMatchingLocation: z.boolean().optional(),
     bio: z.string().nullable(), region: z.string().nullable(), gender: z.string().nullable(), interests: z.array(z.string()),
   }),
   groups: z.array(group), group: group.nullable(),

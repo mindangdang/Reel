@@ -50,7 +50,10 @@ export function useSocialingWrite() {
     onSuccess: ({ token: _token, ...status }) => {
       if (uid && uid === useApp.getState().uid) {
         queryClient.setQueryData([uid, 'socialing'], status);
-        if (status.v15) void queryClient.invalidateQueries({ queryKey: [uid, 'socialing-round'] });
+        if (status.v15) {
+          void queryClient.invalidateQueries({ queryKey: [uid, 'socialing-round'] });
+          void queryClient.invalidateQueries({ queryKey: [uid, 'socialing'] });
+        }
       }
     },
   });

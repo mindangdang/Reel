@@ -54,8 +54,13 @@ export function ExperiencePlan({ match, preview = false, appointment }: {
   return <>
     {!preview && !appointment && read.data.canAddAvailability &&
       <FollowupAvailability match={match} count={read.data.availabilityCount} />}
-    {!options.length && !appointment && !current && <Empty icon="calendar" title="현재 조건에 맞는 공개 장소와 시간이 없어요" />}
-    {(options.length > 0 || Boolean(activity)) && <View style={{ gap: 12 }}>
+    {read.isPlaceholderData && <Skeleton count={1} />}
+    {!read.isPlaceholderData && !options.length && !appointment && !current &&
+      <Empty icon="calendar" title="현재 조건에 맞는 공개 장소와 시간이 없어요">
+        <T>{canChoose ? '다른 활동과 시간을 찾아보거나 그룹 채팅에서 가능한 일정을 이야기해 보세요.'
+          : '그룹에서 약속을 제안할 수 있게 되면 여기에서 시간과 장소를 확인할 수 있어요.'}</T>
+      </Empty>}
+    {(options.length > 0 || !preview) && <View style={{ gap: 12 }}>
     <Heading title={appointment ? '다른 시간·장소·활동' : read.data.followup ? '이 멤버와 다음 활동' : '함께할 추천 활동'}
       subtitle={preview ? '양쪽 팀 수락 후 그룹에서 시간과 장소를 정할 수 있어요.' : undefined} />
     {preview && read.data.commonInterests.length > 0 && <T type="small">
@@ -66,7 +71,7 @@ export function ExperiencePlan({ match, preview = false, appointment }: {
       {(Object.keys(activities) as (keyof typeof activities)[]).map((id) =>
         <Choice key={id} label={activities[id]} active={activity === id} onPress={() => { setActivity(id); setDirect(undefined); }} />)}
     </Row>}
-    {Boolean(activity) && options.length === 0 && <T>이 활동을 함께할 수 있는 시간과 장소가 없어요.</T>}
+
     {(!appointment || expanded) && (expanded ? options : options.slice(0, 1)).map((item) => {
       const optionKey = [item.activity, item.venue, item.startsAt].join(':');
       return <Card key={optionKey}>

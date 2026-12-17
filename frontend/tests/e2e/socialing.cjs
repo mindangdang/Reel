@@ -5,7 +5,7 @@ const { runV15Socialing } = require('./socialing-v15.cjs');
 const fixture = (mode, ...args) => execFileSync(process.execPath,
   [require.resolve('./socialing-db.mjs'), 'browser-' + mode, ...args], { encoding: 'utf8' }).trim();
 
-async function runSocialing({ browser, button, heading, text, visible, open, shot }) {
+async function runSocialing({ base, browser, button, heading, text, visible, open, shot }) {
   const start = '어떤 방식으로 만날까요?';
   const pending = '파트너의 응답을 기다려요';
   const ready = '파트너와 조건을 확인해 주세요';
@@ -15,29 +15,56 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     browser.newPage({ viewport: { width: index % 2 === 0 ? 360 : 390, height: 844 },
       isMobile: true, hasTouch: true, colorScheme: index % 2 === 0 ? 'light' : 'dark' })));
   const [a, b, c, d, e, f] = pages;
-  await open(a, '/socialing-welcome', button(a, '친구와 소셜링 시작'));
-  await visible(a.getByRole('link', { name: '기존 회원 로그인' }));
-  await visible(text(a, '친구 연결이 팀 소셜링의 시작이에요. 두 사람의 희망 활동과 일정을 확인한 뒤 서로 맞는 팀을 추천받아요.'));
+  await open(a, '/', button(a, 'Google 간편 로그인'));
+  await visible(button(a, '카카오 간편 로그인'));
+  await visible(button(a, 'Apple 간편 로그인'));
+  await visible(a.getByRole('link', { name: '처음이라면? 회원가입' }));
+  await visible(a.getByRole('link', { name: '가입 전 앱 둘러보기' }));
   await shot(a, '360-light-welcome');
+  await a.getByRole('link', { name: '가입 전 앱 둘러보기' }).click();
+  await visible(heading(a, '친구와 함께 시작해요'));
+  await shot(a, '360-light-guest-preview');
+  for (const step of ['만나고 싶은 팀을 확인해요', '그룹에서 첫 대화를 나눠요', '함께할 약속을 정해요']) {
+    await button(a, '다음 단계 보기').click();
+    await visible(heading(a, step));
+  }
+  await button(a, '로그인하고 친구와 시작').click();
+  await visible(button(a, 'Google 간편 로그인'));
 
-  async function signup(page, name, invitation, welcome = start) {
-    const teamInvite = invitation?.startsWith('/friend-team-invite/');
+  await button(a, 'Apple 간편 로그인').click();
+  await visible(text(a, '가입된 계정이 없어요'));
+  await visible(button(a, 'Apple로 회원가입'));
+
+  async function signup(page, name, invitation, welcome = start, provider = 'Google', { afterRegister, manualRegion } = {}) {
+    const inviteRoute = invitation && new URL(invitation).pathname;
+    const teamInvite = inviteRoute?.startsWith('/friend-team-invite/');
     if (invitation) {
-      const login = button(page, teamInvite ? '로그인하고 친구 초대 확인' : '로그인하고 초대 확인');
+      assert.equal(new URL(invitation).origin, base.origin, 'Issued invitation must use the running app origin');
+      const login = button(page, teamInvite ? '회원가입하고 친구 초대 확인' : '로그인하고 초대 확인');
       await open(page, invitation, login);
       await login.click();
+      // Socialing invites land on the login intent; a new member switches to
+      // register (the invite params carry over) before creating the account.
+      if (!teamInvite) await button(page, '처음이라면? 회원가입').click();
     } else {
-      await open(page, '/onboarding?socialingStart=1', button(page, '새 테스트 계정 가입'));
+      const register = page.getByRole('link', { name: '처음이라면? 회원가입' });
+      await open(page, '/', register);
+      await register.click();
     }
-    await button(page, '새 테스트 계정 가입').click();
+    await button(page, provider + '로 가입하기').click();
+    if (afterRegister) await afterRegister(page);
     await button(page, '이용 조건과 개인정보 안내에 동의').click();
     await button(page, '동의하고 계속').click();
     await button(page, '테스트 PASS 인증').click();
     await button(page, '테스트 얼굴 인증 완료').click();
-    await page.context().setGeolocation({ latitude: 37.556, longitude: 126.917, accuracy: 15 });
-    await page.context().grantPermissions(['geolocation']);
-    await button(page, '현재 위치 사용').click();
-    await page.getByLabel('행정구역').fill('마포구');
+    if (manualRegion) await page.getByLabel('행정구역').fill(manualRegion);
+    else {
+      await page.context().setGeolocation({ latitude: 37.556, longitude: 126.917, accuracy: 15 });
+      await page.context().grantPermissions(['geolocation']);
+      await button(page, '현재 위치 사용').click();
+      await page.waitForFunction(() => document.querySelector('input[aria-label="행정구역"]')?.value === '마포구', null, { timeout: 20000 });
+      if (name === 'A') await shot(page, '360-light-location-suggestion');
+    }
     await button(page, '활동지역 저장').click();
     await page.getByLabel('닉네임').fill(example + name);
     await button(page, '선택 프로필 항목').click();
@@ -46,8 +73,12 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await button(page, '가입 완료').click();
     if (invitation) {
       await visible(button(page, teamInvite ? '친구 초대 수락' : '초대 수락'));
-      assert.equal(new URL(page.url()).pathname, invitation);
+      assert.equal(new URL(page.url()).pathname, inviteRoute);
     } else {
+      if (welcome === start) {
+        await visible(button(page, '친구와 2:2 소셜링'));
+        await button(page, '친구와 2:2 소셜링').click();
+      }
       await visible(heading(page, welcome));
     }
   }
@@ -64,8 +95,8 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await button(owner, '초대 링크 공유').click();
     const reveal = owner.getByText(/http:\/\/(?:localhost|127\.0\.0\.1):\d+\/socialing-invite\/[0-9a-f]{64}/);
     await visible(reveal);
-    const route = new URL(await reveal.textContent()).pathname;
-    await signup(partner, second, route);
+    const invite = (await reveal.textContent()).trim();
+    await signup(partner, second, invite);
     await button(partner, '초대 수락').click();
     await visible(heading(partner, ready));
     await open(owner, '/socialing', heading(owner, ready));
@@ -84,7 +115,8 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await open(owner, '/socialing', heading(owner, waiting));
   }
 
-  await open(a, '/socialing-welcome', heading(a, '친구와 함께, 새 친구를 만나세요'));
+  await open(a, '/socialing-welcome', heading(a, 'Reel'));
+  await visible(text(a, '친구와 함께 가입하고, 새로운 친구를 만나요.'));
   await shot(a, '360-light-welcome');
   await makeTeam(a, b, 'A', 'B');
   const program = fixture('socialing-program', example + 'A');
@@ -254,10 +286,19 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await open(b, shares, text(b, '서로 도와주는 협력 게임을 좋아해요.'));
   await shot(b, '390-dark-past-sharing');
   await open(b, shares, button(b, '그룹 사진 보기'));
-  const [read] = await Promise.all([
-    b.waitForResponse((response) => response.url().includes('/memory-photos?action=read') && response.request().method() === 'POST'),
-    button(b, '그룹 사진 보기').click(),
-  ]);
+  // Edge cold boot can fail (BOOT_ERROR 503) or take well over the 30s
+  // default before the first memory-photos response; retry only that,
+  // keeping the status/content assertions intact.
+  let read;
+  for (let attempt = 0; ; attempt++) {
+    [read] = await Promise.all([
+      b.waitForResponse((response) => response.url().includes('/memory-photos?action=read') && response.request().method() === 'POST',
+        { timeout: 60000 }),
+      button(b, '그룹 사진 보기').click(),
+    ]);
+    if (read.status() !== 503 || attempt >= 5) break;
+    await button(b, '사진 닫기').click();
+  }
   assert.equal(read.status(), 200);
   assert.match(read.headers()['content-type'], /^image\/jpeg/);
   const img = b.getByAltText('그룹에 공유한 사진');
@@ -330,6 +371,7 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
     await button(page, 'GPS 체크인').click();
     await visible(text(page, '모의 보증금 전액 반환 · 5,000원'));
   }
+  await open(f, appointment, text(f, '참석 보상 +5C'));
   fixture('first-followup');
   const followup = button(a, '첫 활동과 다음 행동 보기');
   await open(a, '/', followup);
@@ -366,6 +408,10 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
 
   await open(a, members, button(a, new RegExp('^' + example + 'E(?: 프로필)?$')));
   await button(a, new RegExp('^' + example + 'E(?: 프로필)?$')).click();
+  await button(a, '그룹원 차단').click();
+  await visible(button(a, '그룹원 차단 확인'));
+  await button(a, '차단 취소').click();
+  assert.equal(await button(a, '그룹원 차단 확인').count(), 0);
   await button(a, '그룹원 신고').click();
   await button(a, '불쾌한 언행').click();
   await a.getByLabel('신고 사유').fill('격리 체험에서 확인한 신고입니다.');
@@ -383,9 +429,9 @@ async function runSocialing({ browser, button, heading, text, visible, open, sho
   await visible(f.getByRole('button', { name: '그룹원의 개인 요청 받기', pressed: true }));
   await open(a, members, button(a, new RegExp('^' + example + 'F(?: 프로필)?$')));
   await button(a, new RegExp('^' + example + 'F(?: 프로필)?$')).click();
-  await visible(a.getByRole('link', { name: '활동 같이하기' }));
+  await visible(a.getByRole('link', { name: '공동 참여할 활동 찾기' }));
   await shot(a, '360-light-personal-relationship');
-  await a.getByRole('link', { name: '활동 같이하기' }).click();
+  await a.getByRole('link', { name: '공동 참여할 활동 찾기' }).click();
   await visible(heading(a, '함께할 활동 고르기'));
   await visible(a.getByRole('link', { name: /성인 태권도/ }).first());
   await button(a, '활동 같이할래요?').first().click();
