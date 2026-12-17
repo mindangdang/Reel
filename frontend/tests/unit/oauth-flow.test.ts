@@ -12,6 +12,11 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 
 beforeEach(() => { mockStorage.clear(); jest.clearAllMocks(); });
 
+const authenticated = (id: string, session: string) => ({
+  data: { user: { id }, session: { access_token: 'header.' + btoa(JSON.stringify({ session_id: session })) + '.signature' } },
+  error: null,
+});
+
 test('the session may appear before intent persistence, but onboarding keeps waiting', async () => {
   const save = jest.spyOn(AsyncStorage, 'setItem');
   let complete = () => {};
@@ -20,11 +25,11 @@ test('the session may appear before intent persistence, but onboarding keeps wai
   save.mockImplementationOnce(() => new Promise<void>((resolve) => { complete = resolve; started(); }));
   const pending = exchangeWithIntent('login', 'google', async () => {
     expect(useAuthTransition.getState().pending).toBe(true);
-    return { data: { user: { id: 'account-a' } }, error: null };
+    return authenticated('account-a', 'session-a');
   });
   await writing;
   expect(useAuthTransition.getState().pending).toBe(true);
-  expect(await readAuthIntent('account-a')).toBeNull();
+  expect(await readAuthIntent('account-a', 'session-a')).toBeNull();
   complete();
   await pending;
   expect(useAuthTransition.getState().pending).toBe(false);
@@ -32,14 +37,13 @@ test('the session may appear before intent persistence, but onboarding keeps wai
 });
 
 test('register is bound to the authenticated account and a failed write requires confirmation again after restart', async () => {
-  const success = async () => ({ data: { user: { id: 'account-b' } }, error: null });
+  const success = async () => authenticated('account-b', 'old-session');
   await exchangeWithIntent('register', 'apple', success);
-  expect((await readAuthIntent('account-b'))?.mode).toBe('register');
-  expect(await readAuthIntent('account-a')).toBeNull();
-  mockStorage.clear();
+  expect((await readAuthIntent('account-b', 'old-session'))?.mode).toBe('register');
+  expect(await readAuthIntent('account-a', 'old-session')).toBeNull();
   jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('storage unavailable'));
-  await exchangeWithIntent('login', 'apple', success);
-  expect(await readAuthIntent('account-b')).toBeNull();
-  expect((await confirmRegistrationIntent('account-b')).mode).toBe('register');
-  expect(await readAuthIntent('account-a')).toBeNull();
+  await exchangeWithIntent('login', 'apple', async () => authenticated('account-b', 'new-session'));
+  expect(await readAuthIntent('account-b', 'new-session')).toBeNull();
+  expect((await confirmRegistrationIntent('account-b', 'new-session')).mode).toBe('register');
+  expect(await readAuthIntent('account-a', 'new-session')).toBeNull();
 });

@@ -70,7 +70,7 @@ async function send(client: Client, expo: RequestExpo, batch: Claim[]) {
   const suppressed = rows.filter((row) => !row.message || row.ttl <= 0)
     .map(({ id, claim }) => ({ id, claim, state: 'suppressed', error: 'guard_recheck' }));
   if (suppressed.length) await rpc(client, 'push_record_tickets', { batch: suppressed });
-  if (!eligible.length) return { sent: 0, suppressed: suppressed.length };
+  if (!eligible.length) return { attempted: 0, suppressed: suppressed.length, configErrors: 0 };
   const tickets = await requestTickets(expo, await Promise.all(eligible.map((row) => prepare(client, row))));
   const records = eligible.map(({ id, claim }, index) => {
     const outcome = classifyTicket(tickets[index]);
@@ -78,7 +78,8 @@ async function send(client: Client, expo: RequestExpo, batch: Claim[]) {
     return { id, claim, state: configurationError(outcome.error) ? 'config_error' : outcome.state, error: outcome.error };
   });
   await rpc(client, 'push_record_tickets', { batch: records });
-  return { sent: eligible.length, suppressed: suppressed.length };
+  return { attempted: eligible.length, suppressed: suppressed.length,
+    configErrors: records.filter(({ state }) => state === 'config_error').length };
 }
 
 async function receipts(client: Client, expo: RequestExpo) {
@@ -97,13 +98,15 @@ async function receipts(client: Client, expo: RequestExpo) {
 export async function dispatchPush(client: Client, expo: RequestExpo) {
   const jobs = await materialize(client);
   const pending = await rpc<Claim[]>(client, 'push_claim_retries', { batch_limit: 100 });
-  let sent = 0;
+  let attempted = 0;
   let suppressed = 0;
+  let configErrors = 0;
   // Just-in-time guards and bounded provider calls keep sends inside the lease.
   for (const batch of chunk(pending, 25)) {
     const result = await send(client, expo, batch);
-    sent += result.sent;
+    attempted += result.attempted;
     suppressed += result.suppressed;
+    configErrors += result.configErrors;
   }
-  return { jobs, sent, suppressed, receipts: await receipts(client, expo) };
+  return { jobs, attempted, suppressed, configErrors, receipts: await receipts(client, expo) };
 }

@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { Platform } from 'react-native';
-import { AUTH_INTENT_STORAGE_KEY } from '@/lib/session-state';
+import { AUTH_INTENT_STORAGE_KEY, authSessionId } from '@/lib/session-state';
 import { parseAuthIntent, type AuthMode, type RecordedAuthIntent } from './auth-intent';
 
 /**
@@ -15,14 +15,18 @@ export const oauthFlowKey = 'find-friend.oauth-flow';
 const intentKey = AUTH_INTENT_STORAGE_KEY;
 export const useAuthTransition = create<{ pending: boolean; revision: number }>(() => ({ pending: false, revision: 0 }));
 
-export async function exchangeWithIntent<T extends { data: { user: { id: string } | null }; error: unknown }>(
+export async function exchangeWithIntent<T extends {
+  data: { user: { id: string } | null; session: { access_token: string } | null }; error: unknown;
+}>(
   mode: AuthMode, provider: RecordedAuthIntent['provider'], exchange: () => Promise<T>,
 ): Promise<T> {
   if (useAuthTransition.getState().pending) throw new Error('로그인이 진행 중이에요.');
   useAuthTransition.setState((state) => ({ pending: true, revision: state.revision + 1 }));
   try {
     const result = await exchange();
-    if (!result.error && result.data.user) await recordIntent(result.data.user.id, mode, provider);
+    if (!result.error && result.data.user && result.data.session) {
+      await recordIntent(result.data.user.id, mode, provider, authSessionId(result.data.session.access_token));
+    }
     return result;
   } finally {
     useAuthTransition.setState({ pending: false });
@@ -61,18 +65,18 @@ export async function storageRemove(key: string): Promise<void> {
   await AsyncStorage.removeItem(key).catch(() => undefined);
 }
 
-export async function recordIntent(uid: string, mode: AuthMode, provider: RecordedAuthIntent['provider']): Promise<void> {
-  const record: RecordedAuthIntent = { uid, mode, provider, expiresAt: Date.now() + 24 * 60 * 60_000 };
+async function recordIntent(uid: string, mode: AuthMode, provider: RecordedAuthIntent['provider'], sessionId: string | null): Promise<void> {
+  const record: RecordedAuthIntent = { uid, sessionId, mode, provider, expiresAt: Date.now() + 24 * 60 * 60_000 };
   await storageSet(intentKey, JSON.stringify(record)).catch(() => undefined);
 }
 
-export async function readAuthIntent(uid: string | null): Promise<RecordedAuthIntent | null> {
-  return parseAuthIntent(await storageGet(intentKey), uid, Date.now());
+export async function readAuthIntent(uid: string | null, sessionId: string | null): Promise<RecordedAuthIntent | null> {
+  return parseAuthIntent(await storageGet(intentKey), uid, Date.now(), sessionId);
 }
 
-export async function confirmRegistrationIntent(uid: string): Promise<RecordedAuthIntent> {
-  const current = await readAuthIntent(uid);
-  const intent: RecordedAuthIntent = { uid, mode: 'register', provider: current?.provider ?? 'email',
+export async function confirmRegistrationIntent(uid: string, sessionId: string | null): Promise<RecordedAuthIntent> {
+  const current = await readAuthIntent(uid, sessionId);
+  const intent: RecordedAuthIntent = { uid, sessionId, mode: 'register', provider: current?.provider ?? 'email',
     expiresAt: Date.now() + 24 * 60 * 60_000 };
   await storageSet(intentKey, JSON.stringify(intent)).catch(() => undefined);
   return intent;

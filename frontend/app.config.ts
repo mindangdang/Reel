@@ -20,7 +20,18 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     }
     plugins.push(['@react-native-google-signin/google-signin', { iosUrlScheme }]);
   }
-  if (process.env.REEL_ENABLE_NATIVE_LINKS !== '1') return { ...config, plugins };
+  const project = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
+  const currentProject = config.extra?.eas?.projectId;
+  if (project && (!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(project)
+      || (currentProject && project !== currentProject))) {
+    throw new Error('EXPO_PUBLIC_EAS_PROJECT_ID must match the connected Expo project UUID.');
+  }
+  const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
+  const nativeConfig: ExpoConfig = { ...config, plugins,
+    ...(project ? { extra: { ...config.extra, eas: { ...config.extra?.eas, projectId: project } } } : {}),
+    ...(googleServicesFile ? { android: { ...config.android, googleServicesFile } } : {}),
+  };
+  if (process.env.REEL_ENABLE_NATIVE_LINKS !== '1') return nativeConfig;
   const origin = process.env.EXPO_PUBLIC_PILOT_ORIGIN;
   if (!origin) throw new Error('EXPO_PUBLIC_PILOT_ORIGIN is required for native app links.');
   const address = new URL(origin);
@@ -28,9 +39,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     throw new Error('Native app links require a public HTTPS origin.');
   }
   const host = address.hostname;
-  return { ...config, plugins,
+  return { ...nativeConfig,
     ios: { ...config.ios, associatedDomains: [`applinks:${host}`] },
-    android: { ...config.android, intentFilters: [{
+    android: { ...nativeConfig.android, intentFilters: [{
       action: 'VIEW', autoVerify: true, category: ['BROWSABLE', 'DEFAULT'],
       data: appLinkPaths.map((path) => ({ scheme: 'https', host, ...(path.endsWith('*')
         ? { pathPrefix: path.slice(0, -1) } : { path }) })),

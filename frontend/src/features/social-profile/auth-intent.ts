@@ -61,22 +61,23 @@ export type RecordedAuthIntent = {
   mode: AuthMode;
   provider: AuthProvider | 'email';
   expiresAt: number;
+  sessionId?: string | null;
   registrationConfirmed?: boolean;
 };
 
 /** Corrupt, expired or foreign-account intent records degrade to "no intent". */
-export function parseAuthIntent(raw: string | null, uid: string | null, now: number): RecordedAuthIntent | null {
+export function parseAuthIntent(raw: string | null, uid: string | null, now: number, sessionId: string | null): RecordedAuthIntent | null {
   if (!raw || !uid) return null;
   try {
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== 'object') return null;
     const record = value as Record<string, unknown>;
     const provider = record.provider === 'email' ? 'email' : parseAuthProvider(record.provider);
-    if (record.uid !== uid || !provider) return null;
+    if (record.uid !== uid || !provider || !sessionId || record.sessionId !== sessionId) return null;
     if (record.mode !== 'login' && record.mode !== 'register') return null;
     if (typeof record.expiresAt !== 'number' || record.expiresAt <= now) return null;
     return {
-      uid, provider, mode: record.mode, expiresAt: record.expiresAt,
+      uid, sessionId, provider, mode: record.mode, expiresAt: record.expiresAt,
       registrationConfirmed: record.registrationConfirmed === true,
     };
   } catch {

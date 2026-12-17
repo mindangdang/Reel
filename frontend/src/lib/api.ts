@@ -7,15 +7,15 @@ import { commandResponse, queryResponse, type AppCommand, type AppQuery, type Ap
 import { configured } from './config';
 import { syncPendingFriendInviteAccount } from './pending-friend-invite';
 import { accountQueryPredicate } from './account-queries';
-import { AUTH_INTENT_STORAGE_KEY, sessionTransition } from './session-state';
+import { AUTH_INTENT_STORAGE_KEY, authSessionId, sessionTransition } from './session-state';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
 export { supabase };
 
-type AppStateData = { uid: string | null; ready: boolean; sessionRevision: number; clear: () => void };
+type AppStateData = { uid: string | null; ready: boolean; sessionId: string | null; sessionRevision: number; clear: () => void };
 export const useApp = create<AppStateData>(() => ({
-  uid: null, ready: false, sessionRevision: 0,
+  uid: null, ready: false, sessionId: null, sessionRevision: 0,
   clear: () => undefined,
 }));
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } });
@@ -71,8 +71,9 @@ export function observeSession() {
       void Image.clearMemoryCache().catch(() => undefined);
       void Image.clearDiskCache().catch(() => undefined);
     }
-    useApp.setState((state) => ({ uid: transition.uid, ready: true,
-      sessionRevision: state.sessionRevision + Number(transition.accountChanged) }));
+    const sessionId = authSessionId(session?.access_token);
+    useApp.setState((state) => ({ uid: transition.uid, ready: true, sessionId,
+      sessionRevision: state.sessionRevision + Number(transition.accountChanged || sessionId !== state.sessionId) }));
   });
   return () => subscription.unsubscribe();
 }

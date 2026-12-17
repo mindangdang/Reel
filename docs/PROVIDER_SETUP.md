@@ -10,7 +10,7 @@
 | Google | 외부 동의 화면과 웹 Client를 만듭니다. 테스트와 운영 클라이언트를 분리하고 계정 선택과 최소 스코프를 확인합니다. | 신규·기존 계정, 로그인 취소, 만료, 기존 연결 상태와 계정 전환. [Google 설정](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) |
 | Apple | Primary App ID, Services ID, HTTPS 도메인과 return URL을 연결합니다. 키는 안전하게 보관하고 Client Secret 교체 일정을 기록합니다. | 최초 로그인과 이름 미제공, Private Relay, 서명된 이메일·동의·계정 상태 변경 통지. [Apple 설정](https://supabase.com/docs/guides/auth/social-sign-in/auth-apple) |
 
-공급자 콘솔의 리디렉션은 `https://<SUPABASE_HOST>/auth/v1/callback`입니다. Supabase의 Site URL은 배포 origin, Redirect Allowlist는 `https://<APP_HOST>/auth-callback`과 네이티브 브라우저 OAuth 복귀용 `dongnefriend://auth-callback`을 등록합니다. 네이티브 Google은 ID 토큰을, iOS Apple은 해시된 nonce와 함께 ID 토큰을 Supabase `signInWithIdToken`으로 검증하고, Kakao와 Android Apple은 시스템 브라우저 PKCE로 복귀합니다. Google 네이티브 SDK는 nonce를 노출하지 않으므로 iOS에서 nonce 불일치가 발생하면 Supabase Google 공급자의 nonce 검사 생략 토글 사용 여부를 운영자가 결정해 기록합니다. 로그인 경로에서 처음 등장한 OAuth 신원은 Supabase 계정이 생기더라도 회원가입으로 자동 진행하지 않고, 명시적 회원가입 확인을 거친 뒤에만 온보딩이 시작됩니다. Apple 이름은 최초 승인 때만 사용자 메타데이터에 저장하고 이후 부재로 덮어쓰지 않으며, Private Relay 이메일은 계정 연결 키로 쓰지 않습니다. Apple 계정 삭제 시 토큰 폐기는 `.p8` 키를 서버 비밀값으로 보관하는 운영자 결정이 필요해 아직 구현되지 않았습니다(서버 간 알림 수신·세션 종료는 `pilot-apple-events`가 처리). 스테이징과 운영을 같은 allowlist에 섞지 않습니다. Supabase의 수동 계정 연결은 OFF로 유지합니다. 이미 연결된 공급자는 계정 설정에서 확인합니다. 검증된 공급자 이메일이 일치할 때 적용되는 Supabase 자동 연결 정책은 스테이징에서 계정 조합별로 검증합니다. [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow) · [Redirect URL](https://supabase.com/docs/guides/auth/redirect-urls) · [계정 연결](https://supabase.com/docs/guides/auth/auth-identity-linking)
+공급자 콘솔의 리디렉션은 `https://<SUPABASE_HOST>/auth/v1/callback`입니다. Supabase의 Site URL은 배포 origin, Redirect Allowlist는 `https://<APP_HOST>/auth-callback`과 네이티브 브라우저 OAuth 복귀용 `dongnefriend://auth-callback`을 등록합니다. 네이티브 Google은 ID 토큰을, iOS Apple은 해시된 nonce와 함께 ID 토큰을 Supabase `signInWithIdToken`으로 검증하고, Kakao와 Android Apple은 시스템 브라우저 PKCE로 복귀합니다. Google과 Apple 공급자의 nonce 검사를 유지합니다. 실제 Linked ID의 audience, 네이티브 콜백 및 nonce 설정을 스테이징에서 검증합니다. 로그인 경로에서 처음 등장한 OAuth 신원은 Supabase 계정이 생기더라도 회원가입으로 자동 진행하지 않고, 명시적 회원가입 확인을 거친 뒤에만 온보딩이 시작됩니다. Apple 이름은 최초 승인 때만 사용자 메타데이터에 저장하고 이후 부재로 덮어쓰지 않으며, Private Relay 이메일은 계정 연결 키로 쓰지 않습니다. Apple 계정 삭제 시 토큰 폐기는 `.p8` 키를 서버 비밀값으로 보관하는 운영자 결정이 필요해 아직 구현되지 않았습니다(서버 간 알림 수신·세션 종료는 `pilot-apple-events`가 처리). 스테이징과 운영을 같은 allowlist에 섞지 않습니다. Supabase의 수동 계정 연결은 OFF로 유지합니다. 이미 연결된 공급자는 계정 설정에서 확인합니다. 검증된 공급자 이메일이 일치할 때 적용되는 Supabase 자동 연결 정책은 스테이징에서 계정 조합별로 검증합니다. [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow) · [Redirect URL](https://supabase.com/docs/guides/auth/redirect-urls) · [계정 연결](https://supabase.com/docs/guides/auth/auth-identity-linking)
 
 Apple의 Server-to-server Notification URL은 `https://<SUPABASE_HOST>/functions/v1/pilot-apple-events`입니다. Edge 비밀값 `APPLE_NOTIFICATION_AUDIENCE`에 Apple이 서명한 이벤트의 정확한 앱 식별값을 등록합니다. Apple 공개 키와 서명을 검증하고, 재전송 중복을 제거한 뒤 Apple 연동과 이메일 안내 상태를 갱신합니다. Apple만 연결한 계정의 권한 복구와 삭제 요청은 운영자가 정해진 신원 확인 및 보관 절차로 처리합니다. Private Relay는 발신 도메인을 Apple에 등록하고 전달을 시험합니다. [Apple 계정 알림](https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts) · [한국 요구사항](https://developer.apple.com/news/?id=j9zukcr6)
 
@@ -38,28 +38,8 @@ Apple의 Server-to-server Notification URL은 `https://<SUPABASE_HOST>/functions
 
 현재 파일럿은 사용자가 별도로 동의한 확인된 이메일로 운영자가 안내를 보낼 수 있습니다. 승인된 발신 계정과 제목·본문을 미리 준비하고, 수신 철회 대상은 목록에서 제외합니다. 결제 내역이나 개인 메시지를 메일 본문에 옮기지 않습니다. 전달 완료는 운영 화면에 기록합니다.
 
-## 위치와 행정구역
+## 위치와 활동 지역
 
-현재 구현: 네이티브는 기기 지오코더 결과를 구·시·군 토큰으로 정규화하고,
-웹은 좌표를 기기 밖으로 보내지 않은 채 중심점 기반 추정(표시 후 사용자
-확인) 또는 수동 입력으로 폴백합니다. GPS 지점과 희망 지역은 독립적으로
-저장합니다(마이그레이션 162). 한계는 중구·서구·강서구처럼 여러 도시에 같은
-이름이 있는 구를 토큰만으로 구분할 수 없다는 점입니다.
+GPS 좌표와 활동 지역을 별도로 저장합니다. 웹의 37개 중심점은 작은 범위에서만 제안합니다. 경계 판정이나 정확한 역지오코딩 기능은 제공하지 않습니다. 네이티브는 OS 역지오코더를 사용하며, 확인할 수 없으면 직접 선택할 수 있습니다. 활동 지역을 수정해도 독립적으로 얻은 물리 위치가 유지됩니다. 매칭 거리 계산은 좌표를 사용합니다.
 
-결정 후보(유료 지도 계약 없이 가능한 순서):
-
-1. 현행 유지 + 수동 확인 강화: 비용 없음. 중복 이름 지역은 사용자가 도시를
-   함께 입력하도록 안내합니다.
-2. Kakao 로컬 API 좌표→행정구역 변환을 서버(Edge)에서 호출: 기존 Kakao
-   경로 연동과 같은 REST 키를 서버 전용으로 사용합니다. 좌표가 제3자로
-   전송되므로 위치정보 동의·처리방침 반영이 필요합니다.
-   [Kakao 로컬 API](https://developers.kakao.com/docs/latest/ko/local/dev-guide)
-3. 공식 행정구역 경계/코드 데이터 적재: 행정안전부 법정동코드
-   (공공데이터포털, 무료, https://www.Data.go.kr/en/data/15077871/openapi.do)와
-   경계 데이터를 DB에 넣고 PostGIS로 판정합니다. 시군구 코드(5자리)를
-   안정 식별자로 저장하면 중복 이름 문제가 사라지지만, 저장 형식 변경이
-   매칭 그룹핑에 영향을 주므로 별도 마이그레이션과 데이터 갱신 절차가
-   필요합니다.
-
-권고: 출시 전 1로 시작하고, 지역 정확도가 매칭 품질의 병목으로 확인되면
-3(코드 기반)을 도입합니다. 2는 좌표 제3자 전송 동의 부담 때문에 후순위입니다.
+정확한 자동 확인에는 갱신 절차와 재배포 권한이 확인된 공식 시군구 경계 폴리곤 및 행정구역 코드가 필요합니다. 후보 데이터는 [국가공간정보 VWorld](https://www.vworld.kr/)의 시군구 경계입니다. 오프라인 후보 매핑은 WGS84 좌표로 변환한 폴리곤과 point-in-polygon으로 가능하며 좌표를 외부에 전송할 필요가 없습니다. 현재 매칭은 한글 구·시·군 이름 하나를 받습니다. 광역 지자체가 다른 동명 구는 선택 UI에 표시할 수 있어도, 코드로 구분해 영속화하려면 호환 필드, 기존 데이터 이전 및 매칭 계약 검토가 필요합니다. V17.3에서 중심점 반경, 현재 저장 계약 또는 외부 좌표 전송은 변경하지 않았습니다.

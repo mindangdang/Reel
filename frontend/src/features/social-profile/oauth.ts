@@ -107,7 +107,8 @@ async function finishWebOAuth(): Promise<OAuthResult> {
   window.history.replaceState(window.history.state, '', '/auth-callback');
   const saved = window.sessionStorage.getItem(oauthFlowKey);
   window.sessionStorage.removeItem(oauthFlowKey);
-  const flow = JSON.parse(saved ?? 'null');
+  let flow = null;
+  try { flow = JSON.parse(saved ?? 'null'); } catch { /* Consume invalid local state. */ }
   const failure = { params: safeDestination(flow?.params ?? {}), failed: true };
   const code = webFlowCode(query, flow);
   if (!code) return failure;
@@ -126,6 +127,9 @@ async function finishWebOAuth(): Promise<OAuthResult> {
  * on native it arrives as the dongnefriend://auth-callback deep-link param
  * (including after the app was terminated during the browser flow).
  */
-export async function finishOAuth(nativeCode?: string): Promise<OAuthResult> {
-  return Platform.OS === 'web' ? finishWebOAuth() : finishNativeOAuth(nativeCode ?? null);
+let webCompletion: Promise<OAuthResult> | undefined;
+export function finishOAuth(nativeCode?: string): Promise<OAuthResult> {
+  if (Platform.OS !== 'web') return finishNativeOAuth(nativeCode ?? null);
+  if (!webCompletion || window.location.search) webCompletion = finishWebOAuth();
+  return webCompletion;
 }

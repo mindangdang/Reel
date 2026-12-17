@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { rpcCall } from '@/infrastructure/supabase/rpc';
 import { command, isCurrentAccount, useApp } from './api';
 import { projectId } from './config';
+import { notificationsModule } from './push-native';
 
 const installationKey = 'reel.push.installation';
 const installation = z.object({ secret: z.string().regex(/^[a-f0-9]{64}$/), revision: z.int(), account: z.string().nullable() });
@@ -15,10 +16,6 @@ const binding = z.object({ registered: z.boolean(), validUntil: z.string().nulla
 export const usePushRegistration = create<{ uid: string | null; validUntil: string | null }>(() => ({ uid: null, validUntil: null }));
 let request = Promise.resolve(false);
 let generation = 0;
-
-async function notificationsModule() {
-  return import('expo-notifications');
-}
 
 async function ensureAndroidChannels() {
   if (Platform.OS !== 'android') return;

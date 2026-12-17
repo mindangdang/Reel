@@ -1,5 +1,6 @@
 import Intents
 import ImageIO
+import Foundation
 import UserNotifications
 
 /// Reel Communication Notifications (V17.3 Workstream C).
@@ -65,7 +66,7 @@ final class NotificationService: UNNotificationServiceExtension {
         let userInfo = content.userInfo
         // Expo Push places `data` fields at the APNs payload root; accept a
         // nested `data` dictionary too so a provider change degrades safely.
-        let root = (userInfo["data"] as? [String: Any]) ?? userInfo
+        let root = (userInfo["data"] as? [AnyHashable: Any]) ?? userInfo
         guard (root["v"] as? NSNumber)?.intValue == 1,
               let account = root["accountId"] as? String, isUUID(account),
               let eventId = root["eventId"] as? String, isUUID(eventId),
@@ -196,7 +197,10 @@ final class NotificationService: UNNotificationServiceExtension {
         interaction.direction = .incoming
         do {
             try await interaction.donate()
-            return try content.updating(from: intent)
+            let display = (content.mutableCopy() as? UNMutableNotificationContent)
+            if let preview = payload.preview, !preview.isEmpty { display?.body = preview }
+            let notification: UNNotificationContent = display ?? content
+            return try notification.updating(from: intent)
         } catch {
             return nil
         }

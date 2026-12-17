@@ -54,9 +54,15 @@ while (queue.length) {
   for (const edge of dependencies[entry.oid] ?? []) visit(byOid.get(edge.to));
 }
 const candidates = catalog.functions.filter((entry) => !referenced.has(entry.oid));
+const classifications = {
+  story_jpeg: 'HISTORICAL_MANAGEMENT_REQUIRED',
+  v12_friend_group_pilot: 'COMPATIBILITY_REQUIRED',
+  v123_engagement_pilot: 'COMPATIBILITY_REQUIRED',
+};
 console.log(JSON.stringify({ objects: catalog.objects,
   publicFunctions: catalog.functions.length - catalog.functions.filter((e) => e.schema === 'app_private').length,
   privateFunctions: catalog.functions.filter((e) => e.schema === 'app_private').length,
   dynamicDefinitions: catalog.functions.filter((entry) => /\bexecute\s+(?!procedure|function)/i.test(entry.body)).length,
-  candidates: candidates.map((entry) => ({ function: `${entry.schema}.${entry.name}(${entry.signature})`, classification: 'UNPROVEN' }))
+  candidates: candidates.map((entry) => ({ function: `${entry.schema}.${entry.name}(${entry.signature})`,
+    classification: classifications[entry.name] ?? 'UNPROVEN' }))
     .sort((left, right) => left.function.localeCompare(right.function)) }, null, 2));

@@ -96,6 +96,13 @@ it('binds a pending tap to its recipient and only allows private conversation sc
   expect(validatedDestination(`/activity-conversation/${groupId}?scope=private&redirect=elsewhere`)).toBe('/notifications');
 });
 
+it('suppresses the foreground banner while the same private conversation is open', () => {
+  const path = `/activity-conversation/${groupId}?scope=private`;
+  const data = parsePushData({ v: 1, eventId, accountId: otherId, kind: 'direct_message', path });
+  expect(shouldSuppressForeground(data, `/activity-conversation/${groupId}`)).toBe(true);
+  expect(shouldSuppressForeground(data, `/activity-conversation/${otherId}`)).toBe(false);
+});
+
 describe('tap dedupe', () => {
   it('keys on notification id plus event id', () => {
     const data = parsePushData({ v: 1, eventId, kind: 'system' });

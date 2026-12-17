@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { isCurrentAccount, useData } from '@/lib/api';
 import { supportsPush } from '@/lib/config';
 import { setPushBadge, syncPushRegistration } from '@/lib/push';
+import { notificationsModule } from '@/lib/push-native';
 import { parsePushData, pendingPushTap, shouldSuppressForeground, tapDedupeKey, validatedDestination, type PendingPushTap } from '@/lib/push-contract';
 import { rpcCall } from '@/infrastructure/supabase/rpc';
 
@@ -28,7 +29,7 @@ function useDeviceBinding(uid: string | null, enabled: boolean | undefined, read
     const interval = setInterval(() => { if (AppState.currentState === 'active') sync(); }, 60_000);
     let closed = false;
     let token: { remove: () => void } | undefined;
-    void import('expo-notifications').then((notifications) => {
+    void notificationsModule().then((notifications) => {
       if (!closed) token = notifications.addPushTokenListener(sync);
     }).catch(() => undefined);
     return () => { closed = true; state.remove(); token?.remove(); clearInterval(interval); };
@@ -55,7 +56,7 @@ function useClearDelivered(uid: string | null) {
     const changed = previous.current !== uid;
     previous.current = uid;
     if (Platform.OS === 'web' || !changed) return;
-    void import('expo-notifications').then((notifications) => notifications.dismissAllNotificationsAsync()).catch(() => undefined);
+    void notificationsModule().then((notifications) => notifications.dismissAllNotificationsAsync()).catch(() => undefined);
   }, [uid]);
 }
 
@@ -87,7 +88,7 @@ export function usePushRuntime(uid: string | null, active: boolean | undefined, 
       else if (tap) void AsyncStorage.setItem(pendingKey, JSON.stringify(tap)).catch(() => undefined);
     };
     void AsyncStorage.removeItem(legacyKey).catch(() => undefined);
-    void import('expo-notifications').then(async (notifications) => {
+    void notificationsModule().then(async (notifications) => {
       if (closed) return;
       notifications.setNotificationHandler({
         handleNotification: async (notification) => {

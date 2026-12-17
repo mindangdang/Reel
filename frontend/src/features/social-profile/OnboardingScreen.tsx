@@ -45,16 +45,17 @@ export function OnboardingScreen(params: OnboardingParams) {
   const intentPending = useAuthTransition((state) => state.pending);
   const attempt = useAuthTransition((state) => state.revision);
   const session = useApp((state) => state.sessionRevision);
+  const sessionId = useApp((state) => state.sessionId);
   const intentKey = session + ':' + attempt;
   const [loadedIntent, setLoadedIntent] = useState<LoadedAuthIntent>(null);
   useEffect(() => {
     if (!uid || intentPending) return;
     let mounted = true;
-    void readAuthIntent(uid).then((intent) => {
+    void readAuthIntent(uid, sessionId).then((intent) => {
       if (mounted) setLoadedIntent({ key: intentKey, intent });
     });
     return () => { mounted = false; };
-  }, [uid, intentPending, intentKey]);
+  }, [uid, intentPending, intentKey, sessionId]);
   const authIntent = loadedIntent?.key === intentKey ? loadedIntent.intent : null;
   const intentLoaded = !intentPending && loadedIntent?.key === intentKey;
   const auth = useOnboardingAuth(mode, () => setConsent(false));

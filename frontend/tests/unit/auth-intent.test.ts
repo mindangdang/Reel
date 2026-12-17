@@ -87,13 +87,15 @@ test('login-intent first-time identity is gated until registration is confirmed'
   expect(intentGate({ intentMode: null, isMember: false, registrationConfirmed: false })).toBe('confirm-registration');
 });
 
-test('recorded intent is uid-bound and expires', () => {
-  const raw = JSON.stringify({ uid: 'u1', mode: 'login', provider: 'kakao', expiresAt: 2000 });
-  expect(parseAuthIntent(raw, 'u1', 1000)?.mode).toBe('login');
-  expect(parseAuthIntent(raw, 'u2', 1000)).toBeNull();
-  expect(parseAuthIntent(raw, 'u1', 2000)).toBeNull();
-  expect(parseAuthIntent('{"uid":"u1","mode":"admin","provider":"kakao","expiresAt":2000}', 'u1', 1000)).toBeNull();
-  expect(parseAuthIntent('not json', 'u1', 1000)).toBeNull();
+test('recorded intent is bound to the UID and auth session, and expires', () => {
+  const raw = JSON.stringify({ uid: 'u1', sessionId: 's1', mode: 'login', provider: 'kakao', expiresAt: 2000 });
+  expect(parseAuthIntent(raw, 'u1', 1000, 's1')?.mode).toBe('login');
+  expect(parseAuthIntent(raw, 'u1', 1000, 's2')).toBeNull();
+  expect(parseAuthIntent(raw, 'u1', 1000, null)).toBeNull();
+  expect(parseAuthIntent(raw, 'u2', 1000, 's1')).toBeNull();
+  expect(parseAuthIntent(raw, 'u1', 2000, 's1')).toBeNull();
+  expect(parseAuthIntent(raw.replace('"login"', '"admin"'), 'u1', 1000, 's1')).toBeNull();
+  expect(parseAuthIntent('not json', 'u1', 1000, 's1')).toBeNull();
 });
 
 test('apple nonce pair sends the hash to Apple and the raw value to Supabase', () => {

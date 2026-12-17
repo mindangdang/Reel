@@ -40,6 +40,7 @@ begin
       and next_attempt<statement_timestamp()-interval '5 minutes')) into finance
   from app_private.v12_payments where channel_mode=case mode when 'production' then 'LIVE' when 'staging' then 'TEST' end;
   return jsonb_build_object('environment',mode,'database',true,'cron',jobs,'workers',workers,'finance',finance,
+    'push',public.push_delivery_metrics(),
     'photoCleanupPending',(select count(*) from app_private.v12_photo_cleanup),
     'policyConfigured',(select policy_version is not null from app_private.v12_settings));
 end $$;

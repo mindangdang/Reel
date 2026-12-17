@@ -225,4 +225,21 @@ for (const [path, kind] of ordinary) {
   assert.equal(message.mutableContent, undefined);
   assert.equal(message.body, '앱에서 알림을 확인해 주세요.');
 }
+const insertNotice = () => sql(`insert into public.notifications(user_id,title,body,path,created_at)
+  values('${user(2)}','예약','합성 알림','/meetings',app_private.clock()) returning id;`);
+const badConfig = insertNotice();
+const summary = await dispatchPush(client, async (operation) => operation === 'send'
+  ? { errors: [{ code: 'UNAUTHORIZED' }] } : { data: {} });
+assert.equal(summary.configErrors, 1);
+assert.equal(sql(`select state from app_private.push_deliveries where job_id='${badConfig}';`), 'config_error');
+assert.equal(owner(token('other')), user(2));
+
+const expiring = insertNotice();
+fail = token('other');
+await dispatchPush(client, expo);
+const beforeExpiry = sends.length;
+advance('24 hours 1 second');
+await dispatchPush(client, expo);
+assert.equal(sends.length, beforeExpiry);
+assert.equal(sql(`select state from app_private.push_deliveries where job_id='${expiring}';`), 'failed');
 console.log('PASS V17.3 actual ownership, private and group jobs, partial retries, live authorization, ordinary envelopes, receipts and lease fences');

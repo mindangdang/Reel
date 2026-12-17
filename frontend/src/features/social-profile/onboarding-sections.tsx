@@ -95,8 +95,9 @@ export function intentGateScreen({ uid, self, limited, intentKey, intentLoaded, 
           <T type="h3">가입된 계정이 없어요</T>
           <T color={colors.textSecondary}>이 로그인 수단으로 가입된 Reel 계정이 없어요. 회원가입으로 계속하면 본인인증부터 진행해요.</T>
           <Button label="회원가입으로 계속" busy={busy} onPress={() => {
-            void confirmRegistrationIntent(uid).then((intent) => {
-              if (useApp.getState().uid === uid) setLoadedIntent({ key: intentKey, intent });
+            const { sessionId, sessionRevision } = useApp.getState();
+            void confirmRegistrationIntent(uid, sessionId).then((intent) => {
+              if (useApp.getState().sessionRevision === sessionRevision) setLoadedIntent({ key: intentKey, intent });
             });
           }} />
           <Button label="로그아웃" variant="ghost" busy={busy} onPress={signOut} />

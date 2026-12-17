@@ -28,3 +28,16 @@ export function sessionTransition(
 
 /** Storage key for the uid-bound login/register intent record (oauth.ts). */
 export const AUTH_INTENT_STORAGE_KEY = 'find-friend.auth-intent';
+
+/** Read the ID from the session supplied by Supabase for local UI scoping. */
+export function authSessionId(token?: string): string | null {
+  const payload = token?.split('.')[1];
+  if (!payload) return null;
+  try {
+    const base64 = payload.replaceAll('-', '+').replaceAll('_', '/');
+    const claims: { session_id?: unknown } = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')));
+    return typeof claims.session_id === 'string' ? claims.session_id : null;
+  } catch {
+    return null;
+  }
+}

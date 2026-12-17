@@ -17,6 +17,7 @@ Deno.serve(async (request) => {
       if (!response.ok) throw new Error('Expo unavailable');
       return response.json();
     });
+    if (summary.configErrors) return json({ error: 'Push provider configuration unavailable' }, 503);
     const { error } = await client.rpc('pilot_health', { action: 'heartbeat', worker: 'push' });
     if (error) throw new Error('Push heartbeat unavailable');
     return json(summary);
