@@ -31,3 +31,27 @@
 4. 검증된 이전 웹 배포와 복제된 DB·Storage 백업을 사용합니다. 장애 시점 이후 발생한 금융 거래를 공급자와 다시 대조하고, 복구 목표와 승인자를 기록합니다. [배포·복구](DEPLOYMENT_RUNBOOK.md)
 
 Sentry, Supabase와 PG의 월별 상한·보유 기간·Quota 경보를 운영자가 승인합니다. 이벤트·작업 적체가 늘면 중복 분류, DB와 Edge 요청률, 사진 작업을 점검합니다. 원격 AI를 켜는 스테이징에서는 모든 인스턴스에 동일한 환경 변수와 공유 분·일 한도를 적용합니다.
+
+## V17.3 실패 분류와 경보 기준
+
+브라우저 실패 코드는 고정 분류만 사용합니다: `auth_failure`,
+`verification_failure`, `matching_failure`, `chat_latency`, `upload_failure`,
+`push_failure`, `settlement_delay`와 기존 `rpc_transport`, `rpc_contract`,
+`oauth_gateway`, `pass_gateway`, `payment_gateway`, `route`, `unhandled`.
+원시 채팅·미디어·자격증명·좌표·불필요한 개인정보는 수집하지 않습니다.
+
+| 신호 | 초기 경보 기준(스테이징에서 조정) | 첫 대응 |
+| --- | --- | --- |
+| 로그인/인증 실패 | 10분간 `auth_failure`·`oauth_gateway` 급증 | 공급자 상태, Redirect Allowlist 확인 |
+| 본인인증 실패 | `pass_gateway` 연속 실패 | PortOne 채널 상태, 복귀 URL 확인 |
+| 매칭 큐 | 매칭 배치 2회 연속 실패 또는 대기 급증 | cron 실행 기록, DB 잠금 확인 |
+| DB/RPC 오류 | `rpc_transport` 비율 상승 | Supabase 상태, 최근 마이그레이션 확인 |
+| 채팅 지연 | `chat_latency` 반복 | Realtime 상태, RPC 지연 확인 |
+| 푸시 큐 | 큐 나이·영수증 실패 증가 | 워커 하트비트, APNs/FCM 자격 확인 |
+| 업로드 실패 | `upload_failure` 급증 | Storage 상태, 버킷 정책 확인 |
+| 정산 지연 | `settlement_delay`, 환불 1시간 초과 | PG 대조 후 수동 재조회 절차 |
+| 작업 건강 | cron 최근 성공 누락 | `cron.job_run_details` 확인, 작업 재등록 |
+| 크래시 | 릴리스별 신규 이슈 | 소스맵 심볼 복원 후 핫픽스/롤백 판단 |
+
+네이티브 크래시 수집은 아직 연결되지 않았습니다(`@sentry/browser`만 설치).
+모바일 출시 전에 Sentry React Native SDK 도입 여부를 결정합니다.

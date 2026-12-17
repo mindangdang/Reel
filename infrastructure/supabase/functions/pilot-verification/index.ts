@@ -1,5 +1,6 @@
 import { observePilotRequest } from '../_shared/pilot-monitoring.ts';
 import { serviceClient } from '../_shared/http.ts';
+import { authorizedWorker } from '../_shared/worker-auth.ts';
 import { maxPhotoBytes, privateJpeg } from '../memory-photos/jpeg.ts';
 import { fetchIdentityVerification, identityId, validAttempt } from './identity.ts';
 
@@ -73,8 +74,7 @@ Deno.serve(observePilotRequest('pilot-verification', async (request) => {
       if (failed) throw new Error('Cleanup incomplete');
     }
     if (action === 'photo-cleanup') {
-      const worker = Deno.env.get('DONGNE_PHOTO_WORKER_SECRET');
-      if (!worker || worker.length < 32 || token !== 'Bearer ' + worker) return json({ error: 'Unauthorized' }, 401);
+      if (!await authorizedWorker(request, Deno.env.get('DONGNE_PHOTO_WORKER_SECRET'))) return json({ error: 'Unauthorized' }, 401);
       await cleanPhotos();
       return json({ ok: true });
     }

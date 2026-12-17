@@ -1,4 +1,5 @@
 import { json, serviceClient } from '../_shared/http.ts';
+import { authorizedWorker } from '../_shared/worker-auth.ts';
 
 type PushJob = {
   id: string;
@@ -9,8 +10,7 @@ type PushJob = {
 type Ticket = { status?: string; details?: { error?: string } };
 
 Deno.serve(async (request) => {
-  const worker = Deno.env.get('PUSH_WORKER_SECRET');
-  if (request.method !== 'POST' || !worker || request.headers.get('Authorization') !== 'Bearer ' + worker)
+  if (request.method !== 'POST' || !await authorizedWorker(request, Deno.env.get('PUSH_WORKER_SECRET')))
     return json({ error: 'Unauthorized' }, 401);
   try {
     const client = serviceClient();

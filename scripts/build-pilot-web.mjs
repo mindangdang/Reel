@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { publicSentryOrigin } from '../frontend/src/lib/monitoring-event.ts';
+import { appLinkFiles, writeAppLinkFiles } from './app-links.mjs';
 
 const require = createRequire(import.meta.url);
 const frontend = fileURLToPath(new URL('../frontend/', import.meta.url));
@@ -96,6 +97,9 @@ export function pagesHeaders(config) {
     '  Permissions-Policy: geolocation=(self), camera=(self), microphone=()',
     `  Content-Security-Policy: ${csp}`,
     '',
+    '/.well-known/apple-app-site-association',
+    '  Content-Type: application/json',
+    '',
   ].join('\n');
 }
 
@@ -150,6 +154,13 @@ export function buildPilotWeb(env = process.env, outputDir = join(frontend, 'dis
   if (readdirSync(outputDir, { recursive: true }).some((name) => name.endsWith('.map'))) {
     throw new Error('배포 결과에 소스맵이 포함되어 있습니다.');
   }
+  // Universal Links / App Links association files, only when the owner has
+  // supplied store identifiers (APPLE_TEAM_ID + ANDROID_SHA256_FINGERPRINTS);
+  // half-configured values fail the build instead of shipping silently.
+  const linkFiles = appLinkFiles(env, {
+    bundleId: 'app.dongnefriend.mobile', packageName: 'app.dongnefriend.mobile',
+  });
+  if (linkFiles) writeAppLinkFiles(outputDir, linkFiles);
   writeFileSync(join(outputDir, '_headers'), pagesHeaders(config));
   return 0;
 }

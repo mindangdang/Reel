@@ -1,6 +1,10 @@
 import type { ErrorEvent } from '@sentry/browser';
 
-const browserCodes = ['unhandled', 'route', 'rpc_transport', 'rpc_contract', 'oauth_gateway', 'pass_gateway', 'payment_gateway'] as const;
+// Fixed failure taxonomy only. Codes name the failing subsystem, never the
+// user, message, media, coordinates or transaction involved; the filter
+// below rebuilds events from these codes and same-origin stack frames.
+const browserCodes = ['unhandled', 'route', 'rpc_transport', 'rpc_contract', 'oauth_gateway', 'pass_gateway', 'payment_gateway',
+  'auth_failure', 'verification_failure', 'matching_failure', 'chat_latency', 'upload_failure', 'push_failure', 'settlement_delay'] as const;
 export type BrowserErrorCode = typeof browserCodes[number];
 type MonitoringConfig = { origin: string; environment: 'staging' | 'production'; release: string };
 

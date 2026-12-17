@@ -1,4 +1,5 @@
 import { cors, serviceClient } from '../_shared/http.ts';
+import { authorizedWorker } from '../_shared/worker-auth.ts';
 import { maxPhotoBytes, privateJpeg } from '../memory-photos/jpeg.ts';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,8 +57,7 @@ Deno.serve(async (request) => {
     const client = serviceClient();
     const bucket = client.storage.from('group-moments');
     if (action === 'cleanup') {
-      const secret = Deno.env.get('CONTENT_WORKER_SECRET');
-      if (!secret || authorization !== 'Bearer ' + secret) return failure('UNAUTHORIZED', 401);
+      if (!await authorizedWorker(request, Deno.env.get('CONTENT_WORKER_SECRET'))) return failure('UNAUTHORIZED', 401);
       const parameters = { actor: null, wanted_room: null, wanted_id: null };
       const { data, error } = await client.rpc('v16_moment_media', { ...parameters, operation: 'cleanup' });
       if (error) return failure(storageUnavailable, 503);
