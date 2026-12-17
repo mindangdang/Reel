@@ -9,7 +9,8 @@
     "icon": "./assets/reel/reel.png",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.dongnefriend.mobile"
+      "bundleIdentifier": "app.dongnefriend.mobile",
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "app.dongnefriend.mobile",
@@ -60,7 +61,11 @@
           }
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-apple-authentication",
+      "./plugins/reel-communication-notifications/app.plugin.js"
     ],
     "experiments": {
       "typedRoutes": true

@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
@@ -9,6 +10,11 @@ import { Badge, Button, Card, Choice, ErrorText, Row, T } from '@/components/ui'
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { loadPortOne } from '@/lib/portone';
 import { confirmed, refreshPilot, verification, type PilotStatus } from './pilot-api';
+import {
+  attemptFromIdentityVerificationId, parsePassAttempt, passPhaseAfterServerStatus,
+  passResumeDecision, startPassAttempt, type PassAttempt,
+} from './pass-attempt';
+import { PassNative, type PassNativeRequest } from './PassNative';
 
 export function PilotPolicies({ uid, status }: { uid: string; status: PilotStatus }) {
   const [accepted, setAccepted] = useState(false);
@@ -40,10 +46,20 @@ const identityRequest = z.object({ storeId: z.string(), channelKey: z.string(), 
 const identityResult = z.object({ status: z.enum(['verified', 'pending', 'failed']) });
 const phoneChangeStatus = z.object({ available: z.boolean() });
 
+const passAttemptKey = 'reel.pass-attempt';
+
+async function persistPassAttempt(attempt: PassAttempt | null) {
+  try {
+    if (attempt) await AsyncStorage.setItem(passAttemptKey, JSON.stringify(attempt));
+    else await AsyncStorage.removeItem(passAttemptKey);
+  } catch { /* Resume is best-effort; the server attempt remains authoritative. */ }
+}
+
 export function PilotIdentity({ uid, enabled, returned, phoneChange = false }:
   { uid: string; enabled: boolean; returned?: string; phoneChange?: boolean }) {
   const handled = useRef(false);
   const [message, setMessage] = useState('');
+  const [nativeRequest, setNativeRequest] = useState<PassNativeRequest | null>(null);
   const availability = useQuery({
     queryKey: [uid, 'pilot_phone_change'],
     queryFn: () => verification('identity-change-status', phoneChangeStatus),
@@ -53,6 +69,10 @@ export function PilotIdentity({ uid, enabled, returned, phoneChange = false }:
   const check = useMutation({
     mutationFn: (attempt?: string) => verification('identity-verify', identityResult, attempt ? { attempt } : {}),
     onSuccess: async ({ status }) => {
+      // Only the server status decides; terminal states clear the persisted
+      // attempt, pending keeps it so a later return can re-check.
+      if (!passPhaseAfterServerStatus(status).keepAttempt) await persistPassAttempt(null);
+      setNativeRequest(null);
       setMessage(status === 'pending' ? '인증 결과를 기다리고 있어요. 잠시 후 다시 확인해 주세요.'
         : status === 'failed' ? '인증이 취소됐거나 실패했어요. 다시 시작해 주세요.'
           : phoneChange ? '지인 차단에 사용하는 번호를 갱신했어요.' : '');
@@ -64,24 +84,55 @@ export function PilotIdentity({ uid, enabled, returned, phoneChange = false }:
   });
   const checkResult = check.mutate;
   useEffect(() => {
-    if ((!phoneChange && !enabled) || typeof returned !== 'string' || !returned.startsWith('pass-') || handled.current) return;
+    if (handled.current) return;
+    if (typeof returned === 'string' && returned.startsWith('pass-')) {
+      if (!phoneChange && !enabled) return;
+      handled.current = true;
+      if (Platform.OS === 'web') window.history.replaceState(window.history.state, '', phoneChange ? '/settings?section=phone' : '/onboarding');
+      checkResult(attemptFromIdentityVerificationId(returned));
+      return;
+    }
+    // App termination / PASS app round-trip: resume by asking the server
+    // about the persisted attempt instead of trusting any local result.
     handled.current = true;
-    if (Platform.OS === 'web') window.history.replaceState(window.history.state, '', phoneChange ? '/settings?section=phone' : '/onboarding');
-    checkResult(returned.slice(5));
-  }, [enabled, returned, checkResult, phoneChange]);
+    void AsyncStorage.getItem(passAttemptKey).catch(() => null).then((raw) => {
+      const attempt = parsePassAttempt(raw, uid, phoneChange, Date.now());
+      if (passResumeDecision(attempt, Date.now()) === 'check-server' && attempt) checkResult(attempt.attempt);
+      else if (raw) void persistPassAttempt(null);
+    });
+  }, [enabled, returned, checkResult, phoneChange, uid]);
   const start = useMutation({
     mutationFn: async () => {
-      const [sdk, params] = await Promise.all([loadPortOne(),
-        verification(phoneChange ? 'identity-change-start' : 'identity-start', identityRequest)]);
-      const result = await sdk.requestIdentityVerification(params);
-      checkResult(result?.identityVerificationId?.startsWith('pass-') ? result.identityVerificationId.slice(5) : undefined);
+      const params = await verification(phoneChange ? 'identity-change-start' : 'identity-start', identityRequest);
+      const attempt = attemptFromIdentityVerificationId(params.identityVerificationId);
+      await persistPassAttempt(attempt ? startPassAttempt(uid, attempt, phoneChange, Date.now()) : null);
+      if (Platform.OS === 'web') {
+        const sdk = await loadPortOne();
+        const result = await sdk.requestIdentityVerification(params);
+        // Cancellation/error codes are not trusted either: resolve once
+        // through the server, which reports pending/failed/verified.
+        checkResult(attemptFromIdentityVerificationId(result?.identityVerificationId, attempt) ?? attempt);
+      } else {
+        setNativeRequest(params);
+      }
     },
   });
   return <Card>
     <T type="h3">PASS 휴대폰 본인인증</T>
     <T>{phoneChange ? '고객지원에서 기존 계정을 확인한 후 30분 이내에 새 번호로 인증해 주세요. 차단한 번호 목록은 유지돼요.'
       : 'PASS에서 확인한 생년월일로 성인 여부를 확인해요. 휴대폰 번호는 중복 가입과 지인 차단에 사용해요.'}</T>
-    {available ? <>
+    {nativeRequest ? <>
+      <PassNative
+        request={nativeRequest}
+        onComplete={(identityVerificationId) => checkResult(
+          attemptFromIdentityVerificationId(identityVerificationId,
+            attemptFromIdentityVerificationId(nativeRequest.identityVerificationId))
+          ?? attemptFromIdentityVerificationId(nativeRequest.identityVerificationId))}
+        onError={() => checkResult(attemptFromIdentityVerificationId(nativeRequest.identityVerificationId))}
+      />
+      <Button label="인증 취소" variant="ghost" disabled={check.isPending}
+        onPress={() => { setNativeRequest(null); void persistPassAttempt(null); }} />
+    </> : available ? <>
       <Button label="PASS로 본인인증" icon="shield" busy={start.isPending || check.isPending} onPress={() => start.mutate()} />
       <Button label="인증 결과 확인" variant="ghost" disabled={start.isPending || check.isPending} onPress={() => checkResult(undefined)} />
     </> : !phoneChange ? <T>본인인증 공급자 연결을 준비하고 있어요.</T> : null}

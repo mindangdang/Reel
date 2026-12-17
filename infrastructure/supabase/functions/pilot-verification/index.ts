@@ -59,6 +59,10 @@ Deno.serve(observePilotRequest('pilot-verification', async (request) => {
     const client = serviceClient();
     const storage = client.storage.from('profile-photos');
     async function cleanPhotos() {
+      // Retention sweep first: stale PENDING/RETAKE submissions queue their
+      // photos for deletion, then the object cleanup below removes them.
+      const retention = await client.rpc('pilot_photo_retention');
+      if (retention.error) throw new Error('Cleanup unavailable');
       const { data, error } = await client.rpc('pilot_profile_photo', { actor: null, operation: 'cleanup' });
       if (error || !Array.isArray(data)) throw new Error('Cleanup unavailable');
       let failed = false;

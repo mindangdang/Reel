@@ -24,9 +24,7 @@ export default function Checkin() {
   const checked = update.data?.status === 'CHECKED_IN' || m.participants.some((person) => person.id === uid && person.state === 'CHECKED_IN');
   const eligible = m.canCheckIn && m.myDeposit === 'HELD';
   const now = new Date(m.now).getTime();
-  const status = checked ? '체크인 완료' : m.closedAt || (m.checkinClosesAt && now > new Date(m.checkinClosesAt).getTime()) ?
-    '체크인 시간이 지났어요' : m.checkinOpensAt && now < new Date(m.checkinOpensAt).getTime() ? '아직 체크인 시간이 아니에요' :
-    m.myDeposit !== 'HELD' ? '보증금 예치를 먼저 완료해 주세요' : eligible ? '지금 체크인할 수 있어요' : '지금은 체크인할 수 없어요';
+  const status = checkinStatus(m, checked, eligible, now);
   const completed = { onSuccess: () => feedback('success') };
   async function check() {
     setLocating(true);
@@ -57,13 +55,35 @@ export default function Checkin() {
         '정상 참석이 기록됐어요. 예치한 보증금은 전액 반환돼요.'}</T>
       <Button label="약속으로 돌아가기" onPress={() => from !== 'meetings' && router.canGoBack() ? router.back() :
         router.replace({ pathname: '/meeting/[id]', params: { id } })} />
-    </> : <Card>
-      <T type="h3">위치 사용 안내</T>
-      <T color={colors.textSecondary}>약속 장소 도착을 확인할 때 한 번만 위치를 사용해요. 그룹에는 체크인 결과만 보여요.</T>
-      {eligible && <Choice label="체크인 위치 확인에 동의해요" active={consent} icon="check" onPress={() => setConsent(!consent)} />}
-      <ErrorText error={error ?? update.error} />
-      {mockMode && eligible && <Button label="개발용 · 약속 장소에서 체크인" variant="secondary" disabled={!consent || locating || update.isPending}
-        onPress={() => { setError(undefined); update.mutate({ action: 'mock_checkin', body: { meetingId: id } }, completed); }} />}
-    </Card>}
+    </> : <ConsentCard eligible={eligible} consent={consent} setConsent={setConsent}
+      error={error ?? update.error} busy={locating || update.isPending}
+      mockCheckin={() => { setError(undefined); update.mutate({ action: 'mock_checkin', body: { meetingId: id } }, completed); }} />}
   </Screen>;
+}
+
+type Meeting = NonNullable<ReturnType<typeof useMeeting>['data']>;
+
+function checkinStatus(m: Meeting, checked: boolean, eligible: boolean, now: number) {
+  if (checked) return '체크인 완료';
+  if (m.closedAt || (m.checkinClosesAt && now > new Date(m.checkinClosesAt).getTime())) {
+    return '체크인 시간이 지났어요';
+  }
+  if (m.checkinOpensAt && now < new Date(m.checkinOpensAt).getTime()) return '아직 체크인 시간이 아니에요';
+  if (m.myDeposit !== 'HELD') return '보증금 예치를 먼저 완료해 주세요';
+  return eligible ? '지금 체크인할 수 있어요' : '지금은 체크인할 수 없어요';
+}
+
+function ConsentCard({ eligible, consent, setConsent, error, busy, mockCheckin }: {
+  eligible: boolean; consent: boolean; setConsent: (consent: boolean) => void;
+  error: unknown; busy: boolean; mockCheckin: () => void;
+}) {
+  const colors = useColors();
+  return <Card>
+    <T type="h3">위치 사용 안내</T>
+    <T color={colors.textSecondary}>약속 장소 도착을 확인할 때 한 번만 위치를 사용해요. 그룹에는 체크인 결과만 보여요.</T>
+    {eligible && <Choice label="체크인 위치 확인에 동의해요" active={consent} icon="check" onPress={() => setConsent(!consent)} />}
+    <ErrorText error={error} />
+    {mockMode && eligible && <Button label="개발용 · 약속 장소에서 체크인" variant="secondary"
+      disabled={!consent || busy} onPress={mockCheckin} />}
+  </Card>;
 }

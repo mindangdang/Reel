@@ -1,4 +1,5 @@
 import { useMutation, useQuery, QueryClient } from '@tanstack/react-query';
+import { Image } from 'expo-image';
 import { create } from 'zustand';
 import { supabase } from '@/infrastructure/supabase/client';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
@@ -6,6 +7,9 @@ import { commandResponse, queryResponse, type AppCommand, type AppQuery, type Ap
 import { configured } from './config';
 import { syncPendingFriendInviteAccount } from './pending-friend-invite';
 import { accountQueryPredicate } from './account-queries';
+import { AUTH_INTENT_STORAGE_KEY, sessionTransition } from './session-state';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
 export { supabase };
 
@@ -47,13 +51,27 @@ export function observeSession() {
     return () => undefined;
   }
   const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-    const uid = session?.user.id ?? null;
-    syncPendingFriendInviteAccount(uid, event === 'SIGNED_OUT');
-    if (uid !== useApp.getState().uid) {
+    const transition = sessionTransition(event, session?.user.id ?? null, useApp.getState().uid);
+    syncPendingFriendInviteAccount(transition.uid, transition.signedOut);
+    if (transition.signedOut) {
+      // A recorded login/register intent must not carry into the next
+      // account session on this device.
+      if (Platform.OS === 'web') {
+        try { window.sessionStorage.removeItem(AUTH_INTENT_STORAGE_KEY); } catch { /* Already gone. */ }
+      } else {
+        void AsyncStorage.removeItem(AUTH_INTENT_STORAGE_KEY).catch(() => undefined);
+      }
+    }
+    if (transition.clearAccountCaches) {
       queryClient.clear();
       useApp.getState().clear();
+      // Media isolation: private photos are rendered with cachePolicy
+      // "none", but any cached image bytes must still not survive an
+      // account switch or logout on a shared device.
+      void Image.clearMemoryCache().catch(() => undefined);
+      void Image.clearDiskCache().catch(() => undefined);
     }
-    useApp.setState({ uid, ready: true });
+    useApp.setState({ uid: transition.uid, ready: true });
   });
   return () => subscription.unsubscribe();
 }

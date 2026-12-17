@@ -19,9 +19,7 @@ export function GroupWorkspace({ group, room, initialMember, section, leaving, l
 }) {
   const [peer, setPeer] = useState<string>();
   const member = initialMember;
-  const [leave, setLeave] = useState<'leave' | 'rematch'>();
   const [compose, setCompose] = useState(false);
-  const groupWrite = useFriendGroupWrite();
   const clock = useData('self').data?.now;
   const groupSize = group.members.length + 1;
   const selected = group.members.find((person) => person.id === member);
@@ -29,7 +27,6 @@ export function GroupWorkspace({ group, room, initialMember, section, leaving, l
   const selectedIntro = group.intro.find((person) => person.id === member);
   const matched = useMatchedFriends(selected?.connected === true);
   const friend = matched.data?.find((item) => item.id === member);
-  const prefs = group.prefs;
   const appointment = { pathname: '/group-appointment/[id]' as const, params: { id: room } };
   if (section === 'engagement') return <Card>
     <Heading title="그룹 소셜링" />
@@ -38,7 +35,33 @@ export function GroupWorkspace({ group, room, initialMember, section, leaving, l
   </Card>;
   if (section === 'activity') return <NavRow href={appointment} title="그룹 약속 보기" icon="calendar" push />;
   if (section === 'programs') return <GroupPrograms room={room} />;
-  if (section === 'privacy') return <Card>
+  if (section === 'privacy') return <PrivacySection group={group} room={room}
+    leaving={leaving} leaveError={leaveError} onLeave={onLeave} />;
+  return <>
+    <MemberProfileCard group={group} room={room} initialMember={initialMember} selected={selected}
+      selectedIntro={selectedIntro} friend={friend} personalActions={personalActions}
+      peer={peer} setPeer={setPeer} compose={compose} setCompose={setCompose} />
+    {selected && personalActions && !selected.connected && compose && <InterestMessageComposer key={selected.id} peer={selected.id}
+      nickname={selected.name} photo={selectedIntro?.photo} scope="friend_group" context={room} source="group_member" onCancel={() => setCompose(false)} />}
+    {peer && selected?.id === peer && selected.connected && personalActions &&
+      <ActivityForm key={peer} room={room} peer={peer} now={clock} groupSize={groupSize} close={() => setPeer(undefined)} />}
+    {!initialMember && <NavRow href={{ pathname: '/my-group', params: { section: 'programs', room } }}
+      title="함께 신청한 활동" icon="calendar" push />}
+  </>;
+}
+
+type Member = FriendGroup['members'][number];
+type MemberIntro = FriendGroup['intro'][number];
+type MatchedFriend = NonNullable<ReturnType<typeof useMatchedFriends>['data']>[number];
+
+function PrivacySection({ group, room, leaving, leaveError, onLeave }: {
+  group: FriendGroup; room: string; leaving: boolean; leaveError: unknown;
+  onLeave: (rematch: boolean) => void;
+}) {
+  const [leave, setLeave] = useState<'leave' | 'rematch'>();
+  const groupWrite = useFriendGroupWrite();
+  const prefs = group.prefs;
+  return <Card>
     <Heading title="개인 요청과 그룹 공개 설정" />
     {prefs && (group.v113 ? <Choice label="그룹원의 개인 요청 받기" active={prefs.receive}
       onPress={() => {
@@ -58,44 +81,57 @@ export function GroupWorkspace({ group, room, initialMember, section, leaving, l
     </>}
     <ErrorText error={leaveError ?? groupWrite.error} />
   </Card>;
+}
+
+function MemberProfileCard({ group, room, initialMember, selected, selectedIntro, friend,
+  personalActions, peer, setPeer, compose, setCompose }: {
+  group: FriendGroup; room: string; initialMember?: string; selected?: Member;
+  selectedIntro?: MemberIntro; friend?: MatchedFriend; personalActions?: boolean;
+  peer?: string; setPeer: (peer: string) => void; compose: boolean; setCompose: (compose: boolean) => void;
+}) {
+  return <Card>
+    <Heading title={initialMember && selected ? selected.name + ' 프로필' : '그룹원과 이어가기'} />
+    {!initialMember && <Row style={{ flexWrap: 'wrap' }}>
+      {group.members.map((person) => <Row key={person.id}>
+        <Avatar path={group.intro.find((intro) => intro.id === person.id)?.photo} name={person.name} size={28} />
+        <Button label={person.name} compact variant="ghost" onPress={() =>
+          router.push({ pathname: '/my-group', params: { member: person.id, room } })} />
+      </Row>)}
+    </Row>}
+    {selected && <MemberActions group={group} room={room} selected={selected}
+      selectedIntro={selectedIntro} friend={friend} personalActions={personalActions}
+      peer={peer} setPeer={setPeer} compose={compose} setCompose={setCompose} />}
+    {initialMember && !selected ? <T>이 그룹원의 소개를 열 수 없어요.</T> : null}
+  </Card>;
+}
+
+function MemberActions({ group, room, selected, selectedIntro, friend, personalActions,
+  peer, setPeer, compose, setCompose }: {
+  group: FriendGroup; room: string; selected: Member; selectedIntro?: MemberIntro;
+  friend?: MatchedFriend; personalActions?: boolean; peer?: string;
+  setPeer: (peer: string) => void; compose: boolean; setCompose: (compose: boolean) => void;
+}) {
+  const summary = [selectedIntro?.age ? selectedIntro.age + '세' : undefined, selectedIntro?.gender,
+    selectedIntro?.region,
+    selectedIntro?.occupation ? occupations[selectedIntro.occupation] : undefined].filter(Boolean).join(' · ');
   return <>
-    <Card>
-      <Heading title={initialMember && selected ? selected.name + ' 프로필' : '그룹원과 이어가기'} />
-      {!initialMember && <Row style={{ flexWrap: 'wrap' }}>
-        {group.members.map((person) => <Row key={person.id}>
-          <Avatar path={group.intro.find((intro) => intro.id === person.id)?.photo} name={person.name} size={28} />
-          <Button label={person.name} compact variant="ghost" onPress={() =>
-            router.push({ pathname: '/my-group', params: { member: person.id, room } })} />
-        </Row>)}
-      </Row>}
-      {selected && <>
-        <Row>
-          <Avatar path={selectedIntro?.photo} name={selected.name} size={48} />
-          <T>{[selectedIntro?.age ? selectedIntro.age + '세' : undefined, selectedIntro?.gender, selectedIntro?.region,
-            selectedIntro?.occupation ? occupations[selectedIntro.occupation] : undefined].filter(Boolean).join(' · ')}</T>
-        </Row>
-        {selected.connected ? <>
-          {friend?.chatId ? <NavRow href={conversationHref('private', friend.chatId)} title="개인 대화 열기" icon="message-circle" /> : null}
-          {personalActions && <>
-            {peer !== selected.id && <Button label="2인 일정 제안 작성" variant="secondary" onPress={() => setPeer(selected.id)} />}
-            <T type="small">서로 관심을 확인했어요. 2인 활동을 무료로 제안할 수 있어요.</T>
-          </>}
-        </> : personalActions && !compose && <Button label="호감 메시지 쓰기" variant="secondary" onPress={() => setCompose(true)} />}
-        {!selected.relationshipAllowed && <T type="small">함께한 활동의 참석이 확인되면 개인 요청을 보낼 수 있어요.</T>}
-        {personalActions && <NavRow href={{ pathname: '/activities', params: { peer: selected.id, scope: 'friend_group', scopeId: room, source: 'group_member' } }}
-          title="공동 참여할 활동 찾기" icon="calendar" push />}
-        <Button label="그룹원 신고" variant="ghost" onPress={() => router.push({
-          pathname: '/report', params: { userId: selected.id, ...(group.socialing?.review ? { context: 'socialing' } : {}) },
-        })} />
-        <BlockMember key={selected.id} id={selected.id} />
+    <Row>
+      <Avatar path={selectedIntro?.photo} name={selected.name} size={48} />
+      <T>{summary}</T>
+    </Row>
+    {selected.connected ? <>
+      {friend?.chatId ? <NavRow href={conversationHref('private', friend.chatId)} title="개인 대화 열기" icon="message-circle" /> : null}
+      {personalActions && <>
+        {peer !== selected.id && <Button label="2인 일정 제안 작성" variant="secondary" onPress={() => setPeer(selected.id)} />}
+        <T type="small">서로 관심을 확인했어요. 2인 활동을 무료로 제안할 수 있어요.</T>
       </>}
-      {initialMember && !selected ? <T>이 그룹원의 소개를 열 수 없어요.</T> : null}
-    </Card>
-    {selected && personalActions && !selected.connected && compose && <InterestMessageComposer key={selected.id} peer={selected.id}
-      nickname={selected.name} photo={selectedIntro?.photo} scope="friend_group" context={room} source="group_member" onCancel={() => setCompose(false)} />}
-    {peer && selected?.id === peer && selected.connected && personalActions &&
-      <ActivityForm key={peer} room={room} peer={peer} now={clock} groupSize={groupSize} close={() => setPeer(undefined)} />}
-    {!initialMember && <NavRow href={{ pathname: '/my-group', params: { section: 'programs', room } }}
-      title="함께 신청한 활동" icon="calendar" push />}
+    </> : personalActions && !compose && <Button label="호감 메시지 쓰기" variant="secondary" onPress={() => setCompose(true)} />}
+    {!selected.relationshipAllowed && <T type="small">함께한 활동의 참석이 확인되면 개인 요청을 보낼 수 있어요.</T>}
+    {personalActions && <NavRow href={{ pathname: '/activities', params: { peer: selected.id, scope: 'friend_group', scopeId: room, source: 'group_member' } }}
+      title="공동 참여할 활동 찾기" icon="calendar" push />}
+    <Button label="그룹원 신고" variant="ghost" onPress={() => router.push({
+      pathname: '/report', params: { userId: selected.id, ...(group.socialing?.review ? { context: 'socialing' } : {}) },
+    })} />
+    <BlockMember key={selected.id} id={selected.id} />
   </>;
 }

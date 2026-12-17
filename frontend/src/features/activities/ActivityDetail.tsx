@@ -43,20 +43,58 @@ export default function ActivityDetail() {
   }
   const eligibleGroups = groups.data?.filter((group) => ['ACTIVE', 'MEETING_SCHEDULED', 'VERIFIED'].includes(group.status)) ?? [];
   const canPublish = mockMode && flags.data?.activity_matching && self.data?.acceptingInvites;
+  const showInterest = mockMode && flags.data?.activity_matching
+    && (self.data?.acceptingInvites || activity.publicInterest) && activity.saved;
   return <Screen back pageWidth={650}>
     <Row style={{ flexWrap: 'wrap' }}><Badge>{activity.kind === 'EVENT' ? '행사' : '활동 레시피'}</Badge>
       {activity.fixture && <Badge icon="info">개발 예시</Badge>}</Row>
     <Heading title={activity.title} subtitle={activity.summary} />
-    <Card>
-      <T type="h3">활동 정보</T>
-      <T>{activity.region} · {activity.place}</T>
-      {activity.address ? <T color={colors.textSecondary}>{activity.address}</T> : null}
-      <T>{activityBudget(activity)} · {activity.duration}분 · {activity.minPeople}~{activity.maxPeople}명</T>
-      <T>{activity.indoors ? '실내' : '야외'} · {activity.season} · {activity.reservation ? '예약 필요' : '별도 예약 없음'}</T>
-      {activity.startsAt ? <T>{dateLabel(activity.startsAt)} ~ {dateLabel(activity.endsAt)}</T> : null}
-      {activity.hours ? <T>{activity.hours}</T> : null}
-      {activity.bookingUrl ? <Button label="예약 사이트 열기" variant="secondary" icon="external-link" onPress={() => void openSource(activity.bookingUrl!)} /> : null}
-    </Card>
+    <ActivityInfoCard activity={activity} openSource={openSource} />
+    <ActivityStepsCard activity={activity} />
+    <Button label={activity.saved ? '저장 해제' : '위시리스트에 저장'} icon="bookmark" busy={write.isPending} onPress={() => change(activity.saved ? 'unsave' : 'save')} />
+    {canPublish && !activity.saved ? <View style={{ gap: 5 }}>
+      <T type="small" color={colors.textSecondary}>위시리스트 저장은 기본으로 나만 볼 수 있어요.</T>
+      <Button label="친구에게 공개하고 저장" variant="secondary" icon="users" busy={write.isPending}
+        onPress={() => change('save', { publicInterest: true }, '공개 위시리스트에 저장했어요.')} />
+    </View> : null}
+    {showInterest && <Card>
+      <T type="h3">이 활동의 초대 받기</T>
+      <T color={colors.textSecondary}>저장은 비공개예요. 관심을 공개하면 조건이 맞는 친구의 이 활동 추천 목록에 보여요.</T>
+      <Button label={activity.publicInterest ? '관심 공개 끄기' : '관심 공개에 동의'} variant="secondary" busy={write.isPending}
+        onPress={() => change('interest', { enabled: !activity.publicInterest })} />
+    </Card>}
+    <Button label="내 그룹에 공유하기" variant="secondary" icon="send" onPress={() => setShowGroups((value) => !value)} />
+    {showGroups && <ShareGroupsCard groups={groups} eligibleGroups={eligibleGroups}
+      busy={write.isPending} change={change} />}
+    <SourceCard activity={activity} openSource={openSource} showReport={showReport}
+      toggleReport={() => setShowReport((value) => !value)} reason={reason} setReason={setReason}
+      busy={write.isPending} change={change} />
+    <ErrorText error={write.error} />
+    {message ? <T accessibilityLiveRegion="polite">{message}</T> : null}
+  </Screen>;
+}
+
+type Activity = NonNullable<ReturnType<typeof useActivity>['data']>;
+type ActivityChange = (action: string, data?: Record<string, unknown>, success?: string) => void;
+
+function ActivityInfoCard({ activity, openSource }: {
+  activity: Activity; openSource: (url: string) => Promise<void>;
+}) {
+  const colors = useColors();
+  return <Card>
+    <T type="h3">활동 정보</T>
+    <T>{activity.region} · {activity.place}</T>
+    {activity.address ? <T color={colors.textSecondary}>{activity.address}</T> : null}
+    <T>{activityBudget(activity)} · {activity.duration}분 · {activity.minPeople}~{activity.maxPeople}명</T>
+    <T>{activity.indoors ? '실내' : '야외'} · {activity.season} · {activity.reservation ? '예약 필요' : '별도 예약 없음'}</T>
+    {activity.startsAt ? <T>{dateLabel(activity.startsAt)} ~ {dateLabel(activity.endsAt)}</T> : null}
+    {activity.hours ? <T>{activity.hours}</T> : null}
+    {activity.bookingUrl ? <Button label="예약 사이트 열기" variant="secondary" icon="external-link" onPress={() => void openSource(activity.bookingUrl!)} /> : null}
+  </Card>;
+}
+
+function ActivityStepsCard({ activity }: { activity: Activity }) {
+  return <>
     {activity.steps.length > 0 && <Card><T type="h3">함께하는 순서</T>
       {activity.steps.map((step, index) => <T key={index}>{index + 1}. {step}</T>)}
       {activity.supplies.length > 0 && <T>준비물 · {activity.supplies.join(', ')}</T>}
@@ -68,33 +106,33 @@ export default function ActivityDetail() {
       {activity.alternative ? <T>대안 · {activity.alternative}</T> : null}
       {activity.safety ? <T>안전 · {activity.safety}</T> : null}
     </Card> : null}
-    <Button label={activity.saved ? '저장 해제' : '위시리스트에 저장'} icon="bookmark" busy={write.isPending} onPress={() => change(activity.saved ? 'unsave' : 'save')} />
-    {canPublish && !activity.saved ? <View style={{ gap: 5 }}>
-      <T type="small" color={colors.textSecondary}>위시리스트 저장은 기본으로 나만 볼 수 있어요.</T>
-      <Button label="친구에게 공개하고 저장" variant="secondary" icon="users" busy={write.isPending}
-        onPress={() => change('save', { publicInterest: true }, '공개 위시리스트에 저장했어요.')} />
-    </View> : null}
-    {mockMode && flags.data?.activity_matching && (self.data?.acceptingInvites || activity.publicInterest) && activity.saved && <Card>
-      <T type="h3">이 활동의 초대 받기</T>
-      <T color={colors.textSecondary}>저장은 비공개예요. 관심을 공개하면 조건이 맞는 친구의 이 활동 추천 목록에 보여요.</T>
-      <Button label={activity.publicInterest ? '관심 공개 끄기' : '관심 공개에 동의'} variant="secondary" busy={write.isPending}
-        onPress={() => change('interest', { enabled: !activity.publicInterest })} />
-    </Card>}
-    <Button label="내 그룹에 공유하기" variant="secondary" icon="send" onPress={() => setShowGroups((value) => !value)} />
-    {showGroups && <Card>
-      {groups.isPending ? <Skeleton /> : groups.error ? <ErrorText error={groups.error} /> :
-        eligibleGroups.length ? eligibleGroups.map((group) => <Button key={group.id} label={group.name} icon="users" variant="ghost" busy={write.isPending}
-          onPress={() => change('share', { groupId: group.id }, '그룹 채팅에 공유했어요.')} />) : <T>공유할 활성 그룹이 없어요.</T>}
-    </Card>}
-    <Card><T type="small" color={colors.textSecondary}>출처 · {activity.source}{activity.verifiedAt ? ` · 확인 ${dateLabel(activity.verifiedAt)}` : ''}</T>
-      {activity.sourceUrl ? <Button label="공식 출처 열기" variant="ghost" icon="external-link" onPress={() => void openSource(activity.sourceUrl!)} /> : null}
-      <Button label="잘못된 정보 신고" variant="ghost" icon="flag" onPress={() => setShowReport((value) => !value)} />
-      {showReport && <View style={{ gap: 8 }}>
-        <Field label="잘못된 정보" value={reason} onChangeText={setReason} maxLength={300} multiline />
-        <Button label="신고 보내기" variant="secondary" disabled={!reason.trim()} busy={write.isPending} onPress={() => change('report', { reason }, '신고를 접수했어요.')} />
-      </View>}
-    </Card>
-    <ErrorText error={write.error} />
-    {message ? <T accessibilityLiveRegion="polite">{message}</T> : null}
-  </Screen>;
+  </>;
+}
+
+function ShareGroupsCard({ groups, eligibleGroups, busy, change }: {
+  groups: ReturnType<typeof useData<'groups'>>;
+  eligibleGroups: NonNullable<ReturnType<typeof useData<'groups'>>['data']>;
+  busy: boolean; change: ActivityChange;
+}) {
+  return <Card>
+    {groups.isPending ? <Skeleton /> : groups.error ? <ErrorText error={groups.error} /> :
+      eligibleGroups.length ? eligibleGroups.map((group) => <Button key={group.id} label={group.name} icon="users" variant="ghost" busy={busy}
+        onPress={() => change('share', { groupId: group.id }, '그룹 채팅에 공유했어요.')} />) : <T>공유할 활성 그룹이 없어요.</T>}
+  </Card>;
+}
+
+function SourceCard({ activity, openSource, showReport, toggleReport, reason, setReason, busy, change }: {
+  activity: Activity; openSource: (url: string) => Promise<void>; showReport: boolean;
+  toggleReport: () => void; reason: string; setReason: (reason: string) => void;
+  busy: boolean; change: ActivityChange;
+}) {
+  const colors = useColors();
+  return <Card><T type="small" color={colors.textSecondary}>출처 · {activity.source}{activity.verifiedAt ? ` · 확인 ${dateLabel(activity.verifiedAt)}` : ''}</T>
+    {activity.sourceUrl ? <Button label="공식 출처 열기" variant="ghost" icon="external-link" onPress={() => void openSource(activity.sourceUrl!)} /> : null}
+    <Button label="잘못된 정보 신고" variant="ghost" icon="flag" onPress={toggleReport} />
+    {showReport && <View style={{ gap: 8 }}>
+      <Field label="잘못된 정보" value={reason} onChangeText={setReason} maxLength={300} multiline />
+      <Button label="신고 보내기" variant="secondary" disabled={!reason.trim()} busy={busy} onPress={() => change('report', { reason }, '신고를 접수했어요.')} />
+    </View>}
+  </Card>;
 }

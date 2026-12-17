@@ -8,7 +8,11 @@ type SocialingHomeInput = {
   friendInvitePending: boolean;
 };
 
-export function deriveSocialingHomeView({ unit, round, now, teamComplete, friendInvitePending }: SocialingHomeInput) {
+export function deriveSocialingHomeView(input: SocialingHomeInput) {
+  return roundView(input) ?? unitView(input);
+}
+
+function roundView({ unit, round, now }: SocialingHomeInput) {
   if (unit?.v15 && (unit.state === 'ACCEPTED' || unit.state === 'WAITING') && unit.teamCanMatch === false) return {
     state: 'unavailable' as const, title: '팀의 매칭 조건을 확인해 주세요', action: '매칭 조건 확인',
   };
@@ -32,6 +36,10 @@ export function deriveSocialingHomeView({ unit, round, now, teamComplete, friend
   if (round?.outcome === 'UNASSIGNED' && unit?.state === 'WAITING') return {
     state: 'free-wait', title: '비용 없이 다음 추천을 기다려요', action: '다음 추천 상태 확인',
   };
+  return undefined;
+}
+
+function unitView({ unit, teamComplete, friendInvitePending }: SocialingHomeInput) {
   if (unit?.state === 'WAITING') return {
     state: 'waiting' as const, title: '조건이 맞는 친구를 찾고 있어요', action: '매칭 진행 상황 확인',
   };

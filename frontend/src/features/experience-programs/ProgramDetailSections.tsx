@@ -1,17 +1,21 @@
 import { useState, type ReactNode } from 'react';
+import * as Linking from 'expo-linking';
 import { StyleSheet, View } from 'react-native';
 import { Avatar } from '@/components/photos';
-import { Badge, Button, Choice, Heading, NavRow, Row, T, useColors } from '@/components/ui';
+import { Badge, Button, Choice, Heading, Icon, NavRow, Row, T, useColors, type IconName } from '@/components/ui';
 import type { useActivityFacts } from '@/features/activity-connections/api';
 import { ProgramReport } from '@/features/activity-connections/ProgramReport';
 import { ParticipantBoard } from '@/features/activity-connections/ParticipantBoard';
 import { DiscoveryPreview } from '@/features/people-discovery/DiscoveryPreview';
 import { peopleHref } from '@/features/people-discovery/api';
-import type { useProgramCommand, useProgramSummary, ProgramCommand } from './api';
-import { memberLabel, paymentLabel, sessionTime, type ProgramDetail as Detail } from './contract';
+import type { useProgramCommand, useProgramSummary, useSavedPrograms, useSaveProgram, ProgramCommand } from './api';
+import { admissionLabel, formatLabel, memberLabel, paymentLabel, sessionTime, type ProgramDetail as Detail } from './contract';
+import { ProgramPhoto } from './ProgramCard';
 import { CommunityPreview } from './ExperienceConnections';
 
 type ProgramAction = (name: ProgramCommand, extra?: Record<string, unknown>) => void;
+type SavedProgram = ReturnType<typeof useSavedPrograms>['data'] extends (infer T)[] | undefined ? T | undefined : never;
+type Session = Detail['sessions'][number];
 
 export function MembershipPanel({ program, busy, action, membership: m, refundPending }: {
   program: Detail; busy: boolean; action: ProgramAction; membership: NonNullable<Detail['membership']>; refundPending: boolean;
@@ -127,4 +131,101 @@ export function Section({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create({
   section: { borderTopWidth: 1, paddingTop: 16, gap: 10 },
   session: { borderTopWidth: 1, paddingTop: 10, gap: 6 },
+  hero: { gap: 10 },
+  wrap: { flexWrap: 'wrap' },
+  facts: { paddingVertical: 10, borderTopWidth: 1, borderBottomWidth: 1, gap: 7 },
+  fact: { alignItems: 'flex-start' },
+  factLabel: { width: 48 },
+  factValue: { flex: 1, minWidth: 0, fontWeight: '700' },
+  share: { alignSelf: 'flex-start' },
 });
+
+export function ProgramHero({ program, facts, main, dockAction, hasEnrollment, hasMembership, active, publicLink, saved, savedReady, save, onShare }: {
+  program: Detail; facts: { label: string; text: string; icon: IconName }[]; main: ReactNode; dockAction: boolean;
+  hasEnrollment: boolean; hasMembership: boolean; active: boolean; publicLink: boolean;
+  saved: SavedProgram;
+  savedReady: boolean; save: ReturnType<typeof useSaveProgram>; onShare: () => void;
+}) {
+  const colors = useColors();
+  return (
+    <View style={styles.hero}>
+      <ProgramPhoto activity={program.activity} fixture={program.fixture} hero />
+      <Row style={styles.wrap}>
+        <Badge icon="calendar">{formatLabel[program.format]}</Badge>
+        {program.fixture && <T type="caption" color={colors.textSecondary}>가상 예시</T>}
+        <T type="small" color={colors.textSecondary}>{program.region}</T>
+      </Row>
+      <T type="title" accessibilityRole="header">{program.title}</T>
+      <T color={colors.textSecondary}>{program.description}</T>
+      <View style={[styles.facts, { borderColor: colors.border }]}>
+        {facts.map(({ label, text, icon }) => <Row key={label} style={styles.fact}>
+          <Icon name={icon} size={16} color={colors.textSecondary} />
+          <T type="small" color={colors.textSecondary} style={styles.factLabel}>{label}</T>
+          <T type="small" style={styles.factValue}>{text}</T>
+        </Row>)}
+      </View>
+      <T type="small" color={colors.textSecondary}>별도 비용 · {program.additionalCosts || '식비·음료·장비 등 별도 비용은 참가 안내 또는 운영자에게 확인해 주세요.'}</T>
+      {!dockAction && main}
+      {!hasEnrollment && !hasMembership && !program.available && publicLink &&
+        <NavRow href="/experiences" title="다른 프로그램 둘러보기" icon="compass" />}
+      {active && !hasMembership && program.available && !program.source && !['AFTER_TRIAL', 'INVITE'].includes(program.admission) &&
+        <NavRow href={{ pathname: '/activities', params: { cohort: program.id, source: 'activity_detail' } }}
+          title="함께 신청하기" icon="users" />}
+      {publicLink && <ProgramShareRow program={program} active={active} saved={saved}
+        savedReady={savedReady} save={save} onShare={onShare} />}
+    </View>
+  );
+}
+
+function ProgramShareRow({ program, active, saved, savedReady, save, onShare }: {
+  program: Detail; active: boolean; saved: SavedProgram; savedReady: boolean;
+  save: ReturnType<typeof useSaveProgram>; onShare: () => void;
+}) {
+  return <Row style={[styles.wrap, styles.share]}>
+    <Button label="프로그램 공유" icon="link" variant="ghost" compact onPress={() => onShare()} />
+    {active && savedReady && <Button label={saved ? '저장 취소' : '활동 저장'} icon="bookmark" variant="ghost" compact busy={save.isPending}
+      onPress={() => save.mutate({ id: program.id, action: saved ? 'remove' : 'save' })} />}
+    {saved && <Choice label="새 기수 알림 받기" compact active={saved.notify} onPress={() => {
+      if (!save.isPending) save.mutate({ id: program.id, action: 'save', notify: !saved.notify });
+    }} />}
+  </Row>;
+}
+
+export function TodaySection({ program, dayPlan, active, onNotice }: {
+  program: Detail; dayPlan: Session; active: boolean; onNotice: (notice: string) => void;
+}) {
+  return <Section>
+    <Heading title="오늘 일정" />
+    <T>{sessionTime(dayPlan.startsAt)} · {program.venue}</T>
+    <T>{program.requirements}</T>
+    {program.announcement ? <T>{program.announcement}</T> : null}
+    {dayPlan.attendance === 'SELF' && <T>도착을 알렸어요. 운영자의 참석 확인을 기다리고 있어요.</T>}
+    {dayPlan.attendance !== 'HOST' && <T type="small">운영자가 참석을 확인하면 지금 함께하는 사람을 찾을 수 있어요.</T>}
+    <T type="small">늦거나 참석이 어려우면 운영 공지와 아래 참가 취소 조건을 확인해 주세요.</T>
+    {!program.fixture && <Button label="지도에서 장소 보기" icon="map-pin" variant="secondary" compact
+      onPress={() => void Linking.openURL('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(program.region + ' ' + program.venue))
+        .catch(() => onNotice('지도를 열지 못했어요. 위의 장소 이름을 확인해 주세요.'))} />}
+    {active && <ProgramReport cohort={program.id} />}
+  </Section>;
+}
+
+export function GuideSections({ program, active, hasDayPlan }: { program: Detail; active: boolean; hasDayPlan: boolean }) {
+  const dayPlan = hasDayPlan ? true : undefined;
+  return <>
+    {(Boolean(!dayPlan && program.announcement) || Boolean(program.partnerIntroduction)) && <Section>
+      {Boolean(!dayPlan && program.announcement) && <><T type="h3">운영자 공지</T><T>{program.announcement}</T></>}
+      {Boolean(program.partnerIntroduction) && <><T type="h3">{program.partnerName ?? '프로그램 운영자'}</T><T>{program.partnerIntroduction}</T></>}
+    </Section>}
+    <Section>
+      <Heading title="참가 안내" />
+      <T>{admissionLabel[program.admission]}{program.partnerName ? ' · ' + program.partnerName : ''}</T>
+      <T>난이도 {program.difficulty} · 최소 {program.minimum}명 · 정원 {program.capacity}명</T>
+      <T type="h3">참여 조건과 준비물</T>
+      <T>{program.requirements}</T>
+      <T type="h3">취소와 환불</T><T>{program.policy}</T>
+      <T type="h3">안전 안내</T><T>{program.safety}</T>
+      {active && <NavRow href="/settings" title="신고·차단과 안전 설정" icon="shield" />}
+    </Section>
+  </>;
+}
+

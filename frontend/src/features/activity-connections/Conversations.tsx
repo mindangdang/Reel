@@ -9,10 +9,10 @@ import { idSchema } from '@/infrastructure/supabase/contracts';
 import { useData } from '@/lib/api';
 import { observeInterestReceived } from '@/lib/product-observation';
 import {
-  conversationHref, conversationScope, matchedActivityHref, useActivityConnectionWrite,
+  conversationHref, conversationScope, useActivityConnectionWrite,
   useActivityConversation, useContactSettings, useIntroductions, usePrivateChats,
 } from './api';
-import { SafetyForm } from './SafetyForm';
+import { MatchCard, PostCard, ReportForm } from './ConversationCards';
 
 const states = {
   PENDING: '응답 대기', ACCEPTED: '1대1 매칭 완료', DECLINED: '거절됨', WITHDRAWN: '철회 또는 대화 종료', EXPIRED: '그룹 종료',
@@ -168,63 +168,23 @@ export function ActivityConversation({ pairForm }: {
   const [report, setReport] = useState<string>();
   const [reason, setReason] = useState('');
   const [pairOpen, setPairOpen] = useState(false);
-  const [safetyOpen, setSafetyOpen] = useState(false);
-  const [confirmation, setConfirmation] = useState<'block' | 'withdraw'>();
   const data = read.error ? undefined : read.data;
   const match = scope === 'private' ? data?.context : undefined;
-  const title = scope === 'private' ? data?.context?.nickname ?? '개인 대화' : scope === 'pod' ? '내 소그룹 대화' : '참여 전 활동 대화';
+  const { title, subtitle, notice } = conversationHeading(scope, data);
   const context = { scope, context: id };
   return <Screen back pageWidth={700}>
-    <Heading title={title} subtitle={scope === 'private' ? data?.context?.activity ?? undefined : scope === 'pod' ? '함께 활동할 소그룹 구성원과 이야기할 수 있어요.' : '준비물이나 활동 분위기를 물어보세요.'} />
-    {scope && scope !== 'private' && scope !== 'pod' && <T type="small">이 대화에 글을 써도 활동 참가 상태는 그대로예요. 닉네임과 참가 상태가 표시됩니다.</T>}
+    <Heading title={title} subtitle={subtitle} />
+    {notice && <T type="small">이 대화에 글을 써도 활동 참가 상태는 그대로예요. 닉네임과 참가 상태가 표시됩니다.</T>}
     {!scope || !id ? <Empty title="열 수 없는 대화예요" /> : read.isPending && <Skeleton />}
     <ErrorText error={read.error ?? write.error} retry={read.error ? () => void read.refetch() : undefined} />
-    {match && <Card>
-      {match.jointAllowed && <NavRow href={matchedActivityHref(match.peer, match.id, 'private_chat')} title="공동 참여할 활동 찾기" icon="calendar" />}
-      {match.pairAllowed && pairForm && <Button label={pairOpen ? '2인 활동 작성 접기' : '2인 활동 제안'} variant="secondary" compact
-        onPress={() => setPairOpen(!pairOpen)} />}
-      <Button label={safetyOpen ? '대화 옵션 닫기' : '대화 옵션'} variant="ghost" compact
-        onPress={() => { setSafetyOpen(!safetyOpen); setConfirmation(undefined); }} />
-      {safetyOpen && <>
-        <NavRow href={{ pathname: '/report', params: { userId: match.peer } }} title="상대 신고" icon="shield" />
-        <Row style={wrap}>
-          <Button label={confirmation === 'block' ? '상대 차단 확인' : '상대 차단'} compact
-            variant={confirmation === 'block' ? 'danger' : 'ghost'} busy={write.isPending}
-            onPress={() => confirmation === 'block'
-              ? write.mutate({ action: 'block', body: { id: match.id } }, { onSuccess: () => router.dismissTo('/social?section=chats') })
-              : setConfirmation('block')} />
-          <Button label={confirmation === 'withdraw' ? '대화 종료 확인' : '대화 종료'} compact
-            variant={confirmation === 'withdraw' ? 'danger' : 'ghost'} busy={write.isPending}
-            onPress={() => confirmation === 'withdraw'
-              ? write.mutate({ action: 'withdraw', body: { id: match.id } }, { onSuccess: () => router.dismissTo('/social?section=chats') })
-              : setConfirmation('withdraw')} />
-        </Row>
-      </>}
-    </Card>}
+    {match && <MatchCard match={match} pairForm={pairForm} pairOpen={pairOpen}
+      setPairOpen={setPairOpen} write={write} />}
     {match?.pairAllowed && pairOpen && pairForm?.(match.context, match.peer, () => setPairOpen(false))}
     {data && <>
       {data.posts.length === 0 && <Empty title="아직 대화가 없어요" icon="message-circle" />}
-      {data.posts.map((message) => <Card key={message.id}>
-        <Row style={wrap}>
-          <T type="h3">{message.mine ? '나' : message.nickname}</T>
-          {message.role ? <Badge>{message.role}</Badge> : null}
-          <T type="small">{sessionTime(message.createdAt)}</T>
-        </Row>
-        <T selectable>{message.text}</T>
-        {!message.mine && <Row style={wrap}>
-          <Button label="이 글 신고" compact variant="ghost" onPress={() => { setReason(''); setReport(message.id); }} />
-          <Button label="작성자 차단" compact variant="ghost" busy={write.isPending}
-            onPress={() => write.mutate({ action: 'block_post', body: { ...context, id: message.id } })} />
-        </Row>}
-        {report === message.id && (scope === 'pod'
-          ? <SafetyForm busy={write.isPending} allowMove allowBlock cancel={() => setReport(undefined)}
-            submit={(details) => write.mutate({ action: 'report_post', body: { ...context, id: message.id, ...details } },
-              { onSuccess: () => setReport(undefined) })} />
-          : <ReportForm reason={reason} setReason={setReason} busy={write.isPending}
-            cancel={() => setReport(undefined)} submit={() => write.mutate({
-              action: 'report_post', body: { ...context, id: message.id, text: reason },
-            }, { onSuccess: () => setReport(undefined) })} />)}
-      </Card>)}
+      {data.posts.map((message) => <PostCard key={message.id} message={message} scope={scope}
+        context={context} write={write} report={report} setReport={setReport}
+        reason={reason} setReason={setReason} />)}
       <Card>
         <Field label="메시지" value={text} onChangeText={setText} maxLength={400} multiline />
         <Button label="보내기" icon="send" busy={write.isPending} disabled={!text.trim()}
@@ -234,14 +194,18 @@ export function ActivityConversation({ pairForm }: {
   </Screen>;
 }
 
-function ReportForm({ reason, setReason, busy, cancel, submit }: {
-  reason: string; setReason: (value: string) => void; busy: boolean; cancel: () => void; submit: () => void;
-}) {
-  return <>
-    <Field label="신고 사유" value={reason} onChangeText={setReason} maxLength={400} multiline />
-    <Row style={wrap}>
-      <Button label="신고 접수" variant="danger" compact busy={busy} disabled={!reason.trim()} onPress={submit} />
-      <Button label="취소" variant="ghost" compact onPress={cancel} />
-    </Row>
-  </>;
+type ConversationData = NonNullable<ReturnType<typeof useActivityConversation>['data']>;
+type Scope = ReturnType<typeof conversationScope.safeParse>['data'];
+
+function conversationHeading(scope: Scope, data?: ConversationData) {
+  if (scope === 'private') {
+    return { title: data?.context?.nickname ?? '개인 대화',
+      subtitle: data?.context?.activity ?? undefined, notice: false };
+  }
+  if (scope === 'pod') {
+    return { title: '내 소그룹 대화', subtitle: '함께 활동할 소그룹 구성원과 이야기할 수 있어요.', notice: false };
+  }
+  return { title: '참여 전 활동 대화', subtitle: '준비물이나 활동 분위기를 물어보세요.',
+    notice: Boolean(scope) };
 }
+

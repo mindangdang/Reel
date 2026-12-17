@@ -58,7 +58,9 @@ type CommandBodies = {
   read_notification: { id: string };
   notifications_settings: { enabled: boolean };
   register_push: { token: string };
+  register_push_device: { token: string; platform: 'ios' | 'android'; appVersion: string };
   unregister_push: { token: string };
+  push_preview_settings: { enabled: boolean };
   clock: { minutes: number } | { reset: true };
   propose_meeting: MeetingPlan & { groupId: string };
   revise_meeting: MeetingPlan & { groupId: string; meetingId: string };

@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { observeSession, queryClient, resetAccountQueries, supabase, useApp, useData } from '@/lib/api';
 import { ThemeProvider, useColors } from '@/design/theme';
 import { useDiscoveryRevisions } from '@/features/discovery/api';
+import { usePushRuntime } from '@/features/notifications/usePushRuntime';
 import { usePilotVisit } from '@/features/social-profile/pilot-api';
 import { pilotOrigin } from '@/lib/config';
 import { reportBrowserFailure } from '@/lib/monitoring';
@@ -35,6 +36,7 @@ function Routes() {
   const active = self.data?.active;
   useDiscoveryRevisions(uid, active);
   usePilotVisit(uid, active);
+  usePushRuntime(uid, active);
   useEffect(() => {
     if (!uid || !active) return;
     const channel = supabase.channel(`privacy:${uid}`).on('postgres_changes', {

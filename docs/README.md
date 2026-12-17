@@ -14,6 +14,7 @@
 | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | 디자인 토큰과 화면 기준 |
 | [VISUAL_DESIGN_SPEC.md](VISUAL_DESIGN_SPEC.md) | V17 제품 시각 명세 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 개발 기준 |
+| [PUSH_NOTIFICATIONS.md](PUSH_NOTIFICATIONS.md) | 푸시 발송 수명주기와 iOS Communication Notifications |
 | [TESTING.md](TESTING.md) | 검사 명령과 통과 기준 |
 | [SCENARIOS.md](SCENARIOS.md) | 직접 체험 순서 |
 | [RELEASES.md](RELEASES.md) | 릴리스 이력과 업그레이드 |

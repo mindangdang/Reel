@@ -3,7 +3,7 @@
 // (the app shows its unconfigured state) instead of silently talking to the
 // wrong backend, and mock mode can only ever exist in a local dev build
 // pointed at a loopback Supabase. No secret values are echoed in issues.
-export type DeploymentEnvironment = 'local' | 'staging' | 'production';
+type DeploymentEnvironment = 'local' | 'staging' | 'production';
 
 export type DeploymentInput = {
   dev: boolean;
@@ -16,7 +16,7 @@ export type DeploymentInput = {
   devOverridesPresent: boolean;
 };
 
-export type DeploymentValidation = {
+type DeploymentValidation = {
   environment: DeploymentEnvironment;
   configured: boolean;
   mockMode: boolean;

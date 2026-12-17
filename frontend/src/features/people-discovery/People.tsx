@@ -55,47 +55,75 @@ function PeopleResults({ scope, scopeId, personId, initialQuery, initialRegion }
     setCriteria({ query: query.trim(), region: region.trim(), minAge: from ? Number(from) : undefined,
       maxAge: to ? Number(to) : undefined, purpose, activeOnly });
   };
+  const applyDraft = (next: typeof draft) => {
+    setDraft(next);
+    const words = next.activities.map((activity) =>
+      'label' in activity ? activity.label : catalog.data?.activities.find((item) => item.id === activity.id)?.label).filter(Boolean);
+    if (words.length > 0) setQuery(words.join(' ').slice(0, 120));
+    if (next.region) setRegion(next.region);
+    if (next.purpose) setPurpose(next.purpose);
+    if (next.region || next.purpose) setFilters(true);
+  };
+  const showEmpty = (fixedScope && !scopeId) || search.data?.length === 0;
   return <Screen back pageWidth={710}>
     <Heading title={labels[scope]} />
     {!personId && <NavRow href="/people-settings" title="친구 탐색 설정" icon="sliders" />}
-    {!personId && <Card>
-      <Field label="이름, 관심사 또는 소개" value={query} onChangeText={setQuery} maxLength={120}
-        placeholder="러닝, 주말 전시, 독서" onSubmitEditing={submit} />
-      <Button label={filters ? '검색 조건 닫기' : '생활권·나이·만남 목적'} icon="sliders" variant="ghost"
-        onPress={() => setFilters(!filters)} />
-      {filters && <>
-        <Field label="생활권" value={region} onChangeText={setRegion} maxLength={60} placeholder="마포구" />
-        <Row style={styles.wrap}>
-          <View style={styles.input}><Field label="최소 나이" value={from} onChangeText={setFrom} keyboardType="number-pad" maxLength={3} /></View>
-          <View style={styles.input}><Field label="최대 나이" value={to} onChangeText={setTo} keyboardType="number-pad" maxLength={3} /></View>
-        </Row>
-        <Row style={styles.wrap}>{directPurpose.options.map((entry) => <Choice key={entry} label={directLabel[entry]}
-          active={purpose === entry} onPress={() => setPurpose(purpose === entry ? undefined : entry)} />)}</Row>
-        {!valid && <T type="small">나이는 19~120세로 입력해 주세요.</T>}
-      </>}
-      {(scope === 'program' || scope === 'community') && <Choice label="최근 30일 참석자만" active={activeOnly} onPress={() => setActiveOnly(!activeOnly)} />}
-      <Button label="사람 검색" icon="search" disabled={!valid} onPress={submit} />
-    </Card>}
-    {!personId && <InterpretDraft value={draft} onChange={(next) => {
-      setDraft(next);
-      const words = next.activities.map((activity) =>
-        'label' in activity ? activity.label : catalog.data?.activities.find((item) => item.id === activity.id)?.label).filter(Boolean);
-      if (words.length > 0) setQuery(words.join(' ').slice(0, 120));
-      if (next.region) setRegion(next.region);
-      if (next.purpose) setPurpose(next.purpose);
-      if (next.region || next.purpose) setFilters(true);
-    }} />}
+    {!personId && <SearchCard scope={scope} query={query} setQuery={setQuery} region={region}
+      setRegion={setRegion} from={from} setFrom={setFrom} to={to} setTo={setTo}
+      purpose={purpose} setPurpose={setPurpose} filters={filters} setFilters={setFilters}
+      activeOnly={activeOnly} setActiveOnly={setActiveOnly} valid={valid} submit={submit} />}
+    {!personId && <InterpretDraft value={draft} onChange={applyDraft} />}
     {search.isFetching && !search.data && <Skeleton count={2} />}
     <ErrorText error={search.error} retry={() => void search.refetch()} />
-    {((fixedScope && !scopeId) || search.data?.length === 0) && <Empty title="공개된 사람이 없어요" icon="users">
+    {showEmpty && <Empty title="공개된 사람이 없어요" icon="users">
       <T>검색 조건을 바꿔 보세요.</T>
     </Empty>}
     {search.data?.map((person) => <PersonCard key={person.id} person={person} scope={scope} scopeId={scopeId} />)}
-    {(offset > 0 || search.data?.length === 30 && offset < 990) && <Row style={styles.wrap}>
-      {offset > 0 && <Button label="이전 결과" variant="secondary" onPress={() => setOffset(offset - 30)} />}
-      {search.data?.length === 30 && offset < 990 && <Button label="다음 결과" variant="secondary" onPress={() => setOffset(offset + 30)} />}
-    </Row>}
+    <Pagination offset={offset} setOffset={setOffset} count={search.data?.length} />
   </Screen>;
+}
+
+function Pagination({ offset, setOffset, count }: {
+  offset: number; setOffset: (offset: number) => void; count?: number;
+}) {
+  const hasNext = count === 30 && offset < 990;
+  if (!(offset > 0 || hasNext)) return null;
+  return <Row style={styles.wrap}>
+    {offset > 0 && <Button label="이전 결과" variant="secondary" onPress={() => setOffset(offset - 30)} />}
+    {hasNext && <Button label="다음 결과" variant="secondary" onPress={() => setOffset(offset + 30)} />}
+  </Row>;
+}
+
+type Purpose = keyof typeof directLabel;
+
+function SearchCard({ scope, query, setQuery, region, setRegion, from, setFrom, to, setTo,
+  purpose, setPurpose, filters, setFilters, activeOnly, setActiveOnly, valid, submit }: {
+  scope: Scope; query: string; setQuery: (query: string) => void;
+  region: string; setRegion: (region: string) => void;
+  from: string; setFrom: (from: string) => void; to: string; setTo: (to: string) => void;
+  purpose?: Purpose; setPurpose: (purpose: Purpose | undefined) => void;
+  filters: boolean; setFilters: (filters: boolean) => void;
+  activeOnly: boolean; setActiveOnly: (activeOnly: boolean) => void;
+  valid: boolean; submit: () => void;
+}) {
+  return <Card>
+    <Field label="이름, 관심사 또는 소개" value={query} onChangeText={setQuery} maxLength={120}
+      placeholder="러닝, 주말 전시, 독서" onSubmitEditing={submit} />
+    <Button label={filters ? '검색 조건 닫기' : '생활권·나이·만남 목적'} icon="sliders" variant="ghost"
+      onPress={() => setFilters(!filters)} />
+    {filters && <>
+      <Field label="생활권" value={region} onChangeText={setRegion} maxLength={60} placeholder="마포구" />
+      <Row style={styles.wrap}>
+        <View style={styles.input}><Field label="최소 나이" value={from} onChangeText={setFrom} keyboardType="number-pad" maxLength={3} /></View>
+        <View style={styles.input}><Field label="최대 나이" value={to} onChangeText={setTo} keyboardType="number-pad" maxLength={3} /></View>
+      </Row>
+      <Row style={styles.wrap}>{directPurpose.options.map((entry) => <Choice key={entry} label={directLabel[entry]}
+        active={purpose === entry} onPress={() => setPurpose(purpose === entry ? undefined : entry)} />)}</Row>
+      {!valid && <T type="small">나이는 19~120세로 입력해 주세요.</T>}
+    </>}
+    {(scope === 'program' || scope === 'community') && <Choice label="최근 30일 참석자만" active={activeOnly} onPress={() => setActiveOnly(!activeOnly)} />}
+    <Button label="사람 검색" icon="search" disabled={!valid} onPress={submit} />
+  </Card>;
 }
 
 function PersonCard({ person, scope, scopeId }: { person: Person; scope: Scope; scopeId?: string }) {

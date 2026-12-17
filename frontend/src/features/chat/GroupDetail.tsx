@@ -1,22 +1,16 @@
-import { CommunityActivity, DiscoveryPreview } from '@/features/people-discovery/DiscoveryPreview';
-import { peopleHref } from '@/features/people-discovery/api';
 import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
-import { type ComponentProps, type ComponentRef, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { FlatList, TextInput, View } from 'react-native';
+import { type ComponentProps, type ComponentRef, useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { FlatList, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Badge, Busy, Button, useColors, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, T } from '@/components/ui';
+import { Busy, Empty, ErrorText, Screen } from '@/components/ui';
 import { useExperienceFlags } from '@/features/activities/api';
-import { GroupObligations } from '@/features/experiences/LegacyObligations';
-import { ChatGroupSettings, useChatGroupSettings } from '@/features/groups/ChatGroupSettings';
-import { SocialingMissions } from '@/features/friend-groups/SocialingMissions';
-import { GroupChatActions } from '@/features/friend-groups/GroupChatActions';
-import { useGroupActivities } from '@/features/friend-groups/api';
-import { ChatMemberIntroductions, RequiredChatIntro } from '@/features/friend-groups/GroupChatIntro';
+import { useChatGroupSettings } from '@/features/groups/ChatGroupSettings';
+import { RequiredChatIntro } from '@/features/friend-groups/GroupChatIntro';
 import { layout } from '@/design/tokens';
 import { useApp, useCommand, useData } from '@/lib/api';
 import type { ChatReward } from '@/lib/app-contract';
-import { dateLabel, daysLeft, groupLabels } from '@/lib/format';
+import { daysLeft } from '@/lib/format';
 import type { Message } from '@/lib/types';
 import { useGroupChat } from './useGroupChat';
 import { ChatComposer, createChatDraft } from './ChatComposer';
@@ -24,9 +18,9 @@ import { ChatMessageItem } from './ChatMessageItem';
 import { FriendChatHeader } from './FriendChatHeader';
 import { LegacyPhotoComposer } from './LegacyPhotoComposer';
 import { MomentComposer } from './MomentComposer';
-import { readReactions, setMomentReaction, useMomentConfig } from './moment-api';
-import { createMomentReactionState } from './moment-reaction-state';
+import { useMomentConfig } from './moment-api';
 import { useMomentDraft } from './useMomentDraft';
+import { ChatListHeader, GroupSettingsScreen, GroupSummary, useReactionStores } from './GroupDetailSections';
 
 const rewardLabel: Record<ChatReward['reason'], string> = {
   first: '첫 대화를 시작했어요',
@@ -42,7 +36,6 @@ export default function GroupDetail() {
 }
 
 function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | null; initialSettings: boolean }) {
-  const colors = useColors();
   const insets = useSafeAreaInsets();
   const self = useData('self');
   const flags = useExperienceFlags();
@@ -59,11 +52,12 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
   const [composerHeight, setComposerHeight] = useState(48);
   const [settings, setSettings] = useState(initialSettings);
   const list = useRef<FlatList<Message>>(null);
-  const activated = Boolean(group.data?.activatedAt);
+  const chatFlags = groupChatFlags(group.data);
+  const activated = chatFlags.activated;
   const controls = useChatGroupSettings(id, settings, group.data);
   const { chat, combined, end, earlier, fetchingOlder, olderError, refreshPrivacy, reply, setReply, canLoadEarlier, privacyEpoch, momentUpdates } =
-    useGroupChat(id, uid, Boolean(group.data?.id) && !group.data?.introRequired, activated && !group.data?.introRequired);
-  const momentConfig = useMomentConfig(uid, id, Boolean(group.data?.friendGroup && activated && !group.data.introRequired));
+    useGroupChat(id, uid, chatFlags.chatEnabled, chatFlags.momentsEnabled);
+  const momentConfig = useMomentConfig(uid, id, chatFlags.momentConfigEnabled);
   const composingMoment = Boolean(group.data?.canChat && momentConfig.data?.enabled);
   const legacyPhoto = Boolean(group.data?.canChat && momentConfig.data?.legacyPhoto);
   const [legacyComposer, setLegacyComposer] = useState(false);
@@ -80,40 +74,7 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
     publishedMessage.current = messageId;
     list.current?.scrollToEnd({ animated: false });
   });
-  const reactionStores = useMemo(() => {
-    const entries = new Map<string, ReturnType<typeof createMomentReactionState>>();
-    let listeners = 0;
-    function remove(key: string) {
-      entries.get(key)?.dispose();
-      entries.delete(key);
-    }
-    return {
-      forMoment(message: Message) {
-        if (!uid || !message.moment) return undefined;
-        const access = { uid, room: id, id: message.moment.id };
-        let entry = entries.get(message.id);
-        if (!entry) {
-          entry = createMomentReactionState(uid,
-            async () => (await readReactions(access)).reactions,
-            async (emoji) => (await setMomentReaction(access, emoji)).reactions);
-          entries.set(message.id, entry);
-        }
-        return entry;
-      },
-      remove,
-      retain() {
-        listeners++;
-        return () => {
-          listeners--;
-          queueMicrotask(() => {
-            if (!listeners) for (const key of entries.keys()) remove(key);
-          });
-        };
-      },
-      privacyEpoch,
-    };
-  }, [uid, id, privacyEpoch]);
-  useEffect(() => reactionStores.retain(), [reactionStores]);
+  const reactionStores = useReactionStores(uid, id, privacyEpoch);
 
   if (group.isPending) return <Screen back><Busy /></Screen>;
   if (group.error) return <Screen back><ErrorText error={group.error} retry={() => void group.refetch()} /></Screen>;
@@ -123,75 +84,19 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
   const remaining = daysLeft(item.deadline, self.data?.now);
   const next = meetings.data?.find((m) => m.groupId === id && ['VOTING', 'FUNDING', 'CONFIRMED'].includes(m.status));
   const friendHeader = item.friendGroup && <FriendChatHeader item={item} self={self.data} settings={settings} toggle={() => setSettings(!settings)} />;
-  const summary = item.friendGroup ? null : <View style={{ gap: 11, paddingBottom: 8 }}>
-    <Heading title={item.name} subtitle={item.description} />
-    {Boolean(item.intentTitle) && <Badge icon="calendar">{item.intentTitle}</Badge>}
-    <Row style={{ flexWrap: 'wrap', gap: 5 }}>
-      <Badge icon="users">{groupLabels[item.status]} · {item.memberCount}명</Badge>
-      {remaining !== null && !['VERIFIED', 'EXPIRED', 'DISBANDED'].includes(item.status) &&
-        <Badge tone="attention" icon="clock">첫 만남까지 {remaining}일</Badge>}
-    </Row>
-    <T type="small" color={colors.textSecondary}>구성원 · {item.members.map((member) => member.nickname).join(', ')}</T>
-    <NavRow href={peopleHref('community', id)} title="이 모임에서 사람 찾기" icon="users" />
-    <CommunityActivity id={id} />
-    <DiscoveryPreview id={id} scope="community" />
-    <GroupObligations groupId={id} />
-    <NavRow href={{ pathname: '/availability', params: { groupId: id } }} title="공유 중인 가능 시간 확인" icon="clock" />
-    {next && <NavRow href={{ pathname: '/meeting/[id]', params: { id: next.id } }} title={next.title} subtitle={dateLabel(next.startsAt)} icon="calendar" />}
-    <Row style={{ flexWrap: 'wrap' }}>
-      {item.canChat && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}
-      <Button variant="ghost" label={settings ? '채팅 보기' : '그룹 설정'} icon={settings ? 'message-circle' : 'settings'}
-        compact onPress={() => setSettings(!settings)} />
-    </Row>
-    <ErrorText error={update.error} />
-  </View>;
+  const summary = item.friendGroup ? null : <GroupSummary item={item} id={id} remaining={remaining}
+    next={next} settings={settings} toggleSettings={() => setSettings(!settings)} updateError={update.error} />;
 
-  if (settings || !activated) return <Screen back header={!item.friendGroup}>
-    {friendHeader}
-    {item.friendGroup && <View style={{ height: 64 }} />}
-    {summary}
-    {settings ? <>
-      {item.friendGroup && <>
-        <ChatMemberIntroductions room={id} />
-        {item.canChat && <SocialingMissions key={id} room={id} />}
-        <NavRow href={{ pathname: '/my-group', params: { section: 'privacy', room: id } }}
-          title="개인 요청과 그룹 공개 설정" icon="shield" push />
-        <NavRow href={{ pathname: '/socialing-group/[id]', params: { id } }} title="지난 일상 공유" icon="image" push />
-      </>}
-      <ChatGroupSettings item={item} uid={uid} controls={controls} update={update} onBlock={refreshPrivacy} />
-    </>
-      : <Empty title={item.status === 'FORMING' ? '친구의 응답을 기다리고 있어요' : '모집이 종료됐어요'} icon="users">
-      <T color={colors.textSecondary}>참여 {item.memberCount}명 · 응답 대기 {item.pendingCount}명 · 거절 {item.declinedCount}명</T>
-      {item.status === 'FORMING' && <T color={colors.textSecondary}>3명이 모이면 단체 채팅이 열려요.</T>}
-    </Empty>}
-  </Screen>;
+  if (settings || !activated) return <GroupSettingsScreen item={item} id={id} uid={uid}
+    friendHeader={friendHeader} summary={summary} settings={settings} controls={controls}
+    update={update} refreshPrivacy={refreshPrivacy} />;
 
-  const composer = item.canChat && <ChatComposer draft={draft} input={input} reply={reply} promptSelected={Boolean(promptId)}
-    clearPrompt={() => setPromptId(undefined)} clearReply={() => setReply(undefined)} busy={update.isPending}
-    friendGroup={item.friendGroup} feedback={feedback} onResize={setComposerHeight}
-    onMoment={composingMoment && upload.ready ? () => setMomentComposer(true) : legacyPhoto ? () => setLegacyComposer(true) : undefined}
-    pendingMoment={composingMoment && Boolean(upload.draft)}
-    onSend={(text) => {
-      if (update.isPending) return;
-      const replyId = reply?.id;
-      if (item.friendGroup && (attempt.current?.text !== text || attempt.current.replyId !== replyId
-        || attempt.current.promptId !== promptId)) {
-        attempt.current = { token: randomUUID(), text, replyId, promptId };
-      }
-      setFeedback(undefined);
-      update.mutate({ action: 'send_message', body: { groupId: id, text, replyId, clientId: attempt.current?.token, promptId } }, {
-        onSuccess: (result) => {
-          attempt.current = undefined;
-          if (draft.read() === text) draft.write('');
-          setReply((current) => current?.id === replyId ? undefined : current);
-          setPromptId((current) => current === promptId ? undefined : current);
-          if ('rewards' in result && result.rewards?.length) {
-            setFeedback(result.rewards.map(({ reason, delta }) => rewardLabel[reason] + ' +' + delta + 'P').join(' · '));
-          }
-          list.current?.scrollToEnd({ animated: false });
-        },
-      });
-    }} />;
+  const composer = item.canChat ? <GroupComposer item={item} id={id} draft={draft} input={input}
+    reply={reply} setReply={setReply} promptId={promptId} setPromptId={setPromptId}
+    feedback={feedback} setFeedback={setFeedback} update={update} attemptRef={attempt} list={list}
+    composingMoment={composingMoment} legacyPhoto={legacyPhoto} upload={upload}
+    openMoment={() => setMomentComposer(true)} openLegacy={() => setLegacyComposer(true)}
+    onResize={setComposerHeight} /> : undefined;
   return <Screen back header={!item.friendGroup} scroll={false} dock={composer}>
     {legacyComposer && uid ? <LegacyPhotoComposer uid={uid} room={id} available={legacyPhoto} close={() => setLegacyComposer(false)}
       published={() => { setLegacyComposer(false); setFeedback('사진을 공유했어요. 지난 일상 공유에서 볼 수 있어요.'); }} /> : null}
@@ -209,20 +114,13 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
         width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: layout.gutter,
         paddingTop: item.friendGroup ? insets.top + 84 : 12, paddingBottom: Math.max(insets.bottom, 12) + (composer ? composerHeight + 28 : 22),
       }}
-      ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 14 }}>
-        {summary}
-        {!item.friendGroup && <Row><Icon name="message-circle" /><T type="h3" accessibilityRole="header">단체 채팅</T></Row>}
-        {item.friendGroup && <AppointmentLink room={id} now={self.data ? Date.parse(self.data.now) : loadedAt} />}
-        {item.friendGroup && item.canChat && <GroupChatActions room={id}
-          showStarters={chat.isSuccess && !combined.some((message) => message.kind !== 'SYSTEM') && !hasDraft}
-          draft={(value) => { if (!draft.hasText()) draft.write(value); input.current?.focus(); }}
-          answer={(prompt) => { setReply(undefined); setPromptId(prompt); input.current?.focus(); }} />}
-        {!item.canChat && <T color={colors.textSecondary}>
-          지금은 채팅 기록을 읽을 수 있어요. 메시지를 보내려면 활동 중인 구성원 {item.friendGroup ? 2 : 3}명이 필요해요.
-        </T>}
-        {!end && combined.length >= 60 && <Button label="이전 메시지" variant="ghost" busy={fetchingOlder} disabled={!canLoadEarlier} onPress={() => void earlier()} />}
-        <ErrorText error={olderError} />
-      </View>}
+      ListHeaderComponent={<ChatListHeader summary={summary} item={item} id={id}
+        now={self.data ? Date.parse(self.data.now) : loadedAt}
+        showStarters={chat.isSuccess && !combined.some((message) => message.kind !== 'SYSTEM') && !hasDraft}
+        onStarter={(value) => { if (!draft.hasText()) draft.write(value); input.current?.focus(); }}
+        onAnswer={(prompt) => { setReply(undefined); setPromptId(prompt); input.current?.focus(); }}
+        end={end} combinedCount={combined.length} fetchingOlder={fetchingOlder}
+        canLoadEarlier={canLoadEarlier} earlier={earlier} olderError={olderError} />}
       ListEmptyComponent={chat.isPending ? <Busy /> : chat.error ? <ErrorText error={chat.error} retry={() => void chat.refetch()} /> :
         <Empty title="아직 메시지가 없어요" icon="message-circle" />}
       renderItem={({ item: message }) => {
@@ -232,20 +130,70 @@ function GroupContent({ id, uid, initialSettings }: { id: string; uid: string | 
           onRemove: refreshPrivacy } : undefined}
         canChat={item.canChat} showActivities={flags.data?.activities} canPropose={!item.friendGroup && item.canChat}
         onReply={(target) => { setPromptId(undefined); setReply(target); input.current?.focus(); }}
-        onProfile={item.friendGroup && item.canChat && item.members.some((member) => member.id === message.author)
-          ? (member) => router.push({ pathname: '/my-group', params: { member, room: id } }) : undefined}
+        onProfile={profileHandler(item, message, id)}
         onReport={(messageId) => router.push({ pathname: '/report', params: { messageId } })} />; }} />
     {friendHeader}
   </Screen>;
 }
 
-function AppointmentLink({ room, now }: { room: string; now: number }) {
-  const read = useGroupActivities(room);
-  const current = read.data?.filter((item) => item.commitmentStarted && !item.private && item.state !== 'CANCELLED'
-    && item.chosen != null && Date.parse(item.options[item.chosen - 1]) + item.minutes * 60_000 >= now);
-  const next = current?.length === 1 ? current[0] : undefined;
-  return next ? <NavRow href={{ pathname: '/group-activity/[id]', params: { id: next.id } }}
-    title={next.title} subtitle="약속 상세" icon="calendar" push />
-    : <NavRow href={{ pathname: '/group-appointment/[id]', params: { id: room } }}
-      title="약속·활동 조율" icon="calendar" push />;
+type GroupItem = NonNullable<ReturnType<typeof useData<'group'>>['data']>;
+
+function GroupComposer({ item, id, draft, input, reply, setReply, promptId, setPromptId, feedback,
+  setFeedback, update, attemptRef, list, composingMoment, legacyPhoto, upload, openMoment, openLegacy,
+  onResize }: {
+  item: GroupItem; id: string; draft: ReturnType<typeof createChatDraft>;
+  input: React.RefObject<ComponentRef<typeof TextInput> | null>;
+  reply: ReturnType<typeof useGroupChat>['reply'];
+  setReply: ReturnType<typeof useGroupChat>['setReply'];
+  promptId?: string; setPromptId: React.Dispatch<React.SetStateAction<string | undefined>>;
+  feedback?: string; setFeedback: (feedback: string | undefined) => void;
+  update: ReturnType<typeof useCommand>;
+  attemptRef: React.RefObject<{ token: string; text: string; replyId?: string; promptId?: string } | undefined>;
+  list: React.RefObject<FlatList<Message> | null>;
+  composingMoment: boolean; legacyPhoto: boolean; upload: ReturnType<typeof useMomentDraft>;
+  openMoment: () => void; openLegacy: () => void; onResize: (height: number) => void;
+}) {
+  return <ChatComposer draft={draft} input={input} reply={reply} promptSelected={Boolean(promptId)}
+    clearPrompt={() => setPromptId(undefined)} clearReply={() => setReply(undefined)} busy={update.isPending}
+    friendGroup={item.friendGroup} feedback={feedback} onResize={onResize}
+    onMoment={composingMoment && upload.ready ? openMoment : legacyPhoto ? openLegacy : undefined}
+    pendingMoment={composingMoment && Boolean(upload.draft)}
+    onSend={(text) => {
+      if (update.isPending) return;
+      const replyId = reply?.id;
+      if (item.friendGroup && (attemptRef.current?.text !== text || attemptRef.current.replyId !== replyId
+        || attemptRef.current.promptId !== promptId)) {
+        attemptRef.current = { token: randomUUID(), text, replyId, promptId };
+      }
+      setFeedback(undefined);
+      update.mutate({ action: 'send_message', body: { groupId: id, text, replyId, clientId: attemptRef.current?.token, promptId } }, {
+        onSuccess: (result) => {
+          attemptRef.current = undefined;
+          if (draft.read() === text) draft.write('');
+          setReply((current) => current?.id === replyId ? undefined : current);
+          setPromptId((current) => current === promptId ? undefined : current);
+          if ('rewards' in result && result.rewards?.length) {
+            setFeedback(result.rewards.map(({ reason, delta }) => rewardLabel[reason] + ' +' + delta + 'P').join(' · '));
+          }
+          list.current?.scrollToEnd({ animated: false });
+        },
+      });
+    }} />;
+}
+
+
+function groupChatFlags(group: GroupItem | null | undefined) {
+  const activated = Boolean(group?.activatedAt);
+  return {
+    activated,
+    chatEnabled: Boolean(group?.id) && !group?.introRequired,
+    momentsEnabled: activated && !group?.introRequired,
+    momentConfigEnabled: Boolean(group?.friendGroup && activated && !group.introRequired),
+  };
+}
+
+function profileHandler(item: GroupItem, message: Message, room: string) {
+  if (!item.friendGroup || !item.canChat) return undefined;
+  if (!item.members.some((member) => member.id === message.author)) return undefined;
+  return (member: string) => router.push({ pathname: '/my-group', params: { member, room } });
 }

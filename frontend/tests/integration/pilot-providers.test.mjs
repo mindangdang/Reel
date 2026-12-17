@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fetchIdentityVerification, identityId } from '../../../infrastructure/supabase/functions/pilot-verification/identity.ts';
+import { fetchIdentityVerification, identityId, normalizeKoreanMobilePhone } from '../../../infrastructure/supabase/functions/pilot-verification/identity.ts';
 import { appleEvent } from '../../../infrastructure/supabase/functions/pilot-apple-events/claims.ts';
 
 const attempt = '60000000-0000-4000-8000-000000000001';
@@ -20,7 +20,7 @@ test('PortOne identity result is bound to the server-selected attempt, store and
     assert.equal(url.searchParams.get('storeId'), testConfig.storeId);
     assert.equal(options.redirect, 'error');
     return Response.json(record);
-  }), { status: 'verified', confirmedAt: verifiedAt, birthday: '2000-08-15', phone: '01000001234' });
+  }), { status: 'verified', confirmedAt: verifiedAt, birthday: '2000-08-15', phone: '+821000001234' });
 
   await assert.rejects(fetchIdentityVerification({ ...testConfig, live: true }, attempt, responds(record)), /channel mismatch/);
   await assert.rejects(fetchIdentityVerification(testConfig, attempt, responds({ ...record, id: 'another-attempt' })), /scope mismatch/);
@@ -48,4 +48,16 @@ test('Apple claims retain only an event ID, subject, event type and time', () =>
   assert.deepEqual(appleEvent({ ...event, events: { ...event.events, event_time: iat * 1000 } }), appleEvent(event));
   assert.throws(() => appleEvent({ ...event, events: { ...event.events, type: 'unknown' } }), /Invalid event/);
   assert.throws(() => appleEvent({ ...event, events: { ...event.events, event_time: iat + 120 } }), /Invalid event time/);
+});
+
+test('Korean mobile numbers canonicalize to one duplicate-account value', () => {
+  for (const form of ['01000001234', '821000001234', '+821000001234', '+8201000001234', '00821000001234', '010-0000-1234']) {
+    assert.equal(normalizeKoreanMobilePhone(form), '+821000001234', form);
+  }
+  assert.equal(normalizeKoreanMobilePhone('0110000123'), '+82110000123');
+  assert.equal(normalizeKoreanMobilePhone('01600001234'), '+821600001234');
+  assert.equal(normalizeKoreanMobilePhone('0100000123'), null);
+  assert.equal(normalizeKoreanMobilePhone('0212345678'), null);
+  assert.equal(normalizeKoreanMobilePhone('+14155550123'), null);
+  assert.equal(normalizeKoreanMobilePhone(undefined), null);
 });

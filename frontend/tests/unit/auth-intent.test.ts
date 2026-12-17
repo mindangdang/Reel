@@ -1,7 +1,7 @@
 import { expect, test } from '@jest/globals';
 import {
-  accountsForProvider, authActionLabel, authHeading,
-  mockAccountLabel, parseAuthMode, parseAuthProvider, parseMockRegistry,
+  accountsForProvider, appleNameMetadata, authActionLabel, authHeading, intentGate,
+  mockAccountLabel, noncePair, parseAuthIntent, parseAuthMode, parseAuthProvider, parseMockRegistry,
   selectMockLogin,
   shouldCreateUserForMode, upsertMockAccount, type MockAccount,
 } from '@/features/social-profile/auth-intent';
@@ -76,4 +76,39 @@ test('upsert replaces the same uid or email instead of duplicating', () => {
   expect(upsertMockAccount([googleA], sameEmail)).toEqual([sameEmail]);
   expect(mockAccountLabel(googleA, 0)).toContain('Google 계정 1');
   expect(mockAccountLabel(googleA, 0)).not.toContain(googleA.password);
+});
+
+test('login-intent first-time identity is gated until registration is confirmed', () => {
+  expect(intentGate({ intentMode: 'login', isMember: false, registrationConfirmed: false }))
+    .toBe('confirm-registration');
+  expect(intentGate({ intentMode: 'login', isMember: false, registrationConfirmed: true })).toBe('proceed');
+  expect(intentGate({ intentMode: 'login', isMember: true, registrationConfirmed: false })).toBe('proceed');
+  expect(intentGate({ intentMode: 'register', isMember: false, registrationConfirmed: false })).toBe('proceed');
+  expect(intentGate({ intentMode: null, isMember: false, registrationConfirmed: false })).toBe('proceed');
+});
+
+test('recorded intent is uid-bound and expires', () => {
+  const raw = JSON.stringify({ uid: 'u1', mode: 'login', provider: 'kakao', expiresAt: 2000 });
+  expect(parseAuthIntent(raw, 'u1', 1000)?.mode).toBe('login');
+  expect(parseAuthIntent(raw, 'u2', 1000)).toBeNull();
+  expect(parseAuthIntent(raw, 'u1', 2000)).toBeNull();
+  expect(parseAuthIntent('{"uid":"u1","mode":"admin","provider":"kakao","expiresAt":2000}', 'u1', 1000)).toBeNull();
+  expect(parseAuthIntent('not json', 'u1', 1000)).toBeNull();
+});
+
+test('apple nonce pair sends the hash to Apple and the raw value to Supabase', () => {
+  const raw = '123e4567-e89b-12d3-a456-426614174000';
+  const hashed = '986c0dc956dc822b5d8f698661b9eb1ef880786ff9043c16744d2a420e99e9bb'; // SHA-256 of the raw nonce above
+  expect(noncePair(raw, hashed)).toEqual({ raw, hashed });
+  expect(() => noncePair(raw, raw)).toThrow();
+  expect(() => noncePair('short', hashed)).toThrow();
+  expect(() => noncePair(raw, 'not-a-hash')).toThrow();
+});
+
+test('apple first-auth name is captured and absent names never overwrite', () => {
+  expect(appleNameMetadata({ givenName: '민준', familyName: '김' }))
+    .toEqual({ full_name: '김민준', given_name: '민준', family_name: '김' });
+  expect(appleNameMetadata(null)).toBeNull();
+  expect(appleNameMetadata({ givenName: null, familyName: null })).toBeNull();
+  expect(appleNameMetadata({ givenName: '  ', familyName: '' })).toBeNull();
 });

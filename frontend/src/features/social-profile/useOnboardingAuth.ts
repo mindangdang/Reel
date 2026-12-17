@@ -3,7 +3,7 @@ import { supabase } from '@/lib/api';
 import { mockMode } from '@/lib/config';
 import { shouldCreateUserForMode, type AuthMode, type AuthProvider, type MockAccount } from './auth-intent';
 import { loadMockAccounts, loginMockAccount, registerMockAccount } from './mock-accounts';
-import { startOAuth } from './oauth';
+import { clearAuthIntent, isAuthCancelled, startOAuth } from './oauth';
 
 export function useOnboardingAuth(mode: AuthMode, resetRegistration: () => void) {
   const [busy, setBusy] = useState(false);
@@ -32,12 +32,13 @@ export function useOnboardingAuth(mode: AuthMode, resetRegistration: () => void)
     setBusy(true);
     setError(undefined);
     try { await work(); }
-    catch (reason) { setError(reason); }
+    catch (reason) { if (!isAuthCancelled(reason)) setError(reason); }
     finally { pendingAction.current = false; setBusy(false); }
   }
   async function signOut() {
     const { error: signout } = await supabase.auth.signOut({ scope: 'local' });
     if (signout) throw new Error('로그아웃을 완료하지 못했어요.');
+    await clearAuthIntent();
   }
   /** Register intent in mock mode: create + remember a demo account under this provider. */
   function mockRegister(provider: AuthProvider) {

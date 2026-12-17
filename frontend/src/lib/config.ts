@@ -1,43 +1,59 @@
 import { Platform } from 'react-native';
 import appConfig from '../../app.json';
+import { isLocalSupabaseUrl, validateAuthConfig } from './auth-config';
 import { validateDeployment } from './env-validation';
 
 export const appName = appConfig.expo.name;
-function httpsOrigin(value: string | undefined) {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && url.origin === value ? value : null;
-  } catch { return null; }
-}
-export const pilotOrigin = httpsOrigin(process.env.EXPO_PUBLIC_PILOT_ORIGIN);
 
-const rawEnvironment = process.env.EXPO_PUBLIC_DEPLOYMENT_ENV;
-const localBuild = __DEV__ && (rawEnvironment === undefined || rawEnvironment === '' || rawEnvironment === 'local');
-export const apiUrl = (localBuild ? process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL : undefined) ?? process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
-export const apiKey = (localBuild ? process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY : undefined) ?? process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
-
-// Fail closed on incomplete/unsafe env (see env-validation.ts): staging and
-// production require HTTPS origins and a publishable key, mock mode exists
-// only in a local dev build against loopback, and dev overrides never apply
-// outside local. configIssues names variables only, never values.
-const validation = validateDeployment({
+/**
+ * Fail-closed configuration, two gates that must both pass:
+ * - auth-config.ts: staging/production missing/malformed Supabase or pilot
+ *   settings are explicit errors; no localhost fallback is substituted.
+ * - env-validation.ts: secret/service-role keys never ship in a client
+ *   bundle, mock mode and dev overrides exist only in a local dev build.
+ */
+export const authConfig = validateAuthConfig({
   dev: __DEV__,
-  environment: rawEnvironment,
+  deploymentEnv: process.env.EXPO_PUBLIC_DEPLOYMENT_ENV,
+  supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,
+  supabaseKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+  devSupabaseUrl: process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL,
+  devSupabaseKey: process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY,
+  pilotOrigin: process.env.EXPO_PUBLIC_PILOT_ORIGIN,
+  oauthProviders: process.env.EXPO_PUBLIC_OAUTH_PROVIDERS,
+  googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+  googleIosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+  googleIosUrlScheme: process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME,
+});
+
+const deployment = validateDeployment({
+  dev: __DEV__,
+  environment: process.env.EXPO_PUBLIC_DEPLOYMENT_ENV,
   appMode: process.env.EXPO_PUBLIC_DONGNE_DEV_APP_MODE ?? process.env.EXPO_PUBLIC_APP_MODE,
-  apiUrl,
-  apiKey,
-  pilotOrigin,
+  apiUrl: authConfig.apiUrl,
+  apiKey: authConfig.apiKey,
+  pilotOrigin: authConfig.pilotOrigin,
   oauthProviders: process.env.EXPO_PUBLIC_OAUTH_PROVIDERS,
   devOverridesPresent: Boolean(process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL
     || process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY
     || process.env.EXPO_PUBLIC_DONGNE_DEV_APP_MODE
     || process.env.EXPO_PUBLIC_DONGNE_DEV_AI_URL),
 });
-export const deploymentEnvironment = validation.environment;
-export const mockMode = validation.mockMode;
-export const configured = validation.configured;
-export const configIssues = validation.issues;
+
+export const deploymentEnvironment = authConfig.deploymentEnvironment;
+export const pilotOrigin = authConfig.pilotOrigin;
+export const configErrors = authConfig.configErrors;
+export const configured = authConfig.configured && deployment.configured;
+// Never expose a backend or key when either gate fails.
+export const apiUrl = configured ? authConfig.apiUrl : '';
+export const apiKey = configured ? authConfig.apiKey : '';
+
+const mockBuild = authConfig.localBuild
+  && (process.env.EXPO_PUBLIC_DONGNE_DEV_APP_MODE ?? process.env.EXPO_PUBLIC_APP_MODE) === 'mock';
+export const mockMode = mockBuild && isLocalSupabaseUrl(apiUrl) && deployment.mockMode;
+if (!configured && deployment.issues.length)
+  console.warn('[reel] deployment configuration incomplete:', deployment.issues.join('; '));
+
 export const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
 export const supportsPush = Platform.OS !== 'web' && Boolean(projectId);
 
