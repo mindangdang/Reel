@@ -29,6 +29,7 @@ struct ReelApp: App {
 /// 홈 화면이 붙을 자리. 온보딩이 넘겨준 값을 개발 중에 확인한다.
 private struct FinishedView: View {
     @Environment(AppStore.self) private var store
+    @Environment(OnboardingModel.self) private var onboarding
 
     var body: some View {
         NavigationStack {
@@ -41,6 +42,10 @@ private struct FinishedView: View {
                 LabeledContent("관심사", value: store.me.interests.joined(separator: ", "))
                 LabeledContent("초대한 친구", value: store.inviter?.name ?? "없음")
                 Button("처음으로") { store.phase = .welcome }
+                Button("계정 삭제", role: .destructive) {
+                    onboarding.deleteAccount()
+                    store.phase = .welcome
+                }
             }
             .navigationTitle("온보딩 결과")
         }

@@ -34,11 +34,15 @@ struct OnboardingStartView: View {
                 .disabled(busy != nil)
 
                 Button { sheet = .signup } label: {
-                    Text(tr("처음이라면") + " ").foregroundStyle(.secondary) + Text(tr("회원가입")).bold()
+                    // 글자는 로그인 버튼에 붙이고, 누르는 자리는 아래로 44pt를 지킨다.
+                    (Text(tr("처음이라면") + " ").foregroundStyle(.secondary) + Text(tr("회원가입")).bold())
+                        .padding(.top, 10)
+                        .frame(minHeight: 44, alignment: .top)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(TapStyle())
                 .font(.subheadline)
-                .frame(minHeight: 44)
+                .padding(.top, -10)
                 .contextMenu {
                     if showDemoButtons { Button("시연: 가입 건너뛰기") { store.demoQuickStart() } }
                 }

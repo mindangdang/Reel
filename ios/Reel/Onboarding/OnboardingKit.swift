@@ -87,6 +87,12 @@ final class OnboardingModel {
         acceptsMarketing = false
     }
 
+    /// 계정 삭제: 이 기기에 남은 가입 기록과 적던 내용을 모두 지운다. 다시 로그인하면 "아직 계정이 없네요"가 뜨고 가입은 처음부터 한다.
+    func deleteAccount() {
+        UserDefaults.standard.removeObject(forKey: Self.registryKey)
+        begin(with: .apple)
+    }
+
     func finish(into store: AppStore) {
         var saved = UserDefaults.standard.stringArray(forKey: Self.registryKey) ?? []
         if !saved.contains(provider.rawValue) { saved.append(provider.rawValue) }

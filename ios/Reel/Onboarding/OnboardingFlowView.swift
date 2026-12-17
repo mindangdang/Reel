@@ -35,8 +35,12 @@ struct OnboardingFlowView: View {
 
 #if DEBUG
 extension OnboardingModel {
+    private static var hasJumped = false
     /// 확인용: `-onboarding -step interests`로 실행하면 그 단계까지 채워서 연다. 출시 빌드에는 들어가지 않는다.
+    /// 켠 직후 한 번만 건너뛴다. 그 뒤에 새로 가입하면 처음(전화번호)부터 시작한다.
     func jumpForTesting() {
+        guard !Self.hasJumped else { return }
+        Self.hasJumped = true
         guard path.isEmpty, let name = UserDefaults.standard.string(forKey: "step"),
               let target = OnboardingStep.allCases.first(where: { "\($0)" == name }) else { return }
         phone = "01012345678"
