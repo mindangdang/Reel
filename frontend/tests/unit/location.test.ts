@@ -1,5 +1,5 @@
 import { expect, test } from '@jest/globals';
-import { nearestRegionToken, normalizeRegionToken } from '@/lib/location';
+import { nearestRegionToken, normalizeRegionToken, resolveRegion } from '@/lib/location';
 
 test('역지오코딩 결과를 단일 구·시·군 토큰으로 정규화한다', () => {
   // Native geocoder shape: district wins over the 광역시 city value.
@@ -29,4 +29,12 @@ test('오프라인 카탈로그가 가까운 행정구역을 찾고 먼 곳은 n
   expect(nearestRegionToken({ lat: 37.556, lon: 126.917 })).toBe('마포구');
   expect(nearestRegionToken({ lat: 36.362, lon: 127.356 })).toBe('유성구');
   expect(nearestRegionToken({ lat: 34.0, lon: 126.0 })).toBeNull();
+});
+
+test('오프라인 폴백 결과는 추정으로 표시해 조용한 오입력을 막는다', () => {
+  expect(resolveRegion('마포구', { lat: 37.556, lon: 126.917 }))
+    .toEqual({ region: '마포구', approximate: false });
+  expect(resolveRegion(null, { lat: 37.556, lon: 126.917 }))
+    .toEqual({ region: '마포구', approximate: true });
+  expect(resolveRegion(null, { lat: 34.0, lon: 126.0 })).toBeNull();
 });

@@ -1,7 +1,7 @@
 import { Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
-import { Badge, Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Screen, T, useColors } from '@/components/ui';
+import { Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Screen, T, useColors } from '@/components/ui';
 import { experienceReturnHref } from '@/features/experience-programs/contract';
 import { LocationForm } from '@/features/social-profile/ActivityRegion';
 import { DemoFaceForm, ProfileForm } from '@/features/social-profile/ProfileForms';
@@ -124,10 +124,9 @@ export function OnboardingScreen(params: OnboardingParams) {
     return <Screen header={false} tabbed={false} pageWidth={565}>
     <View style={{ gap: 14, paddingTop: 2 }}>
       <Brand />
-      <Heading title={experience ? '활동을 신청하려면 로그인해 주세요' : heading.title}
-        subtitle={experience ? '로그인하거나 가입하면 보던 활동으로 돌아와요.' : heading.subtitle} />
+      {(experience || mode === 'register') &&
+        <Heading title={experience ? '활동을 신청하려면 로그인해 주세요' : heading.title} />}
       {mockMode ? <Card>
-        <Badge tone="attention" icon="tool">개발 환경</Badge>
         {mode === 'register' ? <>
           <T type="small" color={colors.textSecondary}>가입할 계정을 선택해 주세요. 선택한 수단으로 다음에 다시 로그인할 수 있어요.</T>
           {authProviders.map((target) => <Button key={target} label={authActionLabel('register', target)}
@@ -155,15 +154,13 @@ export function OnboardingScreen(params: OnboardingParams) {
               onPress={() => pressMockLogin(target)} />)}
           </>}
       </Card> : external ? <Card>
-        <T type="h3">{mode === 'register' ? '가입 수단 선택' : '로그인 수단 선택'}</T>
         {externalBrowserNeeded() ? <T>Safari 또는 Chrome에서 이 주소를 열어 {mode === 'register' ? '가입' : '로그인'}해 주세요.</T>
           : oauthAvailable() ? oauthProviders.map((target) =>
             <Button key={target} label={authActionLabel(mode, target)} variant="secondary" busy={busy}
               onPress={() => oauthLogin(target, { ...signupDestination, mode })} />)
           : <T>이 주소에서는 아직 파일럿 {mode === 'register' ? '가입' : '로그인'}을 시작할 수 없어요.</T>}
-        <T type="small">{mode === 'register'
-          ? '가입 과정에서 PASS 본인인증을 진행해요.'
-          : '가입할 때 사용한 계정으로 로그인해 주세요.'}</T>
+        {mode === 'register' &&
+          <T type="small">가입 과정에서 PASS 본인인증을 진행해요.</T>}
       </Card> : <Card>
         <T type="h3">{mode === 'register' ? '이메일로 가입하기' : '이메일로 로그인'}</T>
         <Field label="이메일" value={email} autoCapitalize="none" keyboardType="email-address" autoComplete="email" onChangeText={setEmail} />

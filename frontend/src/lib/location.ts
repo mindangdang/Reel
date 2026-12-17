@@ -130,8 +130,8 @@ async function reverseGeocodeWeb({ lat, lon }: Coordinates): Promise<string | nu
 
 // Offline fallback for the densest service areas, used only when the platform
 // geocoder / Nominatim is unreachable (for example CI or a blocked network).
-// Centroids are approximate; the result is shown in the editable region field
-// so the user confirms or corrects it before saving.
+// Centroids are approximate; resolveRegion flags the result so the caller
+// discloses the estimate and the user confirms or corrects it before saving.
 const REGION_CENTROIDS: readonly (readonly [string, number, number])[] = [
   ['종로구', 37.5735, 126.9790], ['중구', 37.5641, 126.9979], ['용산구', 37.5326, 126.9905],
   ['성동구', 37.5633, 127.0371], ['광진구', 37.5385, 127.0823], ['동대문구', 37.5744, 127.0396],
@@ -158,16 +158,29 @@ export function nearestRegionToken({ lat, lon }: Coordinates): string | null {
   return best;
 }
 
+type ResolvedRegion = { region: string; approximate: boolean };
+
+// A geocoder result is exact; the offline centroid fallback is only an
+// estimate and must be flagged so the caller can disclose it and let the
+// user confirm or correct it instead of silently saving a wrong region.
+export function resolveRegion(geocoded: string | null, position: Coordinates): ResolvedRegion | null {
+  if (geocoded) return { region: geocoded, approximate: false };
+  const nearest = nearestRegionToken(position);
+  return nearest ? { region: nearest, approximate: true } : null;
+}
+
 // Resolves coordinates to a single 구/시/군 token. Native uses the platform
 // geocoder; web sends the coordinates to OpenStreetMap Nominatim (no key).
-// Throws LocationError('unsupported-region') when geocoding succeeds but no
-// supported token can be derived, so callers can offer manual entry.
-export async function reverseGeocodeRegion(position: Coordinates): Promise<string> {
-  const region = await (Platform.OS === 'web'
+// Throws LocationError('unsupported-region') when neither geocoding nor the
+// offline fallback can derive a supported token, so callers can offer
+// manual entry.
+export async function reverseGeocodeRegion(position: Coordinates): Promise<ResolvedRegion> {
+  const geocoded = await (Platform.OS === 'web'
     ? reverseGeocodeWeb(position)
-    : reverseGeocodeNative(position)).catch(() => null) ?? nearestRegionToken(position);
-  if (!region) {
+    : reverseGeocodeNative(position)).catch(() => null);
+  const resolved = resolveRegion(geocoded, position);
+  if (!resolved) {
     throw new LocationError('unsupported-region', '이 위치의 행정구역을 자동으로 확인하지 못했어요. 구·시·군 단위로 직접 입력해 주세요.');
   }
-  return region;
+  return resolved;
 }

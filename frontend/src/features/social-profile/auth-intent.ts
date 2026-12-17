@@ -31,10 +31,9 @@ export function authActionLabel(mode: AuthMode, provider: AuthProvider): string 
   return mode === 'register' ? `${label}로 가입하기` : `${label} 간편 로그인`;
 }
 
-export function authHeading(mode: AuthMode): { title: string; subtitle: string } {
-  return mode === 'register'
-    ? { title: 'Reel 회원가입', subtitle: '친구와 함께 가입하면 바로 소셜링을 시작할 수 있어요.' }
-    : { title: 'Reel 로그인', subtitle: '가입할 때 사용한 계정으로 다시 들어와요.' };
+/** First screen has no tagline; only the register step keeps a heading. */
+export function authHeading(mode: AuthMode): { title: string } {
+  return { title: mode === 'register' ? 'Reel 회원가입' : 'Reel 로그인' };
 }
 
 /**

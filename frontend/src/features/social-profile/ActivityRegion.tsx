@@ -4,7 +4,9 @@ import { Button, Card, ErrorText, Field, T, useColors } from '@/components/ui';
 import { currentLocation, reverseGeocodeRegion } from '@/lib/location';
 
 type Coordinates = { lat: number; lon: number };
-type ActivityPosition = Coordinates & { region: string };
+// Coordinates are optional: denying location permission must not block
+// saving a manually chosen region (the server stores a null point then).
+type ActivityPosition = Partial<Coordinates> & { region: string };
 
 // Matching readiness only accepts a single whitespace-free 구/시/군 token.
 const validRegion = /^[가-힣]{1,12}[구시군]$/;
@@ -43,8 +45,10 @@ export function LocationForm({ onChoose, initialRegion = '', saving, saved, erro
         if (manualRegion.current) {
           setNotice('직접 입력한 행정구역을 유지했어요. 자동으로 바꾸려면 입력값을 지우고 현재 위치를 다시 사용해 주세요.');
         } else {
-          setRegion(resolved);
-          setNotice('현재 위치의 행정구역을 입력했어요. 맞는지 확인하고 저장해 주세요.');
+          setRegion(resolved.region);
+          setNotice(resolved.approximate
+            ? '행정구역을 정확히 확인하지 못해 가까운 지역으로 추정해 입력했어요. 맞는지 확인하고, 다르면 직접 고쳐서 저장해 주세요.'
+            : '현재 위치의 행정구역을 입력했어요. 맞는지 확인하고 저장해 주세요.');
         }
       } catch (failure) {
         // Coordinates are kept so manual entry below can still be saved.
@@ -82,9 +86,11 @@ export function LocationForm({ onChoose, initialRegion = '', saving, saved, erro
     {trimmedRegion.length > 0 && !regionValid &&
       <T type="small" accessibilityLiveRegion="polite">행정구역을 구·시·군 단위 한 단어로 입력해 주세요. 예: 유성구</T>}
     {regionValid && !position && !locating &&
-      <T type="small" accessibilityLiveRegion="polite">저장하려면 현재 위치 사용으로 위치를 확인해 주세요.</T>}
-    <Button label="활동지역 저장" icon="check" busy={saving} disabled={!position || locating || !regionValid}
-      onPress={() => { if (position) onChoose({ region: trimmedRegion, lat: position.lat, lon: position.lon }); }} />
+      <T type="small" accessibilityLiveRegion="polite">위치 확인 없이 행정구역만 저장할 수 있어요.</T>}
+    <Button label="활동지역 저장" icon="check" busy={saving} disabled={locating || !regionValid}
+      onPress={() => onChoose(position
+        ? { region: trimmedRegion, lat: position.lat, lon: position.lon }
+        : { region: trimmedRegion })} />
     <ErrorText error={locationError ?? error} retry={locationError ? () => void locate() : undefined} />
     {saved && <T accessibilityLiveRegion="polite">활동지역을 저장했어요.</T>}
   </Card>;

@@ -275,13 +275,29 @@ update app_private.runtime set mock=false,test_now=null,environment='production'
 update auth.users set created_at=now() where id in (${quote(uid(1))},${quote(uid(2))});
 update public.identity_verifications set provider='portone_v2' where user_id in (${quote(uid(1))},${quote(uid(2))});
 delete from public.face_verifications where user_id in (${quote(uid(1))},${quote(uid(2))});
+-- Existing attribution records are preserved; new collection is rejected.
+insert into app_private.v16_signup_sources(person,source) values(${quote(uid(1))},'friend');
 set local role authenticated;
 ${actor(1)}
-select public.app_command('v16_signup_source','{"source":"friend"}');
-select public.app_command('v16_signup_source','{"source":"search"}');
+do $$begin
+  begin
+    perform public.app_command('v16_signup_source','{"source":"search"}');
+    raise exception 'signup attribution collection is still open';
+  exception when others then
+    if sqlerrm='signup attribution collection is still open' then raise; end if;
+  end;
+end$$;
 select public.app_command('delete_request','{"reason":"wait"}');
 select public.app_command('delete_request','{"reason":"wait"}');
 ${actor(2)}
+do $$begin
+  begin
+    perform public.app_command('v16_signup_source','{"source":"friend"}');
+    raise exception 'signup attribution collection is still open';
+  exception when others then
+    if sqlerrm='signup attribution collection is still open' then raise; end if;
+  end;
+end$$;
 select public.app_command('delete_request','{}');
 reset role;
 do $$begin
@@ -293,7 +309,7 @@ do $$begin
   assert (select total=1 from app_private.v16_departure_counts where reason='skipped');
 end$$;
 rollback;`);
-console.log('PASS V16 signup attribution is immutable and optional departure feedback counts one deletion request');
+console.log('PASS V16 signup attribution collection is closed, existing records preserved, and optional departure feedback counts one deletion request');
 
 run(`do $$declare
   a uuid:='20000000-0000-4000-8000-000000000001'; b uuid:='20000000-0000-4000-8000-000000000002';

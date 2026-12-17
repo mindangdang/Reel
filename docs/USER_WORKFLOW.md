@@ -62,7 +62,7 @@ flowchart TD
 
 ## 참고한 상용 앱 흐름
 
-| 서비스 | 공개 도움말에서 확인한 흐름 | Find Friend 적용 |
+| 서비스 | 공개 도움말에서 확인한 흐름 | Reel 적용 |
 | --- | --- | --- |
 | [Timeleft](https://help.timeleft.com/hc/en-150/articles/28530361837212-How-Does-Timeleft-Match-Me-With-a-Group) | 답변을 바탕으로 그룹을 구성하고 일정 정보를 단계별로 안내 | 홈에서 지금 할 수 있는 다음 행동 하나를 먼저 표시 |
 | [Meetup](https://help.meetup.com/hc/en-us/articles/39235072484109-Finding-an-event) | 이벤트 목록에서 날짜, 거리, 종류를 바꾸며 검색 | 활동 화면에서 결과를 갱신하고 상세에서 돌아올 때 검색 상태 유지 |

@@ -254,6 +254,10 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     await rejectCommand(a, 'mock_face', { photo: 'unverified.jpg' });
     await command(a, 'mock_face', { photo: 'fixture:1' });
     await rejectCommand(a, 'set_location', { region: '서울 마포구 123번지', ...venue });
+    // Manual region selection saves without location permission (no
+    // coordinates); one-sided coordinates are still rejected.
+    await rejectCommand(a, 'set_location', { region: '마포구', lat: venue.lat });
+    await command(a, 'set_location', { region: '마포구' });
     await command(a, 'set_location', { region: '마포구', ...venue });
     await rejectCommand(a, 'save_profile', { nickname: '새 산책 친구', gender: '미공개', bio: '동네 카페를 좋아해요.', interests: ['coffee', 'walk'] });
     await command(a, 'save_profile', { nickname: '새 산책 친구', gender: '기타', bio: '동네 카페를 좋아해요.', interests: ['coffee', 'walk'] });

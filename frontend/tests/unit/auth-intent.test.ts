@@ -37,6 +37,8 @@ test('login and register copy are distinct per provider', () => {
   expect(authActionLabel('login', 'kakao')).toBe('카카오 간편 로그인');
   expect(authActionLabel('register', 'apple')).toBe('Apple로 가입하기');
   expect(authHeading('login').title).not.toBe(authHeading('register').title);
+  expect(authHeading('login')).toEqual({ title: 'Reel 로그인' });
+  expect(authHeading('register')).toEqual({ title: 'Reel 회원가입' });
 });
 
 test('mock login selection never invents an account', () => {

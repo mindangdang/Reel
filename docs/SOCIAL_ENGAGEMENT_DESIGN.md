@@ -8,11 +8,11 @@
 - 초기에 구체적인 약속을 정한다. 48시간과 일정 확정 가능 시각 중 이른 쪽을 마감으로 쓰며, 기존 연장 투표는 공통 일정 내에서 한 번만 적용한다. 친구 동반 또는 복식은 첫 약속에 네 명의 동의가 필요하다.
 - 실제 장소에서의 참석이 확인되면 만남 기록을 남긴다. 후속 약속과 개인 요청은 선택이다. 신규 개인 요청은 검증된 공동 참석 이후에 할 수 있고 개인 대화는 수락을 거쳐 열린다. 별도의 장소 혜택은 첫 약속이나 참가 여부에 영향을 주지 않는다.
 
-Find Friend는 가까운 생활권의 네 사람이 서로 알아가고, 구체적인 활동을 정해 실제로 만난 뒤 다시 만날 기회를 제공한다. 홈에서는 현재 그룹, 호감 메시지, 공동 참여 요청과 다음 행동을 먼저 보여 준다. 네 개의 하단 탭과 기존 활동·관계 권한을 유지한다.
+Reel는 가까운 생활권의 네 사람이 서로 알아가고, 구체적인 활동을 정해 실제로 만난 뒤 다시 만날 기회를 제공한다. 홈에서는 현재 그룹, 호감 메시지, 공동 참여 요청과 다음 행동을 먼저 보여 준다. 네 개의 하단 탭과 기존 활동·관계 권한을 유지한다.
 
 ## 연구에서 가져온 가설
 
-| 연구와 공개 제품 사례 | Find Friend 적용과 파일럿 확인 |
+| 연구와 공개 제품 사례 | Reel 적용과 파일럿 확인 |
 | --- | --- |
 | [Aron 외, 1997](https://journals.sagepub.com/doi/10.1177/0146167297234003) · [Huang 외, 2017](https://dash.harvard.edu/entities/publication/73120379-2eb6-6bd4-e053-0100007fdf3b) | 답하기 쉬운 질문으로 시작하고, 상대 메시지에 후속 질문을 붙일 수 있게 한다. 자발적인 첫 발언과 답장에 도움이 됐는지 인터뷰한다. |
 | [Latané 외, 1979](https://web.mit.edu/curhan/www/docs/Articles/15341_Readings/Group_Dynamics/Latane_et_al_1979_Many_hands_make_light_the_work.pdf) | 각자가 자신의 아이디어와 활동 의사를 표시할 수 있게 한다. 4인 그룹에서 한 사람에게 대화와 일정 조율이 몰리는지 살핀다. |
@@ -21,7 +21,7 @@ Find Friend는 가까운 생활권의 네 사람이 서로 알아가고, 구체�
 | [Gollwitzer·Sheeran, 2006](https://cancercontrol.cancer.gov/brp/research/constructs/implementation-intentions) · [Meetup](https://help.meetup.com/hc/en-us/articles/48377254200589-Joining-event-chats-and-third-party-messaging-on-Meetup) · [Bumble For Friends](https://www.safety.bumble.com/the-buzz/bumble-for-friends-plans?amp=1) | 대화에서 날짜·시간·장소가 정해진 하나의 활동으로 이어진다. 활동 합의와 각자의 결제·참가 상태를 화면에 각각 표시한다. |
 | [Hall, 2019](https://journals.sagepub.com/doi/full/10.1177/0265407518761225) | 첫 공동 참석 뒤 개인 호감, 다음 공동 참여, 다음 그룹 활동을 선택할 수 있게 한다. 30일 내 자발적인 재만남은 기존 지표로 관찰한다. |
 
-연구의 참여자와 상황은 Find Friend의 파일럿과 다르다. 48시간과 정족수 3명은 이번 제품 정책이며, 효과와 마감 압박은 파일럿에서 함께 관찰한다.
+연구의 참여자와 상황은 Reel의 파일럿과 다르다. 48시간과 정족수 3명은 이번 제품 정책이며, 효과와 마감 압박은 파일럿에서 함께 관찰한다.
 
 ## 서버 상태
 
