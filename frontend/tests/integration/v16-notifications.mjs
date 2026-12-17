@@ -58,16 +58,19 @@ assert.ok(first);
 assert.equal(first.attempt, 1);
 assert.deepEqual(first.messages.map(({ to, data }) => [to, data.path]), [[token, '/group/' + room]]);
 assert.equal(claim().some((job) => job.optional), false, 'leased row cannot be claimed a second time');
-assert.deepEqual(guard(first), [first]);
+assert.deepEqual(guard(first).map(({ id, attempt, messages }) =>
+  [id, attempt, messages.map(({ to, data }) => [to, data.path])]),
+  [[first.id, first.attempt, [[token, '/group/' + room]]]]);
 advance('2 minutes');
 const second = claim().find((job) => job.optional);
 assert.equal(second.id, first.id, 'expired lease is recovered with the same stable id');
 assert.equal(second.attempt, 2);
 assert.deepEqual(guard(first), []);
 finish(first);
-assert.deepEqual(guard(second), [second], 'stale completion cannot release the newer lease');
+assert.deepEqual(guard(second).map(({ id, attempt }) => [id, attempt]),
+  [[second.id, second.attempt]], 'stale completion cannot release the newer lease');
 sql(`update public.private_user_data set notifications_enabled=false where user_id='${uid(2)}';`);
-assert.deepEqual(guard(second), [{ ...second, messages: [] }], 'global permission is checked after claim');
+assert.deepEqual(guard(second).map(({ id, attempt, messages }) => [id, attempt, messages]), [[second.id, second.attempt, []]], 'global permission is checked after claim');
 finish(second);
 assert.deepEqual(guard(second), []);
 
@@ -105,7 +108,7 @@ const blocked = claim().find((job) => job.optional);
 assert.ok(blocked.messages.length);
 sql(`insert into public.user_blocks(blocker,blocked,created_at)
   values('${uid(2)}','${uid(1)}',app_private.clock());`);
-assert.deepEqual(guard(blocked), [{ ...blocked, messages: [] }], 'blocking the author revokes delivery after claim');
+assert.deepEqual(guard(blocked).map(({ id, attempt, messages }) => [id, attempt, messages]), [[blocked.id, blocked.attempt, []]], 'blocking the author revokes delivery after claim');
 finish(blocked);
 sql(`delete from public.user_blocks where (blocker,blocked)=('${uid(2)}','${uid(1)}');`);
 
@@ -114,7 +117,7 @@ advance('1 minute');
 const pending = claim().find((job) => job.optional);
 assert.ok(pending.messages.length);
 sql(`update public.group_members set left_at=app_private.clock() where (group_id,user_id)=('${room}','${uid(2)}');`);
-assert.deepEqual(guard(pending), [{ ...pending, messages: [] }], 'leaving the group revokes delivery after claim');
+assert.deepEqual(guard(pending).map(({ id, attempt, messages }) => [id, attempt, messages]), [[pending.id, pending.attempt, []]], 'leaving the group revokes delivery after claim');
 assert.throws(() => prefs(2, 'get'), /현재 그룹의 알림 설정을 열 수 없어요/);
 finish(pending);
 sql('update app_private.runtime set test_now=null;');

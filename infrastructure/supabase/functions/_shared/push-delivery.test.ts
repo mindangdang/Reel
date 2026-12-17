@@ -36,6 +36,18 @@ test('buildExpoMessage marks comm payloads mutable with thread/collapse ids', ()
   assert.equal(built.collapseId, `conv-${groupId}`);
 });
 
+test('guard-rechecked comm without claim envelope keeps comm and derives envelope', () => {
+  const built = buildExpoMessage({
+    to: 'ExponentPushToken[x]', title: '새 그룹 활동', body: '그룹에 새로운 소식이 있어요.',
+    // guard_v16_group_push shape: path/conversationId/reelComm, no v/eventId/kind.
+    data: { path: comm.path, conversationId: groupId, reelComm: comm } as never,
+  }, 1);
+  assert.equal(built.mutableContent, true);
+  assert.equal(built.data.kind, 'group_message');
+  assert.equal(built.data.eventId, comm.eventId);
+  assert.ok(built.data.reelComm);
+});
+
 test('ordinary events never carry reelComm and use the default channel', () => {
   const built = buildExpoMessage({
     to: 'ExponentPushToken[x]', title: '초대', body: '초대가 도착했어요.',

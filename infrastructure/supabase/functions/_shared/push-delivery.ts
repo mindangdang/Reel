@@ -104,8 +104,15 @@ function byteLength(value: unknown): number {
 export function buildExpoMessage(message: ClaimedMessage, badge: number | undefined): ExpoMessage {
   const data: PushData = { ...message.data };
   let comm = data.reelComm ? validateReelComm(data.reelComm) : null;
-  if (comm && data.kind !== comm.kind) comm = null;
-  if (comm) data.reelComm = comm; else delete data.reelComm;
+  if (comm && data.kind && data.kind !== comm.kind) comm = null;
+  if (comm) {
+    data.reelComm = comm;
+    // Guard-rechecked group messages arrive without the claim envelope;
+    // derive it from the validated comm block instead of dropping comm.
+    data.v = 1;
+    data.kind = comm.kind;
+    data.eventId = data.eventId ?? comm.eventId;
+  } else delete data.reelComm;
   if (!comm && !data.kind) data.kind = ordinaryKindForPath(data.path);
 
   const build = (): ExpoMessage => ({
