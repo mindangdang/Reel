@@ -326,15 +326,30 @@ final class RegionLocator: NSObject, CLLocationManagerDelegate {
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
 
+    private var attempt = 0
+
     func current() async throws -> CLLocation {
         guard waiting == nil else { throw Failure.notFound }
+        attempt += 1
         return try await withCheckedThrowingContinuation { continuation in
             waiting = continuation
             if manager.authorizationStatus == .notDetermined {
+                // 처음 들어오면 iOS의 위치 권한 창이 뜬다. 답할 때까지는 기다린다.
                 manager.requestWhenInUseAuthorization()
             } else {
                 proceed()
             }
+        }
+    }
+
+    /// 권한은 있는데 위치가 오지 않으면(실내, 시뮬레이터에 위치가 없을 때 등) 계속 돌지 않고 직접 적게 한다.
+    private func startTimeout() {
+        let this = attempt
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard let self, self.attempt == this else { return }
+            self.manager.stopUpdatingLocation()
+            self.finish(.failure(Failure.notFound))
         }
     }
 
@@ -363,7 +378,9 @@ final class RegionLocator: NSObject, CLLocationManagerDelegate {
 
     private func proceed() {
         switch manager.authorizationStatus {
-        case .authorizedAlways, .authorizedWhenInUse: manager.requestLocation()
+        case .authorizedAlways, .authorizedWhenInUse:
+            manager.requestLocation()
+            startTimeout()
         case .notDetermined: break
         default: finish(.failure(Failure.denied))
         }
@@ -372,6 +389,7 @@ final class RegionLocator: NSObject, CLLocationManagerDelegate {
     private func finish(_ result: Result<CLLocation, Error>) {
         waiting?.resume(with: result)
         waiting = nil
+        attempt += 1  // 끝난 요청의 시간 제한은 더 이상 쓰지 않는다
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {

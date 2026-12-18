@@ -87,6 +87,11 @@ final class OnboardingModel {
     var drinking: Habit?
     var smoking: Habit?
     var exercise: Habit?
+    /// 반려동물(none 없음 · sometimes 좋아함 · often 키움), 연락(필요할 때만 · 적당히 · 자주), 주말(집 · 반반 · 밖).
+    /// 술·담배·운동과 같은 세 칸 값을 쓴다 (2026-12-18 사용자 요청).
+    var pets: Habit?
+    var texting: Habit?
+    var weekend: Habit?
     var school = ""
     var major = ""
     var job = ""
@@ -103,12 +108,31 @@ final class OnboardingModel {
     var gpsObservation: NativeGPS?
     var live: LiveOnboardingService? { service as? LiveOnboardingService }
     var hasEnteredExtras: Bool {
-        height != nil || mbtiText != nil || drinking != nil || smoking != nil || exercise != nil ||
+        height != nil || mbtiText != nil || drinking != nil || smoking != nil || exercise != nil || pets != nil || texting != nil || weekend != nil ||
         !school.isEmpty || !major.isEmpty || !job.isEmpty || !friendsSay.isEmpty || !traits.isEmpty
     }
     var wireExtras: NativeExtras {
         NativeExtras(height: height, mbti: mbtiText, drinking: drinking?.rawValue, smoking: smoking?.rawValue,
-                     exercise: exercise?.rawValue, school: school, major: major, job: job, friendsSay: friendsSay, traits: traits)
+                     exercise: exercise?.rawValue, pets:pets?.rawValue, texting:texting?.rawValue, weekend:weekend?.rawValue,
+                     school: school, major: major, job: job, friendsSay: friendsSay, traits: traits)
+    }
+
+    func applyExtras(_ details: NativeExtras?) {
+        clearExtras()
+        guard let details else { return }
+        height = details.height
+        if let value = details.mbti, value.count == 4 { mbti = value.map { $0 } }
+        drinking = details.drinking.flatMap(Habit.init(rawValue:))
+        smoking = details.smoking.flatMap(Habit.init(rawValue:))
+        exercise = details.exercise.flatMap(Habit.init(rawValue:))
+        pets = details.pets.flatMap(Habit.init(rawValue:))
+        texting = details.texting.flatMap(Habit.init(rawValue:))
+        weekend = details.weekend.flatMap(Habit.init(rawValue:))
+        school = details.school ?? ""
+        major = details.major ?? ""
+        job = details.job ?? ""
+        friendsSay = details.friendsSay ?? ""
+        traits = details.traits ?? []
     }
 
     func saveConsent() async throws { try await live?.saveConsent() }
@@ -123,6 +147,7 @@ final class OnboardingModel {
             nickname = saved.nickname; gender = Gender(rawValue: saved.gender)
             bio = saved.bio; interests = Set(saved.interests)
         }
+        applyExtras(state.extras)
         if state.active && state.consented {
             finish(into: store, teammate: nil)
         } else if hasConsented {
@@ -200,6 +225,9 @@ final class OnboardingModel {
         drinking = nil
         smoking = nil
         exercise = nil
+        pets = nil
+        texting = nil
+        weekend = nil
         school = ""
         major = ""
         job = ""
@@ -299,6 +327,9 @@ final class OnboardingModel {
         user.drinking = drinking?.rawValue
         user.smoking = smoking?.rawValue
         user.exercise = exercise?.rawValue
+        user.pets = pets?.rawValue
+        user.texting = texting?.rawValue
+        user.weekend = weekend?.rawValue
         user.school = school.trimmingCharacters(in: .whitespaces)
         user.major = major.trimmingCharacters(in: .whitespaces)
         user.job = job.trimmingCharacters(in: .whitespaces)
@@ -333,7 +364,7 @@ struct OnboardingInviter: Equatable {
     var photo: UIImage?
 }
 
-/// 술·담배. 저장 값은 rawValue.
+/// 술·담배·운동·반려동물·연락·주말의 세 칸 답. 저장 값은 rawValue.
 enum Habit: String, CaseIterable, Identifiable {
     case none, sometimes, often
     var id: String { rawValue }

@@ -16,6 +16,9 @@ struct NativeExtras: Codable {
     var drinking: String? = nil
     var smoking: String? = nil
     var exercise: String? = nil
+    var pets: String? = nil
+    var texting: String? = nil
+    var weekend: String? = nil
     var school: String? = nil
     var major: String? = nil
     var job: String? = nil
@@ -214,10 +217,14 @@ final class LiveOnboardingService: OnboardingService {
                 NativeProfile(nickname: model.nickname, gender: gender.rawValue, bio: model.bio, interests: model.interests.sorted()))
         }
         if model.hasEnteredExtras {
-            progress = try await backend.action("native_onboarding_v1", "extras", model.wireExtras)
+            try await saveExtras(model.wireExtras)
         }
         guard progress?.active == true else { throw ReelBackendError.invalidResponse }
         return nil
+    }
+
+    func saveExtras(_ details: NativeExtras) async throws {
+        progress = try await requiredBackend().action("native_onboarding_v1", "extras", details)
     }
 
     func loadInterests() async throws {

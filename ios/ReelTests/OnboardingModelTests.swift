@@ -164,8 +164,12 @@ final class OnboardingModelTests: XCTestCase {
         XCTAssertNil(model.mbtiText)
         model.mbti = ["E", "N", "F", "P"]
         XCTAssertEqual(model.mbtiText, "ENFP")
+        model.pets = .often
+        model.weekend = .sometimes
         model.clearExtras()
         XCTAssertNil(model.mbtiText)
+        XCTAssertNil(model.pets, "건너뛰면 새 습관 항목도 비운다")
+        XCTAssertNil(model.weekend)
     }
 
     // MARK: 지역 이름, 지도 자리, 실제 GPS
@@ -247,6 +251,9 @@ final class OnboardingModelTests: XCTestCase {
         model.height = 165
         model.mbti = ["I", "N", "F", "J"]
         model.socials = ["instagram": "haneul.day"]
+        model.pets = .often
+        model.texting = .sometimes
+        model.weekend = Habit.none
         model.inviter = OnboardingInviter(token: "t", name: "지우")
         model.finish(into: store, teammate: OnboardingTeammate(name: "지우"))
         XCTAssertEqual(store.me.name, "하늘")
@@ -257,6 +264,9 @@ final class OnboardingModelTests: XCTestCase {
         XCTAssertEqual(store.me.height, 165)
         XCTAssertEqual(store.me.mbti, "INFJ")
         XCTAssertEqual(store.me.socials["instagram"], "haneul.day")
+        XCTAssertEqual(store.me.pets, "often")
+        XCTAssertEqual(store.me.texting, "sometimes")
+        XCTAssertEqual(store.me.weekend, "none")
         XCTAssertEqual(store.inviter?.name, "지우")
         XCTAssertEqual(store.phase, .main)
         XCTAssertNil(model.inviter, "초대 링크는 한 번 쓰면 지운다")

@@ -35,6 +35,7 @@ struct NativeHomeView: View {
                     }
                     if let backend = service.backend {
                         NavigationLink("프로필 수정") { NativeProfileEditor(service:service) }
+                        NavigationLink("선택 프로필 정보 수정") { ExtrasStepView(isEditing:true) }
                         NavigationLink("활동 지역 및 현재 위치 설정") { RegionStepView(isEditing: true) }
                         NavigationLink("설정") { NativeSettingsView(service:service,backend:backend) }
                         NavigationLink("받은 알림") { NativeInboxView(backend:backend,push:service.push) }

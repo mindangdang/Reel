@@ -46,7 +46,7 @@ struct OnboardingPage<Content: View, Footer: View>: View {
                 VStack(spacing: 28) {
                     OnboardingTitle(text: title)
                     content
-                    OnboardingCaption(text: subtitle, isWarning: isWarning)
+                    if !subtitle.isEmpty { OnboardingCaption(text: subtitle, isWarning: isWarning) }
                 }
                 .frame(maxWidth: 480)
                 .padding(.horizontal, 24)

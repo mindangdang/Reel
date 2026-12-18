@@ -45,8 +45,11 @@ assert.equal(stored.profile.bio,'한글 Café 👩‍💻 산책');
 assert.deepEqual(onboarding(1,'finish',profile), stored);
 assert.equal(onboarding(1,'finish',{...profile,bio:'가'.repeat(100)}).profile.bio.length,100);
 rejects(() => onboarding(1,'finish',{ ...profile,gender:profile.gender==='female' ? 'male' : 'female' }), /PT409.*Gender is fixed/);
-const privateExtras = { height:170, mbti:'ENFP', traits:['curious'], job:'  연구   개발 ' };
-assert.deepEqual(onboarding(1,'extras',privateExtras).extras,{...privateExtras,job:'연구 개발'});
+const privateExtras = { height:170, mbti:'ENFP', traits:['curious'], job:'  연구   개발 ', pets:'often', texting:'sometimes', weekend:'none' };
+const savedExtras = onboarding(1,'extras',privateExtras);
+verifyContract('onboarding',savedExtras);
+assert.deepEqual(savedExtras.extras,{...privateExtras,job:'연구 개발'});
+rejects(() => onboarding(1,'extras',{pets:'invalid'}), /22023.*Invalid optional profile/);
 assert.equal(onboarding(2,'status').extras,null);
 rejects(() => onboarding(1,'extras',{instagram:'unapproved'}), /22023.*Invalid optional profile/);
 

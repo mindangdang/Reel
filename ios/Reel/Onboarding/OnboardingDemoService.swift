@@ -158,7 +158,7 @@ extension OnboardingModel {
         if UserDefaults.standard.bool(forKey: "aiphoto") { photoIsAI = true }
         // 확인용: `-extras YES`로 실행하면 선택 정보를 채운 모습을 본다.
         if UserDefaults.standard.bool(forKey: "extras") {
-            height = 172; mbti = ["E", "N", "F", "P"]; drinking = .sometimes; exercise = .often
+            height = 172; mbti = ["E", "N", "F", "P"]; drinking = .sometimes; exercise = .often; weekend = .often
             school = "한국대학교"; major = "시각디자인"; job = "디자이너"
             traits = ["lively", "listener", "foodie"]; friendsSay = "리액션이 큰 사람"; socials = ["instagram": "haneul.day"]
         }
