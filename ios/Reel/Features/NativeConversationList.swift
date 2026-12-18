@@ -2,7 +2,9 @@ import SwiftUI
 
 struct NativeConversationList: View {
     struct Direct: Decodable, Identifiable { let id: UUID; let nickname: String; let lastMessage: String? }
+    struct LegacyRoom: Decodable, Identifiable { let id: UUID; let name: String; let status: String? }
     let backend: ReelBackend
+    @State private var history: [LegacyRoom] = []
     @State private var direct: [Direct] = []
     @State private var group: NativeGroup?
     @State private var error: String?
@@ -12,6 +14,14 @@ struct NativeConversationList: View {
         List {
             if let group, let room = group.room {
                 NavigationLink("내 그룹") { NativeGroupEntry(group: group, room: room, backend: backend) }
+            }
+            Section("참여한 그룹") {
+                ForEach(history.filter { $0.id != group?.room }) { item in
+                    NavigationLink(item.name) {
+                        NativeConversationView(model: ConversationModel(conversation: .init(scope:.group,id:item.id),backend:backend),
+                                               title:item.name)
+                    }.accessibilityIdentifier("native-room-" + item.id.uuidString.lowercased())
+                }
             }
             Section("개인 대화") {
                 ForEach(direct) { dialog in
@@ -41,11 +51,13 @@ struct NativeConversationList: View {
         do {
             async let dialogs: [Direct] = backend.action("activity_connections", "private_chats", EmptyBody())
             async let current: NativeGroup = backend.action("friend_group", "status", EmptyBody())
-            (direct,group) = try await (dialogs,current)
+            async let rooms: [LegacyRoom] = backend.action("app_query","groups",EmptyBody())
+            (direct,group,history) = try await (dialogs,current,rooms)
             error = nil
         } catch {
             direct = []
             group = nil
+            history = []
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
     }

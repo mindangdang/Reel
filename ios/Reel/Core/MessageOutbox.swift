@@ -97,7 +97,7 @@ actor MessageOutbox {
                  reply: UUID?, prompt: UUID? = nil) throws {
         var state = try checked(lease)
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty, body.unicodeScalars.count <= 1_000 else { throw OutboxError.invalid }
+        guard !body.isEmpty, body.unicodeScalars.count <= (conversation.scope == .direct ? 400 : 1_000) else { throw OutboxError.invalid }
         guard state.operations.count < maxOperations else { throw OutboxError.limit }
         let now = Date()
         state.operations.append(PendingMessage(id: UUID(), owner: lease.account, conversation: conversation,

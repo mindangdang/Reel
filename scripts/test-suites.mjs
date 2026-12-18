@@ -428,7 +428,7 @@ async function run(kind, names, extra, report) {
         }
         ready = true;
         const suite = configurations[kind][name];
-        stage('test', typeof suite === 'string' ? suite : suite.find((arg) => arg.startsWith('frontend/tests/')));
+        stage('test', typeof suite === 'string' ? suite : suite.find((arg) => /^(frontend\/tests|ios\/tests)\//.test(arg)));
         if (typeof suite === 'string') runSql(verifiedTestStack(identity).pgEnv, suite);
         else await command(process.execPath, [...suite, ...extra], { env: testEnv });
       });
@@ -460,7 +460,7 @@ async function run(kind, names, extra, report) {
 async function main() {
   const [kind, ...selection] = process.argv.slice(2);
   if (!Object.hasOwn(configurations, kind) && kind !== 'upgrade' && kind !== 'legacy') {
-    throw new Error('Choose database, e2e, benchmark, upgrade or legacy.');
+    throw new Error('Choose database, e2e, native, benchmark, upgrade or legacy.');
   }
   if (kind === 'legacy' && selection.length) throw new Error('Legacy does not accept suite targets.');
   const available = kind === 'upgrade' ? cutoffs.map(([label]) => label) : Object.keys(configurations[kind] ?? {});

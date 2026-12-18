@@ -12,7 +12,7 @@ concurrency:
 jobs:
   ios-app:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
@@ -40,10 +40,16 @@ jobs:
           # The Debug build must contain the demo service, otherwise this check proves nothing.
           grep -rqa DemoOnboardingService "$DERIVED/debug/Build/Products/Debug-iphonesimulator/Reel.app"
           test -f "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/Reel"
-          if grep -rqa DemoOnboardingService "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app"; then
+          if grep -rqaE -e "DemoOnboardingService|-native-backend-test" "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app"; then
             echo "Demo onboarding code was compiled into the Release build."
             exit 1
           fi
+      - name: Record unsigned simulator artifact sizes
+        run: |
+          du -sk "$DERIVED/debug/Build/Products/Debug-iphonesimulator/Reel.app"
+          du -sk "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app"
+          plutil -extract CFBundleShortVersionString raw "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/Info.plist"
+          plutil -extract CFBundleShortVersionString raw "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/PlugIns/ReelNotificationService.appex/Info.plist"
       - name: Pick a simulator
         run: |
           udid=$(xcrun simctl list devices available -j | python3 -c "
@@ -63,7 +69,29 @@ jobs:
         run: xcodebuild test -project Reel.xcodeproj -scheme Reel -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" -only-testing:ReelTests CODE_SIGNING_ALLOWED=NO
       - name: UI smoke tests
         working-directory: ios
-        run: xcodebuild test -project Reel.xcodeproj -scheme Reel -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" -only-testing:ReelUITests -retry-tests-on-failure -test-iterations 2 -resultBundlePath "$RUNNER_TEMP/ReelUITests.xcresult" CODE_SIGNING_ALLOWED=NO
+        run: xcodebuild test -project Reel.xcodeproj -scheme Reel -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" -only-testing:ReelUITests -skip-testing:ReelUITests/NativeBackendUITests -retry-tests-on-failure -test-iterations 2 -resultBundlePath "$RUNNER_TEMP/ReelUITests.xcresult" CODE_SIGNING_ALLOWED=NO
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Native application against isolated Supabase
+        run: |
+          if ! command -v psql >/dev/null; then
+            brew list libpq >/dev/null 2>&1 || brew install libpq
+            export PATH="$(brew --prefix libpq)/bin:$PATH"
+          fi
+          npm run test:native:integration
+        env:
+          REEL_NATIVE_RESULT: ${{ runner.temp }}/ReelNativeBackend.xcresult
+      - name: Keep native backend UI test screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-native-backend-acceptance
+          path: ${{ runner.temp }}/ReelNativeBackend.xcresult
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Keep UI test screenshots
         if: always()
         uses: actions/upload-artifact@v7

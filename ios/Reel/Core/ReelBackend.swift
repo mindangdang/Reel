@@ -69,7 +69,7 @@ enum ReelBackendError: LocalizedError {
     }
 }
 
-struct SessionIdentity: Equatable, Sendable {
+struct SessionIdentity: Hashable, Sendable {
     let account: UUID
     let generation: UUID
 }
@@ -104,6 +104,20 @@ final class ReelBackend {
         settings.timeoutIntervalForRequest = 18
         http = URLSession(configuration: settings, delegate: NoRedirect(), delegateQueue: nil)
     }
+
+    #if DEBUG
+    func openIsolatedTestSession() async throws -> Bool {
+        guard ProcessInfo.processInfo.arguments.contains("-native-backend-test"),
+              ["127.0.0.1","localhost","::1"].contains(configuration.url.host ?? ""),
+              let email = ProcessInfo.processInfo.environment["REEL_NATIVE_TEST_EMAIL"],
+              let password = ProcessInfo.processInfo.environment["REEL_NATIVE_TEST_PASSWORD"],
+              email.hasSuffix("@example.invalid") else { return false }
+        let attempt = try beginAuthentication()
+        let session = try await supabase.auth.signIn(email:email,password:password)
+        try establish(session,attempt:attempt)
+        return true
+    }
+    #endif
 
     func restore() async throws {
         guard !restoring, identity == nil, supabase.auth.currentSession != nil else { return }

@@ -11,7 +11,7 @@ struct NotificationDestination: Decodable {
     var routeID: String { kind + (id?.uuidString ?? "") }
 }
 
-struct PushTap {
+struct PushTap: Sendable {
     let event: UUID
     let account: UUID
 

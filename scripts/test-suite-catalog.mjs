@@ -39,7 +39,8 @@ const benchmarks = {
   'people-search': [integration + 'supplier-programs.mjs', 'benchmark-search'],
 };
 export const configurations = { database, e2e: Object.fromEntries(browser.map((name) =>
-  [name, ['frontend/tests/e2e/run.cjs', name]])), benchmark: benchmarks };
+  [name, ['frontend/tests/e2e/run.cjs', name]])), benchmark: benchmarks,
+  native: { integration: ['ios/tests/native-integration.mjs'] } };
 
 export const cutoffs = [
   ['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'],

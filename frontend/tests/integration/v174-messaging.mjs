@@ -109,6 +109,15 @@ sql(`update public.private_user_data set status='RESTRICTED' where user_id='${us
 assert.throws(() => post(1, '안녕하세요', tokenA), /가입 및 인증을 완료해 주세요/);
 sql(`update public.private_user_data set status='ACTIVE' where user_id='${user(1)}';`);
 assert.equal(post(1, '안녕하세요', tokenA).duplicate, true);
+sql(`insert into public.reports(reporter,target_user,reason,created_at)
+  values('${user(2)}','${user(1)}','연결 안전 확인',app_private.clock());`);
+const deniedRelationship = (error) => /PT403.*열 수 없는 대화/.test(error.stderr)
+  && /relationship_unavailable/.test(error.stderr);
+assert.throws(() => read(1), deniedRelationship);
+assert.throws(() => post(1,'안녕하세요',tokenA), deniedRelationship);
+sql(`update public.reports set status='DISMISSED'
+  where (reporter,target_user)=('${user(2)}','${user(1)}');`);
+
 
 // Revision signal: own row only, no client writes.
 assert.equal(as(3, '(select count(*) from public.private_chat_revisions)'), 0);

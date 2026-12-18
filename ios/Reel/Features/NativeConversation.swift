@@ -403,7 +403,7 @@ struct NativeConversationView: View {
                     }
                     HStack {
                         @Bindable var model = model
-                        TextField("메시지", text: $model.draft, axis: .vertical).lineLimit(1...4)
+                        TextField("메시지", text: $model.draft, axis: .vertical).lineLimit(1...4).accessibilityIdentifier("native-chat-composer")
                         Button("보내기") { Task { await model.queue() } }.disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }.padding().background(.regularMaterial)

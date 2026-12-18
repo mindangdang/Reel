@@ -99,6 +99,9 @@ final class LiveOnboardingService: OnboardingService {
 
     func restore() async throws -> NativeOnboardingState? {
         guard let backend else { return nil }
+        #if DEBUG
+        if try await backend.openIsolatedTestSession() { return try await refresh() }
+        #endif
         try await backend.restore()
         guard backend.identity != nil else { return nil }
         return try await refresh()
