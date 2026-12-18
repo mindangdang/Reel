@@ -104,8 +104,10 @@ struct OnboardingStartView: View {
             do {
                 if try await model.service.signIn(with: provider) {
                     Haptic.success()
-                    if let state = model.live?.progress { model.applyServerState(state, into: store) }
-                    else { store.demoQuickStart() }
+                    if let state = model.live?.progress {
+                        if !state.consented { store.phase = .signup }
+                        model.applyServerState(state, into: store)
+                    } else { store.demoQuickStart() }
                 } else {
                     sheet = .noAccount(provider)
                 }
@@ -117,6 +119,8 @@ struct OnboardingStartView: View {
     }
 
     private func startSignup(_ provider: AuthProvider) {
+        do { try model.live?.rememberRegistration() }
+        catch { problem = error.localizedDescription; sheet = nil; return }
         signingUp = provider
         sheet = nil
     }

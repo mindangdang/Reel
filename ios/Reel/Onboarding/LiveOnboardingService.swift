@@ -94,7 +94,8 @@ final class LiveOnboardingService: OnboardingService {
         try Task.checkCancellation()
         let session = try await backend.supabase.auth.session(from: result)
         try backend.establish(session, attempt: attempt)
-        return try await refresh().active
+        let state = try await refresh()
+        return state.active
     }
 
     func restore() async throws -> NativeOnboardingState? {
@@ -104,7 +105,10 @@ final class LiveOnboardingService: OnboardingService {
         #endif
         try await backend.restore()
         guard backend.identity != nil else { return nil }
-        return try await refresh()
+        let state = try await refresh()
+        let mayResume = try mayResumeRegistration(state.accountId)
+        guard state.active || mayResume else { return nil }
+        return state
     }
 
     @discardableResult
@@ -112,6 +116,15 @@ final class LiveOnboardingService: OnboardingService {
         let result: NativeOnboardingState = try await requiredBackend().action("native_onboarding_v1", "status", EmptyBody())
         progress = result
         return result
+    }
+
+    func rememberRegistration() throws {
+        guard let account = backend?.identity?.account else { throw ReelBackendError.signedOut }
+        try keychain.store(key: "register." + account.uuidString, value: Data([1]))
+    }
+
+    func mayResumeRegistration(_ account: UUID) throws -> Bool {
+        try keychain.retrieve(key: "register." + account.uuidString) != nil
     }
 
     func saveConsent() async throws {
@@ -236,28 +249,59 @@ final class LiveOnboardingService: OnboardingService {
     }
 
     func team() async throws -> NativeTeamStatus {
-        try await requiredBackend().action("native_team_v1", "status", EmptyBody())
+        let backend = try requiredBackend()
+        let result: NativeTeamStatus = try await backend.action("native_team_v1", "status", EmptyBody())
+        if let owner = backend.identity?.account { try restoreShares(result, owner:owner) }
+        return result
     }
 
-    func issue() async throws -> NativeTeamStatus {
+    func issue(replacing id: UUID? = nil) async throws -> NativeTeamStatus {
+        struct Reissue: Encodable { let id: UUID; let token: String }
         let backend = try requiredBackend()
-        guard let origin = backend.configuration.invitationOrigin, let identity = backend.identity else {
+        guard backend.configuration.invitationOrigin != nil, let identity = backend.identity else {
             throw ReelBackendError.configuration
         }
         let key = "pending." + identity.account.uuidString
-        let token: String
-        if let saved = try keychain.retrieve(key: key), let restored = String(data: saved, encoding: .utf8) { token = restored }
-        else {
-            token = try Self.secureToken()
-            try keychain.store(key: key, value: Data(token.utf8))
+        struct Operation: Codable { let previous: UUID?; let token: String }
+        let operation: Operation
+        if let saved = try keychain.retrieve(key: key) {
+            operation = try JSONDecoder().decode(Operation.self,from:saved)
+            guard operation.previous == id else { throw ReelBackendError.unavailable }
+        } else {
+            operation = Operation(previous:id,token:try Self.secureToken())
+            try keychain.store(key:key,value:JSONEncoder().encode(operation))
         }
-        let result: NativeTeamStatus = try await backend.action("native_team_v1", "issue", NativeTeamToken(token: token))
-        guard let id = result.issuedInviteId else { throw ReelBackendError.invalidResponse }
-        if result.invites.contains(where: { $0.id == id && $0.state == "PENDING" }) {
-            shares[id] = origin.appending(path: "friend-team-invite").appending(path: token)
+        let result: NativeTeamStatus
+        if let id {
+            result = try await backend.action("native_team_v1","reissue",Reissue(id:id,token:operation.token))
+        } else {
+            result = try await backend.action("native_team_v1","issue",NativeTeamToken(token:operation.token))
         }
-        try keychain.remove(key: key)
+        try backend.verify(identity)
+        guard let issued = result.issuedInviteId else { throw ReelBackendError.invalidResponse }
+        let vault = "issued." + identity.account.uuidString
+        var tokens = try storedShares(owner:identity.account)
+        tokens[issued.uuidString] = operation.token
+        let pending = Set(result.invites.filter { $0.state=="PENDING" }.map { $0.id.uuidString })
+        tokens = tokens.filter { pending.contains($0.key) }
+        try keychain.store(key:vault,value:JSONEncoder().encode(tokens))
+        try keychain.remove(key:key)
+        try restoreShares(result,owner:identity.account)
         return result
+    }
+
+    private func storedShares(owner:UUID) throws -> [String:String] {
+        guard let data=try keychain.retrieve(key:"issued."+owner.uuidString) else { return [:] }
+        return try JSONDecoder().decode([String:String].self,from:data)
+    }
+
+    private func restoreShares(_ result:NativeTeamStatus,owner:UUID) throws {
+        guard let origin=backend?.configuration.invitationOrigin else { return }
+        let tokens = try storedShares(owner:owner)
+        shares=Dictionary(uniqueKeysWithValues:result.invites.compactMap { invite in
+            guard invite.state=="PENDING",let token=tokens[invite.id.uuidString] else { return nil }
+            return (invite.id,origin.appending(path:"friend-team-invite").appending(path:token))
+        })
     }
 
     func accept() async throws -> NativeTeamStatus {
@@ -291,8 +335,10 @@ final class LiveOnboardingService: OnboardingService {
         do { try push?.prepareSignOut() } catch { failure = error }
         do { try await backend.signOut() } catch { failure = error }
         if let previous {
-            do { try keychain.remove(key: "pending." + previous.account.uuidString) }
-            catch { failure = error }
+            for prefix in ["pending.","issued.","register."] {
+                do { try keychain.remove(key:prefix + previous.account.uuidString) }
+                catch { failure = error }
+            }
         }
         Task { await push?.reconcile() }
         if let failure { throw failure }

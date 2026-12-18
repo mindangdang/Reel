@@ -130,7 +130,7 @@ final class OnboardingModel {
             nickname = saved.nickname; gender = Gender(rawValue: saved.gender)
             bio = saved.bio; interests = Set(saved.interests)
         }
-        if state.active {
+        if state.active && state.consented {
             finish(into: store, teammate: nil)
         } else if hasConsented {
             path = [.identity]

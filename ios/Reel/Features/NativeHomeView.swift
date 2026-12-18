@@ -17,6 +17,8 @@ struct NativeHomeView: View {
             if let backend = service.backend {
                 NavigationStack { NativeMatchingView(model: NativeMatchingModel(backend: backend)) }
                     .tabItem { Label("소셜링", systemImage: "person.2.wave.2") }.tag(0)
+                NavigationStack { NativeActivities(backend: backend) }
+                    .tabItem { Label("활동", systemImage: "calendar") }.tag(4)
                 NavigationStack { NativeConversationList(backend: backend) }
                     .tabItem { Label("대화", systemImage: "bubble.left.and.bubble.right") }.tag(1)
             }
@@ -25,10 +27,14 @@ struct NativeHomeView: View {
             NavigationStack {
                 List {
                     if let profile = service.progress?.profile {
+                        if let backend=service.backend,let account=backend.identity?.account {
+                            NativeProfilePicture(person:account,backend:backend)
+                        }
                         LabeledContent("닉네임", value: profile.nickname)
                         Text(profile.bio)
                     }
                     if let backend = service.backend {
+                        NavigationLink("프로필 수정") { NativeProfileEditor(service:service) }
                         NavigationLink("설정") { NativeSettingsView(service:service,backend:backend) }
                         NavigationLink("받은 알림") { NativeInboxView(backend:backend,push:service.push) }
                     }
@@ -123,6 +129,7 @@ struct NativeFriendsView: View {
                     ForEach(status.invites) { invite in
                         if invite.state == "PENDING" {
                             if let url = service.shares[invite.id] { ShareLink(item: url) { Label("초대 링크 공유", systemImage: "square.and.arrow.up") } }
+                            Button("이 링크 대신 새 링크 만들기") { run { try await service.issue(replacing:invite.id) } }
                             Button("초대 취소", role: .destructive) { run { try await service.cancelInvite(invite.id) } }
                         } else { Text(invite.state == "ACCEPTED" ? "수락됨" : "종료됨").foregroundStyle(.secondary) }
                     }

@@ -127,7 +127,8 @@ struct ConsentStepView: View {
                 warning = nil
                 model.acceptsMarketing = model.live == nil && agreed.contains(.marketing)
                 model.hasConsented = true
-                model.advance(from: nil)
+                if let state = model.live?.progress { model.applyServerState(state,into:store) }
+                else { model.advance(from: nil) }
             } catch { warning = error.localizedDescription }
         }
     }

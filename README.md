@@ -8,7 +8,29 @@
 
 **채팅과 프로필** · 진행 중인 그룹과 개인 대화를 확인하고, 관계·만남 기록·크레딧 원장을 한 곳의 프로필에서 관리합니다.
 
-## 바로 체험하기
+## SwiftUI iOS 개발
+
+macOS Apple Silicon, Xcode 26, Node.js 24 이상, Git, PostgreSQL 클라이언트가 필요합니다. iOS 대상은 17 이상입니다.
+
+```bash
+npm ci
+npm run test:preflight
+npm run db:start
+npm run ios
+```
+
+Xcode에서 Reel 스킴과 iOS 시뮬레이터를 선택합니다. 실제 백엔드 모드는 Supabase의 URL과 publishable key를 Build Settings 또는 Debug 실행 환경의 `REEL_SUPABASE_URL`, `REEL_SUPABASE_PUBLISHABLE_KEY`로 받습니다. 서비스 역할 키는 앱에 넣지 않습니다. 기본 Debug와 Release는 실제 서비스로 시작합니다. 시연은 Debug의 명시적인 `-reel-demo` 인자 또는 Demo 구성을 사용합니다.
+
+승인된 HTTPS 주소에서 `REEL_PASS_BRIDGE_URL`과 `REEL_INVITATION_ORIGIN`을 설정합니다. OAuth 콜백으로 `reel://auth-callback`을 등록합니다. PASS 채널, 실제 APNs와 서명, 앱 링크 및 약관 공개는 별도 승인과 설정이 필요합니다. 설정이 없는 기능은 해당 작업을 진행하지 않습니다.
+
+```bash
+xcodebuild -project ios/Reel.xcodeproj -scheme Reel -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+npm run test:db -- v174-native v174-messaging v174-push release-security
+```
+
+macOS의 격리 Supabase 네이티브 UI 검사는 시뮬레이터 UUID `SIMULATOR`와 테스트 출력 경로 `DERIVED`, `REEL_NATIVE_RESULT`를 지정한 뒤 `npm run test:native:integration`으로 실행합니다. 해당 검사는 테스트 스택에만 합성 계정을 설정합니다. [네이티브 계약](docs/NATIVE_API_CONTRACT.md) · [기능 이전 상태](docs/V17.4_NATIVE_FEATURE_PARITY.md) · [출시 확인 기준](docs/V17.4_FINAL_RELEASE_ACCEPTANCE.md)
+
+## 레거시 웹 체험과 회귀 검사
 
 Node.js와 npm, PostgreSQL 클라이언트 `psql`이 설치된 프로젝트 루트에서 실행합니다.
 
@@ -41,7 +63,7 @@ V15는 로컬 체험 스택에서 활성화됩니다. 호스팅 환경에서 새
 - 기존 모델을 `backend/models/gemma/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf`에 둡니다. 다른 파일을 사용하면 `backend/.env`의 `LLM_MODEL_PATH`를 바꿉니다. 상대 경로의 기준은 `backend/`입니다.
 - DB 통합 테스트를 실행할 때 PostgreSQL 클라이언트 `psql`이 필요합니다.
 
-## 설치와 실행
+## 레퍼런스 웹과 운영 도구
 
 프로젝트 루트에서 실행합니다.
 
@@ -61,7 +83,7 @@ npm run dev
 | FastAPI | Supabase 실행 후 `npm run backend` |
 | Expo 웹만 실행 | `npm run setup:local` 후 `npm run web` |
 | AI 없이 앱만 처음 실행 | `npm ci`, `npm run db:start`, `npm run setup:local`, `npm run web` |
-| 네이티브 미리보기 | `npm run ios` 또는 `npm run android`. Android 에뮬레이터는 Expo 설정의 Supabase 호스트를 `10.0.2.2`로 지정합니다. |
+| 레퍼런스 모바일 | `npm run ios:reference` 또는 `npm run android`. Android 에뮬레이터는 Expo 설정의 Supabase 호스트를 `10.0.2.2`로 지정합니다. |
 
 표준 개발 DB는 마이그레이션으로 준비합니다. 합성 계정과 체험 프로그램을 초기화하는 공식 진입점은 `npm run demo`입니다. 자동 검사는 [별도 테스트 DB](docs/TESTING.md#로컬-db와-브라우저에서-확인)에서 실행합니다. `npm run setup:local`은 기존 프론트엔드 설정 파일을 보존합니다.
 

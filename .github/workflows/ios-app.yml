@@ -84,12 +84,22 @@ jobs:
           npm run test:native:integration
         env:
           REEL_NATIVE_RESULT: ${{ runner.temp }}/ReelNativeBackend.xcresult
+      - name: Export screenshots from the native test runs
+        if: always()
+        run: |
+          for result in ReelNativeBackend ReelUITests; do
+            if test -d "$RUNNER_TEMP/$result.xcresult"; then
+              xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$result.xcresult" --output-path "$RUNNER_TEMP/$result-screenshots"
+            fi
+          done
       - name: Keep native backend UI test screenshots
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: ios-native-backend-acceptance
-          path: ${{ runner.temp }}/ReelNativeBackend.xcresult
+          path: |
+            ${{ runner.temp }}/ReelNativeBackend.xcresult
+            ${{ runner.temp }}/ReelNativeBackend-screenshots
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep UI test screenshots
@@ -97,6 +107,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ios-ui-test-result
-          path: ${{ runner.temp }}/ReelUITests.xcresult
+          path: |
+            ${{ runner.temp }}/ReelUITests.xcresult
+            ${{ runner.temp }}/ReelUITests-screenshots
           if-no-files-found: ignore
           retention-days: 14

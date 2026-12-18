@@ -90,19 +90,23 @@ final class ReelBackend {
     private(set) var identity: SessionIdentity?
     private var epoch = UUID()
     private(set) var restoring = false
+    #if DEBUG
+    private var droppedTestAcknowledgement = false
+    #endif
 
     init(configuration: ReelConfiguration) {
         self.configuration = configuration
         let storage = KeychainLocalStorage(service: "app.reel.session." + (configuration.url.host ?? ""))
-        supabase = SupabaseClient(supabaseURL: configuration.url, supabaseKey: configuration.key,
-            options: SupabaseClientOptions(auth: .init(storage: storage, redirectToURL: ReelConfiguration.callback,
-                                                      flowType: .pkce)))
         let settings = URLSessionConfiguration.ephemeral
         settings.urlCache = nil
         settings.httpCookieStorage = nil
         settings.requestCachePolicy = .reloadIgnoringLocalCacheData
         settings.timeoutIntervalForRequest = 18
-        http = URLSession(configuration: settings, delegate: NoRedirect(), delegateQueue: nil)
+        let session = URLSession(configuration: settings, delegate: NoRedirect(), delegateQueue: nil)
+        http = session
+        supabase = SupabaseClient(supabaseURL: configuration.url, supabaseKey: configuration.key,
+            options: SupabaseClientOptions(auth: .init(storage: storage, redirectToURL: ReelConfiguration.callback,
+                                                      flowType: .pkce), global:.init(session:session)))
     }
 
     #if DEBUG
@@ -215,6 +219,17 @@ final class ReelBackend {
             let failure = try? JSONDecoder().decode(WireRejection.self, from: data)
             throw ReelBackendError.rejected(status: status, code: failure?.code, details: failure?.details)
         }
+        #if DEBUG
+        if !droppedTestAcknowledgement, ProcessInfo.processInfo.arguments.contains("-native-backend-test"),
+           ProcessInfo.processInfo.arguments.contains("-native-drop-first-ack"),
+           ["127.0.0.1","localhost","::1"].contains(configuration.url.host ?? ""),
+           path == "rest/v1/rpc/app_command", let body,
+           let command = try JSONSerialization.jsonObject(with: body) as? [String:Any],
+           command["action"] as? String == "send_message" {
+            droppedTestAcknowledgement = true
+            throw URLError(.networkConnectionLost)
+        }
+        #endif
         return data
     }
 }

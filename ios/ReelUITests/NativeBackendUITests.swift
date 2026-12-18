@@ -18,17 +18,19 @@ final class NativeBackendUITests: XCTestCase {
         XCTAssertTrue(["127.0.0.1","localhost","::1"].contains(config.url.host ?? ""))
         XCTAssertEqual(config.users.count,3)
         let app = XCUIApplication()
-        app.launchArguments = ["-native-backend-test","-AppleLanguages","(ko)","-AppleLocale","ko_KR"]
+        app.launchArguments = ["-native-backend-test","-native-drop-first-ack","-AppleLanguages","(ko)","-AppleLocale","ko_KR"]
         app.launchEnvironment = [
             "REEL_SUPABASE_URL": config.url.absoluteString,
             "REEL_SUPABASE_PUBLISHABLE_KEY": config.key,
             "REEL_NATIVE_TEST_EMAIL": config.users[0].email,
             "REEL_NATIVE_TEST_PASSWORD": config.users[0].password,
         ]
+        let launchStart = Date()
         app.launch()
 
         let conversations = app.tabBars.buttons["대화"]
         XCTAssertTrue(conversations.waitForExistence(timeout:18),"The real authenticated app must open its home")
+        print("Native test cold launch to authenticated tabs (ms):", Int(Date().timeIntervalSince(launchStart) * 1000))
         shot(app,"native-backend-home")
         conversations.tap()
         let room = app.buttons["native-room-" + config.room].firstMatch
@@ -39,8 +41,10 @@ final class NativeBackendUITests: XCTestCase {
         let message = "Native acceptance " + UUID().uuidString
         composer.tap()
         composer.typeText(message)
+        let sentAt = Date()
         app.buttons["보내기"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts[message].firstMatch.waitForExistence(timeout:12))
+        print("Native test send tap to visible message (ms):", Int(Date().timeIntervalSince(sentAt) * 1000))
         shot(app,"native-backend-group-message")
 
         let peer = try await token(config, user:config.users[1])
@@ -59,6 +63,19 @@ final class NativeBackendUITests: XCTestCase {
             try await Task.sleep(for:.milliseconds(500))
         }
         XCTAssertNotNil(peerMessage,"A separate authenticated peer must observe the authoritative persisted message")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(conversations.waitForExistence(timeout:15))
+        conversations.tap()
+        XCTAssertTrue(room.waitForExistence(timeout:12))
+        room.tap()
+        XCTAssertTrue(app.staticTexts[message].firstMatch.waitForExistence(timeout:12),
+                      "Restart must recover the acknowledged server message after response loss")
+        XCTAssertEqual(app.staticTexts.matching(identifier:message).count,1)
+        let (stored,verifiedStatus)=try await page(config,token:peer)
+        XCTAssertEqual(verifiedStatus,200)
+        XCTAssertEqual(try JSONDecoder().decode(Page.self,from:stored).items.filter { $0.text == message }.count,1)
+        shot(app,"native-backend-message-recovered")
         let outsider = try await token(config,user:config.users[2])
         let (_,denied) = try await page(config,token:outsider)
         XCTAssertEqual(denied,403,"An independently authenticated outsider must reach the authorization gate")
