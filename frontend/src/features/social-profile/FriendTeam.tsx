@@ -60,12 +60,12 @@ export function FriendTeam({ uid, manage = false }: { uid: string; manage?: bool
     setShared(false);
     setLinkVisible(false);
     setShareError(false);
-    setConfirmReissue(false);
     write.mutate({ action: 'invite' }, { onSuccess: (result) => {
       const inviteId = result.invites.find((invite) => invite.state === 'PENDING')?.id;
       if (!result.token || !inviteId || uid !== useApp.getState().uid) return;
       const newInvite = { token: result.token, inviteId };
       setIssued(newInvite);
+      setConfirmReissue(false);
       void saveIssuedFriendInvite(uid, newInvite);
     } });
   }
@@ -131,7 +131,7 @@ function InviteLinkActions({ link, hasPending, confirmReissue, linkVisible, shar
     {hasPending && <T accessibilityLiveRegion="polite">새 링크를 만들면 이미 공유한 기존 링크는 사용할 수 없게 돼요.</T>}
     <Button label={hasPending ? '기존 링크를 무효로 하고 새 링크 만들기' : '친구 초대 링크 만들기'} busy={busy}
       onPress={onIssue} />
-    {hasPending && <Button label="돌아가기" variant="ghost" compact onPress={onBack} />}
+    {hasPending && <Button label="돌아가기" variant="ghost" compact disabled={busy} onPress={onBack} />}
   </>;
 }
 
