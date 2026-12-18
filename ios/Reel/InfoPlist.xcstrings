@@ -1,0 +1,136 @@
+{
+  "sourceLanguage": "ko",
+  "strings": {
+    "NSCameraUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel은 본인 확인 사진과 짧은 일상 영상을 찍을 때 카메라를 사용합니다."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel uses the camera for your verification photo and for short video moments."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reelは本人確認の写真と短い動画を撮るときにカメラを使います。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel 在拍摄本人验证照片和日常短视频时使用相机。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel 在拍攝本人驗證照片和日常短影片時使用相機。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel usa la cámara para tu foto de verificación y para vídeos cortos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel utilise l'appareil photo pour ta photo de vérification et de courtes vidéos."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel nutzt die Kamera für dein Bestätigungsfoto und kurze Videos."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel dùng camera để chụp ảnh xác minh và quay video ngắn."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel ใช้กล้องเพื่อถ่ายรูปยืนยันตัวตนและวิดีโอสั้น"
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel은 가까운 팀을 찾을 때 현재 위치를 사용합니다. 다른 사람에게는 구 이름만 보입니다."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel uses your location to find teams nearby. Others only see your district."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reelは近くのチームを探すために現在地を使います。ほかの人に見えるのは区の名前だけです。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel 使用你的位置查找附近的队伍。其他人只能看到你所在的区。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel 使用你的位置尋找附近的隊伍。其他人只看得到你所在的區。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel usa tu ubicación para encontrar equipos cerca. Los demás solo ven tu distrito."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel utilise ta position pour trouver des équipes proches. Les autres ne voient que ton arrondissement."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel nutzt deinen Standort, um Teams in der Nähe zu finden. Andere sehen nur deinen Bezirk."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel dùng vị trí để tìm đội ở gần. Người khác chỉ thấy tên quận của bạn."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel ใช้ตำแหน่งเพื่อหาทีมใกล้ ๆ คนอื่นเห็นแค่ชื่อเขตของคุณ"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

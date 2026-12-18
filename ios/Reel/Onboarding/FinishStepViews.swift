@@ -1,0 +1,407 @@
+import SwiftUI
+import UserNotifications
+
+// 가입 끝부분에 더한 화면들 (2026-12-18 사용자 요청).
+// 초대 링크로 들어온 사람의 첫 화면, 건너뛸 수 있는 선택 정보(키·MBTI·술·담배), 완성된 프로필 카드, 알림 묻기.
+
+// MARK: - 초대 링크로 들어온 첫 화면
+
+/// 시작 화면의 문구 자리에 초대한 친구가 보인다. 가입을 마치면 친구 고르기 없이 바로 한 팀이다.
+struct InviteHero: View {
+    let inviter: OnboardingInviter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isShown = false
+
+    var body: some View {
+        VStack(spacing: 30) {
+            GlassGroup(spacing: 26) {
+                HStack(spacing: -14) {
+                    face.padding(8).onboardingGlass(in: Circle())
+                    Image(systemName: "plus")
+                        .font(.largeTitle.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 132, height: 132)
+                        .onboardingGlass(in: Circle())
+                        .offset(x: isShown ? 0 : 40)
+                }
+            }
+            .accessibilityHidden(true)
+            VStack(spacing: 10) {
+                OnboardingTitle(text: tr("\(inviter.name) 님이\n같이 하자고 했어요"))
+                Text(tr("가입하면 바로 한 팀이 돼요."))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity)
+        .onAppear { withAnimation(reduceMotion ? nil : .spring(duration: 0.7, bounce: 0.3).delay(0.2)) { isShown = true } }
+    }
+
+    private var face: some View {
+        Group {
+            if let photo = inviter.photo {
+                Image(uiImage: photo).resizable().scaledToFill()
+            } else {
+                Text(inviter.name.prefix(1))
+                    .font(.system(size: 46, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(PersonPalette.color(at: inviter.colorIndex))
+            }
+        }
+        .frame(width: 116, height: 116)
+        .clipShape(Circle())
+    }
+}
+
+// MARK: - 선택 정보
+
+struct ExtrasStepView: View {
+    @Environment(OnboardingModel.self) private var model
+
+    private static let pairs: [[Character]] = [["E", "I"], ["S", "N"], ["T", "F"], ["J", "P"]]
+    private static let heights = Array(140...200)
+    @State private var linking: SocialKind?
+    @State private var draft = ""
+
+    var body: some View {
+        @Bindable var model = model
+        OnboardingPage(
+            title: tr("조금 더 알려 주세요"),
+            subtitle: tr("건너뛰어도 괜찮아요.\n프로필에서 언제든 바꿀 수 있어요."),
+            progress: OnboardingStep.extras.progress
+        ) {
+            VStack(spacing: 24) {
+                field(tr("키")) { heightPicker }
+                field("MBTI") { mbtiPicker }
+                field(tr("학교와 하는 일")) {
+                    VStack(spacing: 8) {
+                        input(tr("학교"), $model.school)
+                        input(tr("전공"), $model.major)
+                        input(tr("하는 일"), $model.job)
+                    }
+                }
+                field(tr("성격"), hint: tr("3개까지")) { traitPicker }
+                field(tr("친구들이 말하는 나")) { input(tr("예: 리액션이 큰 사람"), $model.friendsSay, limit: 30) }
+                field(tr("소셜 미디어")) { socialPicker }
+                field(tr("술")) { habit(\.drinking, [tr("안 마셔요"), tr("가끔 마셔요"), tr("즐겨 마셔요")]) }
+                field(tr("담배")) { habit(\.smoking, [tr("안 피워요"), tr("가끔 피워요"), tr("피워요")]) }
+                field(tr("운동")) { habit(\.exercise, [tr("안 해요"), tr("가끔 해요"), tr("자주 해요")]) }
+            }
+        } footer: {
+            OnboardingButtonPair {
+                Button {
+                    // 건너뛰면 적던 것도 남기지 않는다.
+                    model.clearExtras()
+                    model.advance(from: .extras)
+                } label: { OnboardingSecondaryLabel(title: tr("건너뛰기")) }
+                    .onboardingSecondaryButton()
+                OnboardingPrimaryButton(title: tr("다음")) { model.advance(from: .extras) }
+            }
+        }
+    }
+
+    private func input(_ placeholder: String, _ text: Binding<String>, limit: Int = 20) -> some View {
+        TextField("", text: text, prompt: Text(placeholder).foregroundStyle(Color.primary.opacity(0.3)))
+            .font(.headline)
+            .tint(ReelBrand.accent)
+            .submitLabel(.done)
+            .padding(.horizontal, 22)
+            .frame(minHeight: 54)
+            .onboardingGlass(in: Capsule())
+            .onChange(of: text.wrappedValue) { _, value in
+                if value.count > limit { text.wrappedValue = String(value.prefix(limit)) }
+            }
+            .accessibilityLabel(placeholder)
+    }
+
+    /// 아이디만 받아 둔다. 실제 계정 로그인 연결은 서버가 붙을 때 이 자리에서 바꾼다.
+    private var socialPicker: some View {
+        GlassGroup {
+            VStack(spacing: 8) {
+                ForEach(SocialKind.allCases) { kind in
+                    let handle = model.socials[kind.rawValue]
+                    Button {
+                        draft = handle ?? ""
+                        linking = kind
+                    } label: {
+                        HStack(spacing: 10) {
+                            Text(verbatim: kind.title).font(.headline).foregroundStyle(.primary)
+                                .lineLimit(1).fixedSize()  // 큰 글씨에서 이름이 글자 중간에 끊기지 않게
+                            Spacer(minLength: 8)
+                            if let handle {
+                                Text(verbatim: "@" + handle).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                                    .lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.7)
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(ReelBrand.accent)
+                            } else {
+                                Text(tr("연결하기")).font(.subheadline.weight(.semibold)).foregroundStyle(ReelBrand.accent)
+                            }
+                        }
+                        .padding(.horizontal, 22)
+                        .frame(minHeight: 54)
+                        .contentShape(Capsule())
+                        .onboardingGlass(in: Capsule())
+                    }
+                    .buttonStyle(TapStyle(scale: 0.97))
+                }
+            }
+        }
+        .alert(tr("\(linking?.title ?? "") 아이디를 알려 주세요"), isPresented: Binding(get: { linking != nil }, set: { if !$0 { linking = nil } }), presenting: linking) { kind in
+            TextField(tr("아이디"), text: $draft)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button(tr("연결하기")) {
+                let handle = SocialKind.clean(draft)
+                withAnimation(.rState) { model.socials[kind.rawValue] = handle.isEmpty ? nil : handle }
+                if !handle.isEmpty { Haptic.success() }
+            }
+            if model.socials[kind.rawValue] != nil {
+                Button(tr("연결 끊기"), role: .destructive) { withAnimation(.rState) { model.socials[kind.rawValue] = nil } }
+            }
+            Button(tr("취소"), role: .cancel) {}
+        } message: { _ in
+            Text(tr("프로필에 아이디가 보여요."))
+        }
+    }
+
+    /// 3개까지 고른다. 다 찼을 때 더 누르면 바뀌지 않는다.
+    private var traitPicker: some View {
+        GlassGroup {
+            ChipFlowLayout(spacing: 8, alignment: .leading) {
+                ForEach(PersonTrait.all, id: \.id) { trait in
+                    let isSelected = model.traits.contains(trait.id)
+                    Button {
+                        if isSelected {
+                            Haptic.select()
+                            withAnimation(.rState) { model.traits.removeAll { $0 == trait.id } }
+                        } else if model.traits.count < PersonTrait.limit {
+                            Haptic.select()
+                            withAnimation(.rState) { model.traits.append(trait.id) }
+                        } else {
+                            Haptic.warning()
+                        }
+                    } label: {
+                        Text(tr(trait.name))
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(isSelected ? .white : .primary)
+                            .padding(.horizontal, 18)
+                            .frame(minHeight: 46)
+                            .contentShape(Capsule())
+                            .onboardingGlass(in: Capsule(), selected: isSelected)
+                    }
+                    .buttonStyle(TapStyle(hasHaptic: false))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    private func field<Content: View>(_ title: String, hint: String? = nil, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                if let hint { Text(hint).font(.footnote).foregroundStyle(.tertiary) }
+            }
+            .padding(.leading, 6)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var heightPicker: some View {
+        @Bindable var model = model
+        return Menu {
+            Picker(tr("키"), selection: $model.height) {
+                Text(tr("선택 안 함")).tag(Int?.none)
+                ForEach(Self.heights, id: \.self) { Text("\($0)cm").tag(Int?.some($0)) }
+            }
+        } label: {
+            HStack {
+                Text(model.height.map { "\($0)cm" } ?? tr("선택 안 함"))
+                    .font(.headline)
+                    .foregroundStyle(model.height == nil ? .secondary : .primary)
+                Spacer()
+                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 22)
+            .frame(minHeight: 54)
+            .contentShape(Capsule())
+            .onboardingGlass(in: Capsule())
+        }
+        .accessibilityLabel(tr("키"))
+        .accessibilityValue(model.height.map { "\($0)cm" } ?? tr("선택 안 함"))
+    }
+
+    /// 글자를 한 쌍씩 고른다. 다시 누르면 지워진다. 네 글자가 다 차야 MBTI로 저장한다.
+    private var mbtiPicker: some View {
+        GlassGroup {
+            HStack(spacing: 8) {
+                ForEach(Self.pairs.indices, id: \.self) { index in
+                    VStack(spacing: 8) {
+                        ForEach(Self.pairs[index], id: \.self) { letter in
+                            let isSelected = model.mbti[index] == letter
+                            Button {
+                                Haptic.select()
+                                withAnimation(.rState) { model.mbti[index] = isSelected ? nil : letter }
+                            } label: {
+                                Text(String(letter))
+                                    .font(.title3.weight(.bold))
+                                    .foregroundStyle(isSelected ? .white : .primary)
+                                    .frame(maxWidth: .infinity, minHeight: 50)
+                                    .contentShape(Capsule())
+                                    .onboardingGlass(in: Capsule(), selected: isSelected)
+                            }
+                            .buttonStyle(TapStyle(hasHaptic: false))
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func habit(_ value: ReferenceWritableKeyPath<OnboardingModel, Habit?>, _ labels: [String]) -> some View {
+        GlassGroup {
+            ChipFlowLayout(spacing: 8, alignment: .leading) {
+                ForEach(Array(zip(Habit.allCases, labels)), id: \.0) { option, label in
+                    let isSelected = model[keyPath: value] == option
+                    Button {
+                        Haptic.select()
+                        withAnimation(.rState) { model[keyPath: value] = isSelected ? nil : option }
+                    } label: {
+                        Text(label)
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(isSelected ? .white : .primary)
+                            .padding(.horizontal, 18)
+                            .frame(minHeight: 46)
+                            .contentShape(Capsule())
+                            .onboardingGlass(in: Capsule(), selected: isSelected)
+                    }
+                    .buttonStyle(TapStyle(hasHaptic: false))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 완성된 프로필 카드
+
+/// 동의 직후에 한 번 보여 준다. 상대 팀에게 보이는 모습 그대로다.
+struct DoneStepView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(OnboardingModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isShown = false
+    @State private var isCompact = false
+    @State private var isSaving = false
+    @State private var warning: String?
+
+    /// 친구 초대가 남아 있으면 그리로 넘어가고, 아니면(초대받아 들어온 사람) 여기서 가입을 저장한다.
+    private func start() {
+        guard !isSaving else { return }
+        if model.invitesAfterCard { model.advance(from: .done); return }
+        Task {
+            isSaving = true
+            warning = nil
+            do {
+                try await model.complete(into: store)
+                isSaving = false
+                Haptic.success()
+            } catch {
+                isSaving = false
+                Haptic.warning()
+                let failure = error.onboardingFailure
+                warning = failure == .notConnected ? failure.message : tr("저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.")
+            }
+        }
+    }
+
+    var body: some View {
+        OnboardingPage(
+            title: tr("프로필이 완성됐어요!"),
+            subtitle: warning ?? tr("상대 팀에게는 이렇게 보여요.\n카드를 돌리면 뒷면도 볼 수 있어요."),
+            isWarning: warning != nil,
+            progress: OnboardingStep.done.progress
+        ) {
+            HoloProfileCard(info: HoloCardInfo(
+                photo: model.photo,
+                name: model.nickname.trimmingCharacters(in: .whitespaces),
+                detail: tr("만 \(model.verifiedAge ?? 0)세") + " · " + model.region,
+                bio: model.bio.trimmingCharacters(in: .whitespacesAndNewlines),
+                tags: InterestCategory.all.flatMap(\.items).filter { model.interests.contains($0) }.prefix(6).map { InterestCategory.label(for: $0) },
+                facts: facts,
+                about: about,
+                photoIsAI: model.photoIsAI,
+                teammate: teammate.map { tr("\($0) 님과 한 팀") },
+                socials: SocialKind.allCases.compactMap { kind in model.socials[kind.rawValue].map { kind.title + " @" + $0 } }
+            ))
+            // 작은 화면(iPhone SE 등)에서는 카드를 줄여서 아래 설명과 버튼이 가려지지 않게 한다.
+            .frame(width: isCompact ? 244 : 320, height: isCompact ? 328 : 430)
+            .opacity(isShown ? 1 : 0)
+        } footer: {
+            OnboardingPrimaryButton(
+                title: model.invitesAfterCard ? tr("다음") : tr("시작하기"),
+                isBusy: isSaving,
+                demo: model.invitesAfterCard ? [] : model.demoChoices([("저장 실패", .failed)]) { start() }
+            ) { start() }
+        }
+        .onboardingBackHidden(isSaving)
+        .onGeometryChange(for: Bool.self) { $0.size.height < 620 } action: { isCompact = $0 }
+        .onAppear {
+            Haptic.success()
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { isShown = true }
+        }
+    }
+
+    private var facts: [String] {
+        var list: [String] = []
+        if let height = model.height { list.append("\(height)cm") }
+        if let mbti = model.mbtiText { list.append(mbti) }
+        // 카드에서는 제목 없이 한 줄로 보이므로, 무엇에 대한 답인지 문장에 담는다 (다른 언어에서 "가끔"만 남지 않게).
+        if let drinking = model.drinking { list.append([tr("술은 안 마셔요"), tr("술은 가끔 마셔요"), tr("술을 즐겨 마셔요")][Habit.allCases.firstIndex(of: drinking) ?? 0]) }
+        if let smoking = model.smoking { list.append([tr("담배는 안 피워요"), tr("담배는 가끔 피워요"), tr("담배를 피워요")][Habit.allCases.firstIndex(of: smoking) ?? 0]) }
+        if let exercise = model.exercise { list.append([tr("운동은 안 해요"), tr("운동은 가끔 해요"), tr("운동을 자주 해요")][Habit.allCases.firstIndex(of: exercise) ?? 0]) }
+        return list
+    }
+
+    private var about: [String] {
+        var list: [String] = []
+        let study = [model.school, model.major].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let job = model.job.trimmingCharacters(in: .whitespaces)
+        let say = model.friendsSay.trimmingCharacters(in: .whitespaces)
+        if !study.isEmpty { list.append(study) }
+        if !job.isEmpty { list.append(job) }
+        list += model.traits.map(PersonTrait.label)
+        if !say.isEmpty { list.append("“" + say + "”") }
+        return list
+    }
+
+    /// 친구 초대는 카드 다음이라, 이 화면에서 팀이 정해져 있는 사람은 초대 링크로 들어온 사람뿐이다.
+    private var teammate: String? { model.inviter?.name }
+}
+
+// MARK: - 알림 묻기
+
+/// 초대를 보낸 직후에만 묻는다. "알림 받기"를 눌러야 시스템 창이 뜬다.
+struct NotificationAskSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        OnboardingSheet(title: tr("친구가 수락하면 알려 드릴까요?"), message: tr("알림을 켜 두면 답이 오는 순간 바로 알 수 있어요.")) {
+            OnboardingPrimaryButton(title: tr("알림 받기"), isWide: true, showsArrow: false) {
+                Task {
+                    _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+                    dismiss()
+                }
+            }
+            Button { dismiss() } label: { OnboardingSecondaryLabel(title: tr("나중에"), isWide: true) }
+                .onboardingSecondaryButton()
+        }
+    }
+}
