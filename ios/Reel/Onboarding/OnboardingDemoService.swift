@@ -33,6 +33,15 @@ final class DemoOnboardingService: OnboardingService {
         return providers.contains(provider.rawValue)
     }
 
+    func sendCode(to phone: String) async throws {
+        try await wait(0.9)
+    }
+
+    func checkCode(_ code: String, for phone: String) async throws {
+        try await wait(0.9)
+        if code == "0000" { throw OnboardingFailure.wrongCode }
+    }
+
     func verifyIdentity() async throws -> PassIdentity {
         try await wait(1.4)
         return PassIdentity(age: 24, gender: .male, phone: "01012345678")
@@ -153,6 +162,8 @@ extension OnboardingModel {
         Self.hasJumped = true
         // 화면 시험용: `-fast YES`면 기다리는 시간을 없앤다.
         if UserDefaults.standard.bool(forKey: "fast") { (service as? DemoOnboardingService)?.pace = 0.05 }
+        // 확인용: `-clearUnderage YES`로 실행하면 PASS 미성년 기록을 지운다.
+        if UserDefaults.standard.bool(forKey: "clearUnderage") { clearUnderageRecord() }
         // 확인용: `-photo 파일경로`로 실행하면 그 사진을 프로필 사진으로 쓴다 (시뮬레이터에는 카메라가 없다).
         if let path = UserDefaults.standard.string(forKey: "photo") { photo = UIImage(contentsOfFile: path); verifiedPhoto = photo }
         if UserDefaults.standard.bool(forKey: "aiphoto") { photoIsAI = true }
@@ -167,14 +178,17 @@ extension OnboardingModel {
         guard path.isEmpty, let name = UserDefaults.standard.string(forKey: "step"),
               let target = OnboardingStep.allCases.first(where: { "\($0)" == name }) else { return }
         hasConsented = true
-        // PASS가 제공하는 성별은 시연에서 건너뛴다.
-        guard OnboardingStep.flow.contains(target) else { return }
-        if target.rawValue > OnboardingStep.identity.rawValue { phone = "01012345678" }
+        let onPassPath = OnboardingStep.flow.contains(target)
+        let flow = onPassPath ? OnboardingStep.flow : OnboardingStep.phoneFlow
+        guard flow.contains(target) else { return }
+        if target != .phone && target != .identity { phone = "01012345678" }
         if target.rawValue > OnboardingStep.identity.rawValue { verifiedAge = 24; gender = .male }
         if target.rawValue > OnboardingStep.region.rawValue { setRegionName("마포구"); nickname = "하늘" }
         if target.rawValue > OnboardingStep.bio.rawValue { bio = "주말엔 새로 생긴 카페를 찾아다녀요" }
         if target.rawValue > OnboardingStep.interests.rawValue { interests = ["coffee", "run", "show"] }
-        path = OnboardingStep.flow.filter { $0.rawValue <= target.rawValue }
+        if let index = flow.firstIndex(of: target) {
+            path = (onPassPath ? [] : [.identity]) + Array(flow[...index])
+        }
     }
 }
 #endif

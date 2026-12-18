@@ -162,7 +162,7 @@ struct RegionStepView: View {
                     } catch { notice = .failed }
                 }
             }
-            if !isEditing { OnboardingProgressBar(progress: OnboardingStep.region.progress) }
+            if !isEditing { OnboardingProgressBar(progress: model.progress(.region)) }
         }
         .frame(maxWidth: 480)
         .padding(.horizontal, 20)

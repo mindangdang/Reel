@@ -12,6 +12,7 @@ enum OnboardingFailure: Error, Equatable {
     /// 얼굴 확인을 통과하지 못함
     case rejected
     case pending
+    case wrongCode
 }
 
 /// AI 프로필 사진 결과. kept는 본인 확인 사진과 같은 사람으로 판정된 것, dropped는 얼굴이 달라져서 버린 장수.
@@ -96,6 +97,16 @@ extension Error {
 extension OnboardingModel {
     /// 시연 빌드에서 버튼을 길게 누르면 고를 수 있는 실패 상황. 고르면 다음 요청 한 번이 그 실패로 끝난다.
     /// 출시 빌드에서는 늘 비어 있다.
+    /// 시연 빌드에서 "아직 가입할 수 없어요" 화면의 버튼을 길게 누르면 미성년 기록을 지울 수 있다. 출시 빌드에서는 비어 있다.
+    func demoClearUnderage(run: @escaping () -> Void) -> [(String, () -> Void)] {
+        #if DEBUG || REEL_DEMO
+        guard demoPhoneService != nil else { return [] }
+        return [("미성년 기록 지우기", { self.clearUnderageRecord(); run() })]
+        #else
+        return []
+        #endif
+    }
+
     func demoChoices(_ items: [(String, OnboardingFailure)], run: @escaping () -> Void) -> [(String, () -> Void)] {
         #if DEBUG || REEL_DEMO
         guard let demo = service as? DemoOnboardingService else { return [] }

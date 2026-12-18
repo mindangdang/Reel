@@ -89,7 +89,7 @@ struct InterestsStepView: View {
                 .background(.regularMaterial, in: Capsule())
                 .animation(.rState, value: model.interests.count)
             OnboardingPrimaryButton(title: tr("다음"), isReady: isReady) { model.advance(from: .interests) }
-            OnboardingProgressBar(progress: OnboardingStep.interests.progress)
+            OnboardingProgressBar(progress: model.progress(.interests))
         }
     }
 

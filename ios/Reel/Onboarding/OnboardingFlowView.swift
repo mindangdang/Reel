@@ -13,6 +13,11 @@ struct OnboardingFlowView: View {
             ConsentStepView()
                 .navigationDestination(for: OnboardingStep.self) { step in
                     switch step {
+                    #if DEBUG || REEL_DEMO
+                    case .phone: PhoneStepView()
+                    case .code: CodeStepView()
+                    case .birth: BirthStepView()
+                    #endif
                     case .identity: IdentityStepView()
                     case .face: FaceStepView()
                     case .region: RegionStepView()
@@ -43,15 +48,40 @@ private struct IdentityStepView: View {
     @State private var failure: OnboardingFailure?
 
     var body: some View {
-        OnboardingPage(title: title, subtitle: subtitle, progress: OnboardingStep.identity.progress) {
+        OnboardingPage(title: title, subtitle: subtitle, progress: model.progress(.identity)) {
             if showsFacts {
-                // 처음 화면: 큰 그림 대신, 확인하면 무엇이 달라지는지 세 줄로 (2026-12-18 사용자 요청: 세 칸 아이콘 배치를 완전히 바꿈)
-                VStack(alignment: .leading, spacing: 26) {
-                    promise("19.circle.fill", tr("만 19세 이상만 들어와요"), tr("PASS에 등록된 생년월일로 확인해요."))
-                    promise("person.crop.circle.badge.checkmark", tr("한 사람에 계정 하나"), tr("가짜 계정 없이 진짜 사람만 만나요."))
-                    promise("eye.slash.fill", tr("이름과 번호는 보이지 않아요"), tr("상대에게는 나이만 보여요."))
+                // 처음 화면: 확인하면 무엇이 달라지는지 세 마디. 제목처럼 모두 가운데에 맞춘다 (2026-12-18 사용자 요청).
+                VStack(spacing: 28) {
+                    VStack(spacing: 22) {
+                        promise("19.circle.fill", tr("만 19세 이상만 들어와요"), tr("PASS에 등록된 생년월일로 확인해요."))
+                        promise("person.crop.circle.badge.checkmark", tr("한 사람에 계정 하나"), tr("가짜 계정 없이 진짜 사람만 만나요."))
+                        promise("eye.slash.fill", tr("이름과 번호는 보이지 않아요"), tr("상대에게는 나이만 보여요."))
+                    }
+                    // PASS는 성별을 여성·남성으로만 알려 준다. 다른 성별로 가입하려는 사람은 전화번호 인증으로 간다.
+                    // 인증하는 동안에는 자리는 그대로 두고 흐리게만 한다 (없애면 위 글이 출렁인다).
+                    #if DEBUG || REEL_DEMO
+                    if model.demoPhoneService != nil {
+                        Button {
+                            Haptic.light()
+                            model.startPhoneSignup()
+                        } label: {
+                            (Text(tr("여성·남성이 아닌 성별로 가입한다면") + "\n").foregroundStyle(.secondary)
+                                + Text(tr("전화번호로 인증하기")).bold().underline().foregroundStyle(.primary))
+                                .font(.subheadline)
+                                .multilineTextAlignment(.center)
+                                .lineSpacing(3)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(tr("전화번호로 인증하기"))
+                        .accessibilityHint(tr("여성·남성이 아닌 성별로 가입한다면"))
+                        .opacity(phase == .checking ? 0 : 1)
+                        .disabled(phase == .checking)
+                        .accessibilityHidden(phase == .checking)
+                    }
+                    #endif
                 }
-                .frame(maxWidth: 340, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .transition(.opacity)
             } else {
@@ -69,7 +99,9 @@ private struct IdentityStepView: View {
                 title: buttonTitle,
                 showsArrow: phase == .verified,
                 isBusy: phase == .checking,
-                demo: model.demoChoices([("인증 실패", .failed), ("만 19세 미만", .underage)]) { verify() }
+                demo: phase == .underage
+                    ? model.demoClearUnderage { withAnimation(.rState) { phase = .ready } }
+                    : model.demoChoices([("인증 실패", .failed), ("만 19세 미만", .underage)]) { verify() }
             ) {
                 switch phase {
                 case .verified: model.advance(from: .identity)
@@ -79,7 +111,14 @@ private struct IdentityStepView: View {
             }
         }
         .onboardingBackHidden(phase == .checking)
-        .onAppear { if model.verifiedAge != nil { phase = .verified } }
+        .onAppear {
+            // PASS에서 미성년으로 나온 기록이 있으면 처음으로 돌아갔다 와도 그대로 막는다.
+            if model.isUnderageByPass {
+                phase = .underage
+            } else if model.verifiedAge != nil, !model.ageIsSelfReported {
+                phase = .verified
+            }
+        }
     }
 
     private var showsFacts: Bool { phase != .verified && phase != .underage }
@@ -95,9 +134,9 @@ private struct IdentityStepView: View {
 
     private var subtitle: String {
         switch phase {
-        case .ready, .checking: tr("PASS로 한 번만 확인하면 돼요.")
+        case .ready, .checking: ""
         case .failed: failure == .notConnected ? OnboardingFailure.notConnected.message : tr("PASS 앱에서 인증을 끝낸 뒤 다시 시도해 주세요.")
-        case .underage: tr("Reel은 만 19세부터 쓸 수 있어요.\n입력한 정보는 저장하지 않았어요.")
+        case .underage: tr("Reel은 만 19세부터 쓸 수 있어요.\n만 19세가 되면 다시 만나요.")
         case .verified: tr("만 \(model.verifiedAge ?? 0)세로 확인했어요.")
         }
     }
@@ -131,27 +170,28 @@ private struct IdentityStepView: View {
             } catch {
                 failure = error.onboardingFailure
                 result = failure == .underage ? .underage : .failed
+                if failure == .underage { model.recordUnderage() }
                 Haptic.warning()
             }
             withAnimation(.smooth(duration: 0.4)) { phase = result }
         }
     }
 
-    /// 왼쪽에 같은 크기의 그림, 오른쪽에 굵은 한 줄과 옅은 설명 한 줄. 선이나 상자는 쓰지 않는다.
+    /// 가운데 정렬: 작은 그림과 굵은 한 줄이 나란히, 그 아래 옅은 설명 한 줄. 선이나 상자는 쓰지 않는다.
     private func promise(_ symbol: String, _ title: String, _ detail: String) -> some View {
-        HStack(alignment: .top, spacing: 16) {
-            Image(systemName: symbol)
-                .font(.system(size: 26, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(ReelBrand.accent)
-                .frame(width: 34)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline)
-                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+        VStack(spacing: 4) {
+            HStack(spacing: 7) {
+                Image(systemName: symbol)
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(ReelBrand.accent)
+                    .accessibilityHidden(true)
+                Text(title)
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .font(.headline)
+            Text(detail).font(.subheadline).foregroundStyle(.secondary)
         }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
 
@@ -182,7 +222,7 @@ private struct NicknameStepView: View {
             title: tr("어떤 이름으로 불러 드릴까요?"),
             // 끝에 가까워졌을 때만 글자 수를 보여 준다.
             subtitle: tr("상대 팀에게 보이는 이름이에요.") + "\n" + (model.nickname.count >= 18 ? "\(model.nickname.count)/\(limit)" : tr("별명도 좋으니 편하게 적어 주세요.")),
-            progress: OnboardingStep.nickname.progress
+            progress: model.progress(.nickname)
         ) {
             VStack(spacing: 18) {
                 OnboardingPhoto(size: 84)
@@ -236,7 +276,7 @@ private struct GenderStepView: View {
         OnboardingPage(
             title: tr("성별을 골라 주시겠어요?"),
             subtitle: tr("한번 정하면 나중에 바꿀 수 없어요."),
-            progress: OnboardingStep.gender.progress
+            progress: model.progress(.gender)
         ) {
             GlassGroup {
                 VStack(spacing: 12) {
@@ -291,7 +331,7 @@ private struct BioStepView: View {
             title: tr("나를 한 줄로 소개해요"),
             subtitle: showsWarning ? tr("다섯 글자 이상 적어 주세요.") : tr("요즘 빠진 것이나 주말 모습을 적으면 좋아요.") + "\n" + (model.bio.isEmpty ? "“\(example)”" : "\(ProfileText.normalized(model.bio).unicodeScalars.count)/\(limit)"),
             isWarning: showsWarning,
-            progress: OnboardingStep.bio.progress
+            progress: model.progress(.bio)
         ) {
             TextField("", text: $model.bio, prompt: isFocused ? nil : Text(example).foregroundStyle(Color.primary.opacity(0.24)), axis: .vertical)
                 .font(.system(.title2, design: .rounded, weight: .bold))  // 둥근 글꼴 허용: 큰 입력칸 (2026-12-18 사용자 결정)

@@ -28,7 +28,7 @@ struct OnboardingStartView: View {
             } else if let inviter = model.inviter {
                 InviteHero(inviter: inviter).transition(.opacity)
             } else {
-                ReelLogoHero(showsLogo: false)
+                ReelLogoHero(showsLogo: false, isQuiet: sheet != nil || busy != nil)
             }
             Spacer(minLength: 0)
 

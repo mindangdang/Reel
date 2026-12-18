@@ -23,10 +23,15 @@ enum AuthProvider: String, CaseIterable, Identifiable {
 enum OnboardingStep: Int, CaseIterable, Hashable {
     /// extras(키·MBTI 등)는 건너뛸 수 있고, done은 완성된 프로필 카드를 보여 준다.
     /// 친구 초대는 완성 카드를 본 뒤 가장 마지막에 한다 (2026-12-18 사용자 요청).
+    #if DEBUG || REEL_DEMO
+    case phone, code, birth
+    #endif
     case identity, face, region, nickname, gender, bio, interests, extras, done, friend
 
-    /// The live service inserts gender only when the identity result has no registered value.
-    static let flow: [OnboardingStep] = allCases.filter { $0 != .gender }
+    static let flow: [OnboardingStep] = [.identity, .face, .region, .nickname, .bio, .interests, .extras, .done, .friend]
+    #if DEBUG || REEL_DEMO
+    static let phoneFlow: [OnboardingStep] = [.phone, .code, .birth, .face, .region, .nickname, .gender, .bio, .interests, .extras, .done, .friend]
+    #endif
     /// 진행 막대 칸 수 (동의 1칸 포함)
     static let count = flow.count + 1
     /// 첫 화면(동의)의 진행 정도
@@ -40,8 +45,31 @@ final class OnboardingModel {
     /// The live service is the default. Demo fixtures require an explicit demo launch.
     let service: OnboardingService
 
-    init(service: OnboardingService? = nil) {
+    init(service: OnboardingService? = nil, defaults: UserDefaults = .standard) {
         self.service = service ?? OnboardingBuild.makeService()
+        self.defaults = defaults
+        isUnderageByPass = defaults.bool(forKey: Self.underageKey)
+    }
+
+    // MARK: PASS 미성년 기록
+
+    /// PASS에서 만 19세 미만으로 나온 기록. 처음으로 돌아가거나 앱을 껐다 켜도 남는다 (2026-12-18 사용자 결정).
+    /// 이 기록이 있으면 PASS 화면은 바로 "아직 가입할 수 없어요"를 보여 주고, 전화번호 인증 길도 열리지 않는다.
+    /// 그래서 PASS에서 걸린 사람이 생일을 직접 적는 길로 돌아 들어올 수 없다.
+    /// 기기에만 남는 기록이라 앱을 지우면 사라진다. 서버가 PASS 결과로 같은 사람을 막아야 완전하다.
+    static let underageKey = "reel.onboarding.passUnderage"
+    private let defaults: UserDefaults
+    private(set) var isUnderageByPass = false
+
+    func recordUnderage() {
+        isUnderageByPass = true
+        defaults.set(true, forKey: Self.underageKey)
+    }
+
+    /// 시연과 시험에서만 쓴다.
+    func clearUnderageRecord() {
+        isUnderageByPass = false
+        defaults.removeObject(forKey: Self.underageKey)
     }
 
     var path: [OnboardingStep] = []
@@ -161,11 +189,7 @@ final class OnboardingModel {
     /// 다음 단계로 한 칸 간다. 지금 보고 있는 단계가 아니면 무시해서, 빠르게 두 번 누르거나 뒤로 간 뒤에 늦게 끝난 일이 화면을 또 밀지 않는다.
     /// step이 nil이면 첫 화면(동의)에서 넘어가는 것이고, 동의하지 않았으면 가지 않는다.
     func advance(from step: OnboardingStep?) {
-        var flow = OnboardingStep.flow
-        if live != nil, gender == nil, let index = flow.firstIndex(of: .bio) { flow.insert(.gender, at: index) }
-        if step == .gender, live != nil, !flow.contains(.gender), let index = flow.firstIndex(of: .bio) {
-            flow.insert(.gender, at: index)
-        }
+        let flow = flow
         let index = step.map { flow.firstIndex(of: $0).map { $0 + 1 } ?? flow.count } ?? 0
         guard hasConsented, path.last == step, index < flow.count else { return }
         let next = flow[index]
@@ -174,14 +198,75 @@ final class OnboardingModel {
         path.append(next)
     }
 
+    /// 전화번호 인증으로 가입하는 중인지. 따로 켜고 끄지 않고 지나온 화면(path)으로 정한다:
+    /// 전화번호 화면을 지나왔으면 그 길이고, PASS 화면이나 동의 화면으로 돌아오면 저절로 PASS 길이다.
+    /// (화면이 나타날 때 끄는 방식은, 밀어서 뒤로 가다 취소하면 값만 바뀌어 "다음"이 멈추는 문제가 있었다.)
+    var usesPhoneSignup: Bool {
+        #if DEBUG || REEL_DEMO
+        return path.contains(.phone)
+        #else
+        return false
+        #endif
+    }
+
+    var flow: [OnboardingStep] {
+        #if DEBUG || REEL_DEMO
+        if usesPhoneSignup { return OnboardingStep.phoneFlow }
+        #endif
+        var steps = OnboardingStep.flow
+        if live != nil, gender == nil || path.contains(.gender), let index = steps.firstIndex(of: .bio) {
+            steps.insert(.gender, at: index)
+        }
+        return steps
+    }
+
+    /// 진행 막대에서 이 단계가 차지하는 정도 (동의가 첫 칸)
+    func progress(_ step: OnboardingStep) -> CGFloat {
+        // 전화번호 길은 PASS 화면을 지나서 들어오므로 그 한 칸을 더 센다. 그래야 막대가 뒤로 줄지 않는다.
+        let extra = usesPhoneSignup ? 1 : 0
+        return CGFloat((flow.firstIndex(of: step) ?? 0) + 2 + extra) / CGFloat(stepCount)
+    }
+    /// 진행 막대 칸 수 (동의 1칸 포함)
+    var stepCount: Int { flow.count + 1 + (usesPhoneSignup ? 1 : 0) }
+
+    #if DEBUG || REEL_DEMO
+    var demoPhoneService: DemoOnboardingService? { service as? DemoOnboardingService }
+    var codeSentAt = Date.distantPast
+
+    /// PASS 화면에서 시연 전용 전화번호 인증을 연다.
+    func startPhoneSignup() {
+        guard demoPhoneService != nil, path.last == .identity, !isUnderageByPass else { return }
+        verifiedAge = nil
+        path.append(.phone)
+    }
+    #endif
+
+    /// 전화번호 길에서 적은 생일. 본인인증으로 확인한 값이 아니라 본인이 적은 값이다.
+    var birthDate: Date?
+    /// 나이를 본인이 적었는지 (PASS로 확인하면 false)
+    var ageIsSelfReported = false
+
+    /// 생일로 만 나이를 정한다. 만 19세가 안 되면 false를 돌려주고 아무것도 바꾸지 않는다.
+    func setBirth(_ date: Date, today: Date = .now) -> Bool {
+        let age = Calendar(identifier: .gregorian).dateComponents([.year], from: date, to: today).year ?? 0
+        guard age >= 19 else { return false }
+        birthDate = date
+        verifiedAge = age
+        ageIsSelfReported = true
+        return true
+    }
+
     /// 완성 카드 다음에 친구 초대가 있는지. 초대 링크로 들어온 사람은 없다.
     var invitesAfterCard: Bool { inviter == nil }
 
     /// PASS 결과로 나이와, 따로 묻지 않는 값(성별·전화번호)을 채운다.
     func applyPass(_ identity: PassIdentity) {
         verifiedAge = identity.age
+        ageIsSelfReported = false
+        birthDate = nil
         if let gender = identity.gender { self.gender = gender }
-        if let phone = identity.phone, self.phone.isEmpty { self.phone = phone.plainDigits }
+        // PASS가 알려 준 번호가 확인된 번호다. 전화번호 길에서 적다 만 번호가 있어도 덮어쓴다.
+        if let phone = identity.phone { self.phone = phone.plainDigits }
     }
 
     /// 가입을 저장하고(서비스), 성공하면 적은 값을 앱에 넘긴다. 가입의 마지막 버튼이 부른다.
@@ -197,6 +282,8 @@ final class OnboardingModel {
         country = PhoneCountry.all[0]
         phone = ""
         verifiedAge = nil
+        birthDate = nil
+        ageIsSelfReported = false
         photo = nil
         verifiedPhoto = nil
         photoIsAI = false

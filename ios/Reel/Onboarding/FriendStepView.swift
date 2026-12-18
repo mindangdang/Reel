@@ -58,7 +58,7 @@ struct FriendStepView: View {
     private var faces: [OnboardingFriend] { model.friends.isEmpty ? Array(model.invited.suffix(limit)) : model.friends }
 
     var body: some View {
-        OnboardingPage(title: title, subtitle: warning ?? notice ?? subtitle, isWarning: warning != nil, progress: OnboardingStep.friend.progress) {
+        OnboardingPage(title: title, subtitle: warning ?? notice ?? subtitle, isWarning: warning != nil, progress: model.progress(.friend)) {
             let spots = Self.spots(for: faces.count)
             // 유리끼리 가까우면 물방울처럼 이어진다.
             GlassGroup(spacing: 26) {

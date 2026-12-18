@@ -131,6 +131,7 @@ struct OnboardingInput: View {
 
 struct OnboardingProgressBar: View {
     let progress: CGFloat
+    @Environment(OnboardingModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown: CGFloat?
 
@@ -141,7 +142,7 @@ struct OnboardingProgressBar: View {
             .overlay {
                 GeometryReader { proxy in
                     Capsule().fill(ReelBrand.accent)
-                        .frame(width: proxy.size.width * (shown ?? progress - 1 / CGFloat(OnboardingStep.count)))
+                        .frame(width: proxy.size.width * (shown ?? progress - 1 / CGFloat(model.stepCount)))
                 }
             }
             .frame(height: 5)
@@ -441,7 +442,10 @@ struct ChipFlowLayout: Layout {
 /// 자기가 든 화면이 보이는 동안 내비게이션의 밀어서 뒤로 가기를 끄고, 떠나면 다시 켠다.
 private struct SwipeBackBlocker: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Controller { Controller() }
-    func updateUIViewController(_ controller: Controller, context: Context) {}
+    /// 화면이 다시 그려질 때도 다시 끈다. 뒤로 버튼이 숨었다 보이면 시스템이 몸짓을 도로 켤 수 있다.
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        if controller.viewIfLoaded?.window != nil { controller.setEnabled(false) }
+    }
 
     final class Controller: UIViewController {
         override func viewDidAppear(_ animated: Bool) {
@@ -454,7 +458,7 @@ private struct SwipeBackBlocker: UIViewControllerRepresentable {
             setEnabled(true)
         }
 
-        private func setEnabled(_ isEnabled: Bool) {
+        func setEnabled(_ isEnabled: Bool) {
             guard let navigation = navigationController else { return }
             navigation.interactivePopGestureRecognizer?.isEnabled = isEnabled
             if #available(iOS 26.0, *) { navigation.interactiveContentPopGestureRecognizer?.isEnabled = isEnabled }
