@@ -23,15 +23,19 @@ enum AuthProvider: String, CaseIterable, Identifiable {
 enum OnboardingStep: Int, CaseIterable, Hashable {
     /// extras(키·MBTI 등)는 건너뛸 수 있고, done은 완성된 프로필 카드를 보여 준다.
     /// 친구 초대는 완성 카드를 본 뒤 가장 마지막에 한다 (2026-12-18 사용자 요청).
-    case phone, code, identity, face, region, nickname, gender, bio, interests, extras, done, friend
+    /// birth(생일)는 전화번호 인증으로 가입하는 길에서만 묻는다.
+    case phone, code, birth, identity, face, region, nickname, gender, bio, interests, extras, done, friend
 
     /// PASS 본인인증이 전화번호·성별·생년월일·이름을 알려 주므로, 그 값을 따로 묻는 단계(전화번호·인증번호·성별)는 끈다.
     /// 화면 코드는 남겨 두고 이 스위치로만 끈다 (2026-12-18 사용자 결정). 다시 켜려면 true로 바꾼다.
     static let asksPassInfoSeparately = false
     static let passInfoSteps: Set<OnboardingStep> = [.phone, .code, .gender]
 
-    /// 실제로 거치는 단계 순서
-    static let flow: [OnboardingStep] = allCases.filter { asksPassInfoSeparately || !passInfoSteps.contains($0) }
+    /// 실제로 거치는 단계 순서 (PASS로 가입하는 기본 길)
+    static let flow: [OnboardingStep] = allCases.filter { $0 != .birth && (asksPassInfoSeparately || !passInfoSteps.contains($0)) }
+    /// 전화번호 인증으로 가입하는 길 (2026-12-18 사용자 요청). PASS는 성별을 여성·남성으로만 알려 줘서,
+    /// 다른 성별로 가입하려는 사람은 PASS 대신 전화번호·인증번호·생일을 적고 성별을 직접 고른다.
+    static let phoneFlow: [OnboardingStep] = allCases.filter { $0 != .identity }
     /// 진행 막대 칸 수 (동의 1칸 포함)
     static let count = flow.count + 1
     /// 첫 화면(동의)의 진행 정도
@@ -115,7 +119,7 @@ final class OnboardingModel {
     /// 다음 단계로 한 칸 간다. 지금 보고 있는 단계가 아니면 무시해서, 빠르게 두 번 누르거나 뒤로 간 뒤에 늦게 끝난 일이 화면을 또 밀지 않는다.
     /// step이 nil이면 첫 화면(동의)에서 넘어가는 것이고, 동의하지 않았으면 가지 않는다.
     func advance(from step: OnboardingStep?) {
-        let flow = OnboardingStep.flow
+        let flow = flow
         let index = step.map { flow.firstIndex(of: $0).map { $0 + 1 } ?? flow.count } ?? 0
         guard hasConsented, path.last == step, index < flow.count else { return }
         let next = flow[index]
@@ -124,12 +128,46 @@ final class OnboardingModel {
         path.append(next)
     }
 
+    /// 전화번호 인증으로 가입하는 중인지. PASS 화면의 "전화번호로 인증하기"가 켜고, PASS 화면으로 돌아오면 꺼진다.
+    var usesPhoneSignup = false
+    /// 지금 거치는 단계 순서
+    var flow: [OnboardingStep] { usesPhoneSignup ? OnboardingStep.phoneFlow : OnboardingStep.flow }
+    /// 진행 막대에서 이 단계가 차지하는 정도 (동의가 첫 칸)
+    func progress(_ step: OnboardingStep) -> CGFloat {
+        CGFloat((flow.firstIndex(of: step) ?? 0) + 2) / CGFloat(flow.count + 1)
+    }
+
+    /// PASS 화면에서 전화번호 인증으로 갈아탄다.
+    func startPhoneSignup() {
+        guard path.last == .identity else { return }
+        usesPhoneSignup = true
+        verifiedAge = nil
+        path.append(.phone)
+    }
+
+    /// 전화번호 길에서 적은 생일. 본인인증으로 확인한 값이 아니라 본인이 적은 값이다.
+    var birthDate: Date?
+    /// 나이를 본인이 적었는지 (PASS로 확인하면 false)
+    var ageIsSelfReported = false
+
+    /// 생일로 만 나이를 정한다. 만 19세가 안 되면 false를 돌려주고 아무것도 바꾸지 않는다.
+    func setBirth(_ date: Date, today: Date = .now) -> Bool {
+        let age = Calendar(identifier: .gregorian).dateComponents([.year], from: date, to: today).year ?? 0
+        guard age >= 19 else { return false }
+        birthDate = date
+        verifiedAge = age
+        ageIsSelfReported = true
+        return true
+    }
+
     /// 완성 카드 다음에 친구 초대가 있는지. 초대 링크로 들어온 사람은 없다.
     var invitesAfterCard: Bool { inviter == nil }
 
     /// PASS 결과로 나이와, 따로 묻지 않는 값(성별·전화번호)을 채운다.
     func applyPass(_ identity: PassIdentity) {
         verifiedAge = identity.age
+        ageIsSelfReported = false
+        birthDate = nil
         if let gender = identity.gender { self.gender = gender }
         if let phone = identity.phone, self.phone.isEmpty { self.phone = phone.plainDigits }
     }
@@ -147,6 +185,9 @@ final class OnboardingModel {
         country = PhoneCountry.all[0]
         phone = ""
         verifiedAge = nil
+        usesPhoneSignup = false
+        birthDate = nil
+        ageIsSelfReported = false
         photo = nil
         verifiedPhoto = nil
         photoIsAI = false

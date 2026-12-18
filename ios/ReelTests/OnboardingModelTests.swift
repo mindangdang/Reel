@@ -282,4 +282,41 @@ final class OnboardingModelTests: XCTestCase {
         model.finish(into: store, teammate: nil)
         XCTAssertNil(store.inviter, "수락한 친구가 없으면 팀을 만들지 않는다")
     }
+
+    // MARK: 전화번호 인증으로 가입하는 길
+
+    func testPhoneSignupFlowAsksPhoneBirthAndGenderInsteadOfPass() {
+        XCTAssertEqual(OnboardingStep.phoneFlow, [.phone, .code, .birth, .face, .region, .nickname, .gender, .bio, .interests, .extras, .done, .friend])
+        XCTAssertFalse(OnboardingStep.flow.contains(.birth), "PASS 길에서는 생일을 따로 묻지 않는다")
+    }
+
+    func testStartPhoneSignupFromThePassScreen() {
+        let model = makeModel()
+        model.hasConsented = true
+        model.advance(from: nil)
+        XCTAssertEqual(model.path, [.identity])
+        model.startPhoneSignup()
+        XCTAssertTrue(model.usesPhoneSignup)
+        XCTAssertEqual(model.path, [.identity, .phone])
+        model.advance(from: .phone)
+        model.advance(from: .code)
+        XCTAssertEqual(model.path.last, .birth)
+        model.advance(from: .birth)
+        XCTAssertEqual(model.path.last, .face, "생일 다음은 얼굴 사진이다 (PASS는 거치지 않는다)")
+        XCTAssertGreaterThan(model.progress(.face), model.progress(.birth))
+    }
+
+    func testBirthSetsSelfReportedAgeAndBlocksUnder19() {
+        let model = makeModel()
+        let calendar = Calendar(identifier: .gregorian)
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 18))!
+        XCTAssertFalse(model.setBirth(calendar.date(from: DateComponents(year: 2007, month: 12, day: 19))!, today: today), "만 19세 하루 전")
+        XCTAssertNil(model.verifiedAge)
+        XCTAssertTrue(model.setBirth(calendar.date(from: DateComponents(year: 2007, month: 12, day: 18))!, today: today))
+        XCTAssertEqual(model.verifiedAge, 19)
+        XCTAssertTrue(model.ageIsSelfReported, "생일로 정한 나이는 확인된 값이 아니다")
+        model.applyPass(PassIdentity(age: 24, gender: .male, phone: nil))
+        XCTAssertFalse(model.ageIsSelfReported)
+        XCTAssertEqual(model.verifiedAge, 24)
+    }
 }

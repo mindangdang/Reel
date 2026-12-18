@@ -74,7 +74,7 @@ struct PhoneStepView: View {
             title: tr("전화번호를 알려 주세요"),
             subtitle: message ?? tr("가입 확인에만 써요. 상대에게는 보이지 않아요."),
             isWarning: message != nil,
-            progress: OnboardingStep.phone.progress
+            progress: model.progress(.phone)
         ) {
             VStack(spacing: 22) {
                 countryPicker
@@ -174,7 +174,7 @@ struct CodeStepView: View {
             title: tr("문자로 온 숫자 4개를 적어요"),
             subtitle: message ?? (hasResent ? tr("문자를 다시 보냈어요!") + "\n" : "") + tr("\(model.country.format(model.phone)) 번호로 보냈어요"),
             isWarning: message != nil,
-            progress: OnboardingStep.code.progress
+            progress: model.progress(.code)
         ) {
             VStack(spacing: 22) {
                 resendButton
@@ -254,5 +254,40 @@ struct CodeStepView: View {
                 message = failure == .wrongCode ? tr("숫자가 달라요. 문자를 다시 봐 주세요.") : failure.message
             }
         }
+    }
+}
+
+// MARK: - 생일 (전화번호 인증으로 가입하는 길에서만)
+
+/// PASS를 거치지 않으면 나이를 알 수 없어서 생일을 묻는다. 본인이 적는 값이라 확인된 나이는 아니다.
+struct BirthStepView: View {
+    @Environment(OnboardingModel.self) private var model
+    @State private var date = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2000, month: 1, day: 1)) ?? .now
+    @State private var isUnderage = false
+
+    var body: some View {
+        OnboardingPage(
+            title: tr("생일을 알려 주세요"),
+            subtitle: isUnderage ? tr("Reel은 만 19세부터 쓸 수 있어요.") : tr("상대에게는 나이만 보여요."),
+            isWarning: isUnderage,
+            progress: model.progress(.birth)
+        ) {
+            DatePicker("", selection: $date, in: ...Date.now, displayedComponents: .date)
+                .datePickerStyle(.wheel)
+                .labelsHidden()
+                .frame(maxWidth: 340)
+                .onChange(of: date) { isUnderage = false }
+                .accessibilityLabel(tr("생일"))
+        } footer: {
+            OnboardingPrimaryButton(title: tr("다음")) {
+                if model.setBirth(date) {
+                    model.advance(from: .birth)
+                } else {
+                    Haptic.warning()
+                    withAnimation(.rState) { isUnderage = true }
+                }
+            }
+        }
+        .onAppear { if let saved = model.birthDate { date = saved } }
     }
 }

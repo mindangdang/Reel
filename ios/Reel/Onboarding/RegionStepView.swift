@@ -148,7 +148,7 @@ struct RegionStepView: View {
                 model.setRegionName(trimmed)
                 model.advance(from: .region)
             }
-            OnboardingProgressBar(progress: OnboardingStep.region.progress)
+            OnboardingProgressBar(progress: model.progress(.region))
         }
         .frame(maxWidth: 480)
         .padding(.horizontal, 20)

@@ -72,7 +72,7 @@ struct ExtrasStepView: View {
         OnboardingPage(
             title: tr("조금 더 알려 주세요"),
             subtitle: tr("건너뛰어도 괜찮아요.\n프로필에서 언제든 바꿀 수 있어요."),
-            progress: OnboardingStep.extras.progress
+            progress: model.progress(.extras)
         ) {
             VStack(spacing: 24) {
                 field(tr("키")) { heightPicker }
@@ -330,7 +330,7 @@ struct DoneStepView: View {
             title: tr("프로필이 완성됐어요!"),
             subtitle: warning ?? "",
             isWarning: warning != nil,
-            progress: OnboardingStep.done.progress
+            progress: model.progress(.done)
         ) {
             HoloProfileCard(info: HoloCardInfo(
                 photo: model.photo,

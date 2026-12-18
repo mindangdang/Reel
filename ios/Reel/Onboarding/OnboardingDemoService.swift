@@ -177,13 +177,15 @@ extension OnboardingModel {
               let target = OnboardingStep.allCases.first(where: { "\($0)" == name }) else { return }
         hasConsented = true
         // 꺼 둔 단계(전화번호·성별)로는 건너뛰지 않는다.
-        guard OnboardingStep.flow.contains(target) else { return }
+        // 전화번호 길에만 있는 단계로 바로 가면 그 길로 연다.
+        if !OnboardingStep.flow.contains(target) { usesPhoneSignup = true }
+        guard flow.contains(target) else { return }
         if target.rawValue > OnboardingStep.phone.rawValue { phone = "01012345678" }
         if target.rawValue > OnboardingStep.identity.rawValue { verifiedAge = 24; gender = .male }
         if target.rawValue > OnboardingStep.region.rawValue { setRegionName("마포구"); nickname = "하늘" }
         if target.rawValue > OnboardingStep.bio.rawValue { bio = "주말엔 새로 생긴 카페를 찾아다녀요" }
         if target.rawValue > OnboardingStep.interests.rawValue { interests = ["coffee", "run", "show"] }
-        path = OnboardingStep.flow.filter { $0.rawValue <= target.rawValue }
+        path = flow.filter { $0.rawValue <= target.rawValue }
     }
 }
 #endif

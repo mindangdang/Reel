@@ -20,7 +20,7 @@ struct FaceStepView: View {
     @State private var failure: OnboardingFailure?
 
     var body: some View {
-        OnboardingPage(title: title, subtitle: subtitle, progress: OnboardingStep.face.progress) {
+        OnboardingPage(title: title, subtitle: subtitle, progress: model.progress(.face)) {
             viewfinder
         } footer: {
             footer
