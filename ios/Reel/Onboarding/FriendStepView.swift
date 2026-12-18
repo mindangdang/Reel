@@ -32,6 +32,7 @@ struct ReelMember: Equatable {
 }
 
 struct FriendStepView: View {
+    @Environment(AppStore.self) private var store
     @Environment(OnboardingModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var picker = ContactPicker()
@@ -115,12 +116,13 @@ struct FriendStepView: View {
                     .onboardingSecondaryButton()
                     .disabled(isSending)
                 OnboardingPrimaryButton(
-                    title: model.hasInvited ? tr("다음") : model.friends.isEmpty ? tr("주소록 열기") : tr("초대 보내기"),
+                    title: model.hasInvited ? tr("시작하기") : model.friends.isEmpty ? tr("주소록 열기") : tr("초대 보내기"),
                     showsArrow: model.hasInvited,
                     isBusy: isSending,
-                    demo: model.friends.isEmpty ? [] : model.demoChoices([("초대 실패", .failed)]) { send() }
+                    demo: model.hasInvited ? model.demoChoices([("저장 실패", .failed)]) { complete() }
+                        : model.friends.isEmpty ? [] : model.demoChoices([("초대 실패", .failed)]) { send() }
                 ) {
-                    if model.hasInvited { model.advance(from: .friend) } else if model.friends.isEmpty { choose() } else { send() }
+                    if model.hasInvited { complete() } else if model.friends.isEmpty { choose() } else { send() }
                 }
             }
         }
@@ -179,7 +181,7 @@ struct FriendStepView: View {
     }
 
     private func secondaryAction() {
-        if model.friends.isEmpty, !model.hasInvited { model.advance(from: .friend); return }
+        if model.friends.isEmpty, !model.hasInvited { complete(); return }
         choose(replacing: model.friends.count == limit)
     }
 
@@ -349,6 +351,25 @@ struct FriendStepView: View {
         notice = members.isEmpty ? nil : (members.count > 1 ? tr("이미 Reel에 있는 친구가 \(members.count)명 있어요!") : tr("\(members[0].name) 님은 이미 Reel에 있어요!")) + "\n" + tr("얼굴을 누르면 프로필이 보여요.")
         guard !friends.isEmpty else { return }
         withAnimation(move) { model.friends = friends }
+    }
+
+    /// 친구 초대가 가입의 마지막 단계라, 여기서 가입을 저장하고 앱으로 들어간다.
+    private func complete() {
+        guard !isSending else { return }
+        Task {
+            isSending = true
+            warning = nil
+            do {
+                try await model.complete(into: store)
+                isSending = false
+                Haptic.success()
+            } catch {
+                isSending = false
+                Haptic.warning()
+                let failure = error.onboardingFailure
+                warning = failure == .notConnected ? failure.message : tr("저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.")
+            }
+        }
     }
 
     private func send() {

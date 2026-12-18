@@ -88,8 +88,10 @@ final class OnboardingServiceTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? OnboardingFailure, .underage)
         }
-        let age = try await demo.verifyIdentity()
-        XCTAssertGreaterThanOrEqual(age, 19, "실패는 한 번만 적용된다")
+        let identity = try await demo.verifyIdentity()
+        XCTAssertGreaterThanOrEqual(identity.age, 19, "실패는 한 번만 적용된다")
+        XCTAssertNotNil(identity.gender, "PASS가 성별을 알려 준다")
+        XCTAssertNotNil(identity.phone, "PASS가 전화번호를 알려 준다")
     }
 
     func testRegisterRemembersTheAccountAndTeammate() async throws {

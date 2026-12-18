@@ -34,8 +34,9 @@ final class OnboardingSmokeTests: XCTestCase {
         add(attachment)
     }
 
-    /// 시작 → 가입 → 동의(첫 화면) → 전화번호 → 틀린 인증번호에서 다시 → 본인인증 → 얼굴 확인 → 지역.
-    func testSignupFromStartToRegionWithWrongCodeRecovery() {
+    /// 시작 → 가입 → 동의(첫 화면) → PASS 실패에서 다시 → 얼굴 확인 → 지역.
+    /// 전화번호와 성별은 PASS가 알려 주므로 따로 묻지 않는다.
+    func testSignupFromStartToRegionWithPassFailureRecovery() {
         app.launch()
         tap("처음이라면 회원가입")
         tap("Apple로 가입")
@@ -43,27 +44,19 @@ final class OnboardingSmokeTests: XCTestCase {
         // 개인정보를 받기 전에 동의가 먼저 나온다.
         see("먼저 약관을 확인해요")
         shot("01-consent")
-        XCTAssertFalse(app.textFields["전화번호"].exists, "동의 전에는 전화번호를 묻지 않는다")
         tap("모두 동의해요")
         tap("다음")
 
-        let phone = app.textFields["전화번호"]
-        XCTAssertTrue(phone.waitForExistence(timeout: 10))
-        phone.tap()
-        type("01012345678", into: phone)
-        XCTAssertEqual(phone.value as? String, "010-1234-5678")
-        shot("02-phone")
-        tap("다음")
-
-        let code = app.textFields["인증번호 네 자리"]
-        XCTAssertTrue(code.waitForExistence(timeout: 10))
-        code.tap()
-        type("0000", into: code)  // 시연 서비스가 틀린 번호로 다루는 값
-        see("숫자가 달라요")
-        shot("03-wrong-code")
-        type("1234", into: code)
-
-        tap("PASS로 인증하기")
+        // 시연 메뉴(길게 누르기)로 PASS 실패를 한 번 일으킨 뒤 다시 인증한다.
+        let pass = app.buttons["PASS로 인증하기"].firstMatch
+        XCTAssertTrue(pass.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.textFields["전화번호"].exists, "전화번호는 따로 묻지 않는다")
+        shot("02-pass")
+        pass.press(forDuration: 1.2)
+        tap("시연: 인증 실패")
+        see("인증을 마치지 못했어요")
+        shot("03-pass-failed")
+        tap("다시 인증하기")
         see("본인인증을 마쳤어요")
         shot("04-identity")
         tap("계속")
@@ -79,7 +72,7 @@ final class OnboardingSmokeTests: XCTestCase {
         shot("06-region")
     }
 
-    /// 선택 정보를 건너뛰고 → 완성 카드 → 시작하기 → 가입 결과.
+    /// 선택 정보를 건너뛰고 → 완성 카드 → 친구 초대는 나중에 → 가입 결과.
     func testSkipExtrasAndFinish() {
         app.launchArguments += ["-onboarding", "-step", "extras"]
         app.launch()
@@ -88,7 +81,11 @@ final class OnboardingSmokeTests: XCTestCase {
         tap("건너뛰기")
         see("프로필이 완성됐어요!")
         shot("08-done")
-        tap("시작하기")
+        // 친구 초대는 완성 카드 다음, 가입의 마지막 단계다.
+        tap("다음")
+        see("같이 나갈 친구를 골라요")
+        shot("09-friend")
+        tap("나중에")
         XCTAssertTrue(app.navigationBars["온보딩 결과"].waitForExistence(timeout: 10), "가입이 끝나면 결과 화면으로 간다")
         see("하늘")
     }

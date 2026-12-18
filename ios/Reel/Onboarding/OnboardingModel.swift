@@ -21,13 +21,22 @@ enum AuthProvider: String, CaseIterable, Identifiable {
 /// 동의가 첫 화면이라 여기에 없다 (2026-12-18 결정: 전화번호·얼굴·위치·주소록을 받기 전에 먼저 알리고 동의받는다).
 /// 나머지는 밀어 넣는 순서 그대로다.
 enum OnboardingStep: Int, CaseIterable, Hashable {
-    /// extras(키·MBTI 등)는 건너뛸 수 있고, done은 완성된 프로필 카드를 보여 준다 (2026-12-18 사용자 요청).
-    case phone, code, identity, face, region, nickname, gender, bio, interests, friend, extras, done
+    /// extras(키·MBTI 등)는 건너뛸 수 있고, done은 완성된 프로필 카드를 보여 준다.
+    /// 친구 초대는 완성 카드를 본 뒤 가장 마지막에 한다 (2026-12-18 사용자 요청).
+    case phone, code, identity, face, region, nickname, gender, bio, interests, extras, done, friend
+
+    /// PASS 본인인증이 전화번호·성별·생년월일·이름을 알려 주므로, 그 값을 따로 묻는 단계(전화번호·인증번호·성별)는 끈다.
+    /// 화면 코드는 남겨 두고 이 스위치로만 끈다 (2026-12-18 사용자 결정). 다시 켜려면 true로 바꾼다.
+    static let asksPassInfoSeparately = false
+    static let passInfoSteps: Set<OnboardingStep> = [.phone, .code, .gender]
+
+    /// 실제로 거치는 단계 순서
+    static let flow: [OnboardingStep] = allCases.filter { asksPassInfoSeparately || !passInfoSteps.contains($0) }
     /// 진행 막대 칸 수 (동의 1칸 포함)
-    static let count = allCases.count + 1
+    static let count = flow.count + 1
     /// 첫 화면(동의)의 진행 정도
     static let consentProgress = 1 / CGFloat(count)
-    var progress: CGFloat { CGFloat(rawValue + 2) / CGFloat(Self.count) }
+    var progress: CGFloat { CGFloat((Self.flow.firstIndex(of: self) ?? 0) + 2) / CGFloat(Self.count) }
 }
 
 @MainActor
@@ -101,10 +110,29 @@ final class OnboardingModel {
     /// 다음 단계로 한 칸 간다. 지금 보고 있는 단계가 아니면 무시해서, 빠르게 두 번 누르거나 뒤로 간 뒤에 늦게 끝난 일이 화면을 또 밀지 않는다.
     /// step이 nil이면 첫 화면(동의)에서 넘어가는 것이고, 동의하지 않았으면 가지 않는다.
     func advance(from step: OnboardingStep?) {
-        guard hasConsented, path.last == step, var next = OnboardingStep(rawValue: (step?.rawValue ?? -1) + 1) else { return }
-        // 초대받아 들어온 사람은 이미 팀이 있어서 친구를 고르지 않는다.
-        if next == .friend, inviter != nil { next = .extras }
+        let flow = OnboardingStep.flow
+        let index = step.map { flow.firstIndex(of: $0).map { $0 + 1 } ?? flow.count } ?? 0
+        guard hasConsented, path.last == step, index < flow.count else { return }
+        let next = flow[index]
+        // 초대받아 들어온 사람은 이미 팀이 있어서 친구를 고르지 않는다. 완성 카드에서 가입이 끝난다.
+        if next == .friend, !invitesAfterCard { return }
         path.append(next)
+    }
+
+    /// 완성 카드 다음에 친구 초대가 있는지. 초대 링크로 들어온 사람은 없다.
+    var invitesAfterCard: Bool { inviter == nil }
+
+    /// PASS 결과로 나이와, 따로 묻지 않는 값(성별·전화번호)을 채운다.
+    func applyPass(_ identity: PassIdentity) {
+        verifiedAge = identity.age
+        if let gender = identity.gender { self.gender = gender }
+        if let phone = identity.phone, self.phone.isEmpty { self.phone = phone.plainDigits }
+    }
+
+    /// 가입을 저장하고(서비스), 성공하면 적은 값을 앱에 넘긴다. 가입의 마지막 버튼이 부른다.
+    func complete(into store: AppStore) async throws {
+        let teammate = try await service.register(self)
+        finish(into: store, teammate: teammate)
     }
 
     func begin(with provider: AuthProvider) {

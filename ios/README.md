@@ -16,7 +16,7 @@ Xcode 26에서 `ios/Reel.xcodeproj`를 열고 `Reel` 스킴을 iPhone 시뮬레�
 -onboarding -step region -AppleLanguages "(en)"
 ```
 
-`step`은 `phone` `code` `identity` `face` `region` `nickname` `gender` `bio` `interests` `friend` `extras` `done` 가운데 하나입니다. `-invite 지우`는 초대받아 들어온 상태로, `-extras YES`는 선택 정보를 채운 상태로, `-photo <파일 경로>`는 프로필 사진을 넣은 상태로 엽니다. `-fast YES`는 시연 서비스의 기다리는 시간을 줄입니다(화면 시험용).
+`step`은 `identity` `face` `region` `nickname` `bio` `interests` `extras` `done` `friend` 가운데 하나입니다(꺼 둔 `phone` `code` `gender`로는 건너뛰지 않습니다). `-invite 지우`는 초대받아 들어온 상태로, `-extras YES`는 선택 정보를 채운 상태로, `-photo <파일 경로>`는 프로필 사진을 넣은 상태로 엽니다. `-fast YES`는 시연 서비스의 기다리는 시간을 줄입니다(화면 시험용).
 
 ## 빌드 종류: Debug, Demo, Release
 
@@ -24,7 +24,7 @@ Xcode 26에서 `ios/Reel.xcodeproj`를 열고 `Reel` 스킴을 iPhone 시뮬레�
 
 | 빌드 | 들어가는 서비스 | 동작 |
 | --- | --- | --- |
-| Debug (개발) | `DemoOnboardingService` | 문자·PASS·얼굴 확인·초대·가입 저장이 잠깐 기다린 뒤 가짜로 성공합니다. 파란 버튼을 길게 누르면 실패 상황을 고를 수 있습니다. 인증번호는 네 자리면 통과하고 `0000`만 틀린 번호로 다룹니다. |
+| Debug (개발) | `DemoOnboardingService` | 문자·PASS·얼굴 확인·초대·가입 저장이 잠깐 기다린 뒤 가짜로 성공합니다. 파란 버튼을 길게 누르면 실패 상황을 고를 수 있습니다. (꺼 둔 문자 인증 화면을 켜면 인증번호는 네 자리면 통과하고 `0000`만 틀린 번호로 다룹니다.) |
 | Demo (시연용) | `DemoOnboardingService` | Release와 같은 최적화에 `REEL_DEMO` 조건만 더한 빌드입니다. 다른 사람에게 흐름을 보여 줄 때 씁니다. 앱 이름이 "Reel Demo"로 보입니다. |
 | Release (출시) | `UnconnectedOnboardingService` | 가짜로 성공하는 일이 없습니다. 로그인·가입을 누르면 "아직 서버에 연결되지 않은 빌드예요."로 막히고 그 뒤로 갈 수 없습니다. |
 
@@ -36,19 +36,20 @@ Xcode 26에서 `ios/Reel.xcodeproj`를 열고 `Reel` 스킴을 iPhone 시뮬레�
 | --- | --- | --- | --- |
 | 1 | 시작, 로그인·가입 시트 | `OnboardingStartView` `ReelLogoHero` | `provider` |
 | 2 | 동의 | `ConsentStepView` | `hasConsented` `acceptsMarketing` |
-| 3 | 전화번호, 인증번호 | `PhoneStepView` | `country` `phone` |
-| 4 | PASS 본인인증 | `OnboardingFlowView` | `verifiedAge` |
-| 5 | 얼굴 확인, AI로 꾸미기 | `FaceStepView` `AIPhotoView` | `photo` `verifiedPhoto` `photoIsAI` `isFaceVerified` |
-| 6 | 활동 지역 | `RegionStepView` | `region` `regionCoordinate` `gpsCoordinate` |
-| 7 | 닉네임, 성별, 자기소개 | `OnboardingFlowView` | `nickname` `gender` `bio` |
-| 8 | 관심사 | `InterestsStepView` `InterestCatalog` `InterestSearch` | `interests` |
-| 9 | 친구 초대 | `FriendStepView` | `invited` |
-| 10 | 선택 정보(건너뛰기 가능) | `FinishStepViews`의 `ExtrasStepView` | `height` `mbti` `school` `major` `job` `traits` `friendsSay` `socials` `drinking` `smoking` `exercise` |
-| 11 | 완성 카드 | `FinishStepViews`의 `DoneStepView`, `HoloProfileCard` | 가입 저장 |
+| 3 | PASS 본인인증 | `OnboardingFlowView`의 `IdentityStepView` | `verifiedAge` `gender` `phone` (PASS 결과) |
+| 4 | 얼굴 확인, AI로 꾸미기 | `FaceStepView` `AIPhotoView` | `photo` `verifiedPhoto` `photoIsAI` `isFaceVerified` |
+| 5 | 활동 지역 | `RegionStepView` | `region` `regionCoordinate` `gpsCoordinate` |
+| 6 | 닉네임, 자기소개 | `OnboardingFlowView` | `nickname` `bio` |
+| 7 | 관심사 | `InterestsStepView` `InterestCatalog` `InterestSearch` | `interests` |
+| 8 | 선택 정보(건너뛰기 가능) | `FinishStepViews`의 `ExtrasStepView` | `height` `mbti` `school` `major` `job` `traits` `friendsSay` `socials` `drinking` `smoking` `exercise` |
+| 9 | 완성 카드 | `FinishStepViews`의 `DoneStepView`, `HoloProfileCard` | |
+| 10 | 친구 초대(마지막) | `FriendStepView` | `invited`, 가입 저장 |
 
-**동의가 먼저입니다.** 전화번호·얼굴 사진·위치·연락처를 받는 화면은 필수 항목에 동의한 뒤에만 열립니다(`OnboardingModel.advance`가 동의 전에는 움직이지 않습니다). iOS의 위치 권한 창은 서비스 동의와 별개로, 지역 화면에 왔을 때 묻습니다. 주소록은 시스템 선택 창을 써서 권한을 묻지 않고, 고른 사람의 정보만 앱에 옵니다. 동의 기록을 서버에 남기는 일과 약관 전문은 아직 없습니다.
+**PASS 하나로 본인 확인을 합니다.** PASS가 전화번호·성별·생년월일·이름을 알려 주므로, 그 값을 따로 묻는 단계(전화번호, 문자 인증번호, 성별)는 꺼 두었습니다. 화면 코드(`PhoneStepView`, `CodeStepView`, `GenderStepView`)는 지우지 않았고, `OnboardingStep.asksPassInfoSeparately`를 `true`로 바꾸면 다시 켜집니다. PASS 결과는 `PassIdentity`로 받아 `OnboardingModel.applyPass`가 나이·성별·전화번호를 채웁니다. 이름은 앱에서 쓰지 않습니다(상대에게는 닉네임만 보입니다).
 
-초대 링크로 들어오면 시작 화면에 초대한 친구 이름이 나오고 9번(친구 초대)을 건너뜁니다. 9번에서 초대를 보낸 직후에 알림 허용을 묻습니다.
+**동의가 먼저입니다.** PASS(전화번호·성별·나이)·얼굴 사진·위치·연락처를 받는 화면은 필수 항목에 동의한 뒤에만 열립니다(`OnboardingModel.advance`가 동의 전에는 움직이지 않습니다). iOS의 위치 권한 창은 서비스 동의와 별개로, 지역 화면에 왔을 때 묻습니다. 주소록은 시스템 선택 창을 써서 권한을 묻지 않고, 고른 사람의 정보만 앱에 옵니다. 동의 기록을 서버에 남기는 일과 약관 전문은 아직 없습니다.
+
+**친구 초대는 완성 카드를 본 뒤 가장 마지막에 합니다.** 초대를 보낸 직후에 알림 허용을 묻고, 마지막 버튼("시작하기" 또는 "나중에")에서 가입을 저장하고 앱으로 들어갑니다. 초대 링크로 들어온 사람은 이미 팀이 있어서 친구 초대가 없고, 완성 카드의 "시작하기"에서 가입이 끝납니다. 그래서 완성 카드의 "○○ 님과 한 팀"은 초대 링크로 들어온 사람에게만 보입니다.
 
 ## 코드 구조
 
@@ -81,7 +82,7 @@ xcodebuild test -project Reel.xcodeproj -scheme Reel -destination 'platform=iOS 
 ```
 
 - `ReelTests` (단위 시험): 단계 이동, 뒤로가기, 입력 검증, 지역 이름과 GPS의 독립성, 시연 격리(연결 전 서비스는 전부 막는지, 시연 서비스가 약속대로 움직이는지).
-- `ReelUITests` (화면 시험): ① 시작 → 가입 → 동의 → 전화번호 → 틀린 인증번호에서 다시 → 본인인증 → 얼굴 확인 → 지역 ② 선택 정보 건너뛰기 → 완성 카드 → 시작하기 → 결과.
+- `ReelUITests` (화면 시험): ① 시작 → 가입 → 동의 → PASS 실패에서 다시 인증 → 얼굴 확인 → 지역 ② 선택 정보 건너뛰기 → 완성 카드 → 친구 초대 "나중에" → 결과.
 
 ### CI
 
@@ -119,7 +120,7 @@ Xcode는 실행 환경에 깔린 26 계열 가운데 가장 높은 것을 고르
 - 큰 글씨(접근성 크기 `accessibility-large`): 내용이 스크롤되고 버튼은 아래에 고정됨(`05`).
 - 작은 화면(iPhone SE 3세대, 4.7인치)과 숫자 자판이 올라온 상태(`06`). 완성 카드가 버튼을 가리던 문제를 찾아서, 낮은 화면에서는 카드를 줄이도록 고침.
 - Release 빌드: 로그인을 누르면 "아직 서버에 연결되지 않은 빌드예요."로 막힘(`05`의 마지막).
-- 틀린 인증번호 뒤에 다시 넣기, 선택 정보 건너뛰기, 가입 끝내기는 화면 시험이 매번 확인.
+- PASS 실패 뒤에 다시 인증하기, 선택 정보 건너뛰기, 친구 초대를 미루고 가입 끝내기는 화면 시험이 매번 확인.
 
 확인하지 못한 것:
 
@@ -131,7 +132,7 @@ Xcode는 실행 환경에 깔린 26 계열 가운데 가장 높은 것을 고르
 
 ## 시연으로만 동작하는 것 (아직 구현되지 않은 것)
 
-- 로그인(Apple·Google), 문자 발송과 인증번호 확인, PASS, 얼굴 확인, 친구 초대 문자, 가입 저장: 시연 서비스가 잠깐 기다린 뒤 성공으로 처리합니다.
+- 로그인(Apple·Google), PASS(나이 24, 남성, 예시 번호를 돌려줌), 얼굴 확인, 친구 초대 문자, 가입 저장: 시연 서비스가 잠깐 기다린 뒤 성공으로 처리합니다.
 - 팀 만들기: 시연 서비스는 초대한 친구(또는 처음 초대를 보낸 친구)가 바로 수락한 것으로 봅니다. 실제 팀 형성이 아닙니다.
 - 관심사 옆의 사람 수, 주소록 친구가 이미 Reel 회원인지: 만든 값입니다.
 - AI 프로필 사진: 원본에 색 보정만 한 예시 3장이고, "1장은 얼굴이 달라 보여서 뺐어요"도 만든 결과입니다.
@@ -143,8 +144,8 @@ Xcode는 실행 환경에 깔린 26 계열 가운데 가장 높은 것을 고르
 
 현재 `main`의 서버와 다른 점입니다. 이 PR에서 서버 정책을 바꾸지는 않았습니다.
 
-- 인증번호 4자리: Supabase의 문자 인증은 6자리가 최소라서(`Sms.OtpLength`가 6보다 작으면 6으로 바뀝니다) 그대로는 맞지 않습니다. 4자리로 가려면 문자 인증을 따로 만들어야 하고, 경우의 수가 1만 가지뿐이라 틀릴 수 있는 횟수와 유효 시간을 꼭 제한해야 합니다.
-- 성별: 화면에서 "나중에 바꿀 수 없어요"라고 안내합니다. 지금 서버의 `save_profile`은 성별을 덮어쓸 수 있으니, 한 번 저장한 뒤에는 막아야 합니다.
+- 전화번호 인증: 지금은 PASS가 알려 주는 번호를 쓰고 문자 인증 화면은 꺼 두었습니다. 다시 켜서 4자리로 가려면, Supabase의 문자 인증은 6자리가 최소라서(`Sms.OtpLength`가 6보다 작으면 6으로 바뀝니다) 문자 인증을 따로 만들고 틀릴 수 있는 횟수와 유효 시간을 꼭 제한해야 합니다.
+- 성별: PASS 결과에서 채우고 따로 묻지 않습니다. 지금 서버의 `save_profile`은 성별을 덮어쓸 수 있으니, 한 번 저장한 뒤에는 막아야 합니다.
 - 관심사: 서버는 10개인데 이 화면은 12개 분류 178개이고, 3개 이상 고릅니다. 기존 10개 id(`coffee` `walk` `photo` `book` `run` `show` `food` `movie` `music` `game`)는 그대로 씁니다.
 - 자기소개: 5자 이상 100자 이하입니다.
 - 친구 초대: 한 번에 다섯 명까지 보내고, 가장 먼저 수락한 친구와 한 팀이 되는 흐름입니다. 동시 수락, 남은 초대 무효화는 서버가 처리해야 합니다.

@@ -302,17 +302,17 @@ struct DoneStepView: View {
     @State private var isSaving = false
     @State private var warning: String?
 
-    /// 가입을 저장하고(서비스), 성공하면 적은 값을 앱에 넘긴다.
+    /// 친구 초대가 남아 있으면 그리로 넘어가고, 아니면(초대받아 들어온 사람) 여기서 가입을 저장한다.
     private func start() {
         guard !isSaving else { return }
+        if model.invitesAfterCard { model.advance(from: .done); return }
         Task {
             isSaving = true
             warning = nil
             do {
-                let teammate = try await model.service.register(model)
+                try await model.complete(into: store)
                 isSaving = false
                 Haptic.success()
-                model.finish(into: store, teammate: teammate)
             } catch {
                 isSaving = false
                 Haptic.warning()
@@ -327,7 +327,7 @@ struct DoneStepView: View {
             title: tr("프로필이 완성됐어요!"),
             subtitle: warning ?? tr("상대 팀에게는 이렇게 보여요.\n카드를 돌리면 뒷면도 볼 수 있어요."),
             isWarning: warning != nil,
-            progress: 1
+            progress: OnboardingStep.done.progress
         ) {
             HoloProfileCard(info: HoloCardInfo(
                 photo: model.photo,
@@ -346,9 +346,9 @@ struct DoneStepView: View {
             .opacity(isShown ? 1 : 0)
         } footer: {
             OnboardingPrimaryButton(
-                title: tr("시작하기"),
+                title: model.invitesAfterCard ? tr("다음") : tr("시작하기"),
                 isBusy: isSaving,
-                demo: model.demoChoices([("저장 실패", .failed)]) { start() }
+                demo: model.invitesAfterCard ? [] : model.demoChoices([("저장 실패", .failed)]) { start() }
             ) { start() }
         }
         .onboardingBackHidden(isSaving)
@@ -382,7 +382,8 @@ struct DoneStepView: View {
         return list
     }
 
-    private var teammate: String? { model.inviter?.name ?? model.invited.first?.name }
+    /// 친구 초대는 카드 다음이라, 이 화면에서 팀이 정해져 있는 사람은 초대 링크로 들어온 사람뿐이다.
+    private var teammate: String? { model.inviter?.name }
 }
 
 // MARK: - 알림 묻기

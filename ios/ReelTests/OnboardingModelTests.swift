@@ -14,63 +14,88 @@ final class OnboardingModelTests: XCTestCase {
     func testDoesNotMoveBeforeConsent() {
         let model = makeModel()
         model.advance(from: nil)
-        XCTAssertEqual(model.path, [], "동의하기 전에는 전화번호 단계로 가지 않는다")
+        XCTAssertEqual(model.path, [], "동의하기 전에는 PASS 단계로 가지 않는다")
         model.hasConsented = true
         model.advance(from: nil)
-        XCTAssertEqual(model.path, [.phone])
+        XCTAssertEqual(model.path, [.identity], "동의 다음은 PASS 본인인증")
     }
 
     func testStepsFollowTheOrder() {
         let model = makeModel()
         model.hasConsented = true
         model.advance(from: nil)
-        for step in OnboardingStep.allCases.dropLast() { model.advance(from: step) }
-        XCTAssertEqual(model.path, OnboardingStep.allCases)
-        XCTAssertEqual(model.path.first, .phone, "개인정보(전화번호)는 동의 다음에 처음 받는다")
-        model.advance(from: .done)
-        XCTAssertEqual(model.path.count, OnboardingStep.allCases.count, "마지막 단계 뒤로는 더 가지 않는다")
+        for step in OnboardingStep.flow.dropLast() { model.advance(from: step) }
+        XCTAssertEqual(model.path, [.identity, .face, .region, .nickname, .bio, .interests, .extras, .done, .friend])
+        model.advance(from: .friend)
+        XCTAssertEqual(model.path.count, OnboardingStep.flow.count, "마지막 단계 뒤로는 더 가지 않는다")
+    }
+
+    func testPassInfoStepsAreSwitchedOffButKept() {
+        XCTAssertFalse(OnboardingStep.asksPassInfoSeparately)
+        for step in OnboardingStep.passInfoSteps {
+            XCTAssertTrue(OnboardingStep.allCases.contains(step), "화면 코드는 남겨 둔다")
+            XCTAssertFalse(OnboardingStep.flow.contains(step), "PASS가 알려 주는 값은 따로 묻지 않는다")
+        }
+    }
+
+    func testPassFillsAgeGenderAndPhone() {
+        let model = makeModel()
+        model.applyPass(PassIdentity(age: 27, gender: .female, phone: "010-1234-5678"))
+        XCTAssertEqual(model.verifiedAge, 27)
+        XCTAssertEqual(model.gender, .female)
+        XCTAssertEqual(model.phone, "01012345678")
     }
 
     func testDoubleTapMovesOnlyOnce() {
         let model = makeModel()
         model.hasConsented = true
         model.advance(from: nil)
-        model.advance(from: .phone)
-        model.advance(from: .phone)
-        XCTAssertEqual(model.path, [.phone, .code])
+        model.advance(from: .identity)
+        model.advance(from: .identity)
+        XCTAssertEqual(model.path, [.identity, .face])
     }
 
     func testLateResultFromAnEarlierStepIsIgnored() {
         let model = makeModel()
         model.hasConsented = true
-        model.path = [.phone, .code, .identity]
-        model.advance(from: .code)
-        XCTAssertEqual(model.path.last, .identity)
+        model.path = [.identity, .face, .region]
+        model.advance(from: .face)
+        XCTAssertEqual(model.path.last, .region)
     }
 
     func testBackThenForward() {
         let model = makeModel()
         model.hasConsented = true
-        model.path = [.phone, .code, .identity, .face]
+        model.path = [.identity, .face, .region]
         model.path.removeLast()
+        model.advance(from: .region)
+        XCTAssertEqual(model.path.last, .face, "뒤로 간 뒤에 늦게 끝난 일은 화면을 밀지 않는다")
         model.advance(from: .face)
-        XCTAssertEqual(model.path.last, .identity, "뒤로 간 뒤에 늦게 끝난 일은 화면을 밀지 않는다")
-        model.advance(from: .identity)
-        XCTAssertEqual(model.path, [.phone, .code, .identity, .face])
+        XCTAssertEqual(model.path, [.identity, .face, .region])
     }
 
-    func testInvitedPersonSkipsFriendStep() {
+    func testFriendInviteComesLastAfterTheCard() {
+        let model = makeModel()
+        model.hasConsented = true
+        model.path = OnboardingStep.flow.filter { $0.rawValue <= OnboardingStep.done.rawValue }
+        XCTAssertTrue(model.invitesAfterCard)
+        model.advance(from: .done)
+        XCTAssertEqual(model.path.last, .friend)
+    }
+
+    func testInvitedPersonFinishesAtTheCard() {
         let model = makeModel()
         model.hasConsented = true
         model.inviter = OnboardingInviter(token: "t", name: "지우")
-        model.path = OnboardingStep.allCases.filter { $0.rawValue <= OnboardingStep.interests.rawValue }
-        model.advance(from: .interests)
-        XCTAssertEqual(model.path.last, .extras)
+        model.path = OnboardingStep.flow.filter { $0.rawValue <= OnboardingStep.done.rawValue }
+        XCTAssertFalse(model.invitesAfterCard)
+        model.advance(from: .done)
+        XCTAssertEqual(model.path.last, .done, "이미 팀이 있어서 친구 초대로 가지 않는다")
     }
 
     func testProgressGrowsAndEndsAtOne() {
         var last = OnboardingStep.consentProgress
-        for step in OnboardingStep.allCases {
+        for step in OnboardingStep.flow {
             XCTAssertGreaterThan(step.progress, last)
             last = step.progress
         }

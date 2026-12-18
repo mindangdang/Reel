@@ -43,9 +43,9 @@ final class DemoOnboardingService: OnboardingService {
         if code == "0000" { throw OnboardingFailure.wrongCode }
     }
 
-    func verifyIdentity() async throws -> Int {
+    func verifyIdentity() async throws -> PassIdentity {
         try await wait(1.4)
-        return 24
+        return PassIdentity(age: 24, gender: .male, phone: "01012345678")
     }
 
     func checkFace(_ photo: UIImage) async throws {
@@ -176,12 +176,14 @@ extension OnboardingModel {
         guard path.isEmpty, let name = UserDefaults.standard.string(forKey: "step"),
               let target = OnboardingStep.allCases.first(where: { "\($0)" == name }) else { return }
         hasConsented = true
+        // 꺼 둔 단계(전화번호·성별)로는 건너뛰지 않는다.
+        guard OnboardingStep.flow.contains(target) else { return }
         if target.rawValue > OnboardingStep.phone.rawValue { phone = "01012345678" }
-        if target.rawValue > OnboardingStep.identity.rawValue { verifiedAge = 24 }
+        if target.rawValue > OnboardingStep.identity.rawValue { verifiedAge = 24; gender = .male }
         if target.rawValue > OnboardingStep.region.rawValue { setRegionName("마포구"); nickname = "하늘" }
-        if target.rawValue > OnboardingStep.bio.rawValue { gender = .male; bio = "주말엔 새로 생긴 카페를 찾아다녀요" }
+        if target.rawValue > OnboardingStep.bio.rawValue { bio = "주말엔 새로 생긴 카페를 찾아다녀요" }
         if target.rawValue > OnboardingStep.interests.rawValue { interests = ["coffee", "run", "show"] }
-        path = OnboardingStep.allCases.filter { $0.rawValue <= target.rawValue }
+        path = OnboardingStep.flow.filter { $0.rawValue <= target.rawValue }
     }
 }
 #endif

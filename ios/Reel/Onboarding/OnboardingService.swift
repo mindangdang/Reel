@@ -27,6 +27,14 @@ struct AIPhotoResult {
     var dropped: Int
 }
 
+/// PASS 본인인증이 알려 주는 값. 이름도 받지만 앱에서는 쓰지 않는다(상대에게는 닉네임만 보인다).
+struct PassIdentity: Equatable {
+    var age: Int
+    var gender: Gender?
+    /// 숫자만
+    var phone: String?
+}
+
 @MainActor
 protocol OnboardingService: AnyObject {
     /// 로그인(또는 가입 시작). 이미 가입한 계정이면 참.
@@ -36,7 +44,7 @@ protocol OnboardingService: AnyObject {
     /// 인증번호를 확인한다. 다르면 wrongCode.
     func checkCode(_ code: String, for phone: String) async throws
     /// PASS 본인인증. 만 나이를 돌려준다. 19세 미만이면 underage.
-    func verifyIdentity() async throws -> Int
+    func verifyIdentity() async throws -> PassIdentity
     /// 얼굴 사진으로 본인 확인. 통과하지 못하면 rejected.
     func checkFace(_ photo: UIImage) async throws
     /// 주소록에서 고른 번호가 이미 가입한 회원이면 그 프로필. 연락처 검색을 허용한 회원만 돌려줘야 한다.
@@ -61,7 +69,7 @@ final class UnconnectedOnboardingService: OnboardingService {
     func signIn(with provider: AuthProvider) async throws -> Bool { throw OnboardingFailure.notConnected }
     func sendCode(to phone: String) async throws { throw OnboardingFailure.notConnected }
     func checkCode(_ code: String, for phone: String) async throws { throw OnboardingFailure.notConnected }
-    func verifyIdentity() async throws -> Int { throw OnboardingFailure.notConnected }
+    func verifyIdentity() async throws -> PassIdentity { throw OnboardingFailure.notConnected }
     func checkFace(_ photo: UIImage) async throws { throw OnboardingFailure.notConnected }
     func member(forPhoneKey key: String) -> ReelMember? { nil }
     func sendInvites(to phones: [String]) async throws { throw OnboardingFailure.notConnected }

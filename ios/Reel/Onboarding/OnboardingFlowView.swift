@@ -133,7 +133,7 @@ private struct IdentityStepView: View {
             withAnimation(.rState) { phase = .checking }
             var result = Phase.verified
             do {
-                model.verifiedAge = try await model.service.verifyIdentity()
+                model.applyPass(try await model.service.verifyIdentity())
                 Haptic.success()
             } catch {
                 failure = error.onboardingFailure
