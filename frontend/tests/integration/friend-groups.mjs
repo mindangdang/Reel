@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
+import { verifyContract } from '../../../contracts/native/verify.mjs';
 
 const mode = process.argv[2];
 const { pgEnv: env } = verifiedTestStack();
@@ -285,7 +286,9 @@ if (mode === 'benchmark-socialing') {
     select id,'mangwon','board-games',12000,10000,app_private.clock()+interval '30 days',12 from partner;`);
   for (const slot of [g, h, k, l]) rpc(slot, 'friend_group', 'agree_activity', { id: secondId, version: revision, agree: true });
   const credit = { id: secondId, version: revision };
-  const balanceBefore = wallet(g).balance;
+  const creditState = wallet(g);
+  verifyContract('creditState',creditState);
+  const balanceBefore = creditState.balance;
   const redemptions = await Promise.all([1, 2].map(() => concurrently(as(g, select('socialing_activity_credit', 'use', credit)))));
   assert.ok(redemptions.every(({ error, output }) => !error && JSON.parse(output).used));
   assert.equal(wallet(g).balance, balanceBefore - 2);
@@ -728,7 +731,9 @@ if (mode === 'benchmark-socialing') {
   assert.equal(status(a3).engagement.state, 'ACTIVITY_AGREED');
   const payment = { ...changed, amount: 5000, agreed: true };
   for (const slot of [a1, a2, a3]) rpc(slot, 'friend_commitment', 'deposit', payment);
-  assert.equal(rpc(a1, 'friend_commitment', 'status', payment).status, 'CONFIRMED');
+  const committed = rpc(a1, 'friend_commitment', 'status', payment);
+  verifyContract('appointment',committed);
+  assert.equal(committed.status, 'CONFIRMED');
   assert.equal(rpc(a4, 'friend_commitment', 'status', payment).deposit, null);
   run(`update app_private.runtime set test_now=${quote(start)};`);
   for (const slot of [a1, a2, a3]) {

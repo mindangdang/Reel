@@ -1,0 +1,243 @@
+{
+    "version": 1,
+    "categories": [
+        {
+            "id": "food",
+            "items": [
+                "coffee",
+                "food",
+                "dessert",
+                "bakery",
+                "brunch",
+                "cooking",
+                "baking",
+                "homecafe",
+                "tea",
+                "wine",
+                "cocktail",
+                "beer",
+                "whisky",
+                "makgeolli",
+                "spicy",
+                "streetfood",
+                "tteokbokki",
+                "bbq",
+                "sushi",
+                "noodles",
+                "vegan",
+                "latenight"
+            ]
+        },
+        {
+            "id": "active",
+            "items": [
+                "run",
+                "hiking",
+                "climbing",
+                "gym",
+                "yoga",
+                "pilates",
+                "swimming",
+                "cycling",
+                "tennis",
+                "badminton",
+                "pingpong",
+                "soccer",
+                "basketball",
+                "baseball",
+                "bowling",
+                "golf",
+                "surfing",
+                "snow",
+                "skate",
+                "boxing",
+                "dance",
+                "diving"
+            ]
+        },
+        {
+            "id": "out",
+            "items": [
+                "walk",
+                "hangang",
+                "travel",
+                "daytrip",
+                "drive",
+                "camping",
+                "beach",
+                "nightview",
+                "stargazing",
+                "themepark",
+                "popup",
+                "market",
+                "palace",
+                "festival",
+                "fishing",
+                "sauna",
+                "alley"
+            ]
+        },
+        {
+            "id": "art",
+            "items": [
+                "show",
+                "photo",
+                "film",
+                "drawing",
+                "lettering",
+                "pottery",
+                "knitting",
+                "woodwork",
+                "flower",
+                "diary",
+                "candle",
+                "blocks",
+                "design",
+                "architecture",
+                "video"
+            ]
+        },
+        {
+            "id": "screen",
+            "items": [
+                "movie",
+                "kdrama",
+                "binge",
+                "anime",
+                "romcom",
+                "horror",
+                "thriller",
+                "scifi",
+                "indiefilm",
+                "documentary",
+                "variety",
+                "webtoon",
+                "musical",
+                "theater",
+                "comedy"
+            ]
+        },
+        {
+            "id": "music",
+            "items": [
+                "music",
+                "concert",
+                "musicfest",
+                "kpop",
+                "hiphop",
+                "rnb",
+                "indiemusic",
+                "rock",
+                "jazz",
+                "classical",
+                "edm",
+                "karaoke",
+                "guitar",
+                "piano",
+                "vinyl",
+                "songwriting",
+                "busking"
+            ]
+        },
+        {
+            "id": "game",
+            "items": [
+                "game",
+                "escape",
+                "console",
+                "pcgame",
+                "mobilegame",
+                "arcade",
+                "darts",
+                "billiards",
+                "puzzle",
+                "cards",
+                "mafia",
+                "mystery",
+                "quiz",
+                "chess"
+            ]
+        },
+        {
+            "id": "learn",
+            "items": [
+                "book",
+                "novel",
+                "poetry",
+                "bookshop",
+                "writing",
+                "language",
+                "history",
+                "science",
+                "space",
+                "philosophy",
+                "psychology",
+                "money",
+                "podcast",
+                "coding",
+                "ai",
+                "startup"
+            ]
+        },
+        {
+            "id": "style",
+            "items": [
+                "fashion",
+                "vintage",
+                "sneakers",
+                "makeup",
+                "skincare",
+                "perfume",
+                "nail",
+                "tattoo",
+                "accessory",
+                "interior",
+                "minimal",
+                "stationery"
+            ]
+        },
+        {
+            "id": "nature",
+            "items": [
+                "dog",
+                "cat",
+                "smallpets",
+                "aquarium",
+                "birds",
+                "plants",
+                "garden",
+                "forest",
+                "shelter",
+                "environment"
+            ]
+        },
+        {
+            "id": "mind",
+            "items": [
+                "mbti",
+                "astrology",
+                "tarot",
+                "saju",
+                "meditation",
+                "journaling",
+                "volunteering",
+                "morning",
+                "napping"
+            ]
+        },
+        {
+            "id": "daily",
+            "items": [
+                "deeptalk",
+                "memes",
+                "jokes",
+                "homebody",
+                "convenience",
+                "photobooth",
+                "gadgets",
+                "cars",
+                "collecting"
+            ]
+        }
+    ]
+}

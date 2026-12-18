@@ -25,6 +25,20 @@ create trigger v174_release_onboarding_team after update of disconnected_at on a
   for each row when (new.disconnected_at is not null and old.disconnected_at is null)
   execute function app_private.v174_release_onboarding_team();
 
+create function app_private.v174_close_deleted_account_offers() returns trigger
+language plpgsql set search_path='' as $$
+begin
+  update app_private.v15_team_onboarding_links set disconnected_at=app_private.clock()
+    where id=(select link from app_private.native_team_members where person=new.user_id)
+      and disconnected_at is null;
+  update app_private.v15_team_onboarding_invites set state='CANCELLED'
+    where sender=new.user_id and onboarding_team and state='PENDING';
+  return null;
+end $$;
+create trigger v174_close_deleted_account_offers after update of status on public.private_user_data
+  for each row when (new.status='DELETION_REQUESTED' and old.status is distinct from new.status)
+  execute function app_private.v174_close_deleted_account_offers();
+
 create function app_private.v174_team_state(who uuid) returns jsonb
 language sql stable set search_path='' as $$
   select jsonb_build_object('version',1,
@@ -150,7 +164,7 @@ begin
   return app_private.v174_team_state(who);
 end $$;
 
-revoke all on function app_private.v174_release_onboarding_team(),app_private.v174_team_state(uuid),
+revoke all on function app_private.v174_release_onboarding_team(),app_private.v174_close_deleted_account_offers(),app_private.v174_team_state(uuid),
   app_private.v174_accept_team(uuid,text) from public,anon,authenticated,service_role;
 revoke all on function public.native_team_v1(text,jsonb) from public,anon,service_role;
 grant execute on function public.native_team_v1(text,jsonb) to authenticated;

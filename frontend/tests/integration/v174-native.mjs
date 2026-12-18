@@ -114,4 +114,18 @@ assert.equal(invite(30,'accept',{token:legacy.token}).duplicate,true);
 assert.equal(call(30,'v15_team_onboarding','status').complete,true);
 assert.equal(run('select count(*) from app_private.native_team_members;'),'2');
 
+call(loser,'app_command','delete_request',{});
+assert.equal(invite(1,'status').team,null);
+assert.equal(run('select count(*) from app_private.native_team_members;'),'0');
+const cancelled = token();
+const cancelledId = invite(1,'issue',{token:cancelled}).issuedInviteId;
+invite(1,'cancel',{id:cancelledId});
+rejects(() => invite(winner,'accept',{token:cancelled}), /PT410.*Invitation cancelled/);
+const pending = token();
+invite(winner,'issue',{token:pending});
+for (const actor of [1,30]) call(actor,'app_command','set_location',{region:'마포구',lat:37.556,lon:126.912});
+call(1,'socialing','start_team',{peer:user(30),activity:'boardgame',district:'마포구',purpose:'friend'});
+rejects(() => invite(1,'accept',{token:pending}), /PT409.*A team already exists/);
+assert.equal(run('select count(*) from app_private.native_team_members;'),'0');
+
 console.log('PASS native catalog, popularity privacy, Unicode, progress, legacy save and first committed invitation');

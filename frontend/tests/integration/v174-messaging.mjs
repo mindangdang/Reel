@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createClient } from '@supabase/supabase-js';
 import { verifyContract } from '../../../contracts/native/verify.mjs';
 import { execFile, execFileSync } from 'node:child_process';
 import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
@@ -143,6 +144,26 @@ assert.deepEqual(nativePage.items,ownView);
 const peerView = as(2, `public.app_query('chat',${json({ id: room })})`);
 assert.equal(peerView.find((m) => m.id === groupFirst.id)?.clientId ?? null, null);
 
+const groupPage = (cursor = {}) => as(1, `public.group_messages_page(${json({ id: room, ...cursor })})`);
+sql(`insert into app_private.friend_conversation_sends(room,sender,token,message)
+  values('${room}','${user(1)}','f1740003-0000-4000-8000-000000000002','${groupFirst.id}');
+  insert into public.messages(group_id,kind,body,created_at)
+  select '${room}','SYSTEM','Page history '||g,app_private.clock()-interval '1 microsecond'
+  from generate_series(1,65) g;`);
+const groupLatest = groupPage();
+assert.equal(groupLatest.hasMore,true);
+assert.equal(groupLatest.items.length,60);
+assert.equal(groupLatest.items.filter((item) => item.id===groupFirst.id).length,1);
+assert.equal(groupLatest.items.find((item) => item.id===groupFirst.id).clientId,groupToken);
+sql(`insert into public.messages(group_id,kind,body,created_at)
+  values('${room}','SYSTEM','New live message',app_private.clock()+interval '1 second');`);
+const groupOlder = groupPage(groupLatest.nextCursor);
+assert.equal(groupOlder.hasMore,false);
+assert.equal(groupOlder.items.some((item) => item.body==='New live message'),false);
+const groupIds = [...groupOlder.items,...groupLatest.items].map(({ id }) => id);
+assert.equal(new Set(groupIds).size,groupIds.length);
+assert.equal(Number(sql(`select count(*) from public.messages where group_id='${room}'`)),groupIds.length+1);
+
 // Decode actual committed WAL with the same publication and role checks used by
 // Supabase Postgres Changes. Give both subscriptions an unfiltered table binding.
 const slot = 'reel_private_revision_test';
@@ -158,7 +179,10 @@ try {
   sql(`select app_private.bump_private_revision('${user(3)}');`);
   const changes = JSON.parse(sql(`select coalesce(jsonb_agg(jsonb_build_object(
     'event',wal,'subscriptions',subscription_ids,'errors',errors)), '[]')
-    from realtime.list_changes('supabase_realtime','${slot}',1000,1048576)
+    from pg_logical_slot_get_changes('${slot}',null,1000,'include-pk','true',
+      'include-transaction','false','include-timestamp','true','include-type-oids','true',
+      'format-version','2','actions','insert,update,delete','add-tables','public.private_chat_revisions') change
+    cross join lateral realtime.apply_rls(change.data::jsonb,1048576)
     where wal->>'table'='private_chat_revisions';`));
   const forViewer = (person) => changes.find(({ event }) => event.record.viewer===user(person));
   const received = forViewer(2);
@@ -173,6 +197,62 @@ try {
 } finally {
   sql(`select pg_drop_replication_slot('${slot}');
     delete from realtime.subscription where subscription_id in ('${peerSubscription}','${outsiderSubscription}');`);
+}
+
+const options = { auth:{ persistSession:false,autoRefreshToken:false,detectSessionInUrl:false } };
+const service = createClient(env.API_URL,env.SERVICE_ROLE_KEY,options);
+async function viewer(person) {
+  const client = createClient(env.API_URL,env.PUBLISHABLE_KEY,options);
+  const email = 'neighbor' + String(person).padStart(2,'0') + '@example.invalid';
+  const { data: link, error } = await service.auth.admin.generateLink({type:'magiclink',email});
+  assert.ifError(error);
+  const { data, error: authError } = await client.auth.verifyOtp({type:'magiclink',token_hash:link.properties.hashed_token});
+  assert.ifError(authError);
+  assert.equal(data.user.id,user(person));
+  await client.realtime.setAuth(data.session.access_token);
+  return client;
+}
+
+async function within(event, description) {
+  let timeout;
+  try {
+    return await Promise.race([event,new Promise((_,reject) => {
+      timeout = setTimeout(() => reject(new Error(description+' timed out')),15_000);
+    })]);
+  } finally { clearTimeout(timeout); }
+}
+
+function ready(channel) {
+  return within(new Promise((resolve,reject) => {
+    channel.on('system',{},({ extension,status }) => {
+      if (extension==='postgres_changes' && status==='ok') resolve();
+    }).subscribe((status,error) => {
+      if (['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)) reject(error ?? new Error(status));
+    });
+  }), 'Postgres Changes readiness');
+}
+
+const [peerClient,outsiderClient] = await Promise.all([viewer(2),viewer(3)]);
+const binding = (person) => ({ event:'UPDATE',schema:'public',table:'private_chat_revisions',filter:'viewer=eq.'+user(person) });
+const peerChange = Promise.withResolvers();
+const controlChange = Promise.withResolvers();
+const leaked = [];
+try {
+  const peerChannel = peerClient.channel('native-peer').on('postgres_changes',binding(2),peerChange.resolve);
+  const outsiderChannel = outsiderClient.channel('native-outsider')
+    .on('postgres_changes',binding(2),(event) => leaked.push(event))
+    .on('postgres_changes',binding(3),controlChange.resolve);
+  await Promise.all([ready(peerChannel),ready(outsiderChannel)]);
+  post(1,'웹소켓 권한 확인','f1740002-0000-4000-8000-000000000099');
+  sql(`select app_private.bump_private_revision('${user(3)}');`);
+  const [peerEvent,controlEvent] = await within(Promise.all([peerChange.promise,controlChange.promise]),'Revision delivery');
+  assert.deepEqual(Object.keys(peerEvent.new).sort(),['revision','viewer']);
+  assert.equal(peerEvent.new.viewer,user(2));
+  assert.equal(controlEvent.new.viewer,user(3));
+  assert.deepEqual(leaked,[]);
+  console.log('PASS authenticated Realtime WebSocket delivery and outsider control');
+} finally {
+  await Promise.all([peerClient.removeAllChannels(),outsiderClient.removeAllChannels()]);
 }
 
 console.log('PASS V17.4 messaging contracts: identity, ack, conflict, pagination, revision, authorization');

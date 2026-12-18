@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
+import { verifyContract } from '../../../contracts/native/verify.mjs';
 
 const { pgEnv: env } = verifiedTestStack();
 const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];
@@ -27,6 +28,13 @@ run("do $$begin assert app_private.mock() and exists(select 1 from app_private.l
 const [mode, ...sizes] = process.argv.slice(2);
 if (mode === '--benchmark') {
   const benchmark = readFileSync(new URL('v15-round-benchmark.sql', import.meta.url), 'utf8');
+  const expanded = process.env.REEL_BENCHMARK_EXPANDED_INTERESTS==='1';
+  const interestFixture = expanded ? `
+    delete from public.user_interests where user_id in (select uid from friend_benchmark_pool);
+    insert into public.user_interests(user_id,interest_id)
+    select p.uid,i.id from friend_benchmark_pool p cross join generate_series(0,2) as choice(offset_no)
+    join (select id, row_number() over (order by id) ordinal from public.interests) i
+      on i.ordinal=1+(p.n*7+choice.offset_no*29)%178;` : '';
   for (const raw of sizes.length ? sizes : [10, 30, 100, 300, 1000]) {
     const size = Number(raw);
     assert.ok(Number.isSafeInteger(size) && size > 1 && size <= 1000);
@@ -35,9 +43,10 @@ if (mode === '--benchmark') {
 \\set sparse false
 begin;
 ${fixture}
+${interestFixture}
 ${benchmark}
 rollback;`);
-      console.log(JSON.stringify({ iteration, ...JSON.parse(result.split('\n').at(-1)) }));
+      console.log(JSON.stringify({ iteration, expandedInterests:expanded, ...JSON.parse(result.split('\n').at(-1)) }));
     }
   }
   process.exit(0);
@@ -90,6 +99,7 @@ assert.equal(run('select app_private.v15_open_round(app_private.clock())'), '3')
 const round = asViewer(1, 'round_status');
 assert.equal(round.unit, first);
 assert.equal(round.candidates.length, 2);
+round.candidates.forEach((candidate) => verifyContract('candidate',candidate));
 assert.equal(round.assignment, null);
 assert.equal(asViewer(7, 'round_status').candidates.length, 0);
 assert.equal(asViewer(9, 'round_status').round, null);
@@ -141,7 +151,9 @@ await Promise.all([parallel(submit(4, second, [pair])), parallel(submit(5, third
 assert.equal(asViewer(1, 'status').state, 'MATCHED');
 const matched = run('select match from app_private.socialing_matches where v15');
 for (const [viewer, teammate] of [[1, 2], [2, 1], [3, 4], [4, 3]]) {
-  assert.deepEqual(asViewer(viewer, 'round_status').assignment, { match: matched, teammate: uid(teammate) });
+  const assignment = asViewer(viewer, 'round_status').assignment;
+  verifyContract('assignment',assignment);
+  assert.deepEqual(assignment, { match: matched, teammate: uid(teammate) });
 }
 assert.equal(asViewer(5, 'round_status').assignment, null);
 assert.equal(asViewer(9, 'round_status').assignment, null);

@@ -1,10 +1,4 @@
 {
-  "acknowledgement": {
-    "id": "10000000-0000-4000-8000-000000000001",
-    "clientId": "10000000-0000-4000-8000-000000000002",
-    "createdAt": "2026-12-18T01:00:00.000000+00:00",
-    "duplicate": false
-  },
   "privateMessage": {
     "id": "10000000-0000-4000-8000-000000000001",
     "text": "안녕하세요",
@@ -14,10 +8,31 @@
     "createdAt": "2026-12-18T01:00:00+00:00",
     "clientId": null
   },
-  "operationConflict": {
+  "messageAck": {
+    "id": "10000000-0000-4000-8000-000000000001",
+    "clientId": "10000000-0000-4000-8000-000000000002",
+    "createdAt": "2026-12-18T01:00:00.000000+00:00",
+    "duplicate": false
+  },
+  "failure": {
     "code": "PT409",
     "details": "operation_conflict",
     "hint": null,
     "message": "같은 전송 ID로 다른 메시지를 보낼 수 없어요."
+  },
+  "groupMessage": {
+    "id": "10000000-0000-4000-8000-000000000001",
+    "author": "10000000-0000-4000-8000-000000000004",
+    "name": "샘플",
+    "text": "안녕하세요",
+    "activityId": null,
+    "replyId": null,
+    "replyText": null,
+    "replyName": null,
+    "kind": "TEXT",
+    "createdAt": "2026-12-18T01:00:00.000000+00:00",
+    "replyMomentId": null,
+    "clientId": null,
+    "moment": null
   }
 }

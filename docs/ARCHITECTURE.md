@@ -1,5 +1,9 @@
 # 앱과 서버 구조
 
+V17.4 이후 공식 iOS 클라이언트는 SwiftUI다. Supabase와 기존 AI 게이트웨이를 공유한다.
+Expo 앱은 체험, 운영 화면, 호환성 브라우저 회귀 검사에 사용한다.
+[전환 아키텍처](V17.4_NATIVE_MIGRATION_ARCHITECTURE.md) · [네이티브 API](NATIVE_API_CONTRACT.md)
+
 V16.1에서 클라이언트 경계를 검사로 고정했다. 계정 쿼리 무효화·개인정보 리셋은
 `frontend/src/lib/account-queries.ts`와 `lib/api.ts` 헬퍼가, JPEG 처리는 `lib/image-jpeg.ts`가,
 RPC 전송·검증은 `infrastructure/supabase/rpc.ts`의 `rpcOutput`/`rpcCall`이 소유한다.

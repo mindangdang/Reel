@@ -6,6 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 import jpeg from 'jpeg-js';
 import { dispatchPush } from '../../../infrastructure/supabase/functions/_shared/push-worker.ts';
 import { verifiedTestStack } from '../../../scripts/test-stack.mjs';
+import { verifyContract } from '../../../contracts/native/verify.mjs';
 
 const { env: stack, pgEnv: pg } = verifiedTestStack();
 const uid = (n) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -144,7 +145,9 @@ const [first, second] = await Promise.all(attempts.map((response) => response.js
 assert.equal(first.state, 'PUBLISHED');
 assert.ok(first.messageId);
 assert.deepEqual(second, first);
-assert.deepEqual(await data(moment(author, 'status', { id })), first);
+const published = await data(moment(author, 'status', { id }));
+verifyContract('momentStatus', published);
+assert.deepEqual(published, first);
 assert.deepEqual(await data(moment(outsider, 'status', { id })), { state: 'MISSING', messageId: null });
 assert.equal((await send(author, 'upload', id, photo, { caption: '다른 캡션', mission })).status, 409);
 assert.equal((await send(author, 'discard', id)).status, 409);
@@ -193,6 +196,7 @@ await dispatchPush(service, async (operation, messages) => {
 sql('update app_private.runtime set test_now=null;');
 const notification = outgoing.find((item) => item.data.reelComm?.messageId === reply.id);
 assert.equal(notification?.to, momentDevice);
+verifyContract('pushEnvelope',notification.data);
 assert.equal(notification.data.kind, 'moment_reply');
 assert.equal(notification.data.accountId, uid(1));
 assert.equal(notification.data.reelComm.sender.id, uid(2));

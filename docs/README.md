@@ -9,6 +9,9 @@
 |---|---|
 | [../README.md](../README.md) | 프로젝트 개요와 빠른 시작 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 현재 아키텍처와 서버 규칙 |
+| [V17.4_NATIVE_MIGRATION_ARCHITECTURE.md](V17.4_NATIVE_MIGRATION_ARCHITECTURE.md) | SwiftUI 전환과 백엔드·레거시 앱의 역할 |
+| [NATIVE_API_CONTRACT.md](NATIVE_API_CONTRACT.md) | 활성 Supabase API 및 검증 스키마 |
+| [V17.4_SWIFTUI_HANDOFF.md](V17.4_SWIFTUI_HANDOFF.md) | SwiftUI 개발과 테스트 연결 |
 | [USER_WORKFLOW.md](USER_WORKFLOW.md) | 현재 사용자 흐름 |
 | [SOCIAL_ENGAGEMENT_DESIGN.md](SOCIAL_ENGAGEMENT_DESIGN.md) | 소셜링 설계 |
 | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | 디자인 토큰과 화면 기준 |

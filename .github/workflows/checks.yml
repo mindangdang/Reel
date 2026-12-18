@@ -32,6 +32,7 @@ jobs:
         run: npm run test:quality
       - run: npm run test:legacy
       - run: npm test
+      - run: node --test contracts/native/fixtures.test.mjs
       - run: npm run test:design
       - uses: denoland/setup-deno@v2
         with:

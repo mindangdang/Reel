@@ -1,0 +1,111 @@
+{
+  "profile": {
+    "nickname": "샘플",
+    "gender": "other",
+    "bio": "산책과 커피를 좋아해요.",
+    "interests": [
+      "coffee",
+      "walk",
+      "photo"
+    ]
+  },
+  "team": {
+    "id": "10000000-0000-4000-8000-000000000010",
+    "partnerId": "10000000-0000-4000-8000-000000000011",
+    "linkedAt": "2026-12-18T08:00:00+00:00"
+  },
+  "candidate": {
+    "id": "10000000-0000-4000-8000-000000000012",
+    "activity": "보드게임",
+    "district": "마포구",
+    "purpose": "friend",
+    "intro": "보드게임을 같이 해요.",
+    "budget": 20000,
+    "commonActivities": [
+      "보드게임"
+    ],
+    "activities": [
+      "보드게임"
+    ],
+    "windows": [
+      {
+        "start": "2026-12-18T10:00:00+00:00",
+        "end": "2026-12-18T11:00:00+00:00"
+      }
+    ],
+    "otherTeams": false,
+    "profiles": [
+      {
+        "name": "샘플",
+        "age": 25,
+        "region": "마포구"
+      },
+      {
+        "name": "예시",
+        "age": 24,
+        "region": "서대문구"
+      }
+    ]
+  },
+  "assignment": {
+    "match": "10000000-0000-4000-8000-000000000013",
+    "teammate": "10000000-0000-4000-8000-000000000011"
+  },
+  "momentStatus": {
+    "state": "PUBLISHED",
+    "messageId": "10000000-0000-4000-8000-000000000014"
+  },
+  "appointment": {
+    "venue": "샘플 장소",
+    "address": "샘플 주소",
+    "status": "CONFIRMED",
+    "startsAt": "2026-12-18T10:00:00+00:00",
+    "deadline": "2026-12-18T08:00:00+00:00",
+    "minimum": 4,
+    "funded": 4,
+    "amount": 20,
+    "balance": 80,
+    "creditMode": true,
+    "deposit": "HELD",
+    "pointsEarned": null,
+    "attendance": null,
+    "version": 1,
+    "eligible": false,
+    "mock": true,
+    "canCancel": true,
+    "canWithdraw": true,
+    "canDeposit": false,
+    "canCheckIn": false,
+    "canDispute": false,
+    "checkInOpens": "2026-12-18T09:30:00+00:00",
+    "checkInCloses": "2026-12-18T11:00:00+00:00",
+    "review": null
+  },
+  "creditState": {
+    "balance": 80,
+    "dailyCap": 30,
+    "debt": 0,
+    "earnedToday": 0,
+    "cost": {
+      "interest": 10,
+      "pair": 10,
+      "program": 10,
+      "recall": 10
+    },
+    "entries": [
+      {
+        "id": "10000000-0000-4000-8000-000000000015",
+        "delta": -20,
+        "reason": "v15_deposit",
+        "at": "2026-12-18T08:00:00+00:00"
+      }
+    ]
+  },
+  "pushEnvelope": {
+    "v": 1,
+    "eventId": "10000000-0000-4000-8000-000000000016",
+    "accountId": "10000000-0000-4000-8000-000000000011",
+    "kind": "matching",
+    "path": "/socialing"
+  }
+}

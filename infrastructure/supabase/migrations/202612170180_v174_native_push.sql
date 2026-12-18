@@ -95,19 +95,33 @@ grant execute on function public.reconcile_apns_installation(text,bigint,uuid,te
 
 create function public.native_push_destination(event uuid) returns jsonb
 language sql stable security definer set search_path='' as $$
+  with destination as (
+    select case when raw like '/my-group?activity=%' then 'group-activity'
+        else split_part(raw,'/',2) end resource,
+      substring(raw from '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')::uuid id,raw
+    from (select public.push_destination(event) raw) x
+  )
   select case
-    when path ~ '^/group/[a-f0-9-]{36}$' then jsonb_build_object('kind','group_conversation','id',split_part(path,'/',3))
-    when path ~ '^/activity-conversation/[a-f0-9-]{36}\?scope=private$'
-      then jsonb_build_object('kind','private_conversation','id',split_part(split_part(path,'?',1),'/',3))
-    when path ~ '^/(group-activity|group-appointment|meeting|meeting-proposal)/[a-f0-9-]{36}$'
-      then jsonb_build_object('kind','appointment','id',split_part(path,'/',3),'resource',split_part(path,'/',2))
-    when path ~ '^/my-group\?activity=[a-f0-9-]{36}$'
-      then jsonb_build_object('kind','appointment','id',split_part(path,'=',2),'resource','group-activity')
-    when path='/socialing' then jsonb_build_object('kind','matching')
-    when path in ('/friend-invites','/groups','/group-applications','/friend-invites?kind=groups')
+    when raw='/group/'||id and public.can_read_group_chat(id)
+      then jsonb_build_object('kind','group_conversation','id',id)
+    when raw='/activity-conversation/'||id||'?scope=private' and exists(
+      select 1 from app_private.activity_introductions i where i.id=destination.id
+        and app_private.activity_introduction_readable(i,auth.uid())
+        and app_private.socialing_safe_pair(i.sender,i.recipient))
+      then jsonb_build_object('kind','private_conversation','id',id)
+    when (raw='/my-group?activity='||id or resource in ('group-activity','group-appointment','meeting-proposal','deposit','checkin')
+        and raw='/'||resource||'/'||id) and exists(
+      select 1 from app_private.v7_participants p where p.proposal_id=destination.id and p.user_id=auth.uid()
+        and p.status in ('INVITED','JOINED'))
+      then jsonb_build_object('kind','appointment','id',id,'resource',resource)
+    when raw='/meeting/'||id and exists(select 1 from public.meetings m where m.id=destination.id
+        and public.can_read_group_chat(m.group_id))
+      then jsonb_build_object('kind','appointment','id',id,'resource','meeting')
+    when raw='/socialing' then jsonb_build_object('kind','matching')
+    when raw in ('/friend-invites','/groups','/group-applications','/friend-invites?kind=groups')
       then jsonb_build_object('kind','invitations')
     else jsonb_build_object('kind','inbox') end
-  from (select public.push_destination(event) path) x
+  from destination
 $$;
 revoke all on function public.native_push_destination(uuid) from public,anon,service_role;
 grant execute on function public.native_push_destination(uuid) to authenticated;

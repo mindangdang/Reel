@@ -39,7 +39,9 @@ await dispatchPush(service,expo,async (message) => {
   const request = apnsRequest(message,'app.dongnefriend.mobile',Date.now());
   assert.equal(new URL(request.url).host,'api.sandbox.push.apple.com');
   assert.equal(Object.hasOwn(JSON.parse(request.body),'to'),false);
-  assert.equal(JSON.parse(request.body).data.accountId,a);
+  const { data } = JSON.parse(request.body);
+  verifyContract('pushEnvelope',data);
+  assert.equal(data.accountId,a);
   return apnsOutcome(200,null);
 });
 assert.equal(state(sent),'receipt_ok');
@@ -69,5 +71,18 @@ const invalid = event(b);
 await dispatchPush(service,expo,async () => apnsOutcome(410,'Unregistered'));
 assert.equal(state(invalid),'invalid_token');
 assert.equal(owner(),'');
+
+const room = '20000000-0000-4000-8000-000000000004';
+const context = 'f1740001-0000-4000-8000-000000000001';
+sql(`insert into app_private.activity_introductions(id,sender,recipient,scope,context_id,body,state,created_at)
+  values('${context}','${a}','${b}','friend_group','${room}','Test relationship','ACCEPTED',app_private.clock());`);
+const privateEvent = sql(`insert into public.notifications(user_id,title,body,path,created_at)
+  values('${a}','Test','Test','/activity-conversation/${context}?scope=private',app_private.clock()) returning id;`);
+assert.deepEqual(destination(a,privateEvent),{kind:'private_conversation',id:context});
+sql(`update app_private.activity_introductions set state='WITHDRAWN' where id='${context}';`);
+assert.deepEqual(destination(a,privateEvent),{kind:'inbox'});
+const missingRoom = sql(`insert into public.notifications(user_id,title,body,path,created_at)
+  values('${a}','Test','Test','/group/${context}',app_private.clock()) returning id;`);
+assert.deepEqual(destination(a,missingRoom),{kind:'inbox'});
 
 console.log('PASS APNs account ownership, semantic routing, transport separation, retries, invalidation and stale response fencing');
