@@ -48,13 +48,14 @@ struct ReelConfiguration {
 }
 
 enum ReelBackendError: LocalizedError {
-    case configuration, signedOut, superseded, invalidResponse, providerPending, unavailable
+    case configuration, signedOut, superseded, sessionStorage, invalidResponse, providerPending, unavailable
     case rejected(status: Int, code: String?, details: String?)
 
     var errorDescription: String? {
         switch self {
         case .configuration: "이 환경에서 필요한 서비스 설정을 확인해 주세요."
         case .signedOut: "다시 로그인해 주세요."
+        case .sessionStorage: "로그인 정보를 기기에 저장하지 못했어요. 다시 시도해 주세요."
         case .superseded: "계정이 바뀌었어요. 다시 시도해 주세요."
         case .providerPending: "확인이 진행 중이에요. 완료된 뒤 다시 확인해 주세요."
         case .unavailable: "현재 이용할 수 없어요."
@@ -97,7 +98,8 @@ final class ReelBackend {
     private(set) var identity: SessionIdentity?
     private var epoch = UUID()
     private var sequence: UInt64 = 0
-    private(set) var restoring = false
+    private var authenticationAttempt: UUID?
+    private var signingOut = false
     #if DEBUG
     private var droppedTestAcknowledgement = false
     private(set) var testSupersededContext: String?
@@ -114,7 +116,7 @@ final class ReelBackend {
 
     init(configuration: ReelConfiguration) {
         self.configuration = configuration
-        let storage = KeychainLocalStorage(service: "app.reel.session." + configuration.storageScope)
+        let storage = ReelKeychainStorage(service: "app.reel.session." + configuration.storageScope)
         let directory = URL.applicationSupportDirectory.appending(path: "ReelBackend").appending(path: configuration.storageScope)
         outbox = MessageOutbox(directory: directory.appending(path: "Outbox"))
         drafts = MomentDraftStore(base: directory.appending(path: "Moments"))
@@ -137,33 +139,34 @@ final class ReelBackend {
               let email = ProcessInfo.processInfo.environment["REEL_NATIVE_TEST_EMAIL"],
               let password = ProcessInfo.processInfo.environment["REEL_NATIVE_TEST_PASSWORD"],
               email.hasSuffix("@example.invalid") else { return false }
-        let attempt = try beginAuthentication()
-        let session = try await supabase.auth.signIn(email:email,password:password)
-        try establish(session,attempt:attempt)
+        try await authenticate {
+            try await supabase.auth.signIn(email: email, password: password)
+        }
         return true
     }
     #endif
 
     func restore() async throws {
-        guard !restoring, identity == nil, supabase.auth.currentSession != nil else { return }
-        restoring = true
-        let expected = epoch
-        defer { restoring = false }
-        let session = try await supabase.auth.session
-        guard expected == epoch else { throw superseded("restore generation") }
-        try establish(session, attempt: expected)
+        guard authenticationAttempt == nil, !signingOut, identity == nil,
+              supabase.auth.currentSession != nil else { return }
+        try await authenticate { try await supabase.auth.session }
     }
 
-    func establish(_ session: Session, attempt: UUID) throws {
-        guard attempt == epoch, identity == nil else { throw superseded("establish generation or existing identity") }
+    func authenticate(_ operation: () async throws -> Session) async throws {
+        guard authenticationAttempt == nil, !signingOut, identity == nil else {
+            throw ReelBackendError.unavailable
+        }
+        let attempt = UUID()
+        epoch = attempt
+        authenticationAttempt = attempt
+        defer { authenticationAttempt = nil }
+
+        let session = try await operation()
+        guard epoch == attempt else { throw superseded("authentication generation changed") }
+        guard let stored = supabase.auth.currentSession else { throw ReelBackendError.sessionStorage }
+        guard stored.user.id == session.user.id else { throw superseded("stored authentication account changed") }
         sequence += 1
-        identity = SessionIdentity(account: session.user.id, generation: epoch, sequence: sequence)
-    }
-
-    func beginAuthentication() throws -> UUID {
-        guard !restoring, identity == nil else { throw superseded("authentication already in progress or established") }
-        epoch = UUID()
-        return epoch
+        identity = SessionIdentity(account: session.user.id, generation: attempt, sequence: sequence)
     }
 
     func verify(_ snapshot: SessionIdentity) throws {
@@ -174,6 +177,10 @@ final class ReelBackend {
     }
 
     func signOut() async throws {
+        guard !signingOut else { return }
+        guard authenticationAttempt == nil else { throw ReelBackendError.unavailable }
+        signingOut = true
+        defer { signingOut = false }
         let previous = identity
         epoch = UUID()
         identity = nil

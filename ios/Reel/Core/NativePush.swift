@@ -78,7 +78,7 @@ final class NativePush {
     private struct Event: Encodable { let event: UUID }
 
     let backend: ReelBackend
-    private let keychain: KeychainLocalStorage
+    private let keychain: ReelKeychainStorage
     private var token: Data?
     private var consent = false
     private var pending: PushTap?
@@ -87,7 +87,7 @@ final class NativePush {
 
     init(backend: ReelBackend) {
         self.backend = backend
-        keychain = KeychainLocalStorage(service: "app.reel.apns." + backend.configuration.storageScope)
+        keychain = ReelKeychainStorage(service: "app.reel.apns." + backend.configuration.storageScope)
     }
 
     func receivedToken(_ token: Data) {

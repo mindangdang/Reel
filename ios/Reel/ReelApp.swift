@@ -33,7 +33,8 @@ struct ReelApp: App {
                     if let pending = appDelegate.pending { push.receive(pending); appDelegate.clearPending() }
                 }
                 do {
-                    if let state = try await live.restore() {
+                    if let state = try await live.restore(), !Task.isCancelled,
+                       live.backend?.identity?.account == state.accountId {
                         store.phase = .signup
                         onboarding.applyServerState(state, into: store)
                     }
@@ -54,7 +55,7 @@ struct ReelApp: App {
             .task {
                 guard let live = onboarding.live, let backend = live.backend else { return }
                 for await (event, _) in backend.supabase.auth.authStateChanges {
-                    if event == .signedOut && backend.identity != nil {
+                    if event == .signedOut && backend.identity != nil && backend.supabase.auth.currentSession == nil {
                         do { try await live.signOut() } catch { store.problem = error.localizedDescription }
                         onboarding.begin(with: .apple)
                         onboarding.inviter = nil

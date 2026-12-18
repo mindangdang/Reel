@@ -66,7 +66,7 @@ final class LiveOnboardingService: OnboardingService {
     let backend: ReelBackend?
     let push: NativePush?
     private let browser = BrowserSession()
-    private let keychain: KeychainLocalStorage
+    private let keychain: ReelKeychainStorage
     private var authenticating = false
     private(set) var progress: NativeOnboardingState?
     private(set) var incomingToken: String?
@@ -79,7 +79,7 @@ final class LiveOnboardingService: OnboardingService {
     init(backend: ReelBackend?) {
         self.backend = backend
         push = backend.map(NativePush.init(backend:))
-        keychain = KeychainLocalStorage(service: "app.reel.invitation." + (backend?.configuration.storageScope ?? "unconfigured"))
+        keychain = ReelKeychainStorage(service: "app.reel.invitation." + (backend?.configuration.storageScope ?? "unconfigured"))
     }
 
     func requiredBackend() throws -> ReelBackend {
@@ -93,14 +93,14 @@ final class LiveOnboardingService: OnboardingService {
         authenticating = true
         defer { authenticating = false; browser.reset() }
         if backend.identity != nil { try await signOut() }
-        let attempt = try backend.beginAuthentication()
-        let callback = ReelConfiguration.callback
-        let target = try backend.supabase.auth.getOAuthSignInURL(
-            provider: provider == .apple ? .apple : .google, redirectTo: callback)
-        let result = try await browser.open(target, callback: callback, expectedQuery: "code")
-        try Task.checkCancellation()
-        let session = try await backend.supabase.auth.session(from: result)
-        try backend.establish(session, attempt: attempt)
+        try await backend.authenticate {
+            let callback = ReelConfiguration.callback
+            let target = try backend.supabase.auth.getOAuthSignInURL(
+                provider: provider == .apple ? .apple : .google, redirectTo: callback)
+            let result = try await browser.open(target, callback: callback, expectedQuery: "code")
+            try Task.checkCancellation()
+            return try await backend.supabase.auth.session(from: result)
+        }
         let state = try await refresh()
         return state.active
     }
@@ -120,7 +120,11 @@ final class LiveOnboardingService: OnboardingService {
 
     @discardableResult
     func refresh() async throws -> NativeOnboardingState {
-        let result: NativeOnboardingState = try await requiredBackend().action("native_onboarding_v1", "status", EmptyBody())
+        let backend = try requiredBackend()
+        guard let identity = backend.identity else { throw ReelBackendError.signedOut }
+        let result: NativeOnboardingState = try await backend.action("native_onboarding_v1", "status", EmptyBody())
+        try backend.verify(identity)
+        guard result.accountId == identity.account else { throw ReelBackendError.invalidResponse }
         progress = result
         return result
     }

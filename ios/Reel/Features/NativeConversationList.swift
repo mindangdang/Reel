@@ -14,6 +14,7 @@ struct NativeConversationList: View {
         List {
             if let group, let room = group.room {
                 NavigationLink("내 그룹") { NativeGroupEntry(group: group, room: room, backend: backend) }
+                    .accessibilityIdentifier("native-room-" + room.uuidString.lowercased())
             }
             Section("참여한 그룹") {
                 ForEach(history.filter { $0.id != group?.room }) { item in

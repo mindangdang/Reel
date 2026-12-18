@@ -65,8 +65,12 @@ final class NativeBackendUITests: XCTestCase {
         }
         XCTAssertNotNil(peerMessage,"A separate authenticated peer must observe the authoritative persisted message")
         app.terminate()
+        let initialEnvironment = app.launchEnvironment
+        app.launchEnvironment.removeValue(forKey: "REEL_NATIVE_TEST_EMAIL")
+        app.launchEnvironment.removeValue(forKey: "REEL_NATIVE_TEST_PASSWORD")
         app.launch()
-        XCTAssertTrue(conversations.waitForExistence(timeout:15))
+        XCTAssertTrue(conversations.waitForExistence(timeout:15),
+                      "A cold launch must restore the persisted session without fixture sign-in")
         conversations.tap()
         XCTAssertTrue(room.waitForExistence(timeout:12))
         room.tap()
@@ -95,6 +99,30 @@ final class NativeBackendUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Apple로 로그인"].firstMatch.waitForExistence(timeout:12))
         XCTAssertFalse(app.staticTexts[message].exists)
         shot(app,"native-backend-signed-out")
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["Apple로 로그인"].firstMatch.waitForExistence(timeout:12))
+        XCTAssertFalse(conversations.exists, "Logout must survive a cold launch")
+        app.terminate()
+        app.launchEnvironment = initialEnvironment
+        app.launch()
+        XCTAssertTrue(conversations.waitForExistence(timeout:15), "The same account must be able to sign in again")
+        conversations.tap()
+        XCTAssertTrue(room.waitForExistence(timeout:12))
+        room.tap()
+        XCTAssertTrue(app.staticTexts[message].firstMatch.waitForExistence(timeout:12))
+
+        app.terminate()
+        app.launchEnvironment["REEL_NATIVE_TEST_EMAIL"] = config.users[4].email
+        app.launchEnvironment["REEL_NATIVE_TEST_PASSWORD"] = config.users[4].password
+        app.launch()
+        XCTAssertTrue(conversations.waitForExistence(timeout:15))
+        conversations.tap()
+        XCTAssertTrue(app.staticTexts["아직 개인 대화가 없어요."].waitForExistence(timeout:12),
+                      "The outsider's conversation request must complete before inspecting the room list")
+        XCTAssertFalse(room.exists, "The outsider must not inherit the previous account's room")
+        XCTAssertFalse(app.staticTexts[message].exists)
     }
 
     private struct Page: Decodable {
