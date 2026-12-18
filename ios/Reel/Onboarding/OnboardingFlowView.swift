@@ -39,35 +39,30 @@ private struct IdentityStepView: View {
     @Environment(AppStore.self) private var store
     @Environment(OnboardingModel.self) private var model
     private enum Phase { case ready, checking, failed, underage, verified }
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var phase: Phase = .ready
     @State private var failure: OnboardingFailure?
 
     var body: some View {
         OnboardingPage(title: title, subtitle: subtitle, progress: OnboardingStep.identity.progress) {
-            VStack(spacing: 32) {
+            if showsFacts {
+                // 처음 화면: 큰 그림 대신, 확인하면 무엇이 달라지는지 세 줄로 (2026-12-18 사용자 요청: 세 칸 아이콘 배치를 완전히 바꿈)
+                VStack(alignment: .leading, spacing: 26) {
+                    promise("19.circle.fill", tr("만 19세 이상만 들어와요"), tr("PASS에 등록된 생년월일로 확인해요."))
+                    promise("person.crop.circle.badge.checkmark", tr("한 사람에 계정 하나"), tr("가짜 계정 없이 진짜 사람만 만나요."))
+                    promise("eye.slash.fill", tr("이름과 번호는 보이지 않아요"), tr("상대에게는 나이만 보여요."))
+                }
+                .frame(maxWidth: 340, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .transition(.opacity)
+            } else {
                 Image(systemName: symbol)
                     .font(.system(size: 62, weight: .medium))
-                    .offset(x: showsFacts && phase != .failed ? -6.5 : 0, y: showsFacts ? 2 : 0)  // 방패가 오른쪽에 붙은 그림이라 눈으로 본 가운데에 맞춘다
                     .foregroundStyle(phase == .verified ? .white : .primary)
                     .contentTransition(.symbolEffect(.replace))
-                    .symbolEffect(.pulse, isActive: phase == .checking)
-                    .scaleEffect(showsFacts ? 1 : 0.9)  // 글꼴 크기를 바꾸면 그림이 한 번 깜빡여서 배율로 줄인다
                     .frame(width: 132, height: 132)
                     .modifier(BadgeGlass(tint: phase == .verified ? ReelBrand.accent : nil))
                     .accessibilityHidden(true)
-
-                if showsFacts {
-                    // 세 칸으로 나란히. 글자를 아주 크게 쓰는 사람에게는 세로로 쌓는다.
-                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 20)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-                    layout {
-                        fact("calendar", tr("만 19세 이상"))
-                        fact("person.fill", tr("한 사람 한 계정"))
-                        fact("eye.fill", tr("나이만 공개"))
-                    }
-                    .frame(maxWidth: 360)
-                    .transition(.opacity)
-                }
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
         } footer: {
             OnboardingPrimaryButton(
@@ -91,7 +86,7 @@ private struct IdentityStepView: View {
 
     private var title: String {
         switch phase {
-        case .ready, .checking: tr("PASS로 본인 확인을 해요")
+        case .ready, .checking: tr("Reel은 확인된 사람만 만나요")
         case .failed: tr("인증을 마치지 못했어요")
         case .underage: tr("아직 가입할 수 없어요")
         case .verified: tr("본인인증을 마쳤어요")
@@ -100,7 +95,7 @@ private struct IdentityStepView: View {
 
     private var subtitle: String {
         switch phase {
-        case .ready, .checking: tr("PASS 앱에서 본인인지만 확인하면 끝나요!\n이름과 번호는 꼭 숨겨 드릴게요")
+        case .ready, .checking: tr("PASS로 한 번만 확인하면 돼요.")
         case .failed: failure == .notConnected ? OnboardingFailure.notConnected.message : tr("PASS 앱에서 인증을 끝낸 뒤 다시 시도해 주세요.")
         case .underage: tr("Reel은 만 19세부터 쓸 수 있어요.\n입력한 정보는 저장하지 않았어요.")
         case .verified: tr("만 \(model.verifiedAge ?? 0)세로 확인했어요.")
@@ -142,19 +137,21 @@ private struct IdentityStepView: View {
         }
     }
 
-    private func fact(_ symbol: String, _ title: String) -> some View {
-        VStack(spacing: 10) {
+    /// 왼쪽에 같은 크기의 그림, 오른쪽에 굵은 한 줄과 옅은 설명 한 줄. 선이나 상자는 쓰지 않는다.
+    private func promise(_ symbol: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 16) {
             Image(systemName: symbol)
-                .font(.title2.weight(.semibold))
+                .font(.system(size: 26, weight: .medium))
+                .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(ReelBrand.accent)
-                .frame(height: 30)
+                .frame(width: 34)
                 .accessibilityHidden(true)
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 

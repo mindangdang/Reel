@@ -375,6 +375,7 @@ struct DoneStepView: View {
             ) { start() }
         }
         .onboardingBackHidden(isSaving)
+        .onboardingSwipeBackDisabled()
         .onGeometryChange(for: Bool.self) { $0.size.height < 620 } action: { isCompact = $0 }
         .onAppear {
             Haptic.success()

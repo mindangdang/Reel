@@ -161,6 +161,12 @@ extension View {
         }
     }
 
+    /// 화면을 밀어서 뒤로 가는 몸짓을 이 화면에서만 끈다. 뒤로 버튼은 그대로 둔다.
+    /// iOS 26부터는 화면 가운데를 밀어도 뒤로 가서, 카드를 돌리다가 화면이 넘어가곤 했다 (2026-12-18 사용자 요청).
+    func onboardingSwipeBackDisabled() -> some View {
+        background(SwipeBackBlocker().frame(width: 0, height: 0).accessibilityHidden(true))
+    }
+
     /// 처리 중에 뒤로 가기를 숨긴다. 상단 막대까지 사라지면 화면이 밀리므로 빈 자리를 남긴다.
     func onboardingBackHidden(_ isHidden: Bool) -> some View {
         navigationBarBackButtonHidden(isHidden)
@@ -428,6 +434,30 @@ struct ChipFlowLayout: Layout {
                 x += item.size.width + spacing
             }
             y += height + spacing
+        }
+    }
+}
+
+/// 자기가 든 화면이 보이는 동안 내비게이션의 밀어서 뒤로 가기를 끄고, 떠나면 다시 켠다.
+private struct SwipeBackBlocker: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            setEnabled(false)
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            setEnabled(true)
+        }
+
+        private func setEnabled(_ isEnabled: Bool) {
+            guard let navigation = navigationController else { return }
+            navigation.interactivePopGestureRecognizer?.isEnabled = isEnabled
+            if #available(iOS 26.0, *) { navigation.interactiveContentPopGestureRecognizer?.isEnabled = isEnabled }
         }
     }
 }

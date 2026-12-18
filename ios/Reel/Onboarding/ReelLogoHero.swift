@@ -3,7 +3,7 @@ import SwiftUI
 // A01의 로고 애니메이션. Reel 로고는 처음부터 끝까지 이어진 한 줄이다.
 // 1) 그 줄이 그려지며 로고가 된다.  2) 문구의 첫 마디: 왼쪽 끝에서 빛 둘이 들어온다.
 // 3) 둘째 마디: 오른쪽 끝에서 다른 빛 둘이 들어와 가운데서 만나고, 줄 전체로 번진다.
-// 한 글자씩 쓰고 지우는 문구와 속도는 Seazon LoginView(OnboardingIdentityLoop) 그대로다.
+// 문구는 한 문장씩 스르륵 떠올랐다가 스르륵 사라진다. 타자 치듯 한 글자씩 쓰지 않는다 (2026-12-18 사용자 요청).
 
 /// 로고 그림(1983×1054)의 튜브 한가운데를 따라가는 선. 로고 그림이 바뀌면 점도 다시 따야 한다.
 struct ReelLogoLine: Shape {
@@ -52,21 +52,22 @@ struct ReelLogoHero: View {
     @State private var spread: CGFloat = 0
     @State private var spreadGlow = 0.0
     @State private var halo = 0.0
-    @State private var text = ""
-    @State private var showsCursor = false
+    /// 지금 보이는 문장의 두 줄과, 줄마다 떠오른 정도
+    @State private var lines = ["", ""]
+    @State private var firstShown = false
+    @State private var secondShown = false
+    @State private var didGreet = false
 
-    /// 짧고 당당한 한마디 (2026-12-18 사용자 선택: 이야기 투는 "너무 별로", 짧은 선언형으로).
-    /// 두 마디가 한 벌이다. 한 벌씩 차례로 돌아간다. 새 문구는 여기에 더하고 Onboarding.xcstrings에 번역을 넣는다.
+    /// 문장마다 Reel이 들어간다 (2026-12-18 사용자 요청). 두 줄이 한 문장이다.
+    /// 한 문장씩 차례로 돌아간다. 새 문구는 여기에 더하고 Onboarding.xcstrings에 번역을 넣는다.
     static var phrases: [[String]] {
         [
-            [tr("소개팅 말고"), tr("자만추")],
-            [tr("둘이 나가서"), tr("넷이 놀아요")],
-            [tr("자만추,"), tr("이제 만들어서 해요")],
-            [tr("친구 한 명이면"), tr("준비 끝")],
-            [tr("이번 주말,"), tr("2 대 2 어때요?")],
-            [tr("어색한 건"), tr("친구가 맡아요")],
-            [tr("상대 팀은"), tr("Reel이 찾아요")],
-            [tr("혼자 말고"), tr("둘이 와요")]
+            [tr("소개팅 말고"), tr("Reel에서 자만추")],
+            [tr("친구랑 둘이 오면"), tr("Reel에서 넷이 놀아요")],
+            [tr("이번 주말 2 대 2"), tr("Reel이 찾아 줄게요")],
+            [tr("어색한 건 친구가"), tr("상대 팀은 Reel이")],
+            [tr("친구 한 명이면"), tr("Reel 준비 끝")],
+            [tr("혼자 말고 둘이"), tr("Reel에서 만나요")]
         ]
     }
     @ScaledMetric(relativeTo: .largeTitle) private var textSize: CGFloat = 34
@@ -98,15 +99,9 @@ struct ReelLogoHero: View {
             }
             .frame(width: width, height: width * ReelLogoLine.canvas.height / ReelLogoLine.canvas.width) }
 
-            HStack(spacing: 3) {
-                Text(text.isEmpty ? " " : text)
-                    .font(.system(size: fittedSize, weight: .bold))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: !reduceMotion, vertical: true)
-                Capsule()
-                    .fill(ReelBrand.accent)
-                    .frame(width: 3, height: fittedSize)
-                    .opacity(showsCursor ? 1 : 0)
+            VStack(spacing: 4) {
+                line(lines[0], isShown: firstShown)
+                line(lines[1], isShown: secondShown)
             }
         }
         .frame(maxWidth: .infinity)
@@ -114,6 +109,17 @@ struct ReelLogoHero: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Reel. " + Self.phrases[0].joined(separator: ". "))
         .task { await run() }
+    }
+
+    /// 한 줄이 흐릿하게 아래에서 떠올라 또렷해진다
+    private func line(_ text: String, isShown: Bool) -> some View {
+        Text(text.isEmpty ? " " : text)
+            .font(.system(size: fittedSize, weight: .bold))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: !reduceMotion, vertical: true)
+            .opacity(isShown ? 1 : 0)
+            .blur(radius: isShown ? 0 : 9)
+            .offset(y: isShown ? 0 : 10)
     }
 
     private var logo: some View {
@@ -156,7 +162,9 @@ struct ReelLogoHero: View {
             isComplete = true
             halo = 0.6
             fittedSize = min(textSize, 30)
-            text = Self.phrases[0].joined(separator: "\n")
+            lines = Self.phrases[0]
+            firstShown = true
+            secondShown = true
             return
         }
         if showsLogo, !isComplete {
@@ -172,21 +180,13 @@ struct ReelLogoHero: View {
             let pair = phrases[turn % phrases.count]
             turn += 1
             reset()
-            guard await pause(0.6) else { return }
+            guard await pause(turn == 1 ? 0.5 : 0.15) else { return }
 
-            withAnimation(.easeOut(duration: 0.3)) { leftGlow = 1 }
-            withAnimation(.easeInOut(duration: 2.6)) { left = 0.40 }
-            guard await write(pair[0], hold: 1.2) else { return }
-
-            withAnimation(.easeOut(duration: 0.3)) { rightGlow = 1 }
-            withAnimation(.easeInOut(duration: 1.6)) { right = 0.5 }
-            withAnimation(.easeIn(duration: 0.5).delay(1.1)) { left = 0.5 }
-            withAnimation(.easeOut(duration: 0.35).delay(1.6)) { leftGlow = 0; rightGlow = 0 }
-            withAnimation(.easeOut(duration: 0.15).delay(1.6)) { spreadGlow = 1 }
-            withAnimation(.easeOut(duration: 1.1).delay(1.6)) { spread = 0.5; halo = 1 }
-            withAnimation(.easeInOut(duration: 1.2).delay(2.15)) { spreadGlow = 0 }
-            withAnimation(.easeInOut(duration: 1.8).delay(2.8)) { halo = 0.6 }
-            guard await write(pair[1], hold: 2.0) else { return }
+            if showsLogo {
+                withAnimation(.easeOut(duration: 0.3)) { leftGlow = 1 }
+                withAnimation(.easeInOut(duration: 2.6)) { left = 0.40 }
+            }
+            guard await present(pair) else { return }
         }
     }
 
@@ -197,26 +197,31 @@ struct ReelLogoHero: View {
         leftGlow = 0
         rightGlow = 0
         spreadGlow = 0
-        text = ""
-        showsCursor = false
     }
 
-    private func write(_ phrase: String, hold: Double = 1.0) async -> Bool {
-        let size = min(textSize, 44)
-        let width = (phrase as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: size, weight: .bold)]).width
+    /// 한 문장을 띄운다: 첫 줄이 스르륵, 조금 뒤 둘째 줄이 스르륵. 잠시 머문 뒤 함께 스르륵 사라진다.
+    /// 떠오를 때 손에 살짝 진동이 온다. 처음 한 번은 "톡-톡" 두 번, 그 뒤로는 아주 약하게 한 번.
+    private func present(_ pair: [String]) async -> Bool {
+        let size = min(textSize, 40)
+        let font = UIFont.systemFont(ofSize: size, weight: .bold)
+        let width = pair.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         fittedSize = width > available ? size * available / width : size
-        showsCursor = true
-        for character in phrase {
-            text.append(character)
-            guard await pause(0.105) else { return false }
+        lines = pair
+
+        withAnimation(.easeOut(duration: 1.0)) { firstShown = true }
+        withAnimation(.easeOut(duration: 1.0).delay(0.28)) { secondShown = true }
+        if !didGreet {
+            didGreet = true
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.85)
+            guard await pause(0.12) else { return false }
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.45)
+        } else {
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.4)
         }
-        guard await pause(hold) else { return false }
-        while !text.isEmpty {
-            text.removeLast()
-            guard await pause(0.062) else { return false }
-        }
-        showsCursor = false
-        return await pause(0.2)
+        guard await pause(3.0) else { return false }
+
+        withAnimation(.easeIn(duration: 0.7)) { firstShown = false; secondShown = false }
+        return await pause(0.95)
     }
 
     private func pause(_ seconds: Double) async -> Bool {
