@@ -72,7 +72,7 @@ final class OnboardingSmokeTests: XCTestCase {
         shot("06-region")
     }
 
-    /// 선택 정보를 건너뛰고 → 완성 카드 → 친구 초대는 나중에 → 가입 결과.
+    /// 선택 정보를 건너뛰고 → 카드를 만드는 동안 기다림 → 완성 카드 → 친구 초대는 나중에 → 가입 뒤 팀 흐름(팀원 없음).
     func testSkipExtrasAndFinish() {
         app.launchArguments += ["-onboarding", "-step", "extras"]
         app.launch()
@@ -86,7 +86,36 @@ final class OnboardingSmokeTests: XCTestCase {
         see("같이 나갈 친구를 골라요")
         shot("09-friend")
         tap("나중에")
-        XCTAssertTrue(app.navigationBars["온보딩 결과"].waitForExistence(timeout: 10), "가입이 끝나면 결과 화면으로 간다")
-        see("하늘")
+        // 가입이 끝나면 팀 흐름으로 간다. 초대를 보내지 않았으니 기다릴 친구가 없다.
+        see("아직 팀원이 없어요")
+        see("친구를 초대하면 팀이 만들어져요.")
+        shot("10-team-empty")
+        // 초대를 건너뛴 사람은 친구 고르기로 돌아갈 수 있다.
+        tap("친구 초대하기")
+        see("같이 나갈 친구를 골라요")
+    }
+
+    /// 가입 뒤 팀 흐름: 우리 팀이 생겼어요 → 팀 이름 → 되는 날 → 하고 싶은 것 → 약속 올림.
+    /// `-teamstage created`는 친구가 이미 수락한 상태에서 시작한다.
+    func testTeamFlowFromCreatedToReady() {
+        app.launchArguments += ["-teamstage", "created"]
+        app.launch()
+        see("우리 팀이 생겼어요!")
+        shot("11-team-created")
+        tap("팀 프로필 만들기")
+        see("팀 이름을 지어 주세요")
+        tap("하늘지우")  // 두 사람 이름으로 만든 예시
+        tap("다음")
+        see("언제 만날까요?")
+        let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "요일")).firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 10), "고를 날이 보여야 한다")
+        day.tap()
+        tap("다음")
+        see("만나서 뭐 할까요?")
+        tap("밥")
+        tap("약속 올리기")
+        see("약속을 올렸어요!")
+        see("하늘지우")
+        shot("12-team-ready")
     }
 }

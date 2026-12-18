@@ -85,14 +85,48 @@ final class DemoOnboardingService: OnboardingService {
         "music", "concert", "kpop", "game", "escape", "book", "language", "fashion", "perfume", "dog", "cat", "mbti", "deeptalk", "memes"
     ]
 
-    /// 초대한 친구(또는 처음 초대를 보낸 친구)가 바로 수락한 것으로 본다. 실제 팀 형성은 서버가 한다.
+    /// 서버가 프로필을 저장하고 카드를 만드는 데 걸리는 시간을 흉내 낸다.
+    func saveProfile(_ model: OnboardingModel) async throws {
+        try await wait(2.6)
+    }
+
+    /// 초대 링크로 들어온 사람은 초대한 친구와 바로 한 팀이다. 내가 초대를 보낸 경우에는 아직 팀원이 없고,
+    /// 가입 뒤 "답장을 기다려요" 화면에서 처음 초대한 친구가 잠시 뒤 수락한 것으로 본다. 실제 팀 형성은 서버가 한다.
     func register(_ model: OnboardingModel) async throws -> OnboardingTeammate? {
         try await wait(1.0)
         var saved = providers
         if !saved.contains(model.provider.rawValue) { saved.append(model.provider.rawValue) }
         defaults.set(saved, forKey: Self.registryKey)
         if let inviter = model.inviter { return OnboardingTeammate(name: inviter.name, colorIndex: inviter.colorIndex, photo: inviter.photo) }
-        return model.invited.first.map { OnboardingTeammate(name: $0.name, photo: $0.photo) }
+        waiting = model.invited.first.map { OnboardingTeammate(name: $0.shownName, photo: $0.member?.photo ?? $0.photo) }
+        return nil
+    }
+
+    /// 수락을 기다리는 친구 (시연에서는 처음 초대한 친구)
+    private var waiting: OnboardingTeammate?
+
+    func waitForTeammate() async throws -> OnboardingTeammate {
+        try await wait(4.5)
+        return waiting ?? OnboardingTeammate(name: "지우")
+    }
+
+    func answerInvite(token: String, accept: Bool) async throws {
+        try await wait(0.8)
+    }
+
+    func saveTeam(_ team: TeamProfile) async throws {
+        try await wait(0.8)
+    }
+
+    /// 친구가 내일·모레와 다음 주말을 골라 둔 것으로 본다.
+    func teammateDays() async throws -> Set<Date> {
+        try await wait(0.3)
+        let today = Calendar.current.startOfDay(for: .now)
+        return Set([1, 2, 5, 8, 9].compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) })
+    }
+
+    func savePlan(_ plan: TeamPlan) async throws {
+        try await wait(1.0)
     }
 
     func deleteAccount() {
@@ -188,7 +222,7 @@ extension OnboardingModel {
             // 확인용: `-gender female|male|other`로 성별을 바꿔 볼 수 있다 (키 범위 확인 등).
             gender = UserDefaults.standard.string(forKey: "gender").flatMap(Gender.init(rawValue:)) ?? .male
         }
-        if target.rawValue > OnboardingStep.region.rawValue { setRegionName("마포구"); nickname = "하늘" }
+        if target.rawValue > OnboardingStep.region.rawValue { setRegionName("마포구"); nickname = UserDefaults.standard.string(forKey: "nickname") ?? "하늘" }
         if target.rawValue > OnboardingStep.bio.rawValue { bio = "주말엔 새로 생긴 카페를 찾아다녀요" }
         if target.rawValue > OnboardingStep.interests.rawValue { interests = ["coffee", "run", "show"] }
         path = flow.filter { $0.rawValue <= target.rawValue }

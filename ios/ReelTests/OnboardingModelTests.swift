@@ -281,6 +281,24 @@ final class OnboardingModelTests: XCTestCase {
         model.nickname = "하늘"
         model.finish(into: store, teammate: nil)
         XCTAssertNil(store.inviter, "수락한 친구가 없으면 팀을 만들지 않는다")
+        XCTAssertTrue(store.invited.isEmpty)
+    }
+
+    /// 초대를 보낸 친구들은 가입 뒤 "답장을 기다려요" 화면으로 넘어간다. 가입한 친구는 앱 알림, 아닌 친구는 문자로 초대가 갔다.
+    func testFinishHandsInvitedFriendsToTheApp() {
+        let model = makeModel()
+        let store = AppStore()
+        model.nickname = "하늘"
+        let member = ReelMember(nickname: "민서", age: 25, region: "마포구", bio: "", interests: [], colorIndex: 2)
+        model.invited = [
+            OnboardingFriend(name: "김민서", phone: "01011112222", phones: ["01011112222"], member: member),
+            OnboardingFriend(name: "지우", phone: "01033334444", phones: ["01033334444"])
+        ]
+        model.finish(into: store, teammate: nil)
+        XCTAssertEqual(store.invited.map(\.name), ["민서", "지우"])
+        XCTAssertEqual(store.invited.map(\.isMember), [true, false])
+        XCTAssertNil(store.inviter, "수락하기 전에는 팀원이 없다")
+        XCTAssertEqual(store.phase, .main)
     }
 
     // MARK: 전화번호 인증으로 가입하는 길

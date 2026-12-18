@@ -14,11 +14,21 @@ struct RegionStepView: View {
     @State private var isLocating = false
     @State private var notice: Notice?
     @State private var hasTried = false
+    /// 위치를 찾지 못하면 매번 다시 묻는 창 (2026-12-18 밤 사용자 요청). 한 번 거절한 뒤에는 iOS 권한 창이 다시 뜨지 않아서,
+    /// 우리 창에서 왜 필요한지 말하고 설정으로 보내거나 다시 찾게 한다.
+    @State private var locationAsk: LocationAsk?
     @FocusState private var isFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
     private enum Notice: Equatable { case denied, failed, unnamed, approximate, format, broad, unknown }
+    private enum LocationAsk: String, Identifiable {
+        /// 권한이 꺼져 있다. 설정에서만 켤 수 있다.
+        case denied
+        /// 권한은 있는데(또는 아직 답하지 않았는데) 위치가 오지 않았다. 다시 찾으면 iOS 권한 창이 다시 뜰 수 있다.
+        case failed
+        var id: String { rawValue }
+    }
 
     private static let seoul = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 37.5535, longitude: 126.9810),
@@ -101,7 +111,32 @@ struct RegionStepView: View {
         }
         .onChange(of: scenePhase) {
             // 설정에서 위치를 켜고 돌아오면 이어서 찾는다.
-            if scenePhase == .active, notice == .denied, locator.isAllowed { Task { await useCurrentLocation() } }
+            if scenePhase == .active, notice == .denied, locator.isAllowed {
+                locationAsk = nil
+                Task { await useCurrentLocation() }
+            }
+        }
+        .sheet(item: $locationAsk) { ask in
+            OnboardingSheet(
+                title: ask == .denied ? tr("위치를 켜 주시겠어요?") : tr("위치를 찾지 못했어요"),
+                message: ask == .denied
+                    ? tr("가까운 팀을 찾을 때만 써요.\n설정에서 위치를 ‘앱을 사용하는 동안’으로 바꿔 주세요.")
+                    : tr("위치 권한이 켜져 있는지 확인하고 다시 찾아볼게요.\n상대에게는 구 이름만 보여요.")
+            ) {
+                OnboardingPrimaryButton(title: ask == .denied ? tr("설정 열기") : tr("다시 찾기"), isWide: true, showsArrow: false) {
+                    locationAsk = nil
+                    if ask == .denied {
+                        if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
+                    } else {
+                        Task { await useCurrentLocation() }
+                    }
+                }
+                Button {
+                    locationAsk = nil
+                    isFocused = true
+                } label: { OnboardingSecondaryLabel(title: tr("동네 이름을 직접 적을게요"), isWide: true) }
+                    .onboardingSecondaryButton()
+            }
         }
     }
 
@@ -254,8 +289,10 @@ struct RegionStepView: View {
             Haptic.select()
         } catch RegionLocator.Failure.denied {
             notice = .denied
+            if model.path.last == .region { locationAsk = .denied }
         } catch {
             notice = .failed
+            if model.path.last == .region { locationAsk = .failed }
         }
     }
 

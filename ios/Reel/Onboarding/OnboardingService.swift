@@ -49,7 +49,9 @@ protocol OnboardingService: AnyObject {
     func checkFace(_ photo: UIImage) async throws
     /// 주소록에서 고른 번호가 이미 가입한 회원이면 그 프로필. 연락처 검색을 허용한 회원만 돌려줘야 한다.
     func member(forPhoneKey key: String) -> ReelMember?
-    /// 친구들에게 초대를 보낸다.
+    /// 친구들에게 초대를 보낸다. 번호마다 서버가 보내는 길이 다르다 (2026-12-18 사용자 요청):
+    ///   · 아직 가입하지 않은 번호 → 문자. 예: "○○ 님이 Reel 팀원으로 초대했어요. 아래 링크를 눌러 함께해요. https://…(초대 링크)"
+    ///   · 이미 가입한 번호 → 앱 푸시 알림. 누르면 앱이 열리고 "○○ 님이 팀원으로 초대했어요" 화면(AppStore.pendingInvite)이 뜬다.
     func sendInvites(to phones: [String]) async throws
     /// 초대 링크의 토큰으로 초대한 친구를 찾는다.
     func inviter(token: String, nameHint: String?) -> OnboardingInviter?
@@ -57,8 +59,20 @@ protocol OnboardingService: AnyObject {
     func makeAIPhotos(from original: UIImage) async throws -> AIPhotoResult
     /// 관심사를 고른 사람 수. 모르면 nil이고 화면은 숫자를 숨긴다.
     func interestPeople(for id: String) -> Int?
+    /// 적은 프로필을 서버에 저장하고 프로필 카드를 준비한다. 완성 카드 바로 앞의 "만들고 있어요" 화면이 이 일을 기다린다.
+    func saveProfile(_ model: OnboardingModel) async throws
     /// 가입을 저장한다. 이미 한 팀이 된 친구가 있으면 돌려준다.
     func register(_ model: OnboardingModel) async throws -> OnboardingTeammate?
+    /// 내가 보낸 초대의 답을 기다린다. 가장 먼저 수락한 친구를 돌려준다. 그때까지 끝나지 않는다.
+    func waitForTeammate() async throws -> OnboardingTeammate
+    /// 앱 알림으로 받은 초대에 답한다.
+    func answerInvite(token: String, accept: Bool) async throws
+    /// 팀 프로필(이름·소개)을 저장한다.
+    func saveTeam(_ team: TeamProfile) async throws
+    /// 팀원이 이미 골라 둔 되는 날. 아직 고르지 않았으면 비어 있다.
+    func teammateDays() async throws -> Set<Date>
+    /// 약속(되는 날·하고 싶은 것)을 올린다. 이때부터 상대 팀 찾기가 시작된다.
+    func savePlan(_ plan: TeamPlan) async throws
     /// 계정을 지운다.
     func deleteAccount()
 }
@@ -76,7 +90,13 @@ final class UnconnectedOnboardingService: OnboardingService {
     func inviter(token: String, nameHint: String?) -> OnboardingInviter? { nil }
     func makeAIPhotos(from original: UIImage) async throws -> AIPhotoResult { throw OnboardingFailure.notConnected }
     func interestPeople(for id: String) -> Int? { nil }
+    func saveProfile(_ model: OnboardingModel) async throws { throw OnboardingFailure.notConnected }
     func register(_ model: OnboardingModel) async throws -> OnboardingTeammate? { throw OnboardingFailure.notConnected }
+    func waitForTeammate() async throws -> OnboardingTeammate { throw OnboardingFailure.notConnected }
+    func answerInvite(token: String, accept: Bool) async throws { throw OnboardingFailure.notConnected }
+    func saveTeam(_ team: TeamProfile) async throws { throw OnboardingFailure.notConnected }
+    func teammateDays() async throws -> Set<Date> { throw OnboardingFailure.notConnected }
+    func savePlan(_ plan: TeamPlan) async throws { throw OnboardingFailure.notConnected }
     func deleteAccount() {}
 }
 

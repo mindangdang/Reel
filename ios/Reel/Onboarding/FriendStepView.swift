@@ -170,8 +170,12 @@ struct FriendStepView: View {
 
     private var subtitle: String {
         if model.hasInvited {
-            guard model.invited.count > 1 else { return tr("친구가 수락하면 바로 한 팀이에요!") }
-            return tr("\(model.invited.count)명에게 초대장을 보냈어요.") + "\n" + tr("제일 먼저 수락한 친구랑 한 팀이에요!")
+            // 초대가 어떻게 갔는지 알려 준다: 이미 Reel에 있는 친구에게는 앱 알림, 아직 없는 친구에게는 문자 (2026-12-18 사용자 요청).
+            let members = model.invited.filter { $0.member != nil }.count
+            let way = members == 0 ? tr("문자로 초대 링크를 보냈어요.")
+                : members == model.invited.count ? tr("Reel 알림으로 초대를 보냈어요.")
+                : tr("Reel에 있는 친구에겐 알림으로,\n아직 없는 친구에겐 문자로 보냈어요.")
+            return way + "\n" + (model.invited.count > 1 ? tr("제일 먼저 수락한 친구랑 한 팀이에요!") : tr("친구가 수락하면 바로 한 팀이에요!"))
         }
         guard let first = model.friends.first else { return tr("Reel은 친구와 둘이 한 팀이에요.\n주소록에서 5명까지 고를 수 있어요.") }
         return model.friends.count > 1 ? tr("제일 먼저 수락한 친구랑 한 팀이에요!") + "\n" + tr("번호는 초대를 보낼 때만 써요.") : tr("\(shown(first.phone))\n번호는 초대를 보낼 때만 써요.")
@@ -527,11 +531,8 @@ private struct FriendFace: View {
             if let photo = friend.member.map(\.photo) ?? friend.photo {
                 Image(uiImage: photo).resizable().scaledToFill()
             } else {
-                Text(friend.shownName.prefix(1))
-                    .font(.system(size: size * 0.4, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(PersonPalette.color(at: friend.member?.colorIndex ?? 6))
+                // 사진이 없으면 앱 기본 프로필 그림을 쓴다 (2026-12-18 밤 사용자 요청: 시즌의 기본 프로필).
+                Image("DefaultProfile").resizable().scaledToFill()
             }
         }
         .frame(width: size, height: size)

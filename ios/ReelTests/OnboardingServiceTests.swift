@@ -31,6 +31,12 @@ final class OnboardingServiceTests: XCTestCase {
         await assertNotConnected({ try await service.sendInvites(to: ["+82 10-1234-5678"]) }, "초대")
         await assertNotConnected({ _ = try await service.makeAIPhotos(from: photo) }, "AI 사진")
         await assertNotConnected({ _ = try await service.register(model) }, "가입 저장")
+        await assertNotConnected({ try await service.saveProfile(model) }, "프로필 저장")
+        await assertNotConnected({ _ = try await service.waitForTeammate() }, "팀원 기다리기")
+        await assertNotConnected({ try await service.answerInvite(token: "abc", accept: true) }, "받은 초대에 답하기")
+        await assertNotConnected({ try await service.saveTeam(TeamProfile(name: "하늘지우")) }, "팀 저장")
+        await assertNotConnected({ _ = try await service.teammateDays() }, "팀원이 고른 날")
+        await assertNotConnected({ try await service.savePlan(TeamPlan(days: [.now], activities: ["meal"])) }, "약속 올리기")
         XCTAssertNil(service.member(forPhoneKey: "821012345678"))
         XCTAssertNil(service.inviter(token: "abc", nameHint: "지우"))
         XCTAssertNil(service.interestPeople(for: "coffee"))
@@ -113,6 +119,33 @@ final class OnboardingServiceTests: XCTestCase {
         let deleted = try await demo.signIn(with: .google)
         XCTAssertFalse(deleted, "계정을 지우면 가입 기록도 없어진다")
         XCTAssertNil(model.inviter)
+    }
+
+    /// 내가 초대를 보낸 경우에는 가입 직후 팀원이 없다. 처음 초대한 친구가 "답장을 기다려요" 화면에서 수락한다.
+    func testRegisterAfterSendingInvitesWaitsForTheFirstFriend() async throws {
+        let demo = makeDemo()
+        let model = OnboardingModel(service: demo)
+        model.begin(with: .apple)
+        let member = ReelMember(nickname: "민서", age: 25, region: "마포구", bio: "", interests: [], colorIndex: 2)
+        model.invited = [
+            OnboardingFriend(name: "김민서", phone: "01011112222", phones: ["01011112222"], member: member),
+            OnboardingFriend(name: "지우", phone: "01033334444", phones: ["01033334444"])
+        ]
+        let teammate = try await demo.register(model)
+        XCTAssertNil(teammate, "초대를 보낸 사람은 가입 직후에 아직 팀원이 없다")
+        let accepted = try await demo.waitForTeammate()
+        XCTAssertEqual(accepted.name, "민서", "처음 초대한 친구가 수락한다. 가입한 친구는 Reel 닉네임으로 보인다")
+    }
+
+    func testTeammateDaysStayInsideTheNextTwoWeeks() async throws {
+        let days = try await makeDemo().teammateDays()
+        XCTAssertFalse(days.isEmpty)
+        let today = Calendar.current.startOfDay(for: .now)
+        let last = Calendar.current.date(byAdding: .day, value: TeamPlan.dayCount - 1, to: today)!
+        for day in days {
+            XCTAssertEqual(day, Calendar.current.startOfDay(for: day), "날은 하루의 시작으로 맞춘다")
+            XCTAssertTrue((today...last).contains(day), "고를 수 있는 \(TeamPlan.dayCount)일 안의 날이어야 한다: \(day)")
+        }
     }
 
     func testInviteLinks() {

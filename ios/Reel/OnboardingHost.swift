@@ -14,6 +14,13 @@ final class AppStore {
     /// 초대한 친구. 초대를 건너뛰면 nil이다.
     var inviter: User?
     var tagline = ""
+    /// 내가 초대를 보낸 친구들. 아직 아무도 수락하지 않았으면 답장을 기다리는 화면에 보인다.
+    var invited: [InvitedFriend] = []
+    /// 앱 알림으로 받은, 아직 답하지 않은 초대. 서버가 붙으면 알림을 눌렀을 때 여기에 넣는다.
+    var pendingInvite: OnboardingInviter?
+    /// 만든 팀 프로필과 올린 약속
+    var team: TeamProfile?
+    var plan: TeamPlan?
 
     func createTeam(tagline: String) { self.tagline = tagline }
 

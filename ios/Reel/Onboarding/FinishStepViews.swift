@@ -45,11 +45,7 @@ struct InviteHero: View {
             if let photo = inviter.photo {
                 Image(uiImage: photo).resizable().scaledToFill()
             } else {
-                Text(inviter.name.prefix(1))
-                    .font(.system(size: 46, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(PersonPalette.color(at: inviter.colorIndex))
+                Image("DefaultProfile").resizable().scaledToFill()
             }
         }
         .frame(width: 116, height: 116)
@@ -101,7 +97,9 @@ struct ExtrasStepView: View {
                     model.advance(from: .extras)
                 } label: { OnboardingSecondaryLabel(title: tr("건너뛰기")) }
                     .onboardingSecondaryButton()
-                OnboardingPrimaryButton(title: tr("다음")) { model.advance(from: .extras) }
+                OnboardingPrimaryButton(title: tr("다음"), demo: model.demoChoices([("카드 만들기 실패", .failed)]) { model.advance(from: .extras) }) {
+                    model.advance(from: .extras)
+                }
             }
         }
     }
@@ -294,19 +292,39 @@ struct ExtrasStepView: View {
 
 // MARK: - 완성된 프로필 카드
 
-/// 동의 직후에 한 번 보여 준다. 상대 팀에게 보이는 모습 그대로다.
+/// 선택 정보 다음에 온다. 먼저 서버가 프로필을 저장하는 동안 "만들고 있어요"를 보여 주고(2026-12-18 밤 사용자 요청),
+/// 끝나면 완성된 카드가 돌면서 나타난다. 카드는 상대 팀에게 보이는 모습 그대로다.
 struct DoneStepView: View {
     @Environment(AppStore.self) private var store
     @Environment(OnboardingModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isShown = false
+    private enum Phase { case building, failed, ready }
+    @State private var phase: Phase = .building
     @State private var isCompact = false
     @State private var isSaving = false
     @State private var warning: String?
 
+    /// 프로필을 저장한다. 끝나면 카드를 보여 주고, 실패하면 다시 시도할 수 있게 한다.
+    private func build() async {
+        withAnimation(.rState) { phase = .building }
+        warning = nil
+        do {
+            try await model.service.saveProfile(model)
+            guard model.path.last == .done else { return }
+            Haptic.success()
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { phase = .ready }
+        } catch {
+            Haptic.warning()
+            let failure = error.onboardingFailure
+            warning = failure == .notConnected ? failure.message : tr("연결을 확인하고 다시 눌러 주세요.")
+            withAnimation(.rState) { phase = .failed }
+        }
+    }
+
     /// 친구 초대가 남아 있으면 그리로 넘어가고, 아니면(초대받아 들어온 사람) 여기서 가입을 저장한다.
     private func start() {
         guard !isSaving else { return }
+        if phase == .failed { Task { await build() }; return }
         if model.invitesAfterCard { model.advance(from: .done); return }
         Task {
             isSaving = true
@@ -324,43 +342,62 @@ struct DoneStepView: View {
         }
     }
 
+    private var title: String {
+        switch phase {
+        case .building: tr("프로필 카드를 만들고 있어요")
+        case .failed: tr("카드를 만들지 못했어요")
+        case .ready: tr("프로필이 완성됐어요!")
+        }
+    }
+
     var body: some View {
         OnboardingPage(
-            title: tr("프로필이 완성됐어요!"),
-            subtitle: warning ?? "",
+            title: title,
+            subtitle: warning ?? (phase == .building ? tr("잠시만 기다려 주세요.") : ""),
             isWarning: warning != nil,
             progress: model.progress(.done)
         ) {
-            HoloProfileCard(info: HoloCardInfo(
-                photo: model.photo,
-                name: model.nickname.trimmingCharacters(in: .whitespaces),
-                detail: tr("만 \(model.verifiedAge ?? 0)세") + " · " + model.region,
-                bio: model.bio.trimmingCharacters(in: .whitespacesAndNewlines),
-                tags: InterestCategory.all.flatMap(\.items).filter { model.interests.contains($0) }.prefix(6).map { InterestCategory.label(for: $0) },
-                facts: facts,
-                about: about,
-                photoIsAI: model.photoIsAI,
-                isAgeVerified: !model.ageIsSelfReported,
-                teammate: teammate.map { tr("\($0) 님과 한 팀") },
-                socials: SocialKind.allCases.compactMap { kind in model.socials[kind.rawValue].map { kind.title + " @" + $0 } }
-            ))
+            ZStack {
+                if phase == .ready {
+                    ProfileCard(info: ProfileCardInfo(
+                        photo: model.photo,
+                        name: model.nickname.trimmingCharacters(in: .whitespaces),
+                        detail: tr("만 \(model.verifiedAge ?? 0)세") + " · " + model.region,
+                        bio: model.bio.trimmingCharacters(in: .whitespacesAndNewlines),
+                        tags: InterestCategory.all.flatMap(\.items).filter { model.interests.contains($0) }.prefix(6).map { InterestCategory.label(for: $0) },
+                        facts: facts,
+                        about: about,
+                        photoIsAI: model.photoIsAI,
+                        isAgeVerified: !model.ageIsSelfReported,
+                        teammate: teammate.map { tr("\($0) 님과 한 팀") },
+                        socials: SocialKind.allCases.compactMap { kind in model.socials[kind.rawValue].map { kind.title + " @" + $0 } }
+                    ))
+                    .transition(.opacity)
+                } else {
+                    ProfileCardPlaceholder(photo: model.photo)
+                        .scaleEffect(isCompact ? 0.76 : 1)
+                        .opacity(phase == .failed ? 0.45 : 1)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                }
+            }
             // 작은 화면(iPhone SE 등)에서는 카드를 줄여서 아래 설명과 버튼이 가려지지 않게 한다.
             .frame(width: isCompact ? 244 : 320, height: isCompact ? 328 : 430)
-            .opacity(isShown ? 1 : 0)
         } footer: {
             OnboardingPrimaryButton(
-                title: model.invitesAfterCard ? tr("다음") : tr("시작하기"),
+                title: phase == .failed ? tr("다시 시도") : model.invitesAfterCard ? tr("다음") : tr("시작하기"),
+                showsArrow: phase != .failed,
                 isBusy: isSaving,
-                demo: model.invitesAfterCard ? [] : model.demoChoices([("저장 실패", .failed)]) { start() }
+                demo: phase != .ready || model.invitesAfterCard ? [] : model.demoChoices([("저장 실패", .failed)]) { start() }
             ) { start() }
+            // 만드는 동안에는 자리만 남긴다 (없애면 화면이 출렁인다).
+            .opacity(phase == .building ? 0 : 1)
+            .disabled(phase == .building)
+            .accessibilityHidden(phase == .building)
         }
-        .onboardingBackHidden(isSaving)
+        .onboardingBackHidden(isSaving || phase == .building)
         .onboardingSwipeBackDisabled()
         .onGeometryChange(for: Bool.self) { $0.size.height < 620 } action: { isCompact = $0 }
-        .onAppear {
-            Haptic.success()
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { isShown = true }
-        }
+        .task { if phase == .building { await build() } }
     }
 
     private var facts: [String] {

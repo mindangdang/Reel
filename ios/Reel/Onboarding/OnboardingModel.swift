@@ -364,6 +364,7 @@ final class OnboardingModel {
         if let teammate {
             store.inviter = User(id: "friend", name: teammate.name, age: user.age, gender: user.gender, colorIndex: teammate.colorIndex, photo: teammate.photo)
         }
+        store.invited = invited.map { InvitedFriend(name: $0.shownName, photo: $0.member?.photo ?? $0.photo, isMember: $0.member != nil) }
         store.createTeam(tagline: user.bio)
         store.phase = .main
         // 초대 링크는 한 번 쓰면 끝이다. 로그아웃한 뒤 시작 화면에 예전 초대가 다시 보이지 않게 지운다.
