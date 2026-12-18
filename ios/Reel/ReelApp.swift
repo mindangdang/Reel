@@ -38,7 +38,17 @@ struct ReelApp: App {
                         onboarding.applyServerState(state, into: store)
                     }
                 } catch {
-                    if !Task.isCancelled { store.problem = error.localizedDescription }
+                    if !Task.isCancelled {
+                        #if DEBUG
+                        if case .superseded? = error as? ReelBackendError,
+                           ProcessInfo.processInfo.arguments.contains("-native-backend-test"),
+                           let context = live.backend?.testSupersededContext {
+                            store.problem = error.localizedDescription + " [" + context + "]"
+                        } else { store.problem = error.localizedDescription }
+                        #else
+                        store.problem = error.localizedDescription
+                        #endif
+                    }
                 }
             }
             .task {

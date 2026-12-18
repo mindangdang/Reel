@@ -100,7 +100,17 @@ final class ReelBackend {
     private(set) var restoring = false
     #if DEBUG
     private var droppedTestAcknowledgement = false
+    private(set) var testSupersededContext: String?
     #endif
+
+    private func superseded(_ context: String) -> ReelBackendError {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-native-backend-test") {
+            testSupersededContext = context
+        }
+        #endif
+        return .superseded
+    }
 
     init(configuration: ReelConfiguration) {
         self.configuration = configuration
@@ -140,18 +150,18 @@ final class ReelBackend {
         let expected = epoch
         defer { restoring = false }
         let session = try await supabase.auth.session
-        guard expected == epoch else { throw ReelBackendError.superseded }
+        guard expected == epoch else { throw superseded("restore generation") }
         try establish(session, attempt: expected)
     }
 
     func establish(_ session: Session, attempt: UUID) throws {
-        guard attempt == epoch, identity == nil else { throw ReelBackendError.superseded }
+        guard attempt == epoch, identity == nil else { throw superseded("establish generation or existing identity") }
         sequence += 1
         identity = SessionIdentity(account: session.user.id, generation: epoch, sequence: sequence)
     }
 
     func beginAuthentication() throws -> UUID {
-        guard !restoring, identity == nil else { throw ReelBackendError.superseded }
+        guard !restoring, identity == nil else { throw superseded("authentication already in progress or established") }
         epoch = UUID()
         return epoch
     }
@@ -159,7 +169,7 @@ final class ReelBackend {
     func verify(_ snapshot: SessionIdentity) throws {
         try Task.checkCancellation()
         guard snapshot == identity, supabase.auth.currentUser?.id == snapshot.account else {
-            throw ReelBackendError.superseded
+            throw superseded("identity or SDK current user changed")
         }
     }
 
@@ -184,7 +194,7 @@ final class ReelBackend {
         try verify(expected)
         let session = try await supabase.auth.session
         try verify(expected)
-        guard session.user.id == expected.account else { throw ReelBackendError.superseded }
+        guard session.user.id == expected.account else { throw superseded("session user changed") }
         return session.accessToken
     }
 
@@ -224,7 +234,7 @@ final class ReelBackend {
         } else if !anonymous { throw ReelBackendError.signedOut }
         let (data,response) = try await http.data(for: request)
         if let snapshot { try verify(snapshot) }
-        else if epoch != start || identity != nil { throw ReelBackendError.superseded }
+        else if epoch != start || identity != nil { throw superseded("anonymous request crossed session boundary") }
         try Task.checkCancellation()
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw ReelBackendError.invalidResponse }
         guard (200..<300).contains(status) else {
