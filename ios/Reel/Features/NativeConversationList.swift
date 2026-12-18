@@ -84,7 +84,7 @@ struct NativeGroupEntry: View {
             }.navigationTitle("그룹 소개")
         } else {
             NativeConversationView(model: ConversationModel(conversation: .init(scope: .group, id: room),
-                                                            backend: backend), title: "그룹 대화")
+                                                            backend: backend), title: "그룹 대화", showsPrompts: true)
         }
     }
 

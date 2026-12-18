@@ -86,6 +86,8 @@ final class ConversationModel {
     let backend: ReelBackend
     var draft = ""
     var reply: NativeMessage?
+    var promptID: UUID?
+    private(set) var enqueuing = false
     var problem: String?
     var loadingOlder = false
     var revoked = false
@@ -144,6 +146,7 @@ final class ConversationModel {
         ready = false
         draft = ""
         reply = nil
+        promptID = nil
     }
 
     func loadOlder() async {
@@ -154,20 +157,31 @@ final class ConversationModel {
     }
 
     func queue() async {
-        guard let lease, ready, !revoked else { return }
+        guard let lease, ready, !revoked, !enqueuing else { return }
+        enqueuing = true
         let savedDraft = draft
         let savedReply = reply
+        let selectedPrompt = promptID
         let view = viewEpoch
         do {
             try backend.verify(lease)
-            try await backend.outbox.enqueue(lease, in: conversation, text: savedDraft, reply: savedReply?.id)
+            try await backend.outbox.enqueue(lease, in: conversation, text: savedDraft,
+                                             reply: savedReply?.id, prompt: selectedPrompt)
+            if view == viewEpoch {
+                if draft == savedDraft { draft = "" }
+                if reply?.id == savedReply?.id { reply = nil }
+                if promptID == selectedPrompt { promptID = nil }
+            }
+            let queued = try await backend.outbox.entries(lease, in: conversation)
             try backend.verify(lease)
-            guard view == viewEpoch else { return }
-            if draft == savedDraft { draft = "" }
-            if reply?.id == savedReply?.id { reply = nil }
-            pending = try await backend.outbox.entries(lease, in: conversation)
-            await flush(lease)
-        } catch { report(error) }
+            if view == viewEpoch { pending = queued }
+        } catch {
+            enqueuing = false
+            if view == viewEpoch { report(error) }
+            return
+        }
+        enqueuing = false
+        if view == viewEpoch { await flush(lease) }
     }
 
     func resolve(_ operation: PendingMessage, discard: Bool) async {
@@ -344,12 +358,17 @@ final class ConversationModel {
 struct NativeConversationView: View {
     @State var model: ConversationModel
     let title: String
+    var showsPrompts = false
+    @FocusState private var composerFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsMoment = false
 
     var body: some View {
         ScrollViewReader { proxy in
             List {
+                if showsPrompts && model.ready {
+                    NativeConversationPrompts(model: model) { composerFocused = true }
+                }
                 if model.cursor != nil {
                     Button("이전 메시지") {
                         let first = model.messages.first?.id
@@ -373,7 +392,7 @@ struct NativeConversationView: View {
                     }.id(message.id)
                     .swipeActions {
                         if model.conversation.scope == .group && message.local == nil && message.text != nil {
-                            Button("답장") { model.reply = message }
+                            Button("답장") { model.promptID = nil; model.reply = message; composerFocused = true }
                         }
                     }
                 }
@@ -402,10 +421,13 @@ struct NativeConversationView: View {
                     if let reply = model.reply {
                         HStack { Text(reply.text ?? "").lineLimit(1); Spacer(); Button("답장 취소") { model.reply = nil } }
                     }
+                    if model.promptID != nil {
+                        HStack { Text("추천 질문에 답하는 중"); Spacer(); Button("취소") { model.promptID = nil } }
+                    }
                     HStack {
                         @Bindable var model = model
-                        TextField("메시지", text: $model.draft, axis: .vertical).lineLimit(1...4).accessibilityIdentifier("native-chat-composer")
-                        Button("보내기") { Task { await model.queue() } }.disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        TextField("메시지", text: $model.draft, axis: .vertical).lineLimit(1...4).focused($composerFocused).accessibilityIdentifier("native-chat-composer")
+                        Button("보내기") { Task { await model.queue() } }.disabled(model.enqueuing || model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }.padding().background(.regularMaterial)
             }

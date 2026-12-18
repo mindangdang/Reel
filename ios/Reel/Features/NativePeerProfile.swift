@@ -17,6 +17,7 @@ struct NativePeerProfile: View {
     let backend: ReelBackend
     @State private var profile: Profile?
     @State private var loaded = false
+    @State private var request: UUID?
     @State private var issue: String?
     @Environment(\.scenePhase) private var phase
 
@@ -52,24 +53,34 @@ struct NativePeerProfile: View {
         }
         .navigationTitle(profile?.nickname ?? "프로필")
         .task(id: phase) {
-            profile = nil
+            clear()
             if phase == .active { await load() }
         }
         .refreshable { await load() }
+        .onDisappear { request = nil }
     }
 
     private func load() async {
-        loaded = false
-        issue = nil
-        profile = nil
+        clear()
+        let ticket = UUID()
+        request = ticket
         do {
             let result: Profile? = try await backend.action("app_query", "profile", NativeID(id: person))
             if let result, result.id != person || !result.verified || result.age < 19 {
                 throw ReelBackendError.invalidResponse
             }
-            guard phase == .active else { return }
+            guard request == ticket, phase == .active else { return }
             profile = result
             loaded = true
-        } catch { if !Task.isCancelled { issue = error.localizedDescription } }
+        } catch {
+            if request == ticket, !Task.isCancelled { issue = error.localizedDescription }
+        }
+    }
+
+    private func clear() {
+        request = nil
+        loaded = false
+        issue = nil
+        profile = nil
     }
 }

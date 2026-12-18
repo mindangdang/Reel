@@ -28,7 +28,7 @@ struct NativeVenueBenefits: View {
     @State private var benefits: [Benefit]?
     @State private var codes: [UUID: Code] = [:]
     @State private var issue: String?
-    @State private var busy = false
+    @State private var request: UUID?
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -39,10 +39,10 @@ struct NativeVenueBenefits: View {
                 }
                 if benefits.isEmpty { Text("이 약속에 적용되는 장소 혜택이 없어요.") }
             }
-            if busy { ProgressView() }
+            if request != nil { ProgressView() }
             if let issue {
                 Text(issue)
-                Button("다시 확인") { Task { await load() } }.disabled(busy)
+                Button("다시 확인") { Task { await load() } }.disabled(request != nil)
             }
         }
         .navigationTitle("장소 혜택")
@@ -67,36 +67,39 @@ struct NativeVenueBenefits: View {
         } else if let proposal = benefit.proposal {
             Button(benefit.claimed == true ? "그룹 코드 보기" : "그룹 코드 발급") {
                 Task { await claim(benefit.id, proposal: proposal) }
-            }.disabled(busy)
+            }.disabled(request != nil)
         } else {
             Text("해당 장소와 시간으로 약속을 확정하면 그룹 코드를 발급받을 수 있어요.").font(.caption)
         }
     }
 
     private func load() async {
-        guard !busy, phase == .active else { return }
-        busy = true
-        defer { busy = false }
+        guard request == nil, phase == .active else { return }
         clear()
+        let ticket = UUID()
+        request = ticket
+        defer { if request == ticket { request = nil } }
         do {
             let result: [Benefit] = try await backend.action("socialing_benefits", "list", Room(room: room))
-            guard phase == .active else { return }
+            guard request == ticket, phase == .active else { return }
             benefits = result
-            issue = nil
-        } catch { if !Task.isCancelled { issue = error.localizedDescription } }
+        } catch {
+            if request == ticket, !Task.isCancelled { issue = error.localizedDescription }
+        }
     }
 
     private func claim(_ id: UUID, proposal: UUID) async {
-        guard !busy else { return }
-        busy = true
-        defer { busy = false }
+        guard request == nil, phase == .active else { return }
+        let ticket = UUID()
+        request = ticket
+        defer { if request == ticket { request = nil } }
         do {
             let result: Code = try await backend.action("socialing_benefits", "claim", Claim(room: room, id: id, proposal: proposal))
-            guard phase == .active else { return }
+            guard request == ticket, phase == .active else { return }
             codes[id] = result
             issue = nil
         } catch {
-            if !Task.isCancelled {
+            if request == ticket, !Task.isCancelled {
                 clear()
                 issue = error.localizedDescription
             }
@@ -104,6 +107,8 @@ struct NativeVenueBenefits: View {
     }
 
     private func clear() {
+        request = nil
+        issue = nil
         benefits = nil
         codes.removeAll()
     }

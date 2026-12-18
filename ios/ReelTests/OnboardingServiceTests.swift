@@ -22,6 +22,20 @@ final class OnboardingServiceTests: XCTestCase {
         XCTAssertEqual(store.phase, .welcome)
     }
 
+    func testKeychainStorageUpdatesAndDeletesAnIsolatedSession() throws {
+        let storage = ReelKeychainStorage(service: "app.reel.test." + UUID().uuidString)
+        let key = "session"
+        defer { try? storage.remove(key: key) }
+        XCTAssertNil(try storage.retrieve(key: key))
+        try storage.remove(key: key)
+        try storage.store(key: key, value: Data([1]))
+        XCTAssertEqual(try storage.retrieve(key: key), Data([1]))
+        try storage.store(key: key, value: Data([2]))
+        XCTAssertEqual(try storage.retrieve(key: key), Data([2]))
+        try storage.remove(key: key)
+        XCTAssertNil(try storage.retrieve(key: key))
+    }
+
     private let photo = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
         UIColor.gray.setFill()
         context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
@@ -57,6 +71,10 @@ final class OnboardingServiceTests: XCTestCase {
         var ran = false
         XCTAssertTrue(model.demoChoices([("실패", .failed)]) { ran = true }.isEmpty, "실패 고르기 메뉴가 없다")
         XCTAssertFalse(ran)
+        model.hasConsented = true
+        model.advance(from: nil)
+        model.startPhoneSignup()
+        XCTAssertEqual(model.path, [.identity])
         model.openInvite(URL(string: "reel://friend-team-invite/abc?name=%EC%A7%80%EC%9A%B0")!)
         XCTAssertNil(model.inviter, "서버 없이 초대한 사람을 지어내지 않는다")
     }
