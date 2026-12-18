@@ -128,6 +128,7 @@ struct NativeAppointmentsView: View {
                     }
                 }
             }
+            NavigationLink("장소 혜택") { NativeVenueBenefits(room: room, backend: backend) }
             Section("현재 및 지난 약속") {
                 ForEach(activities) { item in
                     NavigationLink(item.title) { NativeAppointmentView(id: item.id, backend: backend) }

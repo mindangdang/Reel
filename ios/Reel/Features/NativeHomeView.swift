@@ -132,7 +132,11 @@ struct NativeFriendsView: View {
                 if !existing.isEmpty {
                     Section("연결한 친구") {
                         ForEach(existing) { friend in
-                            LabeledContent(friend.name) {
+                            HStack {
+                                if let backend = service.backend {
+                                    NavigationLink(friend.name) { NativePeerProfile(person: friend.id, backend: backend) }
+                                } else { Text(friend.name) }
+                                Spacer()
                                 Button("연결 해제",role:.destructive) { disconnecting = friend }.buttonStyle(.borderless)
                             }
                         }

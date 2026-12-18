@@ -34,6 +34,7 @@ struct NativeRelationshipInbox: View {
                             NativeConversationView(model: ConversationModel(conversation: .init(scope: .direct,id: item.id),backend: backend), title: item.nickname)
                         }
                     }
+                    NavigationLink("프로필 보기") { NativePeerProfile(person: item.peer, backend: backend) }
                     NavigationLink("안전 및 신고") { NativePeerSafety(person: item.peer, backend: backend) }
                 }
             }
