@@ -122,9 +122,11 @@ final class ConversationModel {
 
     func operate() async {
         guard let identity = backend.identity else { return }
+        let view = viewEpoch
         do {
             try await backend.outbox.open(identity)
             try backend.verify(identity)
+            guard view == viewEpoch, !Task.isCancelled else { return }
             lease = identity
             revoked = false
             await load(cursor: nil)
@@ -134,15 +136,21 @@ final class ConversationModel {
                 tasks.addTask { await self.maintenance(identity) }
                 await tasks.waitForAll()
             }
-        } catch { report(error) }
+        } catch { if view == viewEpoch { report(error) } }
     }
 
-    func clear() {
+    func suspend() {
+        lease = nil
+        clear()
+    }
+
+    private func clear() {
         viewEpoch = UUID()
         refreshTask?.cancel()
         refreshTask = nil
         history.removeAll()
         pending.removeAll()
+        cursor = nil
         ready = false
         draft = ""
         reply = nil
@@ -150,7 +158,7 @@ final class ConversationModel {
     }
 
     func loadOlder() async {
-        guard !loadingOlder, let cursor else { return }
+        guard ready, !loadingOlder, let cursor else { return }
         loadingOlder = true
         defer { loadingOlder = false }
         await load(cursor: cursor)
@@ -185,15 +193,18 @@ final class ConversationModel {
     }
 
     func resolve(_ operation: PendingMessage, discard: Bool) async {
-        guard let lease else { return }
+        guard ready, !revoked, let lease else { return }
+        let view = viewEpoch
         do {
             try backend.verify(lease)
             if discard { try await backend.outbox.discard(lease, id: operation.id) }
             else { try await backend.outbox.retry(lease, id: operation.id) }
+            let queued = try await backend.outbox.entries(lease, in: conversation)
             try backend.verify(lease)
-            pending = try await backend.outbox.entries(lease, in: conversation)
+            guard view == viewEpoch else { return }
+            pending = queued
             if !discard { await flush(lease) }
-        } catch { report(error) }
+        } catch { if view == viewEpoch { report(error) } }
     }
 
     func load(cursor before: MessageCursor?) async {
@@ -305,9 +316,10 @@ final class ConversationModel {
     }
 
     private func scheduleLoad() {
-        guard !revoked, refreshTask == nil else { return }
+        guard lease != nil, !revoked, refreshTask == nil, !Task.isCancelled else { return }
+        let view = viewEpoch
         refreshTask = Task {
-            defer { refreshTask = nil }
+            defer { if view == viewEpoch { refreshTask = nil } }
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
             await load(cursor: nil)
@@ -315,10 +327,11 @@ final class ConversationModel {
     }
 
     private func privacyChanged() async {
-        history.removeAll()
-        pending.removeAll()
-        ready = false
-        if let lease { await backend.images.invalidate(lease.account) }
+        guard let lease, !Task.isCancelled else { return }
+        clear()
+        let view = viewEpoch
+        await backend.images.invalidate(lease.account)
+        guard view == viewEpoch, !Task.isCancelled else { return }
         await load(cursor: nil)
     }
 
@@ -433,7 +446,10 @@ struct NativeConversationView: View {
             }
         }
         .task(id: scenePhase) { if scenePhase == .active { await model.operate() } }
-        .onDisappear { model.clear() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { model.suspend() }
+        }
+        .onDisappear { model.suspend() }
     }
 
     @ViewBuilder private func pendingActions(_ item: PendingMessage) -> some View {

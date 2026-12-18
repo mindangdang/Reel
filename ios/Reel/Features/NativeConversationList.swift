@@ -9,6 +9,7 @@ struct NativeConversationList: View {
     @State private var group: NativeGroup?
     @State private var error: String?
     @State private var busy = false
+    @State private var loaded = false
 
     var body: some View {
         List {
@@ -36,7 +37,7 @@ struct NativeConversationList: View {
                         }
                     }
                 }
-                if direct.isEmpty && !busy && error == nil { Text("아직 개인 대화가 없어요.").foregroundStyle(.secondary) }
+                if loaded && direct.isEmpty && !busy && error == nil { Text("아직 개인 대화가 없어요.").foregroundStyle(.secondary) }
             }
             if let error { Text(error); Button("다시 확인") { Task { await load() } } }
             if busy { ProgressView() }
@@ -54,8 +55,10 @@ struct NativeConversationList: View {
             async let current: NativeGroup = backend.action("friend_group", "status", EmptyBody())
             async let rooms: [LegacyRoom] = backend.action("app_query","groups",EmptyBody())
             (direct,group,history) = try await (dialogs,current,rooms)
+            loaded = true
             error = nil
         } catch {
+            loaded = false
             direct = []
             group = nil
             history = []
