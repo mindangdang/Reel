@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 전화번호 → 인증번호 → A06 본인인증 → A07 얼굴 → A08 활동지역 → 프로필(이름·성별·소개·관심사) → 친구 → 동의.
+// 동의 → 전화번호 → 인증번호 → A06 본인인증 → A07 얼굴 → A08 활동지역 → 프로필(이름·성별·소개·관심사) → 친구 → 선택 정보 → 완성 카드.
 // 시스템 NavigationStack이라 왼쪽 끝을 밀면 뒤로 간다.
 
 struct OnboardingFlowView: View {
@@ -10,9 +10,10 @@ struct OnboardingFlowView: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack(path: $model.path) {
-            PhoneStepView()
+            ConsentStepView()
                 .navigationDestination(for: OnboardingStep.self) { step in
                     switch step {
+                    case .phone: PhoneStepView()
                     case .code: CodeStepView()
                     case .identity: IdentityStepView()
                     case .face: FaceStepView()
@@ -22,36 +23,17 @@ struct OnboardingFlowView: View {
                     case .interests: InterestsStepView()
                     case .bio: BioStepView()
                     case .friend: FriendStepView()
-                    case .consent: ConsentStepView()
+                    case .extras: ExtrasStepView()
+                    case .done: DoneStepView()
                     }
                 }
         }
         .tint(.primary)
-        #if DEBUG
+        #if DEBUG || REEL_DEMO
         .onAppear { model.jumpForTesting() }
         #endif
     }
 }
-
-#if DEBUG
-extension OnboardingModel {
-    private static var hasJumped = false
-    /// 확인용: `-onboarding -step interests`로 실행하면 그 단계까지 채워서 연다. 출시 빌드에는 들어가지 않는다.
-    /// 켠 직후 한 번만 건너뛴다. 그 뒤에 새로 가입하면 처음(전화번호)부터 시작한다.
-    func jumpForTesting() {
-        guard !Self.hasJumped else { return }
-        Self.hasJumped = true
-        guard path.isEmpty, let name = UserDefaults.standard.string(forKey: "step"),
-              let target = OnboardingStep.allCases.first(where: { "\($0)" == name }) else { return }
-        phone = "01012345678"
-        if target.rawValue > OnboardingStep.identity.rawValue { verifiedAge = 24 }
-        if target.rawValue > OnboardingStep.region.rawValue { region = "마포구"; nickname = "하늘" }
-        if target.rawValue > OnboardingStep.bio.rawValue { gender = .male; bio = "주말엔 새로 생긴 카페를 찾아다녀요" }
-        if target.rawValue > OnboardingStep.interests.rawValue { interests = ["coffee", "run", "show"] }
-        path = OnboardingStep.allCases.filter { $0.rawValue <= target.rawValue }
-    }
-}
-#endif
 
 // MARK: - A06 본인인증
 
@@ -61,17 +43,18 @@ private struct IdentityStepView: View {
     private enum Phase { case ready, checking, failed, underage, verified }
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var phase: Phase = .ready
+    @State private var failure: OnboardingFailure?
 
     var body: some View {
         OnboardingPage(title: title, subtitle: subtitle, progress: OnboardingStep.identity.progress) {
             VStack(spacing: 32) {
                 Image(systemName: symbol)
-                    .font(.system(size: 92, weight: .medium))
-                    .offset(x: showsFacts && phase != .failed ? -10 : 0, y: showsFacts ? 3 : 0)  // 방패가 오른쪽에 붙은 그림이라 눈으로 본 가운데에 맞춘다
+                    .font(.system(size: 62, weight: .medium))
+                    .offset(x: showsFacts && phase != .failed ? -6.5 : 0, y: showsFacts ? 2 : 0)  // 방패가 오른쪽에 붙은 그림이라 눈으로 본 가운데에 맞춘다
                     .foregroundStyle(phase == .verified ? .white : .primary)
                     .contentTransition(.symbolEffect(.replace))
                     .symbolEffect(.pulse, isActive: phase == .checking)
-                    .scaleEffect(showsFacts ? 1 : 0.6)  // 글꼴 크기를 바꾸면 그림이 한 번 깜빡여서 배율로 줄인다
+                    .scaleEffect(showsFacts ? 1 : 0.9)  // 글꼴 크기를 바꾸면 그림이 한 번 깜빡여서 배율로 줄인다
                     .frame(width: 132, height: 132)
                     .modifier(BadgeGlass(tint: phase == .verified ? ReelBrand.accent : nil))
                     .accessibilityHidden(true)
@@ -93,12 +76,12 @@ private struct IdentityStepView: View {
                 title: buttonTitle,
                 showsArrow: phase == .verified,
                 isBusy: phase == .checking,
-                demo: [("인증 실패", { verify(.failed) }), ("만 19세 미만", { verify(.underage) })]
+                demo: model.demoChoices([("인증 실패", .failed), ("만 19세 미만", .underage)]) { verify() }
             ) {
                 switch phase {
                 case .verified: model.advance(from: .identity)
                 case .underage: store.phase = .welcome
-                default: verify(.verified)
+                default: verify()
                 }
             }
         }
@@ -110,7 +93,7 @@ private struct IdentityStepView: View {
 
     private var title: String {
         switch phase {
-        case .ready, .checking: tr("PASS로 후딱 인증해요!")
+        case .ready, .checking: tr("PASS로 본인 확인을 해요")
         case .failed: tr("인증을 마치지 못했어요")
         case .underage: tr("아직 가입할 수 없어요")
         case .verified: tr("본인인증을 마쳤어요")
@@ -119,8 +102,8 @@ private struct IdentityStepView: View {
 
     private var subtitle: String {
         switch phase {
-        case .ready, .checking: tr("PASS 앱에서 확인한 정보만 받아요.") + "\n" + tr("이름과 전화번호는 보여 주지 않아요.")
-        case .failed: tr("PASS 앱에서 인증을 끝낸 뒤 다시 시도해 주세요.")
+        case .ready, .checking: tr("PASS 앱에서 본인인지만 확인하면 끝나요!\n이름과 번호는 꼭 숨겨 드릴게요")
+        case .failed: failure == .notConnected ? OnboardingFailure.notConnected.message : tr("PASS 앱에서 인증을 끝낸 뒤 다시 시도해 주세요.")
         case .underage: tr("Reel은 만 19세부터 쓸 수 있어요.\n입력한 정보는 저장하지 않았어요.")
         case .verified: tr("만 \(model.verifiedAge ?? 0)세로 확인했어요.")
         }
@@ -144,12 +127,19 @@ private struct IdentityStepView: View {
         }
     }
 
-    private func verify(_ result: Phase) {
+    private func verify() {
         guard phase != .checking else { return }
         Task {
             withAnimation(.rState) { phase = .checking }
-            try? await Task.sleep(for: .seconds(1.4))
-            if result == .verified { model.verifiedAge = 24; Haptic.success() } else { Haptic.warning() }
+            var result = Phase.verified
+            do {
+                model.verifiedAge = try await model.service.verifyIdentity()
+                Haptic.success()
+            } catch {
+                failure = error.onboardingFailure
+                result = failure == .underage ? .underage : .failed
+                Haptic.warning()
+            }
             withAnimation(.smooth(duration: 0.4)) { phase = result }
         }
     }
@@ -157,10 +147,9 @@ private struct IdentityStepView: View {
     private func fact(_ symbol: String, _ title: String) -> some View {
         VStack(spacing: 10) {
             Image(systemName: symbol)
-                .font(.title3.weight(.semibold))
+                .font(.title2.weight(.semibold))
                 .foregroundStyle(ReelBrand.accent)
-                .frame(width: 52, height: 52)
-                .background(ReelBrand.accent.opacity(0.12), in: Circle())
+                .frame(height: 30)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.subheadline.weight(.semibold))
@@ -195,9 +184,9 @@ private struct NicknameStepView: View {
     var body: some View {
         @Bindable var model = model
         OnboardingPage(
-            title: tr("뭐라고 불러 줄까요?"),
+            title: tr("어떤 이름으로 불러 드릴까요?"),
             // 끝에 가까워졌을 때만 글자 수를 보여 준다.
-            subtitle: tr("상대 팀에게 보이는 이름이에요.") + "\n" + (model.nickname.count >= 18 ? "\(model.nickname.count)/\(limit)" : tr("본명이 아니어도 돼요.")),
+            subtitle: tr("상대 팀에게 보이는 이름이에요.") + "\n" + (model.nickname.count >= 18 ? "\(model.nickname.count)/\(limit)" : tr("별명도 좋으니 편하게 적어 주세요.")),
             progress: OnboardingStep.nickname.progress
         ) {
             VStack(spacing: 18) {
@@ -250,8 +239,8 @@ private struct GenderStepView: View {
 
     var body: some View {
         OnboardingPage(
-            title: tr("성별도 살짝 알려 주세요!"),
-            subtitle: tr("어울리는 상대 팀을 찾는 데 필요해요."),
+            title: tr("성별을 골라 주시겠어요?"),
+            subtitle: tr("한번 정하면 나중에 바꿀 수 없어요."),
             progress: OnboardingStep.gender.progress
         ) {
             GlassGroup {
@@ -295,7 +284,7 @@ private struct BioStepView: View {
     @FocusState private var isFocused: Bool
     @State private var showsWarning = false
     private let minimum = 5
-    private let limit = 60
+    private let limit = 100
 
     /// 쓰는 중에는 커서와 겹치므로 예시를 아래 안내 글에 보여 준다.
     private var example: String { tr("주말엔 새로 생긴 카페를 찾아다녀요") }
@@ -304,7 +293,7 @@ private struct BioStepView: View {
     var body: some View {
         @Bindable var model = model
         OnboardingPage(
-            title: tr("어떤 사람이에요? 궁금해요!"),
+            title: tr("나를 한 줄로 소개해요"),
             subtitle: showsWarning ? tr("다섯 글자 이상 적어 주세요.") : tr("상대 팀이 사진 다음으로 읽는 글이에요.") + "\n" + (model.bio.isEmpty ? "“\(example)”" : "\(model.bio.count)/\(limit)"),
             isWarning: showsWarning,
             progress: OnboardingStep.bio.progress
@@ -312,7 +301,7 @@ private struct BioStepView: View {
             TextField("", text: $model.bio, prompt: isFocused ? nil : Text(example).foregroundStyle(Color.primary.opacity(0.24)), axis: .vertical)
                 .font(.system(.title2, design: .rounded, weight: .bold))  // 둥근 글꼴 허용: 큰 입력칸 (2026-12-18 사용자 결정)
                 .multilineTextAlignment(.center)
-                .lineLimit(2...5)
+                .lineLimit(2...7)
                 .tint(ReelBrand.accent)
                 .submitLabel(.next)
                 .onSubmit(next)

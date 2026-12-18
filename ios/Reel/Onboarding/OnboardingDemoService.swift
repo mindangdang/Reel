@@ -1,0 +1,187 @@
+#if DEBUG || REEL_DEMO
+import SwiftUI
+
+// 시연용 가짜 동작. 개발 빌드(DEBUG)와 시연 빌드(REEL_DEMO)에만 들어가고, 출시 빌드에는 이 파일의 코드가 없다.
+// 문자·PASS·얼굴 확인·초대·가입 저장은 잠깐 기다린 뒤 성공으로 처리하고, 가입한 방법은 이 기기에만 기억한다.
+
+@MainActor
+final class DemoOnboardingService: OnboardingService {
+    /// 다음 요청 한 번을 이 실패로 끝낸다 (버튼을 길게 눌러 고르는 "시연: 실패").
+    var forced: OnboardingFailure?
+    /// 기다리는 시간의 배수. 시험에서는 0으로 둔다.
+    var pace = 1.0
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    /// 서버 대신 이 기기에 "가입한 방법"을 기억한다 (민준님 mock-accounts.ts와 같은 역할).
+    private static let registryKey = "reel.mock.providers"
+    private var providers: [String] { defaults.stringArray(forKey: Self.registryKey) ?? [] }
+
+    private func wait(_ seconds: Double) async throws {
+        try? await Task.sleep(for: .seconds(seconds * pace))
+        if let forced {
+            self.forced = nil
+            throw forced
+        }
+    }
+
+    func signIn(with provider: AuthProvider) async throws -> Bool {
+        try await wait(0.9)
+        return providers.contains(provider.rawValue)
+    }
+
+    func sendCode(to phone: String) async throws {
+        try await wait(0.9)
+    }
+
+    /// 네 자리면 통과하고 0000만 틀린 번호로 다룬다.
+    func checkCode(_ code: String, for phone: String) async throws {
+        try await wait(0.9)
+        if code == "0000" { throw OnboardingFailure.wrongCode }
+    }
+
+    func verifyIdentity() async throws -> Int {
+        try await wait(1.4)
+        return 24
+    }
+
+    func checkFace(_ photo: UIImage) async throws {
+        try await wait(1.9)
+    }
+
+    /// 번호 숫자를 더한 값이 3의 배수면 가입한 친구로 본다.
+    func member(forPhoneKey key: String) -> ReelMember? {
+        let sum = key.compactMap(\.wholeNumberValue).reduce(0, +)
+        guard sum > 0, sum.isMultiple(of: 3) else { return nil }
+        return Self.members[sum / 3 % Self.members.count]
+    }
+
+    private static let members = [
+        ReelMember(nickname: "도토리", age: 25, region: "마포구", bio: "맛집 지도 채우는 게 취미예요", interests: ["food", "coffee", "walk"], colorIndex: 3),
+        ReelMember(nickname: "여름", age: 24, region: "성동구", bio: "주말엔 한강에서 러닝해요", interests: ["run", "music", "photo"], colorIndex: 1),
+        ReelMember(nickname: "보리", age: 26, region: "송파구", bio: "영화 보고 수다 떠는 걸 좋아해요", interests: ["movie", "book", "show"], colorIndex: 7),
+        ReelMember(nickname: "하루", age: 23, region: "강남구", bio: "게임은 져도 재밌게 해요", interests: ["game", "music", "food"], colorIndex: 4)
+    ]
+
+    func sendInvites(to phones: [String]) async throws {
+        try await wait(0.6)
+    }
+
+    /// 이름은 링크의 name 값이나 예시 이름을 쓴다.
+    func inviter(token: String, nameHint: String?) -> OnboardingInviter? {
+        OnboardingInviter(token: token, name: nameHint?.isEmpty == false ? nameHint! : "지우")
+    }
+
+    func interestPeople(for id: String) -> Int? {
+        let seed = id.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
+        return Self.popular.contains(id) ? 42_000 + Int(seed % 46_000) : 1_200 + Int(seed % 36_000)
+    }
+
+    private static let popular: Set<String> = [
+        "coffee", "food", "dessert", "run", "gym", "hiking", "travel", "walk", "hangang", "show", "photo", "movie", "kdrama", "binge",
+        "music", "concert", "kpop", "game", "escape", "book", "language", "fashion", "perfume", "dog", "cat", "mbti", "deeptalk", "memes"
+    ]
+
+    /// 초대한 친구(또는 처음 초대를 보낸 친구)가 바로 수락한 것으로 본다. 실제 팀 형성은 서버가 한다.
+    func register(_ model: OnboardingModel) async throws -> OnboardingTeammate? {
+        try await wait(1.0)
+        var saved = providers
+        if !saved.contains(model.provider.rawValue) { saved.append(model.provider.rawValue) }
+        defaults.set(saved, forKey: Self.registryKey)
+        if let inviter = model.inviter { return OnboardingTeammate(name: inviter.name, colorIndex: inviter.colorIndex, photo: inviter.photo) }
+        return model.invited.first.map { OnboardingTeammate(name: $0.name, photo: $0.photo) }
+    }
+
+    func deleteAccount() {
+        defaults.removeObject(forKey: Self.registryKey)
+    }
+
+    // MARK: AI 프로필 사진
+
+    /// 한 번에 만드는 장수
+    static let photoCount = 4
+
+    /// 색과 구도만 바꾼 사진을 4장 만들고, 그중 1장은 "얼굴이 달라져서 뺀" 경우를 보여 주려고 버린다.
+    func makeAIPhotos(from original: UIImage) async throws -> AIPhotoResult {
+        async let made = Self.styledCopies(of: original)
+        try await wait(2.8)
+        return AIPhotoResult(kept: await made, dropped: 1)
+    }
+
+    private nonisolated static func styledCopies(of image: UIImage) async -> [UIImage] {
+        await Task.detached(priority: .userInitiated) {
+            let side = min(1200, max(image.size.width, image.size.height))
+            let scale = side / max(image.size.width, image.size.height)
+            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let flat = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+            guard let base = flat.cgImage.map({ CIImage(cgImage: $0) }) else { return [] }
+            let context = CIContext()
+            return (0..<(photoCount - 1)).compactMap { style -> UIImage? in
+                let output = styled(base, style)
+                return context.createCGImage(output, from: output.extent).map { UIImage(cgImage: $0) }
+            }
+        }.value
+    }
+
+    private nonisolated static func styled(_ input: CIImage, _ style: Int) -> CIImage {
+        let box = input.extent
+        switch style {
+        case 0:
+            // 해 질 녘 빛
+            return input
+                .applyingFilter("CITemperatureAndTint", parameters: ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 4700, y: 0)])
+                .applyingFilter("CIVignette", parameters: [kCIInputIntensityKey: 0.9, kCIInputRadiusKey: 1.7])
+        case 1:
+            // 밝은 스튜디오 조명, 조금 당긴 구도
+            return input
+                .applyingFilter("CITemperatureAndTint", parameters: ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 7600, y: 0)])
+                .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.08, kCIInputBrightnessKey: 0.04, kCIInputContrastKey: 1.06])
+                .cropped(to: box.insetBy(dx: box.width * 0.08, dy: box.height * 0.08))
+        default:
+            // 필름 느낌
+            return input
+                .applyingFilter("CIPhotoEffectChrome")
+                .cropped(to: box.insetBy(dx: box.width * 0.04, dy: box.height * 0.04))
+        }
+    }
+}
+
+// MARK: 확인용 건너뛰기
+
+extension OnboardingModel {
+    private static var hasJumped = false
+    /// 확인용: `-onboarding -step interests`로 실행하면 그 단계까지 채워서 연다. 출시 빌드에는 들어가지 않는다.
+    /// 켠 직후 한 번만 건너뛴다. 그 뒤에 새로 가입하면 처음(동의)부터 시작한다.
+    func jumpForTesting() {
+        guard !Self.hasJumped else { return }
+        Self.hasJumped = true
+        // 화면 시험용: `-fast YES`면 기다리는 시간을 없앤다.
+        if UserDefaults.standard.bool(forKey: "fast") { (service as? DemoOnboardingService)?.pace = 0.05 }
+        // 확인용: `-photo 파일경로`로 실행하면 그 사진을 프로필 사진으로 쓴다 (시뮬레이터에는 카메라가 없다).
+        if let path = UserDefaults.standard.string(forKey: "photo") { photo = UIImage(contentsOfFile: path); verifiedPhoto = photo }
+        if UserDefaults.standard.bool(forKey: "aiphoto") { photoIsAI = true }
+        // 확인용: `-extras YES`로 실행하면 선택 정보를 채운 모습을 본다.
+        if UserDefaults.standard.bool(forKey: "extras") {
+            height = 172; mbti = ["E", "N", "F", "P"]; drinking = .sometimes; exercise = .often
+            school = "한국대학교"; major = "시각디자인"; job = "디자이너"
+            traits = ["lively", "listener", "foodie"]; friendsSay = "리액션이 큰 사람"; socials = ["instagram": "haneul.day"]
+        }
+        // 확인용: `-invite 지우`로 실행하면 초대 링크로 들어온 것처럼 연다.
+        if let name = UserDefaults.standard.string(forKey: "invite"), inviter == nil { inviter = OnboardingInviter(token: "demo", name: name) }
+        guard path.isEmpty, let name = UserDefaults.standard.string(forKey: "step"),
+              let target = OnboardingStep.allCases.first(where: { "\($0)" == name }) else { return }
+        hasConsented = true
+        if target.rawValue > OnboardingStep.phone.rawValue { phone = "01012345678" }
+        if target.rawValue > OnboardingStep.identity.rawValue { verifiedAge = 24 }
+        if target.rawValue > OnboardingStep.region.rawValue { setRegionName("마포구"); nickname = "하늘" }
+        if target.rawValue > OnboardingStep.bio.rawValue { gender = .male; bio = "주말엔 새로 생긴 카페를 찾아다녀요" }
+        if target.rawValue > OnboardingStep.interests.rawValue { interests = ["coffee", "run", "show"] }
+        path = OnboardingStep.allCases.filter { $0.rawValue <= target.rawValue }
+    }
+}
+#endif

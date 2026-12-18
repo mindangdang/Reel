@@ -43,6 +43,26 @@ struct User: Identifiable, Hashable {
     var bio = ""
     var colorIndex: Int
     var photo: UIImage?
+    /// 선택 정보. 가입 마지막 단계에서 적거나 건너뛰고, 프로필 탭에서 채운다 (2026-12-18 사용자 요청).
+    var height: Int? = nil
+    var mbti: String? = nil
+    /// none · sometimes · often
+    var drinking: String? = nil
+    var smoking: String? = nil
+    var job: String = ""
+    var school: String = ""
+    /// 가입 마지막 단계나 프로필 탭에서 적는 나머지 선택 정보
+    var major: String = ""
+    /// PersonTrait의 id, 3개까지
+    var traits: [String] = []
+    /// none · sometimes · often
+    var exercise: String? = nil
+    /// "친구들이 말하는 나"에 적은 한 줄
+    var friendsSay: String = ""
+    /// 연결한 소셜 미디어. 키는 SocialKind의 rawValue, 값은 @ 없는 아이디.
+    var socials: [String: String] = [:]
+    /// 프로필 사진이 AI로 만든 것이면 "AI로 생성된 프로필" 표시를 붙인다.
+    var photoIsAI: Bool = false
 }
 
 enum PersonPalette {

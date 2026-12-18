@@ -55,17 +55,18 @@ struct ReelLogoHero: View {
     @State private var text = ""
     @State private var showsCursor = false
 
+    /// 짧고 당당한 한마디 (2026-12-18 사용자 선택: 이야기 투는 "너무 별로", 짧은 선언형으로).
     /// 두 마디가 한 벌이다. 한 벌씩 차례로 돌아간다. 새 문구는 여기에 더하고 Onboarding.xcstrings에 번역을 넣는다.
     static var phrases: [[String]] {
         [
-            [tr("자만추라면서요"), tr("그럼 나와야죠!")],
-            [tr("옆엔 내 친구"), tr("앞엔 내 스타일?")],
-            [tr("친구 따라 나왔다가"), tr("설렘이 시작됐다")],
-            [tr("방금 눈 마주쳤죠?"), tr("심장 소리 다 들려요")],
-            [tr("우연인 척, 자연스럽게"), tr("설레는 건 진짜로")],
-            [tr("친구야, 오늘은"), tr("나 좀 밀어줘!")],
-            [tr("집에 가는 길인데"), tr("벌써 또 보고 싶어")],
-            [tr("이번 주말엔"), tr("설렐 예정이에요")]
+            [tr("소개팅 말고"), tr("자만추")],
+            [tr("둘이 나가서"), tr("넷이 놀아요")],
+            [tr("자만추,"), tr("이제 만들어서 해요")],
+            [tr("친구 한 명이면"), tr("준비 끝")],
+            [tr("이번 주말,"), tr("2 대 2 어때요?")],
+            [tr("어색한 건"), tr("친구가 맡아요")],
+            [tr("상대 팀은"), tr("Reel이 찾아요")],
+            [tr("혼자 말고"), tr("둘이 와요")]
         ]
     }
     @ScaledMetric(relativeTo: .largeTitle) private var textSize: CGFloat = 34

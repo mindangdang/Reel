@@ -1,19 +1,8 @@
 import SwiftUI
 
 // A09 관심사. 분야별로 많이 늘어놓고, 검색하고, 항목마다 같은 걸 좋아하는 사람 수를 보여 준다. 3개 이상 골라야 넘어간다.
+// 사람 수는 model.service가 알려 준다(시연 서비스의 숫자는 만든 값). 모르면 숫자를 숨긴다.
 // 목록은 InterestCatalog.swift, 이름 번역은 Interests.xcstrings에 있다.
-
-/// 항목마다 몇 명이 골랐는지. 서버가 생기면 여기만 바꾼다. 지금 숫자는 시연용이며 실제 인원이 아니다.
-enum InterestStats {
-    static func people(for id: String) -> Int {
-        let seed = id.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
-        return popular.contains(id) ? 42_000 + Int(seed % 46_000) : 1_200 + Int(seed % 36_000)
-    }
-    private static let popular: Set<String> = [
-        "coffee", "food", "dessert", "run", "gym", "hiking", "travel", "walk", "hangang", "show", "photo", "movie", "kdrama", "binge",
-        "music", "concert", "kpop", "game", "escape", "book", "language", "fashion", "perfume", "dog", "cat", "mbti", "deeptalk", "memes"
-    ]
-}
 
 struct InterestsStepView: View {
     @Environment(OnboardingModel.self) private var model
@@ -29,46 +18,53 @@ struct InterestsStepView: View {
     private struct Entry: Identifiable {
         let id: String
         let label: String
-        let people: Int
+        let people: Int?
     }
 
-    private static let sections: [Section] = InterestCategory.all.map { category in
-        Section(category: category, items: category.items.map {
-            Entry(id: $0, label: InterestCategory.label(for: $0), people: InterestStats.people(for: $0))
-        }.sorted { $0.people > $1.people })
+    private static var cached: [Section]?
+    /// 서비스는 앱이 켜져 있는 동안 바뀌지 않아서 한 번만 만든다.
+    private static func sections(_ service: OnboardingService) -> [Section] {
+        if let cached { return cached }
+        let made = InterestCategory.all.map { category in
+            let items = category.items.map { Entry(id: $0, label: InterestCategory.label(for: $0), people: service.interestPeople(for: $0)) }
+            // 사람 수를 모르면 목록에 적힌 순서 그대로 둔다.
+            return Section(category: category, items: items.contains { $0.people != nil } ? items.sorted { ($0.people ?? 0) > ($1.people ?? 0) } : items)
+        }
+        cached = made
+        return made
     }
+    private var sections: [Section] { Self.sections(model.service) }
 
     private var word: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var results: [Section] {
-        guard !word.isEmpty else { return Self.sections }
-        return Self.sections.compactMap { section in
-            if section.category.label.localizedStandardContains(word) { return section }
-            // id가 영어 낱말이라 한국어 화면에서 "run"을 쳐도 찾는다.
-            let items = section.items.filter { $0.label.localizedStandardContains(word) || $0.id.hasPrefix(word.lowercased()) }
-            return items.isEmpty ? nil : Section(category: section.category, items: items)
+
+    /// 친 글자에 맞는 관심사. 이름이 그 글자로 시작하는 것, 그다음 많이 고른 것부터 보여 준다. 이름은 다르지만 가까운 것은 따로 모은다.
+    private func suggestions() -> (found: [Entry], related: [Entry]) {
+        var ranked: [(entry: Entry, rank: InterestSearch.Rank)] = []
+        for section in sections {
+            let isWholeCategory = InterestSearch.matchesCategory(section.category.label, query: word)
+            for entry in section.items {
+                let rank = InterestSearch.rank(id: entry.id, label: entry.label, query: word)
+                if let rank = rank ?? (isWholeCategory ? .related : nil) { ranked.append((entry, rank)) }
+            }
         }
+        ranked.sort { $0.rank == $1.rank ? ($0.entry.people ?? 0) > ($1.entry.people ?? 0) : $0.rank < $1.rank }
+        return (ranked.filter { $0.rank < .related }.map(\.entry), ranked.filter { $0.rank == .related }.map(\.entry))
     }
 
     private var isReady: Bool { model.interests.count >= Self.minimum }
 
     var body: some View {
+        let suggestions = suggestions()
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 30) {
                 if word.isEmpty {
                     Text(tr("숫자는 같은 걸 좋아하는 사람 수예요."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                }
-                ForEach(results) { section in
-                    VStack(alignment: .leading, spacing: 14) {
-                        Label(section.category.label, systemImage: section.category.symbol)
-                            .font(.headline)
-                            .foregroundStyle(.secondary)
-                            .accessibilityAddTraits(.isHeader)
-                        ChipFlowLayout(spacing: 8, alignment: .leading) {
-                            ForEach(section.items) { chip($0) }
-                        }
-                    }
+                    ForEach(sections) { group($0.category.label, $0.category.symbol, $0.items) }
+                } else {
+                    if !suggestions.found.isEmpty { group(tr("찾는 게 이건가요?"), "magnifyingglass", suggestions.found) }
+                    if !suggestions.related.isEmpty { group(tr("이런 것도 좋아할 것 같아요"), "sparkles", suggestions.related) }
                 }
             }
             .frame(maxWidth: 640)
@@ -77,12 +73,12 @@ struct InterestsStepView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.immediately)
-        .overlay { if results.isEmpty { ContentUnavailableView.search(text: word) } }
+        .overlay { if !word.isEmpty, suggestions.found.isEmpty, suggestions.related.isEmpty { ContentUnavailableView.search(text: word) } }
         .background(ReelBrand.background.ignoresSafeArea())
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(tr("관심사 검색")))
         .autocorrectionDisabled()
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { OnboardingTitle(text: tr("요즘 뭐에 빠졌어요?")).lineLimit(1) } }
+        .toolbar { ToolbarItem(placement: .principal) { OnboardingTitle(text: tr("좋아하는 걸 골라요")).lineLimit(1) } }
         .onboardingBottomBar {
             Text(isReady ? tr("\(model.interests.count)개 골랐어요") : tr("3개 이상 골라 주세요 (\(model.interests.count)/3)"))
                 .font(.subheadline.weight(.semibold))
@@ -94,6 +90,18 @@ struct InterestsStepView: View {
                 .animation(.rState, value: model.interests.count)
             OnboardingPrimaryButton(title: tr("다음"), isReady: isReady) { model.advance(from: .interests) }
             OnboardingProgressBar(progress: OnboardingStep.interests.progress)
+        }
+    }
+
+    private func group(_ title: String, _ symbol: String, _ items: [Entry]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label(title, systemImage: symbol)
+                .font(.headline)
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            ChipFlowLayout(spacing: 8, alignment: .leading) {
+                ForEach(items) { chip($0) }
+            }
         }
     }
 
@@ -112,10 +120,12 @@ struct InterestsStepView: View {
                     .frame(width: 14)
                     .foregroundStyle(isSelected ? .white : ReelBrand.accent)
                 Text(entry.label).font(.body.weight(.medium))
-                Text(entry.people.formatted(.number.notation(.compactName)))
-                    .font(.footnote)
-                    .monospacedDigit()
-                    .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.secondary))
+                if let people = entry.people {
+                    Text(people.formatted(.number.notation(.compactName)))
+                        .font(.footnote)
+                        .monospacedDigit()
+                        .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.secondary))
+                }
             }
             .lineLimit(1)
             .foregroundStyle(isSelected ? .white : .primary)
@@ -125,7 +135,7 @@ struct InterestsStepView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(TapStyle(scale: 0.93, hasHaptic: false))
-        .accessibilityLabel(tr("\(entry.label), \(entry.people)명이 좋아해요"))
+        .accessibilityLabel(entry.people.map { tr("\(entry.label), \($0)명이 좋아해요") } ?? entry.label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

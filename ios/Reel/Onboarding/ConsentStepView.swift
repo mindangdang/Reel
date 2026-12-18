@@ -1,23 +1,24 @@
 import SwiftUI
 
-// 마지막 확인. 필수 항목에 모두 동의해야 Reel을 시작한다 (2026-12-18 사용자 요청).
+// 가입의 첫 화면. 전화번호·얼굴 사진·위치·연락처를 받기 전에 먼저 알리고, 필수 항목에 모두 동의해야 다음으로 간다 (2026-12-18 결정).
+// 동의 기록을 서버에 남기는 일과 약관 전문은 아직 없다. 가입을 저장할 때 함께 보낸다.
 
 struct ConsentStepView: View {
     @Environment(AppStore.self) private var store
     @Environment(OnboardingModel.self) private var model
     @State private var agreed: Set<LegalDocument> = []
     @State private var reading: LegalDocument?
-    @State private var isSaving = false
     @State private var warning: String?
+    @State private var confirmsExit = false
 
     private var isReady: Bool { LegalDocument.required.isSubset(of: agreed) }
 
     var body: some View {
         OnboardingPage(
-            title: tr("마지막! 이것만 확인해요"),
-            subtitle: warning ?? tr("필수 항목에 모두 동의하면 시작할 수 있어요."),
+            title: tr("먼저 약관을 확인해요"),
+            subtitle: warning ?? tr("전화번호, 얼굴 사진, 위치, 연락처는\n동의한 뒤에만 받아요."),
             isWarning: warning != nil,
-            progress: OnboardingStep.consent.progress
+            progress: OnboardingStep.consentProgress
         ) {
             VStack(spacing: 10) {
                 Button {
@@ -62,15 +63,31 @@ struct ConsentStepView: View {
             }
         } footer: {
             OnboardingPrimaryButton(
-                title: tr("시작하기"),
-                isBusy: isSaving,
+                title: tr("다음"),
                 isReady: isReady,
-                onNotReady: { warning = tr("필수 항목에 모두 동의해 주세요.") },
-                demo: [("저장 실패", { start(fails: true) })]
-            ) { start(fails: false) }
+                onNotReady: { warning = tr("필수 항목에 모두 동의해 주세요.") }
+            ) { start() }
         }
-        .onboardingBackHidden(isSaving)
         .sheet(item: $reading) { LegalSheet(document: $0) }
+        // 첫 화면이라 뒤로 가기 대신 그만두기가 있다. 적은 것이 있으면 한 번 묻는다.
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(tr("가입 그만두기"), systemImage: "xmark") {
+                    if model.phone.isEmpty { store.phase = .welcome } else { confirmsExit = true }
+                }
+                .confirmationDialog(tr("여기서 그만둘까요?"), isPresented: $confirmsExit, titleVisibility: .visible) {
+                    Button(tr("그만두기"), role: .destructive) { store.phase = .welcome }
+                    Button(tr("계속할래요"), role: .cancel) {}
+                }
+            }
+        }
+        .onAppear {
+            // 이미 동의하고 돌아온 경우(또는 확인용 건너뛰기)에는 표시를 맞춘다.
+            if model.hasConsented, agreed.isEmpty {
+                agreed = LegalDocument.required.union(model.acceptsMarketing ? [.marketing] : [])
+            }
+        }
+        .onChange(of: isReady) { _, ready in if !ready { model.hasConsented = false } }
     }
 
     private func row<Content: View>(isOn: Bool, @ViewBuilder _ content: () -> Content) -> some View {
@@ -96,21 +113,12 @@ struct ConsentStepView: View {
         withAnimation(.rState) { agreed = agreed.count == LegalDocument.allCases.count ? [] : Set(LegalDocument.allCases) }
     }
 
-    private func start(fails: Bool) {
-        guard !isSaving else { return }
-        Task {
-            isSaving = true
-            warning = nil
-            try? await Task.sleep(for: .seconds(1.0))
-            isSaving = false
-            if fails {
-                Haptic.warning()
-                warning = tr("저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.")
-            } else {
-                Haptic.success()
-                model.acceptsMarketing = agreed.contains(.marketing)
-                model.finish(into: store)
-            }
-        }
+    private func start() {
+        guard isReady else { return }
+        Haptic.success()
+        warning = nil
+        model.acceptsMarketing = agreed.contains(.marketing)
+        model.hasConsented = true
+        model.advance(from: nil)
     }
 }

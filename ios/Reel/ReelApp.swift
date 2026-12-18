@@ -19,6 +19,8 @@ struct ReelApp: App {
                 }
             }
             .animation(.easeInOut(duration: 0.34), value: store.phase)
+            // 친구가 보낸 초대 링크로 앱이 열렸을 때 (가입 전일 때만)
+            .onOpenURL { if store.phase == .welcome { onboarding.openInvite($0) } }
             .environment(onboarding)
             .environment(store)
             .tint(.primary)
@@ -40,10 +42,18 @@ private struct FinishedView: View {
                 LabeledContent("전화번호", value: store.phone)
                 LabeledContent("자기소개", value: store.me.bio)
                 LabeledContent("관심사", value: store.me.interests.joined(separator: ", "))
-                LabeledContent("초대한 친구", value: store.inviter?.name ?? "없음")
-                Button("처음으로") { store.phase = .welcome }
+                LabeledContent("같은 팀 친구", value: store.inviter?.name ?? "없음")
+                LabeledContent("키", value: store.me.height.map { "\($0)cm" } ?? "안 적음")
+                LabeledContent("MBTI", value: store.me.mbti ?? "안 적음")
+                LabeledContent("술", value: store.me.drinking ?? "안 적음")
+                LabeledContent("담배", value: store.me.smoking ?? "안 적음")
+                Button("처음으로") {
+                    store.inviter = nil
+                    store.phase = .welcome
+                }
                 Button("계정 삭제", role: .destructive) {
                     onboarding.deleteAccount()
+                    store.inviter = nil
                     store.phase = .welcome
                 }
             }

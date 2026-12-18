@@ -4,15 +4,15 @@ import SwiftUI
 
 // A08 활동지역. 지도가 화면을 채우고 조작 부품만 유리로 떠 있다.
 // 규칙은 민준님 ActivityRegion.tsx와 같다: 구·시·군 한 단어, 위치를 거절해도 손으로 적어 저장할 수 있다.
+// 값은 셋으로 나뉘어 OnboardingModel에 있다: 화면에 보이는 지역 이름(region), 그 이름을 지도에 표시할 자리(regionCoordinate),
+// 실제 GPS 좌표(gpsCoordinate). 이름을 고쳐도 GPS 좌표는 지워지지 않고, 늦게 끝난 검색·위치 요청은 최신 선택을 덮지 않는다.
 
 struct RegionStepView: View {
     @Environment(OnboardingModel.self) private var model
     @State private var camera: MapCameraPosition = .region(Self.seoul)
-    @State private var center: CLLocationCoordinate2D?
     @State private var locator = RegionLocator()
     @State private var isLocating = false
     @State private var notice: Notice?
-    @State private var showsMe = false
     @State private var hasTried = false
     @FocusState private var isFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -31,10 +31,10 @@ struct RegionStepView: View {
 
     private var trimmed: String { model.region.trimmingCharacters(in: .whitespaces) }
     /// 서울시·부산광역시처럼 구까지 적어야 하는 이름. 광주시는 경기도에도 있어서 막지 않는다.
-    private var isBroad: Bool {
-        trimmed.hasSuffix("특별시") || trimmed.hasSuffix("광역시") || ["서울시", "부산시", "대구시", "인천시", "대전시", "울산시"].contains(trimmed)
-    }
-    private var isValid: Bool { trimmed.wholeMatch(of: /[가-힣]{1,12}[구시군]/) != nil && !isBroad }
+    private var isBroad: Bool { OnboardingModel.isBroadRegion(trimmed) }
+    private var isValid: Bool { OnboardingModel.isValidRegion(trimmed) }
+    /// 지금 보이는 이름이 내 위치에서 온 것이면 지도를 더 가까이 보여 준다.
+    private var showsMe: Bool { model.regionIsFromGPS }
     private var suggestions: [String] {
         guard isFocused, !trimmed.isEmpty, !isValid else { return [] }
         return Array(Self.seoulDistricts.filter { $0.hasPrefix(trimmed) }.prefix(3))
@@ -42,8 +42,9 @@ struct RegionStepView: View {
 
     var body: some View {
         Map(position: $camera) {
-            if showsMe { UserAnnotation().tint(ReelBrand.accent) }
-            if let center, isValid {
+            // 내 위치 점은 실제 GPS를 얻은 뒤로 계속 보인다. 지역 이름을 고쳐도 사라지지 않는다.
+            if model.gpsCoordinate != nil { UserAnnotation().tint(ReelBrand.accent) }
+            if let center = model.regionCoordinate, isValid {
                 MapCircle(center: center, radius: 2_200)
                     .foregroundStyle(ReelBrand.accent.opacity(0.18))
                     .stroke(ReelBrand.accent.opacity(0.8), lineWidth: 1.5)
@@ -62,7 +63,7 @@ struct RegionStepView: View {
         .ignoresSafeArea()
         .overlay(alignment: .top) {
             VStack(spacing: 10) {
-                OnboardingTitle(text: isValid && !isFocused ? tr("오, \(trimmed)에 있네요!") : tr("지금 어디예요?"))
+                OnboardingTitle(text: isValid && !isFocused ? tr("\(trimmed), 맞나요?") : tr("주로 지내는 동네를 알려 주세요"))
                 OnboardingCaption(text: tr("가까운 팀부터 보여 줄게요!\n상대에게는 구 이름만 보여요."), isOnMap: true)
             }
             .frame(maxWidth: .infinity)
@@ -90,7 +91,7 @@ struct RegionStepView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: model.region) { await showTypedRegion() }
         .task {
-            if let saved = model.coordinate { center = saved; showsMe = true; focusMap(on: saved); return }
+            if let saved = model.regionCoordinate { focusMap(on: saved); return }
             // 화면이 다 밀려 들어온 다음 바로 실제 위치를 찾는다. 이미 적은 동네가 있으면 건드리지 않는다.
             guard !hasTried, trimmed.isEmpty else { return }
             hasTried = true
@@ -144,7 +145,7 @@ struct RegionStepView: View {
 
             OnboardingPrimaryButton(title: tr("이 동네로 할게요"), isReady: isValid && !isLocating, onNotReady: { if !isLocating { notice = isBroad ? .broad : .format } }) {
                 isFocused = false
-                model.region = trimmed
+                model.setRegionName(trimmed)
                 model.advance(from: .region)
             }
             OnboardingProgressBar(progress: OnboardingStep.region.progress)
@@ -157,19 +158,18 @@ struct RegionStepView: View {
     }
 
     private var field: some View {
-        @Bindable var model = model
+        // 이름을 고치면 모델이 지도 자리만 비우고 실제 GPS는 그대로 둔다.
+        let name = Binding(get: { model.region }, set: { model.setRegionName($0) })
         return HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-            TextField(tr("동네 이름, 예: 마포구"), text: $model.region)
+            TextField(tr("동네 이름, 예: 마포구"), text: name)
                 .autocorrectionDisabled()
                 .submitLabel(.done)
                 .focused($isFocused)
                 .onSubmit { if !trimmed.isEmpty, !isValid { notice = isBroad ? .broad : .format } }
             if !model.region.isEmpty {
                 Button(tr("지우기"), systemImage: "xmark.circle.fill") {
-                    model.region = ""
-                    model.coordinate = nil
-                    center = nil
+                    model.setRegionName("")
                 }
                 .labelStyle(.iconOnly)
                 .foregroundStyle(.secondary)
@@ -190,7 +190,7 @@ struct RegionStepView: View {
         } label: {
             Group {
                 if isLocating { ProgressView() } else {
-                    Image(systemName: model.coordinate == nil ? "location" : "location.fill")
+                    Image(systemName: model.regionIsFromGPS ? "location.fill" : "location")
                         .font(.title3)
                         .foregroundStyle(ReelBrand.accent)
                 }
@@ -220,16 +220,14 @@ struct RegionStepView: View {
 
     private func pick(_ name: String) {
         Haptic.select()
-        model.region = name
-        // 예전 자리를 비워야 고른 동네로 지도가 옮겨 간다.
-        model.coordinate = nil
-        center = nil
+        model.setRegionName(name)  // 예전 지도 자리가 비워져서 고른 동네로 지도가 옮겨 간다
         isFocused = false
     }
 
-    private func focusMap(on coordinate: CLLocationCoordinate2D) {
+    private func focusMap(on coordinate: CLLocationCoordinate2D, isClose: Bool? = nil) {
+        let meters: CLLocationDistance = isClose ?? showsMe ? 7_000 : 11_000
         withAnimation(.smooth(duration: 1.0)) {
-            camera = .region(MKCoordinateRegion(center: coordinate, latitudinalMeters: showsMe ? 7_000 : 11_000, longitudinalMeters: showsMe ? 7_000 : 11_000))
+            camera = .region(MKCoordinateRegion(center: coordinate, latitudinalMeters: meters, longitudinalMeters: meters))
         }
     }
 
@@ -238,19 +236,20 @@ struct RegionStepView: View {
         isFocused = false
         notice = nil
         isLocating = true
-        let before = model.region
+        let revision = model.regionRevision
         defer { isLocating = false }
         do {
             let location = try await locator.current()
             guard model.path.last == .region else { return }  // 찾는 사이에 나갔다
+            // 실제 좌표는 바로 남긴다. 이름을 못 찾아도, 사용자가 이름을 고쳐도 지워지지 않는다.
+            model.setGPS(location.coordinate)
+            // 찾는 사이에 이름을 고르거나 적기 시작했으면 지도와 이름은 그 선택을 따른다.
+            guard revision == model.regionRevision, !isFocused else { return }
             // 이름을 찾기 전에 지도부터 내 자리로 옮긴다.
-            showsMe = true
-            focusMap(on: location.coordinate)
+            focusMap(on: location.coordinate, isClose: true)
             guard let region = try? await RegionLocator.district(at: location) else { notice = .unnamed; return }
-            guard model.path.last == .region, !isFocused, model.region == before else { return }  // 찾는 사이에 직접 적기 시작했으면 그 글을 지킨다
-            model.coordinate = location.coordinate
-            center = location.coordinate
-            model.region = region
+            guard model.path.last == .region, !isFocused,
+                  model.applyGPSRegion(region, at: location.coordinate, revision: revision) else { return }
             notice = .approximate
             Haptic.select()
         } catch RegionLocator.Failure.denied {
@@ -260,13 +259,12 @@ struct RegionStepView: View {
         }
     }
 
-    /// 손으로 적은 동네를 지도에서 보여 준다. 거리 매칭용 위치로 저장하지는 않는다.
+    /// 손으로 적은 동네를 지도에서 보여 준다. 지도에 표시할 자리일 뿐이고 실제 위치(GPS)로 쓰지 않는다.
     private func showTypedRegion() async {
         if isFocused || (isValid && (notice == .format || notice == .broad)) { notice = nil }
-        guard isValid, isFocused || (center == nil && model.coordinate == nil) else { return }
-        // 적은 동네와 예전 위치가 짝이 맞지 않게 저장되지 않도록 먼저 비운다.
-        model.coordinate = nil
-        center = nil
+        // 이름이 바뀌면 모델이 지도 자리를 비운다. 자리가 이미 있으면(GPS에서 온 이름 등) 다시 찾지 않는다.
+        guard isValid, model.regionCoordinate == nil else { return }
+        let revision = model.regionRevision
         try? await Task.sleep(for: .milliseconds(350))
         guard !Task.isCancelled else { return }
         let query = Self.seoulDistricts.contains(trimmed) ? "서울특별시 \(trimmed)" : trimmed
@@ -279,9 +277,8 @@ struct RegionStepView: View {
             if !Task.isCancelled, (error as? CLError)?.code == .geocodeFoundNoResult { notice = .unknown }
             return
         }
-        guard !Task.isCancelled else { return }
-        showsMe = false
-        center = found.coordinate
+        // 찾는 사이에 이름이 또 바뀌었으면 늦게 온 결과는 버린다.
+        guard !Task.isCancelled, model.applySearch(found.coordinate, revision: revision) else { return }
         focusMap(on: found.coordinate)
     }
 

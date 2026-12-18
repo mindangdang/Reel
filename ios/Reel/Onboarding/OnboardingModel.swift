@@ -1,0 +1,327 @@
+import CoreLocation
+import SwiftUI
+
+// 온보딩의 상태와 검증. 화면은 이 값을 읽고 고치기만 하고, 서버와 닿는 일은 service(OnboardingService)에 맡긴다.
+// 순서: 동의 → 전화번호 → 인증번호 → 본인인증 → 얼굴 → 지역 → 닉네임·성별·소개 → 관심사 → 친구 → 선택 정보 → 완성 카드.
+// 단계와 값은 민준님 저장소의 OnboardingScreen.tsx·ProfileForms.tsx에 맞췄다.
+
+/// 카카오는 뺐다 (2026-12-18 사용자 결정). 민준님 서버에는 카카오도 남아 있다.
+enum AuthProvider: String, CaseIterable, Identifiable {
+    case apple, google
+    var id: String { rawValue }
+    var label: String {
+        switch self { case .apple: "Apple"; case .google: "Google" }
+    }
+    var loginTitle: String {
+        switch self { case .apple: tr("Apple로 로그인"); case .google: tr("Google로 로그인") }
+    }
+    var signupTitle: String { tr("\(label)로 가입") }
+}
+
+/// 동의가 첫 화면이라 여기에 없다 (2026-12-18 결정: 전화번호·얼굴·위치·주소록을 받기 전에 먼저 알리고 동의받는다).
+/// 나머지는 밀어 넣는 순서 그대로다.
+enum OnboardingStep: Int, CaseIterable, Hashable {
+    /// extras(키·MBTI 등)는 건너뛸 수 있고, done은 완성된 프로필 카드를 보여 준다 (2026-12-18 사용자 요청).
+    case phone, code, identity, face, region, nickname, gender, bio, interests, friend, extras, done
+    /// 진행 막대 칸 수 (동의 1칸 포함)
+    static let count = allCases.count + 1
+    /// 첫 화면(동의)의 진행 정도
+    static let consentProgress = 1 / CGFloat(count)
+    var progress: CGFloat { CGFloat(rawValue + 2) / CGFloat(Self.count) }
+}
+
+@MainActor
+@Observable
+final class OnboardingModel {
+    /// 서버와 닿는 일(문자, 본인인증, 얼굴 확인, 초대, 가입 저장)을 맡는다.
+    /// 개발·시연 빌드에서는 가짜로 성공하는 시연 서비스가, 출시 빌드에서는 "아직 연결되지 않음"으로 막는 서비스가 들어간다.
+    let service: OnboardingService
+
+    init(service: OnboardingService? = nil) {
+        self.service = service ?? OnboardingBuild.makeService()
+    }
+
+    var path: [OnboardingStep] = []
+    var provider: AuthProvider = .apple
+    /// 필수 약관에 동의했는지. 동의하기 전에는 어떤 개인정보 단계로도 넘어가지 않는다.
+    var hasConsented = false
+
+    var country = PhoneCountry.all[0]
+    /// 숫자만
+    var phone = ""
+    var codeSentAt = Date()
+    var verifiedAge: Int?
+    var photo: UIImage?
+    var isFaceVerified = false
+    /// 화면에 보이는 지역 이름. 직접 적었거나 GPS 위치에서 얻은 이름이다.
+    private(set) var region = ""
+    /// 실제 GPS 좌표. 지역 이름을 고쳐도 지우지 않는다. 위치를 다시 찾았을 때만 바뀐다.
+    private(set) var gpsCoordinate: CLLocationCoordinate2D?
+    /// 지도에 지역 이름을 표시할 자리. 이름을 GPS에서 얻었으면 GPS 좌표, 직접 적었으면 지도 검색 결과다. 실제 위치로 쓰지 않는다.
+    private(set) var regionCoordinate: CLLocationCoordinate2D?
+    /// 지금 이름이 GPS 위치에서 온 것인지 (직접 고치면 거짓)
+    private(set) var regionIsFromGPS = false
+    /// 지역 이름이 바뀔 때마다 1씩 는다. 늦게 끝난 검색·위치 요청은 시작할 때의 번호와 달라졌으면 버린다.
+    private(set) var regionRevision = 0
+    var nickname = ""
+    var gender: Gender?
+    var bio = ""
+    var interests: Set<String> = []
+    /// 골라 뒀지만 아직 초대를 안 보낸 친구들. 한 번에 다섯 명까지 (2026-12-18 사용자 결정).
+    var friends: [OnboardingFriend] = []
+    static let inviteLimit = 5
+    /// 초대를 보낸 친구들. 한 팀은 둘이라 가장 먼저 수락한 친구와 팀이 된다.
+    var invited: [OnboardingFriend] = []
+    /// 고른 친구에게 모두 보냈는지
+    var hasInvited: Bool { friends.isEmpty && !invited.isEmpty }
+    func isSame(_ phone: String, _ other: String) -> Bool { country.key(phone) == country.key(other) }
+    var acceptsMarketing = false
+    /// 프로필 사진을 AI로 만든 것으로 골랐는지. 본인 확인에 쓴 원본은 verifiedPhoto에 남긴다.
+    var photoIsAI = false
+    var verifiedPhoto: UIImage?
+    /// 선택 정보. 건너뛰면 비어 있다.
+    var height: Int?
+    var mbti: [Character?] = [nil, nil, nil, nil]
+    var drinking: Habit?
+    var smoking: Habit?
+    var exercise: Habit?
+    var school = ""
+    var major = ""
+    var job = ""
+    /// PersonTrait의 id. 고른 순서대로, 3개까지.
+    var traits: [String] = []
+    var friendsSay = ""
+    /// 연결한 소셜 미디어. 키는 SocialKind의 rawValue, 값은 @ 없는 아이디.
+    var socials: [String: String] = [:]
+    /// 초대 링크로 들어왔으면 초대한 친구. 친구 고르기를 건너뛰고 바로 한 팀이 된다.
+    var inviter: OnboardingInviter?
+    /// 알림을 받을지 이미 물어봤는지
+    var didAskNotification = false
+
+    /// 다음 단계로 한 칸 간다. 지금 보고 있는 단계가 아니면 무시해서, 빠르게 두 번 누르거나 뒤로 간 뒤에 늦게 끝난 일이 화면을 또 밀지 않는다.
+    /// step이 nil이면 첫 화면(동의)에서 넘어가는 것이고, 동의하지 않았으면 가지 않는다.
+    func advance(from step: OnboardingStep?) {
+        guard hasConsented, path.last == step, var next = OnboardingStep(rawValue: (step?.rawValue ?? -1) + 1) else { return }
+        // 초대받아 들어온 사람은 이미 팀이 있어서 친구를 고르지 않는다.
+        if next == .friend, inviter != nil { next = .extras }
+        path.append(next)
+    }
+
+    func begin(with provider: AuthProvider) {
+        self.provider = provider
+        path = []
+        hasConsented = false
+        country = PhoneCountry.all[0]
+        phone = ""
+        verifiedAge = nil
+        photo = nil
+        verifiedPhoto = nil
+        photoIsAI = false
+        isFaceVerified = false
+        region = ""
+        gpsCoordinate = nil
+        regionCoordinate = nil
+        regionIsFromGPS = false
+        regionRevision += 1
+        nickname = ""
+        gender = nil
+        bio = ""
+        interests = []
+        friends = []
+        invited = []
+        acceptsMarketing = false
+        clearExtras()
+        didAskNotification = false
+    }
+
+    /// 선택 정보를 모두 비운다 (건너뛰기).
+    func clearExtras() {
+        height = nil
+        mbti = [nil, nil, nil, nil]
+        drinking = nil
+        smoking = nil
+        exercise = nil
+        school = ""
+        major = ""
+        job = ""
+        traits = []
+        friendsSay = ""
+        socials = [:]
+    }
+
+    /// 네 글자를 다 골랐을 때만 MBTI로 본다.
+    var mbtiText: String? {
+        let letters = mbti.compactMap { $0 }
+        return letters.count == 4 ? String(letters) : nil
+    }
+
+    // MARK: 지역
+
+    /// 지역 이름을 직접 적거나 추천에서 골랐을 때. 실제 GPS 좌표는 그대로 두고, 이름에 맞던 지도 자리만 비운다.
+    func setRegionName(_ name: String) {
+        guard name != region else { return }
+        region = name
+        regionCoordinate = nil
+        regionIsFromGPS = false
+        regionRevision += 1
+    }
+
+    /// 실제 GPS 위치를 얻었을 때. 주소(지역 이름)를 찾지 못해도 좌표는 남긴다.
+    func setGPS(_ coordinate: CLLocationCoordinate2D) {
+        gpsCoordinate = coordinate
+    }
+
+    /// GPS 위치의 지역 이름을 찾았을 때. 요청을 시작한 뒤에 사용자가 이름을 바꿨으면(번호가 다르면) 버린다.
+    @discardableResult
+    func applyGPSRegion(_ name: String, at coordinate: CLLocationCoordinate2D, revision: Int) -> Bool {
+        guard revision == regionRevision else { return false }
+        region = name
+        regionCoordinate = coordinate
+        regionIsFromGPS = true
+        regionRevision += 1
+        return true
+    }
+
+    /// 적은 이름을 지도에서 찾았을 때. 그 사이에 이름이 바뀌었으면 버린다. GPS 좌표는 건드리지 않는다.
+    @discardableResult
+    func applySearch(_ coordinate: CLLocationCoordinate2D, revision: Int) -> Bool {
+        guard revision == regionRevision else { return false }
+        regionCoordinate = coordinate
+        return true
+    }
+
+    /// 구·시·군 한 단어인지 (민준님 서버 규칙과 같다). 서울시·부산광역시처럼 구까지 적어야 하는 이름은 막는다.
+    static func isBroadRegion(_ name: String) -> Bool {
+        name.hasSuffix("특별시") || name.hasSuffix("광역시") || ["서울시", "부산시", "대구시", "인천시", "대전시", "울산시"].contains(name)
+    }
+    static func isValidRegion(_ name: String) -> Bool {
+        name.wholeMatch(of: /[가-힣]{1,12}[구시군]/) != nil && !isBroadRegion(name)
+    }
+
+    // MARK: 초대 링크
+
+    /// 초대 링크(…/friend-team-invite/토큰)를 열었을 때. 초대한 친구의 이름과 사진은 서비스가 토큰으로 찾아 준다.
+    /// 서버 연결 전인 출시 빌드에서는 찾을 수 없어서 아무 일도 일어나지 않는다.
+    func openInvite(_ url: URL) {
+        // https://…/friend-team-invite/토큰 과 reel://friend-team-invite/토큰 둘 다 받는다.
+        var parts = url.pathComponents.filter { $0 != "/" }
+        if url.host == "friend-team-invite" { parts.insert("friend-team-invite", at: 0) }
+        guard let index = parts.firstIndex(of: "friend-team-invite"), index + 1 < parts.count else { return }
+        let token = parts[index + 1]
+        let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "name" }?.value
+        inviter = service.inviter(token: token, nameHint: name)
+    }
+
+    /// 계정 삭제: 가입 기록과 적던 내용을 모두 지운다. 다시 로그인하면 "아직 계정이 없네요"가 뜨고 가입은 처음부터 한다.
+    func deleteAccount() {
+        service.deleteAccount()
+        inviter = nil
+        begin(with: .apple)
+    }
+
+    /// 가입이 저장된 뒤에 적은 값을 앱에 넘긴다. teammate는 서비스가 알려 준, 이미 한 팀이 된 친구다(없을 수 있다).
+    func finish(into store: AppStore, teammate: OnboardingTeammate?) {
+        var user = store.me
+        user.name = nickname.trimmingCharacters(in: .whitespaces)
+        user.age = verifiedAge ?? user.age
+        user.gender = gender ?? user.gender
+        user.bio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
+        user.interests = InterestCategory.all.flatMap(\.items).filter { interests.contains($0) }.map(InterestCategory.label(for:))
+        user.photo = photo
+        user.height = height
+        user.mbti = mbtiText
+        user.drinking = drinking?.rawValue
+        user.smoking = smoking?.rawValue
+        user.exercise = exercise?.rawValue
+        user.school = school.trimmingCharacters(in: .whitespaces)
+        user.major = major.trimmingCharacters(in: .whitespaces)
+        user.job = job.trimmingCharacters(in: .whitespaces)
+        user.traits = traits
+        user.friendsSay = friendsSay.trimmingCharacters(in: .whitespaces)
+        user.socials = socials
+        user.photoIsAI = photoIsAI
+        store.me = user
+        store.phone = country.format(phone)
+        if let teammate {
+            store.inviter = User(id: "friend", name: teammate.name, age: user.age, gender: user.gender, colorIndex: teammate.colorIndex, photo: teammate.photo)
+        }
+        store.createTeam(tagline: user.bio)
+        store.phase = .main
+        // 초대 링크는 한 번 쓰면 끝이다. 로그아웃한 뒤 시작 화면에 예전 초대가 다시 보이지 않게 지운다.
+        inviter = nil
+    }
+}
+
+/// 가입이 끝났을 때 이미 한 팀인 친구 (초대한 친구이거나, 내 초대를 수락한 친구)
+struct OnboardingTeammate: Equatable {
+    var name: String
+    var colorIndex = 6
+    var photo: UIImage?
+}
+
+/// 초대 링크로 들어온 사람을 초대한 친구
+struct OnboardingInviter: Equatable {
+    var token: String
+    var name: String
+    var colorIndex = 6
+    var photo: UIImage?
+}
+
+/// 술·담배. 저장 값은 rawValue.
+enum Habit: String, CaseIterable, Identifiable {
+    case none, sometimes, often
+    var id: String { rawValue }
+}
+
+/// 프로필에 연결할 수 있는 소셜 미디어. 이름은 고유 명사라 번역하지 않는다.
+enum SocialKind: String, CaseIterable, Identifiable {
+    case instagram, tiktok, x
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .instagram: "Instagram"
+        case .tiktok: "TikTok"
+        case .x: "X"
+        }
+    }
+
+    /// 앞의 @와 주소를 떼고, 아이디에 쓸 수 있는 글자(영문·숫자·마침표·밑줄)만 30자까지 남긴다.
+    static func clean(_ text: String) -> String {
+        // 주소 뒤에 붙는 ?igsh=… 나 #… 는 아이디가 아니라서 먼저 뗀다.
+        let address = text.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init) ?? ""
+        let last = address.split(separator: "/").last.map(String.init) ?? ""
+        let allowed = last.unicodeScalars.filter { ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || $0 == "." || $0 == "_" }
+        return String(String(String.UnicodeScalarView(allowed)).prefix(30))
+    }
+}
+
+/// 성격을 나타내는 말. 가입 마지막 단계와 프로필에서 3개까지 고른다.
+enum PersonTrait {
+    static let limit = 3
+    static let all: [(id: String, name: String.LocalizationValue)] = [
+        ("lively", "활발해요"), ("calm", "차분해요"), ("funny", "잘 웃겨요"), ("listener", "잘 들어줘요"),
+        ("shy", "낯을 가려요"), ("warm", "다정해요"), ("honest", "솔직해요"), ("playful", "장난기 많아요"),
+        ("planner", "계획적이에요"), ("spontaneous", "즉흥적이에요"), ("homebody", "집이 제일 좋아요"), ("outgoing", "밖이 좋아요"),
+        ("foodie", "먹는 데 진심이에요"), ("curious", "궁금한 게 많아요")
+    ]
+    static func label(_ id: String) -> String { all.first { $0.id == id }.map { tr($0.name) } ?? id }
+}
+
+// MARK: 글자 검사
+
+extension String {
+    /// 0~9만. 전각·태국어·아랍어 숫자는 0~9로 바꾸고, ²·①·½ 같은 모양 글자는 버린다.
+    var plainDigits: String {
+        String(unicodeScalars.compactMap { scalar -> Character? in
+            guard scalar.properties.generalCategory == .decimalNumber, let value = scalar.properties.numericValue else { return nil }
+            return Character(String(Int(value)))
+        })
+    }
+    /// 공백이나 폭 없는 글자만 있으면 거짓
+    var hasVisibleText: Bool {
+        unicodeScalars.contains {
+            !$0.properties.isWhitespace && !$0.properties.isDefaultIgnorableCodePoint && $0.value != 0x2800
+                && ![.control, .format].contains($0.properties.generalCategory)
+        }
+    }
+}

@@ -2,7 +2,7 @@ import SwiftUI
 
 // 전화번호 → 문자 인증번호. 가입의 첫 단계다 (2026-12-18 사용자 결정).
 // 배치는 사용자가 준 참고 화면을 따랐다: 가운데 큰 숫자, 그 아래 설명, 알약 버튼, 자판 바로 위 진행 막대.
-// 문자는 아직 보내지 않는다. 시연에서는 000000만 틀린 번호로 다룬다.
+// 문자 발송과 확인은 model.service가 맡는다. 시연 서비스에서는 0000만 틀린 번호로 다룬다.
 
 struct PhoneCountry: Identifiable, Hashable {
     let id: String
@@ -63,20 +63,18 @@ struct PhoneCountry: Identifiable, Hashable {
 // MARK: - 전화번호
 
 struct PhoneStepView: View {
-    @Environment(AppStore.self) private var store
     @Environment(OnboardingModel.self) private var model
     @State private var isSending = false
     @State private var message: String?
-    @State private var confirmsExit = false
     @State private var number = ""
     @FocusState private var isFocused: Bool
 
     var body: some View {
         OnboardingPage(
-            title: tr("저기요! 번호 좀 주세요!"),
-            subtitle: message ?? tr("가입할 때만 써요. 상대에게는 비밀!"),
+            title: tr("전화번호를 알려 주세요"),
+            subtitle: message ?? tr("가입 확인에만 써요. 상대에게는 보이지 않아요."),
             isWarning: message != nil,
-            progress: 1 / CGFloat(OnboardingStep.count)
+            progress: OnboardingStep.phone.progress
         ) {
             VStack(spacing: 22) {
                 countryPicker
@@ -95,28 +93,16 @@ struct PhoneStepView: View {
             }
         } footer: {
             OnboardingPrimaryButton(
-                title: tr("인증번호 받기"),
-                showsArrow: false,
+                title: tr("다음"),
                 isBusy: isSending,
                 isReady: model.country.isValid(model.phone),
                 onNotReady: {
                     message = model.phone.count < model.country.digitCount ? tr("숫자 \(model.country.digitCount)개가 다 있어야 해요") : tr("010으로 시작하는 번호를 적어 주세요")
                 },
-                demo: [("문자 보내기 실패", { send(fails: true) })]
-            ) { send(fails: false) }
+                demo: model.demoChoices([("문자 보내기 실패", .failed)]) { send() }
+            ) { send() }
         }
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button(tr("가입 그만두기"), systemImage: "xmark") {
-                    guard !isSending else { return }
-                    if model.phone.isEmpty { store.phase = .welcome } else { confirmsExit = true }
-                }
-                .confirmationDialog(tr("여기서 그만둘까요?"), isPresented: $confirmsExit, titleVisibility: .visible) {
-                    Button(tr("그만두기"), role: .destructive) { store.phase = .welcome }
-                    Button(tr("계속할래요"), role: .cancel) {}
-                }
-            }
-        }
+        .onboardingBackHidden(isSending)
         .onAppear { number = model.country.format(model.phone) }
         .onboardingFocus($isFocused)
     }
@@ -149,19 +135,21 @@ struct PhoneStepView: View {
         .accessibilityLabel(tr("국가 번호") + ", \(model.country.name) \(model.country.code)")
     }
 
-    private func send(fails: Bool) {
+    private func send() {
         guard !isSending else { return }
         Task {
             isSending = true
             message = nil
-            try? await Task.sleep(for: .seconds(0.9))
-            isSending = false
-            if fails {
-                Haptic.warning()
-                message = tr("문자를 보내지 못했어요. 다시 눌러 주세요.")
-            } else {
+            do {
+                try await model.service.sendCode(to: model.country.format(model.phone))
+                isSending = false
                 model.codeSentAt = Date()
-                model.advance(from: nil)
+                model.advance(from: .phone)
+            } catch {
+                isSending = false
+                Haptic.warning()
+                let failure = error.onboardingFailure
+                message = failure == .notConnected ? failure.message : tr("문자를 보내지 못했어요. 다시 눌러 주세요.")
             }
         }
     }
@@ -172,40 +160,45 @@ struct PhoneStepView: View {
 struct CodeStepView: View {
     @Environment(OnboardingModel.self) private var model
     @State private var code = ""
+    /// 받아들인 숫자. 네 자리를 넘긴 글자는 여기에 들어오지 않는다.
+    @State private var accepted = ""
     @State private var isChecking = false
     @State private var message: String?
     @State private var hasResent = false
     @FocusState private var isFocused: Bool
 
-    private let length = 6
+    private let length = 4
 
     var body: some View {
         OnboardingPage(
-            title: tr("문자 갔어요! 숫자 여섯 개요"),
+            title: tr("문자로 온 숫자 4개를 적어요"),
             subtitle: message ?? (hasResent ? tr("문자를 다시 보냈어요!") + "\n" : "") + tr("\(model.country.format(model.phone)) 번호로 보냈어요"),
             isWarning: message != nil,
             progress: OnboardingStep.code.progress
         ) {
             VStack(spacing: 22) {
                 resendButton
-                OnboardingInput(placeholder: "000000", text: Binding { code } set: { new in
-                    let next = String(new.plainDigits.prefix(length))
-                    guard next != code else { return }
-                    code = next
-                    message = nil
-                    // 여섯 자리가 차면 버튼을 누르지 않아도 확인한다.
+                OnboardingInput(placeholder: "0000", text: $code, tracking: 1, isFocused: $isFocused)
+                .onChange(of: code) { _, new in
+                    // 네 자리를 넘기거나 확인하는 동안 친 글자는 바로 지운다.
+                    let next = isChecking ? accepted : String(new.plainDigits.prefix(length))
+                    if next != new { code = next }
+                    guard next != accepted else { return }
+                    accepted = next
+                    if !next.isEmpty { message = nil }
+                    // 네 자리가 차면 버튼을 누르지 않아도 확인한다.
                     if next.count == length { check() }
-                }, tracking: 1, isFocused: $isFocused)
+                }
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
-                .accessibilityLabel(tr("인증번호 여섯 자리"))
+                .accessibilityLabel(tr("인증번호 네 자리"))
             }
         } footer: {
             OnboardingPrimaryButton(
                 title: tr("확인하기"),
                 isBusy: isChecking,
-                isReady: code.count == length,
-                onNotReady: { message = tr("숫자 여섯 개가 다 있어야 해요") }
+                isReady: accepted.count == length,
+                onNotReady: { message = tr("숫자 네 개가 다 있어야 해요") }
             ) { check() }
         }
         .onboardingBackHidden(isChecking)
@@ -221,6 +214,12 @@ struct CodeStepView: View {
                 message = nil
                 hasResent = true
                 model.codeSentAt = Date()
+                Task {
+                    do { try await model.service.sendCode(to: model.country.format(model.phone)) } catch {
+                        let failure = error.onboardingFailure
+                        message = failure == .notConnected ? failure.message : tr("문자를 보내지 못했어요. 다시 눌러 주세요.")
+                    }
+                }
             } label: {
                 Text(left > 0 ? tr("\(left)초 뒤 다시 받기") : tr("문자 다시 받기"))
                     .font(.subheadline.weight(.semibold))
@@ -237,19 +236,22 @@ struct CodeStepView: View {
     }
 
     private func check() {
-        guard !isChecking, code.count == length else { return }
-        let submitted = code  // 확인하는 사이에 숫자를 고쳐도 낸 번호로 판정한다
+        guard !isChecking, accepted.count == length else { return }
+        // 작업을 만들기 전에 켠다. 자동 확인과 버튼이 같은 순간에 겹쳐도 한 번만 확인한다.
+        isChecking = true
+        let sent = accepted
         Task {
-            isChecking = true
-            try? await Task.sleep(for: .seconds(0.9))
-            isChecking = false
-            if submitted == "000000" {
-                Haptic.warning()
-                code = ""
-                message = tr("숫자가 달라요. 문자를 다시 봐 주세요.")
-            } else {
+            do {
+                try await model.service.checkCode(sent, for: model.country.format(model.phone))
+                isChecking = false
                 Haptic.success()
                 model.advance(from: .code)
+            } catch {
+                isChecking = false
+                Haptic.warning()
+                code = ""
+                let failure = error.onboardingFailure
+                message = failure == .wrongCode ? tr("숫자가 달라요. 문자를 다시 봐 주세요.") : failure.message
             }
         }
     }

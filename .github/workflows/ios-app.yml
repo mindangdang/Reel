@@ -1,0 +1,69 @@
+name: iOS app
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios-app:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DERIVED: ${{ runner.temp }}/reel-derived
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Select Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          test -n "$xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+      - name: Clean unsigned simulator build (Debug)
+        working-directory: ios
+        run: xcodebuild -project Reel.xcodeproj -scheme Reel -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED/debug" CODE_SIGNING_ALLOWED=NO clean build
+      - name: Clean unsigned simulator build (Release)
+        working-directory: ios
+        run: xcodebuild -project Reel.xcodeproj -scheme Reel -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED/release" CODE_SIGNING_ALLOWED=NO clean build
+      - name: Release must not contain demo code
+        run: |
+          # The Debug build must contain the demo service, otherwise this check proves nothing.
+          grep -rqa DemoOnboardingService "$DERIVED/debug/Build/Products/Debug-iphonesimulator/Reel.app"
+          test -f "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/Reel"
+          if grep -rqa DemoOnboardingService "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app"; then
+            echo "Demo onboarding code was compiled into the Release build."
+            exit 1
+          fi
+      - name: Pick a simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          phones = [(runtime, d) for runtime, items in devices.items() if 'iOS' in runtime for d in items if d['name'].startswith('iPhone')]
+          phones.sort(key=lambda item: [int(part) for part in item[0].rsplit('iOS-', 1)[1].split('-')])
+          print(phones[-1][1]['udid'])
+          ")
+          test -n "$udid"
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+          xcrun simctl list devices available | grep "$udid"
+      - name: Unit tests
+        working-directory: ios
+        run: xcodebuild test -project Reel.xcodeproj -scheme Reel -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" -only-testing:ReelTests CODE_SIGNING_ALLOWED=NO
+      - name: UI smoke tests
+        working-directory: ios
+        run: xcodebuild test -project Reel.xcodeproj -scheme Reel -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" -only-testing:ReelUITests -retry-tests-on-failure -test-iterations 2 -resultBundlePath "$RUNNER_TEMP/ReelUITests.xcresult" CODE_SIGNING_ALLOWED=NO
+      - name: Keep UI test screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-ui-test-result
+          path: ${{ runner.temp }}/ReelUITests.xcresult
+          if-no-files-found: ignore
+          retention-days: 14

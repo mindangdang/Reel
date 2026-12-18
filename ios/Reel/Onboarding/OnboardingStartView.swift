@@ -18,11 +18,16 @@ struct OnboardingStartView: View {
     @State private var sheet: SheetKind?
     @State private var busy: AuthProvider?
     @State private var signingUp: AuthProvider?
+    @State private var problem: String?
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
-            ReelLogoHero(showsLogo: false)
+            if let inviter = model.inviter {
+                InviteHero(inviter: inviter).transition(.opacity)
+            } else {
+                ReelLogoHero(showsLogo: false)
+            }
             Spacer(minLength: 0)
 
             VStack(spacing: 10) {
@@ -43,9 +48,16 @@ struct OnboardingStartView: View {
                 .buttonStyle(TapStyle())
                 .font(.subheadline)
                 .padding(.top, -10)
+                #if DEBUG || REEL_DEMO
                 .contextMenu {
-                    if showDemoButtons { Button("시연: 가입 건너뛰기") { store.demoQuickStart() } }
+                    if showDemoButtons {
+                        Button("시연: 가입 건너뛰기") { store.demoQuickStart() }
+                        Button(model.inviter == nil ? "시연: 초대 링크로 들어오기" : "시연: 초대 링크 지우기") {
+                            withAnimation(.rState) { model.inviter = model.inviter == nil ? OnboardingInviter(token: "demo", name: "지우") : nil }
+                        }
+                    }
                 }
+                #endif
 
                 LegalNotice()
             }
@@ -57,6 +69,12 @@ struct OnboardingStartView: View {
             .animation(.rState, value: sheet == nil)
         }
         .background(ReelBrand.background.ignoresSafeArea())
+        #if DEBUG || REEL_DEMO
+        .onAppear { model.jumpForTesting() }
+        #endif
+        .alert(problem ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button(tr("확인")) {}
+        }
         // 시트가 다 닫힌 뒤에 넘어간다. 닫히는 중에 바꾸면 다음 화면 위쪽 막대의 유리가 그려지지 않는다 (iOS 26.0).
         .sheet(item: $sheet, onDismiss: {
             guard let provider = signingUp else { return }
@@ -66,7 +84,10 @@ struct OnboardingStartView: View {
         }) { kind in
             switch kind {
             case .signup:
-                SignupSheet(onPick: startSignup)
+                SignupSheet(onPick: startSignup, onFail: { failure in
+                    sheet = nil
+                    problem = failure.message
+                })
             case .noAccount(let provider):
                 NoAccountSheet(provider: provider, onSignup: { startSignup(provider) })
             }
@@ -76,13 +97,17 @@ struct OnboardingStartView: View {
     private func login(_ provider: AuthProvider) {
         Task {
             busy = provider
-            try? await Task.sleep(for: .seconds(0.9))
-            busy = nil
-            if OnboardingModel.hasAccount(provider) {
-                Haptic.success()
-                store.demoQuickStart()
-            } else {
-                sheet = .noAccount(provider)
+            defer { busy = nil }
+            do {
+                if try await model.service.signIn(with: provider) {
+                    Haptic.success()
+                    store.demoQuickStart()  // 저장된 프로필을 불러오는 자리. 서버가 붙으면 바꾼다.
+                } else {
+                    sheet = .noAccount(provider)
+                }
+            } catch {
+                Haptic.warning()
+                problem = error.onboardingFailure.message
             }
         }
     }
@@ -96,17 +121,25 @@ struct OnboardingStartView: View {
 // MARK: - 시트 (A03, A02의 "계정 없음")
 
 private struct SignupSheet: View {
+    @Environment(OnboardingModel.self) private var model
     let onPick: (AuthProvider) -> Void
+    let onFail: (OnboardingFailure) -> Void
     @State private var busy: AuthProvider?
 
     var body: some View {
-        OnboardingSheet(title: tr("어서 와요, 기다렸어요!"), message: tr("만 19세부터 함께할 수 있어요."), hugsBottom: true) {
+        OnboardingSheet(title: tr("반가워요! 가입부터 해요"), message: tr("만 19세부터 함께할 수 있어요."), hugsBottom: true) {
             ForEach(AuthProvider.allCases) { provider in
                 ProviderButton(provider: provider, title: provider.signupTitle, isBusy: busy == provider) {
                     Task {
                         busy = provider
-                        try? await Task.sleep(for: .seconds(0.9))
-                        onPick(provider)
+                        do {
+                            _ = try await model.service.signIn(with: provider)
+                            onPick(provider)
+                        } catch {
+                            busy = nil
+                            Haptic.warning()
+                            onFail(error.onboardingFailure)
+                        }
                     }
                 }
             }
@@ -178,7 +211,7 @@ enum LegalDocument: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .terms: tr("만 19세부터 이용할 수 있어요. 본인인증과 얼굴 확인을 마쳐야 매칭을 시작할 수 있어요.")
-        case .privacy: tr("생년월일은 나이 확인에, 전화번호는 중복 가입을 막는 데, 사진과 소개는 프로필에 써요. 전화번호는 다른 사람에게 보이지 않아요.")
+        case .privacy: tr("생년월일은 나이 확인에, 전화번호는 중복 가입을 막는 데, 얼굴 사진과 소개는 본인 확인과 프로필에 써요. 주소록에서 고른 친구의 번호는 초대를 보내는 데만 써요. 전화번호는 다른 사람에게 보이지 않아요.")
         case .location: tr("가까운 팀을 찾고 약속 장소에 도착했는지 확인할 때 써요. 상대에게는 구 이름만 보여요.")
         case .marketing: tr("새 기능과 이벤트를 알려 드려요. 설정에서 언제든 끌 수 있어요.")
         }

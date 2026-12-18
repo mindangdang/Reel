@@ -1,139 +1,9 @@
 import CoreLocation
 import SwiftUI
 
-// 온보딩(A01~A09) 공통 부품. 단계와 값은 민준님 저장소의 OnboardingScreen.tsx·ProfileForms.tsx에 맞췄고,
-// 한 화면에 질문 하나, 아래에 버튼 하나와 얇은 진행 막대.
-// 이동·버튼·시트는 APPLE_DESIGN.md에 따라 시스템 부품을 쓴다. 서버 연결 전이라 결과는 모두 시연용이다.
-
-// MARK: 상태
-
-/// 카카오는 뺐다 (2026-12-18 사용자 결정). 민준님 서버에는 카카오도 남아 있다.
-enum AuthProvider: String, CaseIterable, Identifiable {
-    case apple, google
-    var id: String { rawValue }
-    var label: String {
-        switch self { case .apple: "Apple"; case .google: "Google" }
-    }
-    var loginTitle: String {
-        switch self { case .apple: tr("Apple로 로그인"); case .google: tr("Google로 로그인") }
-    }
-    var signupTitle: String { tr("\(label)로 가입") }
-}
-
-/// 전화번호는 첫 화면이라 여기에 없다. 나머지는 밀어 넣는 순서 그대로다.
-enum OnboardingStep: Int, CaseIterable, Hashable {
-    case code, identity, face, region, nickname, gender, bio, interests, friend, consent
-    /// 진행 막대 칸 수 (전화번호 1칸 포함)
-    static let count = allCases.count + 1
-    var progress: CGFloat { CGFloat(rawValue + 2) / CGFloat(Self.count) }
-}
-
-@MainActor
-@Observable
-final class OnboardingModel {
-    var path: [OnboardingStep] = []
-    var provider: AuthProvider = .apple
-
-    var country = PhoneCountry.all[0]
-    /// 숫자만
-    var phone = ""
-    var codeSentAt = Date()
-    var verifiedAge: Int?
-    var photo: UIImage?
-    var isFaceVerified = false
-    var region = ""
-    var coordinate: CLLocationCoordinate2D?
-    var nickname = ""
-    var gender: Gender?
-    var bio = ""
-    var interests: Set<String> = []
-    /// 화면에 올려 둔 친구. 아직 초대를 안 보냈을 수도 있다.
-    var friend: OnboardingFriend?
-    /// 초대를 보낸 친구들. 한 팀은 둘이라 가장 먼저 수락한 친구와 팀이 된다.
-    var invited: [OnboardingFriend] = []
-    var hasInvited: Bool { friend.map(isInvited) ?? false }
-    func isInvited(_ friend: OnboardingFriend) -> Bool { invited.contains { country.key($0.phone) == country.key(friend.phone) } }
-    func isMe(_ friend: OnboardingFriend) -> Bool { country.key(friend.phone) == country.key(phone) }
-    var acceptsMarketing = false
-
-    /// 서버 대신 이 기기에 "가입한 방법"을 기억한다 (민준님 mock-accounts.ts와 같은 역할).
-    private static let registryKey = "reel.mock.providers"
-    static func hasAccount(_ provider: AuthProvider) -> Bool {
-        (UserDefaults.standard.stringArray(forKey: registryKey) ?? []).contains(provider.rawValue)
-    }
-
-    /// 다음 단계로 한 칸 간다. 지금 보고 있는 단계가 아니면 무시해서, 빠르게 두 번 누르거나 뒤로 간 뒤에 늦게 끝난 일이 화면을 또 밀지 않는다.
-    func advance(from step: OnboardingStep?) {
-        guard path.last == step, let next = OnboardingStep(rawValue: (step?.rawValue ?? -1) + 1) else { return }
-        path.append(next)
-    }
-
-    func begin(with provider: AuthProvider) {
-        self.provider = provider
-        path = []
-        country = PhoneCountry.all[0]
-        phone = ""
-        verifiedAge = nil
-        photo = nil
-        isFaceVerified = false
-        region = ""
-        coordinate = nil
-        nickname = ""
-        gender = nil
-        bio = ""
-        interests = []
-        friend = nil
-        invited = []
-        acceptsMarketing = false
-    }
-
-    /// 계정 삭제: 이 기기에 남은 가입 기록과 적던 내용을 모두 지운다. 다시 로그인하면 "아직 계정이 없네요"가 뜨고 가입은 처음부터 한다.
-    func deleteAccount() {
-        UserDefaults.standard.removeObject(forKey: Self.registryKey)
-        begin(with: .apple)
-    }
-
-    func finish(into store: AppStore) {
-        var saved = UserDefaults.standard.stringArray(forKey: Self.registryKey) ?? []
-        if !saved.contains(provider.rawValue) { saved.append(provider.rawValue) }
-        UserDefaults.standard.set(saved, forKey: Self.registryKey)
-
-        var user = store.me
-        user.name = nickname.trimmingCharacters(in: .whitespaces)
-        user.age = verifiedAge ?? user.age
-        user.gender = gender ?? user.gender
-        user.bio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
-        user.interests = InterestCategory.all.flatMap(\.items).filter { interests.contains($0) }.map(InterestCategory.label(for:))
-        user.photo = photo
-        store.me = user
-        store.phone = country.format(phone)
-        // 시연: 처음 초대한 친구가 바로 수락한 것으로 본다. 고르지 않았으면 예시 친구가 들어간다.
-        if let friend = invited.first {
-            store.inviter = User(id: "friend", name: friend.name, age: user.age, gender: user.gender, colorIndex: 6, photo: friend.photo)
-        }
-        store.createTeam(tagline: user.bio)
-        store.phase = .main
-    }
-}
-
-// MARK: 글자 검사
-
-extension String {
-    /// 0~9만. 전각·태국어·아랍어 숫자는 0~9로 바꾸고, ²·①·½ 같은 모양 글자는 버린다.
-    var plainDigits: String {
-        String(unicodeScalars.compactMap { scalar -> Character? in
-            guard scalar.properties.generalCategory == .decimalNumber, let value = scalar.properties.numericValue else { return nil }
-            return Character(String(Int(value)))
-        })
-    }
-    /// 공백이나 폭 없는 글자만 있으면 거짓
-    var hasVisibleText: Bool {
-        unicodeScalars.contains {
-            !$0.properties.isWhitespace && !$0.properties.isDefaultIgnorableCodePoint && $0.value != 0x2800
-                && ![.control, .format].contains($0.properties.generalCategory)
-        }
-    }
-}
+// 온보딩 공통 부품(색, 화면 틀, 버튼, 칩 배치). 한 화면에 질문 하나, 아래에 버튼 하나와 얇은 진행 막대.
+// 이동·버튼·시트는 APPLE_DESIGN.md에 따라 시스템 부품을 쓴다.
+// 상태와 검증은 OnboardingModel.swift, 서버와 닿는 일은 OnboardingService.swift, 시연용 가짜 동작은 OnboardingDemoService.swift에 있다.
 
 // MARK: 색
 
@@ -380,7 +250,7 @@ struct TapStyle: ButtonStyle {
 }
 
 /// 화면마다 하나뿐인 강조색 유리 버튼. 아직 넘어갈 수 없으면 옅고, 누르면 Seazon처럼 흔들린다.
-/// 다 채운 순간 한 번 튀어 올라 누를 때가 됐다고 알린다. 길게 누르면 시연용으로 실패 상태를 볼 수 있다.
+/// 다 채운 순간 한 번 튀어 올라 누를 때가 됐다고 알린다. 개발·시연 빌드에서는 길게 누르면 실패 상태를 볼 수 있다(demo).
 struct OnboardingPrimaryButton: View {
     let title: String
     var isWide = false
@@ -430,11 +300,14 @@ struct OnboardingPrimaryButton: View {
         }
         .modifier(ProfileSetupNextButtonShakeEffect(animatableData: shake))
         .allowsHitTesting(!isBusy)
+        #if DEBUG || REEL_DEMO
         .modifier(DemoMenu(items: showDemoButtons ? demo : []))
+        #endif
         .accessibilityLabel(isBusy ? tr("\(title), 진행 중") : title)
         .accessibilityHint(isReady ? "" : tr("먼저 화면의 내용을 채워 주세요"))
     }
 
+    #if DEBUG || REEL_DEMO
     private struct DemoMenu: ViewModifier {
         let items: [(String, () -> Void)]
         func body(content: Content) -> some View {
@@ -447,6 +320,7 @@ struct OnboardingPrimaryButton: View {
             }
         }
     }
+    #endif
 }
 
 struct OnboardingSecondaryLabel: View {

@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 
 // A07 얼굴 인증. 고른 사진이 그대로 프로필 사진이 된다 (민준님 서버와 같은 규칙).
-// 실제 서비스에서는 사진을 낸 뒤 운영자가 확인한다. 여기서는 확인까지 시연용으로 이어 보여 준다.
+// 얼굴 확인은 model.service가 맡는다. 실제 서비스에서는 사진을 낸 뒤 운영자가 확인하고, 시연 서비스는 잠깐 기다린 뒤 통과시킨다.
 
 struct FaceStepView: View {
     @Environment(OnboardingModel.self) private var model
@@ -16,6 +16,8 @@ struct FaceStepView: View {
     @State private var showsCamera = false
     @State private var loadFailed = false
     @State private var cameraMissing = false
+    @State private var showsAI = false
+    @State private var failure: OnboardingFailure?
 
     var body: some View {
         OnboardingPage(title: title, subtitle: subtitle, progress: OnboardingStep.face.progress) {
@@ -51,20 +53,20 @@ struct FaceStepView: View {
 
     private var title: String {
         switch phase {
-        case .ready: tr("얼굴 좀 보여 주세요!")
-        case .review: tr("오, 이 사진으로 갈까요?")
-        case .checking: tr("두근두근, 확인하고 있어요")
+        case .ready: tr("얼굴 사진 한 장이면 돼요")
+        case .review: tr("이 사진으로 할까요?")
+        case .checking: tr("사진을 확인하고 있어요")
         case .retake: tr("다시 찍어 주세요")
-        case .verified: tr("사진 확인 끝!")
+        case .verified: tr("사진 정말 잘 나왔어요!")
         }
     }
 
     private var subtitle: String {
         switch phase {
-        case .ready: tr("진짜 본인인지 확인해요.\n이 사진이 프로필 사진이 돼요.")
+        case .ready: tr("본인이 맞는지 확인해요.\n이 사진이 프로필 사진이 돼요.")
         case .review: tr("얼굴 전체가 밝고\n또렷하게 보여야 해요.")
         case .checking: tr("잠깐이면 돼요.\n화면을 그대로 두세요.")
-        case .retake: tr("얼굴이 잘 보이지 않아요.\n밝은 곳에서 정면을 봐 주세요.")
+        case .retake: failure == .notConnected ? OnboardingFailure.notConnected.message : tr("얼굴이 잘 보이지 않아요.\n밝은 곳에서 정면을 봐 주세요.")
         case .verified: tr("상대 팀에게는\n동의한 뒤에만 보여요.")
         }
     }
@@ -122,11 +124,25 @@ struct FaceStepView: View {
                 OnboardingPrimaryButton(
                     title: tr("이 사진 쓰기"),
                     isBusy: phase == .checking,
-                    demo: [("확인 실패", { submit(passes: false) })]
-                ) { submit(passes: true) }
+                    demo: model.demoChoices([("확인 실패", .rejected)]) { submit() }
+                ) { submit() }
             }
         case .verified:
-            OnboardingPrimaryButton(title: tr("계속")) { model.advance(from: .face) }
+            OnboardingButtonPair {
+                Button { showsAI = true } label: { OnboardingSecondaryLabel(title: tr("AI로 꾸미기")) }
+                    .onboardingSecondaryButton()
+                OnboardingPrimaryButton(title: tr("계속")) { model.advance(from: .face) }
+            }
+            // 본인 확인을 통과한 사진으로만 만든다. 고른 결과가 프로필 사진이 되고, 원본은 확인용으로 남는다.
+            .sheet(isPresented: $showsAI) {
+                if let original = model.verifiedPhoto {
+                    AIPhotoView(original: original) { picked in
+                        model.photo = picked ?? original
+                        model.photoIsAI = picked != nil
+                        withAnimation(.rState) { candidate = picked ?? original }
+                    }
+                }
+            }
         }
     }
 
@@ -164,14 +180,24 @@ struct FaceStepView: View {
         return image.preparingThumbnail(of: size) ?? image
     }
 
-    private func submit(passes: Bool) {
-        guard phase != .checking else { return }
+    private func submit() {
+        guard phase != .checking, let sent = candidate else { return }
         Task {
             withAnimation(.rState) { phase = .checking }
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 1.8)) { ring = passes ? 1 : 0.45 }
-            try? await Task.sleep(for: .seconds(1.9))
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 1.8)) { ring = 0.9 }
+            let passes: Bool
+            do {
+                try await model.service.checkFace(sent)
+                passes = true
+            } catch {
+                passes = false
+                failure = error.onboardingFailure
+            }
             if passes {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { ring = 1 }
                 model.photo = candidate
+                model.verifiedPhoto = candidate
+                model.photoIsAI = false
                 model.isFaceVerified = true
                 Haptic.success()
                 withAnimation(.spring(duration: 0.5, bounce: 0.3)) { phase = .verified }
