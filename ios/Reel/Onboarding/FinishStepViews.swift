@@ -303,22 +303,64 @@ struct DoneStepView: View {
     @State private var isCompact = false
     @State private var isSaving = false
     @State private var warning: String?
+    // 카드는 처음부터 한 장이다. 만드는 동안에는 엎어 둔 채(로고만 있는 까만 뒷면)로 기다리고,
+    // 다 되면 한 번 돌아서며 완성된 앞면을 보여 준다. 사진만 먼저 보였다가 글자가 얹히는 일이 없다 (2026-12-19 사용자 지적).
+    /// 카드가 돌아서기 시작했다. 만드는 중이라는 글은 이때 사라진다(새 글과 겹쳐 보이지 않게).
+    @State private var isTurning = false
+    /// 카드가 돌아서는 동안 뒤에서 빛이 번진다.
+    @State private var blooms = false
+    /// 카드가 앞면으로 섰다. 이때 제목이 나타난다.
+    @State private var hasLanded = false
+    /// 제목이 자리 잡은 뒤에 버튼이 나타난다. 한꺼번에 나오면 급해 보인다 (2026-12-19 사용자 지적).
+    @State private var showsButton = false
 
     /// 프로필을 저장한다. 끝나면 카드를 보여 주고, 실패하면 다시 시도할 수 있게 한다.
     private func build() async {
+        isTurning = false
+        blooms = false
+        hasLanded = false
+        showsButton = false
         withAnimation(.rState) { phase = .building }
         warning = nil
+        let began = ContinuousClock.now
         do {
             try await model.service.saveProfile(model)
             guard model.path.last == .done else { return }
-            Haptic.success()
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { phase = .ready }
+            if reduceMotion {
+                phase = .ready
+                blooms = true
+                landed()
+                return
+            }
+            // 저장이 아주 빨리 끝나도, 엎어 둔 카드를 잠깐은 보여 준다. 바로 돌아서면 무엇이 일어났는지 알기 어렵다.
+            let waited = ContinuousClock.now - began
+            if waited < .milliseconds(1_200) { try? await Task.sleep(for: .milliseconds(1_200) - waited) }
+            guard model.path.last == .done else { return }
+            // 1. 만드는 중이라는 글이 먼저 물러난다.
+            withAnimation(.easeOut(duration: 0.3)) { isTurning = true }
+            try? await Task.sleep(for: .milliseconds(300))
+            guard model.path.last == .done else { return }
+            // 2. 카드가 천천히 돌아서며 이쪽으로 다가오고, 뒤에서 빛이 번진다.
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7)
+            phase = .ready
+            withAnimation(.easeInOut(duration: 1.3)) { blooms = true }
+            // 3. 앞면으로 서면 landed()가 불린다. 혹시 불리지 않아도 버튼은 나오게 한다.
+            try? await Task.sleep(for: .milliseconds(3_000))
+            if model.path.last == .done { landed() }
         } catch {
             Haptic.warning()
             let failure = error.onboardingFailure
             warning = failure == .notConnected ? failure.message : tr("연결을 확인하고 다시 눌러 주세요.")
             withAnimation(.rState) { phase = .failed }
         }
+    }
+
+    /// 카드가 앞면으로 섰다. 성공 진동과 함께 제목과 버튼이 나타난다.
+    private func landed() {
+        guard !hasLanded else { return }
+        Haptic.success()
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.7)) { hasLanded = true }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.5).delay(0.55)) { showsButton = true }
     }
 
     /// 친구 초대가 남아 있으면 그리로 넘어가고, 아니면(초대받아 들어온 사람) 여기서 가입을 저장한다.
@@ -342,42 +384,60 @@ struct DoneStepView: View {
         }
     }
 
+    /// 만드는 중이거나, 진짜 카드가 아직 나타나는 중이다.
+    private var isWaiting: Bool { phase == .building || (phase == .ready && !showsButton) }
+
     private var title: String {
         switch phase {
-        case .building: tr("프로필 카드를 만들고 있어요")
+        // 넘어가는 동안에는 글을 비워서, 옛 글과 새 글이 겹쳐 보이지 않게 한다.
+        case .building: isTurning ? "\u{00A0}" : tr("프로필 카드를 만들고 있어요")
         case .failed: tr("카드를 만들지 못했어요")
-        case .ready: tr("프로필이 완성됐어요!")
+        case .ready: hasLanded ? tr("프로필이 완성됐어요!") : "\u{00A0}"
         }
     }
 
     var body: some View {
         OnboardingPage(
             title: title,
-            subtitle: warning ?? (phase == .building ? tr("잠시만 기다려 주세요.") : ""),
+            // 다 됐을 때도 한 줄 자리는 남긴다. 자리가 없어지면 카드가 덜컥 움직인다.
+            subtitle: warning ?? (phase == .building && !isTurning ? tr("잠시만 기다려 주세요.") : phase == .ready && hasLanded ? tr("카드를 눌러 뒷면도 볼 수 있어요.") : phase == .failed ? "" : "\u{00A0}"),
             isWarning: warning != nil,
             progress: model.progress(.done)
         ) {
             ZStack {
-                if phase == .ready {
-                    ProfileCard(info: ProfileCardInfo(
-                        photo: model.photo,
-                        name: model.nickname.trimmingCharacters(in: .whitespaces),
-                        detail: tr("만 \(model.verifiedAge ?? 0)세") + " · " + model.region,
-                        bio: model.bio.trimmingCharacters(in: .whitespacesAndNewlines),
-                        tags: InterestCategory.all.flatMap(\.items).filter { model.interests.contains($0) }.prefix(6).map { InterestCategory.label(for: $0) },
-                        facts: facts,
-                        about: about,
-                        photoIsAI: model.photoIsAI,
-                        isAgeVerified: !model.ageIsSelfReported,
-                        teammate: teammate.map { tr("\($0) 님과 한 팀") },
-                        socials: SocialKind.allCases.compactMap { kind in model.socials[kind.rawValue].map { kind.title + " @" + $0 } }
-                    ))
-                    .transition(.opacity)
-                } else {
-                    ProfileCardPlaceholder(photo: model.photo)
-                        .scaleEffect(isCompact ? 0.76 : 1)
-                        .opacity(phase == .failed ? 0.45 : 1)
-                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                // 완성되는 순간 카드 뒤에서 파란 빛이 번졌다가, 은은하게 남는다.
+                Ellipse()
+                    .fill(RadialGradient(colors: [ReelBrand.accent.opacity(0.7), ReelBrand.accent.opacity(0.28), .clear],
+                                         center: .center, startRadius: 20, endRadius: 210))
+                    .frame(width: 420, height: 520)
+                    .blur(radius: 28)
+                    .scaleEffect((blooms ? (hasLanded ? 1 : 1.14) : 0.62) * (isCompact ? 0.76 : 1))
+                    .opacity(blooms ? (hasLanded ? 0.6 : 0.95) : 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                // 만드는 동안에는 엎어 둔 채로 기다리고, 다 되면(phase == .ready) 돌아선다.
+                ProfileCard(info: ProfileCardInfo(
+                    photo: model.photo,
+                    name: model.nickname.trimmingCharacters(in: .whitespaces),
+                    detail: tr("만 \(model.verifiedAge ?? 0)세") + " · " + model.region,
+                    bio: model.bio.trimmingCharacters(in: .whitespacesAndNewlines),
+                    tags: InterestCategory.all.flatMap(\.items).filter { model.interests.contains($0) }.prefix(6).map { InterestCategory.label(for: $0) },
+                    facts: facts,
+                    about: about,
+                    photoIsAI: model.photoIsAI,
+                    isAgeVerified: !model.ageIsSelfReported,
+                    teammate: teammate.map { tr("\($0) 님의 초대") },
+                    socials: SocialKind.allCases.compactMap { kind in model.socials[kind.rawValue].map { kind.title + " @" + $0 } }
+                ), startsFaceDown: true, onLand: landed, isHeld: phase != .ready)
+                // 움직임을 줄인 화면에서는 돌아서지 않으므로, 다 될 때까지 감춰 둔다.
+                .opacity(reduceMotion && phase != .ready ? 0 : phase == .failed ? 0.45 : 1)
+                // 작은 화면에서는 카드도 같이 줄인다. 자리만 줄이면 카드가 제목과 안내 글을 가린다.
+                .scaleEffect(isCompact ? 0.76 : 1)
+                .allowsHitTesting(hasLanded)
+                .accessibilityHidden(!hasLanded)
+                // 움직임을 줄인 화면에서는 카드를 감춰 두므로, 만드는 동안 돌아가는 표시를 대신 보여 준다.
+                if reduceMotion, phase == .building {
+                    ProgressView().controlSize(.large)
                 }
             }
             // 작은 화면(iPhone SE 등)에서는 카드를 줄여서 아래 설명과 버튼이 가려지지 않게 한다.
@@ -390,11 +450,11 @@ struct DoneStepView: View {
                 demo: phase != .ready || model.invitesAfterCard ? [] : model.demoChoices([("저장 실패", .failed)]) { start() }
             ) { start() }
             // 만드는 동안에는 자리만 남긴다 (없애면 화면이 출렁인다).
-            .opacity(phase == .building ? 0 : 1)
-            .disabled(phase == .building)
-            .accessibilityHidden(phase == .building)
+            .opacity(isWaiting ? 0 : 1)
+            .disabled(isWaiting)
+            .accessibilityHidden(isWaiting)
         }
-        .onboardingBackHidden(isSaving || phase == .building)
+        .onboardingBackHidden(isSaving || isWaiting)
         .onboardingSwipeBackDisabled()
         .onGeometryChange(for: Bool.self) { $0.size.height < 620 } action: { isCompact = $0 }
         .task { if phase == .building { await build() } }

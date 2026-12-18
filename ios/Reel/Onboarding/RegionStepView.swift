@@ -13,10 +13,12 @@ struct RegionStepView: View {
     @State private var locator = RegionLocator()
     @State private var isLocating = false
     @State private var notice: Notice?
-    @State private var hasTried = false
-    /// 위치를 찾지 못하면 매번 다시 묻는 창 (2026-12-18 밤 사용자 요청). 한 번 거절한 뒤에는 iOS 권한 창이 다시 뜨지 않아서,
-    /// 우리 창에서 왜 필요한지 말하고 설정으로 보내거나 다시 찾게 한다.
+    /// 위치를 찾지 못하면 매번 다시 묻는 창 (2026-12-18 밤 사용자 요청, 12-19 "위치를 찾지 못하면 계속 띄워줘").
+    /// 한 번 거절한 뒤에는 iOS 권한 창이 다시 뜨지 않아서, 우리 창에서 왜 필요한지 말하고 설정으로 보내거나 다시 찾게 한다.
+    /// 뜨는 때: 이 화면에 들어올 때마다(위치를 아직 못 얻었으면), 위치 버튼을 누를 때마다, 설정에 다녀왔는데도 꺼져 있을 때, 다시 찾았는데 또 못 찾았을 때.
     @State private var locationAsk: LocationAsk?
+    /// 우리 창의 "설정 열기"로 설정에 다녀오는 중
+    @State private var wentToSettings = false
     @FocusState private var isFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -101,19 +103,25 @@ struct RegionStepView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: model.region) { await showTypedRegion() }
         .task {
-            if let saved = model.regionCoordinate { focusMap(on: saved); return }
-            // 화면이 다 밀려 들어온 다음 바로 실제 위치를 찾는다. 이미 적은 동네가 있으면 건드리지 않는다.
-            guard !hasTried, trimmed.isEmpty else { return }
-            hasTried = true
+            if let saved = model.regionCoordinate { focusMap(on: saved) }
+            // 실제 위치를 아직 못 얻었으면 이 화면에 올 때마다 다시 찾는다. 화면이 다 밀려 들어온 다음에 시작한다.
+            guard model.gpsCoordinate == nil else { return }
             try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
-            await useCurrentLocation()
+            // 이 화면이 맨 앞에 있을 때만 찾는다. 뒤에 깔려 있을 때 찾으면 다른 화면 위에 위치 권한 창이 뜬다.
+            guard !Task.isCancelled, model.path.last == .region else { return }
+            // 이미 적은 동네가 있으면 이름과 지도는 건드리지 않고 위치만 얻는다.
+            await useCurrentLocation(keepsName: !trimmed.isEmpty)
         }
         .onChange(of: scenePhase) {
-            // 설정에서 위치를 켜고 돌아오면 이어서 찾는다.
-            if scenePhase == .active, notice == .denied, locator.isAllowed {
+            // 설정에서 위치를 켜고 돌아오면 이어서 찾는다. 켜지 않고 돌아왔으면 다시 묻는다.
+            guard scenePhase == .active, model.gpsCoordinate == nil else { return }
+            if locator.isAllowed, notice == .denied || wentToSettings {
+                wentToSettings = false
                 locationAsk = nil
-                Task { await useCurrentLocation() }
+                Task { await useCurrentLocation(keepsName: !trimmed.isEmpty) }
+            } else if wentToSettings {
+                wentToSettings = false
+                locationAsk = .denied
             }
         }
         .sheet(item: $locationAsk) { ask in
@@ -121,14 +129,19 @@ struct RegionStepView: View {
                 title: ask == .denied ? tr("위치를 켜 주시겠어요?") : tr("위치를 찾지 못했어요"),
                 message: ask == .denied
                     ? tr("가까운 팀을 찾을 때만 써요.\n설정에서 위치를 ‘앱을 사용하는 동안’으로 바꿔 주세요.")
-                    : tr("위치 권한이 켜져 있는지 확인하고 다시 찾아볼게요.\n상대에게는 구 이름만 보여요.")
+                    : tr("지금은 위치가 잡히지 않아요.\n다시 찾거나 동네 이름을 직접 적어 주세요.")
             ) {
                 OnboardingPrimaryButton(title: ask == .denied ? tr("설정 열기") : tr("다시 찾기"), isWide: true, showsArrow: false) {
                     locationAsk = nil
                     if ask == .denied {
+                        wentToSettings = true
                         if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
                     } else {
-                        Task { await useCurrentLocation() }
+                        Task {
+                            // 창이 다 내려간 뒤에 찾는다. 바로 또 실패해도 창이 다시 올라올 수 있다.
+                            try? await Task.sleep(for: .milliseconds(450))
+                            await useCurrentLocation(keepsName: !trimmed.isEmpty)
+                        }
                     }
                 }
                 Button {
@@ -219,8 +232,7 @@ struct RegionStepView: View {
 
     private var locationButton: some View {
         Button {
-            // 한 번 거절하면 앱이 다시 물어볼 수 없어서 설정을 열어 준다.
-            if notice == .denied, let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings); return }
+            // 권한이 꺼져 있으면 바로 실패해서 "위치를 켜 주시겠어요?" 창이 다시 뜬다.
             Task { await useCurrentLocation() }
         } label: {
             Group {
@@ -266,9 +278,10 @@ struct RegionStepView: View {
         }
     }
 
-    private func useCurrentLocation() async {
+    /// keepsName이 참이면 실제 좌표만 얻고, 이미 적어 둔 동네 이름과 지도는 그대로 둔다.
+    private func useCurrentLocation(keepsName: Bool = false) async {
         guard !isLocating else { return }  // 자동으로 찾는 중에 화살표를 눌러도 한 번만 찾는다
-        isFocused = false
+        if !keepsName { isFocused = false }
         notice = nil
         isLocating = true
         let revision = model.regionRevision
@@ -278,6 +291,7 @@ struct RegionStepView: View {
             guard model.path.last == .region else { return }  // 찾는 사이에 나갔다
             // 실제 좌표는 바로 남긴다. 이름을 못 찾아도, 사용자가 이름을 고쳐도 지워지지 않는다.
             model.setGPS(location.coordinate)
+            guard !keepsName else { return }
             // 찾는 사이에 이름을 고르거나 적기 시작했으면 지도와 이름은 그 선택을 따른다.
             guard revision == model.regionRevision, !isFocused else { return }
             // 이름을 찾기 전에 지도부터 내 자리로 옮긴다.
@@ -346,10 +360,13 @@ final class RegionLocator: NSObject, CLLocationManagerDelegate {
     }
 
     private var attempt = 0
+    /// 이번 요청에서 다시 찾아 본 횟수
+    private var retries = 0
 
     func current() async throws -> CLLocation {
         guard waiting == nil else { throw Failure.notFound }
         attempt += 1
+        retries = 0
         return try await withCheckedThrowingContinuation { continuation in
             waiting = continuation
             if manager.authorizationStatus == .notDetermined {
@@ -420,6 +437,18 @@ final class RegionLocator: NSObject, CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        Task { @MainActor in finish(.failure(Failure.notFound)) }
+        let code = (error as? CLError)?.code
+        Task { @MainActor in
+            guard waiting != nil else { return }
+            // 권한이 꺼져 있다고 하면 꺼진 것으로 알린다(설정을 여는 창이 뜬다).
+            if code == .denied { finish(.failure(Failure.denied)); return }
+            // 잠깐 못 잡은 것이면 한 번 더 찾는다. 그래도 안 되면 시간 제한이 끝낸다.
+            if code == .locationUnknown, retries < 2 {
+                retries += 1
+                self.manager.requestLocation()
+                return
+            }
+            finish(.failure(Failure.notFound))
+        }
     }
 }

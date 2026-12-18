@@ -68,7 +68,11 @@ final class DemoOnboardingService: OnboardingService {
 
     func sendInvites(to phones: [String]) async throws {
         try await wait(0.6)
+        for phone in phones where !invitedPhones.contains(phone) { invitedPhones.append(phone) }
     }
+
+    /// 초대를 보낸 번호들 (보낸 순서). 시연에서는 이 순서대로 한 명씩 수락한다.
+    var invitedPhones: [String] = []
 
     /// 이름은 링크의 name 값이나 예시 이름을 쓴다.
     func inviter(token: String, nameHint: String?) -> OnboardingInviter? {
@@ -90,28 +94,45 @@ final class DemoOnboardingService: OnboardingService {
         try await wait(2.6)
     }
 
-    /// 초대 링크로 들어온 사람은 초대한 친구와 바로 한 팀이다. 내가 초대를 보낸 경우에는 아직 팀원이 없고,
-    /// 가입 뒤 "답장을 기다려요" 화면에서 처음 초대한 친구가 잠시 뒤 수락한 것으로 본다. 실제 팀 형성은 서버가 한다.
+    /// 가입만으로는 팀이 되지 않는다. 내가 초대를 보냈으면 "답장을 기다려요" 화면에서 친구들이 한 명씩 수락하고 내가 고른다.
+    /// 초대 링크로 들어왔으면 가입이 곧 수락이고, 초대한 친구가 나를 고를 때까지 기다린다. 실제 팀 형성은 서버가 한다.
     func register(_ model: OnboardingModel) async throws -> OnboardingTeammate? {
         try await wait(1.0)
         var saved = providers
         if !saved.contains(model.provider.rawValue) { saved.append(model.provider.rawValue) }
         defaults.set(saved, forKey: Self.registryKey)
-        if let inviter = model.inviter { return OnboardingTeammate(name: inviter.name, colorIndex: inviter.colorIndex, photo: inviter.photo) }
-        waiting = model.invited.first.map { OnboardingTeammate(name: $0.shownName, photo: $0.member?.photo ?? $0.photo) }
         return nil
     }
 
-    /// 수락을 기다리는 친구 (시연에서는 처음 초대한 친구)
-    private var waiting: OnboardingTeammate?
+    /// 초대한 친구들이 보낸 순서대로 한 명씩 수락한다: 첫 친구는 3.5초 뒤, 그 뒤로는 3초마다. 다 수락하면 더 올 답이 없다.
+    func nextAcceptance(excluding known: Set<String>) async throws -> String {
+        guard let next = invitedPhones.first(where: { !known.contains($0) }) else {
+            try await Task.sleep(for: .seconds(3_600))
+            throw OnboardingFailure.failed
+        }
+        // 확인용: `-noaccept YES`로 실행하면 아무도 수락하지 않아서 기다리는 화면을 오래 볼 수 있다.
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "noaccept") { try await Task.sleep(for: .seconds(3_600)) }
+        #endif
+        try await wait(known.isEmpty ? 3.5 : 3.0)
+        try Task.checkCancellation()
+        return next
+    }
 
-    func waitForTeammate() async throws -> OnboardingTeammate {
-        try await wait(4.5)
-        return waiting ?? OnboardingTeammate(name: "지우")
+    func chooseTeammate(phone: String) async throws -> OnboardingTeammate {
+        try await wait(0.9)
+        return OnboardingTeammate(name: "")
     }
 
     func answerInvite(token: String, accept: Bool) async throws {
         try await wait(0.8)
+    }
+
+    /// 초대한 친구가 잠시 뒤 나를 고른 것으로 본다.
+    func waitForInviterChoice(token: String) async throws -> OnboardingTeammate {
+        try await wait(3.5)
+        try Task.checkCancellation()
+        return OnboardingTeammate(name: "")
     }
 
     func saveTeam(_ team: TeamProfile) async throws {
@@ -121,12 +142,37 @@ final class DemoOnboardingService: OnboardingService {
     /// 친구가 내일·모레와 다음 주말을 골라 둔 것으로 본다.
     func teammateDays() async throws -> Set<Date> {
         try await wait(0.3)
+        // 확인용: `-matenodays YES`로 실행하면 친구가 아직 고르지 않은 것으로 본다.
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "matenodays") { return [] }
+        #endif
         let today = Calendar.current.startOfDay(for: .now)
         return Set([1, 2, 5, 8, 9].compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) })
     }
 
+    /// 서버의 AI 추천을 흉내 낸 예시. 실제로는 두 사람의 관심사·성향을 보고 서버가 골라 준다.
+    func activityIdeas() async throws -> [TeamActivity] {
+        try await wait(0.6)
+        return [("demo-cafe", "성수 카페 투어"), ("demo-board", "보드게임 카페"), ("demo-han", "한강 치맥"),
+                ("demo-show", "전시 보고 저녁"), ("demo-escape", "방탈출"), ("demo-wine", "와인 한잔")]
+            .map { TeamActivity(ideaID: $0.0, title: $0.1) }
+    }
+
     func savePlan(_ plan: TeamPlan) async throws {
         try await wait(1.0)
+    }
+
+    /// 시연: 이틀쯤 걸린다고 본다.
+    func expectedMatchWait() async throws -> TimeInterval? {
+        try await wait(0.5)
+        return 2 * 24 * 3_600
+    }
+
+    /// 시연: 이름과 사진은 비워 두어 앱이 아는 것을 쓰게 한다.
+    func teammateProfile() async throws -> ProfileCardInfo {
+        try await wait(0.6)
+        return ProfileCardInfo(photo: nil, name: "", detail: tr("만 \(24)세") + " · 성동구", bio: "맛집 지도 채우는 게 취미예요",
+                               tags: ["맛집", "전시", "산책"], facts: ["168cm", "ISFJ"], about: ["잘 들어줘요"])
     }
 
     func deleteAccount() {

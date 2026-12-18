@@ -18,6 +18,8 @@ final class AppStore {
     var invited: [InvitedFriend] = []
     /// 앱 알림으로 받은, 아직 답하지 않은 초대. 서버가 붙으면 알림을 눌렀을 때 여기에 넣는다.
     var pendingInvite: OnboardingInviter?
+    /// 내가 수락한 초대. 초대한 친구가 수락한 사람 중에서 팀원을 고를 때까지 기다린다.
+    var acceptedInvite: OnboardingInviter?
     /// 만든 팀 프로필과 올린 약속
     var team: TeamProfile?
     var plan: TeamPlan?

@@ -40,6 +40,13 @@ struct ProfileCardInfo: Equatable {
 
 struct ProfileCard: View {
     let info: ProfileCardInfo
+    /// 참이면 엎어 둔 채(로고만 있는 까만 뒷면)로 시작해서, `isHeld`가 풀리는 순간 한 번 돌아서며 완성된 앞면을 보여 준다.
+    /// 사진과 글자가 처음부터 한 장으로 드러난다. 사진 위에 글자가 나중에 얹히는 것처럼 보이지 않는다 (2026-12-19 사용자 지적).
+    var startsFaceDown = false
+    /// 나타나는 움직임이 끝나 앞면으로 섰을 때 한 번 부른다.
+    var onLand: (() -> Void)?
+    /// 참인 동안에는 돌아서지 않고 처음 자세로 기다린다(그 자리에서 천천히 흔들리기만 한다).
+    var isHeld = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var flips = 0
 
@@ -56,7 +63,7 @@ struct ProfileCard: View {
     }
 
     var body: some View {
-        ProfileCardScene(info: info, isStill: reduceMotion, flips: flips)
+        ProfileCardScene(info: info, isStill: reduceMotion, startsFaceDown: startsFaceDown, isHeld: isHeld, flips: flips, onLand: onLand)
             .background(alignment: .bottom) {
                 // 카드 아래에 깔리는 그림자
                 Ellipse()
@@ -77,7 +84,10 @@ struct ProfileCard: View {
 private struct ProfileCardScene: UIViewRepresentable {
     let info: ProfileCardInfo
     let isStill: Bool
+    let startsFaceDown: Bool
+    let isHeld: Bool
     let flips: Int
+    var onLand: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -88,6 +98,9 @@ private struct ProfileCardScene: UIViewRepresentable {
         view.isPlaying = true
         view.scene = context.coordinator.makeScene()
         context.coordinator.apply(info)
+        context.coordinator.startsFaceDown = startsFaceDown
+        context.coordinator.isHeld = isHeld
+        context.coordinator.onLand = onLand
         context.coordinator.start(in: view, isStill: isStill)
         return view
     }
@@ -95,6 +108,8 @@ private struct ProfileCardScene: UIViewRepresentable {
     func updateUIView(_ view: SCNView, context: Context) {
         context.coordinator.apply(info)
         context.coordinator.isStill = isStill
+        context.coordinator.isHeld = isHeld
+        context.coordinator.onLand = onLand
         context.coordinator.flip(to: flips)
     }
 
@@ -103,6 +118,21 @@ private struct ProfileCardScene: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var isStill = false
+        var startsFaceDown = false
+        var isHeld = false
+        var onLand: (() -> Void)?
+        /// 나타나는 움직임이 끝나 앞면으로 섰는지
+        private var hasLanded = false
+        /// 엎어 두었던 카드를 돌려세우기 시작했는지
+        private var didRelease = false
+        /// 엎어 둔 동안 뒷면에 보이는 표지(로고만). 앞면으로 선 뒤에 진짜 뒷면으로 바꾼다.
+        private var showsCover = false
+        private var realBack: UIImage?
+        /// 제자리에서 천천히 흔들리는 정도 (0…1). 갑자기 켜지거나 꺼지지 않게 서서히 바뀐다.
+        private var swayWeight = 0.0
+        /// 앞면으로 서는 순간 카드에 스치는 빛 (1에서 0으로 줄어든다)
+        private var glint = 0.0
+        private let lamp = SCNNode()
         private var info: ProfileCardInfo?
         private let card = SCNNode()
         // 앞면의 층. 아래부터: 사진(배경) → 오려 낸 사람 → 글자가 읽히게 하는 그늘 → 글자.
@@ -142,12 +172,11 @@ private struct ProfileCardScene: UIViewRepresentable {
             camera.position = SCNVector3(0, 0, 3.7)
             scene.rootNode.addChildNode(camera)
 
-            let light = SCNNode()
-            light.light = SCNLight()
-            light.light?.type = .directional
-            light.light?.intensity = 520
-            light.eulerAngles = SCNVector3(-0.42, -0.36, 0)
-            scene.rootNode.addChildNode(light)
+            lamp.light = SCNLight()
+            lamp.light?.type = .directional
+            lamp.light?.intensity = 520
+            lamp.eulerAngles = SCNVector3(-0.42, -0.36, 0)
+            scene.rootNode.addChildNode(lamp)
 
             let size = CardLayout.size, depth = CardLayout.depth
 
@@ -223,7 +252,8 @@ private struct ProfileCardScene: UIViewRepresentable {
             let isFirst = info == nil, oldPhoto = info?.photo
             info = new
             print.diffuse.contents = CardArt.render(CardPrint(info: new))
-            back.diffuse.contents = CardArt.render(CardBack(info: new))
+            realBack = CardArt.render(CardBack(info: new))
+            if !showsCover { back.diffuse.contents = realBack }
             if isFirst { shade.diffuse.contents = CardArt.render(CardShade(), scale: 2) }
             if isFirst || oldPhoto != new.photo {
                 photo.diffuse.contents = CardArt.render(CardPhoto(image: new.photo), scale: 2)
@@ -241,7 +271,15 @@ private struct ProfileCardScene: UIViewRepresentable {
 
         func start(in view: SCNView, isStill: Bool) {
             self.isStill = isStill
-            if isStill { angle = 0 }
+            if isStill {
+                angle = 0
+            } else if startsFaceDown {
+                // 엎어 둔 채로 시작한다. 뒷면에는 로고만 있는 표지를 보여 준다.
+                angle = .pi
+                target = .pi
+                showsCover = true
+                back.diffuse.contents = CardArt.render(CardCover())
+            }
             #if DEBUG
             // 확인용: `-cardback YES`로 실행하면 뒷면부터 보인다. `-cardturn 0.5`면 그 각도(라디안)만큼 돌린 채로 서 있다.
             if UserDefaults.standard.bool(forKey: "cardback") { target = .pi }
@@ -284,16 +322,22 @@ private struct ProfileCardScene: UIViewRepresentable {
         func flip(to count: Int) {
             guard count != seenFlips else { return }
             seenFlips = count
+            // 돌아서기 전에는 뒤집을 수 없다(화면 읽기 기능의 뒤집기도 손으로 누르는 것과 같다).
+            guard !startsFaceDown || hasLanded || isStill else { return }
             target += .pi
         }
 
         @objc private func tap() {
+            // 돌아서기 전에는 손으로 뒤집을 수 없다.
+            guard !startsFaceDown || hasLanded || isStill else { return }
             Haptic.select()
             target += .pi
         }
 
         // 세로로 끄는 건 화면 스크롤에 양보한다.
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            // 돌아서기 전에는 손으로 돌릴 수 없다.
+            guard !startsFaceDown || hasLanded || isStill else { return false }
             guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
             let speed = pan.velocity(in: pan.view)
             return abs(speed.x) > abs(speed.y)
@@ -322,21 +366,60 @@ private struct ProfileCardScene: UIViewRepresentable {
         @objc private func step(_ link: CADisplayLink) {
             let delta = min(max(link.targetTimestamp - link.timestamp, 0), 1.0 / 30)
             time += delta
+            // 엎어 둔 채 기다리는 동안에는 그 자리에서 천천히 흔들리기만 한다.
+            if isHeld {
+                swayWeight += ((isStill ? 0 : 0.6) - swayWeight) * min(1, delta * 3)
+                turn()
+                return
+            }
+            // 돌려세운다: 반 바퀴 돌아 앞면으로.
+            if startsFaceDown, !isStill, !didRelease {
+                didRelease = true
+                target = angle + .pi
+            }
             if !isDragging {
-                // 스프링으로 목표 면에 돌아간다.
-                velocity += ((target - angle) * 26 - velocity * 7) * delta
+                // 스프링으로 목표 면에 돌아간다. 처음 돌아설 때는 느긋하게, 그 뒤 손으로 뒤집을 때는 탄탄하게.
+                let isRevealing = startsFaceDown && !hasLanded
+                let pull = isRevealing ? 14.0 : 26.0, drag = isRevealing ? 5.6 : 7.0
+                velocity += ((target - angle) * pull - velocity * drag) * delta
                 angle += velocity * delta
                 pitch += (0 - pitch) * min(1, delta * 7)
+            }
+            let settled = !isDragging && abs(target - angle) < 0.6
+            swayWeight += ((settled && !isStill ? 1 : 0) - swayWeight) * min(1, delta * (settled ? 2.5 : 8))
+            // 나타나는 움직임이 끝나 앞면으로 서는 순간 톡 하고 알려 주고, 빛이 한 번 스친다.
+            let arrived = startsFaceDown ? didRelease && angle >= target - 0.1 : angle >= target - 0.06
+            if !hasLanded, isStill || arrived {
+                hasLanded = true
+                if showsCover {
+                    // 앞면이 보이는 동안 뒷면을 진짜 뒷면으로 바꾼다.
+                    showsCover = false
+                    back.diffuse.contents = realBack
+                }
+                if !isStill {
+                    UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.55)
+                    glint = 1
+                }
+                onLand?()
+            }
+            if glint > 0 {
+                glint = max(0, glint - delta / 0.9)
+                // 빠르게 밝아졌다가 천천히 가라앉는다.
+                lamp.light?.intensity = 520 + 1_100 * CGFloat(sin(glint * .pi) * glint)
             }
             turn()
         }
 
         private func turn() {
-            let settled = !isDragging && abs(target - angle) < 0.6
-            let sway = held != 0 ? held : isStill || !settled ? 0 : sin(time * 0.9) * 0.2
-            let nod = isStill || !settled ? 0 : cos(time * 0.7) * 0.06
+            let sway = held != 0 ? held : sin(time * 0.9) * 0.2 * swayWeight
+            let nod = cos(time * 0.7) * 0.06 * swayWeight
+            // 돌아서는 동안: 얼마나 돌았는지 (0…1)
+            let isRevealing = startsFaceDown && !hasLanded && !isStill
+            let turned = isRevealing ? min(max((angle - .pi) / .pi, 0), 1) : 1
+            // 돌아서는 중간에 살짝 이쪽으로 기울어서, 납작하게 도는 것처럼 보이지 않는다.
+            let tip = isRevealing ? -0.1 * sin(.pi * turned) : 0
             card.eulerAngles = SCNVector3(
-                Float(pitch + nod + Double(lean.height) * 0.22),
+                Float(pitch + nod + tip + Double(lean.height) * 0.22),
                 Float(angle + sway + Double(lean.width) * 0.3),
                 0
             )
@@ -346,9 +429,19 @@ private struct ProfileCardScene: UIViewRepresentable {
                 node.position.x = Float(slideX * lift)
                 node.position.y = Float(-slideY * lift)
             }
-            let grow = isStill ? 1 : min(1, time / 0.7)
-            let scale = Float(0.55 + 0.45 * (1 - pow(1 - grow, 3)))
-            card.scale = SCNVector3(scale, scale, scale)
+            let scale: Double
+            if isStill {
+                scale = 1
+            } else if startsFaceDown {
+                // 엎어 둔 동안은 조금 작게 있다가, 돌아서면서 이쪽으로 다가와 제 크기가 된다(중간에 살짝 더 다가왔다가 물러난다).
+                let ease = turned * turned * (3 - 2 * turned)
+                scale = isRevealing ? 0.9 + 0.1 * ease + 0.045 * sin(.pi * turned) : 1
+            } else {
+                // 작게 시작해서 제 크기로 온다.
+                let grow = min(1, time / 0.7)
+                scale = 0.55 + 0.45 * (1 - pow(1 - grow, 3))
+            }
+            card.scale = SCNVector3(Float(scale), Float(scale), Float(scale))
         }
     }
 }
@@ -359,10 +452,10 @@ private struct ProfileCardScene: UIViewRepresentable {
 private enum CardLayout {
     static let face = CGSize(width: 300, height: 420)
     static let size = CGSize(width: 1, height: 1.4)
-    /// 두께. 얇지만 옆에서 보면 판이라는 게 보일 만큼은 된다.
-    static let depth: CGFloat = 0.034
-    /// 가장자리를 굴리는 폭
-    static let chamfer: CGFloat = 0.006
+    /// 두께. 실제 카드처럼 얇다 (2026-12-19 사용자 요청: "두께 얇게"). 옆에서 보면 판이라는 것만 겨우 보인다.
+    static let depth: CGFloat = 0.013
+    /// 가장자리를 굴리는 폭. 두께의 절반보다 작아야 한다.
+    static let chamfer: CGFloat = 0.004
     static let radius: CGFloat = 30
     /// 면 그림을 얹는 평면의 크기. 둥글린 가장자리 안쪽에 들어온다.
     static let printScale: CGFloat = 0.985
@@ -540,7 +633,7 @@ private struct CardPrint: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Image("ReelLogo").renderingMode(.template).resizable().scaledToFit().frame(height: 27)
+                Image("ReelLogoWhite").resizable().scaledToFit().frame(height: 27)
                 Spacer(minLength: 8)
                 if info.photoIsAI {
                     Text(tr("AI로 생성된 프로필")).font(.system(size: 10.5, weight: .semibold)).opacity(0.9)
@@ -570,9 +663,6 @@ private struct CardPrint: View {
                 Text(info.detail)
                     .lineLimit(1)
                     .layoutPriority(2)
-                if info.isAgeVerified {
-                    Image(systemName: "checkmark.seal.fill").font(.system(size: 12.5)).layoutPriority(2)
-                }
                 Spacer(minLength: 10)
                 Text(info.tags.prefix(3).joined(separator: " · "))
                     .lineLimit(1)
@@ -609,7 +699,7 @@ private struct CardBack: View {
             Color(white: 0.045)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center) {
-                    Image("ReelLogo").renderingMode(.template).resizable().scaledToFit().frame(height: 17)
+                    Image("ReelLogoWhite").resizable().scaledToFit().frame(height: 17)
                     Spacer(minLength: 8)
                     Text(info.teammate ?? info.detail)
                         .font(.system(size: 12, weight: .semibold))
@@ -651,6 +741,18 @@ private struct CardBack: View {
             }
             .foregroundStyle(.white)
             .padding(24)
+        }
+        .frame(width: CardLayout.face.width, height: CardLayout.face.height)
+        .clipShape(CardLayout.printShape)
+    }
+}
+
+/// 엎어 둔 동안 보이는 표지. 까만 면 한가운데에 로고만 있다.
+private struct CardCover: View {
+    var body: some View {
+        ZStack {
+            Color(white: 0.045)
+            Image("ReelLogoWhite").resizable().scaledToFit().frame(width: 132)
         }
         .frame(width: CardLayout.face.width, height: CardLayout.face.height)
         .clipShape(CardLayout.printShape)
@@ -739,48 +841,5 @@ enum CardCutout {
         behind = hole.composited(over: behind)
         guard let personImage = context.createCGImage(person, from: box), let behindImage = context.createCGImage(behind, from: box) else { return nil }
         return (personImage, behindImage)
-    }
-}
-
-// MARK: - 카드를 만드는 동안
-
-/// 서버가 프로필을 저장하는 동안 보여 주는 카드 (2026-12-18 밤 사용자 요청).
-/// 곧 나올 카드와 같은 모양에 내 사진이 아주 흐리게 들어 있고, 그 위로 빛이 한 줄기씩 지나간다. 즉석 사진이 현상되기를 기다리는 느낌이다.
-struct ProfileCardPlaceholder: View {
-    let photo: UIImage?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
-            let sweep = reduceMotion ? 0.5 : (time / 1.5).truncatingRemainder(dividingBy: 1)
-            card(sweep: sweep, breath: reduceMotion ? 0.5 : 0.5 + 0.5 * sin(time * 2.6))
-                .rotation3DEffect(.degrees(reduceMotion ? 0 : sin(time * 1.3) * 13), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
-        }
-        .frame(width: 214, height: 300)
-        .accessibilityElement()
-        .accessibilityLabel(tr("프로필 카드를 만드는 중"))
-    }
-
-    private func card(sweep: Double, breath: Double) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        return ZStack {
-            Color(white: 0.16)
-            if let photo {
-                Image(uiImage: photo).resizable().scaledToFill()
-                    .frame(width: 214, height: 300)
-                    .blur(radius: 26, opaque: true)
-                    .opacity(0.5 + 0.14 * breath)
-            }
-            // 비스듬한 빛 한 줄기가 왼쪽에서 오른쪽으로 지나간다.
-            LinearGradient(colors: [.clear, .white.opacity(0.3), .clear], startPoint: .leading, endPoint: .trailing)
-                .frame(width: 110)
-                .rotationEffect(.degrees(18))
-                .offset(x: -230 + 460 * sweep)
-                .blendMode(.plusLighter)
-        }
-        .frame(width: 214, height: 300)
-        .clipShape(shape)
-        .shadow(color: .black.opacity(0.22), radius: 18, y: 12)
     }
 }

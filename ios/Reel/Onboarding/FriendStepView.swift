@@ -158,7 +158,7 @@ struct FriendStepView: View {
 
     private var title: String {
         if model.hasInvited {
-            return model.invited.count > 1 ? tr("누가 제일 먼저 올까요?") : tr("\(model.invited[0].name) 님 답장을 기다려요!")
+            return model.invited.count > 1 ? tr("친구들 답장을 기다려요!") : tr("\(model.invited[0].name) 님 답장을 기다려요!")
         }
         guard let first = model.friends.first else { return tr("같이 나갈 친구를 골라요") }
         // 이미 보낸 친구가 있으면 "더" 보내는 것임을 알린다.
@@ -175,10 +175,10 @@ struct FriendStepView: View {
             let way = members == 0 ? tr("문자로 초대 링크를 보냈어요.")
                 : members == model.invited.count ? tr("Reel 알림으로 초대를 보냈어요.")
                 : tr("Reel에 있는 친구에겐 알림으로,\n아직 없는 친구에겐 문자로 보냈어요.")
-            return way + "\n" + (model.invited.count > 1 ? tr("제일 먼저 수락한 친구랑 한 팀이에요!") : tr("친구가 수락하면 바로 한 팀이에요!"))
+            return way + "\n" + (model.invited.count > 1 ? tr("수락한 친구 중에서 팀원을 골라요.") : tr("친구가 수락하면 팀을 만들 수 있어요."))
         }
         guard let first = model.friends.first else { return tr("Reel은 친구와 둘이 한 팀이에요.\n주소록에서 5명까지 고를 수 있어요.") }
-        return model.friends.count > 1 ? tr("제일 먼저 수락한 친구랑 한 팀이에요!") + "\n" + tr("번호는 초대를 보낼 때만 써요.") : tr("\(shown(first.phone))\n번호는 초대를 보낼 때만 써요.")
+        return model.friends.count > 1 ? tr("수락한 친구 중에서 팀원을 골라요.") + "\n" + tr("번호는 초대를 보낼 때만 써요.") : tr("\(shown(first.phone))\n번호는 초대를 보낼 때만 써요.")
     }
 
     /// 주소록에 적힌 모양이 제각각이라, 이 나라 번호면 같은 모양으로 맞춘다.
@@ -291,7 +291,7 @@ struct FriendStepView: View {
                 if !isLarge || friend.member != nil {
                     // 가입한 친구는 Reel 닉네임 앞에 로고가 붙는다.
                     HStack(spacing: 4) {
-                        if friend.member != nil { Image("ReelLogo").resizable().scaledToFit().frame(height: 9) }
+                        if friend.member != nil { ReelMonoLogo(width: 25) }
                         Text(friend.shownName).lineLimit(1)
                     }
                         .font(.caption.weight(.semibold))
@@ -393,7 +393,7 @@ struct FriendStepView: View {
             warning = nil
             notice = nil
             do {
-                try await model.service.sendInvites(to: friends.map { model.country.format(model.country.digits(from: $0.phone)) })
+                try await model.service.sendInvites(to: friends.map(model.invitePhone(of:)))
             } catch {
                 isSending = false
                 Haptic.warning()

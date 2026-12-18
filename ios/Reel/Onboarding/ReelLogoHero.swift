@@ -38,9 +38,76 @@ struct ReelLogoLine: Shape {
     }
 }
 
+/// 한 가지 색 로고. 밝은 화면에서는 검은 로고, 어두운 화면에서는 흰 로고 그림을 쓴다 (2026-12-19 사용자가 준 두 그림).
+/// 두 그림 모두 ReelLogoLine과 같은 1983×1054 자리에 그려져 있다.
+struct ReelMonoLogo: View {
+    var width: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Image(scheme == .dark ? "ReelLogoWhite" : "ReelLogoBlack")
+            .resizable()
+            .scaledToFit()
+            .frame(width: width, height: width * ReelLogoLine.canvas.height / ReelLogoLine.canvas.width)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 펜으로 쓰듯 한 줄로 그려지는 로고. `drawn`(0…1)만큼 그려진 모습을 보여 준다.
+///
+/// 로고는 획이 서로 겹친다(R의 기둥과 다리, e와 e, e와 l). 그림을 굵은 선 모양으로만 가리면, 지금 긋는 획 옆에 붙어 있는
+/// 다음 획이 조각나서 미리 보인다 (2026-12-19 사용자 지적: "R에서 글자 겹쳐있는 부분이 어색"). 그래서 이렇게 그린다:
+///   1. 로고 그림은 지금까지 그은 줄 둘레만 보여 주되, **아직 긋지 않은 줄의 자리는 비운다**. 나중 획은 제 차례에만 나타난다.
+///   2. 비운 자리(나중 획이 위로 덮을 곳)는 로고와 같은 색 한 가지로 메운다. 먼저 그은 획이 끊겨 보이지 않는다.
+///   3. 펜 끝은 줄 굵기의 둥근 점으로 보여 준다.
+struct ReelLogoStroke: View {
+    var width: CGFloat
+    var drawn: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    /// 로고 그림의 바탕색 (그림에서 잰 값)
+    private var ink: Color { scheme == .dark ? Color(white: 0.933) : Color(white: 0.07) }
+    /// 메우는 줄의 굵기. 줄보다 조금 굵게 긋고 로고 그림 모양으로 오려 낸다.
+    private static let fill: CGFloat = 152
+    /// 그림을 드러내는 굵기. 줄을 손으로 딴 것이라 넉넉해야 가장자리가 잘리지 않는다 (178이면 그림을 다 덮는다).
+    private static let reveal: CGFloat = 178
+
+    var body: some View {
+        let scale = width / ReelLogoLine.canvas.width
+        func style(_ line: CGFloat, cap: CGLineCap = .round) -> StrokeStyle {
+            StrokeStyle(lineWidth: line * scale, lineCap: cap, lineJoin: .round)
+        }
+        return ZStack {
+            // 메우는 줄은 로고 그림 모양으로 오려서, 줄 가장자리까지 꽉 차되 그림 밖으로는 나가지 않게 한다.
+            ReelLogoLine().trim(from: 0, to: drawn).stroke(ink, style: style(Self.fill))
+                .mask { ReelMonoLogo(width: width) }
+            ReelMonoLogo(width: width)
+                .mask {
+                    ZStack {
+                        // 끝은 잘라 둔다. 둥글게 두면 펜 끝 앞쪽의 아직 긋지 않은 줄 가장자리가 삐죽 보인다.
+                        ReelLogoLine().trim(from: 0, to: drawn).stroke(style: style(Self.reveal, cap: .butt))
+                        ReelLogoLine().trim(from: drawn, to: 1).stroke(style: style(ReelLogoLine.tube + 8, cap: .butt))
+                            .blendMode(.destinationOut)
+                        // 펜 끝
+                        ReelLogoLine().trim(from: max(drawn - 0.0004, 0), to: drawn).stroke(style: style(ReelLogoLine.tube))
+                            .opacity(drawn > 0 ? 1 : 0)
+                    }
+                    .compositingGroup()
+                }
+        }
+        .frame(width: width, height: width * ReelLogoLine.canvas.height / ReelLogoLine.canvas.width)
+        .accessibilityHidden(true)
+    }
+}
+
 struct ReelLogoHero: View {
-    /// 로고는 일단 뺐다 (2026-12-18 사용자 결정). true로 주면 로고와 빛이 다시 나온다.
+    /// 로고를 보여 줄지. 첫 화면에서는 큰 로고와 문구가 같은 자리에서 번갈아 나온다 (2026-12-19 사용자 요청):
+    /// 로고가 한 줄로 그려짐 → 사라짐 → 문구 → 사라짐 → 다시 로고 → 다음 문구 …
     var showsLogo = true
+    /// 로고 너비
+    var logoWidth: CGFloat = 320
+    /// 로고를 따라 달리는 빛과 뒤의 번짐. 한 가지 색 로고에는 어울리지 않아서 기본은 끈다.
+    var showsLights = false
     /// 위에 다른 창(로그인, 약관)이 떠 있으면 true. 그동안은 진동을 내지 않는다.
     var isQuiet = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -76,30 +143,39 @@ struct ReelLogoHero: View {
     /// 지금 쓰는 문장이 한 줄에 들어가는 크기. 쓰는 도중에 글자 크기가 바뀌지 않게 미리 잰다.
     @State private var fittedSize: CGFloat = 34
     @State private var available: CGFloat = 340
-    private let width: CGFloat = 320
+    private var width: CGFloat { logoWidth }
     private var scale: CGFloat { width / ReelLogoLine.canvas.width }
+    /// 로고가 그려지는 동안 살짝 크게 있다가 제자리로 가라앉는다.
+    @State private var settled = false
+    /// 번갈아 나올 때, 지금이 로고 차례인지
+    @State private var logoShown = false
+    /// 로고가 문구 위에 따로 놓이는 예전 배치. 빛이 달리는 로고와, 움직임을 줄인 화면에서 쓴다.
+    private var isStacked: Bool { showsLights || reduceMotion }
 
     var body: some View {
-        VStack(spacing: 52) {
+        let layout = isStacked ? AnyLayout(VStackLayout(spacing: showsLights ? 52 : 34)) : AnyLayout(ZStackLayout())
+        return layout {
             if showsLogo { ZStack {
-                logo.blur(radius: 44).scaleEffect(1.12).opacity(halo)
+                if showsLights { logo.blur(radius: 44).scaleEffect(1.12).opacity(halo) }
                 // 그려지는 동안만 선 모양으로 가린다. 다 그려지면 원본 그대로 보여 준다.
                 if isComplete {
                     logo
                 } else {
-                    logo.mask {
-                        ReelLogoLine().trim(from: 0, to: drawn)
-                            .stroke(style: StrokeStyle(lineWidth: 178 * scale, lineCap: .round, lineJoin: .round))
+                    ReelLogoStroke(width: width, drawn: drawn)
+                }
+                if showsLights {
+                    Group {
+                        pair(head: left, forward: true).opacity(leftGlow)
+                        pair(head: right, forward: false).opacity(rightGlow)
+                        light(from: 0.5 - spread, to: 0.5 + spread).opacity(spreadGlow)
                     }
+                    .blendMode(.plusLighter)
                 }
-                Group {
-                    pair(head: left, forward: true).opacity(leftGlow)
-                    pair(head: right, forward: false).opacity(rightGlow)
-                    light(from: 0.5 - spread, to: 0.5 + spread).opacity(spreadGlow)
-                }
-                .blendMode(.plusLighter)
             }
-            .frame(width: width, height: width * ReelLogoLine.canvas.height / ReelLogoLine.canvas.width) }
+            .frame(width: width, height: width * ReelLogoLine.canvas.height / ReelLogoLine.canvas.width)
+            .scaleEffect(isStacked ? 1 : (logoShown ? (settled ? 1 : 1.05) : 0.96))
+            .blur(radius: isStacked || logoShown ? 0 : 10)
+            .opacity(isStacked || logoShown ? 1 : 0) }
 
             VStack(spacing: 4) {
                 line(lines[0], isShown: firstShown)
@@ -125,7 +201,7 @@ struct ReelLogoHero: View {
     }
 
     private var logo: some View {
-        Image("ReelLogo").resizable().scaledToFit().frame(width: width)
+        ReelMonoLogo(width: width)
     }
 
     // MARK: 빛
@@ -162,6 +238,7 @@ struct ReelLogoHero: View {
         if reduceMotion {
             drawn = 1
             isComplete = true
+            settled = true
             halo = 0.6
             fittedSize = min(textSize, 30)
             lines = Self.phrases[0]
@@ -169,7 +246,17 @@ struct ReelLogoHero: View {
             secondShown = true
             return
         }
-        if showsLogo, !isComplete {
+        #if DEBUG
+        // 확인용: `-logodrawn 0.3`으로 실행하면 그만큼만 그려진 채로 멈춰 있다.
+        let fixed = UserDefaults.standard.double(forKey: "logodrawn")
+        if fixed > 0, showsLogo {
+            drawn = fixed
+            logoShown = true
+            settled = true
+            return
+        }
+        #endif
+        if showsLogo, !isComplete, showsLights {
             guard await pause(0.25) else { return }
             withAnimation(.easeInOut(duration: 2.3)) { drawn = 1 }
             withAnimation(.easeInOut(duration: 1.6).delay(0.9)) { halo = 0.6 }
@@ -184,15 +271,42 @@ struct ReelLogoHero: View {
         while !Task.isCancelled {
             let pair = phrases[turn % phrases.count]
             turn += 1
+            if showsLogo, !showsLights {
+                // 로고 차례. 끝나면 같은 자리에 문구가 나온다.
+                guard await showLogo(isFirst: turn == 1) else { return }
+                guard await present(pair) else { return }
+                continue
+            }
             reset()
             guard await pause(turn == 1 ? 0.5 : 0.15) else { return }
 
-            if showsLogo {
+            if showsLogo, showsLights {
                 withAnimation(.easeOut(duration: 0.3)) { leftGlow = 1 }
                 withAnimation(.easeInOut(duration: 2.6)) { left = 0.40 }
             }
             guard await present(pair) else { return }
         }
+    }
+
+    /// 로고 차례: 펜으로 쓰듯 한 줄이 그려지고(그리는 동안 살짝 크게 있다가 가라앉는다), 잠시 머문 뒤 흐려지며 사라진다.
+    private func showLogo(isFirst: Bool) async -> Bool {
+        var plain = Transaction()
+        plain.disablesAnimations = true
+        withTransaction(plain) {
+            drawn = 0
+            isComplete = false
+            settled = false
+            logoShown = true
+        }
+        guard await pause(isFirst ? 0.35 : 0.1) else { return false }
+        withAnimation(.timingCurve(0.45, 0, 0.25, 1, duration: 1.8)) { drawn = 1 }
+        withAnimation(.smooth(duration: 2.1)) { settled = true }
+        guard await pause(1.85) else { return false }
+        // 다 그려진 뒤에는 가리지 않은 원본 그림으로 바꾼다.
+        isComplete = true
+        guard await pause(1.0) else { return false }
+        withAnimation(.easeIn(duration: 0.5)) { logoShown = false }
+        return await pause(0.42)
     }
 
     private func reset() {
