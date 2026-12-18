@@ -95,7 +95,9 @@ private struct IdentityStepView: View {
                 title: buttonTitle,
                 showsArrow: phase == .verified,
                 isBusy: phase == .checking,
-                demo: model.demoChoices([("인증 실패", .failed), ("만 19세 미만", .underage)]) { verify() }
+                demo: phase == .underage
+                    ? model.demoClearUnderage { withAnimation(.rState) { phase = .ready } }
+                    : model.demoChoices([("인증 실패", .failed), ("만 19세 미만", .underage)]) { verify() }
             ) {
                 switch phase {
                 case .verified: model.advance(from: .identity)
@@ -105,7 +107,14 @@ private struct IdentityStepView: View {
             }
         }
         .onboardingBackHidden(phase == .checking)
-        .onAppear { if model.verifiedAge != nil, !model.ageIsSelfReported { phase = .verified } }
+        .onAppear {
+            // PASS에서 미성년으로 나온 기록이 있으면 처음으로 돌아갔다 와도 그대로 막는다.
+            if model.isUnderageByPass {
+                phase = .underage
+            } else if model.verifiedAge != nil, !model.ageIsSelfReported {
+                phase = .verified
+            }
+        }
     }
 
     private var showsFacts: Bool { phase != .verified && phase != .underage }
@@ -123,7 +132,7 @@ private struct IdentityStepView: View {
         switch phase {
         case .ready, .checking: ""
         case .failed: failure == .notConnected ? OnboardingFailure.notConnected.message : tr("PASS 앱에서 인증을 끝낸 뒤 다시 시도해 주세요.")
-        case .underage: tr("Reel은 만 19세부터 쓸 수 있어요.\n입력한 정보는 저장하지 않았어요.")
+        case .underage: tr("Reel은 만 19세부터 쓸 수 있어요.\n만 19세가 되면 다시 만나요.")
         case .verified: tr("만 \(model.verifiedAge ?? 0)세로 확인했어요.")
         }
     }
@@ -157,6 +166,7 @@ private struct IdentityStepView: View {
             } catch {
                 failure = error.onboardingFailure
                 result = failure == .underage ? .underage : .failed
+                if failure == .underage { model.recordUnderage() }
                 Haptic.warning()
             }
             withAnimation(.smooth(duration: 0.4)) { phase = result }

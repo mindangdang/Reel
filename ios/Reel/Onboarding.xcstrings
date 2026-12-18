@@ -20410,6 +20410,71 @@
           }
         }
       }
+    },
+    "Reel은 만 19세부터 쓸 수 있어요.\n만 19세가 되면 다시 만나요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel은 만 19세부터 쓸 수 있어요.\n만 19세가 되면 다시 만나요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel is for ages 19 and up.\nSee you when you turn 19."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reelは満19歳から利用できます。\n19歳になったらまた会いましょう。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel仅限19周岁以上使用。\n等你满19岁再见。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel僅限19週歲以上使用。\n等你滿19歲再見。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel es para mayores de 19.\nNos vemos cuando cumplas 19."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel est réservé aux 19 ans et plus.\nÀ bientôt, quand tu auras 19 ans."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel ist ab 19 Jahren.\nBis bald, wenn du 19 bist."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel dành cho người từ 19 tuổi.\nHẹn gặp lại khi bạn đủ 19 tuổi."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel ใช้ได้ตั้งแต่อายุ 19 ปี\nแล้วเจอกันตอนอายุครบ 19"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

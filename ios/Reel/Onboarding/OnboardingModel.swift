@@ -50,8 +50,31 @@ final class OnboardingModel {
     /// 개발·시연 빌드에서는 가짜로 성공하는 시연 서비스가, 출시 빌드에서는 "아직 연결되지 않음"으로 막는 서비스가 들어간다.
     let service: OnboardingService
 
-    init(service: OnboardingService? = nil) {
+    init(service: OnboardingService? = nil, defaults: UserDefaults = .standard) {
         self.service = service ?? OnboardingBuild.makeService()
+        self.defaults = defaults
+        isUnderageByPass = defaults.bool(forKey: Self.underageKey)
+    }
+
+    // MARK: PASS 미성년 기록
+
+    /// PASS에서 만 19세 미만으로 나온 기록. 처음으로 돌아가거나 앱을 껐다 켜도 남는다 (2026-12-18 사용자 결정).
+    /// 이 기록이 있으면 PASS 화면은 바로 "아직 가입할 수 없어요"를 보여 주고, 전화번호 인증 길도 열리지 않는다.
+    /// 그래서 PASS에서 걸린 사람이 생일을 직접 적는 길로 돌아 들어올 수 없다.
+    /// 기기에만 남는 기록이라 앱을 지우면 사라진다. 서버가 PASS 결과로 같은 사람을 막아야 완전하다.
+    static let underageKey = "reel.onboarding.passUnderage"
+    private let defaults: UserDefaults
+    private(set) var isUnderageByPass = false
+
+    func recordUnderage() {
+        isUnderageByPass = true
+        defaults.set(true, forKey: Self.underageKey)
+    }
+
+    /// 시연과 시험에서만 쓴다.
+    func clearUnderageRecord() {
+        isUnderageByPass = false
+        defaults.removeObject(forKey: Self.underageKey)
     }
 
     var path: [OnboardingStep] = []
@@ -145,7 +168,7 @@ final class OnboardingModel {
 
     /// PASS 화면에서 전화번호 인증으로 갈아탄다.
     func startPhoneSignup() {
-        guard path.last == .identity else { return }
+        guard path.last == .identity, !isUnderageByPass else { return }
         verifiedAge = nil
         path.append(.phone)
     }

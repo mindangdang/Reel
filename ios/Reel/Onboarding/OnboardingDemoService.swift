@@ -162,6 +162,8 @@ extension OnboardingModel {
         Self.hasJumped = true
         // 화면 시험용: `-fast YES`면 기다리는 시간을 없앤다.
         if UserDefaults.standard.bool(forKey: "fast") { (service as? DemoOnboardingService)?.pace = 0.05 }
+        // 확인용: `-clearUnderage YES`로 실행하면 PASS 미성년 기록을 지운다.
+        if UserDefaults.standard.bool(forKey: "clearUnderage") { clearUnderageRecord() }
         // 확인용: `-photo 파일경로`로 실행하면 그 사진을 프로필 사진으로 쓴다 (시뮬레이터에는 카메라가 없다).
         if let path = UserDefaults.standard.string(forKey: "photo") { photo = UIImage(contentsOfFile: path); verifiedPhoto = photo }
         if UserDefaults.standard.bool(forKey: "aiphoto") { photoIsAI = true }

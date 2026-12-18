@@ -352,4 +352,31 @@ final class OnboardingModelTests: XCTestCase {
         XCTAssertGreaterThan(model.progress(.phone), atPass)
         XCTAssertEqual(model.progress(.friend), 1, accuracy: 0.0001)
     }
+
+    // MARK: PASS 미성년 기록
+
+    func testUnderageRecordSurvivesRestartAndBlocksPhonePath() {
+        let name = "underage-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let first = OnboardingModel(service: UnconnectedOnboardingService(), defaults: defaults)
+        XCTAssertFalse(first.isUnderageByPass)
+        first.recordUnderage()
+
+        // 처음으로 돌아가서 다시 시작해도, 앱을 껐다 켜도 남는다
+        first.begin(with: .apple)
+        XCTAssertTrue(first.isUnderageByPass)
+        let second = OnboardingModel(service: UnconnectedOnboardingService(), defaults: defaults)
+        XCTAssertTrue(second.isUnderageByPass)
+
+        // 전화번호 인증 길로 돌아 들어갈 수 없다
+        second.hasConsented = true
+        second.advance(from: nil)
+        second.startPhoneSignup()
+        XCTAssertEqual(second.path, [.identity])
+
+        second.clearUnderageRecord()
+        XCTAssertFalse(OnboardingModel(service: UnconnectedOnboardingService(), defaults: defaults).isUnderageByPass)
+    }
 }
