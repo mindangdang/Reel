@@ -288,7 +288,7 @@ async function verifyUpgrade(label, version, explain, stage) {
       assert.equal(psql(`delete from app_private.friend_group_queue
         where uid='10000000-0000-4000-8000-000000000030' and state='IDLE' returning state;`), 'IDLE');
     }
-    if (label === 'v13.2' || label === 'v17.0') {
+    if (label === 'v13.2' || version >= '202612160151') {
       psql(readFileSync(join(projectRoot, integration, 'legacy-api.sql'), 'utf8'));
     }
     stage('verify preserved rows');
