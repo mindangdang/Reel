@@ -75,10 +75,10 @@ struct ConsentStepView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button(tr("가입 그만두기"), systemImage: "xmark") {
-                    if model.phone.isEmpty { store.phase = .welcome } else { confirmsExit = true }
+                    if model.phone.isEmpty { exit() } else { confirmsExit = true }
                 }
                 .confirmationDialog(tr("여기서 그만둘까요?"), isPresented: $confirmsExit, titleVisibility: .visible) {
-                    Button(tr("그만두기"), role: .destructive) { store.phase = .welcome }
+                    Button(tr("그만두기"), role: .destructive) { exit() }
                     Button(tr("계속할래요"), role: .cancel) {}
                 }
             }
@@ -90,6 +90,15 @@ struct ConsentStepView: View {
             }
         }
         .onChange(of: isReady) { _, ready in if !ready { model.hasConsented = false } }
+    }
+
+    private func exit() {
+        Task {
+            do { try await model.live?.signOut() }
+            catch { store.problem = error.localizedDescription }
+            model.begin(with:.apple)
+            store.phase = .welcome
+        }
     }
 
     private func row<Content: View>(isOn: Bool, @ViewBuilder _ content: () -> Content) -> some View {

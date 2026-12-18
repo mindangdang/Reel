@@ -8,10 +8,13 @@ import SwiftUI
 // 실제 GPS 좌표(gpsCoordinate). 이름을 고쳐도 GPS 좌표는 지워지지 않고, 늦게 끝난 검색·위치 요청은 최신 선택을 덮지 않는다.
 
 struct RegionStepView: View {
+    var isEditing = false
     @Environment(OnboardingModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     @State private var camera: MapCameraPosition = .region(Self.seoul)
     @State private var locator = RegionLocator()
     @State private var isLocating = false
+    @State private var isSaving = false
     @State private var notice: Notice?
     @State private var hasTried = false
     @FocusState private var isFocused: Bool
@@ -91,6 +94,7 @@ struct RegionStepView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: model.region) { await showTypedRegion() }
         .task {
+            if isEditing, let saved = model.live?.progress?.region, saved != trimmed { model.setRegionName(saved) }
             if let saved = model.regionCoordinate { focusMap(on: saved); return }
             // 화면이 다 밀려 들어온 다음 바로 실제 위치를 찾는다. 이미 적은 동네가 있으면 건드리지 않는다.
             guard !hasTried, trimmed.isEmpty else { return }
@@ -143,17 +147,22 @@ struct RegionStepView: View {
                 }
             }
 
-            OnboardingPrimaryButton(title: tr("이 동네로 할게요"), isReady: isValid && !isLocating, onNotReady: { if !isLocating { notice = isBroad ? .broad : .format } }) {
+            OnboardingPrimaryButton(title: isEditing ? "활동 지역 저장" : tr("이 동네로 할게요"),
+                isBusy: isSaving, isReady: isValid && !isLocating,
+                onNotReady: { if !isLocating { notice = isBroad ? .broad : .format } }) {
+                guard !isSaving else { return }
+                isSaving = true
                 isFocused = false
                 model.setRegionName(trimmed)
                 Task {
+                    defer { isSaving = false }
                     do {
                         try await model.saveRegion()
-                        model.advance(from: .region)
+                        if isEditing { dismiss() } else { model.advance(from: .region) }
                     } catch { notice = .failed }
                 }
             }
-            OnboardingProgressBar(progress: OnboardingStep.region.progress)
+            if !isEditing { OnboardingProgressBar(progress: OnboardingStep.region.progress) }
         }
         .frame(maxWidth: 480)
         .padding(.horizontal, 20)

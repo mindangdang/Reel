@@ -33,6 +33,7 @@ private struct AppointmentPlan: Decodable {
         let venue: String
         let place: String
         let startsAt: String
+        let minutes: Int
         let finalPrice: Int
         var id: String { activity + ":" + venue + ":" + startsAt }
     }
@@ -40,17 +41,24 @@ private struct AppointmentPlan: Decodable {
     let appointment: UUID?
     let version: Int?
     let canChoose: Bool
+    let canAddAvailability: Bool
+    let availabilityCount: Int
+    let directEnabled: Bool?
+    let directBudget: Int?
 }
 
 private struct RoomRequest: Encodable { let room: UUID }
-private struct PlanRequest: Encodable { let match: UUID }
+private struct PlanRequest: Encodable { let match: UUID; let activity: String? }
 private struct PlanChoice: Encodable {
+    struct Terms: Encodable { let title: String; let minutes: Int; let estimate: Int }
     let match: UUID
     let version: Int?
     let activity: String
     let venue: String
     let startsAt: String
+    let direct: Terms?
 }
+private struct FollowupWindows: Encodable { let match: UUID; let windows: [MatchWindows]; let preferredActivity: String? }
 private struct AppointmentActivity: Decodable, Identifiable { let id: UUID; let title: String }
 private struct AppointmentAgreement: Decodable { let count: Int; let required: Int; let version: Int; let canAgree: Bool; let agreed: Bool }
 private struct AppointmentWrite: Encodable {
@@ -82,18 +90,41 @@ struct NativeAppointmentsView: View {
     @State private var plan: AppointmentPlan?
     @State private var error: String?
     @State private var busy = false
+    @State private var filter = ""
+    @State private var direct: AppointmentPlan.Option?
+    @State private var availability = false
 
     var body: some View {
         List {
             if let plan {
                 Section("추천 약속") {
-                    if plan.options.isEmpty { Text("현재 조건에 맞는 시간과 장소가 없어요.").foregroundStyle(.secondary) }
+                    Picker("다른 활동과 시간 보기", selection: $filter) {
+                        Text("추천순").tag("")
+                        ForEach(NativeMatchingView.activities,id:\.0) { Text($0.1).tag($0.0) }
+                    }.disabled(busy)
+                    if plan.options.isEmpty {
+                        Text("현재 조건에 맞는 시간과 장소가 없어요.").foregroundStyle(.secondary)
+                        NavigationLink("그룹 대화에서 일정 이야기하기") {
+                            NativeConversationView(model: ConversationModel(conversation:.init(scope:.group,id:room),backend:backend),title:"그룹 대화")
+                        }
+                    }
                     ForEach(plan.options) { item in
                         VStack(alignment: .leading) {
                             Text(item.label + " · " + item.place)
                             Text(displayDate(item.startsAt) + " · \(item.finalPrice)원").font(.caption)
-                            if plan.canChoose { Button("이 시간과 장소 제안") { choose(item) }.disabled(busy) }
+                            if plan.canChoose {
+                                Button("이 시간과 장소 제안") { choose(item) }.buttonStyle(.borderless).disabled(busy)
+                                if plan.directEnabled == true && (plan.directBudget ?? 0) >= item.finalPrice {
+                                    Button("이 장소에서 직접 제안") { direct = item }.buttonStyle(.borderless).disabled(busy)
+                                }
+                            }
                         }
+                    }
+                }
+                if plan.canAddAvailability {
+                    Section("다음에 가능한 일정") {
+                        Text("\(plan.availabilityCount)/4명 일정 등록")
+                        Button("가능한 일정 추가") { availability = true }.disabled(busy)
                     }
                 }
             }
@@ -111,15 +142,35 @@ struct NativeAppointmentsView: View {
         .navigationTitle("약속")
         .task { await refresh() }
         .refreshable { await refresh() }
+        .onChange(of: filter) { Task { await refresh() } }
+        .sheet(item:$direct) { option in
+            DirectPlanForm(option:option,budget:plan?.directBudget ?? option.finalPrice) { terms in choose(option,terms:terms) }
+        }
+        .sheet(isPresented:$availability) {
+            FollowupAvailabilityForm { windows, activity in registerAvailability(windows, activity:activity) }
+        }
     }
 
-    private func choose(_ item: AppointmentPlan.Option) {
+    private func choose(_ item: AppointmentPlan.Option, terms: PlanChoice.Terms? = nil) {
         guard let match, plan?.canChoose == true, !busy else { return }
         busy = true
         Task {
             do {
                 let _: UUID = try await backend.action("socialing_plan", "choose", PlanChoice(match: match,
-                    version: plan?.version, activity: item.activity, venue: item.venue, startsAt: item.startsAt))
+                    version: plan?.version, activity: item.activity, venue: item.venue, startsAt: item.startsAt, direct:terms))
+                busy = false
+                await refresh()
+            } catch { busy = false; self.error = error.localizedDescription }
+        }
+    }
+
+    private func registerAvailability(_ windows: [MatchWindows], activity: String?) {
+        guard let match, !busy else { return }
+        busy = true
+        Task {
+            do {
+                let saved: Bool = try await backend.action("socialing_plan","availability",FollowupWindows(match:match,windows:windows,preferredActivity:activity))
+                guard saved else { throw ReelBackendError.unavailable }
                 busy = false
                 await refresh()
             } catch { busy = false; self.error = error.localizedDescription }
@@ -132,9 +183,75 @@ struct NativeAppointmentsView: View {
         defer { busy = false }
         do {
             activities = try await backend.action("friend_activity", "list", RoomRequest(room: room))
-            if let match { plan = try await backend.action("socialing_plan", "list", PlanRequest(match: match)) }
+            if let match { plan = try await backend.action("socialing_plan", "list", PlanRequest(match:match,activity:filter.isEmpty ? nil : filter)) }
             error = nil
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+}
+
+private struct DirectPlanForm: View {
+    let option: AppointmentPlan.Option
+    let budget: Int
+    let submit: (PlanChoice.Terms) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var duration = ""
+    @State private var estimate = ""
+
+    private var terms: PlanChoice.Terms? {
+        let name = ProfileText.normalized(title)
+        guard ProfileText.valid(name,range:2...60), let minutes = Int(duration), let cost = Int(estimate),
+              minutes >= 30, minutes <= option.minutes, minutes.isMultiple(of:15), cost >= option.finalPrice, cost <= budget else { return nil }
+        return .init(title:name,minutes:minutes,estimate:cost)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("활동 이름",text:$title)
+                TextField("활동 시간 (분)",text:$duration).keyboardType(.numberPad)
+                TextField("1인 예상 비용 (원)",text:$estimate).keyboardType(.numberPad)
+                Text("최대 \(option.minutes)분 · 예상 비용 \(option.finalPrice)~\(budget)원")
+                Button("이 조건으로 약속 제안") { if let terms { submit(terms); dismiss() } }.disabled(terms == nil)
+            }.navigationTitle("직접 약속 제안")
+            .task { if title.isEmpty { title = option.label; duration = String(option.minutes); estimate = String(option.finalPrice) } }
+        }
+    }
+}
+
+private struct FollowupAvailabilityForm: View {
+    let submit: ([MatchWindows], String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var start = Date().addingTimeInterval(86_400)
+    @State private var end = Date().addingTimeInterval(90_000)
+    @State private var windows: [MatchWindows] = []
+    @State private var activity = ""
+
+    private var canAdd: Bool { windows.count < 8 && (3_600...28_800).contains(end.timeIntervalSince(start)) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                DatePicker("시작",selection:$start,in:Date().addingTimeInterval(43_260)...Date().addingTimeInterval(2_592_000))
+                DatePicker("끝",selection:$end,in:start.addingTimeInterval(3_600)...start.addingTimeInterval(28_800))
+                Button("이 시간대 추가") { addWindow() }.disabled(!canAdd)
+                ForEach(windows,id:\.self) { item in
+                    LabeledContent(displayDate(item.start),value:displayDate(item.end))
+                }.onDelete { windows.remove(atOffsets:$0) }
+                Picker("다음에 하고 싶은 활동",selection:$activity) {
+                    Text("선택 안 함").tag("")
+                    ForEach(NativeMatchingView.activities,id:\.0) { Text($0.1).tag($0.0) }
+                }
+                Button("다음 일정 저장") { submit(windows,activity.isEmpty ? nil : activity); dismiss() }.disabled(windows.isEmpty)
+            }.navigationTitle("다음에 가능한 일정")
+            .onChange(of:start) { if !(3_600...28_800).contains(end.timeIntervalSince(start)) { end = start.addingTimeInterval(3_600) } }
+        }
+    }
+
+    private func addWindow() {
+        let iso = ISO8601DateFormatter()
+        let selection = MatchWindows(start:iso.string(from:start),end:iso.string(from:end))
+        if !windows.contains(selection) { windows.append(selection) }
     }
 }
 

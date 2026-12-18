@@ -15,7 +15,7 @@ struct NativeGroup: Decodable {
     let socialing: Socialing?
 }
 
-private struct MatchWindows: Codable, Hashable {
+struct MatchWindows: Codable, Hashable {
     let start: String
     let end: String
 }
@@ -165,6 +165,7 @@ final class NativeMatchingModel {
 struct NativeMatchingView: View {
     @State var model: NativeMatchingModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(OnboardingModel.self) private var onboarding
     @State private var peer: UUID?
     @State private var district = ""
     @State private var activity = "boardgame"
@@ -173,20 +174,26 @@ struct NativeMatchingView: View {
     @State private var confirmsRematch = false
     @State private var confirmsWithdraw = false
 
-    private let activities = [("boardgame","보드게임"),("doubles","배드민턴·테니스 복식"),("bowling","볼링"),("escape","방탈출"),
+    static let activities = [("boardgame","보드게임"),("doubles","배드민턴·테니스 복식"),("bowling","볼링"),("escape","방탈출"),
         ("food","맛집 탐방"),("running","러닝"),("hiking","등산"),("exhibit","전시 관람"),("cafe","카페"),
         ("study","독서·스터디"),("career","직무 교류"),("social","가벼운 친목")]
+    private var activities: [(String,String)] { Self.activities }
     private let purposes = [("friend","친목"),("hobby","취미"),("exercise","운동"),("study","공부"),("dating","연애")]
 
     var body: some View {
         Form {
             if !model.loaded, model.busy { ProgressView() }
+            if onboarding.live?.progress?.hasCurrentLocation == false || model.application?.teamCanMatch == false {
+                Section("매칭 위치") {
+                    Text("팀원 두 사람 모두 현재 위치를 등록해야 새 매칭을 진행할 수 있어요.").foregroundStyle(.secondary)
+                    NavigationLink("활동 지역 및 현재 위치 설정") { RegionStepView(isEditing: true) }
+                }
+            }
             if let unit = model.application {
                 Section("현재 신청") {
                     Text(unit.label)
                     LabeledContent("활동 지역", value: unit.district)
                     LabeledContent("두 사람의 확인", value: "\(unit.confirmed ? "나 완료" : "나 대기") · \(unit.peerConfirmed ? "친구 완료" : "친구 대기")")
-                    if unit.teamCanMatch == false && unit.open { Text("팀의 현재 위치 정보를 확인해 주세요.").foregroundStyle(.secondary) }
                     if unit.open {
                         NavigationLink("신청 조건 보기") {
                             MatchTermsView(unit: unit, model: model, activities: activities)
@@ -243,7 +250,7 @@ struct NativeMatchingView: View {
                 Button("신청 시작") {
                     guard let peer else { return }
                     Task { await model.write("start_team", MatchStart(peer: peer, activity: activity, district: district, purpose: purpose)) }
-                }.disabled(model.busy || peer == nil || district.isEmpty)
+                }.disabled(model.busy || peer == nil || district.isEmpty || onboarding.live?.progress?.hasCurrentLocation == false)
             }
         }
     }

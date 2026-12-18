@@ -55,6 +55,7 @@ struct InvitePreview: Decodable { let state: String }
 struct NativeTeamToken: Encodable { let token: String }
 struct NativeID: Codable { let id: UUID }
 struct NativeEnabled: Codable { let enabled: Bool }
+private struct PendingInviteIssue: Codable { let previous: UUID?; let token: String }
 
 @MainActor
 @Observable
@@ -67,7 +68,9 @@ final class LiveOnboardingService: OnboardingService {
     private(set) var progress: NativeOnboardingState?
     private(set) var incomingToken: String?
     private(set) var incomingState: String?
+    private var incomingRevision = UUID()
     private(set) var shares: [UUID: URL] = [:]
+    private(set) var hasPendingInviteIssue = false
     private var popularity: [String: Int] = [:]
 
     init(backend: ReelBackend?) {
@@ -121,11 +124,16 @@ final class LiveOnboardingService: OnboardingService {
 
     func rememberRegistration() throws {
         guard let account = backend?.identity?.account else { throw ReelBackendError.signedOut }
-        try keychain.store(key: "register." + account.uuidString, value: Data([1]))
+        let expires = Date().addingTimeInterval(7 * 86_400)
+        try keychain.store(key: "register." + account.uuidString, value: JSONEncoder().encode(expires))
     }
 
     func mayResumeRegistration(_ account: UUID) throws -> Bool {
-        try keychain.retrieve(key: "register." + account.uuidString) != nil
+        let key = "register." + account.uuidString
+        guard let value = try keychain.retrieve(key:key) else { return false }
+        if let expires = try? JSONDecoder().decode(Date.self,from:value), expires > .now { return true }
+        try keychain.remove(key:key)
+        return false
     }
 
     func saveConsent() async throws {
@@ -231,8 +239,13 @@ final class LiveOnboardingService: OnboardingService {
     func openInvite(_ url: URL) async throws {
         let backend = try requiredBackend()
         guard let token = Self.inviteToken(url, origin: backend.configuration.invitationOrigin) else { return }
+        let revision = UUID()
+        incomingRevision = revision
+        incomingState = nil
+        incomingToken = nil
         struct PreviewRequest: Encodable { let invite: String }
         let result: InvitePreview = try await backend.rpc("v15_team_invite_preview", PreviewRequest(invite: token), anonymous: true)
+        guard incomingRevision == revision else { return }
         incomingToken = token
         incomingState = result.state
     }
@@ -252,8 +265,29 @@ final class LiveOnboardingService: OnboardingService {
     func team() async throws -> NativeTeamStatus {
         let backend = try requiredBackend()
         let result: NativeTeamStatus = try await backend.action("native_team_v1", "status", EmptyBody())
-        if let owner = backend.identity?.account { try restoreShares(result, owner:owner) }
+        if let owner = backend.identity?.account {
+            try restoreShares(result, owner:owner)
+            hasPendingInviteIssue = try pendingIssue(owner:owner) != nil
+        }
         return result
+    }
+
+    func friends() async throws -> [ReelFriend] {
+        struct ExistingFriends: Decodable { let friends: [ReelFriend] }
+        let view: ExistingFriends = try await requiredBackend().action("v15_team_onboarding","status",EmptyBody())
+        return view.friends
+    }
+
+    func disconnect(_ person: UUID) async throws {
+        struct ExistingFriends: Decodable { let friends: [ReelFriend] }
+        let _: ExistingFriends = try await requiredBackend().action("v15_team_onboarding","disconnect",NativeID(id:person))
+    }
+
+    func resumeInviteIssue() async throws -> NativeTeamStatus {
+        guard let owner = try requiredBackend().identity?.account, let pending = try pendingIssue(owner:owner) else {
+            throw ReelBackendError.unavailable
+        }
+        return try await issue(replacing:pending.previous)
     }
 
     func issue(replacing id: UUID? = nil) async throws -> NativeTeamStatus {
@@ -263,20 +297,29 @@ final class LiveOnboardingService: OnboardingService {
             throw ReelBackendError.configuration
         }
         let key = "pending." + identity.account.uuidString
-        struct Operation: Codable { let previous: UUID?; let token: String }
-        let operation: Operation
-        if let saved = try keychain.retrieve(key: key) {
-            operation = try JSONDecoder().decode(Operation.self,from:saved)
+        let operation: PendingInviteIssue
+        if let saved = try pendingIssue(owner:identity.account) {
+            operation = saved
             guard operation.previous == id else { throw ReelBackendError.unavailable }
         } else {
-            operation = Operation(previous:id,token:try Self.secureToken())
+            operation = PendingInviteIssue(previous:id,token:try Self.secureToken())
             try keychain.store(key:key,value:JSONEncoder().encode(operation))
         }
+        hasPendingInviteIssue = true
         let result: NativeTeamStatus
-        if let id {
-            result = try await backend.action("native_team_v1","reissue",Reissue(id:id,token:operation.token))
-        } else {
-            result = try await backend.action("native_team_v1","issue",NativeTeamToken(token:operation.token))
+        do {
+            if let id {
+                result = try await backend.action("native_team_v1","reissue",Reissue(id:id,token:operation.token))
+            } else {
+                result = try await backend.action("native_team_v1","issue",NativeTeamToken(token:operation.token))
+            }
+        } catch let error as ReelBackendError {
+            if case .rejected(let status,_,_) = error, [400,404,409,410,422].contains(status) {
+                try backend.verify(identity)
+                try keychain.remove(key:key)
+                hasPendingInviteIssue = false
+            }
+            throw error
         }
         try backend.verify(identity)
         guard let issued = result.issuedInviteId else { throw ReelBackendError.invalidResponse }
@@ -287,8 +330,14 @@ final class LiveOnboardingService: OnboardingService {
         tokens = tokens.filter { pending.contains($0.key) }
         try keychain.store(key:vault,value:JSONEncoder().encode(tokens))
         try keychain.remove(key:key)
+        hasPendingInviteIssue = false
         try restoreShares(result,owner:identity.account)
         return result
+    }
+
+    private func pendingIssue(owner: UUID) throws -> PendingInviteIssue? {
+        guard let data = try keychain.retrieve(key:"pending."+owner.uuidString) else { return nil }
+        return try JSONDecoder().decode(PendingInviteIssue.self,from:data)
     }
 
     private func storedShares(owner:UUID) throws -> [String:String] {
@@ -307,9 +356,12 @@ final class LiveOnboardingService: OnboardingService {
 
     func accept() async throws -> NativeTeamStatus {
         guard let incomingToken else { throw ReelBackendError.unavailable }
+        let revision = incomingRevision
         let result: NativeTeamStatus = try await requiredBackend().action("native_team_v1", "accept", NativeTeamToken(token: incomingToken))
-        self.incomingToken = nil
-        incomingState = nil
+        if incomingRevision == revision {
+            self.incomingToken = nil
+            incomingState = nil
+        }
         return result
     }
 
@@ -330,6 +382,8 @@ final class LiveOnboardingService: OnboardingService {
         progress = nil
         popularity.removeAll()
         shares.removeAll()
+        hasPendingInviteIssue = false
+        incomingRevision = UUID()
         incomingState = nil
         incomingToken = nil
         var failure: Error?

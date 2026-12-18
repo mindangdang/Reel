@@ -35,6 +35,7 @@ struct NativeHomeView: View {
                     }
                     if let backend = service.backend {
                         NavigationLink("프로필 수정") { NativeProfileEditor(service:service) }
+                        NavigationLink("활동 지역 및 현재 위치 설정") { RegionStepView(isEditing: true) }
                         NavigationLink("설정") { NativeSettingsView(service:service,backend:backend) }
                         NavigationLink("받은 알림") { NativeInboxView(backend:backend,push:service.push) }
                     }
@@ -105,6 +106,8 @@ struct NativeHomeView: View {
 struct NativeFriendsView: View {
     let service: LiveOnboardingService
     @State private var status: NativeTeamStatus?
+    @State private var friends: [ReelFriend] = []
+    @State private var disconnecting: ReelFriend?
     @State private var error: String?
     @State private var busy = false
 
@@ -122,14 +125,29 @@ struct NativeFriendsView: View {
                         Text("함께할 친구와 연결됐어요.")
                         Button("팀 연결 그만두기", role: .destructive) { run { try await service.withdrawTeam() } }
                     }
-                } else {
+                } else if !service.hasPendingInviteIssue {
                     Button("친구 초대 링크 만들기") { run { try await service.issue() } }
                 }
+                let existing = friends.filter { $0.id != status.team?.partnerId }
+                if !existing.isEmpty {
+                    Section("연결한 친구") {
+                        ForEach(existing) { friend in
+                            LabeledContent(friend.name) {
+                                Button("연결 해제",role:.destructive) { disconnecting = friend }.buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                }
                 Section("보낸 초대") {
+                    if service.hasPendingInviteIssue {
+                        Button("완료하지 못한 초대 다시 확인") { run { try await service.resumeInviteIssue() } }
+                    }
                     ForEach(status.invites) { invite in
                         if invite.state == "PENDING" {
                             if let url = service.shares[invite.id] { ShareLink(item: url) { Label("초대 링크 공유", systemImage: "square.and.arrow.up") } }
-                            Button("이 링크 대신 새 링크 만들기") { run { try await service.issue(replacing:invite.id) } }
+                            if !service.hasPendingInviteIssue {
+                                Button("이 링크 대신 새 링크 만들기") { run { try await service.issue(replacing:invite.id) } }
+                            }
                             Button("초대 취소", role: .destructive) { run { try await service.cancelInvite(invite.id) } }
                         } else { Text(invite.state == "ACCEPTED" ? "수락됨" : "종료됨").foregroundStyle(.secondary) }
                     }
@@ -141,13 +159,18 @@ struct NativeFriendsView: View {
         .navigationTitle("친구와 함께")
         .task { await load() }
         .refreshable { await load() }
+        .confirmationDialog("친구 연결을 해제할까요?",isPresented:Binding(get:{disconnecting != nil},set:{if !$0 {disconnecting = nil}}),presenting:disconnecting) { friend in
+            Button("연결 해제",role:.destructive) {
+                run { try await service.disconnect(friend.id); return try await service.team() }
+            }
+        }
     }
 
     private func load() async {
         guard !busy else { return }
         busy = true
         defer { busy = false }
-        do { status = try await service.team(); error = nil }
+        do { status = try await service.team(); friends = try await service.friends(); error = nil }
         catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 
@@ -156,7 +179,7 @@ struct NativeFriendsView: View {
         busy = true
         Task {
             defer { busy = false }
-            do { status = try await operation(); error = nil }
+            do { status = try await operation(); friends = try await service.friends(); error = nil }
             catch { self.error = error.localizedDescription }
         }
     }
