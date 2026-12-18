@@ -9,7 +9,7 @@ Reel의 iOS 앱은 SwiftUI와 Supabase Swift SDK를 사용합니다. iOS 17 이�
 3. Debug 스킴에 `REEL_SUPABASE_URL`과 `REEL_SUPABASE_PUBLISHABLE_KEY`를 설정합니다. 초대 링크는 `REEL_INVITATION_ORIGIN`, PASS 웹 연동은 `REEL_PASS_BRIDGE_URL`을 사용합니다. 출시 설정은 Xcode 빌드 설정에서 주입합니다. 앱에는 publishable 키만 넣습니다.
 4. iPhone 시뮬레이터를 선택해 실행합니다. 설정이 빠지면 실제 서비스는 오류를 표시합니다.
 
-Debug와 Release의 기본값은 실제 서비스입니다. Debug에서 `-reel-demo -onboarding -step region`으로 실행하거나 Demo 구성으로 빌드하면 온보딩 시연을 열 수 있습니다. 시연 데이터와 테스트 인증 경로는 Release에 포함되지 않습니다.
+Debug와 Release의 기본값은 실제 서비스입니다. Debug에서 `-reel-demo -onboarding -step region`으로 실행하거나 Demo 구성으로 빌드하면 온보딩 시연을 열 수 있습니다. 시연 데이터와 테스트 인증 경로는 Release에 포함되지 않습니다. 대체 전화번호 입력은 명시적 시연 모드에서만 체험할 수 있습니다.
 
 ## 온보딩과 기능
 
@@ -26,3 +26,5 @@ xcodebuild test -project Reel.xcodeproj -scheme Reel -destination 'platform=iOS 
 ```
 
 루트에서 `npm run test:native:integration`을 실행하면 선택한 시뮬레이터를 격리된 테스트 Supabase에 연결합니다. 실행 조건과 지원 API는 [루트 개발 안내](../README.md)와 [API 계약](../docs/NATIVE_API_CONTRACT.md)을 참고합니다. [iOS CI](../.github/workflows/ios-app.yml)는 Debug/Release, 알림 확장 포함 여부, 출시 목 격리, 단위 및 UI 시험을 검사합니다.
+
+실제 백엔드 UI 시험은 기존 합성 그룹에서 메시지를 보내고, 별도 인증 계정의 수신과 외부인 차단을 서버에 확인합니다. 앱 종료 후 세션 복원, 로그아웃 상태 유지 및 같은 계정 재로그인도 검사합니다. 전체 4인 여정의 현재 상태는 [출시 인수 기준](../docs/V17.4_FINAL_RELEASE_ACCEPTANCE.md)에서 확인할 수 있습니다.

@@ -70,3 +70,11 @@ A bearer token is not bound to a verified phone recipient. Share via a native li
 | Safety and deletion | `app_command/block` and `unblock` take `{userId}`. `report` takes `{userId?|groupId?|messageId?,reason}`. Delete request is `delete_request {reason?}`. The server changes account status and preserves financial and safety records under existing retention. Never reuse prior profile or conversation state after authorization changes. |
 
 Native integration starts with the versioned JSON schema above. Existing product operations use the established response contracts, whose optional historical fields remain additive. The acceptance report names the operations with automated schema validation and remaining wire-snapshot work.
+
+## Native consumer additions
+
+| Feature | Existing authoritative contract |
+| --- | --- |
+| Peer profile | `app_query/profile` with `{id}` returns the authorized profile or null. Native consumes `id,nickname,age,region,bio,verified,minutes,interests,commonInterests` and uses the existing scoped profile image request. |
+| Conversation prompts | `friend_group_conversation/status` takes `{room}`. `rotate` and `dismiss` additionally take `prompt` as the active UUID. The response has a nullable prompt with `id,kind,theme,variant`. Answers authorize the same prompt through `app_command/send_message` and retain its UUID in the durable outbox. |
+| Venue benefits | `socialing_benefits/list` takes `{room}`. An eligible participant of a confirmed, current-version venue appointment uses `claim` with `{room,id,proposal}`, returning a shared `{code,used}`. The venue operator uses the existing redemption surface after attendance. |
