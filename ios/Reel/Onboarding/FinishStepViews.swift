@@ -63,7 +63,6 @@ struct ExtrasStepView: View {
     @Environment(OnboardingModel.self) private var model
 
     private static let pairs: [[Character]] = [["E", "I"], ["S", "N"], ["T", "F"], ["J", "P"]]
-    private static let heights = Array(140...200)
     @State private var linking: SocialKind?
     @State private var draft = ""
 
@@ -221,7 +220,7 @@ struct ExtrasStepView: View {
         return Menu {
             Picker(tr("키"), selection: $model.height) {
                 Text(tr("선택 안 함")).tag(Int?.none)
-                ForEach(Self.heights, id: \.self) { Text("\($0)cm").tag(Int?.some($0)) }
+                ForEach(Array(model.heightRange), id: \.self) { Text("\($0)cm").tag(Int?.some($0)) }
             }
         } label: {
             HStack {

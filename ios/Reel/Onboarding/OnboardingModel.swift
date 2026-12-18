@@ -117,6 +117,17 @@ final class OnboardingModel {
     var verifiedPhoto: UIImage?
     /// 선택 정보. 건너뛰면 비어 있다.
     var height: Int?
+    /// 키 고르기 목록의 범위. PASS나 성별 고르기에서 받은 성별에 맞춰 좁힌다 (2026-12-18 사용자 요청).
+    /// 여성 140~185, 남성 150~200, 그 밖에는 140~200. 이미 고른 키가 범위 밖이면 그 값까지 넓혀서 지워지지 않게 한다.
+    var heightRange: ClosedRange<Int> {
+        let base: ClosedRange<Int> = switch gender {
+        case .female: 140...185
+        case .male: 150...200
+        default: 140...200
+        }
+        guard let height else { return base }
+        return min(base.lowerBound, height)...max(base.upperBound, height)
+    }
     var mbti: [Character?] = [nil, nil, nil, nil]
     var drinking: Habit?
     var smoking: Habit?

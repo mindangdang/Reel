@@ -183,7 +183,11 @@ extension OnboardingModel {
         let flow = OnboardingStep.flow.contains(target) ? OnboardingStep.flow : OnboardingStep.phoneFlow
         guard flow.contains(target) else { return }
         if target.rawValue > OnboardingStep.phone.rawValue { phone = "01012345678" }
-        if target.rawValue > OnboardingStep.identity.rawValue { verifiedAge = 24; gender = .male }
+        if target.rawValue > OnboardingStep.identity.rawValue {
+            verifiedAge = 24
+            // 확인용: `-gender female|male|other`로 성별을 바꿔 볼 수 있다 (키 범위 확인 등).
+            gender = UserDefaults.standard.string(forKey: "gender").flatMap(Gender.init(rawValue:)) ?? .male
+        }
         if target.rawValue > OnboardingStep.region.rawValue { setRegionName("마포구"); nickname = "하늘" }
         if target.rawValue > OnboardingStep.bio.rawValue { bio = "주말엔 새로 생긴 카페를 찾아다녀요" }
         if target.rawValue > OnboardingStep.interests.rawValue { interests = ["coffee", "run", "show"] }
