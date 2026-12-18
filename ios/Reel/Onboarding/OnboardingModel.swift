@@ -94,6 +94,11 @@ final class OnboardingModel {
     var drinking: Habit?
     var smoking: Habit?
     var exercise: Habit?
+    /// 반려동물(none 없음 · sometimes 좋아함 · often 키움), 연락(필요할 때만 · 적당히 · 자주), 주말(집 · 반반 · 밖).
+    /// 술·담배·운동과 같은 세 칸 값을 쓴다 (2026-12-18 사용자 요청).
+    var pets: Habit?
+    var texting: Habit?
+    var weekend: Habit?
     var school = ""
     var major = ""
     var job = ""
@@ -169,6 +174,9 @@ final class OnboardingModel {
         drinking = nil
         smoking = nil
         exercise = nil
+        pets = nil
+        texting = nil
+        weekend = nil
         school = ""
         major = ""
         job = ""
@@ -261,6 +269,9 @@ final class OnboardingModel {
         user.drinking = drinking?.rawValue
         user.smoking = smoking?.rawValue
         user.exercise = exercise?.rawValue
+        user.pets = pets?.rawValue
+        user.texting = texting?.rawValue
+        user.weekend = weekend?.rawValue
         user.school = school.trimmingCharacters(in: .whitespaces)
         user.major = major.trimmingCharacters(in: .whitespaces)
         user.job = job.trimmingCharacters(in: .whitespaces)
@@ -295,7 +306,7 @@ struct OnboardingInviter: Equatable {
     var photo: UIImage?
 }
 
-/// 술·담배. 저장 값은 rawValue.
+/// 술·담배·운동·반려동물·연락·주말의 세 칸 답. 저장 값은 rawValue.
 enum Habit: String, CaseIterable, Identifiable {
     case none, sometimes, often
     var id: String { rawValue }

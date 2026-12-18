@@ -57,6 +57,10 @@ struct User: Identifiable, Hashable {
     var traits: [String] = []
     /// none · sometimes · often
     var exercise: String? = nil
+    /// 반려동물 none · sometimes(좋아함) · often(키움), 연락 none(필요할 때만) · sometimes · often, 주말 none(집) · sometimes(반반) · often(밖)
+    var pets: String? = nil
+    var texting: String? = nil
+    var weekend: String? = nil
     /// "친구들이 말하는 나"에 적은 한 줄
     var friendsSay: String = ""
     /// 연결한 소셜 미디어. 키는 SocialKind의 rawValue, 값은 @ 없는 아이디.

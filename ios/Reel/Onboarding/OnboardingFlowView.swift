@@ -294,7 +294,7 @@ private struct BioStepView: View {
         @Bindable var model = model
         OnboardingPage(
             title: tr("나를 한 줄로 소개해요"),
-            subtitle: showsWarning ? tr("다섯 글자 이상 적어 주세요.") : tr("상대 팀이 사진 다음으로 읽는 글이에요.") + "\n" + (model.bio.isEmpty ? "“\(example)”" : "\(model.bio.count)/\(limit)"),
+            subtitle: showsWarning ? tr("다섯 글자 이상 적어 주세요.") : tr("요즘 빠진 것이나 주말 모습을 적으면 좋아요.") + "\n" + (model.bio.isEmpty ? "“\(example)”" : "\(model.bio.count)/\(limit)"),
             isWarning: showsWarning,
             progress: OnboardingStep.bio.progress
         ) {

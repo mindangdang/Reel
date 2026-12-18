@@ -326,6 +326,15 @@ private enum HoloArt {
     // 인쇄물 같은 고운 입자
     float holoGrain = fract(sin(dot(floor(holoUV * float2(900.0, 1260.0)), float2(12.9898, 78.233))) * 43758.5453) - 0.5;
 
+    // 진한 박(0.9 이상): 은박 위로 무지개가 흐르는 홀로그램. 글자와 로고에만 쓴다 (2026-12-18 레퍼런스: 검은 카드 위 홀로그램 숫자, 홀로그램 스티커).
+    float holoPrism = smoothstep(0.86, 0.96, holoFoil);
+    // 글자 하나 안에서도 여러 색이 보이도록 가로·세로로 색이 바뀌게 한다
+    float holoHue = holoT * 0.42 + holoUV.y * 2.2 + holoUV.x * 1.4 + 0.18 * sin(holoQ.x * 2.2 + holoQ.y);
+    float3 holoSpectrum = 0.5 + 0.5 * cos(6.28318 * (holoHue + float3(0.0, 0.33, 0.67)));
+    float3 holoPrismColor = mix(float3(0.86, 0.87, 0.92), holoSpectrum, 0.78) + float3(holoSheen) * 0.45;
+    holoColor = mix(holoColor, holoPrismColor, holoPrism);
+    holoFoil = mix(holoFoil, 1.0, holoPrism);
+
     float3 holoBase = mix(_surface.diffuse.rgb, holoColor, holoFoil);
     holoBase += (holoColor - float3(0.8)) * 0.16 * (1.0 - holoFoil) * holoGlossy;
     holoBase += float3(holoSheen) * (0.06 + holoFoil * 0.16) * holoGlossy;
@@ -395,7 +404,7 @@ private extension View {
     }
 }
 
-/// 앞면: 사진이 카드를 가득 채우고, 이름이 박으로 찍힌다.
+/// 앞면: 사진이 카드를 가득 채우고, 이름과 로고가 홀로그램 박으로 찍힌다. 글자는 모두 가운데에 맞춘다.
 private struct CardFront: View {
     let info: HoloCardInfo
     let mode: FaceMode
@@ -412,13 +421,14 @@ private struct CardFront: View {
                 }
                 .frame(width: CardInk.faceSize.width, height: CardInk.faceSize.height)
                 .clipped()
-                // 글자가 읽히도록 위아래를 어둡게
+                // 박 글자가 또렷하게 보이도록 아래로 갈수록 검게 (선이나 띠는 두지 않는다)
                 LinearGradient(
                     stops: [
-                        .init(color: CardInk.main.opacity(0.5), location: 0),
-                        .init(color: CardInk.main.opacity(0), location: 0.2),
-                        .init(color: CardInk.main.opacity(0), location: 0.5),
-                        .init(color: CardInk.main.opacity(0.88), location: 1)
+                        .init(color: .black.opacity(0.42), location: 0),
+                        .init(color: .black.opacity(0), location: 0.18),
+                        .init(color: .black.opacity(0), location: 0.42),
+                        .init(color: .black.opacity(0.7), location: 0.7),
+                        .init(color: .black.opacity(0.94), location: 1)
                     ],
                     startPoint: .top, endPoint: .bottom
                 )
@@ -426,51 +436,49 @@ private struct CardFront: View {
                 shade(mode, .black, foil: 0)
             }
 
-            VStack(alignment: .leading, spacing: 0) {
-                Image("ReelLogo").renderingMode(.template).resizable().scaledToFit().frame(height: 22)
-                    .paint(.white, foil: 0.6, in: mode)
+            VStack(spacing: 0) {
+                Image("ReelLogo").renderingMode(.template).resizable().scaledToFit().frame(height: 20)
+                    .paint(CardInk.silver, foil: 1, in: mode)
                 if info.photoIsAI {
                     Label(tr("AI로 생성된 프로필"), systemImage: "sparkles")
                         .font(.system(size: 10, weight: .semibold))
                         .paint(.white, foil: 0, in: mode)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
-                        .background(shade(mode, CardInk.main.opacity(0.55), foil: 0), in: Capsule())
+                        .background(shade(mode, .black.opacity(0.4), foil: 0), in: Capsule())
                         .padding(.top, 10)
                 }
                 Spacer()
                 Text(info.name)
-                    .font(.system(size: 40, weight: .heavy)).fontWidth(.expanded)
+                    .font(.system(size: 50, weight: .black)).fontWidth(.expanded)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.45)
-                    .paint(.white, foil: 0.6, in: mode)
-                HStack(spacing: 6) {
+                    .minimumScaleFactor(0.4)
+                    .paint(CardInk.silver, foil: 1, in: mode)
+                HStack(spacing: 5) {
                     Text(info.detail)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                        .paint(.white.opacity(0.92), foil: 0, in: mode)
+                        .paint(.white.opacity(0.9), foil: 0, in: mode)
                     Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .paint(CardInk.silver, foil: 1, in: mode)
                 }
-                .padding(.top, 2)
+                .padding(.top, 4)
                 if !info.tags.isEmpty {
-                    HStack(spacing: 5) {
-                        ForEach(info.tags.prefix(3), id: \.self) { tag in
-                            Text(tag)
-                                .font(.system(size: 12, weight: .semibold))
-                                .lineLimit(1)
-                                .paint(.white, foil: 0, in: mode)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(shade(mode, .white.opacity(0.2), foil: 0.25), in: Capsule())
-                        }
-                    }
-                    .padding(.top, 12)
+                    Text(info.tags.prefix(3).joined(separator: "  ·  "))
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .paint(.white.opacity(0.62), foil: 0, in: mode)
+                        .padding(.top, 10)
                 }
             }
-            .padding(24)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 20)
+            .padding(.top, 24)
+            .padding(.bottom, 26)
         }
         .frame(width: CardInk.faceSize.width, height: CardInk.faceSize.height)
         .clipShape(RoundedRectangle(cornerRadius: CardInk.radius, style: .continuous))
@@ -493,7 +501,7 @@ private struct CardBack: View {
 
     var body: some View {
         ZStack {
-            shade(mode, Color(red: 0.93, green: 0.92, blue: 0.99), foil: 1)
+            shade(mode, Color(red: 0.93, green: 0.92, blue: 0.99), foil: 0.8)
 
             VStack(alignment: .leading, spacing: 0) {
                 Image("ReelLogo").renderingMode(.template).resizable().scaledToFit().frame(height: 24)

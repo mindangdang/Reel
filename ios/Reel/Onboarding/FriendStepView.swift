@@ -103,7 +103,7 @@ struct FriendStepView: View {
                 GeometryReader { proxy in
                     ForEach(flying, id: \.self) { id in
                         if let start = seats[SeatKey.me], let end = seats[id] {
-                            PaperPlane(start: proxy[start], end: proxy[end])
+                            SendRipple(start: proxy[start], end: proxy[end])
                         }
                     }
                 }
@@ -411,19 +411,19 @@ struct FriendStepView: View {
         asksNotification = true
     }
 
-    /// 내 사진에서 친구마다 종이비행기를 하나씩 날린다. 닿으면 그 친구에게 확인 표시가 붙는다.
+    /// 내 사진에서 친구마다 물결을 하나씩 보낸다. 닿으면 그 친구에게 확인 표시가 붙는다.
     private func fly(to friends: [OnboardingFriend]) async {
         for friend in friends {
             Haptic.light()
             withAnimation(.spring(duration: 0.3, bounce: 0.4)) { flying.append(friend.id) }
             Task {
-                try? await Task.sleep(for: .seconds(PaperPlane.duration * 0.92))
+                try? await Task.sleep(for: .seconds(SendRipple.duration * 0.85))
                 Haptic.select()
                 withAnimation(.spring(duration: 0.35, bounce: 0.35)) { _ = landed.insert(friend.id) }
             }
-            try? await Task.sleep(for: .milliseconds(170))
+            try? await Task.sleep(for: .milliseconds(220))
         }
-        try? await Task.sleep(for: .seconds(PaperPlane.duration + 0.15))
+        try? await Task.sleep(for: .seconds(SendRipple.duration + 0.15))
     }
 }
 
@@ -476,72 +476,29 @@ private struct Orbit: ViewModifier {
     }
 }
 
-/// 둥글게 휘어 날아가 친구에게 내려앉는 종이비행기
-private struct PaperPlane: View {
-    static let duration = 1.0
+/// 내 사진에서 친구 쪽으로 퍼지는 물결 (AirDrop처럼). 물결이 친구에게 닿으면 확인 표시가 붙는다 (2026-12-18 종이비행기 대신).
+private struct SendRipple: View {
+    static let duration = 0.75
     let start: CGPoint
     let end: CGPoint
     @State private var progress: CGFloat = 0
 
+    private var reach: CGFloat { hypot(end.x - start.x, end.y - start.y) }
+
     var body: some View {
-        Flight(start: start, end: end, progress: progress)
-            .onAppear { withAnimation(.timingCurve(0.4, 0, 0.4, 1, duration: Self.duration)) { progress = 1 } }
-    }
-
-    private struct Flight: View, Animatable {
-        let start: CGPoint
-        let end: CGPoint
-        var progress: CGFloat
-        var animatableData: CGFloat {
-            get { progress }
-            set { progress = newValue }
+        let fade: Double = 1 - Double(progress)
+        let width: CGFloat = 2.5 - 1.5 * progress
+        let size: CGFloat = 2 * (44 + (reach - 44) * progress)
+        ZStack {
+            // 넓게 퍼지는 고리와, 그 안을 채우는 옅은 빛
+            Circle()
+                .fill(ReelBrand.accent.opacity(0.10 * fade))
+            Circle()
+                .stroke(ReelBrand.accent.opacity(0.08 + 0.47 * fade), lineWidth: width)
         }
-
-        /// 친구가 있는 쪽으로 크게 휘어 나간다. 모두 같은 방향으로 돌아서 바람개비처럼 퍼진다.
-        private var control: CGPoint {
-            let (x, y) = (end.x - start.x, end.y - start.y)
-            return CGPoint(x: start.x + x * 0.75 + y * 1.25, y: start.y + y * 0.75 - x * 1.25)
-        }
-
-        private var path: Path {
-            Path { path in
-                path.move(to: start)
-                path.addQuadCurve(to: end, control: control)
-            }
-        }
-
-        private var point: CGPoint {
-            let (t, u) = (progress, 1 - progress)
-            return CGPoint(x: u * u * start.x + 2 * u * t * control.x + t * t * end.x, y: u * u * start.y + 2 * u * t * control.y + t * t * end.y)
-        }
-
-        private var angle: Angle {
-            let (t, u) = (progress, 1 - progress)
-            let x = u * (control.x - start.x) + t * (end.x - control.x), y = u * (control.y - start.y) + t * (end.y - control.y)
-            return .radians(atan2(y, x)) + .degrees(45)  // 그림 속 비행기는 오른쪽 위를 본다
-        }
-
-        /// 떠날 때와 닿을 때만 흐려진다
-        private var fade: Double { min(1, Double(progress) * 8, Double(1 - progress) * 10) }
-        /// 가운데서 가장 커졌다가 내려앉으며 작아진다
-        private var size: CGFloat { 0.6 + 2.4 * progress * (1 - progress) }
-
-        var body: some View {
-            ZStack {
-                path.trimmedPath(from: max(0, progress - 0.4), to: progress)
-                    .stroke(ReelBrand.accent.opacity(0.55 * (1 - progress)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [2, 8]))
-                // 바탕색 테두리를 둘러서 파란 얼굴 위를 지날 때도 보인다.
-                ZStack {
-                    Image(systemName: "paperplane.fill").foregroundStyle(ReelBrand.background).scaleEffect(1.22)
-                    Image(systemName: "paperplane.fill").foregroundStyle(ReelBrand.accent)
-                }
-                    .font(.system(size: 30, weight: .semibold))
-                    .rotationEffect(angle)
-                    .scaleEffect(size)
-                    .opacity(fade)
-                    .position(point)
-            }
-        }
+        .frame(width: size, height: size)
+        .position(start)
+        .onAppear { withAnimation(.easeOut(duration: Self.duration)) { progress = 1 } }
     }
 }
 

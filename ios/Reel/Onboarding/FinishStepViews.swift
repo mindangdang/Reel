@@ -90,6 +90,9 @@ struct ExtrasStepView: View {
                 field(tr("술")) { habit(\.drinking, [tr("안 마셔요"), tr("가끔 마셔요"), tr("즐겨 마셔요")]) }
                 field(tr("담배")) { habit(\.smoking, [tr("안 피워요"), tr("가끔 피워요"), tr("피워요")]) }
                 field(tr("운동")) { habit(\.exercise, [tr("안 해요"), tr("가끔 해요"), tr("자주 해요")]) }
+                field(tr("반려동물")) { habit(\.pets, [tr("없어요"), tr("좋아해요"), tr("키워요")]) }
+                field(tr("연락")) { habit(\.texting, [tr("필요할 때만"), tr("적당히"), tr("자주 해요")]) }
+                field(tr("주말")) { habit(\.weekend, [tr("집에서 쉬어요"), tr("반반이에요"), tr("밖에 나가요")]) }
             }
         } footer: {
             OnboardingButtonPair {
@@ -325,7 +328,7 @@ struct DoneStepView: View {
     var body: some View {
         OnboardingPage(
             title: tr("프로필이 완성됐어요!"),
-            subtitle: warning ?? tr("상대 팀에게는 이렇게 보여요.\n카드를 돌리면 뒷면도 볼 수 있어요."),
+            subtitle: warning ?? "",
             isWarning: warning != nil,
             progress: OnboardingStep.done.progress
         ) {
@@ -367,6 +370,9 @@ struct DoneStepView: View {
         if let drinking = model.drinking { list.append([tr("술은 안 마셔요"), tr("술은 가끔 마셔요"), tr("술을 즐겨 마셔요")][Habit.allCases.firstIndex(of: drinking) ?? 0]) }
         if let smoking = model.smoking { list.append([tr("담배는 안 피워요"), tr("담배는 가끔 피워요"), tr("담배를 피워요")][Habit.allCases.firstIndex(of: smoking) ?? 0]) }
         if let exercise = model.exercise { list.append([tr("운동은 안 해요"), tr("운동은 가끔 해요"), tr("운동을 자주 해요")][Habit.allCases.firstIndex(of: exercise) ?? 0]) }
+        if let pets = model.pets { list.append([tr("반려동물은 없어요"), tr("동물을 좋아해요"), tr("반려동물을 키워요")][Habit.allCases.firstIndex(of: pets) ?? 0]) }
+        if let texting = model.texting { list.append([tr("연락은 필요할 때만 해요"), tr("연락은 적당히 해요"), tr("연락을 자주 해요")][Habit.allCases.firstIndex(of: texting) ?? 0]) }
+        if let weekend = model.weekend { list.append([tr("주말엔 집에서 쉬어요"), tr("주말엔 집 반 밖 반이에요"), tr("주말엔 밖에 나가요")][Habit.allCases.firstIndex(of: weekend) ?? 0]) }
         return list
     }
 
