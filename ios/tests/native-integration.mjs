@@ -14,7 +14,7 @@ assert.ok(derived && result);
 const service = createClient(env.API_URL,env.SERVICE_ROLE_KEY,{auth:{persistSession:false}});
 const room='20000000-0000-4000-8000-000000000004';
 const users = [];
-for (const number of [1,2,30]) {
+for (const number of [1,2,3,4,30]) {
   const id='10000000-0000-4000-8000-'+String(number).padStart(12,'0');
   const password=randomBytes(24).toString('base64url');
   const { data,error }=await service.auth.admin.updateUserById(id,{password});
@@ -37,6 +37,12 @@ const { data: onboarding, error: onboardingError } = await client.rpc('native_on
 assert.ok(!onboardingError, 'Native onboarding status failed');
 assert.equal(onboarding?.active, true, 'Fixture account must be active');
 assert.equal(onboarding?.consented, true, 'Fixture account must have accepted the current policy');
+for (const user of users.slice(1)) {
+  const peer = createClient(env.API_URL,env.PUBLISHABLE_KEY,{auth:{persistSession:false}});
+  const { data, error } = await peer.auth.signInWithPassword({ email:user.email, password:user.password });
+  assert.ok(!error, 'Fixture peer password sign-in failed');
+  assert.equal(data.user?.id, user.id, 'Fixture peer signed in as the wrong user');
+}
 const args=['test','-project','Reel.xcodeproj','-scheme','Reel','-destination','platform=iOS Simulator,id='+sim,
   '-derivedDataPath',derived+'/debug','-only-testing:ReelUITests/NativeBackendUITests',
   '-resultBundlePath',result,'CODE_SIGNING_ALLOWED=NO'];

@@ -16,7 +16,7 @@ final class NativeBackendUITests: XCTestCase {
                                 "The isolated backend fixture was not passed by the native suite runner")
         let config = try JSONDecoder().decode(Configuration.self,from: Data(raw.utf8))
         XCTAssertTrue(["127.0.0.1","localhost","::1"].contains(config.url.host ?? ""))
-        XCTAssertEqual(config.users.count,3)
+        XCTAssertEqual(config.users.count,5)
         let app = XCUIApplication()
         app.launchArguments = ["-native-backend-test","-native-drop-first-ack","-AppleLanguages","(ko)","-AppleLocale","ko_KR"]
         app.launchEnvironment = [
@@ -77,7 +77,15 @@ final class NativeBackendUITests: XCTestCase {
         XCTAssertEqual(verifiedStatus,200)
         XCTAssertEqual(try JSONDecoder().decode(Page.self,from:stored).items.filter { $0.text == message }.count,1)
         shot(app,"native-backend-message-recovered")
-        let outsider = try await token(config,user:config.users[2])
+        for user in config.users[2...3] {
+            let member = try await token(config, user:user)
+            let (data,status) = try await page(config,token:member)
+            XCTAssertEqual(status,200,"Every group member must be authorized")
+            let found = try JSONDecoder().decode(Page.self,from:data).items.filter { $0.text == message }
+            XCTAssertEqual(found.count,1,"Every group member must see exactly one persisted message")
+            XCTAssertNil(found.first?.clientId,"Only the sender receives its client operation UUID")
+        }
+        let outsider = try await token(config,user:config.users[4])
         let (_,denied) = try await page(config,token:outsider)
         XCTAssertEqual(denied,403,"An independently authenticated outsider must reach the authorization gate")
 
