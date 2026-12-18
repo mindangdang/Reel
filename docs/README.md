@@ -33,6 +33,7 @@
 
 ## 최신 릴리스 기록
 
+- V17.4: [보고서](V17.4_REPORT.md) · [백엔드 감사](V17.4_BACKEND_CODEBASE_AUDIT.md) · [검증 및 운영 설정](V17.4_BACKEND_RELEASE_ACCEPTANCE.md)
 - V16.1: [보고서](V16.1_REPORT.md) · [기준선 감사](V16.1_BASELINE_AUDIT.md) ·
   [삭제 원장](V16.1_REMOVAL_MANIFEST.md) · [아키텍처](V16.1_ARCHITECTURE_REFACTOR.md) ·
   [DB 감사](V16.1_DATABASE_AUDIT.md) · [품질 보고서](V16.1_QUALITY_REPORT.md)

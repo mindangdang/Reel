@@ -238,7 +238,10 @@ begin
     if friend_room then perform app_private.friend_engagement_sync(gid); end if;
     return result;
   end if;
-  perform app_private.lock_state();
+  -- Follow the established shared-state then per-room lock order so unrelated
+  -- groups retain independent writes while duplicate sends serialize here.
+  perform pg_advisory_xact_lock_shared(21437,1);
+  perform pg_advisory_xact_lock(hashtextextended(gid::text,21437));
   if not app_private.active(uid) then
     raise exception using errcode='42501',message='현재 그룹에 메시지를 보낼 수 없어요.'; end if;
   if friend_room then

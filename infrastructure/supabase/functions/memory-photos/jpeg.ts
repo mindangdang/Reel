@@ -7,9 +7,9 @@ function decode(bytes: Uint8Array) {
   return jpeg.decode(bytes, { useTArray: true, maxResolutionInMP: 1.5, maxMemoryUsageInMB: 28 });
 }
 
-function encode(image: { width: number; height: number; data: Uint8Array }, quality: number) {
+function encode({ width, height, data }: { width: number; height: number; data: Uint8Array }, quality: number) {
   // Re-encode only decoded pixels, so private metadata never reaches storage.
-  const encoded = jpeg.encode(image, quality).data;
+  const encoded = jpeg.encode({ width, height, data }, quality).data;
   if (encoded.length > maxPhotoBytes) throw new Error('Photo too large');
   return Uint8Array.from(encoded);
 }

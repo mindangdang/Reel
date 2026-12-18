@@ -21,7 +21,7 @@ begin
     where n.nspname in ('public','app_private') and c.relkind in ('r','p','v','m','f')
       and (has_any_column_privilege('anon',c.oid,'SELECT') or
         (has_any_column_privilege('authenticated',c.oid,'SELECT') and not (
-          n.nspname='public' and c.relname in ('messages','chat_policy_revisions','discovery_revisions','meeting_revisions','profiles')
+          n.nspname='public' and c.relname in ('messages','chat_policy_revisions','discovery_revisions','meeting_revisions','private_chat_revisions','profiles')
         )))),
     'Browser can directly read a relation outside the permitted row-scoped surfaces';
   assert not exists (select 1 from pg_attribute where attrelid='public.profiles'::regclass
@@ -51,11 +51,18 @@ begin
     'Browser has a direct grant to an internal or legacy RPC';
   assert array(select tablename from pg_publication_tables
     where pubname='supabase_realtime' and schemaname='public' order by tablename)
-    =array['chat_policy_revisions','discovery_revisions','meeting_revisions','messages']::name[],
+    =array['chat_policy_revisions','discovery_revisions','meeting_revisions','messages','private_chat_revisions']::name[],
     'Application Realtime publication changed';
   assert (select attnames from pg_publication_tables
     where pubname='supabase_realtime' and schemaname='public' and tablename='messages')=array['id','group_id']::name[],
     'Chat publication should include only invalidation keys';
+  assert (select attnames from pg_publication_tables
+    where pubname='supabase_realtime' and schemaname='public' and tablename='private_chat_revisions')=array['viewer','revision']::name[],
+    'Private chat must publish only account-scoped invalidation keys';
+  assert (select count(*) from pg_policies where schemaname='public' and tablename='private_chat_revisions')=1
+    and exists(select 1 from pg_policies where schemaname='public' and tablename='private_chat_revisions'
+      and policyname='private_chat_revision_self' and cmd='SELECT' and roles=array['authenticated']::name[]),
+    'Private chat revisions must use the authenticated viewer SELECT policy alone';
   assert (select pubinsert and pubupdate and not pubdelete and not pubtruncate from pg_publication
     where pubname='supabase_realtime'), 'Application Realtime must emit only inserts and updates';
   assert has_column_privilege('authenticated','public.messages','id','SELECT')
