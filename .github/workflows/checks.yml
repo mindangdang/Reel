@@ -43,6 +43,7 @@ jobs:
           deno test --no-lock --node-modules-dir=none --allow-env=DONGNE_OBSERVABILITY_ENV,DONGNE_RELEASE_SHA,SENTRY_EDGE_DSN
           infrastructure/supabase/functions/pilot-payments/webhook.test.ts
           infrastructure/supabase/functions/_shared/pilot-monitoring.test.ts
+          infrastructure/supabase/functions/memory-photos/jpeg.test.ts
       - run: npm audit --omit=dev --audit-level=high
       - name: Scan Git history for credentials
         run: |

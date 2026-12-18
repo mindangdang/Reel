@@ -7,7 +7,10 @@ import { readFileSync } from 'node:fs';
 const sql = `
 select json_build_object(
  'functions', (select json_agg(json_build_object('oid',p.oid,'schema',n.nspname,'name',p.proname,
-   'signature',pg_get_function_identity_arguments(p.oid),'body',pg_get_functiondef(p.oid)))
+   'signature',pg_get_function_identity_arguments(p.oid),'body',pg_get_functiondef(p.oid),
+   'anon',has_function_privilege('anon',p.oid,'execute'),
+   'authenticated',has_function_privilege('authenticated',p.oid,'execute'),
+   'service',has_function_privilege('service_role',p.oid,'execute')))
    from pg_proc p join pg_namespace n on n.oid=p.pronamespace
    where n.nspname in ('public','app_private') and p.prokind='f'),
  'dependencies', (select json_agg(json_build_object('from',d.objid,'to',d.refobjid,'root',d.classid<>'pg_proc'::regclass))
@@ -54,13 +57,16 @@ while (queue.length) {
   for (const edge of dependencies[entry.oid] ?? []) visit(byOid.get(edge.to));
 }
 const candidates = catalog.functions.filter((entry) => !referenced.has(entry.oid));
+const publicFunctions = catalog.functions.filter((entry) => entry.schema === 'public');
 const classifications = {
   story_jpeg: 'HISTORICAL_MANAGEMENT_REQUIRED',
   v12_friend_group_pilot: 'COMPATIBILITY_REQUIRED',
   v123_engagement_pilot: 'COMPATIBILITY_REQUIRED',
 };
 console.log(JSON.stringify({ objects: catalog.objects,
-  publicFunctions: catalog.functions.length - catalog.functions.filter((e) => e.schema === 'app_private').length,
+  publicFunctions: publicFunctions.length,
+  rpcGrants: Object.fromEntries(['anon','authenticated','service'].map((role) =>
+    [role,publicFunctions.filter((entry) => entry[role]).length])),
   privateFunctions: catalog.functions.filter((e) => e.schema === 'app_private').length,
   dynamicDefinitions: catalog.functions.filter((entry) => /\bexecute\s+(?!procedure|function)/i.test(entry.body)).length,
   candidates: candidates.map((entry) => ({ function: `${entry.schema}.${entry.name}(${entry.signature})`,

@@ -1,7 +1,7 @@
 import { observePilotRequest } from '../_shared/pilot-monitoring.ts';
 import { serviceClient } from '../_shared/http.ts';
 import { authorizedWorker } from '../_shared/worker-auth.ts';
-import { maxPhotoBytes, privateJpeg } from '../memory-photos/jpeg.ts';
+import { maxPhotoBytes, profilePhotoVariants } from '../memory-photos/jpeg.ts';
 import { fetchIdentityVerification, identityId, validAttempt } from './identity.ts';
 
 function configuredOrigin() {
@@ -67,7 +67,7 @@ Deno.serve(observePilotRequest('pilot-verification', async (request) => {
       if (error || !Array.isArray(data)) throw new Error('Cleanup unavailable');
       let failed = false;
       for (const path of data) {
-        const removal = await storage.remove([path]);
+        const removal = await storage.remove(path.endsWith('.jpg') ? [path, path.slice(0, -4) + '.thumb.jpg'] : [path]);
         if (removal.error) {
           failed = true;
           continue;
@@ -96,14 +96,16 @@ Deno.serve(observePilotRequest('pilot-verification', async (request) => {
       if (request.headers.get('Content-Type') !== 'image/jpeg' ||
         new URL(request.url).searchParams.get('consent') !== '1' ||
         Number(request.headers.get('Content-Length')) > maxPhotoBytes) return json({ error: 'JPEG and consent required' }, 415);
-      const bytes = privateJpeg(await boundedBody(request, maxPhotoBytes));
+      const bytes = profilePhotoVariants(await boundedBody(request, maxPhotoBytes));
       const { photo: path } = await photo('reserve');
-      const { error } = await storage.upload(path, bytes, { contentType: 'image/jpeg', cacheControl: '0' });
+      const options = { contentType: 'image/jpeg', cacheControl: '0' };
+      const { error } = await storage.upload(path, bytes.original, options);
       if (error) throw new Error('Upload unavailable');
+      await storage.upload(path.slice(0, -4) + '.thumb.jpg', bytes.thumbnail, options).catch(() => undefined);
       await photo('publish', path);
       // Cleanup is separately retryable and must never undo a successful replacement.
       await cleanPhotos().catch(() => undefined);
-      return json({ ok: true });
+      return json({ ok: true, photo: path });
     }
     if (action === 'face-preview') {
       const target = (await verificationInput(request))?.target;
@@ -127,7 +129,7 @@ Deno.serve(observePilotRequest('pilot-verification', async (request) => {
     const secret = Deno.env.get('PORTONE_API_SECRET');
     const storeId = Deno.env.get('PORTONE_STORE_ID');
     const channelKey = Deno.env.get('PORTONE_IDENTITY_CHANNEL_KEY');
-    if (!secret || !storeId || !channelKey) return json({ error: '본인인증 공급자 설정을 기다리고 있어요.' }, 503);
+    if (!secret || !storeId || !channelKey) return json({ error: '본인인증 공급자 설정을 기다리고 있어요.', code: 'provider_unconfigured' }, 503);
     const body = await verificationInput(request);
     if (!body || (body.attempt !== undefined && !validAttempt(body.attempt))) {
       return json({ error: '본인인증 요청을 확인해 주세요.' }, 400);
@@ -148,7 +150,7 @@ Deno.serve(observePilotRequest('pilot-verification', async (request) => {
     try {
       result = await fetchIdentityVerification({ secret, storeId, channelKey, live: pending.environment === 'production' }, pending.attempt);
     } catch {
-      return json({ error: '인증 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.' }, 503);
+      return json({ error: '인증 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.', code: 'provider_unavailable' }, 503);
     }
     if (result.status === 'verified') await identity('finish', pending.attempt, result);
     if (result.status === 'failed') await identity('failed', pending.attempt);

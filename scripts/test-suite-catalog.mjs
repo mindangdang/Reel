@@ -7,6 +7,9 @@ const database = {
   'v15-rounds': [integration + 'v15-rounds.mjs'],
   'v16-moments': [integration + 'v16-moments.mjs'],
   'v16-notifications': [integration + 'v16-notifications.mjs'],
+  'v174-messaging': [integration + 'v174-messaging.mjs'],
+  'v174-push': [integration + 'v174-push.mjs'],
+  'v174-native': [integration + 'v174-native.mjs'],
   'push-lifecycle': [integration + 'push-lifecycle.mjs'],
   'v15-commitments': integration + 'v15-commitments.sql',
   'team-onboarding': [integration + 'team-onboarding.mjs'],
@@ -25,6 +28,7 @@ const database = {
   'community-quality': [integration + 'supplier-programs.mjs', 'community-quality'],
 };
 const benchmarks = {
+  'native-api': [integration + 'v174-api-benchmark.mjs'],
   'v15-rounds': [integration + 'v15-rounds.mjs', '--benchmark'],
   socialing: [integration + 'friend-groups.mjs', 'benchmark-socialing'],
   proposals: [integration + 'meeting-proposals.mjs', 'benchmark'],

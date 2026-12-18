@@ -1,3 +1,4 @@
+import type { ApnsTransport } from './apns-delivery.ts';
 import type { serviceClient } from './http.ts';
 import { buildExpoMessage, chunk, classifyReceipt, classifyTicket, type ClaimedMessage } from './push-delivery.ts';
 
@@ -5,7 +6,7 @@ type Client = ReturnType<typeof serviceClient>;
 type Job = { id: string; attempt: number; optional?: boolean; messages: ClaimedMessage[] };
 type Claim = { id: string; claim: string };
 type Authorized = Claim & {
-  jobId: string; accountId: string; message: ClaimedMessage | null; avatarAllowed: boolean; ttl: number;
+  jobId: string; accountId: string; message: ClaimedMessage | null; avatarResource: string | null; ttl: number;
 };
 type ReceiptClaim = Claim & { ticketId: string };
 type ExpoResult = { status?: string; id?: string; details?: { error?: string } };
@@ -46,12 +47,11 @@ async function signedAvatar(client: Client, path: string) {
 async function prepare(client: Client, row: Authorized & { message: ClaimedMessage }) {
   const message = structuredClone(row.message);
   const comm = message.data.reelComm;
-  const avatarPath = comm?.sender.avatarPath;
   if (comm) {
     comm.eventId = row.jobId;
     delete comm.sender.avatarPath;
-    if (avatarPath && row.avatarAllowed) {
-      const url = await signedAvatar(client, avatarPath);
+    if (row.avatarResource) {
+      const url = await signedAvatar(client, row.avatarResource);
       if (url?.startsWith('https://')) {
         comm.sender.avatarUrl = url;
         comm.sender.avatarExpiresAt = new Date(Date.now() + avatarSeconds * 1000).toISOString();
@@ -79,22 +79,31 @@ async function requestTickets(expo: RequestExpo, messages: unknown[]) {
   return messages.map(() => ({ status: 'error', details: { error: 'TransportError' } }));
 }
 
-async function send(client: Client, expo: RequestExpo, batch: Claim[]) {
+async function send(client: Client, expo: RequestExpo, batch: Claim[], apns?: ApnsTransport) {
   const rows = await rpc<Authorized[]>(client, 'push_authorize_deliveries', { batch });
   const eligible = rows.filter((row): row is Authorized & { message: ClaimedMessage } => Boolean(row.message) && row.ttl > 0);
   const suppressed = rows.filter((row) => !row.message || row.ttl <= 0)
     .map(({ id, claim }) => ({ id, claim, state: 'suppressed', error: 'guard_recheck' }));
   if (suppressed.length) await rpc(client, 'push_record_tickets', { batch: suppressed });
   if (!eligible.length) return { attempted: 0, suppressed: suppressed.length, configErrors: 0 };
-  const tickets = await requestTickets(expo, await Promise.all(eligible.map((row) => prepare(client, row))));
-  const records = eligible.map(({ id, claim }, index) => {
+  const prepared = await Promise.all(eligible.map(async (row) => ({ row, message: await prepare(client, row) })));
+  const native = prepared.filter(({ message }) => message.to.startsWith('apns:'));
+  const expoDevices = prepared.filter(({ message }) => !message.to.startsWith('apns:'));
+  const [tickets, nativeRecords] = await Promise.all([
+    expoDevices.length ? requestTickets(expo, expoDevices.map(({ message }) => message)) : [],
+    Promise.all(native.map(async ({ row: { id, claim }, message }) => ({
+      id, claim, ...(apns ? await apns(message) : { state: 'config_error', error: 'apns_configuration' }),
+    }))),
+  ]);
+  const records = expoDevices.map(({ row: { id, claim } }, index) => {
     const outcome = classifyTicket(tickets[index]);
     if (outcome.state === 'ticketed') return { id, claim, state: outcome.state, ticketId: outcome.ticketId };
     return { id, claim, state: configurationError(outcome.error) ? 'config_error' : outcome.state, error: outcome.error };
   });
-  await rpc(client, 'push_record_tickets', { batch: records });
+  const completions = [...records, ...nativeRecords];
+  await rpc(client, 'push_record_tickets', { batch: completions });
   return { attempted: eligible.length, suppressed: suppressed.length,
-    configErrors: records.filter(({ state }) => state === 'config_error').length };
+    configErrors: completions.filter(({ state }) => state === 'config_error').length };
 }
 
 async function receipts(client: Client, expo: RequestExpo) {
@@ -110,7 +119,7 @@ async function receipts(client: Client, expo: RequestExpo) {
   return records.length;
 }
 
-export async function dispatchPush(client: Client, expo: RequestExpo) {
+export async function dispatchPush(client: Client, expo: RequestExpo, apns?: ApnsTransport) {
   const jobs = await materialize(client);
   let attempted = 0;
   let suppressed = 0;
@@ -119,7 +128,7 @@ export async function dispatchPush(client: Client, expo: RequestExpo) {
   for (let index = 0; index < 4; index += 1) {
     const batch = await rpc<Claim[]>(client, 'push_claim_retries', { batch_limit: 25 });
     if (!batch.length) break;
-    const result = await send(client, expo, batch);
+    const result = await send(client, expo, batch, apns);
     attempted += result.attempted;
     suppressed += result.suppressed;
     configErrors += result.configErrors;

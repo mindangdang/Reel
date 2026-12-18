@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "accountId": "10000000-0000-4000-8000-000000000001",
+  "status": "PENDING",
+  "active": false,
+  "policyVersion": null,
+  "termsUrl": null,
+  "privacyUrl": null,
+  "consented": false,
+  "phoneVerified": false,
+  "identityVerified": false,
+  "identityAvailable": false,
+  "faceVerified": false,
+  "faceState": null,
+  "faceAvailable": false,
+  "region": null,
+  "hasCurrentLocation": false,
+  "profile": null
+}

@@ -171,6 +171,8 @@ export type Database = {
           platform: string | null;
           registration_id: string;
           token: string;
+          transport: string;
+          transport_environment: string | null;
           user_id: string;
           valid_until: string | null;
         };
@@ -184,6 +186,8 @@ export type Database = {
           platform?: string | null;
           registration_id?: string;
           token: string;
+          transport?: string;
+          transport_environment?: string | null;
           user_id: string;
           valid_until?: string | null;
         };
@@ -196,6 +200,8 @@ export type Database = {
           platform?: string | null;
           registration_id?: string;
           token?: string;
+          transport?: string;
+          transport_environment?: string | null;
           user_id?: string;
           valid_until?: string | null;
         };
@@ -479,15 +485,24 @@ export type Database = {
       };
       interests: {
         Row: {
+          catalog_category: string | null;
+          catalog_category_order: number | null;
+          catalog_item_order: number | null;
           id: string;
           label: string;
         };
         ComputedFields: never;
         Insert: {
+          catalog_category?: string | null;
+          catalog_category_order?: number | null;
+          catalog_item_order?: number | null;
           id: string;
           label: string;
         };
         Update: {
+          catalog_category?: string | null;
+          catalog_category_order?: number | null;
+          catalog_item_order?: number | null;
           id?: string;
           label?: string;
         };
@@ -877,6 +892,22 @@ export type Database = {
           },
         ];
       };
+      private_chat_revisions: {
+        Row: {
+          revision: number;
+          viewer: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          revision?: number;
+          viewer: string;
+        };
+        Update: {
+          revision?: number;
+          viewer?: string;
+        };
+        Relationships: [];
+      };
       private_user_data: {
         Row: {
           accepting_invites: boolean;
@@ -1230,6 +1261,7 @@ export type Database = {
       group_experience_read: { Args: { action: string; body?: Json }; Returns: Json };
       group_experience_write: { Args: { action: string; body?: Json }; Returns: Json };
       group_journey_lightning: { Args: { mid: string; share?: boolean }; Returns: boolean };
+      group_messages_page: { Args: { body: Json }; Returns: Json };
       group_moments: { Args: { action: string; body?: Json }; Returns: Json };
       group_notification_preferences: { Args: { action: string; body?: Json }; Returns: Json };
       group_preflight: { Args: { body: Json }; Returns: Json };
@@ -1237,6 +1269,8 @@ export type Database = {
       group_recruitment_before_pilot: { Args: { action: string; body?: Json }; Returns: Json };
       guard_v16_group_push: { Args: { batch: Json }; Returns: Json };
       intent_catalog: { Args: { action: string; body?: Json }; Returns: Json };
+      interest_catalog_v1: { Args: Record<PropertyKey, never>; Returns: Json };
+      interest_popularity_v1: { Args: Record<PropertyKey, never>; Returns: Json };
       invite_readiness: { Args: { action: string; body?: Json }; Returns: Json };
       joint_experience: { Args: { action: string; body?: Json }; Returns: Json };
       kakao_route_current: {
@@ -1250,6 +1284,9 @@ export type Database = {
         Returns: Json;
       };
       my_activity_facts: { Args: { action: string; body?: Json }; Returns: Json };
+      native_onboarding_v1: { Args: { action: string; body?: Json }; Returns: Json };
+      native_push_destination: { Args: { event: string }; Returns: Json };
+      native_team_v1: { Args: { action: string; body?: Json }; Returns: Json };
       partner_business: { Args: { action: string; body?: Json }; Returns: Json };
       pending_memory_photo_cleanup: { Args: Record<PropertyKey, never>; Returns: string[] };
       pilot_access: { Args: { action: string; body?: Json }; Returns: Json };
@@ -1307,6 +1344,8 @@ export type Database = {
       };
       pilot_profile_photo_readable: { Args: { object_name: string }; Returns: boolean };
       product_observation: { Args: { action: string; body?: Json }; Returns: Json };
+      profile_media: { Args: { person: string }; Returns: Json };
+      profile_thumbnail_readable: { Args: { object_name: string }; Returns: boolean };
       program_exchange: { Args: { action: string; body?: Json }; Returns: Json };
       push_authorize_deliveries: { Args: { batch: Json }; Returns: Json };
       push_claim_receipts: { Args: { batch_limit: number }; Returns: Json };
@@ -1317,6 +1356,17 @@ export type Database = {
       push_preview_preference: { Args: Record<PropertyKey, never>; Returns: boolean };
       push_record_receipts: { Args: { batch: Json }; Returns: undefined };
       push_record_tickets: { Args: { batch: Json }; Returns: undefined };
+      reconcile_apns_installation: {
+        Args: {
+          account?: string;
+          device_token?: string;
+          environment?: string;
+          revision: number;
+          secret: string;
+          version?: string;
+        };
+        Returns: Json;
+      };
       reconcile_push_installation: {
         Args: {
           account?: string;

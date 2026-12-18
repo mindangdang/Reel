@@ -630,9 +630,11 @@ if (mode === 'benchmark-socialing') {
   const results = await Promise.all([concurrently(call), concurrently(call),
     concurrently(as(2, select('app_command', 'mark_read', { groupId: room })))]);
   assert.deepEqual(results.flatMap(({ error }) => error ? [error.message] : []), [], 'Simultaneous sends should both succeed');
-  const [first, retried] = results.slice(0, 2).map(({ output }) => JSON.parse(output));
+  const responses = results.slice(0, 2).map(({ output }) => JSON.parse(output));
+  const first = responses.find((reply) => reply.duplicate === false);
+  const retried = responses.find((reply) => reply.duplicate === true);
   assert.deepEqual(first.rewards, [{ delta: 5, reason: 'first' }]);
-  assert.deepEqual(retried, first);
+  assert.deepEqual(retried, { ...first, duplicate: true, rewards: [] });
   assert.equal(countChatPoints(), 1);
   assert.equal(countAudit('friend_conversation_prompt_answered', nextPrompt.id), 1);
   assert.equal(getStage().stage, 'one_sided');
