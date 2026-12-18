@@ -65,8 +65,8 @@ struct ConsentStepView: View {
         } footer: {
             OnboardingPrimaryButton(
                 title: tr("다음"),
-                isReady: isReady,
                 isBusy: saving,
+                isReady: isReady,
                 onNotReady: { warning = tr("필수 항목에 모두 동의해 주세요.") }
             ) { start() }
         }

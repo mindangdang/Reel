@@ -10,6 +10,12 @@ struct NativeHomeView: View {
 
     var body: some View {
         TabView {
+            if let backend = service.backend {
+                NavigationStack { NativeMatchingView(model: NativeMatchingModel(backend: backend)) }
+                    .tabItem { Label("소셜링", systemImage: "person.2.wave.2") }
+                NavigationStack { NativeConversationList(backend: backend) }
+                    .tabItem { Label("대화", systemImage: "bubble.left.and.bubble.right") }
+            }
             NavigationStack { NativeFriendsView(service: service) }
                 .tabItem { Label("친구", systemImage: "person.2") }
             NavigationStack {

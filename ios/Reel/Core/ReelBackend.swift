@@ -83,6 +83,7 @@ private struct ActionBody<Body: Encodable>: Encodable { let action: String; let 
 final class ReelBackend {
     let configuration: ReelConfiguration
     let supabase: SupabaseClient
+    let outbox = MessageOutbox()
     private let http: URLSession
     private(set) var identity: SessionIdentity?
     private var epoch = UUID()
@@ -131,9 +132,16 @@ final class ReelBackend {
     }
 
     func signOut() async throws {
+        let previous = identity
         epoch = UUID()
         identity = nil
-        try await supabase.auth.signOut(scope: .local)
+        do {
+            try await supabase.auth.signOut(scope: .local)
+        } catch {
+            if let previous { try await outbox.clear(previous) }
+            throw error
+        }
+        if let previous { try await outbox.clear(previous) }
     }
 
     func token(for expected: SessionIdentity) async throws -> String {

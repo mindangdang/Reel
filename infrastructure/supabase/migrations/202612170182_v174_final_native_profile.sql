@@ -51,7 +51,7 @@ create function app_private.guard_registered_profile() returns trigger
 language plpgsql set search_path='' as $$
 begin
   if auth.uid() is not null then
-    if tg_op='UPDATE' and old.gender is distinct from new.gender then
+    if tg_op='UPDATE' and old.gender in ('여성','남성','기타') and old.gender is distinct from new.gender then
       raise exception using errcode='PT409',message='Gender is fixed after registration',detail='gender_immutable';
     end if;
     if (tg_op='INSERT' or old.bio is distinct from new.bio)

@@ -37,7 +37,7 @@ const initialPoint = run(`select point::text from public.user_locations where us
 assert.equal(onboarding(1,'region',{region:'종로구'}).hasCurrentLocation, true);
 assert.equal(run(`select point::text from public.user_locations where user_id='${user(1)}';`), initialPoint);
 rejects(() => onboarding(1,'region',{region:'종로구',lat:37,lon:127}), /22023/);
-const profile = { nickname:'  사람   이름 ', gender:onboarding(1,'status').profile.gender, bio:'  한글 Cafe\u0301 👩‍💻 산책 ', interests:['coffee','photo','homecafe','camping'] };
+const profile = { nickname:'  사람   이름 ', gender:(onboarding(1,'status').profile.gender==='undisclosed' ? 'other' : onboarding(1,'status').profile.gender), bio:'  한글 Cafe\u0301 👩‍💻 산책 ', interests:['coffee','photo','homecafe','camping'] };
 const stored = onboarding(1,'finish',profile);
 verifyContract('onboarding',stored);
 assert.equal(stored.profile.nickname,'사람 이름');
