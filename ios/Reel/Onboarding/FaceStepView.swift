@@ -291,7 +291,7 @@ private struct TickRing: Shape {
     }
 }
 
-private struct FrontCamera: UIViewControllerRepresentable {
+struct FrontCamera: UIViewControllerRepresentable {
     let onFinish: (UIImage?) -> Void
 
     func makeUIViewController(context: Context) -> UIImagePickerController {

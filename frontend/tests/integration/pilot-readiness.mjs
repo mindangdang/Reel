@@ -190,6 +190,41 @@ do $$begin
     raise exception 'Disabled Apple relay enabled email consent' using errcode='ZX000'; exception when raise_exception then null; end;
 end$$;
 reset role;
+do $$
+declare prior text := current_setting('test.photo_path'); replacement text;
+begin
+  replacement:=public.pilot_profile_photo('${uid[1]}','reserve')->>'photo';
+  assert replacement<>prior;
+  insert into storage.objects(bucket_id,name) values('profile-photos',replacement);
+  perform public.pilot_profile_photo('${uid[1]}','publish',replacement);
+  assert public.pilot_profile_photo('${uid[1]}','status') @> jsonb_build_object('state','PENDING','photo',replacement);
+  assert (select face_at is null and status='ACTIVE' from public.private_user_data where user_id='${uid[1]}');
+  assert exists(select 1 from app_private.v12_photo_cleanup where photo=prior);
+  perform set_config('test.replacement_photo',replacement,true);
+end$$;
+set local role authenticated;
+set local request.jwt.claims='{"sub":"${uid[1]}","aal":"aal1"}';
+do $$begin
+  assert public.profile_media('${uid[1]}') is null, 'Pending replacement appeared on the profile';
+  assert not exists(select 1 from storage.objects where name=current_setting('test.photo_path')),
+    'Replaced photo stayed readable';
+  assert exists(select 1 from storage.objects where name=current_setting('test.replacement_photo')),
+    'Owner cannot access the submitted photo';
+end$$;
+set local request.jwt.claims='{"sub":"${uid[0]}","aal":"aal1"}';
+do $$begin
+  assert not exists(select 1 from storage.objects where name=current_setting('test.replacement_photo')),
+    'Another account accessed the pending photo';
+end$$;
+set local request.jwt.claims='{"sub":"${uid[0]}","aal":"aal2"}';
+select public.pilot_face_review('approve_in_person','${uid[1]}',current_setting('test.replacement_photo'));
+set local request.jwt.claims='{"sub":"${uid[1]}","aal":"aal1"}';
+do $$begin
+  assert public.profile_media('${uid[1]}')->>'revision'=current_setting('test.replacement_photo');
+  assert exists(select 1 from storage.objects where name=current_setting('test.replacement_photo'));
+  assert not exists(select 1 from storage.objects where name=current_setting('test.photo_path'));
+end$$;
+reset role;
 set local role service_role;
 set local request.jwt.claims='{"role":"service_role"}';
 do $$begin

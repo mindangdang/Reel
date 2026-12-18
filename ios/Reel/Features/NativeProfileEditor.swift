@@ -15,6 +15,11 @@ struct NativeProfileEditor: View {
 
     var body: some View {
         Form {
+            if let backend = service.backend {
+                NavigationLink("프로필 사진 변경") {
+                    NativePhotoReplacement(service: service, backend: backend)
+                }
+            }
             TextField("닉네임", text: $nickname)
             TextField("자기소개",text:$bio,axis:.vertical).lineLimit(3...7)
             LabeledContent("자기소개 길이",value:"\(ProfileText.normalized(bio).unicodeScalars.count)/100")

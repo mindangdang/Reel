@@ -188,17 +188,21 @@ final class LiveOnboardingService: OnboardingService {
     }
 
     func checkFace(_ photo: UIImage) async throws {
-        struct Upload: Decodable { let ok: Bool }
-        let backend = try requiredBackend()
         let current = try await refresh()
         if current.faceVerified { return }
         if current.faceState == "PENDING" { throw ReelBackendError.providerPending }
+        try await submitFacePhoto(photo)
+        guard try await refresh().faceVerified else { throw ReelBackendError.providerPending }
+    }
+
+    func submitFacePhoto(_ photo: UIImage) async throws {
+        struct Upload: Decodable { let ok: Bool }
+        let backend = try requiredBackend()
         guard let jpeg = photo.jpegData(compressionQuality: 0.78), jpeg.count <= 950_000 else { throw ReelBackendError.invalidResponse }
         let data = try await backend.request(path: "functions/v1/pilot-verification",
             query: [.init(name: "action", value: "photo-upload"), .init(name: "consent", value: "1")],
             body: jpeg, contentType: "image/jpeg")
         guard try JSONDecoder().decode(Upload.self, from: data).ok else { throw ReelBackendError.invalidResponse }
-        guard try await refresh().faceVerified else { throw ReelBackendError.providerPending }
     }
 
     func saveRegion(_ model: OnboardingModel) async throws {
