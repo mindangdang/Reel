@@ -70,22 +70,28 @@ struct NativeProfileEditor: View {
 struct NativeProfilePicture: View {
     private struct Person: Encodable { let person: UUID }
     private struct Media: Decodable { let resourceId: UUID; let revision: String; let original: String; let thumbnail: String? }
+    private struct ReadScope: Hashable { let person: UUID; let phase: ScenePhase }
     let person: UUID
     let backend: ReelBackend
     @State private var image: PrivateImage?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
             if let image { Image(decorative:image.image,scale:1).resizable().scaledToFill() }
             else { Image("DefaultProfile").resizable().scaledToFill() }
         }.frame(width:64,height:64).clipShape(Circle()).accessibilityHidden(true)
-        .task(id:person) { await load() }.onDisappear { image = nil }
+        .task(id: ReadScope(person: person, phase: scenePhase)) {
+            image = nil
+            if scenePhase == .active { await load() }
+        }.onDisappear { image = nil }
     }
 
     private func load() async {
         guard let lease=backend.identity else { return }
         do {
             let resource: Media? = try await backend.rpc("profile_media",Person(person:person))
+            try Task.checkCancellation()
             guard let resource else { await backend.images.invalidate(lease.account,resource:person); return }
             let path=resource.thumbnail ?? resource.original
             let key=PrivateMediaCache.Key(identity:lease,resource:resource.resourceId,revision:resource.revision,
@@ -95,8 +101,10 @@ struct NativeProfilePicture: View {
                 return try await backend.supabase.storage.from("profile-photos").download(path:path)
             }
             try backend.verify(lease)
+            guard scenePhase == .active else { return }
             image=loaded
         } catch {
+            guard !Task.isCancelled else { return }
             image=nil
             await backend.images.invalidate(lease.account,resource:person)
         }
