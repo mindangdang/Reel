@@ -328,10 +328,21 @@ private enum HoloArt {
 
     // 진한 박(0.9 이상): 은박 위로 무지개가 흐르는 홀로그램. 글자와 로고에만 쓴다 (2026-12-18 레퍼런스: 검은 카드 위 홀로그램 숫자, 홀로그램 스티커).
     float holoPrism = smoothstep(0.86, 0.96, holoFoil);
-    // 글자 하나 안에서도 여러 색이 보이도록 가로·세로로 색이 바뀌게 한다
-    float holoHue = holoT * 0.42 + holoUV.y * 2.2 + holoUV.x * 1.4 + 0.18 * sin(holoQ.x * 2.2 + holoQ.y);
+    // 진짜 홀로그램 박처럼: 아주 가는 무지개 결(회절 줄무늬)이 비스듬히 깔리고, 카드를 기울이면 결을 따라 색이 미끄러진다.
+    float holoGrating = (holoUV.x * 0.55 + holoUV.y) * 46.0 + holoT * 3.2;
+    float holoBands = 0.5 + 0.5 * sin(holoGrating);
+    float holoHue = holoT * 0.5 + holoUV.y * 0.9 + holoUV.x * 0.5 + holoBands * 0.16 + 0.1 * sin(holoQ.x * 2.2 + holoQ.y);
     float3 holoSpectrum = 0.5 + 0.5 * cos(6.28318 * (holoHue + float3(0.0, 0.33, 0.67)));
-    float3 holoPrismColor = mix(float3(0.86, 0.87, 0.92), holoSpectrum, 0.78) + float3(holoSheen) * 0.45;
+    // 탁한 색을 빼고 맑은 파스텔로: 은빛을 바탕에 깔고 무지개를 얹는다
+    float3 holoPrismColor = mix(float3(0.9, 0.91, 0.96), holoSpectrum, 0.7);
+    holoPrismColor = mix(holoPrismColor, float3(1.0), smoothstep(0.82, 1.0, holoBands) * 0.18);
+    // 빛이 정면으로 닿는 순간만 하얗게 번쩍인다
+    holoPrismColor += float3(holoSheen) * 0.6;
+    // 반짝이 가루: 아주 작은 점들이 각도에 따라 하나씩 켜졌다 꺼진다
+    float2 holoCell = floor(holoUV * float2(240.0, 336.0));
+    float holoSeed = fract(sin(dot(holoCell, float2(41.3, 289.1))) * 15731.7);
+    float holoGlint = step(0.975, holoSeed) * pow(max(0.0, sin(holoT * 7.0 + holoSeed * 80.0)), 12.0);
+    holoPrismColor += float3(holoGlint) * 1.1;
     holoColor = mix(holoColor, holoPrismColor, holoPrism);
     holoFoil = mix(holoFoil, 1.0, holoPrism);
 
@@ -339,6 +350,8 @@ private enum HoloArt {
     holoBase += (holoColor - float3(0.8)) * 0.16 * (1.0 - holoFoil) * holoGlossy;
     holoBase += float3(holoSheen) * (0.06 + holoFoil * 0.16) * holoGlossy;
     holoBase += float3(holoGrain) * 0.05 * holoFoil;
+    // 펄 바탕(뒷면)에도 반짝이 가루를 옅게
+    holoBase += float3(holoGlint) * 0.4 * holoFoil * (1.0 - holoPrism);
     _surface.emission.rgb += holoBase * holoAlpha;
     _surface.diffuse.rgb = float3(0.0);
     """

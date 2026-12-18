@@ -41,6 +41,8 @@ struct FriendStepView: View {
     /// 종이비행기가 날아가는 중인 친구와, 이미 받은 친구
     @State private var flying: [UUID] = []
     @State private var landed: Set<UUID> = []
+    /// 초대가 닿을 때마다 1씩 늘어서 그 친구 얼굴이 한 번 통통 튄다.
+    @State private var pops: [UUID: Int] = [:]
     /// 친구들이 돌기 시작한 때
     @State private var orbitStart = Date()
     /// 가입한 친구가 있다는 안내, 그리고 열어 본 프로필
@@ -79,6 +81,13 @@ struct FriendStepView: View {
                     }
                     ForEach(Array(zip(faces, spots.friends).enumerated()), id: \.element.0.id) { index, pair in
                         bubble(pair.0, size: pair.1.size)
+                            .keyframeAnimator(initialValue: CGFloat(1), trigger: pops[pair.0.id, default: 0]) { content, scale in
+                                content.scaleEffect(scale)
+                            } keyframes: { _ in
+                                SpringKeyframe(1.14, duration: 0.14, spring: .snappy)
+                                SpringKeyframe(0.95, duration: 0.16, spring: .snappy)
+                                SpringKeyframe(1, duration: 0.34, spring: .bouncy)
+                            }
                             .modifier(Orbit(index: index, home: pair.1.offset, center: spots.me, turns: faces.count > 1, isOn: !reduceMotion, since: orbitStart))
                             .transition(.scale(scale: 0.4).combined(with: .opacity))
                     }
@@ -102,8 +111,8 @@ struct FriendStepView: View {
             .overlayPreferenceValue(SeatKey.self) { seats in
                 GeometryReader { proxy in
                     ForEach(flying, id: \.self) { id in
-                        if let start = seats[SeatKey.me], let end = seats[id] {
-                            SendRipple(start: proxy[start], end: proxy[end])
+                        if id != SeatKey.me, let end = seats[id] {
+                            SendBurst(center: proxy[end])
                         }
                     }
                 }
@@ -411,19 +420,21 @@ struct FriendStepView: View {
         asksNotification = true
     }
 
-    /// 내 사진에서 친구마다 물결을 하나씩 보낸다. 닿으면 그 친구에게 확인 표시가 붙는다.
+    /// 초대가 친구에게 하나씩 톡톡 닿는다 (2026-12-18 사용자 요청: 종이비행기·물결 대신).
+    /// 내 사진이 살짝 움츠렸다가, 친구 얼굴이 차례로 통통 튀면서 반짝이 가루가 터지고 확인 표시가 붙는다.
+    /// 진동: 처음에 부드럽게 한 번, 친구마다 또렷하게 한 번씩(뒤로 갈수록 조금 세게), 끝에 성공 진동.
     private func fly(to friends: [OnboardingFriend]) async {
-        for friend in friends {
-            Haptic.light()
-            withAnimation(.spring(duration: 0.3, bounce: 0.4)) { flying.append(friend.id) }
-            Task {
-                try? await Task.sleep(for: .seconds(SendRipple.duration * 0.85))
-                Haptic.select()
-                withAnimation(.spring(duration: 0.35, bounce: 0.35)) { _ = landed.insert(friend.id) }
-            }
-            try? await Task.sleep(for: .milliseconds(220))
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.9)
+        withAnimation(.smooth(duration: 0.18)) { flying = [SeatKey.me] }
+        try? await Task.sleep(for: .milliseconds(200))
+        for (index, friend) in friends.enumerated() {
+            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: min(1, 0.6 + 0.1 * CGFloat(index)))
+            flying.append(friend.id)
+            pops[friend.id, default: 0] += 1
+            withAnimation(.spring(duration: 0.35, bounce: 0.35)) { _ = landed.insert(friend.id) }
+            try? await Task.sleep(for: .milliseconds(280))
         }
-        try? await Task.sleep(for: .seconds(SendRipple.duration + 0.15))
+        try? await Task.sleep(for: .seconds(SendBurst.duration * 0.8))
     }
 }
 
@@ -476,28 +487,32 @@ private struct Orbit: ViewModifier {
     }
 }
 
-/// 내 사진에서 친구 쪽으로 퍼지는 물결 (AirDrop처럼). 물결이 친구에게 닿으면 확인 표시가 붙는다 (2026-12-18 종이비행기 대신).
-private struct SendRipple: View {
+/// 친구 얼굴 둘레로 반짝이 가루가 한 번 톡 터진다. 고리나 선은 쓰지 않는다.
+private struct SendBurst: View {
     static let duration = 0.75
-    let start: CGPoint
-    let end: CGPoint
+    let center: CGPoint
     @State private var progress: CGFloat = 0
 
-    private var reach: CGFloat { hypot(end.x - start.x, end.y - start.y) }
-
     var body: some View {
-        let fade: Double = 1 - Double(progress)
-        let width: CGFloat = 2.5 - 1.5 * progress
-        let size: CGFloat = 2 * (44 + (reach - 44) * progress)
         ZStack {
-            // 넓게 퍼지는 고리와, 그 안을 채우는 옅은 빛
-            Circle()
-                .fill(ReelBrand.accent.opacity(0.10 * fade))
-            Circle()
-                .stroke(ReelBrand.accent.opacity(0.08 + 0.47 * fade), lineWidth: width)
+            ForEach(0..<12, id: \.self) { index in
+                let angle = Double(index) / 12 * 2 * .pi + (index.isMultiple(of: 2) ? 0 : 0.18)
+                let reach: CGFloat = index.isMultiple(of: 2) ? 96 : 80
+                let start: CGFloat = 52
+                Group {
+                    if index % 4 == 1 {
+                        Image(systemName: "sparkle").font(.system(size: 17, weight: .bold))
+                    } else {
+                        Circle().frame(width: index.isMultiple(of: 2) ? 9 : 6)
+                    }
+                }
+                .foregroundStyle(index % 3 == 0 ? Color(red: 0.55, green: 0.8, blue: 1) : ReelBrand.accent)
+                .scaleEffect(1 - progress * 0.6)
+                .offset(x: cos(angle) * (start + (reach - start) * progress), y: sin(angle) * (start + (reach - start) * progress))
+            }
         }
-        .frame(width: size, height: size)
-        .position(start)
+        .opacity(Double(1 - progress * progress * progress))
+        .position(center)
         .onAppear { withAnimation(.easeOut(duration: Self.duration)) { progress = 1 } }
     }
 }
