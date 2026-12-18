@@ -9,6 +9,7 @@ final class AppStore {
     enum Phase { case welcome, signup, main }
 
     var phase: Phase = .welcome
+    var problem: String?
     var me = User(id: "me", name: "", age: 0, gender: .other, colorIndex: 0)
     var phone = ""
     /// 초대한 친구. 초대를 건너뛰면 nil이다.

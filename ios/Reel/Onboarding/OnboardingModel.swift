@@ -104,13 +104,50 @@ final class OnboardingModel {
     var socials: [String: String] = [:]
     /// 초대 링크로 들어왔으면 초대한 친구. 친구 고르기를 건너뛰고 바로 한 팀이 된다.
     var inviter: OnboardingInviter?
+    var inviteProblem: String?
     /// 알림을 받을지 이미 물어봤는지
     var didAskNotification = false
+    var gpsObservation: NativeGPS?
+    var live: LiveOnboardingService? { service as? LiveOnboardingService }
+    var hasEnteredExtras: Bool {
+        height != nil || mbtiText != nil || drinking != nil || smoking != nil || exercise != nil ||
+        !school.isEmpty || !major.isEmpty || !job.isEmpty || !friendsSay.isEmpty || !traits.isEmpty
+    }
+    var wireExtras: NativeExtras {
+        NativeExtras(height: height, mbti: mbtiText, drinking: drinking?.rawValue, smoking: smoking?.rawValue,
+                     exercise: exercise?.rawValue, school: school, major: major, job: job, friendsSay: friendsSay, traits: traits)
+    }
+
+    func saveConsent() async throws { try await live?.saveConsent() }
+    func saveRegion() async throws { try await live?.saveRegion(self) }
+
+    func applyServerState(_ state: NativeOnboardingState, into store: AppStore) {
+        hasConsented = state.consented
+        verifiedAge = state.identityVerified ? state.verifiedAge : nil
+        isFaceVerified = state.faceVerified
+        if let region = state.region { setRegionName(region) }
+        if let saved = state.profile {
+            nickname = saved.nickname; gender = Gender(rawValue: saved.gender)
+            bio = saved.bio; interests = Set(saved.interests)
+        }
+        if state.active {
+            finish(into: store, teammate: nil)
+        } else if hasConsented {
+            path = [.identity]
+            if state.identityVerified { path.append(.face) }
+            if state.faceVerified { path.append(.region) }
+            if state.faceVerified && state.region != nil { path.append(.nickname) }
+        }
+    }
 
     /// 다음 단계로 한 칸 간다. 지금 보고 있는 단계가 아니면 무시해서, 빠르게 두 번 누르거나 뒤로 간 뒤에 늦게 끝난 일이 화면을 또 밀지 않는다.
     /// step이 nil이면 첫 화면(동의)에서 넘어가는 것이고, 동의하지 않았으면 가지 않는다.
     func advance(from step: OnboardingStep?) {
-        let flow = OnboardingStep.flow
+        var flow = OnboardingStep.flow
+        if live != nil, gender == nil, let index = flow.firstIndex(of: .bio) { flow.insert(.gender, at: index) }
+        if step == .gender, live != nil, !flow.contains(.gender), let index = flow.firstIndex(of: .bio) {
+            flow.insert(.gender, at: index)
+        }
         let index = step.map { flow.firstIndex(of: $0).map { $0 + 1 } ?? flow.count } ?? 0
         guard hasConsented, path.last == step, index < flow.count else { return }
         let next = flow[index]
@@ -148,6 +185,7 @@ final class OnboardingModel {
         isFaceVerified = false
         region = ""
         gpsCoordinate = nil
+        gpsObservation = nil
         regionCoordinate = nil
         regionIsFromGPS = false
         regionRevision += 1
@@ -231,6 +269,13 @@ final class OnboardingModel {
     /// 초대 링크(…/friend-team-invite/토큰)를 열었을 때. 초대한 친구의 이름과 사진은 서비스가 토큰으로 찾아 준다.
     /// 서버 연결 전인 출시 빌드에서는 찾을 수 없어서 아무 일도 일어나지 않는다.
     func openInvite(_ url: URL) {
+        if let live {
+            Task {
+                do { try await live.openInvite(url) }
+                catch { inviteProblem = error.localizedDescription }
+            }
+            return
+        }
         // https://…/friend-team-invite/토큰 과 reel://friend-team-invite/토큰 둘 다 받는다.
         var parts = url.pathComponents.filter { $0 != "/" }
         if url.host == "friend-team-invite" { parts.insert("friend-team-invite", at: 0) }

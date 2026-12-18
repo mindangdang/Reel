@@ -21,7 +21,7 @@ final class OnboardingServiceTests: XCTestCase {
     // MARK: 출시 빌드용 서비스는 전부 막는다
 
     func testUnconnectedServiceFailsClosed() async {
-        let service = UnconnectedOnboardingService()
+        let service = LiveOnboardingService(backend: nil)
         let model = OnboardingModel(service: service)
         await assertNotConnected({ _ = try await service.signIn(with: .apple) }, "로그인")
         await assertNotConnected({ try await service.sendCode(to: "+82 10-1234-5678") }, "문자 보내기")
@@ -37,7 +37,7 @@ final class OnboardingServiceTests: XCTestCase {
     }
 
     func testUnconnectedModelHasNoDemoShortcuts() {
-        let model = OnboardingModel(service: UnconnectedOnboardingService())
+        let model = OnboardingModel(service: LiveOnboardingService(backend: nil))
         var ran = false
         XCTAssertTrue(model.demoChoices([("실패", .failed)]) { ran = true }.isEmpty, "실패 고르기 메뉴가 없다")
         XCTAssertFalse(ran)
@@ -46,9 +46,9 @@ final class OnboardingServiceTests: XCTestCase {
     }
 
     /// 이 시험은 개발(Debug) 빌드에서 돈다. 출시(Release) 빌드에 시연 코드가 없는지는 CI가 빌드 결과물에서 따로 확인한다.
-    func testDebugBuildUsesDemoService() {
-        XCTAssertTrue(OnboardingBuild.isDemo)
-        XCTAssertTrue(OnboardingBuild.makeService() is DemoOnboardingService)
+    func testDebugBuildDefaultsToRealService() {
+        XCTAssertFalse(OnboardingBuild.isDemo)
+        XCTAssertTrue(OnboardingBuild.makeService() is LiveOnboardingService)
     }
 
     // MARK: 시연 서비스

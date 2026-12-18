@@ -158,6 +158,7 @@ extension OnboardingModel {
     /// 확인용: `-onboarding -step interests`로 실행하면 그 단계까지 채워서 연다. 출시 빌드에는 들어가지 않는다.
     /// 켠 직후 한 번만 건너뛴다. 그 뒤에 새로 가입하면 처음(동의)부터 시작한다.
     func jumpForTesting() {
+        guard service is DemoOnboardingService else { return }
         guard !Self.hasJumped else { return }
         Self.hasJumped = true
         // 화면 시험용: `-fast YES`면 기다리는 시간을 없앤다.

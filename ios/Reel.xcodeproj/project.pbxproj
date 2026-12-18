@@ -6,6 +6,26 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+        AA0000000000000000000041 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000042; };
+/* End PBXBuildFile section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+        AA0000000000000000000043 /* supabase-swift */ = {
+            isa = XCRemoteSwiftPackageReference;
+            repositoryURL = "https://github.com/supabase/supabase-swift.git";
+            requirement = {kind = exactVersion; version = 2.37.0; };
+        };
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+        AA0000000000000000000042 /* Supabase */ = {
+            isa = XCSwiftPackageProductDependency;
+            package = AA0000000000000000000043;
+            productName = Supabase;
+        };
+/* End XCSwiftPackageProductDependency section */
+
 /* Begin PBXFileReference section */
 		AA0000000000000000000001 /* Reel.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Reel.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000021 /* ReelTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ReelTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -35,6 +55,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+                AA0000000000000000000041 /* Supabase in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -95,6 +116,7 @@
 			);
 			name = Reel;
 			packageProductDependencies = (
+                AA0000000000000000000042 /* Supabase */,
 			);
 			productName = Reel;
 			productReference = AA0000000000000000000001 /* Reel.app */;
@@ -219,7 +241,8 @@
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AA0000000000000000000005 /* Products */;
-			projectDirPath = "";
+			packageReferences = (AA0000000000000000000043 /* supabase-swift */,);
+            projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				AA0000000000000000000006 /* Reel */,

@@ -19,6 +19,7 @@ enum OnboardingFailure: Error, Equatable {
     case underage
     /// 얼굴 확인을 통과하지 못함
     case rejected
+    case pending
 }
 
 /// AI 프로필 사진 결과. kept는 본인 확인 사진과 같은 사람으로 판정된 것, dropped는 얼굴이 달라져서 버린 장수.
@@ -63,38 +64,24 @@ protocol OnboardingService: AnyObject {
     func deleteAccount()
 }
 
-/// 서버 연결 전의 출시 빌드용. 가짜로 성공하는 일이 없도록 전부 막는다.
-@MainActor
-final class UnconnectedOnboardingService: OnboardingService {
-    func signIn(with provider: AuthProvider) async throws -> Bool { throw OnboardingFailure.notConnected }
-    func sendCode(to phone: String) async throws { throw OnboardingFailure.notConnected }
-    func checkCode(_ code: String, for phone: String) async throws { throw OnboardingFailure.notConnected }
-    func verifyIdentity() async throws -> PassIdentity { throw OnboardingFailure.notConnected }
-    func checkFace(_ photo: UIImage) async throws { throw OnboardingFailure.notConnected }
-    func member(forPhoneKey key: String) -> ReelMember? { nil }
-    func sendInvites(to phones: [String]) async throws { throw OnboardingFailure.notConnected }
-    func inviter(token: String, nameHint: String?) -> OnboardingInviter? { nil }
-    func makeAIPhotos(from original: UIImage) async throws -> AIPhotoResult { throw OnboardingFailure.notConnected }
-    func interestPeople(for id: String) -> Int? { nil }
-    func register(_ model: OnboardingModel) async throws -> OnboardingTeammate? { throw OnboardingFailure.notConnected }
-    func deleteAccount() {}
-}
-
-/// 빌드 종류에 따라 서비스를 고른다. 시연 서비스의 코드는 출시 빌드에 아예 들어가지 않는다.
 enum OnboardingBuild {
-    #if DEBUG || REEL_DEMO
-    static let isDemo = true
-    #else
-    static let isDemo = false
-    #endif
+    static var isDemo: Bool {
+        #if REEL_DEMO
+        true
+        #elseif DEBUG
+        ProcessInfo.processInfo.arguments.contains("-reel-demo")
+        #else
+        false
+        #endif
+    }
 
     @MainActor
     static func makeService() -> OnboardingService {
         #if DEBUG || REEL_DEMO
-        DemoOnboardingService()
-        #else
-        UnconnectedOnboardingService()
+        if isDemo { return DemoOnboardingService() }
         #endif
+        let backend = (try? ReelConfiguration.configured()).map(ReelBackend.init(configuration:))
+        return LiveOnboardingService(backend: backend)
     }
 }
 
@@ -103,6 +90,7 @@ extension OnboardingFailure {
     var message: String {
         switch self {
         case .notConnected: tr("아직 서버에 연결되지 않은 빌드예요.")
+        case .pending: "확인이 진행 중이에요. 잠시 뒤 다시 확인해 주세요."
         default: tr("연결이 불안정해요. 다시 눌러 주세요.")
         }
     }
@@ -110,7 +98,11 @@ extension OnboardingFailure {
 
 extension Error {
     /// 서비스가 던진 실패. 모르는 오류는 다시 시도할 수 있는 실패로 본다.
-    var onboardingFailure: OnboardingFailure { self as? OnboardingFailure ?? .failed }
+    var onboardingFailure: OnboardingFailure {
+        if let failure = self as? OnboardingFailure { return failure }
+        if let backendError = self as? ReelBackendError, case .providerPending = backendError { return .pending }
+        return .failed
+    }
 }
 
 extension OnboardingModel {

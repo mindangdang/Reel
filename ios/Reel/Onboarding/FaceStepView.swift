@@ -108,6 +108,9 @@ struct FaceStepView: View {
     @ViewBuilder private var footer: some View {
         switch phase {
         case .ready, .retake:
+            if model.live?.progress?.faceState == "PENDING" {
+                OnboardingPrimaryButton(title: "승인 상태 확인", isBusy: refreshing) { refreshApproval() }
+            } else {
             OnboardingButtonPair {
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     OnboardingSecondaryLabel(title: tr("앨범"))
@@ -115,6 +118,7 @@ struct FaceStepView: View {
                 .onboardingSecondaryButton()
                 .accessibilityLabel(tr("앨범에서 고르기"))
                 OnboardingPrimaryButton(title: phase == .ready ? tr("사진 찍기") : tr("다시 찍기"), showsArrow: false, action: takePhoto)
+            }
             }
         case .review, .checking:
             OnboardingButtonPair {
@@ -129,8 +133,10 @@ struct FaceStepView: View {
             }
         case .verified:
             OnboardingButtonPair {
-                Button { showsAI = true } label: { OnboardingSecondaryLabel(title: tr("AI로 꾸미기")) }
-                    .onboardingSecondaryButton()
+                if model.live == nil {
+                    Button { showsAI = true } label: { OnboardingSecondaryLabel(title: tr("AI로 꾸미기")) }
+                        .onboardingSecondaryButton()
+                }
                 OnboardingPrimaryButton(title: tr("계속")) { model.advance(from: .face) }
             }
             // 본인 확인을 통과한 사진으로만 만든다. 고른 결과가 프로필 사진이 되고, 원본은 확인용으로 남는다.
@@ -148,8 +154,25 @@ struct FaceStepView: View {
 
     // MARK: 동작
 
+    @State private var refreshing = false
+
+    private func refreshApproval() {
+        guard !refreshing, let live = model.live else { return }
+        refreshing = true
+        Task {
+            defer { refreshing = false }
+            do {
+                if try await live.refresh().faceVerified {
+                    model.isFaceVerified = true
+                    phase = .verified
+                } else { failure = .pending }
+            } catch { failure = error.onboardingFailure }
+        }
+    }
+
     private func takePhoto() {
         #if targetEnvironment(simulator)
+        guard model.live == nil else { failure = .notConnected; return }
         review(Self.simulatorSample)  // 시뮬레이터의 카메라는 회색 빈 화면이다.
         #else
         if UIImagePickerController.isSourceTypeAvailable(.camera) { showsCamera = true } else { cameraMissing = true }

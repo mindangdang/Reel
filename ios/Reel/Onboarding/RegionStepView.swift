@@ -146,7 +146,12 @@ struct RegionStepView: View {
             OnboardingPrimaryButton(title: tr("이 동네로 할게요"), isReady: isValid && !isLocating, onNotReady: { if !isLocating { notice = isBroad ? .broad : .format } }) {
                 isFocused = false
                 model.setRegionName(trimmed)
-                model.advance(from: .region)
+                Task {
+                    do {
+                        try await model.saveRegion()
+                        model.advance(from: .region)
+                    } catch { notice = .failed }
+                }
             }
             OnboardingProgressBar(progress: OnboardingStep.region.progress)
         }
@@ -243,6 +248,10 @@ struct RegionStepView: View {
             guard model.path.last == .region else { return }  // 찾는 사이에 나갔다
             // 실제 좌표는 바로 남긴다. 이름을 못 찾아도, 사용자가 이름을 고쳐도 지워지지 않는다.
             model.setGPS(location.coordinate)
+        if location.horizontalAccuracy >= 0 {
+            model.gpsObservation = NativeGPS(lat: location.coordinate.latitude, lon: location.coordinate.longitude,
+                accuracyMeters: location.horizontalAccuracy, measuredAt: ISO8601DateFormatter().string(from: location.timestamp))
+        }
             // 찾는 사이에 이름을 고르거나 적기 시작했으면 지도와 이름은 그 선택을 따른다.
             guard revision == model.regionRevision, !isFocused else { return }
             // 이름을 찾기 전에 지도부터 내 자리로 옮긴다.

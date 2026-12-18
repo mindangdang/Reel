@@ -23,7 +23,9 @@ struct OnboardingStartView: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
-            if let inviter = model.inviter {
+            if model.live?.incomingState == "valid" {
+                OnboardingTitle(text: "친구가 초대했어요").padding()
+            } else if let inviter = model.inviter {
                 InviteHero(inviter: inviter).transition(.opacity)
             } else {
                 ReelLogoHero(showsLogo: false)
@@ -50,7 +52,7 @@ struct OnboardingStartView: View {
                 .padding(.top, -10)
                 #if DEBUG || REEL_DEMO
                 .contextMenu {
-                    if showDemoButtons {
+                    if showDemoButtons && model.live == nil {
                         Button("시연: 가입 건너뛰기") { store.demoQuickStart() }
                         Button(model.inviter == nil ? "시연: 초대 링크로 들어오기" : "시연: 초대 링크 지우기") {
                             withAnimation(.rState) { model.inviter = model.inviter == nil ? OnboardingInviter(token: "demo", name: "지우") : nil }
@@ -81,6 +83,7 @@ struct OnboardingStartView: View {
             signingUp = nil
             model.begin(with: provider)
             store.phase = .signup
+            if let state = model.live?.progress { model.applyServerState(state, into: store) }
         }) { kind in
             switch kind {
             case .signup:
@@ -101,7 +104,8 @@ struct OnboardingStartView: View {
             do {
                 if try await model.service.signIn(with: provider) {
                     Haptic.success()
-                    store.demoQuickStart()  // 저장된 프로필을 불러오는 자리. 서버가 붙으면 바꾼다.
+                    if let state = model.live?.progress { model.applyServerState(state, into: store) }
+                    else { store.demoQuickStart() }
                 } else {
                     sheet = .noAccount(provider)
                 }
@@ -221,13 +225,16 @@ enum LegalDocument: String, CaseIterable, Identifiable {
 struct LegalSheet: View {
     @Environment(\.dismiss) private var dismiss
     let document: LegalDocument
+    @Environment(OnboardingModel.self) private var model
+    private var link: URL? {
+        let state = model.live?.progress
+        let url = document == .terms ? state?.termsUrl : state?.privacyUrl
+        return url?.scheme == "https" ? url : nil
+    }
     var body: some View {
         OnboardingSheet(title: document.title, message: document.summary) {
-            Text(tr("전체 내용은 출시 전에 여기에 연결돼요."))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.bottom, 4)
+            if let link { Link("전문 보기", destination: link) }
+            else { Text("현재 약관의 전문을 불러올 수 없어요.").foregroundStyle(.secondary) }
             OnboardingPrimaryButton(title: tr("확인"), isWide: true) { dismiss() }
         }
     }

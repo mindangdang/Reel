@@ -1,0 +1,200 @@
+import Foundation
+import Supabase
+
+struct ReelConfiguration {
+    let url: URL
+    let key: String
+    let invitationOrigin: URL?
+    let passBridge: URL?
+
+    static let callback = URL(string: "reel://auth-callback")!
+    static let passCallback = URL(string: "reel://pass-callback")!
+
+    static func configured() throws -> Self {
+        func setting(_ key: String) -> String? {
+            #if DEBUG
+            if let value = ProcessInfo.processInfo.environment[key], !value.isEmpty { return value }
+            #endif
+            guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String,
+                  !value.isEmpty, !value.contains("$(") else { return nil }
+            return value
+        }
+        guard let rawURL = setting("REEL_SUPABASE_URL"), let url = endpoint(rawURL),
+              let key = setting("REEL_SUPABASE_PUBLISHABLE_KEY"),
+              key.hasPrefix("sb_publishable_"), key.utf8.count <= 256 else {
+            throw ReelBackendError.configuration
+        }
+        return Self(url: url, key: key,
+                    invitationOrigin: setting("REEL_INVITATION_ORIGIN").flatMap { endpoint($0) },
+                    passBridge: setting("REEL_PASS_BRIDGE_URL").flatMap { endpoint($0, allowPath: true) })
+    }
+
+    private static func endpoint(_ raw: String, allowPath: Bool = false) -> URL? {
+        guard let parts = URLComponents(string: raw), let host = parts.host,
+              !host.isEmpty, parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
+              allowPath || parts.path.isEmpty || parts.path == "/" else { return nil }
+        if parts.scheme == "https" { return parts.url }
+        #if DEBUG
+        if parts.scheme == "http", ["localhost", "127.0.0.1", "::1"].contains(host) { return parts.url }
+        #endif
+        return nil
+    }
+}
+
+enum ReelBackendError: LocalizedError {
+    case configuration, signedOut, superseded, invalidResponse, providerPending, unavailable
+    case rejected(status: Int, code: String?, details: String?)
+
+    var errorDescription: String? {
+        switch self {
+        case .configuration: "이 환경에서 필요한 서비스 설정을 확인해 주세요."
+        case .signedOut: "다시 로그인해 주세요."
+        case .superseded: "계정이 바뀌었어요. 다시 시도해 주세요."
+        case .providerPending: "확인이 진행 중이에요. 완료된 뒤 다시 확인해 주세요."
+        case .unavailable: "현재 이용할 수 없어요."
+        case .invalidResponse: "서버 응답을 확인하지 못했어요."
+        case .rejected(_, "provider_unconfigured", _): "인증 제공자 설정을 기다리고 있어요."
+        case .rejected(_, _, "gender_immutable"): "가입 후에는 성별을 바꿀 수 없어요."
+        case .rejected(410, _, _): "이 초대장은 더 이상 사용할 수 없어요."
+        case .rejected(429, _, _): "너무 빠르게 요청했어요. 잠시 뒤 다시 시도해 주세요."
+        case .rejected: "요청을 완료하지 못했어요. 상태를 확인한 다음 다시 시도해 주세요."
+        }
+    }
+
+    var accessLost: Bool {
+        switch self {
+        case .signedOut, .superseded, .rejected(401, _, _), .rejected(403, _, _): true
+        default: false
+        }
+    }
+}
+
+struct SessionIdentity: Equatable, Sendable {
+    let account: UUID
+    let generation: UUID
+}
+
+struct EmptyBody: Codable {}
+struct WireOK: Decodable { let ok: Bool }
+private struct WireRejection: Decodable { let code: String?; let details: String? }
+private struct ActionBody<Body: Encodable>: Encodable { let action: String; let body: Body }
+
+@MainActor
+final class ReelBackend {
+    let configuration: ReelConfiguration
+    let supabase: SupabaseClient
+    private let http: URLSession
+    private(set) var identity: SessionIdentity?
+    private var epoch = UUID()
+    private(set) var restoring = false
+
+    init(configuration: ReelConfiguration) {
+        self.configuration = configuration
+        let storage = KeychainLocalStorage(service: "app.reel.session." + (configuration.url.host ?? ""))
+        supabase = SupabaseClient(supabaseURL: configuration.url, supabaseKey: configuration.key,
+            options: SupabaseClientOptions(auth: .init(storage: storage, redirectToURL: ReelConfiguration.callback,
+                                                      flowType: .pkce)))
+        let settings = URLSessionConfiguration.ephemeral
+        settings.urlCache = nil
+        settings.httpCookieStorage = nil
+        settings.requestCachePolicy = .reloadIgnoringLocalCacheData
+        settings.timeoutIntervalForRequest = 18
+        http = URLSession(configuration: settings, delegate: NoRedirect(), delegateQueue: nil)
+    }
+
+    func restore() async throws {
+        guard !restoring, identity == nil, supabase.auth.currentSession != nil else { return }
+        restoring = true
+        let expected = epoch
+        defer { restoring = false }
+        let session = try await supabase.auth.session
+        guard expected == epoch else { throw ReelBackendError.superseded }
+        identity = SessionIdentity(account: session.user.id, generation: epoch)
+    }
+
+    func establish(_ session: Session, attempt: UUID) throws {
+        guard attempt == epoch, identity == nil else { throw ReelBackendError.superseded }
+        identity = SessionIdentity(account: session.user.id, generation: epoch)
+    }
+
+    func beginAuthentication() throws -> UUID {
+        guard !restoring, identity == nil else { throw ReelBackendError.superseded }
+        epoch = UUID()
+        return epoch
+    }
+
+    func verify(_ snapshot: SessionIdentity) throws {
+        try Task.checkCancellation()
+        guard snapshot == identity, supabase.auth.currentUser?.id == snapshot.account else {
+            throw ReelBackendError.superseded
+        }
+    }
+
+    func signOut() async throws {
+        epoch = UUID()
+        identity = nil
+        try await supabase.auth.signOut(scope: .local)
+    }
+
+    func token(for expected: SessionIdentity) async throws -> String {
+        try verify(expected)
+        let session = try await supabase.auth.session
+        try verify(expected)
+        guard session.user.id == expected.account else { throw ReelBackendError.superseded }
+        return session.accessToken
+    }
+
+    func action<Body: Encodable, Output: Decodable>(_ rpc: String, _ action: String, _ body: Body) async throws -> Output {
+        try await self.rpc(rpc, ActionBody(action: action, body: body))
+    }
+
+    func rpc<Body: Encodable, Output: Decodable>(_ rpc: String, _ body: Body, anonymous: Bool = false) async throws -> Output {
+        let data = try await request(path: "rest/v1/rpc/" + rpc, body: JSONEncoder().encode(body), anonymous: anonymous)
+        return try JSONDecoder().decode(Output.self, from: data)
+    }
+
+    func edge<Body: Encodable, Output: Decodable>(_ fn: String, action: String, _ body: Body) async throws -> Output {
+        let data = try await request(path: "functions/v1/" + fn, query: [.init(name: "action", value: action)],
+                                     body: JSONEncoder().encode(body))
+        return try JSONDecoder().decode(Output.self, from: data)
+    }
+
+    func request(path: String, query: [URLQueryItem] = [], body: Data? = nil,
+                 contentType: String = "application/json", headers: [String: String] = [:],
+                 anonymous: Bool = false) async throws -> Data {
+        let snapshot = identity
+        let start = epoch
+        var components = URLComponents(url: configuration.url.appending(path: path), resolvingAgainstBaseURL: false)
+        if !query.isEmpty { components?.queryItems = query }
+        guard let url = components?.url else { throw ReelBackendError.configuration }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        request.setValue(configuration.key, forHTTPHeaderField: "apikey")
+        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        for (name,value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        if let snapshot {
+            let bearer = try await token(for: snapshot)
+            request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+        } else if !anonymous { throw ReelBackendError.signedOut }
+        let (data,response) = try await http.data(for: request)
+        if let snapshot { try verify(snapshot) }
+        else if epoch != start || identity != nil { throw ReelBackendError.superseded }
+        try Task.checkCancellation()
+        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw ReelBackendError.invalidResponse }
+        guard (200..<300).contains(status) else {
+            let failure = try? JSONDecoder().decode(WireRejection.self, from: data)
+            throw ReelBackendError.rejected(status: status, code: failure?.code, details: failure?.details)
+        }
+        return data
+    }
+}
+
+private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}

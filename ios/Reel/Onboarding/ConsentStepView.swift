@@ -10,6 +10,7 @@ struct ConsentStepView: View {
     @State private var reading: LegalDocument?
     @State private var warning: String?
     @State private var confirmsExit = false
+    @State private var saving = false
 
     private var isReady: Bool { LegalDocument.required.isSubset(of: agreed) }
 
@@ -33,7 +34,7 @@ struct ConsentStepView: View {
                 .buttonStyle(TapStyle(scale: 0.97))
                 .accessibilityAddTraits(agreed.count == LegalDocument.allCases.count ? .isSelected : [])
 
-                ForEach(LegalDocument.allCases) { document in
+                ForEach(model.live == nil ? LegalDocument.allCases : LegalDocument.allCases.filter { $0 != .marketing }) { document in
                     HStack(spacing: 0) {
                         Button { toggle(document) } label: {
                             row(isOn: agreed.contains(document)) {
@@ -65,6 +66,7 @@ struct ConsentStepView: View {
             OnboardingPrimaryButton(
                 title: tr("다음"),
                 isReady: isReady,
+                isBusy: saving,
                 onNotReady: { warning = tr("필수 항목에 모두 동의해 주세요.") }
             ) { start() }
         }
@@ -115,10 +117,18 @@ struct ConsentStepView: View {
 
     private func start() {
         guard isReady else { return }
-        Haptic.success()
-        warning = nil
-        model.acceptsMarketing = agreed.contains(.marketing)
-        model.hasConsented = true
-        model.advance(from: nil)
+        guard !saving else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                try await model.saveConsent()
+                Haptic.success()
+                warning = nil
+                model.acceptsMarketing = model.live == nil && agreed.contains(.marketing)
+                model.hasConsented = true
+                model.advance(from: nil)
+            } catch { warning = error.localizedDescription }
+        }
     }
 }

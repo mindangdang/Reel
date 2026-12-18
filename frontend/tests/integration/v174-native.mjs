@@ -37,19 +37,26 @@ const initialPoint = run(`select point::text from public.user_locations where us
 assert.equal(onboarding(1,'region',{region:'종로구'}).hasCurrentLocation, true);
 assert.equal(run(`select point::text from public.user_locations where user_id='${user(1)}';`), initialPoint);
 rejects(() => onboarding(1,'region',{region:'종로구',lat:37,lon:127}), /22023/);
-const profile = { nickname:'  사람   이름 ', gender:'other', bio:'  한글 Cafe\u0301 👩‍💻 산책 ', interests:['coffee','photo','homecafe','camping'] };
+const profile = { nickname:'  사람   이름 ', gender:onboarding(1,'status').profile.gender, bio:'  한글 Cafe\u0301 👩‍💻 산책 ', interests:['coffee','photo','homecafe','camping'] };
 const stored = onboarding(1,'finish',profile);
 verifyContract('onboarding',stored);
 assert.equal(stored.profile.nickname,'사람 이름');
 assert.equal(stored.profile.bio,'한글 Café 👩‍💻 산책');
 assert.deepEqual(onboarding(1,'finish',profile), stored);
-for (const bio of ['\u200b'.repeat(5),'a'.repeat(61),'짧아요']) {
+assert.equal(onboarding(1,'finish',{...profile,bio:'가'.repeat(100)}).profile.bio.length,100);
+rejects(() => onboarding(1,'finish',{ ...profile,gender:profile.gender==='female' ? 'male' : 'female' }), /PT409.*Gender is fixed/);
+const privateExtras = { height:170, mbti:'ENFP', traits:['curious'], job:'  연구   개발 ' };
+assert.deepEqual(onboarding(1,'extras',privateExtras).extras,{...privateExtras,job:'연구 개발'});
+assert.equal(onboarding(2,'status').extras,null);
+rejects(() => onboarding(1,'extras',{instagram:'unapproved'}), /22023.*Invalid optional profile/);
+
+for (const bio of ['\u200b'.repeat(5),'a'.repeat(101),'짧아요']) {
   rejects(() => onboarding(1,'finish',{...profile,bio}), /22023.*Invalid profile/);
 }
 for (const interests of [['photo','photo','coffee'],['photo','coffee','unregistered'],['photo']]) {
   rejects(() => onboarding(1,'finish',{...profile,interests}), /22023.*Invalid interests/);
 }
-call(1,'app_command','save_profile',{ nickname:'레거시', gender:'기타', bio:'레거시 편집', interests:['coffee','photo'] });
+call(1,'app_command','save_profile',{ nickname:'레거시', gender:({male:'남성',female:'여성',other:'기타'})[profile.gender], bio:'레거시 편집', interests:['coffee','photo'] });
 assert.deepEqual(onboarding(1,'status').profile.interests, ['camping','coffee','homecafe','photo']);
 run(`update public.private_user_data set face_at=null where user_id='${user(4)}';`);
 rejects(() => onboarding(4,'finish',{...profile,faceVerified:true,phoneVerified:true}), /PT409.*Verification required/);

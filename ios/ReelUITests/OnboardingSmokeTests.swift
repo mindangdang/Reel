@@ -8,7 +8,7 @@ final class OnboardingSmokeTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-fast", "YES", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
+        app.launchArguments = ["-reel-demo", "-fast", "YES", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
     }
 
     private func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {

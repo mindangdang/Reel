@@ -86,7 +86,7 @@ struct ExtrasStepView: View {
                 }
                 field(tr("성격"), hint: tr("3개까지")) { traitPicker }
                 field(tr("친구들이 말하는 나")) { input(tr("예: 리액션이 큰 사람"), $model.friendsSay, limit: 30) }
-                field(tr("소셜 미디어")) { socialPicker }
+                if model.live == nil { field(tr("소셜 미디어")) { socialPicker } }
                 field(tr("술")) { habit(\.drinking, [tr("안 마셔요"), tr("가끔 마셔요"), tr("즐겨 마셔요")]) }
                 field(tr("담배")) { habit(\.smoking, [tr("안 피워요"), tr("가끔 피워요"), tr("피워요")]) }
                 field(tr("운동")) { habit(\.exercise, [tr("안 해요"), tr("가끔 해요"), tr("자주 해요")]) }
@@ -305,7 +305,7 @@ struct DoneStepView: View {
     /// 친구 초대가 남아 있으면 그리로 넘어가고, 아니면(초대받아 들어온 사람) 여기서 가입을 저장한다.
     private func start() {
         guard !isSaving else { return }
-        if model.invitesAfterCard { model.advance(from: .done); return }
+        if model.live == nil && model.invitesAfterCard { model.advance(from: .done); return }
         Task {
             isSaving = true
             warning = nil

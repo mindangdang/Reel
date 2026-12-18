@@ -4,7 +4,7 @@ import SwiftUI
 struct ReelApp: App {
     @State private var store: AppStore = {
         let store = AppStore()
-        if ProcessInfo.processInfo.arguments.contains("-onboarding") { store.phase = .signup }
+        if OnboardingBuild.isDemo && ProcessInfo.processInfo.arguments.contains("-onboarding") { store.phase = .signup }
         return store
     }()
     @State private var onboarding = OnboardingModel()
@@ -15,12 +15,29 @@ struct ReelApp: App {
                 switch store.phase {
                 case .welcome: OnboardingStartView().transition(.opacity)
                 case .signup: OnboardingFlowView().transition(.opacity)
-                case .main: FinishedView().transition(.opacity)
+                case .main:
+                    if let live = onboarding.live { NativeHomeView(service: live).transition(.opacity) }
+                    else { FinishedView().transition(.opacity) }
                 }
             }
             .animation(.easeInOut(duration: 0.34), value: store.phase)
             // 친구가 보낸 초대 링크로 앱이 열렸을 때 (가입 전일 때만)
-            .onOpenURL { if store.phase == .welcome { onboarding.openInvite($0) } }
+            .onOpenURL { onboarding.openInvite($0) }
+            .task {
+                guard let live = onboarding.live else { return }
+                do {
+                    if let state = try await live.restore() {
+                        store.phase = .signup
+                        onboarding.applyServerState(state, into: store)
+                    }
+                } catch {
+                    if !Task.isCancelled { store.problem = error.localizedDescription }
+                }
+            }
+            .alert(store.problem ?? onboarding.inviteProblem ?? "", isPresented: Binding(
+                get: { store.problem != nil || onboarding.inviteProblem != nil },
+                set: { if !$0 { store.problem = nil; onboarding.inviteProblem = nil } }
+            )) { Button("확인") {} }
             .environment(onboarding)
             .environment(store)
             .tint(.primary)

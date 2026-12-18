@@ -179,7 +179,7 @@ private struct NicknameStepView: View {
     @FocusState private var isFocused: Bool
     private let limit = 24
 
-    private var isValid: Bool { model.nickname.hasVisibleText }
+    private var isValid: Bool { ProfileText.valid(model.nickname, range: 1...limit) }
 
     var body: some View {
         @Bindable var model = model
@@ -288,13 +288,13 @@ private struct BioStepView: View {
 
     /// 쓰는 중에는 커서와 겹치므로 예시를 아래 안내 글에 보여 준다.
     private var example: String { tr("주말엔 새로 생긴 카페를 찾아다녀요") }
-    private var isReady: Bool { model.bio.trimmingCharacters(in: .whitespacesAndNewlines).count >= minimum && model.bio.hasVisibleText }
+    private var isReady: Bool { ProfileText.valid(model.bio, range: minimum...limit) }
 
     var body: some View {
         @Bindable var model = model
         OnboardingPage(
             title: tr("나를 한 줄로 소개해요"),
-            subtitle: showsWarning ? tr("다섯 글자 이상 적어 주세요.") : tr("상대 팀이 사진 다음으로 읽는 글이에요.") + "\n" + (model.bio.isEmpty ? "“\(example)”" : "\(model.bio.count)/\(limit)"),
+            subtitle: showsWarning ? tr("다섯 글자 이상 적어 주세요.") : tr("상대 팀이 사진 다음으로 읽는 글이에요.") + "\n" + (model.bio.isEmpty ? "“\(example)”" : "\(ProfileText.normalized(model.bio).unicodeScalars.count)/\(limit)"),
             isWarning: showsWarning,
             progress: OnboardingStep.bio.progress
         ) {
@@ -314,7 +314,7 @@ private struct BioStepView: View {
                         let isNextKey = new.filter { !$0.isNewline } == old
                         model.bio = isNextKey ? old : String(new.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(limit))
                         if isNextKey { next() }
-                    } else if new.count > limit { model.bio = String(new.prefix(limit)) }
+                    } else if ProfileText.normalized(new).unicodeScalars.count > limit { model.bio = old }
                 }
         } footer: {
             OnboardingPrimaryButton(title: tr("다음"), isReady: isReady, onNotReady: { showsWarning = true }, action: next)

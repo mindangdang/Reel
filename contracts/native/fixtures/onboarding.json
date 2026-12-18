@@ -15,5 +15,7 @@
   "faceAvailable": false,
   "region": null,
   "hasCurrentLocation": false,
-  "profile": null
+  "profile": null,
+  "verifiedAge": null,
+  "extras": null
 }

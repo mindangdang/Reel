@@ -2,6 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>REEL_PASS_BRIDGE_URL</key>
+	<string>$(REEL_PASS_BRIDGE_URL)</string>
+	<key>REEL_INVITATION_ORIGIN</key>
+	<string>$(REEL_INVITATION_ORIGIN)</string>
+	<key>REEL_SUPABASE_PUBLISHABLE_KEY</key>
+	<string>$(REEL_SUPABASE_PUBLISHABLE_KEY)</string>
+	<key>REEL_SUPABASE_URL</key>
+	<string>$(REEL_SUPABASE_URL)</string>
+	<key>NSAppTransportSecurity</key>
+	<dict><key>NSAllowsLocalNetworking</key><true/></dict>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
