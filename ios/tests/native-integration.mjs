@@ -22,6 +22,21 @@ for (const number of [1,2,30]) {
   users.push({id,email:data.user.email,password});
 }
 const configuration={url:env.API_URL,key:env.PUBLISHABLE_KEY,room,users};
+// Fail at the backend boundary if the synthetic account cannot actually enter
+// the app, rather than waiting for an unrelated UI element to time out.
+assert.ok(env.PUBLISHABLE_KEY.startsWith('sb_publishable_'), 'Fixture requires a publishable key');
+const client = createClient(env.API_URL,env.PUBLISHABLE_KEY,{auth:{persistSession:false}});
+const { data: signedIn, error: signInError } = await client.auth.signInWithPassword({
+  email: users[0].email, password: users[0].password,
+});
+assert.ok(!signInError, 'Isolated fixture password sign-in failed');
+assert.equal(signedIn.user?.id, users[0].id, 'Fixture signed in as the wrong user');
+const { data: onboarding, error: onboardingError } = await client.rpc('native_onboarding_v1', {
+  action: 'status', body: {},
+});
+assert.ok(!onboardingError, 'Native onboarding status failed');
+assert.equal(onboarding?.active, true, 'Fixture account must be active');
+assert.equal(onboarding?.consented, true, 'Fixture account must have accepted the current policy');
 const args=['test','-project','Reel.xcodeproj','-scheme','Reel','-destination','platform=iOS Simulator,id='+sim,
   '-derivedDataPath',derived+'/debug','-only-testing:ReelUITests/NativeBackendUITests',
   '-resultBundlePath',result,'CODE_SIGNING_ALLOWED=NO'];

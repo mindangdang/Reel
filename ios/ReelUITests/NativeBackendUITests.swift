@@ -29,7 +29,8 @@ final class NativeBackendUITests: XCTestCase {
         app.launch()
 
         let conversations = app.tabBars.buttons["대화"]
-        XCTAssertTrue(conversations.waitForExistence(timeout:18),"The real authenticated app must open its home")
+        XCTAssertTrue(conversations.waitForExistence(timeout:18),
+                      "The real authenticated app must open its home. UI: \(app.debugDescription)")
         print("Native test cold launch to authenticated tabs (ms):", Int(Date().timeIntervalSince(launchStart) * 1000))
         shot(app,"native-backend-home")
         conversations.tap()
