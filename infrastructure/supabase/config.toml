@@ -29,7 +29,7 @@ enable_signup = true
 enable_anonymous_sign_ins = false
 # Native browser OAuth (Kakao, Apple on Android) returns via the app scheme;
 # hosted projects must allowlist the exact per-environment URLs instead.
-additional_redirect_urls = ["dongnefriend://auth-callback", "http://localhost:8081/auth-callback"]
+additional_redirect_urls = ["dongnefriend://auth-callback", "reel://auth-callback", "http://localhost:8081/auth-callback"]
 
 [auth.email]
 enable_signup = true

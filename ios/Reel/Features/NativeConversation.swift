@@ -304,6 +304,7 @@ final class ConversationModel {
         history.removeAll()
         pending.removeAll()
         ready = false
+        if let lease { await backend.images.invalidate(lease.account) }
         await load(cursor: nil)
     }
 
@@ -344,6 +345,7 @@ struct NativeConversationView: View {
     @State var model: ConversationModel
     let title: String
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showsMoment = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -358,7 +360,13 @@ struct NativeConversationView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(message.mine ? "나" : message.name ?? "Reel").font(.caption).foregroundStyle(.secondary)
                         if let reply = message.replyText { Text(reply).font(.caption).foregroundStyle(.secondary) }
-                        if let moment = message.moment { Text(moment.caption ?? "모먼트") }
+                        if let moment = message.moment {
+                            NavigationLink(moment.caption ?? "모먼트 사진") {
+                                NativeMomentDetail(reference: moment, room: model.conversation.id, mine: message.mine, backend: model.backend) {
+                                    Task { await model.load(cursor: nil) }
+                                }
+                            }
+                        }
                         if let text = message.text { Text(text).textSelection(.enabled) }
                         if let item = message.local { pendingActions(item) }
                     }.id(message.id)
@@ -379,6 +387,14 @@ struct NativeConversationView: View {
             }
         }
         .navigationTitle(title)
+        .toolbar {
+            if model.ready && model.conversation.scope == .group {
+                Button("모먼트 올리기", systemImage: "photo.badge.plus") { showsMoment = true }
+            }
+        }
+        .sheet(isPresented: $showsMoment) {
+            NativeMomentComposer(room: model.conversation.id, backend: model.backend) { Task { await model.load(cursor: nil) } }
+        }
         .safeAreaInset(edge: .bottom) {
             if model.ready && !model.revoked {
                 VStack(spacing: 5) {

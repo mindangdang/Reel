@@ -5,7 +5,7 @@ import XCTest
 /// 온보딩 상태(OnboardingModel)의 단계 이동, 뒤로가기, 입력 검증, 지역·GPS 분리 시험.
 @MainActor
 final class OnboardingModelTests: XCTestCase {
-    private func makeModel() -> OnboardingModel { OnboardingModel(service: UnconnectedOnboardingService()) }
+    private func makeModel() -> OnboardingModel { OnboardingModel(service: DemoOnboardingService(defaults: UserDefaults(suiteName: "reel.onboarding.tests")!)) }
     private let hongdae = CLLocationCoordinate2D(latitude: 37.5563, longitude: 126.9236)
     private let gangnam = CLLocationCoordinate2D(latitude: 37.4979, longitude: 127.0276)
 

@@ -7,22 +7,30 @@ struct NativeHomeView: View {
     @State private var error: String?
     @State private var working = false
     @State private var deleting = false
+    @State private var tab = 0
+    @State private var routed: NotificationDestination?
+    @State private var showsDestination = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        TabView {
+        TabView(selection:$tab) {
             if let backend = service.backend {
                 NavigationStack { NativeMatchingView(model: NativeMatchingModel(backend: backend)) }
-                    .tabItem { Label("소셜링", systemImage: "person.2.wave.2") }
+                    .tabItem { Label("소셜링", systemImage: "person.2.wave.2") }.tag(0)
                 NavigationStack { NativeConversationList(backend: backend) }
-                    .tabItem { Label("대화", systemImage: "bubble.left.and.bubble.right") }
+                    .tabItem { Label("대화", systemImage: "bubble.left.and.bubble.right") }.tag(1)
             }
             NavigationStack { NativeFriendsView(service: service) }
-                .tabItem { Label("친구", systemImage: "person.2") }
+                .tabItem { Label("친구", systemImage: "person.2") }.tag(2)
             NavigationStack {
                 List {
                     if let profile = service.progress?.profile {
                         LabeledContent("닉네임", value: profile.nickname)
                         Text(profile.bio)
+                    }
+                    if let backend = service.backend {
+                        NavigationLink("설정") { NativeSettingsView(service:service,backend:backend) }
+                        NavigationLink("받은 알림") { NativeInboxView(backend:backend,push:service.push) }
                     }
                     Button("로그아웃") { endSession(delete: false) }.disabled(working)
                     Button("계정 삭제 요청", role: .destructive) { deleting = true }.disabled(working)
@@ -31,7 +39,38 @@ struct NativeHomeView: View {
                 .confirmationDialog("계정 삭제를 요청할까요?", isPresented: $deleting, titleVisibility: .visible) {
                     Button("계정 삭제 요청", role: .destructive) { endSession(delete: true) }
                 }
-            }.tabItem { Label("프로필", systemImage: "person.crop.circle") }
+            }.tabItem { Label("프로필", systemImage: "person.crop.circle") }.tag(3)
+        }
+        .task(id: scenePhase) {
+            if scenePhase == .active, let backend = service.backend {
+                do {
+                    let prefs: NativeAccountPreferences = try await backend.action("app_query","self",EmptyBody())
+                    await service.push?.onSession(prefs.notificationsEnabled)
+                } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+            }
+        }
+        .onChange(of: service.push?.destination?.routeID) { _, _ in
+            guard let route = service.push?.destination else { return }
+            if route.kind == "matching" { tab = 0 }
+            else if route.kind == "invitations" { tab = 2 }
+            else { routed = route; showsDestination = true }
+            service.push?.destination = nil
+        }
+        .sheet(isPresented:$showsDestination) {
+            if let backend = service.backend {
+                NavigationStack {
+                    switch (routed?.kind,routed?.id) {
+                    case ("group_conversation",let room?):
+                        NativeConversationView(model: ConversationModel(conversation:.init(scope:.group,id:room),backend:backend),title:"그룹 대화")
+                    case ("private_conversation",let id?):
+                        NativeConversationView(model: ConversationModel(conversation:.init(scope:.direct,id:id),backend:backend),title:"개인 대화")
+                    case ("appointment",let id?):
+                        NativeAppointmentView(id:id,backend:backend)
+                    default:
+                        NativeInboxView(backend:backend,push:service.push)
+                    }
+                }
+            }
         }
         .alert(error ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("확인") {}

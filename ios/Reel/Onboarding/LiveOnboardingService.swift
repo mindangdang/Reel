@@ -60,6 +60,7 @@ struct NativeEnabled: Codable { let enabled: Bool }
 @Observable
 final class LiveOnboardingService: OnboardingService {
     let backend: ReelBackend?
+    let push: NativePush?
     private let browser = BrowserSession()
     private let keychain = KeychainLocalStorage(service: "app.reel.invitation")
     private var authenticating = false
@@ -69,7 +70,10 @@ final class LiveOnboardingService: OnboardingService {
     private(set) var shares: [UUID: URL] = [:]
     private var popularity: [String: Int] = [:]
 
-    init(backend: ReelBackend?) { self.backend = backend }
+    init(backend: ReelBackend?) {
+        self.backend = backend
+        push = backend.map(NativePush.init(backend:))
+    }
 
     func requiredBackend() throws -> ReelBackend {
         guard let backend else { throw OnboardingFailure.notConnected }
@@ -119,7 +123,7 @@ final class LiveOnboardingService: OnboardingService {
 
     func verifyIdentity() async throws -> PassIdentity {
         struct Start: Decodable { let storeId: String; let channelKey: String; let identityVerificationId: String }
-        struct Request: Encodable { let attempt: UUID }
+        struct Request: Encodable { let attempt: String }
         struct Result: Decodable { let status: String }
         let backend = try requiredBackend()
         let state = try await refresh()
@@ -143,7 +147,7 @@ final class LiveOnboardingService: OnboardingService {
             throw ReelBackendError.invalidResponse
         }
         try backend.verify(lease)
-        let result: Result = try await backend.edge("pilot-verification", action: "identity-verify", Request(attempt: attempt))
+        let result: Result = try await backend.edge("pilot-verification", action: "identity-verify", Request(attempt: attempt.uuidString.lowercased()))
         guard result.status != "pending" else { throw ReelBackendError.providerPending }
         guard result.status == "verified" else { throw OnboardingFailure.rejected }
         let verified = try await refresh()
@@ -280,8 +284,15 @@ final class LiveOnboardingService: OnboardingService {
         shares.removeAll()
         incomingState = nil
         incomingToken = nil
-        try await backend.signOut()
-        if let previous { try keychain.remove(key: "pending." + previous.account.uuidString) }
+        var failure: Error?
+        do { try push?.prepareSignOut() } catch { failure = error }
+        do { try await backend.signOut() } catch { failure = error }
+        if let previous {
+            do { try keychain.remove(key: "pending." + previous.account.uuidString) }
+            catch { failure = error }
+        }
+        Task { await push?.reconcile() }
+        if let failure { throw failure }
     }
 
     func requestDeletion() async throws {

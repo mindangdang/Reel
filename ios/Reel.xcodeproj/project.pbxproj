@@ -8,6 +8,9 @@
 
 /* Begin PBXBuildFile section */
         AA0000000000000000000041 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000042; };
+        AA0000000000000000000053 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000051; };
+        AA0000000000000000000054 /* AvatarReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000052; };
+        AA0000000000000000000056 /* ReelNotificationService.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000050; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy,); }; };
 /* End PBXBuildFile section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -26,10 +29,17 @@
         };
 /* End XCSwiftPackageProductDependency section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+        AA0000000000000000000055 /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (AA0000000000000000000056,); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		AA0000000000000000000001 /* Reel.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Reel.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000021 /* ReelTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ReelTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000031 /* ReelUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ReelUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+        AA0000000000000000000050 /* ReelNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = ReelNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+        AA0000000000000000000051 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+        AA0000000000000000000052 /* AvatarReference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarReference.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -82,20 +92,23 @@
 				AA0000000000000000000002 /* Reel */,
 				AA0000000000000000000022 /* ReelTests */,
 				AA0000000000000000000032 /* ReelUITests */,
-				AA0000000000000000000005 /* Products */,
+				AA000000000000000000005F /* Notification Service Sources */,
+                AA0000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
 		AA0000000000000000000005 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				AA0000000000000000000001 /* Reel.app */,
+				AA0000000000000000000050 /* ReelNotificationService.appex */,
+                AA0000000000000000000001 /* Reel.app */,
 				AA0000000000000000000021 /* ReelTests.xctest */,
 				AA0000000000000000000031 /* ReelUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
+        AA000000000000000000005F /* Notification Service Sources */ = {isa = PBXGroup; children = (AA0000000000000000000051, AA0000000000000000000052,); name = "Notification Service Sources"; path = "../frontend/plugins/reel-communication-notifications/ios"; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -106,11 +119,11 @@
 				AA0000000000000000000007 /* Sources */,
 				AA0000000000000000000003 /* Frameworks */,
 				AA0000000000000000000008 /* Resources */,
+                AA0000000000000000000055 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
-			dependencies = (
-			);
+			dependencies = (AA000000000000000000005D,);
 			fileSystemSynchronizedGroups = (
 				AA0000000000000000000002 /* Reel */,
 			);
@@ -168,6 +181,7 @@
 			productReference = AA0000000000000000000031 /* ReelUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+        AA0000000000000000000058 /* ReelNotificationService */ = {isa = PBXNativeTarget; buildConfigurationList = AA0000000000000000000059; buildPhases = (AA0000000000000000000057,); buildRules = (); dependencies = (); name = ReelNotificationService; productName = ReelNotificationService; productReference = AA0000000000000000000050; productType = "com.apple.product-type.app-extension"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXContainerItemProxy section */
@@ -185,6 +199,7 @@
 			remoteGlobalIDString = AA0000000000000000000006;
 			remoteInfo = Reel;
 		};
+        AA000000000000000000005E /* Container item */ = {isa = PBXContainerItemProxy; containerPortal = AA0000000000000000000009; proxyType = 1; remoteGlobalIDString = AA0000000000000000000058; remoteInfo = ReelNotificationService; };
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXTargetDependency section */
@@ -198,6 +213,7 @@
 			target = AA0000000000000000000006 /* Reel */;
 			targetProxy = AA0000000000000000000038 /* PBXContainerItemProxy */;
 		};
+        AA000000000000000000005D /* Target dependency */ = {isa = PBXTargetDependency; target = AA0000000000000000000058; targetProxy = AA000000000000000000005E; };
 /* End PBXTargetDependency section */
 
 /* Begin PBXProject section */
@@ -246,6 +262,7 @@
 			projectRoot = "";
 			targets = (
 				AA0000000000000000000006 /* Reel */,
+                AA0000000000000000000058 /* ReelNotificationService */,
 				AA0000000000000000000024 /* ReelTests */,
 				AA0000000000000000000034 /* ReelUITests */,
 			);
@@ -298,6 +315,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+        AA0000000000000000000057 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AA0000000000000000000053, AA0000000000000000000054,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
@@ -361,6 +379,9 @@
 				);
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.reel.onboarding;
+                CODE_SIGN_ENTITLEMENTS = Reel.entitlements;
+                REEL_APNS_ENVIRONMENT = sandbox;
+                REEL_APS_ENTITLEMENT = development;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
@@ -390,6 +411,9 @@
 				);
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.reel.onboarding;
+                CODE_SIGN_ENTITLEMENTS = Reel.entitlements;
+                REEL_APNS_ENVIRONMENT = production;
+                REEL_APS_ENTITLEMENT = production;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
@@ -438,6 +462,9 @@
 				);
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.reel.onboarding;
+                CODE_SIGN_ENTITLEMENTS = Reel.entitlements;
+                REEL_APNS_ENVIRONMENT = sandbox;
+                REEL_APS_ENTITLEMENT = development;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
@@ -544,6 +571,9 @@
 			};
 			name = Demo;
 		};
+        AA000000000000000000005A /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = ReelNotificationService.entitlements; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = "ReelNotificationService-Info.plist"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 0.1; PRODUCT_BUNDLE_IDENTIFIER = app.reel.onboarding.NotificationService; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2";}; name = Debug; };
+        AA000000000000000000005B /* Release */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = ReelNotificationService.entitlements; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = "ReelNotificationService-Info.plist"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 0.1; PRODUCT_BUNDLE_IDENTIFIER = app.reel.onboarding.NotificationService; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2";}; name = Release; };
+        AA000000000000000000005C /* Demo */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = ReelNotificationService.entitlements; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = "ReelNotificationService-Info.plist"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 0.1; PRODUCT_BUNDLE_IDENTIFIER = app.reel.onboarding.NotificationService; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2";}; name = Demo; };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -587,6 +617,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+        AA0000000000000000000059 /* ReelNotificationService configurations */ = {isa = XCConfigurationList; buildConfigurations = (AA000000000000000000005A, AA000000000000000000005B, AA000000000000000000005C,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
 	rootObject = AA0000000000000000000009 /* Project object */;

@@ -160,6 +160,9 @@ struct NativeAppointmentView: View {
                     if let address = status.address { Text(address).textSelection(.enabled) }
                     LabeledContent("현재 상태", value: appointmentLabel(status.status))
                     if let attendance = status.attendance { LabeledContent("참석 확인", value: attendance == "GPS" ? "위치 확인 완료" : "운영 확인 완료") }
+                    if status.attendance != nil {
+                        NavigationLink("함께 만난 그룹원") { NativeAttendedPeers(appointment:id,backend:backend) }
+                    }
                     if let points = status.pointsEarned { LabeledContent("참석 보상", value: "+\(points)C") }
                 }
                 if let agreement {

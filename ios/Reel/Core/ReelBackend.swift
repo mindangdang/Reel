@@ -84,6 +84,8 @@ final class ReelBackend {
     let configuration: ReelConfiguration
     let supabase: SupabaseClient
     let outbox = MessageOutbox()
+    let drafts = MomentDraftStore()
+    let images = PrivateMediaCache()
     private let http: URLSession
     private(set) var identity: SessionIdentity?
     private var epoch = UUID()
@@ -135,13 +137,17 @@ final class ReelBackend {
         let previous = identity
         epoch = UUID()
         identity = nil
-        do {
-            try await supabase.auth.signOut(scope: .local)
-        } catch {
-            if let previous { try await outbox.clear(previous) }
-            throw error
+        var failure: Error?
+        do { try await supabase.auth.signOut(scope: .local) }
+        catch { failure = error }
+        if let previous {
+            await images.invalidate(previous.account)
+            do { try await outbox.clear(previous) }
+            catch { failure = error }
+            do { try await drafts.clear(previous) }
+            catch { failure = error }
         }
-        if let previous { try await outbox.clear(previous) }
+        if let failure { throw failure }
     }
 
     func token(for expected: SessionIdentity) async throws -> String {

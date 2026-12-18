@@ -52,7 +52,8 @@ struct FaceStepView: View {
     // MARK: 글
 
     private var title: String {
-        switch phase {
+        if model.live?.progress?.faceState == "PENDING" && phase != .verified { return "얼굴 사진 검토 중이에요" }
+        return switch phase {
         case .ready: tr("얼굴 사진 한 장이면 돼요")
         case .review: tr("이 사진으로 할까요?")
         case .checking: tr("사진을 확인하고 있어요")
@@ -62,7 +63,8 @@ struct FaceStepView: View {
     }
 
     private var subtitle: String {
-        switch phase {
+        if model.live?.progress?.faceState == "PENDING" && phase != .verified { return "승인 뒤 계속할 수 있어요. 나중에 다시 확인해 주세요." }
+        return switch phase {
         case .ready: tr("본인이 맞는지 확인해요.\n이 사진이 프로필 사진이 돼요.")
         case .review: tr("얼굴 전체가 밝고\n또렷하게 보여야 해요.")
         case .checking: tr("잠깐이면 돼요.\n화면을 그대로 두세요.")

@@ -31,6 +31,10 @@ jobs:
       - name: Clean unsigned simulator build (Release)
         working-directory: ios
         run: xcodebuild -project Reel.xcodeproj -scheme Reel -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED/release" CODE_SIGNING_ALLOWED=NO clean build
+      - name: Verify the native notification extension is embedded
+        run: |
+          test -f "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/PlugIns/ReelNotificationService.appex/ReelNotificationService"
+          test -f "$DERIVED/debug/Build/Products/Debug-iphonesimulator/Reel.app/PlugIns/ReelNotificationService.appex/ReelNotificationService"
       - name: Release must not contain demo code
         run: |
           # The Debug build must contain the demo service, otherwise this check proves nothing.
@@ -52,6 +56,8 @@ jobs:
           test -n "$udid"
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
           xcrun simctl list devices available | grep "$udid"
+      - name: Verify mirrored Swift decoder fixture
+        run: cmp contracts/native/fixtures/onboarding.json ios/ReelTests/Resources/native-onboarding.json
       - name: Unit tests
         working-directory: ios
         run: xcodebuild test -project Reel.xcodeproj -scheme Reel -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" -only-testing:ReelTests CODE_SIGNING_ALLOWED=NO

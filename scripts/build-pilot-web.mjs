@@ -161,6 +161,9 @@ export function buildPilotWeb(env = process.env, outputDir = join(frontend, 'dis
     bundleId: 'app.dongnefriend.mobile', packageName: 'app.dongnefriend.mobile',
   });
   if (linkFiles) writeAppLinkFiles(outputDir, linkFiles);
+  for (const asset of ['native-pass.html', 'native-pass.mjs']) {
+    copyFileSync(new URL('../infrastructure/native-web/' + asset, import.meta.url), join(outputDir, asset));
+  }
   writeFileSync(join(outputDir, '_headers'), pagesHeaders(config));
   return 0;
 }

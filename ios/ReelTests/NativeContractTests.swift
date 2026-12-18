@@ -1,0 +1,70 @@
+import XCTest
+@testable import Reel
+
+@MainActor
+final class NativeContractTests: XCTestCase {
+    func testProfileScalarNormalization() {
+        XCTAssertEqual(ProfileText.normalized("  한글 \t Cafe\u{0301} 👩‍💻  "), "한글 Café 👩‍💻")
+        XCTAssertTrue(ProfileText.valid(String(repeating: "가", count: 100), range: 5...100))
+        XCTAssertFalse(ProfileText.valid(String(repeating: "가", count: 101), range: 5...100))
+        XCTAssertFalse(ProfileText.valid(String(repeating: "\u{200B}",count: 5), range: 5...100))
+        XCTAssertTrue(ProfileText.valid("👩‍💻é가", range: 5...100))
+    }
+
+    func testStrictCallbacksAndBearerLinks() throws {
+        let good = try XCTUnwrap(URL(string: "reel://auth-callback?code=one"))
+        XCTAssertTrue(BrowserSession.valid(good, callback: ReelConfiguration.callback, required: "code"))
+        for invalid in ["reel://friend-team-invite?code=one","reel://auth-callback?code=one&code=two",
+                        "reel://auth-callback/other?code=one","reel://auth-callback?code=one#token"] {
+            XCTAssertFalse(BrowserSession.valid(try XCTUnwrap(URL(string: invalid)),
+                                                callback: ReelConfiguration.callback, required: "code"))
+        }
+        let token = String(repeating: "a",count: 64)
+        let origin = URL(string: "https://reel.example")
+        XCTAssertEqual(LiveOnboardingService.inviteToken(try XCTUnwrap(URL(string: "https://reel.example/friend-team-invite/"+token)), origin: origin), token)
+        XCTAssertNil(LiveOnboardingService.inviteToken(try XCTUnwrap(URL(string: "https://wrong.example/friend-team-invite/"+token)), origin: origin))
+    }
+
+    func testOutboxCrashRecoveryAndAcknowledgementHandoff() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let account = UUID()
+        let room = ConversationID(scope: .group,id: UUID())
+        let first = SessionIdentity(account: account,generation: UUID())
+        let initial = MessageOutbox(directory: folder)
+        try await initial.open(first)
+        try await initial.enqueue(first,in: room,text: "테스트",reply: nil)
+        let sending = try await initial.claim(first,in: room)
+        let original = try XCTUnwrap(sending)
+        XCTAssertEqual(original.state,.sending)
+        let reopened = MessageOutbox(directory: folder)
+        let second = SessionIdentity(account: account,generation: UUID())
+        try await reopened.open(second)
+        let reclaimed = try await reopened.claim(second,in: room)
+        XCTAssertEqual(reclaimed?.id,original.id)
+        XCTAssertEqual(reclaimed?.attempts,2)
+        let server = UUID()
+        let result = MessageAcknowledgement(id: server,clientId: original.id,createdAt: "2026-12-18T09:00:00+00:00",duplicate: true)
+        try await reopened.ack(second,id: original.id,result: result)
+        let afterAck = try await reopened.entries(second,in: room)
+        XCTAssertEqual(afterAck.first?.acknowledgement?.id,server)
+        try await reopened.reconcile(second,in: room,observed: [original.id])
+        let afterRead = try await reopened.entries(second,in: room)
+        XCTAssertTrue(afterRead.isEmpty)
+        do {
+            _ = try await reopened.claim(first,in: room)
+            XCTFail("A prior session generation accessed the queue")
+        } catch ReelBackendError.superseded {}
+        try await reopened.clear(second)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appending(path: account.uuidString+".json").path))
+    }
+
+    func testDecodeRealServerOnboardingFixture() throws {
+        let url = try XCTUnwrap(Bundle(for:Self.self).url(forResource:"native-onboarding",withExtension:"json"))
+        let state = try JSONDecoder().decode(NativeOnboardingState.self,from: Data(contentsOf: url))
+        XCTAssertEqual(state.status,"PENDING")
+        XCTAssertNil(state.extras)
+        XCTAssertFalse(state.active)
+        XCTAssertFalse(state.hasCurrentLocation)
+    }
+}

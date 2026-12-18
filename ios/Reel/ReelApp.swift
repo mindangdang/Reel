@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct ReelApp: App {
+    @UIApplicationDelegateAdaptor(ReelAppDelegate.self) private var appDelegate
     @State private var store: AppStore = {
         let store = AppStore()
         if OnboardingBuild.isDemo && ProcessInfo.processInfo.arguments.contains("-onboarding") { store.phase = .signup }
@@ -25,6 +26,12 @@ struct ReelApp: App {
             .onOpenURL { onboarding.openInvite($0) }
             .task {
                 guard let live = onboarding.live else { return }
+                if let push = live.push {
+                    appDelegate.tokenHandler = { [weak push] in push?.receivedToken($0) }
+                    appDelegate.tapHandler = { [weak push] in push?.receive($0) }
+                    if let token = appDelegate.token { push.receivedToken(token) }
+                    if let pending = appDelegate.pending { push.receive(pending); appDelegate.clearPending() }
+                }
                 do {
                     if let state = try await live.restore() {
                         store.phase = .signup
@@ -32,6 +39,16 @@ struct ReelApp: App {
                     }
                 } catch {
                     if !Task.isCancelled { store.problem = error.localizedDescription }
+                }
+            }
+            .task {
+                guard let live = onboarding.live, let backend = live.backend else { return }
+                for await (event, _) in backend.supabase.auth.authStateChanges {
+                    if event == .signedOut && backend.identity != nil {
+                        do { try await live.signOut() } catch { store.problem = error.localizedDescription }
+                        onboarding.begin(with: .apple)
+                        store.phase = .welcome
+                    }
                 }
             }
             .alert(store.problem ?? onboarding.inviteProblem ?? "", isPresented: Binding(

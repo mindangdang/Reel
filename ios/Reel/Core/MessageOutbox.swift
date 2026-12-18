@@ -26,6 +26,7 @@ struct PendingMessage: Codable, Identifiable, Sendable {
     var attempts: Int
     var nextRetry: Date
     var acknowledgement: MessageAcknowledgement?
+    var manualRetry: Bool? = nil
 }
 
 enum OutboxError: LocalizedError {
@@ -83,7 +84,7 @@ actor MessageOutbox {
         var changed = false
         for index in state.operations.indices where state.operations[index].state == .queued {
             let item = state.operations[index]
-            if now.timeIntervalSince(item.created) > automaticAge || item.attempts > maxAutomaticRetries {
+            if item.manualRetry != true && (now.timeIntervalSince(item.created) > automaticAge || item.attempts > maxAutomaticRetries) {
                 state.operations[index].state = .failed
                 changed = true
             }
@@ -110,6 +111,7 @@ actor MessageOutbox {
         }) else { return nil }
         return try change(lease, id: eligible.id) { item in
             item.state = .sending
+            item.manualRetry = nil
             item.attempts += 1
         }
     }
@@ -139,7 +141,7 @@ actor MessageOutbox {
         _ = try change(lease, id: id) { item in
             guard item.state == .failed else { return }
             item.state = .queued
-            item.attempts = 0
+            item.manualRetry = true
             item.nextRetry = Date()
         }
     }
