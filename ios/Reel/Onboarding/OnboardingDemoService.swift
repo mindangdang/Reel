@@ -178,7 +178,7 @@ extension OnboardingModel {
         hasConsented = true
         // 꺼 둔 단계(전화번호·성별)로는 건너뛰지 않는다.
         // 전화번호 길에만 있는 단계로 바로 가면 그 길로 연다.
-        if !OnboardingStep.flow.contains(target) { usesPhoneSignup = true }
+        let flow = OnboardingStep.flow.contains(target) ? OnboardingStep.flow : OnboardingStep.phoneFlow
         guard flow.contains(target) else { return }
         if target.rawValue > OnboardingStep.phone.rawValue { phone = "01012345678" }
         if target.rawValue > OnboardingStep.identity.rawValue { verifiedAge = 24; gender = .male }

@@ -319,4 +319,37 @@ final class OnboardingModelTests: XCTestCase {
         XCTAssertFalse(model.ageIsSelfReported)
         XCTAssertEqual(model.verifiedAge, 24)
     }
+
+    func testGoingBackToPassScreenReturnsToPassFlow() {
+        let model = makeModel()
+        model.hasConsented = true
+        model.advance(from: nil)
+        model.startPhoneSignup()
+        model.phone = "01099998888"
+        model.advance(from: .phone)
+        XCTAssertTrue(model.usesPhoneSignup)
+
+        // 뒤로 두 번: PASS 화면으로 돌아온다
+        model.path = [.identity]
+        XCTAssertFalse(model.usesPhoneSignup, "PASS 화면으로 돌아오면 저절로 PASS 길이다")
+        model.applyPass(PassIdentity(age: 24, gender: .female, phone: "010-1234-5678"))
+        XCTAssertEqual(model.phone, "01012345678", "적다 만 번호가 아니라 PASS가 확인한 번호를 쓴다")
+        model.advance(from: .identity)
+        XCTAssertEqual(model.path, [.identity, .face])
+
+        // 동의 화면까지 돌아가도 다시 PASS 화면부터다
+        model.path = []
+        model.advance(from: nil)
+        XCTAssertEqual(model.path, [.identity])
+    }
+
+    func testPhonePathProgressNeverGoesBackward() {
+        let model = makeModel()
+        model.hasConsented = true
+        model.advance(from: nil)
+        let atPass = model.progress(.identity)
+        model.startPhoneSignup()
+        XCTAssertGreaterThan(model.progress(.phone), atPass)
+        XCTAssertEqual(model.progress(.friend), 1, accuracy: 0.0001)
+    }
 }

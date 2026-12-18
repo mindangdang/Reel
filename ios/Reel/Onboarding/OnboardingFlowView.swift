@@ -56,7 +56,8 @@ private struct IdentityStepView: View {
                         promise("eye.slash.fill", tr("이름과 번호는 보이지 않아요"), tr("상대에게는 나이만 보여요."))
                     }
                     // PASS는 성별을 여성·남성으로만 알려 준다. 다른 성별로 가입하려는 사람은 전화번호 인증으로 간다.
-                    if phase != .checking {
+                    // 인증하는 동안에는 자리는 그대로 두고 흐리게만 한다 (없애면 위 글이 출렁인다).
+                    Group {
                         Button {
                             Haptic.light()
                             model.startPhoneSignup()
@@ -73,6 +74,9 @@ private struct IdentityStepView: View {
                         .accessibilityLabel(tr("전화번호로 인증하기"))
                         .accessibilityHint(tr("여성·남성이 아닌 성별로 가입한다면"))
                     }
+                    .opacity(phase == .checking ? 0 : 1)
+                    .disabled(phase == .checking)
+                    .accessibilityHidden(phase == .checking)
                 }
                 .frame(maxWidth: .infinity)
                 .transition(.opacity)
@@ -101,11 +105,7 @@ private struct IdentityStepView: View {
             }
         }
         .onboardingBackHidden(phase == .checking)
-        .onAppear {
-            // 전화번호 길에서 뒤로 돌아오면 다시 PASS 길이다.
-            model.usesPhoneSignup = false
-            if model.verifiedAge != nil, !model.ageIsSelfReported { phase = .verified }
-        }
+        .onAppear { if model.verifiedAge != nil, !model.ageIsSelfReported { phase = .verified } }
     }
 
     private var showsFacts: Bool { phase != .verified && phase != .underage }

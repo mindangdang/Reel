@@ -23,6 +23,8 @@ struct HoloCardInfo: Equatable {
     var about: [String] = []
     /// AI로 만든 프로필 사진이면 앞면에 표시를 붙인다.
     var photoIsAI = false
+    /// 나이를 본인인증으로 확인했는지. 본인이 적은 나이면 확인 표시를 붙이지 않는다.
+    var isAgeVerified = true
     /// "○○ 님과 한 팀" 같은 한 줄
     var teammate: String?
     /// "Instagram @아이디" 같은 연결한 소셜 미디어
@@ -491,9 +493,11 @@ private struct CardFront: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .paint(.white.opacity(0.86), foil: 0, in: mode)
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .paint(.white, foil: 1, in: mode)
+                    if info.isAgeVerified {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .paint(.white, foil: 1, in: mode)
+                    }
                 }
                 .padding(.top, 2)
                 if !info.tags.isEmpty {
@@ -558,7 +562,7 @@ private struct CardBack: View {
                     .font(.system(size: 25, weight: .heavy))
                     .tracking(-0.4)
                     .lineSpacing(2)
-                    .lineLimit(5)
+                    .lineLimit(4)
                     .minimumScaleFactor(0.5)
                     .paint(.white, foil: 0, in: mode)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -574,7 +578,7 @@ private struct CardBack: View {
                                 .paint(.white.opacity(0.55), foil: 0, in: mode)
                             Text(note.1)
                                 .font(.system(size: 12.5, weight: .semibold))
-                                .lineLimit(2)
+                                .lineLimit(3)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .paint(.white.opacity(0.95), foil: 0, in: mode)
                         }

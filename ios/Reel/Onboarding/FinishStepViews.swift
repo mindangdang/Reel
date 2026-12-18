@@ -341,6 +341,7 @@ struct DoneStepView: View {
                 facts: facts,
                 about: about,
                 photoIsAI: model.photoIsAI,
+                isAgeVerified: !model.ageIsSelfReported,
                 teammate: teammate.map { tr("\($0) 님과 한 팀") },
                 socials: SocialKind.allCases.compactMap { kind in model.socials[kind.rawValue].map { kind.title + " @" + $0 } }
             ))

@@ -41,6 +41,8 @@ struct ReelLogoLine: Shape {
 struct ReelLogoHero: View {
     /// 로고는 일단 뺐다 (2026-12-18 사용자 결정). true로 주면 로고와 빛이 다시 나온다.
     var showsLogo = true
+    /// 위에 다른 창(로그인, 약관)이 떠 있으면 true. 그동안은 진동을 내지 않는다.
+    var isQuiet = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var drawn: CGFloat = 0
@@ -174,6 +176,9 @@ struct ReelLogoHero: View {
             guard await pause(2.35) else { return }
             isComplete = true
         }
+        // 문구가 떠 있는 중에 화면이 가려졌다 돌아오면 처음부터 다시 떠오르게 한다.
+        firstShown = false
+        secondShown = false
         let phrases = Self.phrases
         var turn = 0
         while !Task.isCancelled {
@@ -210,7 +215,9 @@ struct ReelLogoHero: View {
 
         withAnimation(.easeOut(duration: 1.0)) { firstShown = true }
         withAnimation(.easeOut(duration: 1.0).delay(0.28)) { secondShown = true }
-        if !didGreet {
+        if isQuiet {
+            // 다른 창을 보는 동안에는 조용히
+        } else if !didGreet {
             didGreet = true
             UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.85)
             guard await pause(0.12) else { return false }

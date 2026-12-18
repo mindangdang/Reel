@@ -128,19 +128,24 @@ final class OnboardingModel {
         path.append(next)
     }
 
-    /// 전화번호 인증으로 가입하는 중인지. PASS 화면의 "전화번호로 인증하기"가 켜고, PASS 화면으로 돌아오면 꺼진다.
-    var usesPhoneSignup = false
+    /// 전화번호 인증으로 가입하는 중인지. 따로 켜고 끄지 않고 지나온 화면(path)으로 정한다:
+    /// 전화번호 화면을 지나왔으면 그 길이고, PASS 화면이나 동의 화면으로 돌아오면 저절로 PASS 길이다.
+    /// (화면이 나타날 때 끄는 방식은, 밀어서 뒤로 가다 취소하면 값만 바뀌어 "다음"이 멈추는 문제가 있었다.)
+    var usesPhoneSignup: Bool { path.contains(.phone) }
     /// 지금 거치는 단계 순서
     var flow: [OnboardingStep] { usesPhoneSignup ? OnboardingStep.phoneFlow : OnboardingStep.flow }
     /// 진행 막대에서 이 단계가 차지하는 정도 (동의가 첫 칸)
     func progress(_ step: OnboardingStep) -> CGFloat {
-        CGFloat((flow.firstIndex(of: step) ?? 0) + 2) / CGFloat(flow.count + 1)
+        // 전화번호 길은 PASS 화면을 지나서 들어오므로 그 한 칸을 더 센다. 그래야 막대가 뒤로 줄지 않는다.
+        let extra = usesPhoneSignup ? 1 : 0
+        return CGFloat((flow.firstIndex(of: step) ?? 0) + 2 + extra) / CGFloat(stepCount)
     }
+    /// 진행 막대 칸 수 (동의 1칸 포함)
+    var stepCount: Int { flow.count + 1 + (usesPhoneSignup ? 1 : 0) }
 
     /// PASS 화면에서 전화번호 인증으로 갈아탄다.
     func startPhoneSignup() {
         guard path.last == .identity else { return }
-        usesPhoneSignup = true
         verifiedAge = nil
         path.append(.phone)
     }
@@ -169,7 +174,8 @@ final class OnboardingModel {
         ageIsSelfReported = false
         birthDate = nil
         if let gender = identity.gender { self.gender = gender }
-        if let phone = identity.phone, self.phone.isEmpty { self.phone = phone.plainDigits }
+        // PASS가 알려 준 번호가 확인된 번호다. 전화번호 길에서 적다 만 번호가 있어도 덮어쓴다.
+        if let phone = identity.phone { self.phone = phone.plainDigits }
     }
 
     /// 가입을 저장하고(서비스), 성공하면 적은 값을 앱에 넘긴다. 가입의 마지막 버튼이 부른다.
@@ -185,7 +191,6 @@ final class OnboardingModel {
         country = PhoneCountry.all[0]
         phone = ""
         verifiedAge = nil
-        usesPhoneSignup = false
         birthDate = nil
         ageIsSelfReported = false
         photo = nil

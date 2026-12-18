@@ -264,22 +264,25 @@ struct BirthStepView: View {
     @Environment(OnboardingModel.self) private var model
     @State private var date = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2000, month: 1, day: 1)) ?? .now
     @State private var isUnderage = false
+    /// 날짜를 한 번이라도 골라야 넘어간다. 미리 놓인 날짜 그대로 "다음"만 눌러 지나가지 않게 한다.
+    @State private var didPick = false
+    @State private var asksToPick = false
 
     var body: some View {
         OnboardingPage(
             title: tr("생일을 알려 주세요"),
-            subtitle: isUnderage ? tr("Reel은 만 19세부터 쓸 수 있어요.") : tr("상대에게는 나이만 보여요."),
-            isWarning: isUnderage,
+            subtitle: isUnderage ? tr("Reel은 만 19세부터 쓸 수 있어요.") : asksToPick ? tr("생일을 골라 주세요.") : tr("상대에게는 나이만 보여요."),
+            isWarning: isUnderage || asksToPick,
             progress: model.progress(.birth)
         ) {
             DatePicker("", selection: $date, in: ...Date.now, displayedComponents: .date)
                 .datePickerStyle(.wheel)
                 .labelsHidden()
                 .frame(maxWidth: 340)
-                .onChange(of: date) { isUnderage = false }
+                .onChange(of: date) { isUnderage = false; asksToPick = false; didPick = true }
                 .accessibilityLabel(tr("생일"))
         } footer: {
-            OnboardingPrimaryButton(title: tr("다음")) {
+            OnboardingPrimaryButton(title: tr("다음"), isReady: didPick, onNotReady: { asksToPick = true }) {
                 if model.setBirth(date) {
                     model.advance(from: .birth)
                 } else {
@@ -288,6 +291,6 @@ struct BirthStepView: View {
                 }
             }
         }
-        .onAppear { if let saved = model.birthDate { date = saved } }
+        .onAppear { if let saved = model.birthDate { date = saved; didPick = true } }
     }
 }
