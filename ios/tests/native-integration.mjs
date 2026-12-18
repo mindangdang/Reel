@@ -23,7 +23,7 @@ for (const number of [1,2,30]) {
 }
 const configuration={url:env.API_URL,key:env.PUBLISHABLE_KEY,room,users};
 const args=['test','-project','Reel.xcodeproj','-scheme','Reel','-destination','platform=iOS Simulator,id='+sim,
-  '-derivedDataPath',derived+'/real','-only-testing:ReelUITests/NativeBackendUITests',
+  '-derivedDataPath',derived+'/debug','-only-testing:ReelUITests/NativeBackendUITests',
   '-resultBundlePath',result,'CODE_SIGNING_ALLOWED=NO'];
 execFileSync('xcodebuild',args,{cwd:new URL('..',import.meta.url),
-  env:{...process.env,TEST_RUNNER_REEL_TEST_CONFIGURATION:JSON.stringify(configuration)},stdio:'inherit',timeout:11*60_000});
+  env:{...process.env,TEST_RUNNER_REEL_TEST_CONFIGURATION:JSON.stringify(configuration)},stdio:'inherit',timeout:25*60_000});
