@@ -96,9 +96,8 @@ struct NativeHomeView: View {
             } catch { store.problem = error.localizedDescription }
             if service.backend?.identity == nil {
                 onboarding.begin(with: .apple)
-                store.me = User(id: "me", name: "", age: 0, gender: .other, colorIndex: 0)
-                store.inviter = nil
-                store.phase = .welcome
+                onboarding.inviter = nil
+                store.clearSession()
             }
         }
     }

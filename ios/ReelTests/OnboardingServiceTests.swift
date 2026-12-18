@@ -4,6 +4,24 @@ import XCTest
 /// 시연용 가짜 동작이 출시 빌드로 새지 않는지, 시연 서비스가 약속대로 움직이는지 시험한다.
 @MainActor
 final class OnboardingServiceTests: XCTestCase {
+    func testSessionResetClearsAccountState() {
+        let store = AppStore()
+        store.me = User(id: "me", name: "이전 사용자", age: 27, gender: .female, colorIndex: 0)
+        store.phone = "01012345678"
+        store.inviter = User(id: "friend", name: "친구", age: 27, gender: .female, colorIndex: 0)
+        store.tagline = "이전 소개"
+        store.phase = .main
+
+        store.clearSession()
+
+        XCTAssertEqual(store.me.name, "")
+        XCTAssertEqual(store.me.age, 0)
+        XCTAssertEqual(store.phone, "")
+        XCTAssertNil(store.inviter)
+        XCTAssertEqual(store.tagline, "")
+        XCTAssertEqual(store.phase, .welcome)
+    }
+
     private let photo = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
         UIColor.gray.setFill()
         context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))

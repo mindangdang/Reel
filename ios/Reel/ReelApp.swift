@@ -47,7 +47,8 @@ struct ReelApp: App {
                     if event == .signedOut && backend.identity != nil {
                         do { try await live.signOut() } catch { store.problem = error.localizedDescription }
                         onboarding.begin(with: .apple)
-                        store.phase = .welcome
+                        onboarding.inviter = nil
+                        store.clearSession()
                     }
                 }
             }

@@ -18,6 +18,14 @@ final class AppStore {
 
     func createTeam(tagline: String) { self.tagline = tagline }
 
+    func clearSession() {
+        me = User(id: "me", name: "", age: 0, gender: .other, colorIndex: 0)
+        phone = ""
+        inviter = nil
+        tagline = ""
+        phase = .welcome
+    }
+
     /// 시연: 이미 가입한 사람이 로그인했을 때. 서버가 붙으면 저장된 프로필을 불러온다.
     func demoQuickStart() {
         me.name = "하늘"
