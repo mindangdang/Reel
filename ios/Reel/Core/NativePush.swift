@@ -78,14 +78,17 @@ final class NativePush {
     private struct Event: Encodable { let event: UUID }
 
     let backend: ReelBackend
-    private let keychain = KeychainLocalStorage(service: "app.reel.apns")
+    private let keychain: KeychainLocalStorage
     private var token: Data?
     private var consent = false
     private var pending: PushTap?
     var destination: NotificationDestination?
     var registrationProblem: String?
 
-    init(backend: ReelBackend) { self.backend = backend }
+    init(backend: ReelBackend) {
+        self.backend = backend
+        keychain = KeychainLocalStorage(service: "app.reel.apns." + backend.configuration.storageScope)
+    }
 
     func receivedToken(_ token: Data) {
         self.token = token
@@ -170,10 +173,11 @@ final class NativePush {
                 device_token: token.map { String(format: "%02x",$0) }.joined(), environment: environment,
                 version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
             let result: Binding = try await backend.rpc("reconcile_apns_installation", request)
+            guard backend.identity == lease, try read()?.revision == revision.revision else { return }
             if !result.registered { throw ReelBackendError.unavailable }
             registrationProblem = nil
         } catch {
-            registrationProblem = error.localizedDescription
+            if backend.identity == lease { registrationProblem = error.localizedDescription }
         }
     }
 

@@ -2,7 +2,7 @@
 import SwiftUI
 
 // 시연용 가짜 동작. 개발 빌드(DEBUG)와 시연 빌드(REEL_DEMO)에만 들어가고, 출시 빌드에는 이 파일의 코드가 없다.
-// 문자·PASS·얼굴 확인·초대·가입 저장은 잠깐 기다린 뒤 성공으로 처리하고, 가입한 방법은 이 기기에만 기억한다.
+// PASS·얼굴 확인·초대·가입 저장은 잠깐 기다린 뒤 성공으로 처리하고, 가입한 방법은 이 기기에만 기억한다.
 
 @MainActor
 final class DemoOnboardingService: OnboardingService {
@@ -31,16 +31,6 @@ final class DemoOnboardingService: OnboardingService {
     func signIn(with provider: AuthProvider) async throws -> Bool {
         try await wait(0.9)
         return providers.contains(provider.rawValue)
-    }
-
-    func sendCode(to phone: String) async throws {
-        try await wait(0.9)
-    }
-
-    /// 네 자리면 통과하고 0000만 틀린 번호로 다룬다.
-    func checkCode(_ code: String, for phone: String) async throws {
-        try await wait(0.9)
-        if code == "0000" { throw OnboardingFailure.wrongCode }
     }
 
     func verifyIdentity() async throws -> PassIdentity {
@@ -177,9 +167,9 @@ extension OnboardingModel {
         guard path.isEmpty, let name = UserDefaults.standard.string(forKey: "step"),
               let target = OnboardingStep.allCases.first(where: { "\($0)" == name }) else { return }
         hasConsented = true
-        // 꺼 둔 단계(전화번호·성별)로는 건너뛰지 않는다.
+        // PASS가 제공하는 성별은 시연에서 건너뛴다.
         guard OnboardingStep.flow.contains(target) else { return }
-        if target.rawValue > OnboardingStep.phone.rawValue { phone = "01012345678" }
+        if target.rawValue > OnboardingStep.identity.rawValue { phone = "01012345678" }
         if target.rawValue > OnboardingStep.identity.rawValue { verifiedAge = 24; gender = .male }
         if target.rawValue > OnboardingStep.region.rawValue { setRegionName("마포구"); nickname = "하늘" }
         if target.rawValue > OnboardingStep.bio.rawValue { bio = "주말엔 새로 생긴 카페를 찾아다녀요" }

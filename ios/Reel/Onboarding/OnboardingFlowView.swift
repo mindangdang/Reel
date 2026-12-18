@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 동의 → 전화번호 → 인증번호 → A06 본인인증 → A07 얼굴 → A08 활동지역 → 프로필(이름·성별·소개·관심사) → 친구 → 선택 정보 → 완성 카드.
+// 동의 → PASS → 얼굴 → 지역 → 프로필 → 선택 정보 → 완성 카드 → 친구 초대.
 // 시스템 NavigationStack이라 왼쪽 끝을 밀면 뒤로 간다.
 
 struct OnboardingFlowView: View {
@@ -13,8 +13,6 @@ struct OnboardingFlowView: View {
             ConsentStepView()
                 .navigationDestination(for: OnboardingStep.self) { step in
                     switch step {
-                    case .phone: PhoneStepView()
-                    case .code: CodeStepView()
                     case .identity: IdentityStepView()
                     case .face: FaceStepView()
                     case .region: RegionStepView()

@@ -50,6 +50,7 @@ actor MessageOutbox {
     private let directory: URL
     private var loaded: [UUID: DiskState] = [:]
     private var generations: [UUID: UUID] = [:]
+    private var retiredSequence: UInt64 = 0
     private let maxOperations = 50
     private let maxAutomaticRetries = 5
     private let automaticAge: TimeInterval = 86_400
@@ -59,6 +60,7 @@ actor MessageOutbox {
     }
 
     func open(_ lease: SessionIdentity) throws {
+        guard lease.sequence > retiredSequence else { throw ReelBackendError.superseded }
         if generations[lease.account] == lease.generation { return }
         let url = file(for: lease.account)
         var state = DiskState(version: 1, operations: [])
@@ -166,6 +168,7 @@ actor MessageOutbox {
     }
 
     func clear(_ lease: SessionIdentity) throws {
+        retiredSequence = max(retiredSequence, lease.sequence)
         guard generations[lease.account] == nil || generations[lease.account] == lease.generation else {
             throw ReelBackendError.superseded
         }

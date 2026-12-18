@@ -2,7 +2,7 @@ import CoreLocation
 import SwiftUI
 
 // 온보딩의 상태와 검증. 화면은 이 값을 읽고 고치기만 하고, 서버와 닿는 일은 service(OnboardingService)에 맡긴다.
-// 순서: 동의 → 전화번호 → 인증번호 → 본인인증 → 얼굴 → 지역 → 닉네임·성별·소개 → 관심사 → 친구 → 선택 정보 → 완성 카드.
+// 순서: 동의 → PASS → 얼굴 → 지역 → 프로필 → 선택 정보 → 완성 카드 → 친구 초대.
 // 단계와 값은 민준님 저장소의 OnboardingScreen.tsx·ProfileForms.tsx에 맞췄다.
 
 /// 카카오는 뺐다 (2026-12-18 사용자 결정). 민준님 서버에는 카카오도 남아 있다.
@@ -23,15 +23,10 @@ enum AuthProvider: String, CaseIterable, Identifiable {
 enum OnboardingStep: Int, CaseIterable, Hashable {
     /// extras(키·MBTI 등)는 건너뛸 수 있고, done은 완성된 프로필 카드를 보여 준다.
     /// 친구 초대는 완성 카드를 본 뒤 가장 마지막에 한다 (2026-12-18 사용자 요청).
-    case phone, code, identity, face, region, nickname, gender, bio, interests, extras, done, friend
+    case identity, face, region, nickname, gender, bio, interests, extras, done, friend
 
-    /// PASS 본인인증이 전화번호·성별·생년월일·이름을 알려 주므로, 그 값을 따로 묻는 단계(전화번호·인증번호·성별)는 끈다.
-    /// 화면 코드는 남겨 두고 이 스위치로만 끈다 (2026-12-18 사용자 결정). 다시 켜려면 true로 바꾼다.
-    static let asksPassInfoSeparately = false
-    static let passInfoSteps: Set<OnboardingStep> = [.phone, .code, .gender]
-
-    /// 실제로 거치는 단계 순서
-    static let flow: [OnboardingStep] = allCases.filter { asksPassInfoSeparately || !passInfoSteps.contains($0) }
+    /// The live service inserts gender only when the identity result has no registered value.
+    static let flow: [OnboardingStep] = allCases.filter { $0 != .gender }
     /// 진행 막대 칸 수 (동의 1칸 포함)
     static let count = flow.count + 1
     /// 첫 화면(동의)의 진행 정도
@@ -42,8 +37,7 @@ enum OnboardingStep: Int, CaseIterable, Hashable {
 @MainActor
 @Observable
 final class OnboardingModel {
-    /// 서버와 닿는 일(문자, 본인인증, 얼굴 확인, 초대, 가입 저장)을 맡는다.
-    /// 개발·시연 빌드에서는 가짜로 성공하는 시연 서비스가, 출시 빌드에서는 "아직 연결되지 않음"으로 막는 서비스가 들어간다.
+    /// The live service is the default. Demo fixtures require an explicit demo launch.
     let service: OnboardingService
 
     init(service: OnboardingService? = nil) {
@@ -58,7 +52,6 @@ final class OnboardingModel {
     var country = PhoneCountry.all[0]
     /// 숫자만
     var phone = ""
-    var codeSentAt = Date()
     var verifiedAge: Int?
     var photo: UIImage?
     var isFaceVerified = false

@@ -30,12 +30,9 @@ final class OnboardingModelTests: XCTestCase {
         XCTAssertEqual(model.path.count, OnboardingStep.flow.count, "마지막 단계 뒤로는 더 가지 않는다")
     }
 
-    func testPassInfoStepsAreSwitchedOffButKept() {
-        XCTAssertFalse(OnboardingStep.asksPassInfoSeparately)
-        for step in OnboardingStep.passInfoSteps {
-            XCTAssertTrue(OnboardingStep.allCases.contains(step), "화면 코드는 남겨 둔다")
-            XCTAssertFalse(OnboardingStep.flow.contains(step), "PASS가 알려 주는 값은 따로 묻지 않는다")
-        }
+    func testProviderOwnsPhoneVerification() {
+        XCTAssertEqual(OnboardingStep.flow.first, .identity)
+        XCTAssertFalse(OnboardingStep.allCases.contains { ["phone", "code"].contains(String(describing: $0)) })
     }
 
     func testPassFillsAgeGenderAndPhone() {
@@ -109,7 +106,7 @@ final class OnboardingModelTests: XCTestCase {
         model.setRegionName("마포구")
         model.setGPS(hongdae)
         model.height = 170
-        model.path = [.phone]
+        model.path = [.identity]
         model.begin(with: .google)
         XCTAssertEqual(model.provider, .google)
         XCTAssertFalse(model.hasConsented)

@@ -362,7 +362,8 @@ struct NativeConversationView: View {
                         if let reply = message.replyText { Text(reply).font(.caption).foregroundStyle(.secondary) }
                         if let moment = message.moment {
                             NavigationLink(moment.caption ?? "모먼트 사진") {
-                                NativeMomentDetail(reference: moment, room: model.conversation.id, mine: message.mine, backend: model.backend) {
+                                NativeMomentDetail(reference: moment, room: model.conversation.id, message: message.id,
+                                                   mine: message.mine, backend: model.backend) {
                                     Task { await model.load(cursor: nil) }
                                 }
                             }

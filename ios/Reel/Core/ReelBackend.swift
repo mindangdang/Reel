@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Supabase
 
@@ -6,6 +7,11 @@ struct ReelConfiguration {
     let key: String
     let invitationOrigin: URL?
     let passBridge: URL?
+
+    var storageScope: String {
+        let origin = url.absoluteString.hasSuffix("/") ? String(url.absoluteString.dropLast()) : url.absoluteString
+        return SHA256.hash(data: Data(origin.utf8)).map { String(format: "%02x",$0) }.joined()
+    }
 
     static let callback = URL(string: "reel://auth-callback")!
     static let passCallback = URL(string: "reel://pass-callback")!
@@ -72,6 +78,7 @@ enum ReelBackendError: LocalizedError {
 struct SessionIdentity: Hashable, Sendable {
     let account: UUID
     let generation: UUID
+    let sequence: UInt64
 }
 
 struct EmptyBody: Codable {}
@@ -83,12 +90,13 @@ private struct ActionBody<Body: Encodable>: Encodable { let action: String; let 
 final class ReelBackend {
     let configuration: ReelConfiguration
     let supabase: SupabaseClient
-    let outbox = MessageOutbox()
-    let drafts = MomentDraftStore()
+    let outbox: MessageOutbox
+    let drafts: MomentDraftStore
     let images = PrivateMediaCache()
     private let http: URLSession
     private(set) var identity: SessionIdentity?
     private var epoch = UUID()
+    private var sequence: UInt64 = 0
     private(set) var restoring = false
     #if DEBUG
     private var droppedTestAcknowledgement = false
@@ -96,7 +104,10 @@ final class ReelBackend {
 
     init(configuration: ReelConfiguration) {
         self.configuration = configuration
-        let storage = KeychainLocalStorage(service: "app.reel.session." + (configuration.url.host ?? ""))
+        let storage = KeychainLocalStorage(service: "app.reel.session." + configuration.storageScope)
+        let directory = URL.applicationSupportDirectory.appending(path: "ReelBackend").appending(path: configuration.storageScope)
+        outbox = MessageOutbox(directory: directory.appending(path: "Outbox"))
+        drafts = MomentDraftStore(base: directory.appending(path: "Moments"))
         let settings = URLSessionConfiguration.ephemeral
         settings.urlCache = nil
         settings.httpCookieStorage = nil
@@ -130,12 +141,13 @@ final class ReelBackend {
         defer { restoring = false }
         let session = try await supabase.auth.session
         guard expected == epoch else { throw ReelBackendError.superseded }
-        identity = SessionIdentity(account: session.user.id, generation: epoch)
+        try establish(session, attempt: expected)
     }
 
     func establish(_ session: Session, attempt: UUID) throws {
         guard attempt == epoch, identity == nil else { throw ReelBackendError.superseded }
-        identity = SessionIdentity(account: session.user.id, generation: epoch)
+        sequence += 1
+        identity = SessionIdentity(account: session.user.id, generation: epoch, sequence: sequence)
     }
 
     func beginAuthentication() throws -> UUID {

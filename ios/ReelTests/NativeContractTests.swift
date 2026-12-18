@@ -30,7 +30,7 @@ final class NativeContractTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let account = UUID()
         let room = ConversationID(scope: .group,id: UUID())
-        let first = SessionIdentity(account: account,generation: UUID())
+        let first = SessionIdentity(account: account,generation: UUID(),sequence: 1)
         let initial = MessageOutbox(directory: folder)
         try await initial.open(first)
         try await initial.enqueue(first,in: room,text: "테스트",reply: nil)
@@ -38,7 +38,7 @@ final class NativeContractTests: XCTestCase {
         let original = try XCTUnwrap(sending)
         XCTAssertEqual(original.state,.sending)
         let reopened = MessageOutbox(directory: folder)
-        let second = SessionIdentity(account: account,generation: UUID())
+        let second = SessionIdentity(account: account,generation: UUID(),sequence: 2)
         try await reopened.open(second)
         let reclaimed = try await reopened.claim(second,in: room)
         XCTAssertEqual(reclaimed?.id,original.id)
@@ -57,6 +57,24 @@ final class NativeContractTests: XCTestCase {
         } catch ReelBackendError.superseded {}
         try await reopened.clear(second)
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appending(path: account.uuidString+".json").path))
+        do {
+            try await reopened.open(first)
+            XCTFail("A delayed task could reopen the signed-out account")
+        } catch ReelBackendError.superseded {}
+        let newSession = SessionIdentity(account: account,generation: UUID(),sequence: 3)
+        try await reopened.open(newSession)
+        let relogged = try await reopened.entries(newSession,in: room)
+        XCTAssertTrue(relogged.isEmpty)
+    }
+
+    func testLocalStorageScopesIncludePort() throws {
+        func settings(_ raw: String) throws -> ReelConfiguration {
+            ReelConfiguration(url:try XCTUnwrap(URL(string:raw)),key:"fixture",invitationOrigin:nil,passBridge:nil)
+        }
+        XCTAssertEqual(try settings("https://example.test:444").storageScope,
+                       try settings("https://example.test:444/").storageScope)
+        XCTAssertNotEqual(try settings("https://example.test:443").storageScope,
+                          try settings("https://example.test:444").storageScope)
     }
 
     func testDecodeRealServerOnboardingFixture() throws {

@@ -1,4 +1,5 @@
 import PhotosUI
+import Supabase
 import SwiftUI
 
 private struct MomentStatus: Decodable {
@@ -159,15 +160,23 @@ struct NativeMomentComposer: View {
 struct NativeMomentDetail: View {
     let reference: NativeMessage.MomentReference
     let room: UUID
+    let message: UUID
     let mine: Bool
     let backend: ReelBackend
     let onDelete: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var photo: PrivateImage?
     @State private var reactions: [MomentReactions.Reaction] = []
     @State private var problem: String?
     @State private var loading = false
     @State private var confirmsDelete = false
+    @State private var revision = UUID()
+
+    private struct ReadScope: Equatable {
+        let phase: ScenePhase
+        let revision: UUID
+    }
 
     var body: some View {
         ScrollView {
@@ -191,7 +200,11 @@ struct NativeMomentDetail: View {
             }.padding()
         }
         .navigationTitle("모먼트")
-        .task { await load() }
+        .task(id: ReadScope(phase: scenePhase, revision: revision)) {
+            if scenePhase == .active { await load() }
+            else { photo = nil; reactions = [] }
+        }
+        .task(id: scenePhase) { if scenePhase == .active { await watchAccess() } }
         .onDisappear { photo = nil }
         .confirmationDialog("사진을 삭제할까요?", isPresented: $confirmsDelete) {
             Button("삭제", role: .destructive) { delete() }
@@ -199,10 +212,11 @@ struct NativeMomentDetail: View {
     }
 
     private func load() async {
-        guard !loading, let lease = backend.identity else { return }
+        guard let lease = backend.identity else { return }
+        let expected = revision
         loading = true
         photo = nil
-        defer { loading = false }
+        defer { if expected == revision { loading = false } }
         do {
             let allowed: MomentReactions = try await backend.action("group_moments","reactions",MomentRequest(room: room,id: reference.id))
             let key = PrivateMediaCache.Key(identity: lease, resource: reference.id, revision: reference.id.uuidString, variant: .moment)
@@ -210,14 +224,52 @@ struct NativeMomentDetail: View {
                 try await backend.moment("read", room: room, id: reference.id)
             }
             try backend.verify(lease)
+            guard expected == revision, scenePhase == .active else { return }
             reactions = allowed.reactions
             photo = loaded
             problem = nil
         } catch {
+            guard expected == revision, !Task.isCancelled else { return }
             await backend.images.invalidate(lease.account, resource: reference.id)
-            reactions = []
-            if !Task.isCancelled { problem = error.localizedDescription }
+            if expected == revision, !Task.isCancelled {
+                reactions = []
+                problem = error.localizedDescription
+            }
         }
+    }
+
+    private func watchAccess() async {
+        guard let lease = backend.identity else { return }
+        let realtime = backend.supabase.realtimeV2
+        let channel = realtime.channel("reel-moment:" + UUID().uuidString)
+        let privacy = channel.postgresChange(AnyAction.self, table: "chat_policy_revisions",
+            filter: .eq("viewer", value: lease.account.uuidString.lowercased()))
+        let updated = channel.postgresChange(AnyAction.self, table: "messages",
+            filter: .eq("id", value: message.uuidString.lowercased()))
+        do {
+            try await channel.subscribeWithError()
+            invalidateView()
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { for await _ in privacy { await invalidateView() } }
+                group.addTask { for await _ in updated { await invalidateView() } }
+                group.addTask {
+                    for await status in channel.statusChange where status != .subscribed {
+                        await invalidateView()
+                    }
+                }
+                await group.waitForAll()
+            }
+        } catch {
+            if !Task.isCancelled { invalidateView() }
+        }
+        await realtime.removeChannel(channel)
+    }
+
+    private func invalidateView() {
+        guard !Task.isCancelled else { return }
+        photo = nil
+        reactions = []
+        revision = UUID()
     }
 
     private func updateReaction(_ emoji: String?) {

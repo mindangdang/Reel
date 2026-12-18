@@ -62,7 +62,7 @@ final class LiveOnboardingService: OnboardingService {
     let backend: ReelBackend?
     let push: NativePush?
     private let browser = BrowserSession()
-    private let keychain = KeychainLocalStorage(service: "app.reel.invitation")
+    private let keychain: KeychainLocalStorage
     private var authenticating = false
     private(set) var progress: NativeOnboardingState?
     private(set) var incomingToken: String?
@@ -73,6 +73,7 @@ final class LiveOnboardingService: OnboardingService {
     init(backend: ReelBackend?) {
         self.backend = backend
         push = backend.map(NativePush.init(backend:))
+        keychain = KeychainLocalStorage(service: "app.reel.invitation." + (backend?.configuration.storageScope ?? "unconfigured"))
     }
 
     func requiredBackend() throws -> ReelBackend {
@@ -358,8 +359,6 @@ final class LiveOnboardingService: OnboardingService {
         return bytes.map { String(format: "%02x", $0) }.joined()
     }
 
-    func sendCode(to phone: String) async throws { throw OnboardingFailure.notConnected }
-    func checkCode(_ code: String, for phone: String) async throws { throw OnboardingFailure.notConnected }
     func sendInvites(to phones: [String]) async throws { throw OnboardingFailure.notConnected }
     func makeAIPhotos(from original: UIImage) async throws -> AIPhotoResult { throw OnboardingFailure.notConnected }
     func deleteAccount() { }

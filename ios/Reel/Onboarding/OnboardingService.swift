@@ -1,20 +1,12 @@
 import SwiftUI
 
-// 온보딩에서 서버(또는 외부 서비스)와 닿는 일을 한곳에 모은 약속.
-// 화면은 이 약속만 부르고, 누가 실제로 처리하는지는 모른다. 그래서 서버를 붙일 때 화면을 다시 쓰지 않아도 된다.
-//
-//   개발·시연 빌드(DEBUG 또는 REEL_DEMO): DemoOnboardingService. 잠깐 기다린 뒤 가짜로 성공한다.
-//   출시 빌드(Release): UnconnectedOnboardingService. 모든 요청을 "아직 연결되지 않음"으로 막는다.
-//
-// 서버를 붙일 때는 이 약속을 지키는 새 서비스를 만들어 OnboardingBuild.makeService()에서 돌려주면 된다.
+// Onboarding uses the live server by default. An explicit demo build or launch injects fixtures.
 
 enum OnboardingFailure: Error, Equatable {
     /// 아직 서버에 연결되지 않은 빌드
     case notConnected
     /// 연결 문제 등으로 실패. 다시 시도할 수 있다.
     case failed
-    /// 인증번호가 다름
-    case wrongCode
     /// 만 19세 미만
     case underage
     /// 얼굴 확인을 통과하지 못함
@@ -40,10 +32,6 @@ struct PassIdentity: Equatable {
 protocol OnboardingService: AnyObject {
     /// 로그인(또는 가입 시작). 이미 가입한 계정이면 참.
     func signIn(with provider: AuthProvider) async throws -> Bool
-    /// 인증번호 문자를 보낸다. phone은 국가 번호를 붙인 번호.
-    func sendCode(to phone: String) async throws
-    /// 인증번호를 확인한다. 다르면 wrongCode.
-    func checkCode(_ code: String, for phone: String) async throws
     /// PASS 본인인증. 만 나이를 돌려준다. 19세 미만이면 underage.
     func verifyIdentity() async throws -> PassIdentity
     /// 얼굴 사진으로 본인 확인. 통과하지 못하면 rejected.

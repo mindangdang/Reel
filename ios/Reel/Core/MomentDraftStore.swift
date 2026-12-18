@@ -55,10 +55,12 @@ struct MomentDraft: Codable, Identifiable, Sendable {
 actor MomentDraftStore {
     private let base: URL
     private var generations: [UUID: UUID] = [:]
+    private var retiredSequence: UInt64 = 0
 
     init(base: URL = URL.applicationSupportDirectory.appending(path: "ReelMomentDrafts")) { self.base = base }
 
     func open(_ lease: SessionIdentity) throws {
+        guard lease.sequence > retiredSequence else { throw ReelBackendError.superseded }
         if generations[lease.account] == lease.generation { return }
         try ensureDirectory(base)
         try ensureDirectory(ownerDirectory(lease.account))
@@ -110,6 +112,7 @@ actor MomentDraftStore {
     }
 
     func clear(_ lease: SessionIdentity) throws {
+        retiredSequence = max(retiredSequence, lease.sequence)
         guard generations[lease.account] == nil || generations[lease.account] == lease.generation else {
             throw ReelBackendError.superseded
         }

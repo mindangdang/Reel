@@ -24,8 +24,6 @@ final class OnboardingServiceTests: XCTestCase {
         let service = LiveOnboardingService(backend: nil)
         let model = OnboardingModel(service: service)
         await assertNotConnected({ _ = try await service.signIn(with: .apple) }, "로그인")
-        await assertNotConnected({ try await service.sendCode(to: "+82 10-1234-5678") }, "문자 보내기")
-        await assertNotConnected({ try await service.checkCode("1234", for: "+82 10-1234-5678") }, "인증번호 확인")
         await assertNotConnected({ _ = try await service.verifyIdentity() }, "본인인증")
         await assertNotConnected({ try await service.checkFace(photo) }, "얼굴 확인")
         await assertNotConnected({ try await service.sendInvites(to: ["+82 10-1234-5678"]) }, "초대")
@@ -62,16 +60,11 @@ final class OnboardingServiceTests: XCTestCase {
         return demo
     }
 
-    func testDemoCode() async throws {
-        let demo = makeDemo()
-        try await demo.sendCode(to: "+82 10-1234-5678")
-        try await demo.checkCode("1234", for: "+82 10-1234-5678")
-        do {
-            try await demo.checkCode("0000", for: "+82 10-1234-5678")
-            XCTFail("0000은 틀린 번호로 다룬다")
-        } catch {
-            XCTAssertEqual(error as? OnboardingFailure, .wrongCode)
-        }
+    func testPhoneFormattingForDemoContactDisplay() {
+        let region = PhoneCountry.all[0]
+        let international = "+82 10-1234-5678"
+        XCTAssertEqual(region.digits(from: international), "01012345678")
+        XCTAssertEqual(region.key(international), region.key("010-1234-5678"))
     }
 
     func testForcedFailureHappensOnce() async throws {
