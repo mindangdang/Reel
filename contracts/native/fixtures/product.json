@@ -83,21 +83,22 @@
   },
   "creditState": {
     "balance": 80,
-    "dailyCap": 30,
+    "dailyCap": 20,
     "debt": 0,
     "earnedToday": 0,
     "cost": {
-      "interest": 10,
-      "pair": 10,
-      "program": 10,
-      "recall": 10
+      "interest": 0,
+      "pair": 0,
+      "program": 0,
+      "recall": 0
     },
     "entries": [
       {
         "id": "10000000-0000-4000-8000-000000000015",
         "delta": -20,
         "reason": "v15_deposit",
-        "at": "2026-12-18T08:00:00+00:00"
+        "at": "2026-12-18T08:00:00+00:00",
+        "source": "escrow"
       }
     ]
   },
