@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const { runV15Socialing } = require('./socialing-v15.cjs');
+const { runV15Socialing, reissueFriendInvitation } = require('./socialing-v15.cjs');
 
 const fixture = (mode, ...args) => execFileSync(process.execPath,
   [require.resolve('./socialing-db.mjs'), 'browser-' + mode, ...args], { encoding: 'utf8' }).trim();
@@ -81,6 +81,21 @@ async function runSocialing({ base, browser, button, heading, text, visible, ope
       }
       await visible(heading(page, welcome));
     }
+  }
+
+  if (process.env.DONGNE_E2E_INVITE_REISSUE_ONLY==='1') {
+    fixture('v15-enable');
+    await signup(a, 'reissue', undefined, '친구와 함께 가입하기', 'Google');
+    await button(a, '친구 초대 링크 만들기').click();
+    await button(a, '초대 링크 직접 보기').click();
+    const reveal = a.getByText(/http:\/\/(?:localhost|127\.0\.0\.1):\d+\/friend-team-invite\/[0-9a-f]{64}/);
+    await visible(reveal);
+    const original = (await reveal.textContent()).trim();
+    const replacement = await reissueFriendInvitation(a, { button, visible }, original);
+    await open(b, original, text(b, '취소된 초대장이에요'));
+    await open(b, replacement, heading(b, '친구와 함께 시작할래요?'));
+    console.log('PASS browser reissue invalidates the original URL and reveals only the replacement');
+    return;
   }
 
   async function makeTeam(owner, partner, first, second) {

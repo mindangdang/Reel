@@ -146,14 +146,7 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
       } finally {
         await ownInvitation.close();
       }
-      await button(first, '초대 링크 숨기기').click();
-      await visible(button(first, '초대 링크 직접 보기'));
-      await button(first, '새 초대 링크 만들기').click();
-      await button(first, '기존 링크를 무효로 하고 새 링크 만들기').click();
-      await button(first, '초대 링크 직접 보기').click();
-      await visible(reveal);
-      const replacement = (await reveal.textContent()).trim();
-      assert.ok(replacement !== invite, 'Reissue must generate a different invitation URL');
+      const replacement = await reissueFriendInvitation(first, { button, visible }, invite);
       await open(second, invite, text(second, '취소된 초대장이에요'));
       await shot(second, '390-dark-cancelled-invitation');
       invite = replacement;
@@ -768,4 +761,47 @@ async function checkInvitationFlow({ browser, sender, recipient, senderName, rec
   console.log('PASS V17.2 invitation: existing login, account switch, retry and expiry with unchanged issued URLs and reciprocal connection');
 }
 
-module.exports = { runV15Socialing };
+async function reissueFriendInvitation(page, { button, visible }, original) {
+  await button(page, '초대 링크 숨기기').click();
+  await visible(button(page, '초대 링크 직접 보기'));
+  await button(page, '새 초대 링크 만들기').click();
+  const rpc = '**/rest/v1/rpc/v15_team_onboarding';
+  let releaseReply;
+  let continueReply;
+  const reply = new Promise((resolve) => { releaseReply = resolve; });
+  const continued = new Promise((resolve) => { continueReply = resolve; });
+  const isInvite = (request) => request.method() === 'POST' && request.postDataJSON()?.action === 'invite';
+  const holdReissue = async (route) => {
+    if (!isInvite(route.request())) return route.fallback();
+    await reply;
+    try {
+      await route.continue();
+    } finally {
+      continueReply();
+    }
+  };
+  await page.route(rpc, holdReissue);
+  let held = false;
+  try {
+    const requested = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith('/v15_team_onboarding')
+      && isInvite(request));
+    await button(page, '기존 링크를 무효로 하고 새 링크 만들기').click();
+    await requested;
+    held = true;
+    assert.equal(await button(page, '초대 링크 직접 보기').count(), 0,
+      'The old invitation must remain hidden while reissue is in flight');
+  } finally {
+    releaseReply();
+    if (held) await continued;
+    await page.unroute(rpc, holdReissue);
+  }
+  await visible(button(page, '초대 링크 직접 보기'));
+  await button(page, '초대 링크 직접 보기').click();
+  const revealed = page.getByText(/http:\/\/(?:localhost|127\.0\.0\.1):\d+\/friend-team-invite\/[0-9a-f]{64}/);
+  await visible(revealed);
+  const replacement = (await revealed.textContent()).trim();
+  assert.notEqual(replacement, original, 'Reissue must generate a different invitation URL');
+  return replacement;
+}
+
+module.exports = { runV15Socialing, reissueFriendInvitation };
