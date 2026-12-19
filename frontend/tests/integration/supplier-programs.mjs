@@ -499,6 +499,12 @@ try {
     assert.equal(psql(`select count(*) from app_private.experience_finance where cohort=${literal(nextCopy.id)}`), '0');
     assert.equal(psql(`select array_agg(user_id)::text from public.notifications where
       path=${literal('/experiences/' + nextCopy.id)} and title='저장한 활동의 새 기수가 열렸어요'`), '{' + account(12) + '}');
+    const repeatNotice = psql(`select id from public.notifications where user_id=${literal(account(12))}
+      and path=${literal('/experiences/' + nextCopy.id)} and title='저장한 활동의 새 기수가 열렸어요'`);
+    const resolveRepeatNotice = (user) =>
+      sqlCall(user, null, `public.native_push_destination(${literal(repeatNotice)}::uuid)`);
+    assert.deepEqual(resolveRepeatNotice(12), { kind: 'experience', id: nextCopy.id });
+    assert.deepEqual(resolveRepeatNotice(13), { kind: 'inbox' });
     assert.equal(follow(12, 'mine')[0].status, 'RECRUITING');
     assert.equal(follow(12, 'remove', { id: cohort }), true);
     assert.deepEqual(follow(12, 'mine'), []);

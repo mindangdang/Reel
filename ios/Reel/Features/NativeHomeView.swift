@@ -17,7 +17,7 @@ struct NativeHomeView: View {
             if let backend = service.backend {
                 NavigationStack { NativeMatchingView(model: NativeMatchingModel(backend: backend)) }
                     .tabItem { Label("소셜링", systemImage: "person.2.wave.2") }.tag(0)
-                NavigationStack { NativeActivities(backend: backend) }
+                NavigationStack { NativeActivities(backend: backend, region: service.progress?.region ?? "") }
                     .tabItem { Label("활동", systemImage: "calendar") }.tag(4)
                 NavigationStack { NativeConversationList(backend: backend) }
                     .tabItem { Label("대화", systemImage: "bubble.left.and.bubble.right") }.tag(1)
@@ -74,6 +74,8 @@ struct NativeHomeView: View {
                         NativeConversationView(model: ConversationModel(conversation:.init(scope:.direct,id:id),backend:backend),title:"개인 대화")
                     case ("appointment",let id?):
                         NativeAppointmentView(id:id,backend:backend)
+                    case ("experience", let id?):
+                        NativeActivityDetails(id: id, backend: backend)
                     default:
                         NativeInboxView(backend:backend,push:service.push)
                     }
