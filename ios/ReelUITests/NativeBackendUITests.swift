@@ -255,6 +255,7 @@ final class NativeBackendUITests: XCTestCase {
             "REEL_NATIVE_TEST_PASSWORD": config.users[0].password,
             "REEL_NATIVE_TEST_MOMENT_JPEG": momentJPEG,
         ]
+        app.launch()
         let conversations = app.tabBars.buttons["대화"]
         XCTAssertTrue(conversations.waitForExistence(timeout:18))
         conversations.tap()
