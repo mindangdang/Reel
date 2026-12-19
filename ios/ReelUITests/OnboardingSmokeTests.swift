@@ -13,13 +13,31 @@ final class OnboardingSmokeTests: XCTestCase {
 
     private func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[label].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 10), "버튼이 없다: \(label)", file: file, line: line)
+        // 존재만으로는 애니메이션 중이거나 가려진 버튼을 누를 수 없다. 실제로 누를 수 있을 때까지 기다린다.
+        let ready = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND hittable == true"),
+            object: button
+        )
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [ready], timeout: 10),
+            .completed,
+            "누를 수 있는 버튼이 없다: \(label)",
+            file: file,
+            line: line
+        )
         button.tap()
     }
 
     private func see(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let found = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: 10), "글이 보이지 않는다: \(text)", file: file, line: line)
+    }
+
+    private func shot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     /// 시작 → 가입 → 동의(첫 화면) → PASS 실패에서 다시 → 얼굴 확인 → 지역.

@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fastPlan, isAdditiveMigration, plannedJobsPassed, runCommands, scopeFor } from './ci-checks.mjs';
+import {
+  assertBaseCurrent,
+  expectedJobsForGate,
+  fastPlan,
+  isAdditiveMigration,
+  plannedJobsPassed,
+  runCommands,
+  scopeFor,
+  validatePlanOutputs,
+} from './ci-checks.mjs';
 import { availableNames, databaseMatrices, partition, shardNames } from './test-suite-catalog.mjs';
 import { failureDetails } from './test-suite-report.mjs';
 
@@ -67,18 +76,31 @@ test('PR job plans are additive and unclassified inputs run Full CI', () => {
     ['backend/app/llm/service.py', ['ai_gateway'], ['full', 'static', 'e2e', 'ios_app']],
     ['infrastructure/supabase/functions/transit-refresh/index.ts', ['edge', 'database_needed'], ['full', 'upgrade_needed']],
     ['infrastructure/supabase/migrations/202612190175_normalize_regions.sql', ['database_needed', 'upgrade_needed', 'legacy'], ['full']],
-    ['ios/Reel/Style.swift', ['ios_app', 'ios_ui'], ['full', 'static', 'ios_release', 'database_needed']],
+    ['AGENTS.md', [], ['static', 'database_needed', 'e2e', 'ios_app']],
+    ['ios/docs/sub/guide.md', [], ['static', 'ios_app']],
+    ['backend/docs/guide.md', [], ['static', 'ai_gateway']],
+    ['ios/Reel/Style.swift', ['ios_app', 'ios_ui', 'ios_release'], ['full', 'static', 'database_needed']],
+    ['ios/Reel/Team/TeamFlowView.swift', ['ios_app', 'ios_ui', 'ios_release'], ['full', 'static']],
     ['ios/Reel/Shared/Navigation.swift', ['ios_app', 'ios_ui', 'ios_release'], ['full', 'native_extension']],
-    ['ios/Reel/Assets.xcassets/ReelLogo.imageset/logo.png', ['ios_app', 'ios_ui'], ['full', 'ios_release']],
+    ['ios/Reel/Assets.xcassets/ReelLogo.imageset/logo.png', ['ios_app', 'ios_ui', 'ios_release'], ['full']],
     ['ios/ReelTests/OnboardingModelTests.swift', ['ios_app'], ['full', 'static', 'ios_ui', 'ios_release']],
+    ['ios/ReelUITests/OnboardingSmokeTests.swift', ['ios_app', 'ios_ui'], ['full', 'static', 'ios_release']],
     ['ios/docs/screenshots/example.jpg', [], ['static', 'ios_app']],
-    ['ios/Reel/Onboarding/FaceStepView.swift', ['ios_app', 'ios_ui', 'ios_release'], ['full', 'native_extension']],
+    ['ios/Reel/Onboarding/FaceStepView.swift', ['full', 'ios_app', 'ios_ui', 'ios_release'], []],
     ['frontend/plugins/reel-communication-notifications/ios/AvatarReference.swift', ['native_extension', 'database_needed'], ['full', 'ios_app']],
     ...['infrastructure/supabase/migrations/202612190175_fix_rls.sql',
-      'backend/app/core/settings.py', 'backend/Dockerfile', 'ios/Reel/Shared/Gateway.swift',
+      'backend/app/core/settings.py', 'backend/app/intents/schemas.py', 'backend/Dockerfile',
+      'ios/Reel/Shared/Gateway.swift', 'ios/Reel/Auth/AuthService.swift', 'ios/Reel/PaymentView.swift',
+      'ios/Reel/Onboarding/ConsentStepView.swift', 'ios/Reel/Onboarding/OnboardingService.swift',
       'infrastructure/supabase/functions/memory-photos/jpeg.ts', 'infrastructure/supabase/functions/_shared/http.ts',
+      'infrastructure/supabase/functions/pilot-apple-events/claims.ts',
       'frontend/src/features/ai/config.ts', 'frontend/src/features/example/route-contract.ts',
-      'frontend/src/features/example/connections-api.ts', 'frontend/src/features/example/api.ts', 'frontend/src/lib/pilot-payment.ts',
+      'frontend/src/features/example/connections-api.ts', 'frontend/src/features/example/api.ts',
+      'frontend/src/features/content-operations/catalogApi.ts', 'frontend/src/features/example/types.ts',
+      'frontend/src/features/example/api.tsx', 'frontend/src/app/login.tsx',
+      'frontend/src/app/friend-team-invite/[token].tsx', 'frontend/src/app/content-admin.tsx',
+      'frontend/src/app/moderation.tsx', 'frontend/src/lib/pilot-payment.ts', 'frontend/app.json',
+      'infrastructure/supabase/config.toml',
       'package-lock.json', 'scripts/test-suites.mjs', '.github/workflows/checks.yml', 'unknown.txt']
       .map((path) => [path, ['full', 'audit', 'database_needed', 'upgrade_needed', 'ios_release'], []]),
   ];
@@ -87,6 +109,29 @@ test('PR job plans are additive and unclassified inputs run Full CI', () => {
     for (const key of enabled) assert.equal(scope[key], true, path + ' enables ' + key);
     for (const key of disabled) assert.equal(scope[key], false, path + ' skips ' + key);
   }
+  const scopeKeys = ['full', 'static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
+    'ai_gateway', 'native_extension', 'e2e', 'web_security', 'ios_app', 'ios_ui', 'ios_release',
+    'database_needed', 'upgrade_needed'];
+  const selected = (paths) => scopeKeys.filter((key) => scopeFor(paths)[key]);
+  assert.deepEqual(selected(['docs/TESTING.md']), []);
+  assert.deepEqual(selected(['frontend/assets/icon.png']), ['static', 'export_native', 'web_security']);
+  assert.deepEqual(selected(['frontend/src/features/socialing/MatchForm.tsx']),
+    ['static', 'export_native', 'e2e', 'web_security']);
+  assert.deepEqual(selected(['backend/app/llm/service.py']), ['ai_gateway']);
+  assert.deepEqual(selected(['infrastructure/supabase/functions/transit-refresh/index.ts']),
+    ['static', 'edge', 'database_needed']);
+  assert.deepEqual(selected(['infrastructure/supabase/migrations/202612190175_normalize_regions.sql']),
+    ['static', 'legacy', 'e2e', 'database_needed', 'upgrade_needed']);
+  assert.deepEqual(selected(['ios/Reel/Team/TeamFlowView.swift']), ['ios_app', 'ios_ui', 'ios_release']);
+  assert.deepEqual(selected(['ios/ReelTests/OnboardingModelTests.swift']), ['ios_app']);
+  assert.deepEqual(selected(['ios/ReelUITests/OnboardingSmokeTests.swift']), ['ios_app', 'ios_ui']);
+  assert.deepEqual(selected(['frontend/plugins/reel-communication-notifications/ios/AvatarReference.swift']),
+    ['static', 'export_native', 'native_extension', 'database_needed']);
+  assert.deepEqual(selected(['docs/TESTING.md', 'backend/app/llm/service.py']), ['ai_gateway']);
+  assert.deepEqual(selected([
+    'infrastructure/supabase/migrations/202612190175_normalize_regions.sql',
+    'frontend/src/features/socialing/MatchForm.tsx',
+  ]), ['static', 'export_native', 'legacy', 'e2e', 'web_security', 'database_needed', 'upgrade_needed']);
   const multi = scopeFor([
     'frontend/src/features/socialing/MatchForm.tsx',
     'backend/app/llm/service.py',
@@ -131,9 +176,9 @@ test('PR planning includes moved paths, widens for active DB changes, and valida
     git('commit', '-qm', label);
     return git('rev-parse', 'HEAD');
   };
-  const runPlan = (base, head, tested = '') => {
+  const runPlan = (base, head, tested = '', event = 'pull_request') => {
     const run = spawnSync(process.execPath, [join(import.meta.dirname, 'ci-checks.mjs'), 'plan'], {
-      cwd, env: { ...process.env, GITHUB_OUTPUT: '', GITHUB_STEP_SUMMARY: '', GITHUB_EVENT_NAME: 'pull_request',
+      cwd, env: { ...process.env, GITHUB_OUTPUT: '', GITHUB_STEP_SUMMARY: '', GITHUB_EVENT_NAME: event,
         GITHUB_SHA: tested, CI_BASE_SHA: base, CI_HEAD_SHA: head }, encoding: 'utf8',
     });
     return run;
@@ -162,6 +207,11 @@ test('PR planning includes moved paths, widens for active DB changes, and valida
   assert.equal(plan(base, head).base, base);
   assert.equal(plan(base, head).full, 'true');
   assert.equal(plan('a'.repeat(40), head).full, 'true');
+  assert.equal(plan('not-a-sha', head).full, 'true');
+  assert.equal(plan(head, head).full, 'true');
+  for (const event of ['push', 'merge_group', 'workflow_dispatch', 'schedule']) {
+    assert.equal(plan(ancestor, head, '', event).full, 'true', event);
+  }
   const directory = join(cwd, 'infrastructure/supabase/migrations');
   mkdirSync(directory, { recursive: true });
   const migration = join(directory, '0001_fix.sql');
@@ -184,6 +234,16 @@ test('PR planning includes moved paths, widens for active DB changes, and valida
   assert.equal(plan(base, head, merged).full, 'true');
   assert.match(runPlan(base, head, head).stderr, /workflow event SHA/);
   assert.match(runPlan(base, ancestor, merged).stderr, /merge parents/);
+  git('checkout', '-qb', 'rename', ancestor);
+  mkdirSync(join(cwd, 'frontend/src/features/socialing'), { recursive: true });
+  writeFileSync(join(cwd, 'frontend/src/features/socialing/MatchForm.tsx'), 'fixture');
+  const renameBase = commit('frontend fixture');
+  mkdirSync(join(cwd, 'backend/app/llm'), { recursive: true });
+  git('mv', 'frontend/src/features/socialing/MatchForm.tsx', 'backend/app/llm/service.py');
+  const renamed = plan(renameBase, commit('move frontend code to Python'));
+  assert.equal(renamed.full, 'false');
+  assert.equal(renamed.e2e, 'true');
+  assert.equal(renamed.ai_gateway, 'true');
 });
 
 test('CI results reject an incomplete required job and accept explicitly planned skips', () => {
@@ -204,13 +264,125 @@ test('CI results reject an incomplete required job and accept explicitly planned
   for (const result of ['success', 'failure', 'cancelled', undefined]) {
     assert.equal(plannedJobsPassed({ ...results, upgrade: { result } }, expected), false);
   }
-  const outcome = spawnSync(process.execPath, ['scripts/ci-checks.mjs', 'result'], {
-    env: { ...process.env, CI_EXPECTED: JSON.stringify(expected),
-      CI_RESULTS: JSON.stringify({ ...results, plan: { result: 'cancelled' } }) },
-    encoding: 'utf8',
-  });
+  const outputs = Object.fromEntries(Object.entries({ ...scopeFor(['README.md']), base: 'a'.repeat(40) })
+    .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]));
+  const gateResults = {
+    'db-plan': { result: 'success' },
+    'database-integration-shards': { result: 'skipped' },
+    'database-upgrade-shards': { result: 'skipped' },
+  };
+  const runGate = (plan, gateResultsOverride = gateResults) => spawnSync(
+    process.execPath,
+    ['scripts/ci-checks.mjs', 'result'],
+    {
+      env: {
+        ...process.env,
+        CI_BASE_REF: '',
+        CI_BASE_SHA: '',
+        CI_GATE: 'database',
+        CI_PLAN: JSON.stringify(plan),
+        CI_RESULTS: JSON.stringify(gateResultsOverride),
+      },
+      encoding: 'utf8',
+    },
+  );
+  assert.equal(runGate(outputs).status, 0);
+  const outcome = runGate(outputs, { ...gateResults, 'db-plan': { result: 'cancelled' } });
   assert.equal(outcome.status, 1);
-  assert.match(outcome.stderr, /"plan":"cancelled"/);
+  assert.match(outcome.stderr, /"db-plan":"cancelled"/);
+  assert.equal(runGate({}).status, 1);
+  assert.equal(runGate({ ...outputs, database_needed: 'True' }).status, 1);
+});
+
+test('Planner output contract rejects missing, malformed and inconsistent outputs', () => {
+  const outputsFor = (paths) => Object.fromEntries(Object.entries({ ...scopeFor(paths), base: 'a'.repeat(40) })
+    .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]));
+  const docs = outputsFor(['README.md']);
+  assert.equal(validatePlanOutputs(docs, 'app'), docs);
+  assert.deepEqual(expectedJobsForGate('database', docs), {
+    'db-plan': true,
+    'database-integration-shards': false,
+    'database-upgrade-shards': false,
+  });
+  assert.deepEqual(expectedJobsForGate('app', docs), {
+    'db-plan': true,
+    quality: true,
+    database: true,
+    'ai-gateway': false,
+    'native-extension': false,
+    e2e: false,
+  });
+  const ios = { ios_app: 'true', ios_ui: 'true', ios_release: 'false' };
+  assert.deepEqual(expectedJobsForGate('ios', ios), { 'ios-plan': true, 'ios-build': true });
+  for (const invalid of [
+    {},
+    { ...docs, static: undefined },
+    { ...docs, static: 'True' },
+    { ...docs, extra: 'true' },
+    { ...docs, base: 'main' },
+    { ...docs, database: 'not-json' },
+    { ...docs, database: '{"include":[]}' },
+    { ...docs, database_needed: 'true' },
+    { ...outputsFor(['unknown.txt']), e2e: 'false' },
+  ]) {
+    assert.throws(() => validatePlanOutputs(invalid, 'app'), /CI plan/);
+  }
+  assert.throws(() => validatePlanOutputs({ ios_app: 'false', ios_ui: 'true', ios_release: 'false' }, 'ios'), /without/);
+  assert.throws(() => expectedJobsForGate('unknown', docs), /Unknown CI result gate/);
+});
+
+test('Result gates fail when the PR base advances during CI', async () => {
+  const baseSha = 'a'.repeat(40);
+  const fetchFor = (sha, ok = true, status = 200) => async (url, options) => {
+    assert.match(url, /\/repos\/mindangdang\/Reel\/branches\/main$/);
+    assert.equal(options.headers.authorization, 'Bearer test-token');
+    return { ok, status, json: async () => ({ commit: { sha } }) };
+  };
+  await assertBaseCurrent({
+    baseRef: 'main', baseSha, repository: 'mindangdang/Reel', token: 'test-token', fetchImpl: fetchFor(baseSha),
+  });
+  await assert.rejects(assertBaseCurrent({
+    baseRef: 'main', baseSha, repository: 'mindangdang/Reel', token: 'test-token', fetchImpl: fetchFor('b'.repeat(40)),
+  }), /advanced/);
+  await assert.rejects(assertBaseCurrent({
+    baseRef: 'main', baseSha, repository: 'mindangdang/Reel', token: 'test-token',
+    fetchImpl: fetchFor(baseSha, false, 503),
+  }), /HTTP 503/);
+  await assert.rejects(assertBaseCurrent({ baseRef: 'main', baseSha }), /cannot be checked/);
+  await assertBaseCurrent({});
+});
+
+test('Workflow files keep the planner and aggregate-gate contract', () => {
+  const workflow = (name) => readFileSync(join(import.meta.dirname, '..', '.github/workflows', name), 'utf8');
+  const checks = workflow('checks.yml');
+  const ios = workflow('ios-app.yml');
+  const fast = workflow('fast-checks.yml');
+  for (const key of ['base', 'full', 'static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
+    'ai_gateway', 'native_extension', 'e2e', 'web_security', 'database_needed', 'upgrade_needed',
+    'database', 'upgrade']) {
+    assert.ok(checks.includes(`${key}: \${{ steps.plan.outputs.${key} }}`), `checks output ${key}`);
+  }
+  for (const key of ['ios_app', 'ios_ui', 'ios_release']) {
+    assert.ok(ios.includes(`${key}: \${{ steps.plan.outputs.${key} }}`), `iOS output ${key}`);
+  }
+  assert.match(checks, /^  app-checks:$/m);
+  assert.match(ios, /^  ios-app:$/m);
+  assert.match(checks, /CI_PLAN: \$\{\{ toJSON\(needs\.db-plan\.outputs\) \}\}/);
+  assert.match(checks, /CI_GATE: app/);
+  assert.match(checks, /CI_GATE: database/);
+  assert.match(ios, /CI_PLAN: \$\{\{ toJSON\(needs\.ios-plan\.outputs\) \}\}/);
+  assert.match(ios, /CI_GATE: ios/);
+  assert.doesNotMatch(checks + ios, /CI_EXPECTED/);
+  for (const text of [checks, ios]) {
+    assert.match(text, /merge_group:/);
+    assert.match(text, /tags: \['v\*'\]/);
+    assert.match(text, /CI_BASE_REF: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/);
+    assert.match(text, /GITHUB_TOKEN: \$\{\{ github\.token \}\}/);
+    assert.match(text, /node --test scripts\/ci-checks\.test\.mjs/);
+    assert.doesNotMatch(text, /continue-on-error/);
+  }
+  assert.match(fast, /concurrency:/);
+  assert.match(fast, /cancel-in-progress: true/);
 });
 
 test('Suite diagnostics retain structured codes and never copy credential or fixture values', () => {
