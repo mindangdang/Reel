@@ -128,6 +128,9 @@ struct NativeAppointmentsView: View {
                     }
                 }
             }
+            NavigationLink("그룹에서 하고 싶은 활동 알려주기") {
+                NativeActivityWish(backend: backend, region: "", group: room)
+            }
             NavigationLink("장소 혜택") { NativeVenueBenefits(room: room, backend: backend) }
             Section("현재 및 지난 약속") {
                 ForEach(activities) { item in
@@ -294,7 +297,13 @@ struct NativeAppointmentView: View {
                 Section("보증금과 체크인") {
                     if status.creditMode == true {
                         LabeledContent("내 보증금", value: "\(status.amount)C")
-                        if let state = status.deposit { LabeledContent("보증금 상태", value: depositLabel(state)) }
+                        if let state = status.deposit {
+                            LabeledContent("보증금 상태", value: depositLabel(state))
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("보증금 상태")
+                                .accessibilityValue(depositLabel(state))
+                                .accessibilityIdentifier("native-appointment-deposit-state")
+                        }
                         if status.canDeposit { Button("\(status.amount)C 보증금 제출") { deposit = true } }
                     }
                     if status.canCheckIn { Button("현재 위치로 체크인") { checkIn(status) } }

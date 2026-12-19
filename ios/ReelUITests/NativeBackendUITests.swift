@@ -10,6 +10,7 @@ final class NativeBackendUITests: XCTestCase {
         let privateChat: String?
         let privateMessage: String?
         let moment: String?
+        let momentJPEG: String?
     }
 
     @MainActor
@@ -122,12 +123,42 @@ final class NativeBackendUITests: XCTestCase {
         propose.tap()
         let appointment = app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@", "native-appointment-")).firstMatch
         XCTAssertTrue(appointment.waitForExistence(timeout:12), "The native proposal must appear after server acknowledgment")
+        let appointmentPrefix = "native-appointment-"
+        let appointmentID = String(appointment.identifier.dropFirst(appointmentPrefix.count))
+        XCTAssertNotNil(UUID(uuidString: appointmentID))
         appointment.tap()
         let agree = app.buttons["이 약속에 동의"].firstMatch
         XCTAssertTrue(agree.waitForExistence(timeout:12))
         agree.tap()
         XCTAssertTrue(app.buttons["동의 철회"].firstMatch.waitForExistence(timeout:12))
         shot(app,"native-backend-appointment")
+        let actor = try await token(config, user: config.users[0])
+        let balanceBefore = try await creditBalance(config, token: actor)
+        struct Agreement: Decodable { let version: Int; let agreed: Bool }
+        let (agreementData, agreementStatus) = try await post(config.url.appending(path: "rest/v1/rpc/friend_group"),
+            key: config.key, token: actor, body: ["action": "activity_agreement", "body": ["id": appointmentID]])
+        XCTAssertEqual(agreementStatus, 200)
+        let current = try JSONDecoder().decode(Agreement.self, from: agreementData)
+        XCTAssertTrue(current.agreed)
+        for person in config.users[1...3] {
+            let member = try await token(config, user: person)
+            let (_, status) = try await post(config.url.appending(path: "rest/v1/rpc/friend_group"), key: config.key,
+                token: member, body: ["action": "agree_activity", "body": ["id": appointmentID, "version": current.version, "agree": true]])
+            XCTAssertEqual(status, 200)
+        }
+        app.navigationBars["약속 상세"].buttons.firstMatch.tap()
+        XCTAssertTrue(appointment.waitForExistence(timeout: 12))
+        appointment.tap()
+        let commitment = app.buttons["20C 보증금 제출"].firstMatch
+        XCTAssertTrue(commitment.waitForExistence(timeout: 12))
+        commitment.tap()
+        app.buttons["20C 제출"].firstMatch.tap()
+        let deposit = app.descendants(matching: .any)["native-appointment-deposit-state"].firstMatch
+        let held = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND value == %@", "보유 중"), object: deposit)
+        await fulfillment(of: [held], timeout: 12)
+        let balanceAfter = try await creditBalance(config, token: actor)
+        XCTAssertEqual(balanceAfter, balanceBefore - 20)
+        shot(app,"native-backend-appointment-deposit")
 
         let profile = app.tabBars.buttons["프로필"]
         profile.tap()
@@ -169,13 +200,15 @@ final class NativeBackendUITests: XCTestCase {
         let chat = try XCTUnwrap(config.privateChat)
         let message = try XCTUnwrap(config.privateMessage)
         let momentID = try XCTUnwrap(config.moment)
+        let momentJPEG = try XCTUnwrap(config.momentJPEG)
         let app = XCUIApplication()
-        app.launchArguments = ["-native-backend-test","-AppleLanguages","(ko)","-AppleLocale","ko_KR"]
+        app.launchArguments = ["-native-backend-test", "-native-drop-first-moment-ack", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
         app.launchEnvironment = [
             "REEL_SUPABASE_URL": config.url.absoluteString,
             "REEL_SUPABASE_PUBLISHABLE_KEY": config.key,
             "REEL_NATIVE_TEST_EMAIL": config.users[0].email,
             "REEL_NATIVE_TEST_PASSWORD": config.users[0].password,
+            "REEL_NATIVE_TEST_MOMENT_JPEG": momentJPEG,
         ]
         let conversations = app.tabBars.buttons["대화"]
         XCTAssertTrue(conversations.waitForExistence(timeout:18))
@@ -193,6 +226,9 @@ final class NativeBackendUITests: XCTestCase {
         heart.tap()
         XCTAssertTrue(app.buttons["❤️ 1"].firstMatch.waitForExistence(timeout:12))
         shot(app,"native-backend-moment")
+        app.navigationBars["모먼트"].buttons.firstMatch.tap()
+        measureMomentNavigation(app, moment: moment)
+        moment.tap()
         app.buttons["사진에 답장"].tap()
         let groupComposer = app.descendants(matching: .any).matching(identifier: "native-chat-composer").firstMatch
         XCTAssertTrue(groupComposer.waitForExistence(timeout: 12))
@@ -212,6 +248,7 @@ final class NativeBackendUITests: XCTestCase {
             try await Task.sleep(for: .milliseconds(500))
         }
         XCTAssertTrue(replyFound, "An independent member must see one reply referencing the authorized Moment")
+        try await verifyMomentUploadRecovery(app, configuration: config, room: room, peer: peer)
         app.navigationBars["그룹 대화"].buttons.firstMatch.tap()
 
         let direct = app.buttons["native-private-" + chat].firstMatch
@@ -252,11 +289,75 @@ final class NativeBackendUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout:8))
         confirm.tap()
         XCTAssertTrue(app.navigationBars["소셜링"].waitForExistence(timeout:12))
+        for _ in 0..<12 where privacy.exists {
+            try await Task.sleep(for: .milliseconds(500))
+        }
         XCTAssertFalse(privacy.exists)
         app.tabBars.buttons["프로필"].tap()
         app.buttons["로그아웃"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Apple로 로그인"].firstMatch.waitForExistence(timeout:12))
         shot(app,"native-backend-privacy-sign-out")
+    }
+
+    @MainActor
+    private func measureMomentNavigation(_ app: XCUIApplication, moment: XCUIElement) {
+        let options = XCTMeasureOptions()
+        options.iterationCount = 3
+        measure(metrics: [XCTMemoryMetric(application: app)], options: options) {
+            for _ in 0..<2 {
+                XCTAssertTrue(moment.waitForExistence(timeout: 12))
+                moment.tap()
+                XCTAssertTrue(app.buttons["사진에 답장"].waitForExistence(timeout: 12))
+                app.navigationBars["모먼트"].buttons.firstMatch.tap()
+            }
+        }
+    }
+
+    @MainActor
+    private func verifyMomentUploadRecovery(_ app: XCUIApplication, configuration: Configuration,
+                                            room: XCUIElement, peer: String) async throws {
+        let caption = "Native upload " + UUID().uuidString
+        let upload = app.buttons["모먼트 올리기"].firstMatch
+        XCTAssertTrue(upload.waitForExistence(timeout: 12))
+        upload.tap()
+        let consent = app.switches["그룹 멤버에게 사진을 보여주는 데 동의해요"].firstMatch
+        XCTAssertTrue(consent.waitForExistence(timeout: 12))
+        consent.tap()
+        let notes = app.textFields["설명"].firstMatch
+        notes.tap()
+        notes.typeText(caption + "\n")
+        let publish = app.buttons["모먼트 게시"].firstMatch
+        XCTAssertTrue(publish.isEnabled)
+        publish.tap()
+        XCTAssertTrue(app.staticTexts["연결이 원활하지 않아요. 잠시 뒤 다시 확인해 주세요."].waitForExistence(timeout: 12))
+        shot(app, "native-backend-moment-acknowledgement-lost")
+        let (before, beforeStatus) = try await page(configuration, token: peer)
+        XCTAssertEqual(beforeStatus, 200)
+        let committed = try JSONDecoder().decode(Page.self, from: before).items.filter { $0.moment?.caption == caption }
+        XCTAssertEqual(committed.count, 1, "The independent peer must see the committed upload before retry")
+        let original = try XCTUnwrap(committed.first?.moment?.id)
+
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "REEL_NATIVE_TEST_EMAIL")
+        app.launchEnvironment.removeValue(forKey: "REEL_NATIVE_TEST_PASSWORD")
+        app.launchEnvironment.removeValue(forKey: "REEL_NATIVE_TEST_MOMENT_JPEG")
+        app.launch()
+        let conversations = app.tabBars.buttons["대화"]
+        XCTAssertTrue(conversations.waitForExistence(timeout: 18))
+        conversations.tap()
+        XCTAssertTrue(room.waitForExistence(timeout: 12))
+        room.tap()
+        XCTAssertTrue(upload.waitForExistence(timeout: 12))
+        upload.tap()
+        XCTAssertTrue(app.staticTexts[caption].waitForExistence(timeout: 12), "The same local draft must survive termination")
+        app.buttons["게시 상태 확인 및 재시도"].firstMatch.tap()
+        let published = app.buttons["native-moment-" + original.uuidString.lowercased()].firstMatch
+        XCTAssertTrue(published.waitForExistence(timeout: 12))
+        let (after, afterStatus) = try await page(configuration, token: peer)
+        XCTAssertEqual(afterStatus, 200)
+        let recovered = try JSONDecoder().decode(Page.self, from: after).items.filter { $0.moment?.caption == caption }
+        XCTAssertEqual(recovered.compactMap { $0.moment?.id }, [original], "Recovery must reuse the first publication")
+        shot(app, "native-backend-moment-upload-recovered")
     }
 
     private struct Page: Decodable {
@@ -265,6 +366,8 @@ final class NativeBackendUITests: XCTestCase {
             let text: String?
             let clientId: UUID?
             let replyMomentId: UUID?
+            struct Moment: Decodable { let id: UUID; let caption: String? }
+            let moment: Moment?
         }
         let items: [Message]
     }
@@ -279,6 +382,14 @@ final class NativeBackendUITests: XCTestCase {
         let token = try JSONDecoder().decode(Token.self,from:body)
         XCTAssertEqual(token.user.id,user.id)
         return token.access_token
+    }
+
+    private func creditBalance(_ config: Configuration, token: String) async throws -> Int {
+        struct Wallet: Decodable { let balance: Int }
+        let (body, status) = try await post(config.url.appending(path: "rest/v1/rpc/friend_points"),
+            key: config.key, token: token, body: ["action": "wallet", "body": [:] as [String: String]])
+        XCTAssertEqual(status, 200)
+        return try JSONDecoder().decode(Wallet.self, from: body).balance
     }
 
     private func page(_ config:Configuration,token:String) async throws -> (Data,Int) {

@@ -39,8 +39,9 @@ jobs:
         run: |
           # The Debug build must contain the demo service, otherwise this check proves nothing.
           grep -rqa DemoOnboardingService "$DERIVED/debug/Build/Products/Debug-iphonesimulator/Reel.app"
+          grep -rqa REEL_NATIVE_TEST_MOMENT_JPEG "$DERIVED/debug/Build/Products/Debug-iphonesimulator/Reel.app"
           test -f "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/Reel"
-          if grep -rqaE -e "DemoOnboardingService|-native-backend-test" "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app"; then
+          if grep -rqaE -e "DemoOnboardingService|-native-backend-test|-native-drop-first-moment-ack|REEL_NATIVE_TEST_MOMENT_JPEG" "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app"; then
             echo "Demo onboarding code was compiled into the Release build."
             exit 1
           fi

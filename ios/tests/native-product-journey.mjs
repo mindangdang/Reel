@@ -167,8 +167,15 @@ export async function advanceNativeProductJourney({ env, sql, room, match, parti
   const details = { id, version };
   const balance = async (user) => (await user.call('friend_points', 'wallet')).balance;
   const balances = await Promise.all(participants.map(balance));
-  for (const user of participants) {
-    await user.call('friend_group', 'agree_activity', { ...details, agree: true });
+  if (nativeProposal) {
+    const existing = await primary.call('friend_commitment', 'status', details);
+    assert.equal(existing.deposit, 'HELD', 'The SwiftUI deposit must already be persisted');
+    assert.equal(existing.funded, 1, 'Only the first participant has deposited before API orchestration');
+    balances[0] += 20;
+  } else {
+    for (const user of participants) {
+      await user.call('friend_group', 'agree_activity', { ...details, agree: true });
+    }
   }
   for (const [index, user] of participants.entries()) {
     const deposit = { ...details, agreed: true, amount: 20 };

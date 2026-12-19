@@ -30,3 +30,5 @@ xcodebuild test -project Reel.xcodeproj -scheme Reel -destination 'platform=iOS 
 루트에서 `npm run test:native:integration`을 실행하면 선택한 시뮬레이터를 격리된 테스트 Supabase에 연결합니다. 실행 조건과 지원 API는 [루트 개발 안내](../README.md)와 [API 계약](../docs/NATIVE_API_CONTRACT.md)을 참고합니다. [iOS CI](../.github/workflows/ios-app.yml)는 Debug/Release, 알림 확장 포함 여부, 출시 목 격리, 단위 및 UI 시험을 검사합니다.
 
 실제 백엔드 UI 시험은 테스트마다 새로 가입한 네 계정을 사용합니다. 테스트 도구가 초대, 팀 구성과 매칭을 수행하고 SwiftUI가 그룹 소개, 대화, 재접속과 약속 제안을 실행합니다. 두 번째 UI 시험은 같은 그룹의 모먼트와 개인 대화를 열고 공개 설정 철회와 로그아웃을 확인합니다. 약속의 나머지 동의, 크레딧 예치와 체크인, 모먼트 업로드 및 호감 요청은 같은 계정의 API로 실행합니다. 실행 증거와 남은 기기 인수 범위는 [출시 인수 기준](../docs/V17.4_FINAL_RELEASE_ACCEPTANCE.md)에서 확인합니다.
+
+The isolated CI journey publishes a generated JPEG from the Debug simulator and drops the first response after the server commits it. The test reopens the app, checks the saved draft, retries and compares the published ID with an independently authenticated viewer. The Release build checks that the image fixture and acknowledgement switch are absent.

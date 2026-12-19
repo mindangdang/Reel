@@ -51,6 +51,7 @@ struct ReelConfiguration {
 
 enum ReelBackendError: LocalizedError {
     case configuration, signedOut, superseded, sessionStorage, invalidResponse, providerPending, unavailable
+    case connection
     case rejected(status: Int, code: String?, details: String?)
 
     var errorDescription: String? {
@@ -62,6 +63,7 @@ enum ReelBackendError: LocalizedError {
         case .providerPending: "확인이 진행 중이에요. 완료된 뒤 다시 확인해 주세요."
         case .unavailable: "현재 이용할 수 없어요."
         case .invalidResponse: "서버 응답을 확인하지 못했어요."
+        case .connection: "연결이 원활하지 않아요. 잠시 뒤 다시 확인해 주세요."
         case .rejected(_, "provider_unconfigured", _): "인증 제공자 설정을 기다리고 있어요."
         case .rejected(_, _, "gender_immutable"): "가입 후에는 성별을 바꿀 수 없어요."
         case .rejected(410, _, _): "이 초대장은 더 이상 사용할 수 없어요."
@@ -88,6 +90,9 @@ struct EmptyBody: Codable {}
 struct WireOK: Decodable { let ok: Bool }
 private struct WireRejection: Decodable { let code: String?; let details: String? }
 private struct ActionBody<Body: Encodable>: Encodable { let action: String; let body: Body }
+#if DEBUG
+private struct FixtureCommand: Decodable { let action: String }
+#endif
 
 @MainActor
 final class ReelBackend {
@@ -103,7 +108,13 @@ final class ReelBackend {
     private var authenticationAttempt: UUID?
     private var signingOut = false
     #if DEBUG
-    private var droppedTestAcknowledgement = false
+    private var droppedTestMessageAcknowledgement = false
+    private var droppedTestMomentAcknowledgement = false
+
+    var hasLocalTestFixture: Bool {
+        ProcessInfo.processInfo.arguments.contains("-native-backend-test")
+            && ["127.0.0.1", "localhost", "::1"].contains(configuration.url.host ?? "")
+    }
     private(set) var testSupersededContext: String?
     #endif
 
@@ -241,7 +252,15 @@ final class ReelBackend {
             let bearer = try await token(for: snapshot)
             request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
         } else if !anonymous { throw ReelBackendError.signedOut }
-        let (data,response) = try await http.data(for: request)
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await http.data(for: request)
+        } catch let error as URLError where [
+            .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .timedOut,
+        ].contains(error.code) {
+            try Task.checkCancellation()
+            throw ReelBackendError.connection
+        }
         if let snapshot { try verify(snapshot) }
         else if epoch != start || identity != nil { throw superseded("anonymous request crossed session boundary") }
         try Task.checkCancellation()
@@ -251,14 +270,20 @@ final class ReelBackend {
             throw ReelBackendError.rejected(status: status, code: failure?.code, details: failure?.details)
         }
         #if DEBUG
-        if !droppedTestAcknowledgement, ProcessInfo.processInfo.arguments.contains("-native-backend-test"),
-           ProcessInfo.processInfo.arguments.contains("-native-drop-first-ack"),
-           ["127.0.0.1","localhost","::1"].contains(configuration.url.host ?? ""),
-           path == "rest/v1/rpc/app_command", let body,
-           let command = try JSONSerialization.jsonObject(with: body) as? [String:Any],
-           command["action"] as? String == "send_message" {
-            droppedTestAcknowledgement = true
-            throw URLError(.networkConnectionLost)
+        if hasLocalTestFixture {
+            let flags = ProcessInfo.processInfo.arguments
+            if !droppedTestMessageAcknowledgement, flags.contains("-native-drop-first-ack"),
+               path == "rest/v1/rpc/app_command", let body,
+               let command = try? JSONDecoder().decode(FixtureCommand.self, from: body),
+               command.action == "send_message" {
+                droppedTestMessageAcknowledgement = true
+                throw ReelBackendError.connection
+            }
+            if !droppedTestMomentAcknowledgement, flags.contains("-native-drop-first-moment-ack"),
+               path == "functions/v1/group-moments", query.contains(.init(name: "action", value: "upload")) {
+                droppedTestMomentAcknowledgement = true
+                throw ReelBackendError.connection
+            }
         }
         #endif
         return data

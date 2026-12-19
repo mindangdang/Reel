@@ -69,7 +69,7 @@ struct NativeMomentComposer: View {
                     Text(draft.caption)
                 } else if allowed {
                     PhotosPicker(selection: $picker, matching: .images) { Label(photo == nil ? "사진 선택" : "선택한 사진 바꾸기", systemImage: "photo") }
-                    TextField("설명", text: $caption)
+                    TextField("설명", text: $caption).submitLabel(.done)
                     Toggle("그룹 멤버에게 사진을 보여주는 데 동의해요", isOn: $consent)
                 } else if busy { ProgressView() }
                 else { Text("현재 이 그룹에서 사진을 올릴 수 없어요.").foregroundStyle(.secondary) }
@@ -101,6 +101,13 @@ struct NativeMomentComposer: View {
             draft = try await backend.drafts.find(lease, room: room)
             let config: MomentConfig = try await backend.action("group_moments", "config", MomentRequest(room: room))
             allowed = config.enabled
+            #if DEBUG
+            if allowed, draft == nil, photo == nil, backend.hasLocalTestFixture,
+               let fixture = ProcessInfo.processInfo.environment["REEL_NATIVE_TEST_MOMENT_JPEG"],
+               let bytes = Data(base64Encoded: fixture), bytes.count <= ImportedPhoto.maxSourceBytes {
+                photo = ImportedPhoto(bytes: bytes)
+            }
+            #endif
             error = nil
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
