@@ -5,12 +5,18 @@ final class NativeBackendUITests: XCTestCase {
         struct User: Decodable { let id: String; let email: String; let password: String }
         let url: URL
         let key: String
-        let room: String
+        let room: String?
+        let candidate: String?
         let users: [User]
         let privateChat: String?
         let privateMessage: String?
         let moment: String?
         let momentJPEG: String?
+
+        func inRoom(_ room: String) -> Self {
+            Self(url: url, key: key, room: room, candidate: candidate, users: users,
+                 privateChat: privateChat, privateMessage: privateMessage, moment: moment, momentJPEG: momentJPEG)
+        }
     }
 
     @MainActor
@@ -18,16 +24,16 @@ final class NativeBackendUITests: XCTestCase {
         continueAfterFailure = false
         let raw = try XCTUnwrap(ProcessInfo.processInfo.environment["REEL_TEST_CONFIGURATION"],
                                 "The isolated backend fixture was not passed by the native suite runner")
-        let config = try JSONDecoder().decode(Configuration.self,from: Data(raw.utf8))
-        XCTAssertTrue(["127.0.0.1","localhost","::1"].contains(config.url.host ?? ""))
-        XCTAssertEqual(config.users.count,5)
+        let start = try JSONDecoder().decode(Configuration.self,from: Data(raw.utf8))
+        XCTAssertTrue(["127.0.0.1","localhost","::1"].contains(start.url.host ?? ""))
+        XCTAssertEqual(start.users.count,5)
         let app = XCUIApplication()
         app.launchArguments = ["-native-backend-test","-native-drop-first-ack","-AppleLanguages","(ko)","-AppleLocale","ko_KR"]
         app.launchEnvironment = [
-            "REEL_SUPABASE_URL": config.url.absoluteString,
-            "REEL_SUPABASE_PUBLISHABLE_KEY": config.key,
-            "REEL_NATIVE_TEST_EMAIL": config.users[0].email,
-            "REEL_NATIVE_TEST_PASSWORD": config.users[0].password,
+            "REEL_SUPABASE_URL": start.url.absoluteString,
+            "REEL_SUPABASE_PUBLISHABLE_KEY": start.key,
+            "REEL_NATIVE_TEST_EMAIL": start.users[0].email,
+            "REEL_NATIVE_TEST_PASSWORD": start.users[0].password,
         ]
         let launchStart = Date()
         app.launch()
@@ -37,8 +43,9 @@ final class NativeBackendUITests: XCTestCase {
                       "The real authenticated app must open its home. UI: \(app.debugDescription)")
         print("Native test cold launch to authenticated tabs (ms):", Int(Date().timeIntervalSince(launchStart) * 1000))
         shot(app,"native-backend-home")
+        let config = try await submitCandidate(app, start: start)
         conversations.tap()
-        let room = app.buttons["native-room-" + config.room].firstMatch
+        let room = app.buttons["native-room-" + (try XCTUnwrap(config.room))].firstMatch
         XCTAssertTrue(room.waitForExistence(timeout:15),"The authenticated account's group must be listed")
         room.tap()
         let roomOpened = Date()
@@ -193,6 +200,44 @@ final class NativeBackendUITests: XCTestCase {
     }
 
     @MainActor
+    private func submitCandidate(_ app: XCUIApplication, start: Configuration) async throws -> Configuration {
+        let id = try XCTUnwrap(start.candidate)
+        let candidate = app.switches["native-matching-candidate-" + id].firstMatch
+        XCTAssertTrue(candidate.waitForExistence(timeout: 15), "The assigned recommendation must be actionable")
+        candidate.tap()
+        let submit = app.buttons["내 선택 제출"].firstMatch
+        XCTAssertTrue(submit.waitForExistence(timeout: 12))
+        shot(app, "native-backend-candidate")
+        submit.tap()
+        XCTAssertTrue(app.buttons["그룹 대화"].firstMatch.waitForExistence(timeout: 18),
+                      "The fourth participant's native choice must expose the assigned group")
+        struct Group: Decodable {
+            struct Intro: Decodable { let id: UUID; let seen: Bool }
+            let room: String
+            let intro: [Intro]
+        }
+        let endpoint = start.url.appending(path: "rest/v1/rpc/friend_group")
+        let statusBody: [String: Any] = ["action": "status", "body": [:] as [String: String]]
+        let owner = try await token(start, user: start.users[0])
+        let (data, status) = try await post(endpoint, key: start.key, token: owner, body: statusBody)
+        XCTAssertEqual(status, 200)
+        let group = try JSONDecoder().decode(Group.self, from: data)
+        for person in start.users[1...3] {
+            let peer = try await token(start, user: person)
+            let (currentData, currentStatus) = try await post(endpoint, key: start.key, token: peer, body: statusBody)
+            XCTAssertEqual(currentStatus, 200)
+            let current = try JSONDecoder().decode(Group.self, from: currentData)
+            XCTAssertEqual(current.room, group.room)
+            for intro in current.intro where !intro.seen {
+                let (_, reviewStatus) = try await post(endpoint, key: start.key, token: peer,
+                    body: ["action": "review", "body": ["id": group.room, "peer": intro.id.uuidString.lowercased()]])
+                XCTAssertEqual(reviewStatus, 200)
+            }
+        }
+        return start.inRoom(group.room)
+    }
+
+    @MainActor
     func testAcceptedPrivateConversationAndDisclosureWithdrawal() async throws {
         continueAfterFailure = false
         let raw = try XCTUnwrap(ProcessInfo.processInfo.environment["REEL_TEST_CONFIGURATION"])
@@ -213,7 +258,7 @@ final class NativeBackendUITests: XCTestCase {
         let conversations = app.tabBars.buttons["대화"]
         XCTAssertTrue(conversations.waitForExistence(timeout:18))
         conversations.tap()
-        let room = app.buttons["native-room-" + config.room].firstMatch
+        let room = app.buttons["native-room-" + (try XCTUnwrap(config.room))].firstMatch
         XCTAssertTrue(room.waitForExistence(timeout:12))
         room.tap()
         let moment = app.buttons["native-moment-" + momentID].firstMatch
@@ -394,7 +439,7 @@ final class NativeBackendUITests: XCTestCase {
 
     private func page(_ config:Configuration,token:String) async throws -> (Data,Int) {
         try await post(config.url.appending(path:"rest/v1/rpc/group_messages_page"),key:config.key,
-                       token:token,body:["body":["id":config.room]])
+                       token:token,body:["body":["id":try XCTUnwrap(config.room)]])
     }
 
     private func post(_ url:URL,key:String,token:String?=nil,body:[String:Any]) async throws -> (Data,Int) {

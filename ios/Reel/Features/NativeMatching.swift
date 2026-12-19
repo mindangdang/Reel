@@ -276,6 +276,7 @@ struct NativeMatchingView: View {
                             if round.partnerSelected.contains(candidate.id) { Text("친구도 선택했어요").font(.caption) }
                         }
                     }
+                    .accessibilityIdentifier("native-matching-candidate-" + candidate.id.uuidString.lowercased())
                 }
                 Button(selected.isEmpty ? "이번 후보 모두 거절" : "내 선택 제출") {
                     guard let id = round.round else { return }

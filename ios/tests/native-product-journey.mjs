@@ -117,10 +117,18 @@ export async function prepareNativeProductJourney() {
     round ??= recommendations.round;
     assert.equal(recommendations.candidates[0].id, candidate);
     assert.equal(recommendations.round, round);
-    await user.call('socialing', 'round_choices', {
-      id: recommendations.unit, round, choices: [candidate],
-    });
+    if (index !== 0) {
+      await user.call('socialing', 'round_choices', {
+        id: recommendations.unit, round, choices: [candidate],
+      });
+    }
   }
+  const configuration = { url: env.API_URL, key: env.PUBLISHABLE_KEY, candidate, users: users.map(({ credentials }) => credentials) };
+  const fixture = { env, sql, participants, outsider: users[4] };
+  return { configuration, fixture };
+}
+
+export async function verifyNativeProductAssignment({ sql, participants, outsider }) {
   let match;
   for (const [index, user] of participants.entries()) {
     const { assignment } = await user.call('socialing', 'round_status');
@@ -129,18 +137,14 @@ export async function prepareNativeProductJourney() {
     match ??= assignment.match;
     assert.equal(assignment.match, match);
   }
-  assert.equal((await users[4].call('socialing', 'round_status')).assignment, null);
+  assert.equal((await outsider.call('socialing', 'round_status')).assignment, null);
   const room = sql('select room from app_private.friend_group_matches where state=\'ACTIVE\' and id=' + literal(match));
   assert.match(room, /^[0-9a-f-]{36}$/);
   const members = sql('select user_id from public.group_members where group_id=' + literal(room) + ' order by user_id');
   assert.deepEqual(members.split('\n'), participants.map(({ credentials }) => credentials.id).sort());
   assert.equal(sql(`select count(*) from app_private.native_team_members where person=any(${sqlArray(participants.map(({ credentials }) => credentials.id))})`), '4');
   console.log('PASS independent Auth accounts, onboarding, two invitations, match confirmations, mutual selections and four-person assignment');
-  await Promise.all(participants.slice(1).map((user) => reviewIntroductions(user, room)));
-  return {
-    configuration: { url: env.API_URL, key: env.PUBLISHABLE_KEY, room, users: users.map(({ credentials }) => credentials) },
-    fixture: { env, sql, room, match, participants, outsider: users[4] },
-  };
+  return { room, match };
 }
 
 export async function advanceNativeProductJourney({ env, sql, room, match, participants, outsider }, { nativeProposal = false } = {}) {
@@ -290,9 +294,17 @@ export async function verifyNativeProductRevocation({ env, sql, participants, ou
 }
 
 if (process.argv.includes('--api')) {
-  const { fixture } = await prepareNativeProductJourney();
-  const { participants: [primary], room } = fixture;
-  await reviewIntroductions(primary, room);
+  const { configuration, fixture } = await prepareNativeProductJourney();
+  const [primary] = fixture.participants;
+  const review = await primary.call('socialing', 'round_status');
+  assert.equal(review.assignment, null);
+  assert.equal(review.submitted, false);
+  await primary.call('socialing', 'round_choices', {
+    id: review.unit, round: review.round, choices: [configuration.candidate],
+  });
+  Object.assign(fixture, await verifyNativeProductAssignment(fixture));
+  const { room } = fixture;
+  await Promise.all(fixture.participants.map((person) => reviewIntroductions(person, room)));
   await primary.call('app_command', 'send_message', {
     groupId: room, text: 'Native acceptance API fixture', clientId: randomUUID(),
   });

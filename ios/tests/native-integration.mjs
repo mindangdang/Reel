@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import jpeg from 'jpeg-js';
 import {
-  advanceNativeProductJourney, prepareNativeProductJourney, verifyNativeProductRevocation,
+  advanceNativeProductJourney, prepareNativeProductJourney, verifyNativeProductAssignment, verifyNativeProductRevocation,
 } from './native-product-journey.mjs';
 
 assert.equal(process.platform, 'darwin', 'The native acceptance suite requires a macOS simulator');
@@ -27,9 +27,10 @@ function runTest(method, path, config) {
 }
 
 runTest('testGroupMessageFromNativeUIReachesAuthorizedPeerOnly', result, configuration);
+Object.assign(fixture, await verifyNativeProductAssignment(fixture));
 const activity = await advanceNativeProductJourney(fixture, { nativeProposal: true });
 const momentJPEG = jpeg.encode({ width: 32, height: 32, data: Buffer.alloc(32 * 32 * 4, 180) }, 90).data.toString('base64');
 runTest('testAcceptedPrivateConversationAndDisclosureWithdrawal', result.replace(/\.xcresult$/, '-Privacy.xcresult'), {
-  ...configuration, privateChat: activity.direct.context, privateMessage: activity.privateMessage, moment: activity.momentId, momentJPEG,
+  ...configuration, room: fixture.room, privateChat: activity.direct.context, privateMessage: activity.privateMessage, moment: activity.momentId, momentJPEG,
 });
 await verifyNativeProductRevocation(fixture, activity, true);
