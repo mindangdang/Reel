@@ -11,6 +11,32 @@ final class NativeContractTests: XCTestCase {
         XCTAssertTrue(ProfileText.valid("👩‍💻é가", range: 5...100))
     }
 
+    func testUnreviewedGroupStatusUsesAnonymousIntroCards() throws {
+        let wire = """
+        {
+          "state": "ACTIVE",
+          "room": "10000000-0000-4000-8000-000000000001",
+          "introRequired": true,
+          "intro": [{
+            "id": "10000000-0000-4000-8000-000000000002",
+            "photo": null,
+            "age": 27,
+            "gender": null,
+            "region": "마포구",
+            "occupation": "employee",
+            "seen": false
+          }],
+          "members": []
+        }
+        """
+        let group = try JSONDecoder().decode(NativeGroup.self, from: Data(wire.utf8))
+        let intro = try XCTUnwrap(group.intro.first)
+        XCTAssertEqual(group.introRequired, true)
+        XCTAssertTrue(group.members.isEmpty)
+        XCTAssertFalse(intro.seen)
+        XCTAssertEqual(intro.summary, "27세 · 마포구 · 직장인")
+    }
+
     func testStrictCallbacksAndBearerLinks() throws {
         let good = try XCTUnwrap(URL(string: "reel://auth-callback?code=one"))
         XCTAssertTrue(BrowserSession.valid(good, callback: ReelConfiguration.callback, required: "code"))

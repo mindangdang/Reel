@@ -9,7 +9,23 @@ struct NativeGroup: Decodable {
     let state: String
     let room: UUID?
     let introRequired: Bool?
-    struct Intro: Decodable, Identifiable { let id: UUID; let name: String; let seen: Bool }
+    struct Intro: Decodable, Identifiable {
+        let id: UUID
+        let photo: String?
+        let age: Int?
+        let gender: String?
+        let region: String?
+        let occupation: String?
+        let seen: Bool
+
+        var summary: String {
+            let fields = [age.map { "\($0)세" }, gender, region, occupation.flatMap {
+                ["student": "대학생", "graduate": "대학원생", "employee": "직장인",
+                 "jobseeker": "취업 준비", "freelance": "프리랜서", "other": "기타"][$0]
+            }].compactMap { $0 }
+            return fields.isEmpty ? "공개된 소개 항목이 없어요." : fields.joined(separator: " · ")
+        }
+    }
     struct Privacy: Codable { let shareBasics: Bool; let sharePhoto: Bool; let receive: Bool }
     let intro: [Intro]
     let prefs: Privacy?

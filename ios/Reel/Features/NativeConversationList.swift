@@ -83,8 +83,9 @@ struct NativeGroupEntry: View {
             List {
                 Section("그룹 멤버") {
                     if let person = group.intro.first(where: { !$0.seen }) {
-                        NavigationLink(person.name + " 프로필 보기") { NativePeerProfile(person: person.id, backend: backend) }
-                        Button(person.name + " 소개 확인") { review(person.id) }
+                        if person.photo != nil { NativeProfilePicture(person: person.id, backend: backend) }
+                        Text(person.summary)
+                        Button("이 소개 확인") { review(person.id) }
                             .accessibilityIdentifier("native-intro-" + person.id.uuidString.lowercased())
                             .disabled(submitting)
                     }
@@ -151,11 +152,20 @@ struct NativeGroupSettings: View {
                     }
                 }
                 Section("그룹원") {
-                    ForEach(group.intro) { person in
-                        NavigationLink(person.name) { NativePeerProfile(person: person.id, backend: backend) }
-                        NavigationLink(person.name + " 안전 및 신고") { NativePeerSafety(person: person.id, backend: backend) }
+                    if group.introRequired == true {
+                        ForEach(group.intro) { person in
+                            NavigationLink("안전 및 신고") { NativePeerSafety(person: person.id, backend: backend) }
+                            Text(person.summary).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        ForEach(group.members) { person in
+                            NavigationLink(person.name) { NativePeerProfile(person: person.id, backend: backend) }
+                            NavigationLink(person.name + " 안전 및 신고") { NativePeerSafety(person: person.id, backend: backend) }
+                        }
                     }
-                    if group.intro.isEmpty { Text("표시할 그룹원이 없어요.").foregroundStyle(.secondary) }
+                    if group.intro.isEmpty && group.members.isEmpty {
+                        Text("표시할 그룹원이 없어요.").foregroundStyle(.secondary)
+                    }
                 }
                 Section("공개 설정") {
                     if group.prefs != nil {

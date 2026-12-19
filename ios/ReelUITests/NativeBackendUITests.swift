@@ -47,8 +47,8 @@ final class NativeBackendUITests: XCTestCase {
         let config = try await submitCandidate(app, start: start)
         conversations.tap()
         let room = app.buttons["native-room-" + (try XCTUnwrap(config.room))].firstMatch
-        XCTAssertTrue(room.waitForExistence(timeout:15),"The authenticated account's group must be listed")
-        room.tap()
+        try XCTUnwrap(room.waitForExistence(timeout: 15) ? room : nil,
+                      "The authenticated account's group must be listed").tap()
         let roomOpened = Date()
         for member in config.users[1...3].map(\.id).sorted() {
             let review = app.buttons["native-intro-" + member]
@@ -56,7 +56,8 @@ final class NativeBackendUITests: XCTestCase {
             review.tap()
         }
         let composer = app.descendants(matching:.any).matching(identifier:"native-chat-composer").firstMatch
-        XCTAssertTrue(composer.waitForExistence(timeout:15),"The native app must authorize group history before composing")
+        _ = try XCTUnwrap(composer.waitForExistence(timeout: 15) ? composer : nil,
+                          "The native app must authorize group history before composing")
         print("Native test group tap to authorized composer including introductions (ms):", Int(Date().timeIntervalSince(roomOpened) * 1000))
         let message = "Native acceptance " + UUID().uuidString
         composer.tap()
