@@ -435,6 +435,7 @@ struct TeamCreatedView: View {
             OnboardingPrimaryButton(title: tr("팀 프로필 만들기"), action: onNext)
                 .opacity(showsText ? 1 : 0)
                 .allowsHitTesting(showsText)
+                .accessibilityHidden(!showsText)
         }
         .task { await play() }
     }

@@ -46,7 +46,7 @@ gh run rerun RUN_ID --failed
 ```
 
 - **로컬 DB 가능** · `npm run test:db -- social-groups` 또는 `node scripts/test-suites.mjs upgrade v16.1`을 실행합니다.
-- **Actions 실행 권한 있음** · CLI 또는 `POST /repos/mindangdang/find_friend/actions/workflows/fast-checks.yml/dispatches`에 `{"ref":"BRANCH","inputs":{"suite":"database","targets":"social-groups"}}`를 보냅니다. GitHub App 또는 fine-grained 자격 증명은 이 저장소의 **Actions: write** 권한이 필요합니다. 실행 ID와 실제 checkout SHA를 비교합니다. [GitHub dispatch API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+- **Actions 실행 권한 있음** · CLI 또는 `POST /repos/mindangdang/Reel/actions/workflows/fast-checks.yml/dispatches`에 `{"ref":"BRANCH","inputs":{"suite":"database","targets":"social-groups"}}`를 보냅니다. GitHub App 또는 fine-grained 자격 증명은 이 저장소의 **Actions: write** 권한이 필요합니다. 실행 ID와 실제 checkout SHA를 비교합니다. 같은 ref·suite·targets의 Fast checks를 다시 dispatch하면 이전 실행은 취소됩니다. [GitHub dispatch API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
 - **Actions 실행 권한 없음** · 저장소 쓰기 권한이 있는 사용자가 Actions → Fast checks → Run workflow에서 대상 브랜치, suite 및 targets를 선택합니다. Muse의 App 설치 권한은 대상 환경에서 확인해야 합니다. [GitHub 수동 실행](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
 ### PR 자동 선택과 Full 실행
@@ -55,9 +55,11 @@ Fast 검사 Summary의 실행 ID, attempt 및 checkout SHA를 요청 값과 대�
 
 PR에서는 공통 조상부터 PR head까지의 전체 diff로 범위를 정하고 GitHub의 테스트 병합 커밋을 검사합니다. 이동은 두 경로를 검사합니다. 계획 Job이 checkout SHA와 병합의 두 부모를 확인하고 실행 ID, 테스트 병합 SHA, PR head 및 base를 기록합니다. 이벤트에 포함된 base가 공통 조상보다 앞서면 Full로 실행합니다. [선택 범위 표](CI_OPTIMIZATION_REPORT.md#pr-선택-규칙)
 
-- PR의 `app-checks`와 `ios-app`은 계획과 직접 의존하는 모든 Job 결과가 정확히 일치할 때 통과합니다. 예상하지 않은 실행이나 생략, 실패·취소, 결과 누락 및 계획 실패는 집계를 실패시킵니다. App 계획 Job은 문서 PR에서도 선택 규칙 회귀 테스트를 실행합니다.
+- PR의 `app-checks`와 `ios-app`은 planner 출력 계약이 완전하고, 직접 의존하는 모든 Job 결과가 계획과 정확히 일치할 때만 통과합니다. 출력 누락·형식 오류, 예상하지 않은 실행이나 생략, 실패·취소, 결과 누락 및 계획 실패는 집계를 실패시킵니다. 두 계획 Job 모두 문서 PR에서도 선택 규칙 회귀 테스트를 실행합니다.
+- 집계 Job은 종료 시점의 PR base 브랜치가 검사 시작 시점의 base SHA와 같은지 확인합니다. CI 도중 base가 이동하면 검사한 테스트 병합이 실제 병합과 달라지므로 집계를 실패시키고, 브랜치를 갱신한 뒤 새 테스트 병합으로 다시 검사해야 합니다.
+- 인증·결제·개인정보·동의·토큰·관리자 경로와 공통 API 계약은 클라이언트 종류와 관계없이 Full로 실행합니다. 일반 SwiftUI 제품 변경은 Debug·UI·Release 데모 배제 검사를, iOS 단위 테스트만 바꾸면 Debug·unit을, UI 테스트만 바꾸면 Debug·unit·UI를 실행합니다.
 - `main` 푸시, `v*` 태그, merge queue와 수동 dispatch에서 Full 범위로 검사합니다. App checks는 매주 월요일 17:27 UTC에도 의존성 감사와 전체 이력 자격 증명 검사를 포함한 Full 범위를 실행합니다.
-- 저장소 관리자는 Branch Protection 및 Rulesets에서 GitHub Actions 출처의 `app-checks`와 `ios-app` 필수 등록, 충돌하는 검사 이름과 우회 주체, 최신 base 요구 또는 merge queue 적용을 확인합니다. base가 검사 도중 갱신돼도 PR 이벤트가 자동으로 다시 발생한다는 보장은 없습니다. 워크플로·선택기 변경은 필수 리뷰로 보호합니다. [GitHub 필수 상태 검사](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks)
+- 저장소 관리자는 Branch Protection 및 Rulesets에서 GitHub Actions 출처의 `app-checks`와 `ios-app` 필수 등록, 충돌하는 검사 이름과 우회 주체, 최신 base 요구 또는 merge queue 적용을 확인합니다. 집계의 base 확인 이후 병합 전까지의 경합은 이 설정으로만 닫을 수 있습니다. 워크플로·선택기 변경은 `.github/CODEOWNERS` 소유자 리뷰를 필수로 요구하도록 보호합니다. [GitHub 필수 상태 검사](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks)
 
 ```bash
 npm run test:preflight

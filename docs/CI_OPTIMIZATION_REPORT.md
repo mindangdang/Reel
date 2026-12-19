@@ -1,5 +1,54 @@
 # Reel CI 선택 실행과 성능
 
+## 2026-12-19 CI 안정화 감사
+
+기준선은 PR #34 병합 커밋 `04d82c0565c56ef23fb2061ee2e8a9cf95372ba6`입니다. 우선순위는 검증 정확성, 회귀 방지, 안정성, 실행 비용, 간결성 순으로 적용했습니다.
+
+| 우선순위 | 문제 | 원인·근거 | 수정 |
+| --- | --- | --- | --- |
+| P0 | 최신 main iOS 컴파일 실패 | PR #34가 `shot()` 헬퍼를 제거한 뒤, 오래된 base에서 개발된 PR #32의 팀 흐름 UI 테스트가 같은 헬퍼를 호출하는 상태로 병합됨 | `XCTAttachment` 기반 `shot()` 복원. assertion과 시나리오 유지 |
+| P0 | 오래된 테스트 병합이 병합될 수 있음 | PR #34 검사 중 PR #32가 main에 병합됐지만, 검사한 테스트 병합과 실제 병합 트리가 달라짐 | 집계 Job이 종료 시 PR base SHA를 다시 확인해 이동했으면 실패. strict base 또는 merge queue는 여전히 관리자 설정 필요 |
+| P0 | planner 출력 누락 시 false green 가능 | 집계 기대값을 같은 출력의 YAML 식으로 만들어, 출력이 비면 실행 불필요와 생략이 일치함 | 전체 출력 계약을 검증하고 기대 Job을 코드에서 도출. 누락·형식 오류·불일치는 실패 |
+| P1 | iOS·Expo 고위험 경로 일부가 선택 실행 | iOS 분기가 고위험 규칙보다 먼저였고, Expo 토큰·로그인·관리자·모더레이션 및 `catalogApi.ts` 같은 계약 파일이 누락됨 | 인증·결제·개인정보·동의·토큰·관리자·공통 계약은 클라이언트와 무관하게 Full |
+| P1 | 일반 SwiftUI 변경에서 Release 검사 생략 | Release 전용 컴파일 오류와 데모 코드 유입을 main Full까지 발견하지 못함 | 제품·프로젝트·권한 변경은 Release 데모 배제 검사 포함. 단위·UI 테스트만 바꾸면 제외 |
+| P1 | 팀 UI 테스트 대기 race | 보이지 않는 제목·버튼도 존재로 판정되고, `-teamstage` 진입에서는 `-fast`가 적용되지 않음 | 누를 수 있을 때까지 상태 기반 대기, 숨은 글자·버튼의 접근성 노출 차단, 팀 진입에도 `-fast` 적용 |
+| P1 | 재현성·계약 drift | iOS 계획 Job은 planner 테스트를 실행하지 않았고, 시뮬레이터 기종은 목록 순서에 의존했으며, 집계 Node가 고정되지 않음 | 두 계획 Job에서 planner 테스트 실행, 표준 크기 iPhone 우선 선택과 로그, Node 24 고정 |
+| P2 | 중복·문서 불일치 | Fast checks 중복 dispatch가 병행 실행되고, Release Runner와 최종 확인 Job 설명이 실제와 다름 | 같은 Fast 입력은 이전 실행 취소, 문서와 `AGENTS.md`를 집계 이름 기준으로 수정 |
+
+### 선택 매트릭스
+
+아래는 `scripts/ci-checks.test.mjs`의 exact-set planner 테스트로 고정합니다. 실제 GitHub Actions 실행 여부는 PR 검사 기록으로 별도 확인합니다.
+
+| 변경 유형 | 선택 범위 |
+| --- | --- |
+| 문서만 | 제품 Job 없음. Quality의 문서·구조·자격 증명 검사와 집계만 실행 |
+| 일반 SwiftUI 제품 | iOS Debug·unit·UI·Release 데모 배제 |
+| iOS 단위 테스트만 | iOS Debug·unit |
+| iOS UI 테스트만 | iOS Debug·unit·UI |
+| Expo 화면·컴포넌트 | static, iOS·Android export, Browser E2E, pilot 웹 production export·보안 |
+| 일반 Python | AI Gateway |
+| 허용 문법의 새 Supabase 마이그레이션 | static, legacy, Browser E2E, DB 통합 전체, 최신 업그레이드 기준점 |
+| 일반 Edge Function | static, 전체 Edge 진입점 Deno 검사, 관련 DB 스위트 |
+| 인증·결제·개인정보·동의·토큰·관리자 | Full |
+| 공통 API 계약 | Full |
+| CI 설정·planner | Full |
+| 여러 영역 | 필요한 검사 합집합. 하나라도 Full 조건이면 Full |
+| 미분류 경로, 빈 diff, diff 조회 실패 | Full |
+| rename | 이전·새 경로 모두 분류 |
+| push·태그·merge_group·dispatch·schedule | Full |
+
+Expo 일반 변경에서 Quality의 별도 웹 export는 실행하지 않습니다. 대신 `web_security`가 production 웹 export를 수행하고 Browser E2E가 실제 화면을 검사합니다. Full에서는 세 플랫폼 export를 모두 실행합니다.
+
+### 비용 판단
+
+- 적용: Fast checks 동일 입력 중복 취소, 하위 문서 경로의 문서 전용 분류, 팀 UI 테스트 `-fast` 적용, 기존 npm 캐시·Playwright 단일 설치·iOS `build-for-testing` 재사용·Simulator 부팅 겹침 유지.
+- 비용 증가를 감수: planner 테스트를 iOS 계획 Job에서도 실행, 집계 Node 고정, 일반 SwiftUI Release 검사, 고위험 경로 Full 확대. 모두 false green과 회귀 누락을 막기 위한 범위입니다.
+- 제안만 유지: uv·Playwright·Deno·gitleaks 캐시, iOS Release 병렬 Job, Browser E2E 분할, 집계 sparse checkout. 동일 조건 전후 측정과 캐시 적중률, Runner-minutes 변화가 확인되지 않아 적용하지 않았습니다.
+- 적용하지 않음: iOS DerivedData 캐시와 DB 스택 재사용은 오염·격리 위험이 있고, UI 재시도는 flaky 원인을 숨기므로 사용하지 않습니다.
+- PR #34 Full CI가 이전 Full보다 빨라졌다는 동일 조건 표본은 없습니다. 단일 실행 시간으로 절감률을 계산하지 않습니다.
+
+Branch Protection/Rulesets의 실제 필수 검사, strict base, merge queue, CODEOWNERS 필수 리뷰 적용 여부는 현재 접근으로 확인 불가입니다. `.github/CODEOWNERS`는 추가했지만 보호 설정 자체는 변경하지 않았습니다.
+
 ## PR #34 재검증
 
 ### 병합 검사와 변경 범위
@@ -35,7 +84,7 @@
 - 기존 #34 Full App은 8분 34초였고 첫 로그부터 마지막 로그까지 473초, 합산 Runner 로그 구간은 약 1,697초였습니다. E2E가 438초, Quality 181초, DB 통합 261·180·219초, 업그레이드 140·157초였습니다. 알림 확장은 macOS 76초를 사용했습니다. DB는 독립 스택·스위트별 reset·합성 fixture·기존 업그레이드 18개를 유지했습니다. 이전 샤딩 로그에 있는 reset·fixture 비용은 재사용에서 생길 격리 위험과 함께 평가했습니다. [기존 #34 App Full](https://github.com/mindangdang/Reel/actions/runs/50485899625)
 - 기존 #34 Full iOS는 13분 51초였고 macOS 로그 구간 621초 중 Debug 36초, Release 63초, 테스트 명령 498초였습니다. 최초 XCTest 시작까지 약 202초, UI 두 테스트 본문 174초, 종료 후 정리 약 103초였습니다. Runner 대기와 Simulator 대기는 동일 지표로 합산하지 않습니다. 새 워크플로는 빌드와 Simulator 부팅을 겹치고 부팅 대기 단계를 따로 기록합니다. 기존 Xcode·시뮬레이터·Release 데모 배제와 Debug 산출물 재사용, XCTest 구성은 유지합니다. [기존 #34 iOS Full](https://github.com/mindangdang/Reel/actions/runs/50485899630)
 - 개선 SQL 표본에서 Browser DB 준비 25.05초, Expo 서버 시작 2.04초, 첫 번들·탐색 13.64초, V14 135.72초를 기록했습니다. 성공 시 스크린샷 파일 생성을 생략하고 실패 시 세션 화면을 저장합니다. 레이아웃 assertion과 선택적 전체 캡처는 유지했습니다. V15 초대 링크 재발급은 새 링크가 나타날 때까지 기다린 뒤 링크 변경, 기존 링크 무효, 새 링크 유효를 그대로 검사합니다. V14와 V15는 각 흐름 안에서 계정·대화·약속의 연속성이 필요해 시나리오 분할이나 로그인 생략을 적용하지 않았습니다.
-- 세 집계 Job은 Ubuntu Runner의 Node를 사용해 별도 Node 설정을 생략합니다. 체크아웃과 결과 대조를 유지합니다. npm 다운로드 캐시는 테스트 결과를 저장하지 않으며 종속 패키지를 설치하지 않는 Fast 업그레이드의 캐시 복원을 생략합니다. 신규 캐시, DB 스택 재사용, 샤드 재배정의 전후 효과와 유형별 캐시 적중률은 확인 불가입니다. 단일 표본으로 중앙값이나 절감률을 산출하지 않았습니다.
+- 세 집계 Job은 Node 24를 고정하고 planner 출력 계약과 Job 결과를 대조합니다. npm 다운로드 캐시는 테스트 결과를 저장하지 않으며 종속 패키지를 설치하지 않는 Fast 업그레이드의 캐시 복원을 생략합니다. 신규 캐시, DB 스택 재사용, 샤드 재배정의 전후 효과와 유형별 캐시 적중률은 확인 불가입니다. 단일 표본으로 중앙값이나 절감률을 산출하지 않았습니다.
 
 ### 병합 조건
 
@@ -65,15 +114,15 @@ App checks의 합산 Runner 중앙값은 30분 13초, macOS 중앙값은 1분 18
 | Python 구현 | ruff, 포맷, pytest. API·스키마·설정의 파급 범위가 넓으면 Full |
 | Edge Function | Deno 전체 Edge 진입점 타입 확인 및 DB 격리·pilot·release 보안. push·moments는 알림 수명주기 포함 |
 | 허용 문법의 새 SQL 마이그레이션 | Fresh DB 통합 21개, 최신 등록 업그레이드 `v17.0`, 레거시 복구 및 E2E |
-| 독립 Swift 앱 | Debug 빌드·unit. 앱 Swift·UI 자산·번역 변경은 UI smoke. 진입·탐색·인증·서비스·상태 또는 프로젝트/권한 설정은 Release 데모 배제 검사 추가 |
+| 독립 Swift 앱 | 제품·프로젝트·권한 변경은 Debug·unit·UI·Release 데모 배제. 단위 테스트만 바꾸면 Debug·unit, UI 테스트만 바꾸면 Debug·unit·UI |
 | Expo 알림 확장 | unsigned 확장 빌드, payload Swift 검사, 네이티브 export 및 push DB 통합 |
-| 인증·금융·개인정보·권한, 공유 계약, lockfile, CI, 미분류 경로 | Full. 기존 SQL 수정·삭제 또는 새 SQL이 허용 문법 밖이면 Full |
+| 인증·금융·개인정보·동의·토큰·관리자·권한, 공유 계약, lockfile, CI, 미분류 경로 | Full. 기존 SQL 수정·삭제 또는 새 SQL이 허용 문법 밖이면 Full |
 
 일반 SQL도 Fresh DB 권한·RLS·무결성 검사를 포함한 통합 전부를 실행합니다. 이미 적용된 SQL을 수정하거나 삭제하면 전체 업그레이드를 실행합니다. 운영 DB의 배포 버전은 확인하지 못했으므로 `v17.0`을 카탈로그에서 확인 가능한 최신 보존 기준점으로 사용합니다. Full의 업그레이드 기준점 18개와 기존 통합 3샤드·업그레이드 2샤드를 유지합니다.
 
 Expo 앱 설정과 EAS 프로필에서 iOS·Android·웹을 확인했습니다. Full에서 세 플랫폼을 export합니다. pilot HTTPS 보안은 배포 환경과 공개 설정을 검증하는 별도 빌드입니다. 브라우저 작업에서 Playwright 설치를 한 번 공유합니다. 일반 PR의 구조 검사와 레거시 정적 검사는 DB 없이 실행하며, 레거시 초기화·복구 검사는 관련 변경과 Full에서 수행합니다. 별도 Runner에서 격리가 필요한 DB 샤드·브라우저·확장의 패키지 설치는 각각 유지합니다. 업그레이드 샤드는 워크스페이스 설치와 npm 캐시 복원을 생략합니다.
 
-iOS는 Debug `build-for-testing` 결과물을 재사용해 선택된 unit과 UI 테스트를 한 번의 `test-without-building`으로 실행합니다. Release는 새 Runner의 별도 DerivedData에서 빌드하고 Debug의 데모 서비스 존재와 Release에서의 부재를 모두 확인합니다. 온보딩 UI의 가입·PASS 실패 복구·얼굴 확인·지역 화면 도달·선택 정보 건너뛰기·가입 결과 assertion은 유지했습니다. 화면마다 찍던 수동 스크린샷과 미사용 키 입력 헬퍼를 제거했습니다. XCTest 실패 결과는 xcresult로 보관합니다.
+iOS는 Debug `build-for-testing` 결과물을 재사용해 선택된 unit과 UI 테스트를 한 번의 `test-without-building`으로 실행합니다. Release는 같은 macOS Job의 별도 DerivedData에서 빌드하고 Debug의 데모 서비스 존재와 Release에서의 부재를 모두 확인합니다. 온보딩 UI의 가입·PASS 실패 복구·얼굴 확인·지역 화면 도달·선택 정보 건너뛰기·가입 결과 assertion은 유지했습니다. 팀 흐름 화면 증거용 스크린샷 헬퍼는 복원했고, 미사용 키 입력 헬퍼는 제거된 상태를 유지합니다. XCTest 실패 결과는 xcresult로 보관합니다.
 
 ## 변경 후 비교 및 검증
 

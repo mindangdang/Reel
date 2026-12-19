@@ -8,18 +8,49 @@ final class OnboardingSmokeTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
+        // 앞 테스트에서 답하지 않은 위치 권한 창이 다음 테스트로 넘어오지 않게 한다.
+        app.resetAuthorizationStatus(for: .location)
         app.launchArguments = ["-fast", "YES", "-clearUnderage", "YES", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
     }
 
     private func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[label].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 10), "버튼이 없다: \(label)", file: file, line: line)
+        // 존재만으로는 애니메이션 중이거나 가려진 버튼을 누를 수 없다. 실제로 누를 수 있을 때까지 기다린다.
+        let ready = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND hittable == true"),
+            object: button
+        )
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [ready], timeout: 10),
+            .completed,
+            "누를 수 있는 버튼이 없다: \(label)",
+            file: file,
+            line: line
+        )
         button.tap()
     }
 
     private func see(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let found = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: 10), "글이 보이지 않는다: \(text)", file: file, line: line)
+    }
+
+    /// 지역 화면에 들어오면 위치 권한 창이 뜬다. 여기서 답해 다음 테스트로 넘기지 않는다.
+    private func denyLocationIfAsked() {
+        let alert = app.alerts.firstMatch
+        guard alert.waitForExistence(timeout: 5) else { return }
+        let deny = alert.buttons.matching(
+            NSPredicate(format: "label IN %@", ["Don’t Allow", "Don't Allow", "허용 안 함"])
+        ).firstMatch
+        XCTAssertTrue(deny.waitForExistence(timeout: 5), "위치 권한 창의 거절 버튼이 없다")
+        deny.tap()
+    }
+
+    private func shot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     /// 시작 → 가입 → 동의(첫 화면) → PASS 실패에서 다시 → 얼굴 확인 → 지역.
@@ -52,6 +83,8 @@ final class OnboardingSmokeTests: XCTestCase {
 
         // 제목은 위치 권한에 따라 달라진다(허용이면 "마포구, 맞나요?"처럼 바뀐다). 그래서 늘 있는 버튼으로 확인한다.
         XCTAssertTrue(app.buttons["이 동네로 할게요"].waitForExistence(timeout: 10), "지역 화면까지 와야 한다")
+        denyLocationIfAsked()
+        XCTAssertTrue(app.buttons["이 동네로 할게요"].waitForExistence(timeout: 10), "위치를 거절해도 지역 화면에 있어야 한다")
     }
 
     /// 선택 정보를 건너뛰고 → 엎어 둔 카드가 돌아서며 완성 카드 → 친구 초대는 나중에 → 가입 뒤 팀 흐름(팀원 없음).
@@ -120,11 +153,16 @@ final class OnboardingSmokeTests: XCTestCase {
 
     /// 답장 기다리기: 수락한 친구가 켜지면 그중 한 명을 골라 팀을 만든다. 가장 먼저 수락한 친구와 자동으로 팀이 되지 않는다.
     func testWaitingForAcceptanceThenChoosingATeammate() {
-        app.launchArguments += ["-teamstage", "waiting", "-teamfriends", "2"]
+        // 첫 수락까지의 짧은 시간에 기대면 느린 CI에서 기다리는 화면을 놓친다.
+        // 먼저 수락을 멈춰 기다리는 화면을 확인하고, 다시 실행해 수락 뒤 선택을 확인한다.
+        app.launchArguments += ["-teamstage", "waiting", "-teamfriends", "2", "-noaccept", "YES"]
         app.launch()
         see("친구들 답장을 기다려요!")
         see("앱을 나가도 괜찮아요.")
         shot("15-team-waiting")
+        app.terminate()
+        app.launchArguments.removeLast(2)
+        app.launch()
         // 시연 서비스에서는 잠시 뒤 친구가 차례로 수락한다.
         tap("지우 님이랑 팀 하기")
         see("우리 팀이 생겼어요!")

@@ -32,9 +32,9 @@ export function fastPlan(kind, text = '') {
 
 const fullChecks = ['static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
   'ai_gateway', 'native_extension', 'e2e', 'web_security', 'ios_app', 'ios_ui', 'ios_release'];
-const highRisk = /auth|payment|deposit|credit|privacy|private|session|identity|role|policy|privilege|bypass|billing|refund|ledger|encrypt|access|secret|permission|security|webhook|rls|grant|consent|verification|wallet|retention|pass|onboarding/i;
-const sharedPaths = /^(?:\.github\/|scripts\/|\.env|frontend\/src\/(?:infrastructure|lib|features\/ai)\/|package(?:-lock)?\.json$)|\/(?:[^/]*[-.]api|api|[^/]*contracts?)\.ts$|\/types\/|\/database\.types\.|\/(?:package(?:-lock)?\.json|uv\.lock|pyproject\.toml)$/;
-const nativeDocs = /^ios\/docs\/(?:[^/]+\.md|screenshots\/[^/]+\.(?:jpe?g|png))$/;
+const highRisk = /auth|payment|deposit|credit|privacy|private|session|identity|role|policy|privilege|bypass|billing|refund|ledger|encrypt|access|secret|permission|security|webhook|rls|grant|consent|verification|wallet|retention|pass|onboarding|token|login|signup|account|admin|moderation|otp|jwt|oauth|apple-events/i;
+const sharedPaths = /^(?:\.github\/|scripts\/|\.env|frontend\/src\/(?:infrastructure|lib|features\/ai)\/|package(?:-lock)?\.json$)|\/(?:[^/]*[-.]api|api|[^/]*Api|[^/]*contracts?|types)\.tsx?$|\/types\/|\/database\.types\.|\/(?:package(?:-lock)?\.json|uv\.lock|pyproject\.toml)$/;
+const documentation = /^(?:docs\/.*\.(?:md|png|svg)|(?:frontend|ios|backend)\/docs\/.*\.(?:md|png|jpe?g|svg)|(?:[^/]+\/)?README\.md|AGENTS\.md|LICENSE)$/;
 const migrations = 'infrastructure/supabase/migrations/';
 
 // Opt in only straightforward additive DDL. Syntax outside these two shapes
@@ -56,22 +56,28 @@ export function scopeFor(paths) {
   let upgrade = false;
   let full = !paths?.length;
   for (const path of paths ?? []) {
-    if (nativeDocs.test(path) || (/^(?:docs\/|(?:frontend\/|ios\/|backend\/)?README\.md$|LICENSE$)/.test(path)
-      && /\.(?:md|png|svg)$|^LICENSE$/.test(path))) continue;
+    if (documentation.test(path)) continue;
     if (sharedPaths.test(path)) {
       full = true;
     } else if (path.startsWith('ios/')) {
       checks.add('ios_app');
-      // The stand-alone app is currently the onboarding flow, including its
-      // shared navigation, visual components and asset catalog.
-      if (!/^ios\/ReelTests\/[^/]+\.swift$/.test(path)) {
-        checks.add('ios_ui');
-        if (!/^ios\/(?:Reel\/|ReelUITests\/)/.test(path)
-          || /\/Onboarding\/|ReelApp|OnboardingHost|Auth|Login|Session|Pass|Identity|Consent|Privacy|Permission|Navigation|\.plist|\.entitlements|\.xcconfig/i.test(path)) {
-          checks.add('ios_release');
-        }
+      const isUnitTest = /^ios\/ReelTests\/[^/]+\.swift$/.test(path);
+      const isUITest = /^ios\/ReelUITests\/[^/]+\.swift$/.test(path);
+      // Product auth, consent, identity and other high-risk Swift code can
+      // change the contract with the server and Expo client, so it is Full.
+      // Test-only changes keep the narrower iOS scope below.
+      if (!isUnitTest && !isUITest
+        && (highRisk.test(path)
+          || /^ios\/Reel\/.*(?:API|Supabase|Gateway|Endpoint|Network|Contract|Service|Model).*\.swift$/.test(path))) {
+        full = true;
       }
-      if (/^ios\/Reel\/.*(?:API|Supabase|Gateway|Endpoint|Network|Contract).*\.swift$/.test(path)) full = true;
+      if (!isUnitTest) {
+        checks.add('ios_ui');
+        // Any product, project or entitlement change can break only the
+        // Release build or leak demo code into it. UI-test-only changes do not
+        // need a second product build.
+        if (!isUITest) checks.add('ios_release');
+      }
     } else if (highRisk.test(path)) {
       full = true;
     } else if (/^backend\/(?:app|tests)\/.*\.py$/.test(path)) {
@@ -156,6 +162,143 @@ export function plannedJobsPassed(needs, expected) {
       && needs[job]?.result === (shouldRun ? 'success' : 'skipped'));
 }
 
+const iosPlanKeys = ['ios_app', 'ios_ui', 'ios_release'];
+const appChecks = fullChecks.filter((check) => !iosPlanKeys.includes(check));
+const planBooleanKeys = [...appChecks, ...iosPlanKeys, 'full', 'database_needed', 'upgrade_needed'];
+const appPlanKeys = ['base', ...appChecks, 'full', 'database_needed', 'upgrade_needed', 'database', 'upgrade'];
+
+function parseMatrix(value, key) {
+  let matrix;
+  try {
+    matrix = JSON.parse(value);
+  } catch {
+    throw new Error(`CI plan output ${key} is not valid JSON.`);
+  }
+  const entries = Array.isArray(matrix?.shard)
+    ? matrix.shard.map((shard) => ({ shard }))
+    : matrix?.include;
+  if (!Array.isArray(entries) || entries.length === 0) {
+    throw new Error(`CI plan output ${key} has no matrix entries.`);
+  }
+  const shards = new Set();
+  for (const entry of entries) {
+    if (!entry || !Number.isSafeInteger(entry.shard) || entry.shard < 1 || shards.has(entry.shard)
+      || (entry.targets !== undefined && typeof entry.targets !== 'string')) {
+      throw new Error(`CI plan output ${key} has an invalid matrix entry.`);
+    }
+    shards.add(entry.shard);
+  }
+  return entries;
+}
+
+// GitHub job outputs are strings. Validate the complete contract before a
+// gate derives expectations from it; otherwise a missing or renamed output
+// collapses to "not needed" and a skipped job looks like a planned skip.
+export function validatePlanOutputs(outputs, kind = 'app') {
+  if (!outputs || typeof outputs !== 'object' || Array.isArray(outputs)) {
+    throw new Error('CI plan outputs are missing.');
+  }
+  const required = kind === 'ios' ? iosPlanKeys : appPlanKeys;
+  const actual = Object.keys(outputs).sort();
+  if (JSON.stringify(actual) !== JSON.stringify([...required].sort())) {
+    throw new Error(`CI plan outputs differ from the ${kind} contract: ${actual.join(', ') || '(none)'}.`);
+  }
+  for (const key of required.filter((name) => planBooleanKeys.includes(name))) {
+    if (outputs[key] !== 'true' && outputs[key] !== 'false') {
+      throw new Error(`CI plan output ${key} must be exactly true or false.`);
+    }
+  }
+  if (kind === 'ios') {
+    if ((outputs.ios_ui === 'true' || outputs.ios_release === 'true') && outputs.ios_app !== 'true') {
+      throw new Error('CI plan selects iOS UI or Release checks without the iOS build.');
+    }
+    return outputs;
+  }
+  if (outputs.base !== '' && !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(outputs.base)) {
+    throw new Error('CI plan output base is not a commit SHA.');
+  }
+  if (outputs.full === 'true'
+    && [...appChecks, 'database_needed', 'upgrade_needed'].some((key) => outputs[key] !== 'true')) {
+    throw new Error('CI plan is marked full but does not select every check.');
+  }
+  const database = parseMatrix(outputs.database, 'database');
+  const upgrade = parseMatrix(outputs.upgrade, 'upgrade');
+  if (outputs.database_needed === 'true' && database.every((entry) => entry.targets === '')) {
+    throw new Error('CI plan needs database checks but selects no database targets.');
+  }
+  if (outputs.upgrade_needed === 'true' && upgrade.every((entry) => entry.targets === '')) {
+    throw new Error('CI plan needs upgrade checks but selects no upgrade targets.');
+  }
+  return outputs;
+}
+
+export function expectedJobsForGate(gate, outputs) {
+  if (gate === 'ios') {
+    validatePlanOutputs(outputs, 'ios');
+    return { 'ios-plan': true, 'ios-build': outputs.ios_app === 'true' };
+  }
+  validatePlanOutputs(outputs, 'app');
+  if (gate === 'database') {
+    return {
+      'db-plan': true,
+      'database-integration-shards': outputs.database_needed === 'true',
+      'database-upgrade-shards': outputs.upgrade_needed === 'true',
+    };
+  }
+  if (gate === 'app') {
+    return {
+      'db-plan': true,
+      quality: true,
+      database: true,
+      'ai-gateway': outputs.ai_gateway === 'true',
+      'native-extension': outputs.native_extension === 'true',
+      e2e: outputs.e2e === 'true' || outputs.web_security === 'true',
+    };
+  }
+  throw new Error(`Unknown CI result gate: ${gate || '(missing)'}.`);
+}
+
+// A PR check validates one test-merge commit. If the base branch moved while
+// CI was running, that commit is no longer the merge that would land, even
+// when every job passed. Fail closed and let the updated PR run again.
+// Branch protection with strict up-to-date checks or a merge queue is still
+// needed to close the race after this gate finishes.
+export async function assertBaseCurrent({
+  baseRef,
+  baseSha,
+  repository,
+  token,
+  fetchImpl = fetch,
+} = {}) {
+  if (!baseRef && !baseSha) return;
+  if (!baseRef || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(baseSha ?? '')) {
+    throw new Error('CI base branch or SHA is missing; cannot prove the tested merge is current.');
+  }
+  if (!repository || !token) {
+    throw new Error('CI base freshness cannot be checked without the repository and workflow token.');
+  }
+  const response = await fetchImpl(
+    `https://api.github.com/repos/${repository}/branches/${encodeURIComponent(baseRef)}`,
+    {
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Bearer ${token}`,
+        'x-github-api-version': '2022-11-28',
+      },
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`CI base freshness check failed with HTTP ${response.status}.`);
+  }
+  const branch = await response.json();
+  if (branch?.commit?.sha !== baseSha) {
+    throw new Error(
+      `PR base ${baseRef} advanced from ${baseSha} to ${branch?.commit?.sha ?? '(unknown)'} `
+      + 'while CI was running; update the branch and rerun checks on the new test merge.',
+    );
+  }
+}
+
 function writePlan() {
   const { GITHUB_EVENT_NAME, GITHUB_SHA, GITHUB_RUN_ID, CI_BASE_SHA, CI_HEAD_SHA } = process.env;
   const tested = checkoutSha();
@@ -171,9 +314,13 @@ function writePlan() {
   const baseAdvanced = diff && diff.ancestor !== CI_BASE_SHA;
   const scope = scopeFor(diff?.riskyMigration || baseAdvanced ? null : diff?.paths);
   const base = isPr && diff ? CI_BASE_SHA : '';
-  const outputs = { ...scope, base };
+  const outputs = Object.fromEntries(Object.entries({ ...scope, base })
+    .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]));
+  // The App workflow exposes only appPlanKeys as job outputs; iOS selection is
+  // planned and gated separately by ios-app.yml.
+  validatePlanOutputs(Object.fromEntries(appPlanKeys.map((key) => [key, outputs[key]])), 'app');
   for (const [key, value] of Object.entries(outputs)) {
-    const record = key + '=' + (typeof value === 'string' ? value : JSON.stringify(value)) + '\n';
+    const record = key + '=' + value + '\n';
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, record);
     else process.stdout.write(record);
   }
@@ -190,14 +337,21 @@ function writePlan() {
   appendSummary(details);
 }
 
-function verifyResult() {
+async function verifyResult() {
   const needs = JSON.parse(process.env.CI_RESULTS ?? '{}');
-  const expected = JSON.parse(process.env.CI_EXPECTED ?? '{}');
+  const outputs = JSON.parse(process.env.CI_PLAN ?? '{}');
+  const expected = expectedJobsForGate(process.env.CI_GATE, outputs);
   if (!plannedJobsPassed(needs, expected)) {
     const results = Object.fromEntries(Object.keys(needs).map((job) => [job, needs[job]?.result ?? 'missing']));
     throw new Error('CI result differs from the plan. Expected jobs: ' + JSON.stringify(expected)
       + '. Actual results: ' + JSON.stringify(results));
   }
+  await assertBaseCurrent({
+    baseRef: process.env.CI_BASE_REF,
+    baseSha: process.env.CI_BASE_SHA,
+    repository: process.env.GITHUB_REPOSITORY,
+    token: process.env.GITHUB_TOKEN,
+  });
 }
 
 const markdownCode = (value) => '`' + value + '`';
@@ -253,13 +407,13 @@ function fast(action) {
   }
 }
 
-function main() {
+async function main() {
   switch (process.argv[2]) {
     case 'plan':
       writePlan();
       break;
     case 'result':
-      verifyResult();
+      await verifyResult();
       break;
     case 'validate':
     case 'run':
@@ -271,10 +425,8 @@ function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try {
-    main();
-  } catch (error) {
+  main().catch((error) => {
     console.error(error.message);
     process.exitCode = 1;
-  }
+  });
 }

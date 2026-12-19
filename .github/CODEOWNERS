@@ -1,0 +1,7 @@
+# CI changes run with the rules in the pull request itself. Require an owner
+# review for the workflows and planner in branch protection/rulesets.
+.github/workflows/ @mindangdang
+.github/CODEOWNERS @mindangdang
+scripts/ci-checks.mjs @mindangdang
+scripts/ci-checks.test.mjs @mindangdang
+scripts/test-suite-catalog.mjs @mindangdang
