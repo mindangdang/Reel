@@ -75,9 +75,9 @@ jobs:
         if: ${{ needs.db-plan.outputs.edge == 'true' }}
         with:
           deno-version: '2.9.9'
-      - name: Type-check pilot Edge functions
+      - name: Type-check Edge function entry points
         if: ${{ needs.db-plan.outputs.edge == 'true' }}
-        run: deno check --no-lock --node-modules-dir=none infrastructure/supabase/functions/{pilot-payments,pilot-verification,pilot-apple-events,memory-photos,group-moments,push-dispatch}/index.ts
+        run: deno check --no-lock --node-modules-dir=none infrastructure/supabase/functions/*/index.ts
       - name: Verify signed webhooks and safe Edge telemetry
         if: ${{ needs.db-plan.outputs.edge == 'true' }}
         run: >-

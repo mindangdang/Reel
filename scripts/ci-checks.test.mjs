@@ -71,7 +71,7 @@ test('PR job plans are additive and unclassified inputs run Full CI', () => {
     ['ios/Reel/Onboarding/FaceStepView.swift', ['ios_app', 'ios_ui', 'ios_release'], ['full', 'native_extension']],
     ['frontend/plugins/reel-communication-notifications/ios/AvatarReference.swift', ['native_extension', 'database_needed'], ['full', 'ios_app']],
     ...['infrastructure/supabase/migrations/202612190175_fix_rls.sql',
-      'frontend/src/features/example/route-contract.ts', 'frontend/src/lib/pilot-payment.ts',
+      'frontend/src/features/example/route-contract.ts', 'frontend/src/features/example/api.ts', 'frontend/src/lib/pilot-payment.ts',
       'package-lock.json', 'scripts/test-suites.mjs', '.github/workflows/checks.yml', 'unknown.txt']
       .map((path) => [path, ['full', 'audit', 'database_needed', 'upgrade_needed', 'ios_release'], []]),
   ];

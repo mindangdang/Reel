@@ -11,7 +11,7 @@ GitHub Actions의 최신 목록 22건씩에서 완료된 성공·실패를 사�
 
 App checks의 합산 Runner 중앙값은 30분 13초, macOS 중앙값은 1분 18초였습니다. 최신 main은 Runner 28분 16초를 썼고, 알림 확장이 그중 macOS 79초를 사용했습니다. E2E가 388초로 마지막에 끝났습니다. DB 통합 샤드는 172·207·258초, 업그레이드는 164·165초였습니다. 각 DB 통합 샤드의 패키지 설치는 19~28초였고, 개별 스위트는 스택 신원 검사와 독립 reset을 거칩니다. [App checks 작업 기록](https://github.com/mindangdang/find_friend/actions/runs/50483128065)
 
-같은 실행에서 Quality 238초 중 설치 26초, lint·typecheck·ratchet 28초, 레거시 43초, Expo export 72초, Playwright 설치와 pilot 웹 보안 29초가 걸렸습니다. 별도 E2E도 패키지 25초와 Chromium 21초를 설치했습니다. iOS는 Debug와 Release 빌드 뒤 unit과 UI에서 각각 `xcodebuild test`를 호출했고, 실패 시 UI를 다시 시도했습니다. [Quality 작업 기록](https://github.com/mindangdang/find_friend/actions/runs/50483128065) · [iOS 최신 성공 작업 기록](https://github.com/mindangdang/find_friend/actions/runs/50483127957)
+같은 실행에서 Quality 238초 중 설치 26초, lint·typecheck·ratchet 28초, 레거시 43초, Expo export 72초, Playwright 설치와 pilot 웹 보안 29초가 걸렸습니다. 별도 E2E도 패키지 25초와 Chromium 21초를 설치했습니다. 같은 시점의 iOS main에서 Debug 빌드 49초, Release 40초, unit 단계 165초, UI 단계 306초가 걸렸습니다. iOS는 Debug와 Release 빌드 뒤 unit과 UI에서 각각 `xcodebuild test`를 호출했고, 실패 시 UI를 다시 시도했습니다. [Quality 작업 기록](https://github.com/mindangdang/find_friend/actions/runs/50483128065) · [iOS 최신 성공 작업 기록](https://github.com/mindangdang/find_friend/actions/runs/50483127957)
 
 ## PR 선택 규칙
 
@@ -22,7 +22,7 @@ App checks의 합산 Runner 중앙값은 30분 13초, macOS 중앙값은 1분 18
 | Expo 이미지 | iOS·Android export 및 pilot 웹 보안 |
 | Expo 화면·컴포넌트·기능 | 위 Expo 검사와 Chromium socialing E2E |
 | Python 구현 | ruff, 포맷, pytest. API·스키마·설정의 파급 범위가 넓으면 Full |
-| Edge Function | Deno 및 DB 격리·pilot·release 보안. push·moments는 알림 수명주기 포함 |
+| Edge Function | Deno 전체 Edge 진입점 타입 확인 및 DB 격리·pilot·release 보안. push·moments는 알림 수명주기 포함 |
 | 일반 새 SQL 마이그레이션 | Fresh DB 통합 21개, 최신 등록 업그레이드 `v17.0`, 레거시 복구 및 E2E |
 | 독립 Swift 앱 | Debug 빌드·unit. 가입 흐름·앱 진입점·UI 테스트 변경은 UI smoke. 인증·가입 또는 프로젝트/권한 설정은 Release 데모 배제 검사 추가 |
 | Expo 알림 확장 | unsigned 확장 빌드, payload Swift 검사, 네이티브 export 및 push DB 통합 |

@@ -43,7 +43,7 @@ export function scopeFor(paths) {
     if (/^(?:docs\/|(?:frontend\/|ios\/|backend\/)?README\.md$|LICENSE$)/.test(path) && /\.(?:md|png|svg)$|^LICENSE$/.test(path)) continue;
     checks.add('static');
     if (/^(?:\.github\/|scripts\/|\.env|frontend\/src\/(?:infrastructure|lib)\/|package(?:-lock)?\.json$)/.test(path)
-      || /\/[^/]*contracts?\.ts$|\/types\/|\/database\.types\.|\/supabase\/rpc\.ts$|\/(?:package(?:-lock)?\.json|uv\.lock|pyproject\.toml)$/.test(path)) {
+      || /\/api\.ts$|\/[^/]*contracts?\.ts$|\/types\/|\/database\.types\.|\/supabase\/rpc\.ts$|\/(?:package(?:-lock)?\.json|uv\.lock|pyproject\.toml)$/.test(path)) {
       full = true;
     } else if (path.startsWith('ios/')) {
       checks.add('ios_app');
