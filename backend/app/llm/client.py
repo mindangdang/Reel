@@ -193,4 +193,5 @@ class LocalLlamaProvider(CompletionProvider):
     async def structured(self, messages: list[dict[str, str]], schema: dict) -> str:
         return await self.complete(messages, {"type": "json_object", "schema": schema})
 
+
 # CI benchmark fixture
