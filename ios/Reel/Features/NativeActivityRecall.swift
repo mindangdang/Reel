@@ -160,7 +160,13 @@ struct NativeActivityRecall: View {
         DisclosureGroup {
             if !participant.bio.isEmpty { Text(participant.bio) }
             if !participant.interests.isEmpty { Text(participant.interests.joined(separator: " · ")) }
-            if participant.mutual { Label("서로 다시 만나고 싶어 해요", systemImage: "checkmark.circle") }
+            if participant.mutual {
+                Label("서로 다시 만나고 싶어 해요", systemImage: "checkmark.circle")
+                NavigationLink("활동 같이할래요?") {
+                    NativeJointComposer(recallPeer: participant.id, nickname: participant.nickname,
+                                        session: session, backend: backend)
+                }
+            }
             if status.ended {
                 Button(participant.selected ? "내 관심 철회" : "다시 만나고 싶어요") {
                     update("interest", peer: participant.id, enabled: !participant.selected)

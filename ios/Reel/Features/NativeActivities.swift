@@ -338,6 +338,14 @@ struct NativeActivityDetails: View {
                             NavigationLink(session.ended ? "그때 만났던 사람 찾기" : "지금 함께하는 사람 찾기") {
                                 NativeActivityRecall(session: session.id, backend: backend)
                             }
+                            NavigationLink("활동 중 행동 신고") {
+                                NativeActivitySessionSafety(session: session.id, backend: backend)
+                            }
+                            if session.ended {
+                                NavigationLink("내 활동 평가") {
+                                    NativeActivitySessionReview(session: session.id, backend: backend)
+                                }
+                            }
                         }
                         if session.ended, session.attendance == "HOST" {
                             NavigationLink("활동 마무리와 다음 참여") {

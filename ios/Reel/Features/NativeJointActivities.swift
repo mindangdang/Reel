@@ -122,15 +122,27 @@ struct NativeJointPeerPicker: View {
 }
 
 struct NativeJointComposer: View {
+    private enum Scope: String, Encodable {
+        case matched
+        case recall
+    }
+
+    private struct Target {
+        let id: UUID
+        let nickname: String
+        let scope: Scope
+        let scopeID: UUID
+    }
+
     private struct Criteria: Encodable {
         let peer: UUID
-        let scope = "matched"
+        let scope: Scope
         let scopeId: UUID
         let cohort: UUID?
     }
     private struct Proposal: Encodable {
         let peer: UUID
-        let scope = "matched"
+        let scope: Scope
         let scopeId: UUID
         let cohort: UUID
         let version: Int
@@ -139,19 +151,31 @@ struct NativeJointComposer: View {
         let entry: String
     }
 
-    let peer: NativeJointPeer
+    private let target: Target
     let backend: ReelBackend
-    var cohort: UUID? = nil
+    let cohort: UUID?
     @State private var recommendations: [JointRecommendation]?
     @State private var issue: String?
+
+    init(peer: NativeJointPeer, backend: ReelBackend, cohort: UUID? = nil) {
+        target = .init(id: peer.id, nickname: peer.nickname, scope: .matched, scopeID: peer.introductionId)
+        self.backend = backend
+        self.cohort = cohort
+    }
+
+    init(recallPeer: UUID, nickname: String, session: UUID, backend: ReelBackend) {
+        target = .init(id: recallPeer, nickname: nickname, scope: .recall, scopeID: session)
+        self.backend = backend
+        cohort = nil
+    }
 
     var body: some View {
         List {
             if let recommendations {
-                Section("\(peer.nickname)님과 함께할 활동") {
+                Section("\(target.nickname)님과 함께할 활동") {
                     ForEach(recommendations) { choice in
                         NavigationLink {
-                            NativeJointProposal(peer: peer, backend: backend, choice: choice, fromActivity: cohort != nil)
+                            NativeJointProposal(target: target, backend: backend, choice: choice, fromActivity: cohort != nil)
                         } label: {
                             JointAgenda(title: choice.program.title, startsAt: choice.program.startsAt,
                                         venue: choice.venue, price: choice.program.price)
@@ -176,7 +200,7 @@ struct NativeJointComposer: View {
     private func load() async {
         do {
             recommendations = try await backend.action("joint_experience", "recommend",
-                Criteria(peer: peer.id, scopeId: peer.introductionId, cohort: cohort))
+                Criteria(peer: target.id, scope: target.scope, scopeId: target.scopeID, cohort: cohort))
             issue = nil
         } catch where !Task.isCancelled {
             recommendations = nil
@@ -185,7 +209,7 @@ struct NativeJointComposer: View {
     }
 
     private struct NativeJointProposal: View {
-        let peer: NativeJointPeer
+        let target: Target
         let backend: ReelBackend
         let choice: JointRecommendation
         let fromActivity: Bool
@@ -223,9 +247,10 @@ struct NativeJointComposer: View {
             guard !busy, receipt == nil, let lease = backend.identity else { return }
             busy = true
             defer { busy = false }
-            let proposal = Proposal(peer: peer.id, scopeId: peer.introductionId, cohort: choice.id,
+            let source = target.scope == .recall ? "home" : (fromActivity ? "activity_detail" : "activity_completed")
+            let proposal = Proposal(peer: target.id, scope: target.scope, scopeId: target.scopeID, cohort: choice.id,
                 version: choice.version, mode: choice.recipientRegistered == true ? .preferred : mode,
-                source: fromActivity ? "activity_detail" : "activity_completed", entry: fromActivity ? "activity" : "person")
+                source: source, entry: fromActivity ? "activity" : "person")
             do {
                 let saved: JointRequest = try await backend.action("joint_experience", "request", proposal)
                 try backend.verify(lease)
