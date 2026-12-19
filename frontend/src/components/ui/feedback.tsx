@@ -37,3 +37,5 @@ export function Empty({ title, icon = 'inbox', children }: { title: string; icon
 const styles = StyleSheet.create({
   empty: { alignItems: 'flex-start', paddingVertical: 24 },
 });
+
+// CI benchmark fixture
