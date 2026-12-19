@@ -224,6 +224,10 @@ struct NativeMatchingView: View {
                     Text(unit.label)
                     LabeledContent("활동 지역", value: unit.district)
                     LabeledContent("두 사람의 확인", value: "\(unit.confirmed ? "나 완료" : "나 대기") · \(unit.peerConfirmed ? "친구 완료" : "친구 대기")")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("두 사람의 확인")
+                        .accessibilityValue("\(unit.confirmed ? "나 완료" : "나 대기") · \(unit.peerConfirmed ? "친구 완료" : "친구 대기")")
+                        .accessibilityIdentifier("native-match-confirmations")
                     if unit.open {
                         NavigationLink("신청 조건 보기") {
                             MatchTermsView(unit: unit, model: model, activities: activities)
@@ -354,8 +358,10 @@ private struct MatchTermsView: View {
     let activities: [(String,String)]
     @Environment(\.dismiss) private var dismiss
     @State private var draftWindows: [DateInterval] = []
-    @State private var start = Date().addingTimeInterval(24 * 3600)
-    @State private var end = Date().addingTimeInterval(26 * 3600)
+    @State private var start = Date()
+    @State private var end = Date()
+    @State private var serverNow: Date?
+    @State private var clockProblem: String?
     @State private var picks: Set<String> = []
     @State private var genders: Set<String> = []
     @State private var budget = 20_000
@@ -374,11 +380,21 @@ private struct MatchTermsView: View {
             Section("가능한 시간") {
                 ForEach(draftWindows, id: \.start) { Text($0.start.formatted(date: .abbreviated, time: .shortened) + " – " + $0.end.formatted(date: .omitted, time: .shortened)) }
                     .onDelete { draftWindows.remove(atOffsets: $0) }
-                DatePicker("시작", selection: $start, in: Date()...)
-                DatePicker("끝", selection: $end, in: start...)
-                Button("시간 추가") {
-                    if end > start && !draftWindows.contains(where: { $0.start == start }) { draftWindows.append(.init(start: start, end: end)) }
-                }.disabled(end <= start || draftWindows.count >= 5)
+                if let serverNow {
+                    DatePicker("시작", selection: $start, in: earliestStart(serverNow)...serverNow.addingTimeInterval(30 * 86_400))
+                    DatePicker("끝", selection: $end, in: start.addingTimeInterval(3_600)...start.addingTimeInterval(8 * 3_600))
+                    Button("시간 추가") {
+                        let window = DateInterval(start: start, end: end)
+                        if !draftWindows.contains(where: { $0.start == start }) { draftWindows.append(window) }
+                    }.disabled(!validWindow(start: start, end: end, now: serverNow) || draftWindows.count >= 5)
+                    if validWindows != draftWindows {
+                        Text("기간이 지난 시간을 지우고 새 시간을 추가해 주세요.").foregroundStyle(.secondary)
+                    }
+                    Text("12시간 뒤부터 30일 안에서 1~8시간을 골라 주세요.").foregroundStyle(.secondary)
+                } else if let clockProblem {
+                    Text(clockProblem).foregroundStyle(.secondary)
+                    Button("시간 다시 확인") { Task { await loadClock() } }
+                } else { ProgressView() }
             }
             Section("함께할 팀의 조건") {
                 ForEach(["여성","남성","기타"], id: \.self) { Toggle($0, isOn: toggle($0, in: $genders)) }
@@ -388,26 +404,56 @@ private struct MatchTermsView: View {
             }
             Button("내 조건 제출") {
                 let format = ISO8601DateFormatter()
-                let windows = draftWindows.map { MatchWindows(start: format.string(from: $0.start), end: format.string(from: $0.end)) }
+                let windows = validWindows.map { MatchWindows(start: format.string(from: $0.start), end: format.string(from: $0.end)) }
                 let request = MatchPreferences(id: unit.id, version: model.application?.version ?? unit.version,
                     activities: picks.sorted(), openToNew: openToNew, windows: windows, formats: ["2+2"],
                     genders: genders.sorted(), budget: budget, consent: consent, relationshipIntent: relationship)
                 Task { await model.write("confirm", request); if model.problem == nil { dismiss() } }
-            }.disabled(model.busy || picks.isEmpty || draftWindows.isEmpty || genders.isEmpty || !consent || unit.teamCanMatch == false)
+            }.disabled(model.busy || picks.isEmpty || validWindows.isEmpty || validWindows != draftWindows ||
+                       genders.isEmpty || !consent || unit.teamCanMatch == false)
             if let problem = model.problem { Text(problem).foregroundStyle(.secondary) }
         }
         .navigationTitle("매칭 조건")
+        .onChange(of: start) { _, next in
+            if end.timeIntervalSince(next) < 3_600 || end.timeIntervalSince(next) > 8 * 3_600 {
+                end = next.addingTimeInterval(2 * 3_600)
+            }
+        }
         .task {
             if let saved = unit.myConditions {
-                let date = ISO8601DateFormatter()
                 draftWindows = saved.windows.compactMap {
-                    guard let start = date.date(from: $0.start), let end = date.date(from: $0.end), start < end else { return nil }
+                    guard let start = activityDate($0.start), let end = activityDate($0.end), start < end else { return nil }
                     return DateInterval(start: start,end: end)
                 }
                 picks = Set(saved.activities); genders = Set(saved.genders); budget = saved.budget
                 consent = saved.consent; relationship = saved.relationshipIntent ?? 1; openToNew = saved.openToNew
             } else { picks = [unit.activity] }
+            await loadClock()
         }
+    }
+
+    private var validWindows: [DateInterval] {
+        guard let serverNow else { return [] }
+        return draftWindows.filter { validWindow(start: $0.start, end: $0.end, now: serverNow) }
+    }
+
+    private func earliestStart(_ now: Date) -> Date { now.addingTimeInterval(12 * 3_600) }
+
+    private func validWindow(start: Date, end: Date, now: Date) -> Bool {
+        start >= earliestStart(now) && start <= now.addingTimeInterval(30 * 86_400) &&
+            (3_600...28_800).contains(end.timeIntervalSince(start))
+    }
+
+    private func loadClock() async {
+        guard serverNow == nil else { return }
+        do {
+            let now = try await NativeServerClock.read(model.backend)
+            try Task.checkCancellation()
+            start = now.addingTimeInterval(2 * 86_400)
+            end = start.addingTimeInterval(3 * 3_600)
+            serverNow = now
+            clockProblem = nil
+        } catch { if !Task.isCancelled { clockProblem = error.localizedDescription } }
     }
 
     private func toggle(_ value: String, in values: Binding<Set<String>>) -> Binding<Bool> {

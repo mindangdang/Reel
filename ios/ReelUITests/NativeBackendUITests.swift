@@ -60,8 +60,44 @@ final class NativeBackendUITests: XCTestCase {
         districts.tap()
         app.buttons["마포구"].firstMatch.tap()
         app.buttons["신청 시작"].tap()
-        XCTAssertTrue(app.buttons["신청 조건 보기"].waitForExistence(timeout: 12))
+        let conditions = app.buttons["신청 조건 보기"]
+        XCTAssertTrue(conditions.waitForExistence(timeout: 12))
         shot(app, "native-backend-matching-started")
+        conditions.tap()
+        selectCondition(app.switches["카페"], in: app)
+        selectCondition(app.switches["새로운 활동도 좋아요"], in: app)
+        let addTime = app.buttons["시간 추가"]
+        reveal(addTime, in: app)
+        XCTAssertTrue(addTime.isEnabled)
+        addTime.tap()
+        selectCondition(app.switches["여성"], in: app)
+        selectCondition(app.switches["남성"], in: app)
+        selectCondition(app.switches["팀 신청에 동의해요"], in: app)
+        let submit = app.buttons["내 조건 제출"]
+        reveal(submit, in: app)
+        XCTAssertTrue(submit.isEnabled)
+        submit.tap()
+        let confirmations = app.descendants(matching: .any)["native-match-confirmations"].firstMatch
+        let confirmed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND value == %@", "나 완료 · 친구 대기"), object: confirmations)
+        XCTAssertEqual(XCTWaiter.wait(for: [confirmed], timeout: 12), .completed)
+        shot(app, "native-backend-primary-conditions")
+    }
+
+    @MainActor
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<6 {
+            if element.isHittable { return }
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(element.isHittable, "Could not bring \(element) into view")
+    }
+
+    @MainActor
+    private func selectCondition(_ condition: XCUIElement, in app: XCUIApplication) {
+        reveal(condition, in: app)
+        condition.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(condition.value as? String, "1")
     }
 
     @MainActor

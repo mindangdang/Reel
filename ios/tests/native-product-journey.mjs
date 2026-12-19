@@ -9,6 +9,10 @@ const auth = { persistSession: false, autoRefreshToken: false, detectSessionInUr
 const district = '마포구';
 const now = '2026-12-10T03:00:00Z';
 const windows = [{ start: '2026-12-12T03:00:00Z', end: '2026-12-12T06:00:00Z' }];
+const matchingConditions = {
+  windows, activities: ['boardgame', 'cafe'], formats: ['2+2'],
+  budget: 20000, consent: true, relationshipIntent: 1, genders: ['여성', '남성'], openToNew: true,
+};
 const literal = (str) => "'" + String(str).replaceAll("'", "''") + "'";
 const sqlArray = (values) => 'array[' + values.map(literal).join(',') + ']::uuid[]';
 
@@ -124,11 +128,18 @@ export async function stageNativeProductMatching({ participants, sql }) {
     assert.equal(unit.activity, 'boardgame');
     assert.equal(unit.district, district);
     assert.equal(unit.purpose, 'friend');
-    const conditions = {
-      id: unit.id, version: unit.version, windows, activities: ['board-games', 'cafe'],
-      budget: 20000, consent: true, relationshipIntent: 1, genders: ['여성', '남성'], openToNew: true,
-    };
-    assert.equal((await owner.call('socialing', 'confirm', conditions)).state, 'ACCEPTED');
+    const conditions = { ...matchingConditions, id: unit.id, version: unit.version };
+    if (startedByPrimary) {
+      assert.equal(unit.state, 'ACCEPTED');
+      assert.equal(unit.confirmed, true, 'The primary actor must have submitted matching conditions');
+      assert.equal(unit.peerConfirmed, false);
+      assert.deepEqual(unit.myConditions?.windows, windows);
+      assert.deepEqual(new Set(unit.myConditions?.genders), new Set(conditions.genders));
+      assert.equal(unit.myConditions?.openToNew, true);
+      assert.equal(unit.myConditions?.budget, conditions.budget);
+    } else {
+      assert.equal((await owner.call('socialing', 'confirm', conditions)).state, 'ACCEPTED');
+    }
     assert.equal((await partner.call('socialing', 'confirm', conditions)).state, 'WAITING');
     units.push(unit.id);
   }
@@ -345,9 +356,10 @@ if (process.argv.includes('--api')) {
   const { fixture, invitation } = await prepareNativeProductJourney();
   const [primary, partner] = fixture.participants;
   await primary.call('native_team_v1', 'accept', { token: new URL(invitation).pathname.slice(1) });
-  await primary.call('socialing', 'start_team', {
+  const unit = await primary.call('socialing', 'start_team', {
     peer: partner.credentials.id, activity: 'boardgame', district, purpose: 'friend',
   });
+  await primary.call('socialing', 'confirm', { ...matchingConditions, id: unit.id, version: unit.version });
   const candidate = await stageNativeProductMatching(fixture);
   const review = await primary.call('socialing', 'round_status');
   assert.equal(review.assignment, null);

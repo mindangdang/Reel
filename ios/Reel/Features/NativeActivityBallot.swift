@@ -38,7 +38,7 @@ struct NativeGroupActivity: Decodable, Identifiable {
     }
 }
 
-private struct GroupActivityClock: Decodable {
+struct NativeServerClock: Decodable {
     let now: String
 
     static func read(_ backend: ReelBackend) async throws -> Date {
@@ -129,7 +129,7 @@ struct NativePairActivityProposal: View {
 
     private func load() async {
         do {
-            let date = try await GroupActivityClock.read(backend)
+            let date = try await NativeServerClock.read(backend)
             if dates.isEmpty { dates = (1...3).map { date.addingTimeInterval(Double($0) * 86_400) } }
             now = date
             problem = nil
@@ -362,7 +362,7 @@ struct NativeActivityBallot: View {
 
     private func refresh(_ identity: SessionIdentity) async throws {
         async let history: [NativeGroupActivity] = backend.action("friend_activity", "list", Scope(room: room))
-        async let time = GroupActivityClock.read(backend)
+        async let time = NativeServerClock.read(backend)
         let (available, date) = try await (history, time)
         try Task.checkCancellation()
         try backend.verify(identity)

@@ -28,7 +28,7 @@ xcodebuild -project ios/Reel.xcodeproj -scheme Reel -configuration Debug -destin
 npm run test:db -- native-product-journey v174-native v174-messaging v174-push release-security friend-groups group-program-recall
 ```
 
-macOS의 격리 Supabase 네이티브 UI 검사는 시뮬레이터 UUID `SIMULATOR`와 테스트 출력 경로 `DERIVED`, `REEL_NATIVE_RESULT`를 지정한 뒤 `npm run test:native:integration`으로 실행합니다. 이 검사는 격리 스택에서 합성 계정 네 명으로 새 그룹을 만들고, 기본 사용자의 SwiftUI 검사는 초대와 신청 시작, 후보 선택과 그룹 대화, 예약 후 관계와 공개 철회의 세 단계로 실행합니다. 다른 참가자의 독립 Auth 세션으로 서버 상태를 확인합니다. [네이티브 계약](docs/NATIVE_API_CONTRACT.md) · [기능 이전 상태](docs/V17.4_NATIVE_FEATURE_PARITY.md) · [출시 확인 기준](docs/V17.4_FINAL_RELEASE_ACCEPTANCE.md)
+macOS의 격리 Supabase 네이티브 UI 검사는 시뮬레이터 UUID `SIMULATOR`와 테스트 출력 경로 `DERIVED`, `REEL_NATIVE_RESULT`를 지정한 뒤 `npm run test:native:integration`으로 실행합니다. 이 검사는 격리 스택에서 합성 계정 네 명으로 새 그룹을 만들고, 기본 사용자의 SwiftUI 검사는 초대와 매칭 조건 제출, 후보 선택과 그룹 대화, 예약 후 관계와 공개 철회의 세 단계로 실행합니다. 다른 참가자의 독립 Auth 세션으로 서버 상태를 확인합니다. [네이티브 계약](docs/NATIVE_API_CONTRACT.md) · [기능 이전 상태](docs/V17.4_NATIVE_FEATURE_PARITY.md) · [출시 확인 기준](docs/V17.4_FINAL_RELEASE_ACCEPTANCE.md)
 
 ## 레거시 웹 체험과 회귀 검사
 
