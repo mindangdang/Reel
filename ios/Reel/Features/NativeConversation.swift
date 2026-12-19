@@ -375,6 +375,7 @@ struct NativeConversationView: View {
     @FocusState private var composerFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsMoment = false
+    @State private var reporting: NativeMessage?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -404,9 +405,12 @@ struct NativeConversationView: View {
                         if let text = message.text { Text(text).textSelection(.enabled) }
                         if let item = message.local { pendingActions(item) }
                     }.id(message.id)
-                    .swipeActions {
+                    .swipeActions(allowsFullSwipe: false) {
                         if model.conversation.scope == .group && message.local == nil && message.text != nil {
                             Button("답장") { model.promptID = nil; model.reply = message; composerFocused = true }
+                        }
+                        if !message.mine && message.local == nil {
+                            Button(role: .destructive) { reporting = message } label: { Label("신고", systemImage: "flag") }
                         }
                     }
                 }
@@ -428,6 +432,9 @@ struct NativeConversationView: View {
         }
         .sheet(isPresented: $showsMoment) {
             NativeMomentComposer(room: model.conversation.id, backend: model.backend) { Task { await model.load(cursor: nil) } }
+        }
+        .sheet(item: $reporting) { message in
+            NativeMessageReport(message: message.id, conversation: model.conversation, backend: model.backend)
         }
         .safeAreaInset(edge: .bottom) {
             if model.ready && !model.revoked {
@@ -464,5 +471,55 @@ struct NativeConversationView: View {
                 Button("버리기", role: .destructive) { Task { await model.resolve(item, discard: true) } }
             }.buttonStyle(.borderless)
         }
+    }
+}
+
+private struct NativeMessageReport: View {
+    private struct GroupReport: Encodable { let messageId: UUID; let reason: String }
+    private struct PrivateReport: Encodable { let scope = "private"; let context: UUID; let id: UUID; let text: String }
+    let message: UUID
+    let conversation: ConversationID
+    let backend: ReelBackend
+    @Environment(\.dismiss) private var dismiss
+    @State private var reason = ""
+    @State private var sent = false
+    @State private var busy = false
+    @State private var problem: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if sent {
+                    Text("신고를 접수했어요. 운영자가 검토합니다.")
+                    Button("닫기") { dismiss() }
+                } else {
+                    TextField("신고 사유", text: $reason, axis: .vertical)
+                    Button("신고 제출") { Task { await send() } }
+                        .disabled(reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || reason.count > 400 || busy)
+                    if let problem { Text(problem) }
+                }
+            }.navigationTitle("메시지 신고")
+        }.interactiveDismissDisabled(busy)
+    }
+
+    private func send() async {
+        guard !busy, let lease = backend.identity else { return }
+        busy = true
+        problem = nil
+        defer { busy = false }
+        do {
+            let text = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch conversation.scope {
+            case .group:
+                let _: IgnoredResponse = try await backend.action("app_command", "report", GroupReport(messageId: message, reason: text))
+            case .direct:
+                let _: Bool = try await backend.action("activity_connections", "report_post",
+                    PrivateReport(context: conversation.id, id: message, text: text))
+            }
+            try backend.verify(lease)
+            await backend.images.invalidate(lease.account)
+            try backend.verify(lease)
+            sent = true
+        } catch { if backend.identity == lease && !Task.isCancelled { problem = error.localizedDescription } }
     }
 }

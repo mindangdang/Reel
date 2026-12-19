@@ -4,6 +4,8 @@
 <dict>
 	<key>REEL_PASS_BRIDGE_URL</key>
 	<string>$(REEL_PASS_BRIDGE_URL)</string>
+	<key>REEL_SUPPORT_URL</key>
+	<string>$(REEL_SUPPORT_URL)</string>
 	<key>REEL_INVITATION_ORIGIN</key>
 	<string>$(REEL_INVITATION_ORIGIN)</string>
 	<key>REEL_SUPABASE_PUBLISHABLE_KEY</key>

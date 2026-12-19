@@ -7,6 +7,7 @@ struct ReelConfiguration {
     let key: String
     let invitationOrigin: URL?
     let passBridge: URL?
+    var supportURL: URL? = nil
 
     var storageScope: String {
         let origin = url.absoluteString.hasSuffix("/") ? String(url.absoluteString.dropLast()) : url.absoluteString
@@ -32,7 +33,8 @@ struct ReelConfiguration {
         }
         return Self(url: url, key: key,
                     invitationOrigin: setting("REEL_INVITATION_ORIGIN").flatMap { endpoint($0) },
-                    passBridge: setting("REEL_PASS_BRIDGE_URL").flatMap { endpoint($0, allowPath: true) })
+                    passBridge: setting("REEL_PASS_BRIDGE_URL").flatMap { endpoint($0, allowPath: true) },
+                    supportURL: setting("REEL_SUPPORT_URL").flatMap { endpoint($0, allowPath: true) })
     }
 
     private static func endpoint(_ raw: String, allowPath: Bool = false) -> URL? {
