@@ -300,7 +300,9 @@ struct TeamFlowView: View {
         // 확인용: `-teamstage waiting|asked|pending|created|profile|days|activity|place|ready`로 실행하면 그 화면부터 보인다.
         if let name = UserDefaults.standard.string(forKey: "teamstage"), let wanted = Stage(rawValue: name) {
             // 온보딩 화면을 거치지 않고 바로 들어와도 `-fast YES`가 시연 서비스에 적용되게 한다.
-            if UserDefaults.standard.bool(forKey: "fast") {
+            // 기다리기 화면에서는 수락 간격을 줄이지 않는다. 첫 수락이 곧바로 오면
+            // "답장을 기다려요" 화면을 확인할 틈 없이 제목이 바뀐다.
+            if wanted != .waiting, UserDefaults.standard.bool(forKey: "fast") {
                 (onboarding.service as? DemoOnboardingService)?.pace = 0.05
             }
             if store.me.name.isEmpty { store.me.name = "하늘"; store.me.age = 24 }
