@@ -379,4 +379,24 @@ final class OnboardingModelTests: XCTestCase {
         second.clearUnderageRecord()
         XCTAssertFalse(OnboardingModel(service: UnconnectedOnboardingService(), defaults: defaults).isUnderageByPass)
     }
+
+    // MARK: 키 범위
+
+    func testHeightRangeFollowsGender() {
+        let model = makeModel()
+        XCTAssertEqual(model.heightRange, 140...200, "성별을 모르면 넓게")
+        model.gender = .female
+        XCTAssertEqual(model.heightRange, 140...185)
+        model.gender = .male
+        XCTAssertEqual(model.heightRange, 150...200)
+        model.gender = .other
+        XCTAssertEqual(model.heightRange, 140...200)
+    }
+
+    func testHeightRangeKeepsAnAlreadyPickedHeight() {
+        let model = makeModel()
+        model.gender = .female
+        model.height = 190
+        XCTAssertEqual(model.heightRange, 140...190, "이미 고른 키가 목록에서 사라지면 안 된다")
+    }
 }
