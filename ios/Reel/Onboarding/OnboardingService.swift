@@ -19,6 +19,8 @@ enum OnboardingFailure: Error, Equatable {
     case underage
     /// 얼굴 확인을 통과하지 못함
     case rejected
+    /// 팀을 하려던 친구가 그 사이 다른 사람과 팀이 됨
+    case taken
 }
 
 /// AI 프로필 사진 결과. kept는 본인 확인 사진과 같은 사람으로 판정된 것, dropped는 얼굴이 달라져서 버린 장수.
@@ -49,7 +51,11 @@ protocol OnboardingService: AnyObject {
     func checkFace(_ photo: UIImage) async throws
     /// 주소록에서 고른 번호가 이미 가입한 회원이면 그 프로필. 연락처 검색을 허용한 회원만 돌려줘야 한다.
     func member(forPhoneKey key: String) -> ReelMember?
-    /// 친구들에게 초대를 보낸다.
+    /// 친구들에게 초대를 보낸다. 번호마다 서버가 보내는 길이 다르다 (2026-12-18 사용자 요청):
+    ///   · 아직 가입하지 않은 번호 → 문자. 예: "○○ 님이 Reel 팀원으로 초대했어요. 아래 링크를 눌러 함께해요. https://…(초대 링크)"
+    ///   · 이미 가입한 번호 → 앱 푸시 알림. 누르면 앱이 열리고 "○○ 님이 팀원으로 초대했어요" 화면(AppStore.pendingInvite)이 뜬다.
+    /// 이미 보낸 번호로 다시 부르면 초대를 다시 보낸다("초대 다시 보내기", 2026-12-19 사용자 요청). 앱은 정해진 간격
+    /// (TeamFlowView.resendGap, 3분)이 지나야 다시 누를 수 있게 하지만, 서버도 번호마다 같은 간격을 지켜야 한다.
     func sendInvites(to phones: [String]) async throws
     /// 초대 링크의 토큰으로 초대한 친구를 찾는다.
     func inviter(token: String, nameHint: String?) -> OnboardingInviter?
@@ -57,8 +63,46 @@ protocol OnboardingService: AnyObject {
     func makeAIPhotos(from original: UIImage) async throws -> AIPhotoResult
     /// 관심사를 고른 사람 수. 모르면 nil이고 화면은 숫자를 숨긴다.
     func interestPeople(for id: String) -> Int?
-    /// 가입을 저장한다. 이미 한 팀이 된 친구가 있으면 돌려준다.
+    /// 적은 프로필을 서버에 저장하고 프로필 카드를 준비한다. 완성 카드 바로 앞의 "만들고 있어요" 화면이 이 일을 기다린다.
+    func saveProfile(_ model: OnboardingModel) async throws
+    /// 가입을 저장한다. 이미 한 팀이 된 친구가 있으면 돌려준다. 같은 계정이 다시 불러도 계정이 또 생기지 않아야 한다.
+    /// 초대 링크로 가입한 사람은 가입이 곧 수락이다. 초대한 친구가 아직 팀원을 고르지 않았으면 nil을 돌려주고,
+    /// 앱은 "○○ 님이 팀을 정하면 알려 드릴게요" 화면에서 waitForInviterChoice를 기다린다.
     func register(_ model: OnboardingModel) async throws -> OnboardingTeammate?
+    /// 내가 보낸 초대에 새로 수락한 친구가 생길 때까지 기다렸다가 그 친구의 번호(sendInvites에 넘긴 그대로)를 돌려준다.
+    /// 번호는 국제 표준 형식(E.164, 예: +821012345678)이다.
+    /// known은 앱이 이미 알고 있어서 다시 받을 필요가 없는 번호들이다(이미 수락한 친구, 다른 팀이 되어 목록에서 빠진 친구).
+    /// 다른 팀이 된 친구와 초대를 거절한 친구는 돌려주지 않는다. 수락해도 바로 팀이 되지 않는다 (2026-12-19 사용자 결정):
+    /// 수락한 친구들이 화면에서 켜지고, 초대한 사람이 그중 한 명을 고른다(chooseTeammate).
+    /// 오래 기다리는 호출이다. 화면을 떠나면 앱이 작업을 취소하니, 취소되면 바로 멈춰야 한다(waitForInviterChoice도 같다).
+    func nextAcceptance(excluding known: Set<String>) async throws -> String
+    /// 수락한 친구 가운데 한 명을 골라 팀을 만든다. 고르지 않은 친구들에게는 서버가 "다른 친구와 팀이 됐어요"라고 알린다.
+    /// 그 사이 그 친구가 다른 팀이 됐으면 taken.
+    func chooseTeammate(phone: String) async throws -> OnboardingTeammate
+    /// 앱 알림으로 받은 초대에 답한다. 수락하면 초대한 친구의 화면에서 내가 켜진다.
+    func answerInvite(token: String, accept: Bool) async throws
+    /// 내가 수락한 초대의 결과를 기다린다. 초대한 친구가 나를 고르면 그 친구를 돌려주고, 다른 사람을 골랐으면 taken.
+    func waitForInviterChoice(token: String) async throws -> OnboardingTeammate
+    /// 팀 프로필(이름·소개)을 저장한다.
+    func saveTeam(_ team: TeamProfile) async throws
+    /// 팀원이 이미 골라 둔 되는 날. 아직 고르지 않았으면 비어 있다.
+    /// 날짜는 이 기기의 시간대에서 그날 0시(Calendar.current.startOfDay)로 맞춰서 준다. 화면이 그 값과 같은지로 견준다.
+    /// 서버에는 시각 없이 날짜만(yyyy-MM-dd) 두고, 여기서 기기 시간대의 0시로 바꾸면 된다.
+    func teammateDays() async throws -> Set<Date>
+    /// "넷이서 뭐 하고 놀까요?" 화면의 추천 목록. 두 사람의 관심사·성향을 AI가 분석해서 우리 팀에 맞는 활동을 골라 준다
+    /// (2026-12-19 사용자 요청, 서버에서 구현). 비어 있거나 실패하면 앱은 기본 보기(TeamPlan.basicIdeas)를 보여 준다.
+    /// 첫 번째 추천은 입력칸의 예시("예: ○○")로도 쓰이니, 가장 잘 맞는 것을 맨 앞에 둔다.
+    func activityIdeas() async throws -> [TeamActivity]
+    /// 약속(되는 날·하고 싶은 것·대략적인 장소)을 올린다. 이때부터 상대 팀 찾기가 시작되고, 찾으면 서버가 푸시 알림을 보낸다.
+    /// plan.days도 기기 시간대의 그날 0시다. 보낼 때는 날짜만(yyyy-MM-dd) 보내는 것이 안전하다.
+    /// 이미 올린 팀이 다시 부르면("수정하기") 올린 약속을 새 것으로 바꾸고, 그 약속으로 다시 찾는다.
+    func savePlan(_ plan: TeamPlan) async throws
+    /// 상대 팀을 찾을 때까지 걸릴 것으로 보이는 시간(초). "팀을 찾고 있어요" 화면에 "예상 대기 시간 약 2일"처럼 보여 준다
+    /// (2026-12-19 사용자 요청: 가능하면). 서버가 어림할 수 없으면 nil을 주고, 그러면 화면은 이 줄을 숨긴다.
+    func expectedMatchWait() async throws -> TimeInterval?
+    /// 내 팀원의 프로필 카드. "팀을 찾고 있어요" 화면에서 팀원 얼굴을 누르면 보여 준다.
+    /// name이 비어 있거나 photo가 없으면 앱이 이미 알고 있는 이름과 사진을 쓴다.
+    func teammateProfile() async throws -> ProfileCardInfo
     /// 계정을 지운다.
     func deleteAccount()
 }
@@ -76,7 +120,18 @@ final class UnconnectedOnboardingService: OnboardingService {
     func inviter(token: String, nameHint: String?) -> OnboardingInviter? { nil }
     func makeAIPhotos(from original: UIImage) async throws -> AIPhotoResult { throw OnboardingFailure.notConnected }
     func interestPeople(for id: String) -> Int? { nil }
+    func saveProfile(_ model: OnboardingModel) async throws { throw OnboardingFailure.notConnected }
     func register(_ model: OnboardingModel) async throws -> OnboardingTeammate? { throw OnboardingFailure.notConnected }
+    func nextAcceptance(excluding known: Set<String>) async throws -> String { throw OnboardingFailure.notConnected }
+    func chooseTeammate(phone: String) async throws -> OnboardingTeammate { throw OnboardingFailure.notConnected }
+    func answerInvite(token: String, accept: Bool) async throws { throw OnboardingFailure.notConnected }
+    func waitForInviterChoice(token: String) async throws -> OnboardingTeammate { throw OnboardingFailure.notConnected }
+    func saveTeam(_ team: TeamProfile) async throws { throw OnboardingFailure.notConnected }
+    func teammateDays() async throws -> Set<Date> { throw OnboardingFailure.notConnected }
+    func activityIdeas() async throws -> [TeamActivity] { throw OnboardingFailure.notConnected }
+    func savePlan(_ plan: TeamPlan) async throws { throw OnboardingFailure.notConnected }
+    func expectedMatchWait() async throws -> TimeInterval? { throw OnboardingFailure.notConnected }
+    func teammateProfile() async throws -> ProfileCardInfo { throw OnboardingFailure.notConnected }
     func deleteAccount() {}
 }
 

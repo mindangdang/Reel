@@ -281,6 +281,51 @@ final class OnboardingModelTests: XCTestCase {
         model.nickname = "하늘"
         model.finish(into: store, teammate: nil)
         XCTAssertNil(store.inviter, "수락한 친구가 없으면 팀을 만들지 않는다")
+        XCTAssertTrue(store.invited.isEmpty)
+    }
+
+    /// 초대를 보낸 친구들은 가입 뒤 "답장을 기다려요" 화면으로 넘어간다. 가입한 친구는 앱 알림, 아닌 친구는 문자로 초대가 갔다.
+    func testFinishHandsInvitedFriendsToTheApp() {
+        let model = makeModel()
+        let store = AppStore()
+        model.nickname = "하늘"
+        let member = ReelMember(nickname: "민서", age: 25, region: "마포구", bio: "", interests: [], colorIndex: 2)
+        model.invited = [
+            OnboardingFriend(name: "김민서", phone: "01011112222", phones: ["01011112222"], member: member),
+            OnboardingFriend(name: "지우", phone: "01033334444", phones: ["01033334444"])
+        ]
+        model.finish(into: store, teammate: nil)
+        XCTAssertEqual(store.invited.map(\.name), ["민서", "지우"])
+        XCTAssertEqual(store.invited.map(\.isMember), [true, false])
+        XCTAssertEqual(store.invited.map(\.id), ["+821011112222", "+821033334444"], "초대한 번호는 국제 표준 형식으로 넘긴다")
+        XCTAssertTrue(store.invited.allSatisfy { !$0.hasAccepted }, "처음에는 아무도 수락하지 않았다")
+        XCTAssertNil(store.inviter, "수락하기 전에는 팀원이 없다")
+        XCTAssertEqual(store.phase, .main)
+    }
+
+    /// 초대 링크로 가입했지만 초대한 친구가 아직 팀원을 고르지 않았으면, 수락한 초대로 남겨 두고 그 결정을 기다린다.
+    func testInvitedPersonWithoutTeamKeepsTheAcceptedInvite() {
+        let model = makeModel()
+        let store = AppStore()
+        model.nickname = "하늘"
+        model.inviter = OnboardingInviter(token: "t", name: "지우")
+        model.finish(into: store, teammate: nil)
+        XCTAssertNil(store.inviter, "아직 팀이 아니다")
+        XCTAssertEqual(store.acceptedInvite?.name, "지우")
+        XCTAssertEqual(store.acceptedInvite?.token, "t")
+    }
+
+    /// 가입을 마친 뒤 "친구 초대하기"로 돌아와 다시 끝내도, 가입 저장을 또 부르지 않는다.
+    func testCompletingTwiceRegistersOnce() async throws {
+        let model = makeModel()
+        model.isRegistered = true
+        let store = AppStore()
+        model.nickname = "하늘"
+        // 연결 전 서비스의 register는 늘 실패하므로, 다시 불렀다면 여기서 오류가 난다.
+        try await model.complete(into: store)
+        XCTAssertEqual(store.phase, .main)
+        model.begin(with: .apple)
+        XCTAssertFalse(model.isRegistered, "새로 가입을 시작하면 기록을 지운다")
     }
 
     // MARK: 전화번호 인증으로 가입하는 길

@@ -47,15 +47,15 @@ private struct IdentityStepView: View {
 
     var body: some View {
         OnboardingPage(title: title, subtitle: subtitle, progress: model.progress(.identity)) {
-            // 방패 배지는 모든 상태에서 같은 자리에 두고 그림만 바꾼다 (확인 → 체크, 미성년 → 손바닥).
+            // 방패 하나를 크게 둔다. 사람 그림은 뺐다 (2026-12-18 밤 사용자 요청). 상태가 바뀌면 그림만 바뀐다 (확인 → 체크, 미성년 → 손바닥).
             // 처음 화면에서는 그 아래에 약속 세 가지를 나란히 놓는다. 글을 줄줄이 쌓지 않고 한눈에 보이게 (2026-12-18 사용자 요청).
             VStack(spacing: 34) {
                 Image(systemName: symbol)
-                    .font(.system(size: showsFacts ? 46 : 62, weight: .medium))
+                    .font(.system(size: showsFacts ? 76 : 62, weight: .medium))
                     .foregroundStyle(phase == .verified ? .white : showsFacts ? ReelBrand.accent : .primary)
                     .symbolRenderingMode(.hierarchical)
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: showsFacts ? 104 : 132, height: showsFacts ? 104 : 132)
+                    .frame(width: 148, height: 148)
                     .modifier(BadgeGlass(tint: phase == .verified ? ReelBrand.accent : nil))
                     .accessibilityHidden(true)
 
@@ -63,7 +63,7 @@ private struct IdentityStepView: View {
                     HStack(alignment: .top, spacing: 10) {
                         promise("19.circle.fill", tr("만 19세 이상만"), tr("PASS에 등록된 생년월일로 확인해요."))
                         promise("person.crop.circle.badge.checkmark", tr("한 사람 한 계정"), tr("가짜 계정 없이 진짜 사람만 만나요."))
-                        promise("eye.slash.fill", tr("나이만 공개"), tr("이름과 번호는 보이지 않고, 상대에게는 나이만 보여요."))
+                        promise("lock.fill", tr("개인정보 비공개"), tr("이름과 전화번호는 다른 사람에게 보이지 않아요."))
                     }
                     .transition(.opacity)
                 }
@@ -124,7 +124,7 @@ private struct IdentityStepView: View {
 
     private var title: String {
         switch phase {
-        case .ready, .checking: tr("Reel은 확인된 사람만 만나요")
+        case .ready, .checking: tr("먼저 본인인증을 할게요")
         case .failed: tr("인증을 마치지 못했어요")
         case .underage: tr("아직 가입할 수 없어요")
         case .verified: tr("본인인증을 마쳤어요")
@@ -142,7 +142,7 @@ private struct IdentityStepView: View {
 
     private var symbol: String {
         switch phase {
-        case .ready, .checking: "person.badge.shield.checkmark.fill"
+        case .ready, .checking: "checkmark.shield.fill"
         case .failed: "exclamationmark.triangle.fill"
         case .underage: "hand.raised.fill"
         case .verified: "checkmark"

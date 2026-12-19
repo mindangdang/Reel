@@ -147,6 +147,8 @@ final class OnboardingModel {
     var socials: [String: String] = [:]
     /// 초대 링크로 들어왔으면 초대한 친구. 친구 고르기를 건너뛰고 바로 한 팀이 된다.
     var inviter: OnboardingInviter?
+    /// 가입 저장(register)이 이미 끝났는지. 끝난 뒤에는 친구 초대 화면으로 돌아와도 다시 저장하지 않는다.
+    var isRegistered = false
     /// 알림을 받을지 이미 물어봤는지
     var didAskNotification = false
 
@@ -214,12 +216,19 @@ final class OnboardingModel {
 
     /// 가입을 저장하고(서비스), 성공하면 적은 값을 앱에 넘긴다. 가입의 마지막 버튼이 부른다.
     func complete(into store: AppStore) async throws {
+        // 가입을 마친 뒤 "친구 초대하기"로 돌아온 사람은 다시 가입시키지 않는다.
+        if isRegistered {
+            finish(into: store, teammate: nil)
+            return
+        }
         let teammate = try await service.register(self)
+        isRegistered = true
         finish(into: store, teammate: teammate)
     }
 
     func begin(with provider: AuthProvider) {
         self.provider = provider
+        isRegistered = false
         path = []
         hasConsented = false
         country = PhoneCountry.all[0]
@@ -363,6 +372,15 @@ final class OnboardingModel {
         store.phone = country.format(phone)
         if let teammate {
             store.inviter = User(id: "friend", name: teammate.name, age: user.age, gender: user.gender, colorIndex: teammate.colorIndex, photo: teammate.photo)
+        } else if let inviter {
+            // 초대 링크로 가입했지만 초대한 친구가 아직 팀원을 고르지 않았다. 가입 뒤 화면에서 그 결정을 기다린다.
+            store.acceptedInvite = inviter
+        }
+        // 이미 수락한 친구는 수락한 채로 둔다("친구 초대하기"로 돌아왔다가 다시 끝낸 경우).
+        let accepted = Set(store.invited.filter(\.hasAccepted).map(\.id))
+        store.invited = invited.map {
+            let phone = invitePhone(of: $0)
+            return InvitedFriend(id: phone, name: $0.shownName, photo: $0.member?.photo ?? $0.photo, isMember: $0.member != nil, hasAccepted: accepted.contains(phone))
         }
         store.createTeam(tagline: user.bio)
         store.phase = .main
@@ -371,7 +389,16 @@ final class OnboardingModel {
     }
 }
 
-/// 가입이 끝났을 때 이미 한 팀인 친구 (초대한 친구이거나, 내 초대를 수락한 친구)
+extension OnboardingModel {
+    /// 초대를 보낼 때 서버에 넘기는 번호. 국제 표준 형식(E.164, 예: +821012345678)이다.
+    /// 주소록에 국가 번호 없이 적힌 번호는 내 나라 번호로 본다. 서버가 수락한 친구를 알려 줄 때도 이 번호로 가리킨다.
+    func invitePhone(of friend: OnboardingFriend) -> String {
+        "+" + country.key(friend.phone)
+    }
+}
+
+/// 한 팀이 된 친구 (나를 초대한 친구이거나, 내 초대를 수락한 친구 중에서 내가 고른 친구).
+/// name이 비어 있으면 앱이 이미 알고 있는 이름을 쓴다.
 struct OnboardingTeammate: Equatable {
     var name: String
     var colorIndex = 6

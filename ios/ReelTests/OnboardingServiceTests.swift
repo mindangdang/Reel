@@ -31,6 +31,17 @@ final class OnboardingServiceTests: XCTestCase {
         await assertNotConnected({ try await service.sendInvites(to: ["+82 10-1234-5678"]) }, "초대")
         await assertNotConnected({ _ = try await service.makeAIPhotos(from: photo) }, "AI 사진")
         await assertNotConnected({ _ = try await service.register(model) }, "가입 저장")
+        await assertNotConnected({ try await service.saveProfile(model) }, "프로필 저장")
+        await assertNotConnected({ _ = try await service.nextAcceptance(excluding: []) }, "수락한 친구 기다리기")
+        await assertNotConnected({ _ = try await service.chooseTeammate(phone: "+821012345678") }, "팀원 고르기")
+        await assertNotConnected({ try await service.answerInvite(token: "abc", accept: true) }, "받은 초대에 답하기")
+        await assertNotConnected({ _ = try await service.waitForInviterChoice(token: "abc") }, "초대한 친구의 선택 기다리기")
+        await assertNotConnected({ try await service.saveTeam(TeamProfile(name: "하늘지우")) }, "팀 저장")
+        await assertNotConnected({ _ = try await service.teammateDays() }, "팀원이 고른 날")
+        await assertNotConnected({ _ = try await service.activityIdeas() }, "활동 추천")
+        await assertNotConnected({ try await service.savePlan(TeamPlan(days: [.now], activities: [TeamActivity(ideaID: "meal", title: "밥")])) }, "약속 올리기")
+        await assertNotConnected({ _ = try await service.expectedMatchWait() }, "예상 대기 시간")
+        await assertNotConnected({ _ = try await service.teammateProfile() }, "팀원 프로필")
         XCTAssertNil(service.member(forPhoneKey: "821012345678"))
         XCTAssertNil(service.inviter(token: "abc", nameHint: "지우"))
         XCTAssertNil(service.interestPeople(for: "coffee"))
@@ -103,8 +114,9 @@ final class OnboardingServiceTests: XCTestCase {
         model.openInvite(URL(string: "https://example.com/friend-team-invite/abc123?name=%EB%AF%BC%EC%A7%80")!)
         XCTAssertEqual(model.inviter?.token, "abc123")
         XCTAssertEqual(model.inviter?.name, "민지")
+        // 초대 링크로 가입해도 바로 팀이 되지 않는다. 초대한 친구가 수락한 사람 중에서 고를 때까지 기다린다.
         let teammate = try await demo.register(model)
-        XCTAssertEqual(teammate?.name, "민지")
+        XCTAssertNil(teammate)
         let after = try await demo.signIn(with: .google)
         XCTAssertTrue(after)
         let other = try await demo.signIn(with: .apple)
@@ -113,6 +125,70 @@ final class OnboardingServiceTests: XCTestCase {
         let deleted = try await demo.signIn(with: .google)
         XCTAssertFalse(deleted, "계정을 지우면 가입 기록도 없어진다")
         XCTAssertNil(model.inviter)
+    }
+
+    /// 초대를 보낸 사람은 가입 직후 팀원이 없다. 수락한 친구가 한 명씩 알려지고, 그중 한 명을 골라야 팀이 된다.
+    func testAcceptancesArriveOneByOneAndTheInviterChooses() async throws {
+        let demo = makeDemo()
+        let model = OnboardingModel(service: demo)
+        model.begin(with: .apple)
+        let teammate = try await demo.register(model)
+        XCTAssertNil(teammate, "초대를 보낸 사람은 가입 직후에 아직 팀원이 없다")
+        let phones = ["+821011112222", "+821033334444"]
+        try await demo.sendInvites(to: phones)
+        let first = try await demo.nextAcceptance(excluding: [])
+        XCTAssertEqual(first, phones[0], "수락한 친구는 초대를 보낸 번호 그대로 알려 준다")
+        let second = try await demo.nextAcceptance(excluding: [first])
+        XCTAssertEqual(second, phones[1], "이미 알고 있는 친구는 다시 알려 주지 않는다")
+        let chosen = try await demo.chooseTeammate(phone: second)
+        XCTAssertTrue(chosen.name.isEmpty, "이름이 비어 있으면 앱이 알고 있는 이름을 쓴다")
+    }
+
+    /// "초대 다시 보내기"는 같은 번호로 sendInvites를 다시 부른다. 같은 친구가 두 번 생기지 않는다.
+    func testResendingInvitesDoesNotDuplicateFriends() async throws {
+        let demo = makeDemo()
+        let phones = ["+821011112222", "+821033334444"]
+        try await demo.sendInvites(to: phones)
+        try await demo.sendInvites(to: phones)
+        XCTAssertEqual(demo.invitedPhones, phones)
+    }
+
+    /// 다시 보내기 간격은 0보다 커야 한다(친구에게 연달아 가지 않게).
+    func testResendGapIsPositive() {
+        XCTAssertGreaterThan(TeamFlowView.resendGap, 0)
+    }
+
+    /// 초대 링크로 가입한 사람은 초대한 친구의 선택을 기다린다.
+    func testInvitedPersonWaitsForTheInvitersChoice() async throws {
+        let mate = try await makeDemo().waitForInviterChoice(token: "abc123")
+        XCTAssertTrue(mate.name.isEmpty, "이름이 비어 있으면 앱이 알고 있는 초대한 친구의 이름을 쓴다")
+    }
+
+    func testActivityIdeasAreDistinct() async throws {
+        let ideas = try await makeDemo().activityIdeas()
+        XCTAssertFalse(ideas.isEmpty, "첫 번째 추천이 입력칸의 예시로 쓰인다")
+        XCTAssertEqual(Set(ideas.map(\.id)).count, ideas.count, "추천끼리 id가 겹치지 않는다")
+        XCTAssertTrue(ideas.allSatisfy { $0.ideaID != nil && !$0.title.isEmpty })
+        XCTAssertEqual(TeamActivity(ideaID: nil, title: "성수에서 저녁").id, "typed:성수에서 저녁", "직접 적은 활동은 글자로 구분한다")
+    }
+
+    func testExpectedWaitAndTeammateProfile() async throws {
+        let demo = makeDemo()
+        let wait = try await demo.expectedMatchWait()
+        XCTAssertGreaterThan(wait ?? 0, 0)
+        let profile = try await demo.teammateProfile()
+        XCTAssertFalse(profile.detail.isEmpty)
+    }
+
+    func testTeammateDaysStayInsideTheNextTwoWeeks() async throws {
+        let days = try await makeDemo().teammateDays()
+        XCTAssertFalse(days.isEmpty)
+        let today = Calendar.current.startOfDay(for: .now)
+        let last = Calendar.current.date(byAdding: .day, value: TeamPlan.dayCount - 1, to: today)!
+        for day in days {
+            XCTAssertEqual(day, Calendar.current.startOfDay(for: day), "날은 하루의 시작으로 맞춘다")
+            XCTAssertTrue((today...last).contains(day), "고를 수 있는 \(TeamPlan.dayCount)일 안의 날이어야 한다: \(day)")
+        }
     }
 
     func testInviteLinks() {
