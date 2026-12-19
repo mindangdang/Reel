@@ -23,6 +23,9 @@ on:
         type: string
 permissions:
   contents: read
+concurrency:
+  group: fast-checks-${{ github.ref }}-${{ inputs.suite }}-${{ inputs.targets }}
+  cancel-in-progress: true
 
 jobs:
   selected-checks:

@@ -28,6 +28,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
+      - name: Test CI selection and required job results
+        run: node --test scripts/ci-checks.test.mjs
       - id: plan
         run: node scripts/ci-checks.mjs plan
         env:
@@ -56,13 +58,24 @@ jobs:
           import json, sys
           devices = json.load(sys.stdin)['devices']
           phones = [(runtime, d) for runtime, items in devices.items() if 'SimRuntime.iOS-' in runtime for d in items if d['name'].startswith('iPhone')]
-          phones.sort(key=lambda item: [int(part) for part in item[0].rsplit('iOS-', 1)[1].split('-')])
-          phone = phones[-1][1]
-          print(phone['udid'], phone['state'])
+          def runtime_key(item):
+              return [int(part) for part in item[0].rsplit('iOS-', 1)[1].split('-')]
+          latest = max(runtime_key(item) for item in phones)
+          candidates = [item for item in phones if runtime_key(item) == latest]
+          # Prefer a standard-size phone when the runner image provides one;
+          # otherwise choose deterministically by name instead of list order.
+          preferred = ['iPhone 17', 'iPhone 16', 'iPhone 15', 'iPhone 14']
+          candidates.sort(key=lambda item: (
+              preferred.index(item[1]['name']) if item[1]['name'] in preferred else len(preferred),
+              item[1]['name'],
+          ))
+          runtime, phone = candidates[0]
+          print(phone['udid'], phone['state'], runtime, phone['name'])
           ")
-          read -r udid state <<< "$device"
-          test -n "$udid" && test -n "$state"
+          read -r udid state runtime name <<< "$device"
+          test -n "$udid" && test -n "$state" && test -n "$runtime" && test -n "$name"
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+          echo "Selected simulator: $name ($runtime, $udid, $state)"
           xcrun simctl list devices available | grep "$udid"
           if [[ "$state" == Shutdown ]]; then
             xcrun simctl boot "$udid"
@@ -114,9 +127,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      # Ubuntu includes Node; the gate only compares job result JSON.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
       - run: node scripts/ci-checks.mjs result
         env:
           CI_RESULTS: ${{ toJSON(needs) }}
-          CI_EXPECTED: >-
-            {"ios-plan":true,"ios-build":${{ needs.ios-plan.outputs.ios_app == 'true' }}}
+          CI_PLAN: ${{ toJSON(needs.ios-plan.outputs) }}
+          CI_GATE: ios
+          CI_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
