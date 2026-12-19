@@ -400,3 +400,5 @@ final class OnboardingModelTests: XCTestCase {
         XCTAssertEqual(model.heightRange, 140...190, "이미 고른 키가 목록에서 사라지면 안 된다")
     }
 }
+
+// CI benchmark fixture
