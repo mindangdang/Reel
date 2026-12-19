@@ -6,7 +6,7 @@ Reel의 iOS 앱은 SwiftUI와 Supabase Swift SDK를 사용합니다. iOS 17 이�
 
 1. 루트의 [개발 안내](../README.md)에 따라 로컬 Supabase를 시작합니다.
 2. Xcode 26에서 `Reel.xcodeproj`와 `Reel` 스킴을 엽니다.
-3. Debug 스킴에 `REEL_SUPABASE_URL`과 `REEL_SUPABASE_PUBLISHABLE_KEY`를 설정합니다. 초대 링크는 `REEL_INVITATION_ORIGIN`, PASS 웹 연동은 `REEL_PASS_BRIDGE_URL`을 사용합니다. 고객지원 링크가 준비되면 승인된 HTTPS 주소를 `REEL_SUPPORT_URL`에 지정합니다. 출시 설정은 Xcode 빌드 설정에서 주입합니다. 앱에는 publishable 키만 넣습니다.
+3. Debug 스킴에 `REEL_SUPABASE_URL`과 `REEL_SUPABASE_PUBLISHABLE_KEY`를 설정합니다. 초대 링크는 `REEL_INVITATION_ORIGIN`, PASS 웹 연동은 `REEL_PASS_BRIDGE_URL`을 사용합니다. 고객지원 링크가 준비되면 승인된 HTTPS 주소를 `REEL_SUPPORT_URL`에 지정합니다. 공개 활동 공유에는 승인된 활동 웹 주소를 `REEL_EXPERIENCE_WEB_ORIGIN`에 지정합니다. 출시 설정은 Xcode 빌드 설정에서 주입합니다. 앱에는 publishable 키만 넣습니다.
 4. iPhone 시뮬레이터를 선택해 실행합니다. 설정이 빠지면 실제 서비스는 오류를 표시합니다.
 
 Debug와 Release의 기본값은 실제 서비스입니다. Debug에서 `-reel-demo -onboarding -step region`으로 실행하거나 Demo 구성으로 빌드하면 온보딩 시연을 열 수 있습니다. 시연 데이터와 테스트 인증 경로는 Release에 포함되지 않습니다. 대체 전화번호 입력은 명시적 시연 모드에서만 체험할 수 있습니다.

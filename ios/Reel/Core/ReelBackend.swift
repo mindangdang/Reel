@@ -8,6 +8,7 @@ struct ReelConfiguration {
     let invitationOrigin: URL?
     let passBridge: URL?
     var supportURL: URL? = nil
+    var experienceOrigin: URL? = nil
 
     var storageScope: String {
         let origin = url.absoluteString.hasSuffix("/") ? String(url.absoluteString.dropLast()) : url.absoluteString
@@ -34,7 +35,15 @@ struct ReelConfiguration {
         return Self(url: url, key: key,
                     invitationOrigin: setting("REEL_INVITATION_ORIGIN").flatMap { endpoint($0) },
                     passBridge: setting("REEL_PASS_BRIDGE_URL").flatMap { endpoint($0, allowPath: true) },
-                    supportURL: setting("REEL_SUPPORT_URL").flatMap { endpoint($0, allowPath: true) })
+                    supportURL: setting("REEL_SUPPORT_URL").flatMap { endpoint($0, allowPath: true) },
+                    experienceOrigin: setting("REEL_EXPERIENCE_WEB_ORIGIN").flatMap { endpoint($0) })
+    }
+
+    func publicActivityLink(_ id: UUID) -> URL? {
+        guard let base = experienceOrigin?.appending(path: "experiences").appending(path: id.uuidString.lowercased()),
+              var link = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
+        link.queryItems = [URLQueryItem(name: "source", value: "share")]
+        return link.url
     }
 
     private static func endpoint(_ raw: String, allowPath: Bool = false) -> URL? {
@@ -218,12 +227,18 @@ final class ReelBackend {
         return session.accessToken
     }
 
-    func action<Body: Encodable, Output: Decodable>(_ rpc: String, _ action: String, _ body: Body) async throws -> Output {
-        try await self.rpc(rpc, ActionBody(action: action, body: body))
+    enum RequestAccess {
+        case authenticated, optionalSession, publicRead
     }
 
-    func rpc<Body: Encodable, Output: Decodable>(_ rpc: String, _ body: Body, anonymous: Bool = false) async throws -> Output {
-        let data = try await request(path: "rest/v1/rpc/" + rpc, body: JSONEncoder().encode(body), anonymous: anonymous)
+    func action<Body: Encodable, Output: Decodable>(_ rpc: String, _ action: String, _ body: Body,
+                                                    access: RequestAccess = .authenticated) async throws -> Output {
+        try await self.rpc(rpc, ActionBody(action: action, body: body), access: access)
+    }
+
+    func rpc<Body: Encodable, Output: Decodable>(_ rpc: String, _ body: Body,
+                                                 access: RequestAccess = .authenticated) async throws -> Output {
+        let data = try await request(path: "rest/v1/rpc/" + rpc, body: JSONEncoder().encode(body), access: access)
         return try JSONDecoder().decode(Output.self, from: data)
     }
 
@@ -235,7 +250,7 @@ final class ReelBackend {
 
     func request(path: String, query: [URLQueryItem] = [], body: Data? = nil,
                  contentType: String = "application/json", headers: [String: String] = [:],
-                 anonymous: Bool = false) async throws -> Data {
+                 access: RequestAccess = .authenticated) async throws -> Data {
         let snapshot = identity
         let start = epoch
         var components = URLComponents(url: configuration.url.appending(path: path), resolvingAgainstBaseURL: false)
@@ -248,10 +263,10 @@ final class ReelBackend {
         request.setValue(configuration.key, forHTTPHeaderField: "apikey")
         request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         for (name,value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        if let snapshot {
+        if let snapshot, access != .publicRead {
             let bearer = try await token(for: snapshot)
             request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
-        } else if !anonymous { throw ReelBackendError.signedOut }
+        } else if access == .authenticated { throw ReelBackendError.signedOut }
         let (data, response): (Data, URLResponse)
         do {
             (data, response) = try await http.data(for: request)

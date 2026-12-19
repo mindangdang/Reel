@@ -259,7 +259,7 @@ final class LiveOnboardingService: OnboardingService {
         incomingState = nil
         incomingToken = nil
         struct PreviewRequest: Encodable { let invite: String }
-        let result: InvitePreview = try await backend.rpc("v15_team_invite_preview", PreviewRequest(invite: token), anonymous: true)
+        let result: InvitePreview = try await backend.rpc("v15_team_invite_preview", PreviewRequest(invite: token), access: .optionalSession)
         guard incomingRevision == revision else { return }
         incomingToken = token
         incomingState = result.state

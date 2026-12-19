@@ -37,6 +37,37 @@ final class NativeContractTests: XCTestCase {
         XCTAssertEqual(intro.summary, "27세 · 마포구 · 직장인")
     }
 
+    func testActivitySearchUsesKoreanTimeAndAuthoritativeDistance() throws {
+        let now = try Date.ISO8601FormatStyle().parse("2026-12-18T00:00:00Z")
+        let saturday = try Date.ISO8601FormatStyle().parse("2026-12-18T23:00:00Z")
+        let card = NativeActivitySearch.Card(title: "아침 공원 모임", activity: "walk", region: "서울 마포구",
+                                             price: 8000, start: saturday, available: true, beginner: true)
+        var filters = NativeActivitySearch()
+        filters.region = "마포구"
+        filters.distance = "3"
+        filters.start = saturday
+        filters.end = saturday
+        let query = "주말 오전 산책 1만원 이하"
+        XCTAssertTrue(filters.matches(card, query: query, aliases: ["산책"], distanceKM: 2.8, now: now))
+        XCTAssertFalse(filters.matches(card, query: query, aliases: ["산책"], distanceKM: nil, now: now))
+        XCTAssertFalse(filters.matches(card, query: query, aliases: ["산책"], distanceKM: 3.1, now: now))
+        XCTAssertFalse(filters.matches(card, query: "주말 오후 산책", aliases: ["산책"], distanceKM: 2.8, now: now))
+        filters.maximum = "7000"
+        XCTAssertFalse(filters.matches(card, query: query, aliases: ["산책"], distanceKM: 2.8, now: now))
+        filters.end = now
+        XCTAssertFalse(filters.valid)
+    }
+
+    func testPublicActivityShareUsesConfiguredWebOrigin() throws {
+        let id = try XCTUnwrap(UUID(uuidString: "10000000-0000-4000-8000-000000000001"))
+        var configuration = ReelConfiguration(url: try XCTUnwrap(URL(string: "https://api.example.test")),
+                                              key: "fixture", invitationOrigin: nil, passBridge: nil)
+        XCTAssertNil(configuration.publicActivityLink(id))
+        configuration.experienceOrigin = URL(string: "https://activity.example.test")
+        XCTAssertEqual(configuration.publicActivityLink(id)?.absoluteString,
+                       "https://activity.example.test/experiences/10000000-0000-4000-8000-000000000001?source=share")
+    }
+
     func testStrictCallbacksAndBearerLinks() throws {
         let good = try XCTUnwrap(URL(string: "reel://auth-callback?code=one"))
         XCTAssertTrue(BrowserSession.valid(good, callback: ReelConfiguration.callback, required: "code"))

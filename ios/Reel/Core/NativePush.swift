@@ -155,7 +155,7 @@ final class NativePush {
             if let previous = installation, previous.pendingRevocation || !consent || !permitted || lease == nil {
                 let updated = try advance(previous, pending: true)
                 let request = BindingRequest(secret: updated.secret, revision: updated.revision)
-                let _: Binding = try await backend.rpc("reconcile_apns_installation", request, anonymous: true)
+                let _: Binding = try await backend.rpc("reconcile_apns_installation", request, access: .optionalSession)
                 // Keep the latest revision if another lifecycle event raced this request.
                 if try read()?.revision == updated.revision {
                     installation = updated
