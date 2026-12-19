@@ -254,11 +254,15 @@ final class NativeBackendUITests: XCTestCase {
     @MainActor
     private func submitCandidate(_ app: XCUIApplication, start: Configuration) async throws -> Configuration {
         let id = try XCTUnwrap(start.candidate)
-        let candidate = app.switches["native-matching-candidate-" + id].firstMatch
-        XCTAssertTrue(candidate.waitForExistence(timeout: 15), "The assigned recommendation must be actionable")
+        let candidate = app.buttons["native-matching-candidate-" + id].firstMatch
+        _ = try XCTUnwrap(candidate.waitForExistence(timeout: 15) ? candidate : nil,
+                          "The assigned recommendation must be actionable")
+        XCTAssertEqual(candidate.value as? String, "선택 안 됨")
         candidate.tap()
         let submit = app.buttons["내 선택 제출"].firstMatch
-        XCTAssertTrue(submit.waitForExistence(timeout: 12))
+        _ = try XCTUnwrap(submit.waitForExistence(timeout: 12) ? submit : nil,
+                          "The whole candidate row must change the selection")
+        XCTAssertEqual(candidate.value as? String, "선택됨")
         shot(app, "native-backend-candidate")
         submit.tap()
         let groupEntry = app.buttons["그룹 대화"].firstMatch

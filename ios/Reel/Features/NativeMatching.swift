@@ -229,6 +229,11 @@ struct NativeMatchingView: View {
                 Section("내 그룹") {
                     NavigationLink("그룹 대화") { NativeGroupEntry(group: group, room: room, backend: model.backend, refreshGroup: model.refresh) }
                     NavigationLink("그룹 약속") { NativeAppointmentsView(room: room, match: group.socialing?.match, backend: model.backend) }
+                    if group.introRequired == false {
+                        NavigationLink("그룹 활동 프로그램") {
+                            NativeGroupPrograms(room: room, region: onboarding.live?.progress?.region ?? "", backend: model.backend)
+                        }
+                    }
                     NavigationLink("그룹 공개 설정과 안전") {
                         NativeGroupSettings(group: group, room: room, backend: model.backend, refreshGroup: model.refresh)
                     }
@@ -285,17 +290,30 @@ struct NativeMatchingView: View {
         if !round.candidates.isEmpty, round.round != nil, round.outcome == nil {
             Section("후보 팀") {
                 ForEach(round.candidates) { candidate in
-                    Toggle(isOn: Binding(get: { selected.contains(candidate.id) }, set: { value in
-                        if value && selected.count < 3 { selected.insert(candidate.id) }
-                        else if !value { selected.remove(candidate.id) }
-                    })) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(candidate.profiles.map(\.name).joined(separator: " · "))
-                            Text(candidate.commonActivities.joined(separator: ", ") + " · " + candidate.district)
-                                .font(.caption).foregroundStyle(.secondary)
-                            if round.partnerSelected.contains(candidate.id) { Text("친구도 선택했어요").font(.caption) }
+                    let isSelected = selected.contains(candidate.id)
+                    Button {
+                        if isSelected { selected.remove(candidate.id) }
+                        else if selected.count < 3 { selected.insert(candidate.id) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(candidate.profiles.map(\.name).joined(separator: " · "))
+                                Text(candidate.commonActivities.joined(separator: ", ") + " · " + candidate.district)
+                                    .font(.caption).foregroundStyle(.secondary)
+                                if round.partnerSelected.contains(candidate.id) { Text("친구도 선택했어요").font(.caption) }
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.title3)
+                                .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                                .accessibilityHidden(true)
                         }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .disabled(!isSelected && selected.count >= 3)
+                    .accessibilityValue(isSelected ? "선택됨" : "선택 안 됨")
                     .accessibilityIdentifier("native-matching-candidate-" + candidate.id.uuidString.lowercased())
                 }
                 Button(selected.isEmpty ? "이번 후보 모두 거절" : "내 선택 제출") {

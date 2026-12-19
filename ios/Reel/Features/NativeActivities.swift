@@ -267,6 +267,7 @@ struct NativeActivityDetails: View {
     @State private var saveBusy = false
     @State private var saveProblem: String?
     @State private var publicLink: URL?
+    @State private var isPublic = false
     @State private var shareProblem: String?
     @State private var problem: String?
     @State private var pendingAction: String?
@@ -294,7 +295,7 @@ struct NativeActivityDetails: View {
                     }
                     if let shareProblem {
                         Text(shareProblem).foregroundStyle(.secondary)
-                        Button("공유 링크 다시 확인") { Task { await loadPublicLink() } }
+                        Button("공개 상태 다시 확인") { Task { await loadPublicLink() } }
                     }
                     Section("저장한 활동") {
                         if savesLoaded {
@@ -314,6 +315,9 @@ struct NativeActivityDetails: View {
                             if !savesLoaded { Button("저장 상태 다시 확인") { Task { await loadSaved() } } }
                         }
                     }.disabled(saveBusy)
+                }
+                if isPublic {
+                    NativeGroupParticipation(program: id, available: item.available, canSelect: canApply(item), backend: backend)
                 }
                 Section("참가") {
                     if let member = item.membership { Text(memberLabel(member.state)) }
@@ -381,6 +385,7 @@ struct NativeActivityDetails: View {
 
     private func loadPublicFeatures() async {
         guard let item, item.source == nil, item.admission != "INVITE" else {
+            isPublic = false
             publicLink = nil
             shareProblem = nil
             return
@@ -391,17 +396,19 @@ struct NativeActivityDetails: View {
     }
 
     private func loadPublicLink() async {
+        isPublic = false
         publicLink = nil
         shareProblem = nil
-        guard let url = backend.configuration.publicActivityLink(id), let identity = backend.identity else { return }
+        guard let identity = backend.identity else { return }
         do {
             let catalogItem: PublicActivity? = try await backend.action("experience_query", "detail", NativeID(id: id),
                                                                          access: .publicRead)
             guard !Task.isCancelled, backend.identity == identity else { return }
-            if catalogItem?.id == id { publicLink = url }
+            isPublic = catalogItem?.id == id
+            if isPublic { publicLink = backend.configuration.publicActivityLink(id) }
         } catch {
             guard !Task.isCancelled, backend.identity == identity else { return }
-            shareProblem = "공개 공유 링크를 확인하지 못했어요."
+            shareProblem = "활동의 공개 상태를 확인하지 못했어요."
         }
     }
 
