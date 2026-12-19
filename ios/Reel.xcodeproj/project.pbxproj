@@ -380,6 +380,7 @@
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.reel.onboarding;
                 CODE_SIGN_ENTITLEMENTS = Reel.entitlements;
+                "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = ReelSimulator.entitlements;
                 REEL_APNS_ENVIRONMENT = sandbox;
                 REEL_APS_ENTITLEMENT = development;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -412,6 +413,7 @@
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.reel.onboarding;
                 CODE_SIGN_ENTITLEMENTS = Reel.entitlements;
+                "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = ReelSimulator.entitlements;
                 REEL_APNS_ENVIRONMENT = production;
                 REEL_APS_ENTITLEMENT = production;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -463,6 +465,7 @@
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.reel.onboarding;
                 CODE_SIGN_ENTITLEMENTS = Reel.entitlements;
+                "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = ReelSimulator.entitlements;
                 REEL_APNS_ENVIRONMENT = sandbox;
                 REEL_APS_ENTITLEMENT = development;
 				PRODUCT_NAME = "$(TARGET_NAME)";

@@ -45,6 +45,6 @@ for (const user of users.slice(1)) {
 }
 const args=['test','-project','Reel.xcodeproj','-scheme','Reel','-destination','platform=iOS Simulator,id='+sim,
   '-derivedDataPath',derived+'/debug','-only-testing:ReelUITests/NativeBackendUITests',
-  '-resultBundlePath',result,'CODE_SIGNING_ALLOWED=NO'];
+  '-resultBundlePath',result,'CODE_SIGNING_ALLOWED=YES','CODE_SIGN_IDENTITY=-'];
 execFileSync('xcodebuild',args,{cwd:new URL('..',import.meta.url),
   env:{...process.env,TEST_RUNNER_REEL_TEST_CONFIGURATION:JSON.stringify(configuration)},stdio:'inherit',timeout:25*60_000});

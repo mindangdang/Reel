@@ -22,8 +22,10 @@ Debug와 Release의 기본값은 실제 서비스입니다. Debug에서 `-reel-d
 ## 시험
 
 ```sh
-xcodebuild test -project Reel.xcodeproj -scheme Reel -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:ReelTests CODE_SIGNING_ALLOWED=NO
+xcodebuild test -project Reel.xcodeproj -scheme Reel -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:ReelTests CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
 ```
+
+시뮬레이터 테스트는 임시 서명으로 앱 전용 Keychain을 사용합니다.
 
 루트에서 `npm run test:native:integration`을 실행하면 선택한 시뮬레이터를 격리된 테스트 Supabase에 연결합니다. 실행 조건과 지원 API는 [루트 개발 안내](../README.md)와 [API 계약](../docs/NATIVE_API_CONTRACT.md)을 참고합니다. [iOS CI](../.github/workflows/ios-app.yml)는 Debug/Release, 알림 확장 포함 여부, 출시 목 격리, 단위 및 UI 시험을 검사합니다.
 

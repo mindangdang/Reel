@@ -31,8 +31,15 @@ final class OnboardingModelTests: XCTestCase {
     }
 
     func testProviderOwnsPhoneVerification() {
-        XCTAssertEqual(OnboardingStep.flow.first, .identity)
-        XCTAssertFalse(OnboardingStep.allCases.contains { ["phone", "code"].contains(String(describing: $0)) })
+        let model = OnboardingModel(service: LiveOnboardingService(backend: nil))
+        model.hasConsented = true
+        model.advance(from: nil)
+        XCTAssertEqual(model.path, [.identity])
+        XCTAssertFalse(model.flow.contains(.phone))
+        XCTAssertFalse(model.flow.contains(.code))
+        model.startPhoneSignup()
+        XCTAssertEqual(model.path, [.identity])
+        XCTAssertFalse(model.usesPhoneSignup)
     }
 
     func testPassFillsAgeGenderAndPhone() {
