@@ -198,6 +198,10 @@ export function validatePlanOutputs(outputs, kind = 'app') {
   if (!outputs || typeof outputs !== 'object' || Array.isArray(outputs)) {
     throw new Error('CI plan outputs are missing.');
   }
+  // Non-PR plans have an empty base. GitHub omits empty job outputs from the
+  // needs context, so restore that one known-empty value before checking the
+  // otherwise exact contract. Every selection output must still be present.
+  if (kind === 'app' && outputs.base === undefined) outputs = { ...outputs, base: '' };
   const required = kind === 'ios' ? iosPlanKeys : appPlanKeys;
   const actual = Object.keys(outputs).sort();
   if (JSON.stringify(actual) !== JSON.stringify([...required].sort())) {

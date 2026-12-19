@@ -315,11 +315,22 @@ test('Planner output contract rejects missing, malformed and inconsistent output
     'native-extension': false,
     e2e: false,
   });
+  // Push/tag/dispatch plans have no PR base, and GitHub omits the empty
+  // base job output from needs.db-plan.outputs.
+  const push = outputsFor(null);
+  delete push.base;
+  assert.equal(validatePlanOutputs(push, 'app').base, '');
+  assert.deepEqual(expectedJobsForGate('database', push), {
+    'db-plan': true,
+    'database-integration-shards': true,
+    'database-upgrade-shards': true,
+  });
   const ios = { ios_app: 'true', ios_ui: 'true', ios_release: 'false' };
   assert.deepEqual(expectedJobsForGate('ios', ios), { 'ios-plan': true, 'ios-build': true });
   for (const invalid of [
     {},
     { ...docs, static: undefined },
+    Object.fromEntries(Object.entries(docs).filter(([key]) => key !== 'static')),
     { ...docs, static: 'True' },
     { ...docs, extra: 'true' },
     { ...docs, base: 'main' },
