@@ -162,9 +162,10 @@ export function plannedJobsPassed(needs, expected) {
       && needs[job]?.result === (shouldRun ? 'success' : 'skipped'));
 }
 
-const planBooleanKeys = [...fullChecks, 'full', 'database_needed', 'upgrade_needed'];
-const appPlanKeys = ['base', ...planBooleanKeys, 'database', 'upgrade'];
 const iosPlanKeys = ['ios_app', 'ios_ui', 'ios_release'];
+const appChecks = fullChecks.filter((check) => !iosPlanKeys.includes(check));
+const planBooleanKeys = [...appChecks, ...iosPlanKeys, 'full', 'database_needed', 'upgrade_needed'];
+const appPlanKeys = ['base', ...appChecks, 'full', 'database_needed', 'upgrade_needed', 'database', 'upgrade'];
 
 function parseMatrix(value, key) {
   let matrix;
@@ -217,11 +218,8 @@ export function validatePlanOutputs(outputs, kind = 'app') {
     throw new Error('CI plan output base is not a commit SHA.');
   }
   if (outputs.full === 'true'
-    && [...fullChecks, 'database_needed', 'upgrade_needed'].some((key) => outputs[key] !== 'true')) {
+    && [...appChecks, 'database_needed', 'upgrade_needed'].some((key) => outputs[key] !== 'true')) {
     throw new Error('CI plan is marked full but does not select every check.');
-  }
-  if ((outputs.ios_ui === 'true' || outputs.ios_release === 'true') && outputs.ios_app !== 'true') {
-    throw new Error('CI plan selects iOS UI or Release checks without the iOS build.');
   }
   const database = parseMatrix(outputs.database, 'database');
   const upgrade = parseMatrix(outputs.upgrade, 'upgrade');
@@ -318,7 +316,9 @@ function writePlan() {
   const base = isPr && diff ? CI_BASE_SHA : '';
   const outputs = Object.fromEntries(Object.entries({ ...scope, base })
     .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]));
-  validatePlanOutputs(outputs, 'app');
+  // The App workflow exposes only appPlanKeys as job outputs; iOS selection is
+  // planned and gated separately by ios-app.yml.
+  validatePlanOutputs(Object.fromEntries(appPlanKeys.map((key) => [key, outputs[key]])), 'app');
   for (const [key, value] of Object.entries(outputs)) {
     const record = key + '=' + value + '\n';
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, record);

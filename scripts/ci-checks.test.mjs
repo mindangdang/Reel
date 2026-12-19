@@ -265,6 +265,7 @@ test('CI results reject an incomplete required job and accept explicitly planned
     assert.equal(plannedJobsPassed({ ...results, upgrade: { result } }, expected), false);
   }
   const outputs = Object.fromEntries(Object.entries({ ...scopeFor(['README.md']), base: 'a'.repeat(40) })
+    .filter(([key]) => !key.startsWith('ios_'))
     .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]));
   const gateResults = {
     'db-plan': { result: 'success' },
@@ -296,8 +297,10 @@ test('CI results reject an incomplete required job and accept explicitly planned
 
 test('Planner output contract rejects missing, malformed and inconsistent outputs', () => {
   const outputsFor = (paths) => Object.fromEntries(Object.entries({ ...scopeFor(paths), base: 'a'.repeat(40) })
+    .filter(([key]) => !key.startsWith('ios_'))
     .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]));
   const docs = outputsFor(['README.md']);
+  assert.equal(Object.hasOwn(docs, 'ios_app'), false);
   assert.equal(validatePlanOutputs(docs, 'app'), docs);
   assert.deepEqual(expectedJobsForGate('database', docs), {
     'db-plan': true,
@@ -357,11 +360,14 @@ test('Workflow files keep the planner and aggregate-gate contract', () => {
   const checks = workflow('checks.yml');
   const ios = workflow('ios-app.yml');
   const fast = workflow('fast-checks.yml');
-  for (const key of ['base', 'full', 'static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
+  const appOutputKeys = ['base', 'full', 'static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
     'ai_gateway', 'native_extension', 'e2e', 'web_security', 'database_needed', 'upgrade_needed',
-    'database', 'upgrade']) {
+    'database', 'upgrade'];
+  for (const key of appOutputKeys) {
     assert.ok(checks.includes(`${key}: \${{ steps.plan.outputs.${key} }}`), `checks output ${key}`);
   }
+  const dbPlanOutputs = checks.match(/  db-plan:\n(?:.*\n)*?    outputs:\n((?:      .*\n)+?)    steps:/)?.[1] ?? '';
+  assert.deepEqual([...dbPlanOutputs.matchAll(/^      ([a-z0-9_]+):/gm)].map((match) => match[1]), appOutputKeys);
   for (const key of ['ios_app', 'ios_ui', 'ios_release']) {
     assert.ok(ios.includes(`${key}: \${{ steps.plan.outputs.${key} }}`), `iOS output ${key}`);
   }
