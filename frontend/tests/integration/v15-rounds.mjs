@@ -28,7 +28,24 @@ run("do $$begin assert app_private.mock() and exists(select 1 from app_private.l
 const [mode, ...sizes] = process.argv.slice(2);
 if (mode === '--benchmark') {
   const benchmark = readFileSync(new URL('v15-round-benchmark.sql', import.meta.url), 'utf8');
-  const expanded = process.env.REEL_BENCHMARK_EXPANDED_INTERESTS==='1';
+  const expanded = process.env.REEL_BENCHMARK_EXPANDED_INTERESTS === '1';
+  const explain = process.env.REEL_BENCHMARK_EXPLAIN === '1';
+  const opening = 'select app_private.v15_open_round(app_private.clock());';
+  const profiled = explain ? benchmark.replace(opening, `
+    set local jit = off;
+    explain (analyze, buffers, timing off) ${opening}
+    select id as benchmark_round, deadline as benchmark_deadline, opened_at as benchmark_opened
+    from app_private.v15_rounds order by opened_at desc limit 1
+    \\gset
+    savepoint candidate_plan;
+    -- The just-generated candidates must not count as historical exclusions.
+    update app_private.v15_rounds set opened_at = opened_at - interval '25 hours'
+    where id = :'benchmark_round';
+    explain (analyze, buffers, timing off)
+    ${candidateStatement()}
+    rollback to savepoint candidate_plan;
+    `) : benchmark;
+  const iterations = explain ? 1 : 5;
   const interestFixture = expanded ? `
     delete from public.user_interests where user_id in (select uid from friend_benchmark_pool);
     insert into public.user_interests(user_id,interest_id)
@@ -38,18 +55,28 @@ if (mode === '--benchmark') {
   for (const raw of sizes.length ? sizes : [10, 30, 100, 300, 1000]) {
     const size = Number(raw);
     assert.ok(Number.isSafeInteger(size) && size > 1 && size <= 1000);
-    for (let iteration = 1; iteration <= 5; iteration++) {
+    for (let iteration = 1; iteration <= iterations; iteration++) {
       const result = run(`\\set pool_size ${size}
 \\set sparse false
 begin;
 ${fixture}
 ${interestFixture}
-${benchmark}
+${profiled}
 rollback;`);
+      if (explain) console.log(result.split('\n').slice(0, -1).join('\n'));
       console.log(JSON.stringify({ iteration, expandedInterests:expanded, ...JSON.parse(result.split('\n').at(-1)) }));
     }
   }
   process.exit(0);
+}
+
+function candidateStatement() {
+  const definition = run("select pg_get_functiondef('app_private.v15_open_round(timestamptz)'::regprocedure);");
+  const statement = definition.match(/for edge in\s+(with teams as materialized[\s\S]+?)\s+loop\b/i)?.[1];
+  assert.ok(statement, 'The candidate query moved; update the benchmark plan extractor');
+  return statement.replace(/o\.round=rid\b/g, "o.round=:'benchmark_round'::uuid")
+    .replace(/\bdeadline\+interval/g, ":'benchmark_deadline'::timestamptz+interval")
+    .replace(/\bt(?=-least\(|-interval)/g, ":'benchmark_opened'::timestamptz") + ';';
 }
 
 run(`\\set pool_size 10
