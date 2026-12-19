@@ -1,68 +1,84 @@
-# 04. Removal Manifest
+# 04. Removal Manifest (Phase 1.5 재평가본)
 
-> 기준선: main `b28752f7cfd02a72382d5dc63666a383e630fe72` (PR #46 merge, 2026-12-20 00:45 KST).
-> 이 문서군은 Expo → SwiftUI 전환 감사 산출물이다. 관측 사실 / 추론 / 설계 제안 / Owner Decision을 구분해 표기한다.
-> ID 체계: 기능 `F-`, 계약 `C-`, 기술부채 `TD-`, 삭제 후보 `RM-`, 작업 `T-`, Owner Decision `OD-`.
+> 기준선: main `8d119cf` (PR #47·#48 병합). 확정 결정 D-01~D-13이 기존 판정보다 우선한다.
+> ID 체계: `F-` `C-` `TD-` `RM-` `T-` `OD-` `D-` `MT-`.
 
 ## 원칙
 
-- 직접 참조가 없다는 사실만으로 삭제 가능하다고 판단하지 않는다. 운영자 SQL 사용, 외부 스케줄러/웹훅 등록, 서버가 내려주는 경로는 레포에서 보이지 않는다.
-- 운영 DB 적용 여부를 확인하지 못한 마이그레이션은 삭제 대상으로 확정하지 않는다. **배포된 마이그레이션 파일은 삭제하지 않으며, 객체 제거는 신규 전진 마이그레이션으로만 한다.** DB baseline 통합(squash)은 운영 데이터·배포 이력 확인 후 별도 결정이다(OD-14).
-- Expo 제거 전에 유효한 비즈니스 규칙, API 계약, 테스트, 에셋의 이전 조건을 명시한다(RM-28).
+- **삭제 방식은 두 갈래다.** (a) *baseline-EXCLUDE*: 객체를 신규 Clean Baseline에 넣지 않는 것. 구 환경 객체를 지우는 게 아니며 전진 마이그레이션·행 수 대조·운영 사용 확인이 대부분 불필요하다(D-06). 전제는 유지 도메인이 그 객체에 의존하지 않음의 Phase 2A 의존성 분석이다. (b) *repo 파일 삭제*: 코드·의존성·라우트 제거로, 소비자 확인과 검증이 여전히 필요하다. 표의 **유형 열**(`EXCLUDE`/`repo`/`양쪽`)에 각 항목이 어느 쪽인지 명시한다.
+- **baseline-EXCLUDE는 Baseline B 채택(OD-23)에 조건부다.** D-06은 구축 *가능* 결정이며 채택·프로비저닝 승인은 OD-23(OPEN, Phase 2A 종료 결정, Phase 2B/2C 차단)이다. Strategy A(전진 마이그레이션) 채택 시 EXCLUDE 항목은 전진 마이그레이션 제거로 전환되고 검증 열(행 수 대조·운영 확인·업그레이드 테스트)이 그 기준으로 복귀한다. 재사용 규모 수치는 [02 §12](02_CODEBASE_AUDIT.md)의 잠정 분류이며 app_private 565개 미분류 상태다([03 §9](03_TARGET_ARCHITECTURE.md)).
+- **데이터 보존 의무가 없더라도** 보안·권한·외부 공급자·동적 호출 의존성은 확인한다. 직접 참조가 없다는 사실만으로 삭제 가능하다고 판단하지 않는다.
+- **기존 환경 종료·삭제는 별도 owner 승인 사항이다.** D-06은 신규 Baseline·신규 환경 구축 허용이며 현재 원격 DB 삭제·초기화 승인이 아니다. 배포된 마이그레이션 파일 169개는 아카이브로 보존한다.
+- **Expo 모바일 제거와 웹 유지·전환은 별도 트랙이다**(D-07/D-09). 모바일 제거 PR이 웹 빌드를 깨면 안 되며 두 트랙의 게이트는 독립이다.
+- **PASS와 결제에서 공유하는 PortOne 구현은 분리 평가한다.** 결제 전용분만 제거 후보이고 PASS 공유분은 삭제 금지다(아래 보호 목록).
 - Demo 서비스와 테스트 fixture는 유효한 개발·검증 수단이므로 유지한다.
-- 웹 기반 인증 콜백, 약관, 지원 페이지, 초대 링크 등 모바일 앱 외부에서 필요한 웹 기능은 Expo와 함께 제거하지 않는다(RM-27, OD-19).
-- 상태: `READY`=삭제 근거·의존성·데이터 영향·검증 조건 확인, `BLOCKED`=대체 구현/선행 작업 필요, `OWNER_APPROVAL`=제품·운영·데이터 결정 필요, `UNKNOWN`=안전한 삭제 여부 확인 불가.
+- 상태: `READY`=의존성·대체·검증 확인, `BLOCKED`=대체 구현/선행 작업 필요, `OWNER_APPROVAL`=제품·운영 결정 필요, `UNKNOWN`=안전한 삭제 여부 확인 불가.
 
-**READY는 RM-01 1건뿐이다.** 나머지는 전부 선행 조건이 있다.
+**READY는 RM-01 1건뿐이다.** RM-01~RM-28 재평가 집계: READY 1 / BLOCKED 22 / OWNER_APPROVAL 4 (RM-09, RM-19, RM-23, RM-26) / UNKNOWN 1 (RM-15의 구 환경 외부 등록 부분 — baseline 관점에서는 EXCLUDE 확정). 신규 RM-29~RM-36은 전부 BLOCKED다. **36건은 독립 작업 수가 아니다**: RM-36은 RM-14의 실행 분리이며 RM-10~RM-13·RM-24(EXCLUDE분)는 RM-36의 부분집합, RM-16은 RM-33의 부분집합, RM-07의 `@portone/browser-sdk`는 RM-32에 흡수된다. 집계는 항목 수이지 작업량이 아니다.
 
-| Removal ID | Path/Object | Reason | Current Consumers | Replacement | Preconditions | Data Impact | Risk | Verification | Target Phase | Status |
-|---|---|---|---|---|---|---|---|---|---|---|
-| RM-01 | `infrastructure/supabase/functions/_shared/providers.ts` | 공급자 인터페이스 선언뿐, import하는 곳 없음 (레포 전체 재검증: 문서 링크 1건만) | `docs/ARCHITECTURE.md:107` 링크만 | 없음 | 문서 링크 제거/대체를 같은 PR에 포함 | 없음 | P3 | grep 참조 0 + Edge 타입검사 | Phase 2 | READY |
-| RM-02 | `AppStore.demoQuickStart` (`ios/Reel/OnboardingHost.swift:30-34`) | 게이트 없이 Release 포함 | Demo 로그인 경로 | Demo 구성 전용 게이트 | 호출처 전수 확인 | 없음 | P1 | Release demo 문자열 부재 검사 | Phase 3 | BLOCKED |
-| RM-03 | `deleteAccount` 동기 메서드 (`OnboardingService.swift:107`) | async 삭제 계약으로 교체 | `OnboardingModel.swift:341-345` | C-23 계약 | C-23 구현 | 계정 삭제 의미 변경 주의 | P0 | 삭제 여정 테스트 | Phase 3 | BLOCKED |
-| RM-04 | Swift Gender 단계 비활성 코드 | 전화 흐름이 Phone/Code 재사용 | 전화 흐름 | OD-03 정책 확정 후 정리 | PASS/성별 정책 확정 | 없음 | P2 | 흐름 테스트 | Phase 3 | OWNER_APPROVAL |
-| RM-05 | ios 스크린샷 05·06, `ReelLogo` 색상본 790KB | 구 화면, 참조 미발견 | `ios/README.md` | 갱신 스크린샷, 최적화 로고 | Image 참조·에셋 카탈로그 전수 확인 | 없음 | P3 | 에셋 경고 0 | Phase 3 | BLOCKED |
-| RM-06 | `frontend/assets/generated/{icon,adaptive,splash}.png` | 이름 참조 0, 실제 아이콘은 `assets/reel/reel.png` | 없음 발견 | 없음 | 스토어/prebuild 자산 참조 재확인 | 없음 | P3 | 참조 grep 0 재확인 + export 빌드 | Phase 7 | BLOCKED |
-| RM-07 | `expo-font`, `@portone/browser-sdk` 의존성 | 참조 0 / 웹은 CDN 로드 | 없음 | CDN 유지 | 웹·네이티브 빌드 확인 | 없음 | P3 | export 빌드 + 결제 여정 | Phase 7 | BLOCKED |
-| RM-08 | `frontend/.env.example:15`의 `EXPO_PUBLIC_OAUTH_LINKING` 예시 항목만 (가드 자체는 유지) | 예시 항목이 설정 가능 값으로 오인될 수 있음. 단 변수 자체는 삭제 대상이 아니다: `scripts/build-pilot-web.mjs:52-53`이 값이 설정되면 빌드를 실패시키는 fail-closed 가드(수동 OAuth 연결 금지 강제)이고 `scripts/build-pilot-web.test.mjs:30`이 이를 테스트한다 | `scripts/build-pilot-web.mjs:52-53` 가드, 그 테스트 | 가드 유지, 예시 항목에 '설정 금지' 주석 또는 항목 제거 중 택1 | 웹 빌드 가드 유지 확인. 배포 환경에 값이 설정돼 있지 않은지 확인 | 없음 | P3 | `node --test scripts/build-pilot-web.test.mjs` PASS + 환경 변수 전수 대조 | Phase 7 | BLOCKED |
-| RM-09 | FastAPI EP-02 `/status`, EP-03 `/chat` + `llm/service.py`, `llm/schemas.py` | 호출자 미발견 | 없음 발견 | 없음 또는 Swift 연동 | OD-11에서 AI 채팅 폐기 확정 | 없음 | P2 | 결정 기록 + pytest | Phase 6 이후 | OWNER_APPROVAL |
-| RM-10 | 소비자 미발견 public RPC 8개 (`claim_routes`, `guard_v16_group_push`, 지표 6종 `socialing_pilot_metrics`/`v15_pilot_metrics`/`v16_pilot_metrics`/`v16_departure_summary`/`v5_product_metrics`/`v7_market_metrics`) | 외부·내부 호출자 미발견(부록 D 기준), 지표는 운영자 사용 가능. 내부 호출자가 있는 `push_delivery_metrics`/`record_identity_before_pilot`/`record_face_before_pilot`는 KEEP이라 제외 | 없음 발견 (운영자 사용 UNKNOWN) | 없음 | 운영 사용 확인(pg_stat 등), OD-22 | 없음 (함수) | P2 | 운영 확인 기록 + 전진 마이그레이션 + DB 테스트 | Phase 8 | UNKNOWN |
-| RM-11 | 무참조 app_private 함수 2개 (`v123_engagement_pilot`, `v15_rematch_is_voluntary`). `story_jpeg`는 마이그레이션 153:718 주석상 의도적 보존이라 삭제 후보에서 제외 | 내부 참조 미발견 | 없음 발견 | 없음 | 동적 SQL 참조 배제 확인 | 없음 | P3 | 전진 마이그레이션 + DB 테스트 | Phase 8 | UNKNOWN |
-| RM-12 | 무참조 테이블 2개 (`app_private.legacy_group_invites`, `app_private.lightning_venues`) | 함수 본문·클라이언트 참조 없음 | 없음 발견 | 없음 | 운영 행 수/보존 확인, OD-14 | 과거 행 가능 | P2 | 데이터 확인 + 전진 마이그레이션 | Phase 8 | UNKNOWN |
-| RM-13 | 지표 뷰 3개 (`app_private.monthly_voluntary_reunions` 마이그레이션 060:49, `app_private.monthly_shared_participation` 061:53, `app_private.monthly_activity_connection_metrics` 064:2) | 소비자 미발견, security_invoker 없음, 권한 회수 상태 | 운영자/SQL 사용 가능 | 없음 또는 invoker 전환 | 운영 사용 확인 | 없음 | P3 | 운영 확인 기록 | Phase 8 | UNKNOWN |
-| RM-14 | 구세대 스키마 (v7/lightning/experience/socialing-era 테이블·RPC 체인, 약 90테이블) | 대체된 제품 세대, 쓰기 일부 폐기·읽기 보존 설계 | 읽기/종료 경로, 기존 기록 | v15/v17 표면 | OD-06/OD-12/OD-14 + Expo 제거 + 법률 검토 | **높음** — 사용자 기록, 금융 기록 | P1 | 도메인별 전진 마이그레이션 + 업그레이드 테스트 | Phase 8 | OWNER_APPROVAL |
-| RM-15 | Edge `content-ingest`, `verification-webhook` | 호출자 없음 / 레거시 중계 가능 | 외부 등록 UNKNOWN | `pilot-verification`(PortOne) | 공급자·스케줄러 등록 대시보드 확인 | 콘텐츠 작업 큐 | P2 | 등록 조회 기록 | Phase 8 | UNKNOWN |
-| RM-16 | Expo Push 전송 경로 (`push-dispatch`의 `exp.host` 발송) | Swift/APNs 전환 | push-dispatch, push_installations | APNs 발송기 (C-26) | Swift 토큰 등록 가동, 기존 토큰 이관 | push_installations 토큰 | P1 | 실기기 푸시 + receipts | Phase 4 | BLOCKED |
-| RM-17 | `JsonRpc` 유니온의 `universal_intent`, `v7_discovery` 타입 항목 | 호출 없음 | 없음 | 없음 | 서버 함수 존재/타입 생성 확인 | 없음 (클라이언트 타입만) | P2 | 타입 생성 대조 | Phase 7 | UNKNOWN |
-| RM-18 | 구버전 리다이렉트 라우트 8개 | 외부 링크/알림/결제 복귀 유지 계약 | 외부 링크 유입 | 딥링크 호환 계층 (C-25) | 링크 유입 측정 + 제품 결정 | 기존 기록 접근성 | P1 | 유입 측정 기록 | Phase 7 이후 | OWNER_APPROVAL |
-| RM-19 | `/social-action`, `/story`, lightning/market/content 운영면 | 인바운드 약함/운영 전용 | 운영자, 기존 기록 | OD-06 범위 결정 | 제품 결정 | 요청/스토리/운영 기록 보존 | P2 | 결정 기록 | Phase 6~8 | OWNER_APPROVAL |
-| RM-20 | frontend 게이트 스크립트 6개 (check-imports/quality/design/native-text 등) | frontend 전용 검사 | CI static suite, package.json | Swift 품질 검사(별도 설계) | Expo 제거와 같은 PR에서 planner 동시 갱신 | 없음 | P2 | CI static green | Phase 7 | BLOCKED |
-| RM-21 | communication-notifications `app.plugin.js` | prebuild 전용 | Expo prebuild, CI native-extension 잡 | Xcode 타깃 설정 | Swift 확장 타깃 이전 완료 | 없음 | P2 | prebuild 없는 빌드 + 실기기 알림 | Phase 7 | BLOCKED |
-| RM-22 | root `.vscode/extensions.json` (Expo 확장 추천) | Expo 전용 | 개발 환경 | Swift 확장 추천 | Expo 제거 | 없음 | P3 | grep으로 Expo 확장 추천 부재 확인 + 개발 환경 열기 | Phase 9 | BLOCKED |
-| RM-23 | `scripts/simulate-v16-credit.mjs` | V16 시뮬레이션, 현행 참조는 문서뿐 | TESTING.md V16 절 | 없음 (아카이브) | 소유자 확인 | 없음 | P3 | 결정 기록 | Phase 9 | OWNER_APPROVAL |
-| RM-24 | public 스키마 grant 없는 함수 4개 (pre-pilot 본문 3 + `claim_routes`) | 스키마 위생, anon/authenticated 도달 불가 | 없음 | app_private 이동 | 전진 마이그레이션 작성 | 없음 | P3 | DB 테스트 | Phase 8 | BLOCKED |
-| RM-25 | 레거시 명칭 (dongne-*, `dongnefriend://` scheme, `dongne-ai`) | 명명 정리 | config/secrets/딥링크/웹훅 | Reel 명칭 | secret 회전 + 딥링크 호환 계획, OD-20 | 세션/링크 호환 | P3 | 링크 호환 테스트 | Phase 8~9 | BLOCKED |
-| RM-26 | FastAPI intents 5파일 + EP-04~EP-06 | 호출자가 보조면 기능뿐 | Expo experience-programs/meeting-intents | 없음 또는 Swift AI | OD-06/OD-11에서 해당 기능 폐기 확정 | 없음 | P2 | 결정 기록 + pytest | Phase 6 이후 | OWNER_APPROVAL |
-| RM-27 | Expo 웹 전체 (SPA) | 최소 웹 표면으로 축소 | OAuth 콜백, 결제 복귀, 초대, 약관/지원 | 최소 웹 표면 (C-33) | OD-19 결정 + 최소 표면 가동 + 법적 페이지 확보 | 콜백/초대 접근성 | P1 | 콜백/복귀/초대/association 검증 | Phase 7 | BLOCKED |
-| RM-28 | Expo 전체 (`frontend/` 437파일) | SwiftUI 단일 클라이언트 전환 완료 | 전 기능·웹·운영 | SwiftUI + 최소 웹 + 운영 웹 | 아래 Expo 제거 게이트 전부 충족 | 계정·원장·기록 접근 경로 | P0 | 게이트 체크리스트 (아래 Expo 제거 게이트 절) | Phase 7 | BLOCKED |
+| Removal ID | 유형 | Path/Object | Reason | Current Consumers | Replacement | Preconditions | Data Impact | Risk | Verification | Target Phase | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| RM-01 | repo | `infrastructure/supabase/functions/_shared/providers.ts` | 공급자 인터페이스 선언뿐, import하는 곳 없음 (레포 전체 재검증: 문서 링크 1건만) | `docs/ARCHITECTURE.md:107` 링크만 | 없음 | 재검증: 레포 전체 참조는 `docs/ARCHITECTURE.md:107` 링크 1건뿐(grep 확인). 같은 PR에서 링크 제거. 데이터 영향 없음 | 없음 | P3 | 코드 import 0 + `docs/ARCHITECTURE.md:107` 링크 제거 + Edge 타입검사 (문서 내 RM-01 서술 자체는 grep 대상에서 제외) | Phase 2A (즉시 가능) | READY |
+| RM-02 | repo | `AppStore.demoQuickStart` (`ios/Reel/OnboardingHost.swift:30-34`) | 게이트 없이 Release 포함 | Demo 로그인 경로 | Demo 구성 전용 게이트 | 호출처 전수 확인 + Demo 게이트(`#if DEBUG \|\| REEL_DEMO`) 적용 (D 영향: D-10: Demo bundle id 분리는 프로비저닝 시 정식 ID와 함께 확정) | 없음 | P1 | Release demo 문자열 부재 검사 | Phase 3 | BLOCKED |
+| RM-03 | repo | `deleteAccount` 동기 메서드 (`OnboardingService.swift:107`) | async 삭제 계약으로 교체 | `OnboardingModel.swift:341-345` | C-23 계약 | async 삭제 계약(C-23) 구현이 대체. Clean Baseline에서는 삭제 상태머신을 처음부터 설계(2B) (D 영향: D-06: 보존 의무 기록 범위 축소 가능하나 삭제 의미는 유지) | 계정 삭제 의미 변경 주의 | P0 | 삭제 여정 테스트 | Phase 3 (설계 2B) | BLOCKED |
+| RM-04 | repo | Swift Gender 단계 비활성 코드 | 전화 흐름이 Phone/Code 재사용 | 전화 흐름 | OD-03 정책 확정 후 정리 | 전제: 2B에서 성별 필드 출처(PASS vs 자기신고)·잠금 규칙 확정 (D 영향: D-04/D-05: PASS가 매칭 전 게이트, 전화 가입 허용 → 성별 수집 시점/출처를 2B에서 확정하면 owner 결정 없이 정리 가능) | 없음 | P2 | 흐름 테스트 | Phase 3 (설계 2B) | BLOCKED |
+| RM-05 | repo | ios 스크린샷 05·06, `ReelLogo` 색상본 790KB | 구 화면, 참조 미발견 | `ios/README.md` | 갱신 스크린샷, 최적화 로고 | 에셋 카탈로그·README 참조 전수 확인 미수행 | 없음 | P3 | 에셋 경고 0 | Phase 3 | BLOCKED |
+| RM-06 | repo | `frontend/assets/generated/{icon,adaptive,splash}.png` | 이름 참조 0, 실제 아이콘은 `assets/reel/reel.png` | 없음 발견 | 없음 | 스토어/prebuild/웹 참조 재확인 + export 빌드 (D 영향: D-09: 웹 표면이 아이콘/OG 이미지를 쓸 수 있어 참조 재확인 범위에 웹 포함) | 없음 | P3 | 참조 grep 0 재확인 + export 빌드 | Phase 8 | BLOCKED |
+| RM-07 | repo | `expo-font`, `@portone/browser-sdk` 의존성 | 참조 0 / 웹은 CDN 로드 | 없음 | CDN 유지 | 웹·네이티브 빌드 확인 미수행이라 READY 아님. PASS는 CDN 로드(`frontend/src/lib/portone.ts:44`)라 SDK 패키지 삭제가 PASS를 깨지 않음은 확인됨 (D 영향: D-08: browser-sdk는 결제 전용이라 RM-32로 흡수·확장. expo-font는 무관) | 없음 | P3 | export 빌드 + PASS 여정 | Phase 8 (browser-sdk는 RM-32로 흡수, 2A/2C에서 선행 가능) | BLOCKED |
+| RM-08 | repo | `frontend/.env.example:15`의 `EXPO_PUBLIC_OAUTH_LINKING` 예시 항목만 (가드 자체는 유지) | 예시 항목이 설정 가능 값으로 오인될 수 있음. 단 변수 자체는 삭제 대상이 아니다: `scripts/build-pilot-web.mjs:52-53`이 값이 설정되면 빌드를 실패시키는 fail-closed 가드(수동 OAuth 연결 금지 강제)이고 `scripts/build-pilot-web.test.mjs:30`이 이를 테스트한다 | `scripts/build-pilot-web.mjs:52-53` 가드, 그 테스트 | 가드 유지, 예시 항목에 '설정 금지' 주석 또는 항목 제거 중 택1 | 가드 유지 확인 + 배포 환경 값 부재 확인. 웹 전환 시 가드를 새 웹 빌드로 이식 (D 영향: D-09: 웹 빌드 가드(`scripts/build-pilot-web.mjs:52-53`)는 웹 전환 후에도 유지 대상) | 없음 | P3 | `node --test scripts/build-pilot-web.test.mjs` PASS + 환경 변수 전수 대조 | Phase 7(웹)~8 | BLOCKED |
+| RM-09 | 양쪽 | FastAPI EP-02 `/status`, EP-03 `/chat` + `llm/service.py`, `llm/schemas.py` | 호출자 미발견 | 없음 발견 | 없음 또는 Swift 연동 | OD-11 결정 필요: AI 기능(C-09/C-19)은 확정이며 미결정은 구현 위치다. EP-02/EP-03(AI 채팅)은 폐기 확정, EP-04~EP-06(C-35)은 FastAPI 채택 시에만 유지 — RM-26/C-35와 동일 판정 | 없음 | P2 | 결정 기록 + pytest | Phase 6 이후 | OWNER_APPROVAL |
+| RM-10 | EXCLUDE | 소비자 미발견 public RPC 8개 (`claim_routes`, `guard_v16_group_push`, 지표 6종 `socialing_pilot_metrics`/`v15_pilot_metrics`/`v16_pilot_metrics`/`v16_departure_summary`/`v5_product_metrics`/`v7_market_metrics`) | 외부·내부 호출자 미발견(부록 D 기준), 지표는 운영자 사용 가능. 내부 호출자가 있는 `push_delivery_metrics`/`record_identity_before_pilot`/`record_face_before_pilot`는 KEEP이라 제외 | 없음 발견 (운영자 사용 UNKNOWN) | 없음 | 전제: 2A 의존성 분석에서 유지 도메인·cron·트리거가 이 RPC들을 부르지 않음 확인. 지표 RPC는 새 환경 운영 지표 설계(2B)에서 대체 여부 결정. 데이터 영향 없음(함수) (D 영향: D-06: 운영 사용 확인·OD-22가 전제에서 빠짐. **baseline-EXCLUDE**로 전환) | 없음 (함수) | P2 | 2A 의존성 분석 기록 + baseline 인벤토리 부재 확인 | Phase 2B 결정 → 2C 미포함 확정 | BLOCKED |
+| RM-11 | EXCLUDE | 무참조 app_private 함수 2개 (`v123_engagement_pilot`, `v15_rematch_is_voluntary`). `story_jpeg`는 마이그레이션 153:718 주석상 의도적 보존이라 삭제 후보에서 제외 | 내부 참조 미발견 | 없음 발견 | 없음 | 전제: 동적 SQL 참조 배제(2A). `story_jpeg` 의도적 보존 주석은 새 baseline에서도 유지할지 2B에서 판단 (D 영향: D-06: baseline-EXCLUDE) | 없음 | P3 | 2A 의존성 분석 기록 + baseline 인벤토리 부재 확인 | Phase 2B→2C | BLOCKED |
+| RM-12 | EXCLUDE | 무참조 테이블 2개 (`app_private.legacy_group_invites`, `app_private.lightning_venues`) | 함수 본문·클라이언트 참조 없음 | 없음 발견 | 없음 | 전제: 유지 함수 본문이 참조하지 않음(2A). 과거 행은 구 환경에 그대로 남음 (D 영향: D-06: 행 수/보존 확인 불필요. baseline-EXCLUDE) | 과거 행 가능 | P2 | 2A 의존성 분석 기록 + baseline 인벤토리 부재 확인 | Phase 2B→2C | BLOCKED |
+| RM-13 | EXCLUDE | 지표 뷰 3개 (`app_private.monthly_voluntary_reunions` 마이그레이션 060:49, `app_private.monthly_shared_participation` 061:53, `app_private.monthly_activity_connection_metrics` 064:2) | 소비자 미발견, security_invoker 없음, 권한 회수 상태 | 운영자/SQL 사용 가능 | 없음 또는 invoker 전환 | 전제: 새 운영 지표 요구(2B)에 이 뷰들의 지표 정의가 필요한지 확인 — 필요하면 정의만 추출해 재구현 (D 영향: D-06: baseline-EXCLUDE. security_invoker 문제는 새 baseline 설계 규칙으로 흡수) | 없음 | P3 | 2A 의존성 분석 기록 + baseline 인벤토리 부재 확인 | Phase 2B→2C | BLOCKED |
+| RM-14 | EXCLUDE | 구세대 스키마 (v7/lightning/experience/socialing-era 테이블·RPC 체인, 약 90테이블) | 대체된 제품 세대, 쓰기 일부 폐기·읽기 보존 설계 | 읽기/종료 경로, 기존 기록 | v15/v17 표면 | 전제: 2A에서 객체별 분류(유지 로직 추출 / 제외 / 웹·운영 전용) 완료 — RM-36으로 실행 분리. 데이터 영향: 새 환경엔 없음. 구 환경 종료는 별도 승인 (D 영향: D-06이 결정적: 법률 검토·데이터 보존·Expo 제거 선행이 전부 빠지고 **baseline-EXCLUDE**가 됨. 단 D-02로 socialing-era 중 팀매칭 라운드 로직은 "구세대"가 아니라 재사용 후보로 재분류) | 신규 환경 없음 / 구 환경은 별도 승인 | P1 | 2A 의존성 분석 기록 + baseline 인벤토리 부재 확인 | Phase 2A 분류 → 2B 확정 → 2C 미포함. 구 환경 청산은 Phase 8 | BLOCKED |
+| RM-15 | 양쪽 | Edge `content-ingest`, `verification-webhook` | 호출자 없음 / 레거시 중계 가능 | 외부 등록 UNKNOWN | `pilot-verification`(PortOne PASS + photo/face/identity-change 액션) | 전제: 공급자·스케줄러 대시보드 확인(T-003 축소판). **baseline: EXCLUDE 확정**(새 환경에 등록하지 않음), **구 환경 외부 등록(스케줄러/웹훅): UNKNOWN** — 두 대상을 분리해 판정한다 (D 영향: D-06) | 콘텐츠 작업 큐 | P2 | 등록 조회 기록 | Phase 2A 확인 → Phase 8 구 환경 정리 | UNKNOWN (구 환경 등록만; baseline EXCLUDE 확정) |
+| RM-16 | 양쪽 | Expo Push 전송 경로 (`push-dispatch`의 `exp.host` 발송) | Swift/APNs 전환 | push-dispatch, push_installations | APNs 발송기 (C-60) | 대체: APNs 발송기(C-60), 토큰 등록은 C-26. 토큰 이관은 D-06/D-10으로 불필요(신규 등록). fence/claim/retry 로직은 재사용 후보(2A 추출) (D 영향: D-12: APNs 직접 확정, 릴레이 임시안 삭제) | push_installations 토큰 | P1 | 실기기 푸시 + receipts | Phase 4 (발송기 골격 2C) | BLOCKED |
+| RM-17 | repo | `JsonRpc` 유니온의 `universal_intent`, `v7_discovery` 타입 항목 | 호출 없음 | 없음 | 없음 | 전제: 2B 계약 확정. 클라이언트 타입만이라 데이터 영향 없음 (D 영향: D-06: 새 계약(2B)에서 타입 재생성으로 자연 소멸) | 없음 (클라이언트 타입만) | P2 | 타입 생성 대조 | Phase 8 (Expo 제거와 함께) | BLOCKED |
+| RM-18 | 양쪽 | 구버전 리다이렉트 라우트 8개 | 외부 링크/알림 유지 계약 (결제 복귀는 D-08로 소멸) | 외부 링크 유입 | 딥링크 호환 계층 (C-25) | 전제: 2A 링크 인벤토리에서 유입/초대/법적 링크와 구버전 앱 링크를 분리. 후자는 baseline/웹 전환에서 제외 가능 (D 영향: D-06/D-10: 기존 사용자·링크 연속성 의무가 약해짐. 단 D-09 웹 유입 링크는 유지 대상일 수 있음) | 기존 기록 접근성 | P1 | 유입 측정 기록 | Phase 7(웹)~8 | BLOCKED |
+| RM-19 | 양쪽 | `/social-action`, `/story`, lightning/market/content 운영면 | 인바운드 약함/운영 전용 | 운영자, 기존 기록 | OD-06 범위 결정 | OD-06 범위 결정 필요. 기록 보존은 D-06으로 완화 (D 영향: D-09: 웹 유지가 기본값이 되므로 "삭제"보다 "웹 잔류 vs 폐기" 결정으로 재정의) | 요청/스토리/운영 기록 보존 | P2 | 결정 기록 | Phase 6~8 | OWNER_APPROVAL |
+| RM-20 | repo | frontend 게이트 스크립트 6개 (check-imports/quality/design/native-text 등) | frontend 전용 검사 | CI static suite, package.json | Swift 품질 검사(별도 설계) | 전제: Expo 모바일 제거와 같은 PR에서 planner 동시 갱신(T-036a). 웹 스크립트는 웹 트랙으로 이관 (D 영향: D-09: 웹이 남으면 웹용 검사는 전환·유지. D-13: CI 최적화가 아니라 정확성 문제) | 없음 | P2 | CI static green | Phase 8 | BLOCKED |
+| RM-21 | repo | communication-notifications `app.plugin.js` | prebuild 전용 | Expo prebuild, CI native-extension 잡 | Xcode 타깃 설정 | 전제: Swift 확장 타깃 이전 완료 (D 영향: D-12: APNs/Communication 알림은 Xcode 타깃으로) | 없음 | P2 | prebuild 없는 빌드 + 실기기 알림 | Phase 8 (이전은 Phase 4) | BLOCKED |
+| RM-22 | repo | root `.vscode/extensions.json` (Expo 확장 추천) | Expo 전용 | 개발 환경 | Swift 확장 추천 | Expo 모바일 제거 후 (D 영향: D-09: 웹 개발 환경 추천은 별도) | 없음 | P3 | grep으로 Expo 확장 추천 부재 확인 + 개발 환경 열기 | Phase 9 | BLOCKED |
+| RM-23 | repo | `scripts/simulate-v16-credit.mjs` | V16 시뮬레이션, 현행 참조는 문서뿐 | TESTING.md V16 절 | 없음 (아카이브) | 소유자 확인 (D 영향: D-08: 크레딧 유지라 시뮬레이션 가치가 재평가 대상 — 삭제보다 현행 원장 규칙으로 갱신/아카이브 택1) | 없음 | P3 | 결정 기록 | Phase 9 (규칙 추출은 2A) | OWNER_APPROVAL |
+| RM-24 | 양쪽 | public 스키마 grant 없는 함수 4개 (pre-pilot 본문 3 + `claim_routes`) | 스키마 위생, anon/authenticated 도달 불가 | 없음 | **분리 판정**: 유지 로직인 pre-pilot 본문 3개는 app_private 이동(재설계, baseline 포함), `claim_routes`는 baseline-EXCLUDE(RM-10과 중복) | 전제: 2A에서 유지 로직 여부 확인해 재설계분과 EXCLUDE분을 객체 단위로 분리 기록 (D 영향: D-06) | 없음 | P3 | DB 테스트 | Phase 2B→2C | BLOCKED |
+| RM-25 | 양쪽 | 레거시 명칭 (dongne-*, `dongnefriend://` scheme, `dongne-ai`) | 명명 정리 | config/secrets/딥링크/웹훅 | Reel 명칭 | 전제: 딥링크 호환 계획(웹 초대 링크는 D-09로 유지), 구 환경 secret 회전은 Phase 8 (D 영향: D-10: scheme 승계 의무 없음 → `dongnefriend://`는 새 scheme으로 교체 가능. D-06: 새 환경 secret/cron 이름은 처음부터 Reel 명칭) | 세션/링크 호환 | P3 | 링크 호환 테스트 | Phase 2C(신규 명칭) + Phase 8~9(구 환경) | BLOCKED |
+| RM-26 | 양쪽 | FastAPI intents 5파일 + EP-04~EP-06 | 호출자가 보조면 기능뿐 | Expo experience-programs/meeting-intents | 없음 또는 Swift AI | OD-11 결정 필요: AI 기능은 확정, EP-04~EP-06(C-35)은 FastAPI 채택 시에만 유지하고 미채택 시 폐기 — RM-09/C-35와 동일 판정. intents 5파일은 보조면(OD-06) 처분과 연동 | 없음 | P2 | 결정 기록 + pytest | Phase 6 이후 | OWNER_APPROVAL |
+| RM-27 | repo | Expo 웹 전체 (SPA) — 개념 폐기·대체 | D-09: 최소 표면 축소가 아니라 유입·소개·가입·체험·접근성 웹앱으로 전환 | OAuth 콜백, 초대, 가입/체험, 약관/지원 | 웹앱 표면 (C-33/C-61/C-62) | 대체: 웹 전환 트랙(아래 게이트 절). 전제: 웹 기능 인벤토리(2A)+웹 아키텍처(2B)+전환 구현. 콜백/초대/association/법적 페이지는 그 부분집합 (D 영향: D-09: 최소 표면 축소가 아니라 **유입/소개/가입/체험/접근성 웹 앱으로 전환**. 결제 복귀는 D-08로 소멸) | 콜백/초대 접근성 | P1 | 콜백/초대/association 검증 | Phase 7 (웹 트랙, 모바일 제거와 독립 게이트; C-33/C-61/C-62와 동일 Phase) | BLOCKED |
+| RM-28 | repo | Expo 모바일 (`frontend/` 중 모바일 전용 부분) | D-07: Swift 패리티+검증 후 제거. 웹 이관분은 삭제가 아니라 전환이라 범위에서 제외 | 전 기능·웹·운영 | SwiftUI + 웹앱 + 운영 웹 | 아래 개정 게이트 전부 충족. 데이터 영향: 계정·원장·기록 접근 경로는 Swift+웹이 대체 (D 영향: D-07: Swift 패리티+검증이 게이트. D-09: 웹으로 전환될 부분은 삭제가 아니라 이관이라, RM-28은 **Expo 모바일 제거**로 재정의) | 계정·원장·기록 접근 경로 | P0 | 게이트 체크리스트 (아래 Expo 모바일 제거 게이트 절) | Phase 8 | BLOCKED |
+| RM-29 | repo | 결제 프론트엔드: `lib/pilot-payment.ts`, `app/payment.tsx`, `payment-return.tsx`, `features/deposits/Payment.tsx`, 소비처 카드 분기. 소비처 전수: `commitment-api.ts:7`, `CommitmentModeration.tsx:3`, `commitment-sections.tsx:6`, `app/_layout.tsx:64`(payment-return 라우트 등록), `database.types.ts`의 `pilot_payment_*` 타입 | D-08 실현금 제외 (repo 삭제) | 결제 화면·약속 흐름 분기 | 크레딧 전용 예치 흐름 | 크레딧 전용 흐름이 결제 분기 없이 닫힘을 Phase 2A에서 확인(`ActivityCommitment.tsx:87-90` creditMode 경로), 구 환경 진행 중 결제/환불 부재 확인 | 구 환경 결제 기록은 종료 시 별도 처리 | P1 | 결제 경로 부재 grep + 크레딧 여정 테스트 | Phase 8 (Expo 모바일 제거와 동시; baseline 제외 결정은 2B) | BLOCKED |
+| RM-30 | 양쪽 | 결제 Edge `pilot-payments/` 전체 + cron `dongne-pilot-payments` + 결제 전용 env 열거: 삭제 `PORTONE_WEBHOOK_SECRET`/`PORTONE_PAYMENT_CHANNEL_KEY`/`PORTONE_PAYMENT_CHANNEL_MODE`/`DONGNE_PAYMENT_WORKER_SECRET` + Vault `dongne_payment_worker_*`; **유지(공유, 삭제 금지)** `PORTONE_API_SECRET`/`PORTONE_STORE_ID`(`pilot-payments/index.ts:57,59`와 `pilot-verification/index.ts:127,128` 양쪽에서 읽음 — 지우면 PASS 503) | D-08 (baseline-EXCLUDE + repo 삭제) | 결제 웹훅/워커 | 없음 | 구 환경 진행 중 결제/환불 정산 확인, PASS Edge와 분리 확인, 공유 env 유지 확인 | 결제 거래 기록은 구 환경에 잔류 | P1 | baseline 객체 인벤토리에 결제 Edge 부재, 공유 env 유지 상태로 PASS 여정 회귀 | Phase 2B 결정 → Phase 8 repo 삭제 (Expo 모바일 제거와 동시) | BLOCKED |
+| RM-31 | EXCLUDE | 결제 스키마: `v12_payments`, `pilot_payment_*` RPC, `v12_payment_*` 함수군 | D-08 (baseline-EXCLUDE) | 결제 원장·환불 큐 | 크레딧 원장(C-30) | 마이그레이션 094에 크레딧 로직과 결제 분기가 혼재하므로 파일 단위 삭제 불가 — 크레딧 전용 로직만 Phase 2A 추출 | 신규 환경에 결제 데이터 없음 | P1 | baseline 인벤토리 대조, 크레딧 골든 시나리오 | Phase 2B→2C | BLOCKED |
+| RM-32 | repo | PortOne 결제 전용 공유분: `lib/portone.ts` 결제 타입(`PortOnePaymentRequest` 등; 단 `PortOneResult`/`PortOneBrowser`/`PortOneWindow` 타입 21-28행은 결제·PASS 공유라 보호, `loadPortOne` 오류 문구 41행 "인증·결제 화면"은 "인증 화면"으로 수정), `build-pilot-web.mjs` checkout CSP origin, `@portone/browser-sdk`(RM-07 흡수), `_shared/pilot-monitoring.ts` 결제분 수술(`:4` operations의 `pilot-payments` 항목, `:8-9` Failure 타입의 `PAYMENT_REVIEW`/`REFUND_*`/`PAYMENT_RECHECK_OVERDUE`, `:36` operation 추출 분기, `:40` provider 매핑, `:52-53` heartbeat worker 분기 `operation === 'worker' ? 'payments'` — 이 파일은 `pilot-verification`도 import하므로 삭제가 아니라 수술), 결제 테스트 | D-08 (repo 삭제) | 웹 결제 브리지 | PASS CDN만 유지 | CSP에서 결제 origin 제거 후 PASS 로드 확인. PASS 공유분 보호 목록과 분리 | 없음 | P2 | 웹 빌드 + PASS 여정, 결제 origin 부재 확인, pilot-monitoring 수술 후 PASS 관측 유지 | Phase 2A/2C 선행 가능, repo 삭제 Phase 8 | BLOCKED |
+| RM-33 | 양쪽 | Expo Push 클라이언트·토큰 형식: `getExpoPushTokenAsync`, `expo-notifications`, `ExponentPushToken` 전제, `exp.host` 발송 | D-12 APNs 직접 (baseline 재설계 + repo 삭제) | 푸시 등록·발송 | APNs 등록(C-26)+발송 워커(C-60). fence/claim/retry 규칙은 삭제가 아니라 이식 | APNs 발송기 골격(2C)과 실기기 검증(Phase 4). 기존 토큰 이관은 D-06/D-10으로 불필요 | 신규 토큰 재등록 | P1 | 실기기 APNs 수신, Expo 의존 grep 0 | Phase 4 (골격 2C) | BLOCKED |
+| RM-34 | 양쪽 | Kakao 로그인 잔재: provider 집합, oauth 분기, env 검증, 웹 허용목록, 버튼 variant | F-02 RETIRED (baseline-EXCLUDE + repo 삭제) | 로그인 화면·웹 빌드 | Google/Apple+전화 OTP | Phase 2B 인증 경계 확정. Kakao Map/교통은 C-69 처분(OD-06/OD-12, Phase 2B 전 확정)에 따르고 인앱브라우저 UA 검출은 유지 | 기존 계정 이관 의무 없음(D-06) | P2 | 로그인 여정, Kakao 인증 참조 grep 0 | Phase 2B 결정 → Phase 8 repo 삭제 (Expo 모바일 제거와 동시) | BLOCKED |
+| RM-35 | 양쪽 | 이메일 OTP 잔재: `verifyOtp`/`signInWithOtp`(email) | F-03 RETIRED, D-05 (baseline-EXCLUDE + repo 삭제) | 가입 흐름 | 전화 OTP 6자리 | baseline Auth 설정에서 이메일 가입 비활성화(2C). 운영자 MFA TOTP는 유지 | 없음 | P2 | 가입 여정, 이메일 OTP 참조 grep 0 | Phase 2B 결정 → Phase 8 repo 삭제 (Expo 모바일 제거와 동시) | BLOCKED |
+| RM-36 | EXCLUDE | 레거시 스키마 baseline-EXCLUDE 실행 단위 (RM-14 실행 분리) | D-06 (baseline-EXCLUDE, repo 파일 삭제 아님) | 구세대 객체 전수 | 유지 도메인만으로 구성한 Clean Baseline | Phase 2A 객체별 분류표(추출/제외/웹·운영 전용) 작성 → 2B 확정 → 2C 미포함 검증. 마이그레이션 169개는 아카이브 보존, 구 환경 객체 삭제는 별도 승인(Phase 8) | 신규 환경에 레거시 데이터 없음 | P1 | 객체 인벤토리 대조 테스트(제외 객체 부재) | Phase 2A→2B→2C, 구 환경 청산 Phase 8 | BLOCKED |
 
-## Expo 제거 게이트 (RM-28 선행 조건)
+## Expo 모바일 제거 게이트 (RM-28 선행 조건, D-07/D-09)
 
-전부 충족되기 전에는 `frontend/`를 제거하지 않는다.
+전부 충족되기 전에는 Expo 모바일을 제거하지 않는다. 웹 트랙(RM-27)은 독립 게이트로 병행한다.
 
-- [ ] 신규 제품 명세 충족: REQUIRED 기능 43개가 Swift에서 구현되거나, 미구현 항목이 OD로 명시 폐기/연기 결정됨
-- [ ] 실제 서버 연동: Swift가 운영 구성에서 인증·온보딩·초대·팀·매칭·채팅·약속·예치·체크인을 수행
-- [ ] 핵심 사용자 흐름 검증: 가입→초대→팀→매칭→채팅→동의→예치→체크인 여정 실기기/스테이징 검증
-- [ ] 유효한 테스트 이전: unit 규칙·e2e 여정이 Swift 테스트로 이식되고, integration 56은 유지 경로 확정
-- [ ] 계약 정본 이전: zod 계약이 Swift 계약 층으로 전량 포팅되고 액션 전수 대조 완료
-- [ ] 웹 표면 대체: 콜백/결제 복귀/초대/association/법적 페이지가 최소 웹 표면에서 동작 (RM-27)
-- [ ] 운영·배포 의존성 해소: 운영 콘솔 위치 확정, 푸시 APNs 전환, 딥링크 호환, 스토어 업데이트 경로 확정
-- [ ] 자산 이전: 아이콘/예시 사진/통신 알림 확장이 Xcode 타깃으로 이전
-- [ ] CI 전환: Expo 종속 단계 제거와 planner 출력 계약 갱신이 같은 PR에서 검증됨
+- [ ] REQUIRED 기능이 Swift에서 구현·검증됨 (D-02 매칭 흐름 포함; 미구현은 OD 폐기/연기 기록)
+- [ ] Swift가 새 환경에서 가입→초대→팀(≤4)→후보·투표·상호 선택→그룹→채팅→동의→크레딧 예치→체크인 여정을 실기기/스테이징 검증
+- [ ] PASS 게이트(D-04)가 매칭 진입에서 서버 강제됨이 검증됨
+- [ ] 유효한 비즈니스 규칙·테스트·에셋 이전 완료 (아래 대체 조건)
+- [ ] 계약 정본이 Phase 2B 계약으로 이전되고 액션 전수 대조 완료 (zod는 정본이 아님)
+- [ ] 웹 트랙이 독립 가동 중 (유입/가입/체험/초대/콜백/association/법적 페이지) — 모바일 제거가 웹을 깨지 않음
+- [ ] APNs 푸시 가동, 딥링크 호환, 스토어 업데이트 경로 확정 (최종 Bundle ID는 D-10)
+- [ ] CI: Expo 모바일 종속 단계 제거와 planner 출력 계약 갱신이 같은 PR에서 green (D-13: 최적화 아님)
 
-## 삭제하지 않는 것
+## 대체 조건 (삭제 전 이전해야 하는 것)
 
-- 마이그레이션 파일 169개: 적용 이력으로 보존(ARCHIVE). 객체 제거는 전진 마이그레이션으로만.
-- 버전 보고서 99개 + docs 이미지 38개: 링크 안정성 정책상 제자리 보존(ARCHIVE).
-- Demo 서비스/fixture, integration 테스트 56개: 유효한 검증 수단으로 유지.
-- 크레딧 원장·결제·환불 기록: 보존 의무. 삭제는 OD-14 법률 검토 없이는 불가.
+- **비즈니스 규칙**: 크레딧 원장 규칙(D-08 재사용), 팀매칭 투표·상호 선택·차단 제외(D-02), PASS 게이트(D-04), 동의 버전·공개 범위, 체크인 판정, 푸시 fence·목적지 허용목록. Phase 2A 규칙 카탈로그로 추출하고 출처를 붙인다.
+- **테스트**: unit 규칙·e2e 여정은 Swift/백엔드 테스트로 이식하거나 DB/계약 테스트로 대체한다. integration 유효 시나리오는 [02 §12.3](02_CODEBASE_AUDIT.md) 포팅 계획을 따른다. 결제 테스트는 RM-32와 함께 폐기하되 PASS 테스트는 유지한다.
+- **에셋**: 아이콘/로고 원본, 예시 사진, 통신 알림 확장은 Xcode 타깃과 웹(OG/파비콘) 양쪽 이전 확인 후에만 원본을 삭제한다.
+- **웹 기능**: 초대 랜딩, auth-callback, association 파일, 약관/개인정보/지원 URL, PASS 웹 흐름, 가입/체험 표면(D-09)이 전환 트랙에서 동작 검증된 뒤에만 Expo 웹 빌드 경로를 제거한다.
+
+## 삭제하지 않는 것 (보호 목록)
+
+- **PortOne PASS 공유분**: `loadPortOne` 로더와 `requestIdentityVerification`(`frontend/src/lib/portone.ts:1-6,24,32-53`), 공유 타입 `PortOneResult`/`PortOneBrowser`/`PortOneWindow`(21-28행), `PilotSignup.tsx`, `PassNative.tsx`, `pass-attempt.ts`, Edge `pilot-verification`의 **identity 경로뿐 아니라 photo-upload/photo-status/photo-cleanup/face-preview/identity-change-* 액션 전체**(C-37 사진 업로드·C-64 신원 변경·C-70이 이 Edge에 의존), PASS env(`PORTONE_API_SECRET`/`PORTONE_STORE_ID`/`PORTONE_IDENTITY_CHANNEL_KEY` — 앞의 둘은 결제 Edge와 공유하므로 RM-30 실행 시 삭제 금지), `identity_verifications.provider='portone_v2'` 기록. PortOne 계약·secret은 PASS용으로 존속하고 결제 채널만 해지/미사용 처리한다.
+- 마이그레이션 파일 169개: 적용 이력으로 아카이브 보존. baseline-EXCLUDE는 미포함이지 파일 삭제가 아니다.
+- 버전 보고서 99개 + docs 이미지 38개: 링크 안정성 정책상 제자리 보존.
+- Demo 서비스/fixture, 유효한 integration 시나리오: 검증 수단으로 유지.
+- 크레딧 원장 규칙과 출시 후 원장 기록: 보존 정책은 OD-14로 확정한다. 기존 환경 데이터는 D-06으로 보존 의무가 없으나, 환경 종료·삭제는 별도 승인이다.

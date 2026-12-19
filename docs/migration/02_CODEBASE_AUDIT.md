@@ -1,8 +1,8 @@
 # 02. 코드베이스 감사
 
-> 기준선: main `b28752f7cfd02a72382d5dc63666a383e630fe72` (PR #46 merge, 2026-12-20 00:45 KST).
-> 이 문서군은 Expo → SwiftUI 전환 감사 산출물이다. 관측 사실 / 추론 / 설계 제안 / Owner Decision을 구분해 표기한다.
-> ID 체계: 기능 `F-`, 계약 `C-`, 기술부채 `TD-`, 삭제 후보 `RM-`, 작업 `T-`, Owner Decision `OD-`.
+> 감사 기준선: main `b28752f` (PR #46 merge). Phase 1.5 기준선: main `8d119cf` (PR #47·#48 병합).
+> §1~§10과 부록은 감사의 관측 사실·인벤토리·근거를 보존한다. §11~§13은 확정 결정 D-01~D-13에 따른 Phase 1.5 재평가 층이며, 관측 사실과 신규 평가를 구분한다.
+> ID 체계: 기능 `F-`, 계약 `C-`, 기술부채 `TD-`, 삭제 후보 `RM-`, 작업 `T-`, Owner Decision `OD-`, 확정 결정 `D-`, 복수 팀 영향 `MT-`.
 
 ## 1. Baseline
 
@@ -16,11 +16,11 @@
 | Branch Protection / Rulesets | **없음** (Settings 직접 확인: ruleset 없음, 클래식 보호 규칙 없음). 필수 검사·최신 상태 강제·CODEOWNERS 강제가 설정돼 있지 않다 | 동상. PR #46 본문의 "확인 불가"는 이 사실로 대체된다(X-16) |
 | AGENTS.md 및 하위 지침 | 루트 `AGENTS.md` 1개만 존재. 핵심: 제품 소스 도달 가능성, feature 경계, RPC zod 검증, quality ratchet, 적용된 마이그레이션 수정 금지, 레거시 삭제 전 호출 경로 확인 | `AGENTS.md:1-24` |
 
-CI 수정은 이번 감사 범위에서 제외한다. main red와 Branch Protection 부재는 TD-001/TD-002와 [05](05_MIGRATION_PLAN.md) T-001/T-002로 기록만 한다. 참고로 감사 진행 중 병행 작업으로 후속 PR #47(`fix/main-ci-empty-base-output`, head `b06d82d`, base `b28752f`)이 열렸고 Ready 상태이나, 병합 여부는 owner 결정이며 본 감사의 baseline과 TD-001 판정은 병합 전 main 기준이다.
+**Phase 1.5 기준선 갱신 (2026-12-20).** PR #47(병합 `1764c6a`)과 PR #48(병합 `8d119cf`)이 owner에 의해 병합됐다. main `1764c6a`에서 App checks run `50510542672` SUCCESS(집계 gate 포함 전 잡 성공), iOS run `50510542724`는 UI 테스트 flake 1건(`testSignupFromStartToRegionWithPassFailureRecovery`, 버튼 hittable 실패, 단위 51개 통과)으로 FAILURE였다. main `8d119cf`에서는 App checks run `50511317142` SUCCESS, iOS run `50511317079` SUCCESS로 **main CI green**이다. 따라서 TD-001은 PR #47로 해소됐고, iOS UI flake는 1회 관측됐으나 head에서 재현되지 않았다. PR #48 이후 제품 소스 변경은 없으며 감사 인벤토리(감사 기준선 `b28752f`의 919파일; 현재 main `8d119cf` 추적 파일은 924개로 마이그레이션 문서 5개가 추가됐다)와 근거는 그대로 유효하다. 이 문서에서 919를 인용하는 곳은 모두 감사 기준선 값이다. Branch Protection은 여전히 없으나 D-13으로 선택 사항이며 어떤 게이트에도 넣지 않는다(TD-002 재평가 §13).
 
 ## 2. 전체 인벤토리
 
-방법(재현 가능): Git 추적 파일 919개 목록 기준 접두사 분류. LOC는 바이너리(NUL 포함) 제외 텍스트 줄 수. lockfile·생성물·로컬라이제이션 JSON은 분리 표기. 외부 라이브러리(vendored) 추적 파일은 없다.
+방법(재현 가능): 감사 기준선 `b28752f`의 Git 추적 파일 919개 목록 기준 접두사 분류(현재 main은 924개). LOC는 바이너리(NUL 포함) 제외 텍스트 줄 수. lockfile·생성물·로컬라이제이션 JSON은 분리 표기. 외부 라이브러리(vendored) 추적 파일은 없다.
 
 | 영역 | 파일 | 텍스트 LOC | 분리 표기 | 바이너리 |
 |---|---:|---:|---|---:|
@@ -34,7 +34,7 @@ CI 수정은 이번 감사 범위에서 제외한다. main red와 Branch Protect
 | `.github/` | 4 | 529 | workflows 3 + CODEOWNERS | 0 |
 | `docs/` | 159 | md 121파일 6,885 | 이미지 38파일 1.81MB | 38 |
 | root/other | 9 | 293 | `package-lock.json` 20,548줄 | 0 |
-| **합계** | **919** | | 바이너리 80파일 5.62MB | 80 |
+| **합계(감사 기준선)** | **919** | | 바이너리 80파일 5.62MB | 80 |
 
 수치 정합성 메모: Swift 파일 수는 `ios/` 내 28개가 맞다(앱 25 + 테스트 3). 31개로 세는 방식은 `frontend/plugins/`의 Swift 2개와 통합 테스트 Swift 1개를 포함한 값이다. frontend LOC 34,489는 생성물 포함 총량이며, 생성물 분리 표기(32,955+1,534)와 동일하다. 확장자 분포: tsx 215, sql 204, ts 146, md 124, mjs 53, png 46, swift 31(전 레포), webp 20, json 18, py 18, jpg 13, xcstrings 3, yml 3.
 
@@ -47,7 +47,7 @@ CI 수정은 이번 감사 범위에서 제외한다. main red와 Branch Protect
 - **구조**: 단일 WindowGroup, phase 3분기 welcome→signup→main(`ReelApp.swift:19-23`). 전역 상태는 `AppStore`와 `OnboardingModel`뿐이며 **영속화 없음** — 재시작 시 가입 진행·세션·팀 상태 소실(P0, 실서비스 기준). 팀 흐름은 NavigationStack이 아닌 `@State stage` 9상태 수동 전환이라 뒤로가기/딥링크/상태 복원 불가.
 - **서버 연동**: `URLSession`/`Supabase`/`ASAuthorization`/`GoogleSignIn`/`Keychain` 전부 0건. Release는 로그인 첫 탭에서 차단된다(TD-003).
 - **Debug/Demo/Release**: 구성 3개(Debug/Release/Demo). Demo bundle id가 Release와 동일 `app.reel.onboarding`(P1, 설치 충돌·데이터 공유). Demo 전용 스킴 없음. Demo 서비스 파일 전체 `#if DEBUG || REEL_DEMO` 격리는 양호하나, `AppStore.demoQuickStart`와 `-onboarding` 실행 인자가 게이트 없이 Release에 포함된다(P1). CI의 Release 데모 배제 검사는 유지 대상이다([02 §8](#8-tooling--ci--docs--resources-감사)).
-- **엔타이틀먼트 0개 (P0)**: Sign in with Apple, Push, Associated Domains, App Groups 전부 없음. `DEVELOPMENT_TEAM` 없음. bundle id가 Expo `app.dongnefriend.mobile`과 달라 기존 앱 업데이트/세션 승계가 불가능한 별도 앱이다(OD-18). AppIcon 1024 슬롯 빈 파일.
+- **엔타이틀먼트 0개 (P0)**: Sign in with Apple, Push, Associated Domains, App Groups 전부 없음. `DEVELOPMENT_TEAM` 없음. bundle id가 Expo `app.dongnefriend.mobile`과 다르나, D-10으로 승계 의무가 없어 별도 앱인 것 자체는 부채가 아니다. 정식 Bundle ID는 프로비저닝 단계에서 확정한다. AppIcon 1024 슬롯 빈 파일.
 - **하드코딩/mock**: Demo 고정값(PASS 24세 `01012345678`, 회원 4명, 관심사 인원 해시 가짜 1,200~88,000, 수락 타이머, AI 추천 고정 6개, 대기 2일) + 앱 본체 하드코딩(관심사 12분류 178개 — 서버 10개와 불일치, 초대 상한 5, 팀 이름 12자 등, `Task.sleep` 46곳).
 - **비동기/오류 (P1)**: `Demo.wait`가 취소를 삼킴(`OnboardingDemoService.swift:23-29`), `Error.onboardingFailure`가 `CancellationError`를 `.failed`로 변환(`OnboardingService.swift:166-169`), `try?` 53곳 무음 실패, 재시도/백오프/타임아웃/멱등 키 없음, 폴링/실시간 구독 부재(수락 대기가 단일 long-await).
 - **테스트**: 55개(Model 36 + Service 15 + UI 4). 미시험: Release 실동작, Demo 구성 빌드, welcome 외 딥링크, 권한 거부 UI, 피커류, Vision 실기기, VoiceOver/DynamicType, 10개 언어 렌더링, 재시작 복원, 계정 삭제 UI.
@@ -219,10 +219,10 @@ Swift 함의: `profile-photos`만 서명 URL 패턴을 그대로 가져갈 수 �
 
 23메서드 전수 표는 부록 A에 있다. 요약: 완전 일치 0, 부분 대응 11, 부재 12.
 
-## 7. 분류 (919파일 100%, 미분류 0)
+## 7. 분류 (감사 기준선 919파일 100%, 미분류 0)
 
 분류 정의: KEEP=목표 제품에 필요·현 구현 유지 가능, MIGRATE=유효하나 Swift/신규 구조로 이전 필요, REDESIGN=목표 요구와 현 구현·계약 불일치, REMOVE=폐기 근거와 제거 조건 확인(제거 시점은 [04](04_REMOVAL_MANIFEST.md) 참조, 지금 삭제 가능하다는 뜻 아님), ARCHIVE=실행 불필요·역사 보존, UNKNOWN=요구/의존성/운영 상태 확인 불가.
-그룹은 추적 파일 목록을 정확히 분할하며 파일 수 합계는 919다. 각 그룹의 구성원은 표 마지막 열에 명시 목록 또는 재현 가능한 경로 패턴으로 적었으며, 패턴은 `git ls-files` 목록에 대한 접두사 매칭이다(스크립트 검증: 합계 919, 중복 0, 누락 0).
+그룹은 감사 기준선 추적 파일 목록을 정확히 분할하며 파일 수 합계는 919다(현재 main 924개와의 차이는 마이그레이션 문서 5개). 각 그룹의 구성원은 표 마지막 열에 명시 목록 또는 재현 가능한 경로 패턴으로 적었으며, 패턴은 `git ls-files` 목록에 대한 접두사 매칭이다(스크립트 검증: 합계 919, 중복 0, 누락 0).
 
 | 그룹 | 파일 | 분류 | 위험 | 조치 | 검증 | 구성원 (명시 목록/재현 패턴) |
 |---|---:|---|---|---|---|---|
@@ -264,7 +264,7 @@ Swift 함의: `profile-photos`만 서명 URL 패턴을 그대로 가져갈 수 �
 | edge pilot-verification | 2 | KEEP | P1 | Origin 게이트 수정 | 통합 테스트 | `infrastructure/supabase/functions/pilot-verification/identity.ts`, index.ts |
 | edge pilot-apple-events | 2 | KEEP | P2 | Apple 알림 URL 등록 확인 | 대시보드 확인 | `infrastructure/supabase/functions/pilot-apple-events/claims.ts`, index.ts |
 | edge memory-photos+group-moments | 3 | KEEP | P2 | worker secret 분리 | 통합 테스트 | `memory-photos/index.ts`, `memory-photos/jpeg.ts`, `group-moments/index.ts` (전부 `infrastructure/supabase/functions/`) |
-| edge push-dispatch+shared push | 4 | REDESIGN | P1 | APNs 전환(OD-21) | push-delivery.test.ts, 실기기 | `push-dispatch/index.ts`, `_shared/push-delivery.ts`, `_shared/push-delivery.test.ts`, `_shared/push-worker.ts` |
+| edge push-dispatch+shared push | 4 | REDESIGN | P1 | APNs 전환(D-12 확정, 프로비저닝 OD-16/OD-21) | push-delivery.test.ts, 실기기 | `push-dispatch/index.ts`, `_shared/push-delivery.ts`, `_shared/push-delivery.test.ts`, `_shared/push-worker.ts` |
 | edge transit-refresh+shared | 3 | KEEP | P2 | worker 인증 비교 통일 | 통합 테스트 | `transit-refresh/index.ts`, `_shared/transit-worker.ts`, `_shared/kakao-transit.ts` |
 | edge content-ingest | 1 | UNKNOWN | P2 | 호출자 없음, 운영 확인 | 결정 기록 | `infrastructure/supabase/functions/content-ingest/index.ts` |
 | edge verification-webhook+shared webhook | 2 | UNKNOWN | P2 | 공급자 등록 확인 전 제거 금지 | 대시보드 확인 | `verification-webhook/index.ts`, `_shared/webhook.ts` |
@@ -294,16 +294,16 @@ Swift 함의: `profile-photos`만 서명 URL 패턴을 그대로 가져갈 수 �
 | root AGENTS.md+README.md | 2 | REDESIGN | P2 | SwiftUI 전환 반영 | 문서 대조 | `AGENTS.md`, `README.md` (루트) |
 | root .vscode/extensions.json | 1 | REMOVE | P3 | Expo 확장 추천만 있음, 제거 Phase에 | — | `.vscode/extensions.json` |
 
-**분류 합계 (파일 수, 위 표 합산)**: KEEP 146, MIGRATE 300, REDESIGN 113, REMOVE 12, ARCHIVE 317, UNKNOWN 31. 합계 919, 미분류 0.
+**분류 합계 (파일 수, 위 표 합산)**: KEEP 146, MIGRATE 300, REDESIGN 113, REMOVE 12, ARCHIVE 317, UNKNOWN 31. 합계 919(감사 기준선), 미분류 0.
 주의: REMOVE 12는 "제거 Phase에 제거"라는 분류이며 지금 삭제 가능하다는 뜻이 아니다. 즉시 삭제 READY는 RM-01 1건뿐이다([04](04_REMOVAL_MANIFEST.md)).
 
 객체 단위 분류: public RPC **KEEP 121 + UNKNOWN 8**(부록 D 행 기준; 내부 구현 3개 `push_delivery_metrics`/`record_identity_before_pilot`/`record_face_before_pilot`는 내부 호출자가 있어 KEEP), app_private 함수 562 KEEP(그룹) + 3 UNKNOWN(`story_jpeg`는 의도적 보존 주석이 있어 삭제 후보 아님, `v123_engagement_pilot`, `v15_rematch_is_voluntary`), 테이블 **KEEP 132 + UNKNOWN 90**(구세대 접두사 규칙: experience_* 19, v7_* 17, socialing_* 13, intent 계열 9, content/lightning/v82 각 5, pod 4, 카탈로그 시대 4, partner 3, story 2, v5 2, saved_experience·legacy_group_invites 각 1 — 부록 C Class 열), 트리거 **KEEP 51 + UNKNOWN(연동) 29**(UNKNOWN 테이블 위 트리거), 정책 9 KEEP, 버킷 3 KEEP, cron **KEEP 12 + UNKNOWN(연동) 6**, 뷰 3 UNKNOWN(`app_private.monthly_voluntary_reunions`, `monthly_shared_participation`, `monthly_activity_connection_metrics`), 확장 KEEP. 개별 행은 부록 C~F.
 
 ## 8. Tooling / CI / Docs / Resources 감사
 
-- **CI 전부 KEEP** (기존 설계 유지 원칙): planner의 고위험 regex→Full CI, additive DDL만 단일 cutoff, base-advance/출력계약 fail-closed 집계 gate, iOS Release 데모 배제 검사(Debug에 Demo 서비스 필수, Release에 있으면 실패). Expo 종속은 quality의 expo-doctor/export, browser e2e, native-extension prebuild, static suite 구성뿐이며 Expo 제거 Phase에만 변경한다. 단 main push에서 집계 gate가 실제로 실패 중이고(TD-001) Branch Protection이 없어(TD-002) gate가 병합을 막지 못하는 상태다.
+- **CI 전부 KEEP** (기존 설계 유지 원칙): planner의 고위험 regex→Full CI, additive DDL만 단일 cutoff, base-advance/출력계약 fail-closed 집계 gate, iOS Release 데모 배제 검사(Debug에 Demo 서비스 필수, Release에 있으면 실패). Expo 종속은 quality의 expo-doctor/export, browser e2e, native-extension prebuild, static suite 구성뿐이며 Expo 제거 Phase에만 변경한다. 감사 시점 main push 집계 gate 실패(TD-001)는 PR #47로 해소돼 main CI green이다. Branch Protection 부재(TD-002)는 D-13으로 선택 사항이며 게이트가 아니다. CI 추가 성능 최적화는 아키텍처 전환 완료까지 보류한다(D-13).
 - **문서-현실 괴리 (P2)**: 루트 README/AGENTS/DEVELOPMENT에 SwiftUI 전환 언급 전무, 정확한 `ios/README.md`(255줄)는 어디서도 링크 안 됨. docs 인덱스에 V17.2/V17.3/REEL_DESIGN_SPEC 누락. 버전 보고서 99+이미지 38은 ARCHIVE(링크 안정성 정책상 이동 금지).
-- **웹 표면 (P1)**: `frontend/app-links.json`의 auth-callback/payment-return/friend-team-invite 등 9경로 + association 파일 생성(`scripts/app-links.mjs`, fail-closed) + `build-pilot-web`은 Expo와 함께 죽으면 안 된다. 약관/개인정보/지원 전용 웹 페이지 미발견(OD-19).
+- **웹 표면 (P1)**: 감사 시점에는 콜백/복귀/초대 9경로 생존이 쟁점이었으나, D-09로 웹앱은 유입·소개·가입·체험·접근성 표면으로 유지·전환이 확정됐다. payment-return은 D-08로 소멸하고, 약관/개인정보/지원 전용 웹 페이지는 여전히 미발견이라 확보가 필요하다(OD-19).
 - **`check-legacy.mjs`가 `ios/`를 스캔하지 않음 (P2)** — 폐기 식별자가 Swift로 재유입돼도 무검사. `cleanup-legacy`는 dry-run 기본·스택 신원 검증·백업/복구로 안전하게 설계됨(KEEP).
 - **리소스**: frontend/assets 29개/426KB 전부 참조 확인(icon/adaptive/splash는 app.json 경유 추정, 삭제 전 검증 필요). 폰트 파일·Expo 로컬라이제이션 없음. ios `ReelLogo` 색상본 790KB(레포 최대 바이너리)는 참조 미발견 UNKNOWN. 로고 PNG 3종 1.62MB가 앱 용량 대부분이라 최적화 후보(P3). 관심사 xcstrings 190키가 백엔드 카탈로그와 중복 소유일 수 있어 drift 위험(P2).
 
@@ -311,12 +311,12 @@ Swift 함의: `profile-photos`만 서명 URL 패턴을 그대로 가져갈 수 �
 
 | ID | Path/Symbol | Role | Dependencies/Consumers | 분류 | 근거 | Risk | Required Action | Verification |
 |---|---|---|---|---|---|---|---|---|
-| TD-001 | `scripts/ci-checks.mjs` result gate (push 이벤트) | CI 집계 gate | checks.yml database/app-checks 잡 | KEEP(수정 필요) | main run `50506711214` 실패, PR에서는 통과 | P1 | push 이벤트 planner 출력 계약 수정 (감사 범위 외, T-001) | main push CI green |
-| TD-002 | Branch Protection/Rulesets 부재 | 병합 강제 | 전 PR | REDESIGN | Settings 확인, 규칙 없음 | P1 | required checks(app-checks, ios-app)+CODEOWNERS 강제 설정 (T-002) | Settings 재확인 |
+| TD-001 | `scripts/ci-checks.mjs` result gate (push 이벤트) | CI 집계 gate | checks.yml database/app-checks 잡 | KEEP | 감사 시점 main run `50506711214` 실패 → PR #47 병합 후 main `8d119cf` App run `50511317142` SUCCESS | 해소 | 조치 완료. 재발 시 T-001 재개 | main push CI green 유지 |
+| TD-002 | Branch Protection/Rulesets 부재 | 병합 강제 | 전 PR | KEEP | Settings 확인, 규칙 없음. **D-13으로 선택 사항으로 강등** | P3 | owner가 원하면 독립 설정 가능하나 마이그레이션 게이트·의존성에서 제외(T-002 REMOVE) | 설정 시 Settings 재확인 |
 | TD-003 | Swift Release 무연결 | 정식 클라이언트 | 전 사용자 흐름 | REDESIGN | `OnboardingService.swift:112-135`, 서버 호출 0건 | P0 | 프로토콜 재설계+실서비스 구현 (T-015~) | 계약 테스트, 실기기 여정 |
 | TD-004 | `OnboardingService` 프로토콜 설계 | 서비스 계약 | 온보딩/팀 전 화면 | REDESIGN | 동기 4개, 전체 모델 전달, 오류 6-case, 세션 없음 (`:40-108`) | P0 | async화, DTO 분리, 오류 체계, 세션 (T-015) | 계약 테스트 |
 | TD-005 | `PassIdentity` 검증 토큰 없음 | 본인인증 신뢰 | 가입 확정 | REDESIGN | `OnboardingService.swift:33-38` | P0 | 서버 검증 토큰 기반 계약 (C-04) | 위조 값 거부 테스트 |
-| TD-006 | 엔타이틀먼트/서명 팀 부재, bundle id 불일치 | 앱 정체성 | Apple 로그인/Push/링크/승계 | REDESIGN | project.pbxproj, OD-18 | P0 | 결정 후 엔타이틀먼트·서명·AppIcon (T-016) | 3구성 아카이브 |
+| TD-006 | 엔타이틀먼트/서명 팀 부재 | 앱 정체성 | Apple 로그인/Push/링크 | REDESIGN | project.pbxproj. D-10으로 bundle id 승계 의무 없음, 정식 ID는 프로비저닝 시 확정 | P1 | 프로비저닝 시 엔타이틀먼트·서명·AppIcon (T-016) | 3구성 아카이브 |
 | TD-007 | 상태 영속화 부재, 딥링크 welcome 외 소실 | 세션/재개 | 초대 재개 계약 | REDESIGN | `ReelApp.swift:27`, AppStore 메모리뿐 | P1 | 세션 복원+딥링크 전 phase (T-017) | 재시작·딥링크 UI 테스트 |
 | TD-008 | 연령 보증 우회 (자기신고+로컬 미성년 기록) | 19세 게이트 | 가입 | REDESIGN | `OnboardingModel.swift:61-77,189-202` | P0 | 서버 강제 (OD-03, T-018b) | 앱 삭제 후 재가입 차단 테스트 |
 | TD-009 | Demo/Release bundle id 동일, demoQuickStart·실행 인자 Release 잔존 | Demo 격리 | TestFlight/설치 | REDESIGN | pbxproj `:340,369,417`, `OnboardingHost.swift:30-34` | P1 | bundle id 분리, 게이트/제거 (T-016) | Release demo 문자열 부재 |
@@ -327,13 +327,13 @@ Swift 함의: `profile-photos`만 서명 URL 패턴을 그대로 가져갈 수 �
 | TD-014 | Expo 계정 격리 캐시·세션·푸시 fence 이관 규칙 | 개인정보 격리 | Swift 캐시 계층 | MIGRATE | `lib/api.ts:39-76`, `lib/push.ts:36-103` | P0 | 규칙 그대로 포팅 (T-017) | 계정 전환 오염 테스트 |
 | TD-015 | `/friend-points` Stack 미선언 가드 UNKNOWN | 크레딧 화면 접근 | 프로필 진입 | UNKNOWN | 라우트 표 부록 B, 인바운드 `ProfileScreen.tsx:70` | P1 | 실측 후 가드 확정 (T-007) | 비활성 계정 접근 테스트 |
 | TD-016 | RPC×액션 계약이 zod에만 존재 | Swift 계약 정본 | RPC 71종 | MIGRATE | `frontend/src/infrastructure/supabase/rpc.ts:25,43` | P0 | 타입 계약 층 신설 ([03](03_TARGET_ARCHITECTURE.md) §4) | 액션 전수 대조 |
-| TD-017 | Expo 토큰 기반 푸시 전체 | 알림 | push-dispatch, push_installations | REDESIGN | `push-dispatch/index.ts:13` | P1 | APNs 전환 (OD-21, T-030) | 실기기 푸시 |
-| TD-018 | 웹 Origin 게이트가 네이티브 차단 (범위 한정) | 인증 계약 | FastAPI EP-02~06, `pilot-payments` 브라우저 액션. `pilot-verification`은 Origin 부재 시 통과하므로 차단 대상이 아니며, 대신 `DONGNE_PILOT_WEB_ORIGIN` 미설정 시 워커 포함 전부 403이 되는 env 결합 가용성 문제 | REDESIGN | `backend/app/core/auth.py:25-27`, `pilot-payments/index.ts:53`, `pilot-verification/index.ts:52` | P1 | 네이티브 인증 계약 (OD-20, T-010): 차단 2곳은 Bearer 기준으로 전환, pilot-verification은 env 단일 장애점 해소 | 무Origin Bearer 테스트, env 미설정 시 동작 테스트 |
+| TD-017 | Expo 토큰 기반 푸시 전체 | 알림 | push-dispatch, push_installations | REDESIGN | `push-dispatch/index.ts:13` | P1 | APNs 전환 (D-12 확정, 프로비저닝 잔여 OD-16/OD-21, T-030) | 실기기 푸시 |
+| TD-018 | 웹 Origin 게이트가 네이티브 차단 (범위 한정) | 인증 계약 | FastAPI EP-02~06, `pilot-payments` 브라우저 액션. `pilot-verification`은 Origin 부재 시 통과하므로 차단 대상이 아니며, 대신 `DONGNE_PILOT_WEB_ORIGIN` 미설정 시 워커 포함 전부 403이 되는 env 결합 가용성 문제 | REDESIGN | `backend/app/core/auth.py:25-27`, `pilot-payments/index.ts:53`, `pilot-verification/index.ts:52` | P1 | 네이티브 인증 계약 (D-11 확정, T-010): FastAPI는 Bearer 기준으로 전환하고, `pilot-payments`는 D-08로 계약 자체가 폐기돼 전환 대상에서 빠진다(§13과 일치). pilot-verification은 env 단일 장애점 해소 | 무Origin Bearer 테스트, env 미설정 시 동작 테스트 |
 | TD-019 | cron→Edge Vault 미설정 시 조용히 no-op | 운영 신뢰성 | 결제/푸시/사진정리/교통 잡 4종 | KEEP(보강) | 마이그레이션 019/094/096/174 | P1 | heartbeat/알림 (T-011a) | Vault 제거 환경 경보 테스트 |
 | TD-020 | anon definer RPC 11개 rate-limit 부재 | 비인증 표면 | 초대 미리보기 등 | KEEP(검증) | [02 §5.2](#52-supabase-최종-유효-스키마-정적-재구성) 목록 | P1 | 스테이징 남용/열거 테스트 (T-012) | 열거 시도 차단 확인 |
 | TD-021 | `reconcile_push_installation` 사전 인증 조정 | 푸시 설치 무결성 | 토큰 등록 | KEEP(검증) | 마이그레이션 172:22 | P1 | 증명 요건 검토 (T-030) | 토큰 탈취 시나리오 테스트 |
 | TD-022 | Apple outbound revoke 미구현 | 계정 삭제 | Apple 로그인 출시 게이트 | REDESIGN | `V17.3_OWNER_ACTIONS.md:14` | P0 | revoke 구현·검증 (T-019) | 삭제 후 Apple 연결 해제 확인 |
-| TD-023 | 구세대 스키마 약 90테이블 존폐 미결 | 데이터/유지보수 | v7/lightning/experience/socialing | UNKNOWN | 접두사 집계 [02 §5.2](#52-supabase-최종-유효-스키마-정적-재구성) | P1 | OD-12/OD-14 결정 후 도메인별 전진 마이그레이션 | 업그레이드 테스트 |
+| TD-023 | 구세대 스키마 약 90테이블 | 데이터/유지보수 | v7/lightning/experience/socialing | UNKNOWN | 접두사 집계 [02 §5.2](#52-supabase-최종-유효-스키마-정적-재구성). D-06으로 baseline-EXCLUDE 경로가 열림 | P1 | §12 분류로 REUSE/ADAPT/REBUILD/EXCLUDE/UNKNOWN 확정, 제외분은 미포함(RM-36) | 객체 인벤토리 대조 |
 | TD-024 | 소비자 미발견 객체 (RPC 8, 함수 3, 테이블 2, 뷰 3) | 삭제 판단 | 운영자 사용 가능성 | UNKNOWN | [02 §5.2](#52-supabase-최종-유효-스키마-정적-재구성) | P2 | 운영 사용 확인 후 판단 (RM-10~RM-13) | pg_stat 등 운영 확인 |
 | TD-025 | `content-ingest`/`verification-webhook` 호출자·등록 불명 | Edge 운영 | 외부 웹훅/스케줄러 | UNKNOWN | [02 §5.3](#53-edge-functions-9개--_shared-11모듈) | P2 | 대시보드 등록 확인 (RM-15) | 등록 조회 |
 | TD-026 | FastAPI EP-02/EP-03 호출자 없음, 프로덕션 배포 경로 없음 | AI 게이트웨이 | AI 기능 존폐 | UNKNOWN | `settings.py:88-107` | P2 | OD-11 결정 (RM-09) | 결정 기록 |
@@ -344,7 +344,7 @@ Swift 함의: `profile-photos`만 서명 URL 패턴을 그대로 가져갈 수 �
 | TD-031 | 레거시 명칭 (dongne-*, scheme, 프로젝트명) | 명명/계약 | config/secrets/딥링크 | MIGRATE | config.toml, `.env.example` | P3 | secret 회전·딥링크와 함께 개명 계획 | 링크 호환 테스트 |
 | TD-032 | 문서-현실 괴리·인덱스 낡음·디자인 정본 불명 | 개발 지침 | 전 구현자 | REDESIGN | X-09/X-10/X-12 | P2 | 정본 갱신 (T-006) | 링크/인덱스 검사 |
 | TD-033 | `check-legacy.mjs` ios/ 미스캔, audit-db-functions ios 미스캔 | 레거시 게이트 | Swift 재유입 | KEEP(확장) | `scripts/check-legacy.mjs:24` | P2 | 스캔 경로 추가 (T-005) | 폐기 식별자 주입 테스트 |
-| TD-034 | 웹 표면 생존 설계 부재, 법적 페이지 미발견 | Expo 제거 전제 | 콜백/초대/약관 | REDESIGN | app-links 9경로, OD-19 | P1 | 최소 웹 표면 설계 (T-034) | 콜백/초대/association 검증 |
+| TD-034 | 웹 표면 전환 설계 부재, 법적 페이지 미발견 | Expo 모바일 제거와 독립 트랙 | 유입/가입/체험/콜백/초대/약관 | REDESIGN | app-links 9경로, D-09, OD-19 | P1 | 웹 유지·전환 설계 (2B-07, Phase 7) | 웹 가입/체험/초대/association 검증 |
 | TD-035 | 루트 `test` 스크립트 Expo 결합, package.json workspace 단일 | 도구 체인 | 제거 Phase | REDESIGN | `package.json` scripts | P2 | 제거 Phase 재구성 (T-041) | CI static green |
 | TD-036 | `.gitignore` Xcode 항목 부재, .vscode Expo 확장만 | 개발 환경 | Swift 개발자 | MIGRATE | root config | P3 | 제거 Phase 정리 | — |
 | TD-037 | 로고 PNG 과대, ReelLogo 색상본 미사용 후보 | 앱 용량 | ios 에셋 | UNKNOWN | 790KB, 참조 미발견 | P3 | Xcode 확인 후 최적화/제거 (RM-05) | 에셋 경고 0 |
@@ -354,7 +354,7 @@ Swift 함의: `profile-photos`만 서명 URL 패턴을 그대로 가져갈 수 �
 
 조치 연결: TD-003→T-015~T-018c, TD-011/TD-012→T-015(연동 작업과 함께), TD-013→T-018c/OD-07, TD-023→T-037, TD-024→T-038, TD-025/TD-026→T-039, TD-028→OD-22/T-038, TD-030→T-038, TD-031→T-040, TD-034→T-034, TD-037→T-016/RM-05, TD-038→T-043/OD-15. 결정 대기 항목은 OD 게이트([05 §3](05_MIGRATION_PLAN.md))를 따른다.
 
-P0는 TD-003~TD-006, TD-008, TD-014, TD-016, TD-022 (8건). 정적 분석으로 확정된 백엔드 보안 P0는 없으며, P0는 전부 Swift 미연결·계약 부재·이관 시 깨뜨리면 사고가 되는 규칙이다.
+P0는 TD-003~TD-005, TD-008, TD-014, TD-016, TD-022 (7건; TD-006은 D-10으로 P1 강등). 정적 분석으로 확정된 백엔드 보안 P0는 없으며, P0는 전부 Swift 미연결·계약 부재·이관 시 깨뜨리면 사고가 되는 규칙이다.
 
 ## 10. 검증 결과
 
@@ -364,18 +364,141 @@ P0는 TD-003~TD-006, TD-008, TD-014, TD-016, TD-022 (8건). 정적 분석으로 
 | `node scripts/check-legacy.mjs` | PASS | |
 | 산출물 공백 검사: 파일별 `git diff --check --no-index /dev/null docs/migration/<파일>` + `grep -rnP ' +$' docs/migration/` | PASS (공백 오류 0건, trailing whitespace 0건) | 산출물 5종은 untracked라 일반 `git diff --check`는 검사 대상이 없어 공허하므로 `--no-index`로 파일 자체를 검사했다. `--no-index` 종료 코드는 신규 파일 차이로 1이며, 공백 오류 출력은 없었다 |
 | GitHub PR #46 조회 + check runs | PASS (병합·Full CI success 확인) | [02 §1](#1-baseline) |
-| main push CI 확인 (브라우저 읽기 전용) | App run `50506711214` FAILURE(집계 gate 2개) / iOS run `50506711187` SUCCESS(16m36s, 전 잡 success, 01:10 KST 확인) | TD-001 |
-| Branch Protection Settings 확인 | 없음으로 확인 | TD-002 |
+| main push CI 확인 (감사 시점, 브라우저 읽기 전용) | App run `50506711214` FAILURE(집계 gate 2개) / iOS run `50506711187` SUCCESS | TD-001 (이후 PR #47로 해소, 아래 행) |
+| Phase 1.5 main CI 확인 | main `8d119cf` App run `50511317142` SUCCESS / iOS run `50511317079` SUCCESS (main green). `1764c6a` iOS flake 1회 관측 | TD-001 해소 |
+| Branch Protection Settings 확인 | 없음으로 확인. D-13으로 선택 사항, 게이트 아님 | TD-002 |
 | 마이그레이션 169개 정적 재생 | 완료 (이벤트: create-function 1,042, create-table 224, RLS alter 187, create-trigger 90, create-policy 10, cron.schedule 19; 미파싱 1건 수동 검증) | 한계는 §5.2 |
-| 소비자 grep (919파일) | 완료 | 동적 참조 한계 명시 |
+| 소비자 grep (감사 기준선 919파일) | 완료 | 동적 참조 한계 명시 |
 | `npm run test:db` / DB 통합·업그레이드 | NOT_RUN | psql/Supabase CLI 부재 |
 | iOS 빌드/테스트 | NOT_RUN | Linux 환경, xcodebuild 부재. CI iOS run이 검증 경로 |
 | `npm run test:ai-gateway` (pytest 37) | NOT_RUN | uv 부재 |
 | Edge Deno 타입검사/테스트 | NOT_RUN | deno 부재 |
 | Expo lint/typecheck/unit/e2e | NOT_RUN | `npm ci`/Playwright 미설치, 설치는 범위 외 |
 | 운영 DB/공급자/웹훅 등록 상태 | 확인 불가 | TD-040, T-003 |
+| Phase 1.5 문서 자기검사 (집계·ID 대조) | PASS | 01 Feature 63행(REQUIRED 45/UNDECIDED 9/RETIRED 9)·OD 23행(RESOLVED 0/PARTIALLY_RESOLVED 16/OPEN 6/DEFERRED 1)·02 MT 26행을 grep으로 재계산해 본문 집계와 대조했다. 링크 전수 검사는 NOT_RUN |
 
 실행하지 않은 검사를 PASS로 기록한 항목은 없다.
+
+## 11. Phase 1.5 재평가 — 복수 팀(최대 4, D-03) 영향 분석
+
+관측 사실(단일 팀 가정 지점)과 확정 결정(D-03)에 따른 요구 변경을 구분한다. 팀 구성원은 정확히 2명이며, 매칭 상태·투표·알림은 대상 팀 ID 또는 매칭 ID로 식별되고, 팀 구성원만 해당 팀의 보호된 데이터에 접근할 수 있다. 서버 트랜잭션·잠금·권한 검증·멱등성 방향은 아래 불변조건과 [03](03_TARGET_ARCHITECTURE.md) §4.1·§6을 따르며, 실제 구현은 Phase 2B 설계 후 Phase 4~5 슬라이스에서 한다.
+
+### 불변조건 (목표 설계)
+
+1. 팀 구성원은 정확히 2명이다.
+2. 사용자당 활성 팀은 최대 4개다. "활성"의 산정 기준(형성 중/매칭 중/그룹 진행 중 포함 여부)은 OD-02 미결정.
+3. 동시 팀 생성 요청에서도 제한을 초과하지 않는다 — 서버 트랜잭션에서 두 구성원 행 잠금(결정적 순서) 후 활성 팀 수 재검사, 또는 사용자별 카운터 행 잠금. 클라이언트 검사로 대체 불가. 기존 전역 `lock_state()` advisory lock(`202612090002:12-14`)과의 관계(대체/병행, 데드락 순서)는 Phase 2B 설계 입력으로 명시한다.
+4. 동일 사용자를 포함하는 두 팀은 서로 매칭될 수 없다 — 현행 `v15_pair_fit`(`202612150134:194`)이 이미 교집합을 제외하므로 Baseline에서 보존하고 회귀 테스트로 고정한다(MT-10).
+5. 매칭 상태·투표·알림은 대상 팀 ID 또는 매칭 ID로 식별된다 — "내 현재 팀" 단일 조회 금지.
+6. 팀 구성원만 해당 팀의 보호된 데이터(프로필·plan·매칭 상태)에 접근할 수 있다 — RLS/RPC 권한 검증을 팀 멤버십 기준으로.
+
+설계 방향(제안): 팀을 1급 엔터티로 두고 멤버십을 별도 관계로 모델링, 팀 생성·선택·탈퇴는 멱등 키를 받는 단일 RPC 트랜잭션으로, 매칭 신청은 팀 ID를 명시 인자로, 투표는 (매칭/라운드, 팀, 사용자) 단위로 기록한다. 기존 `socialing_units`(owner/partner 행 자체가 팀+신청+상태를 겸함) 구조는 Clean Baseline에서 분리 재설계 대상이다.
+
+### 영향 표
+
+| Impact ID | Path/Symbol | Existing Assumption | Required Change | Dependencies | Risk | Verification |
+|---|---|---|---|---|---|---|
+| MT-01 | `202612120109_socialing.sql:2-17` `socialing_units` | 행 하나가 팀·초대·매칭 신청·상태를 겸하고 owner/partner 비대칭 | 팀/멤버십/매칭 신청 분리, 대칭 멤버십, 활성 팀 수 제약 | OD-02 활성 산정 | P1 | 동시 생성 경합 테스트로 4개 초과 불가 확인 |
+| MT-02 | `202612150133_v15_team_onboarding.sql:8` `unique(first_member,second_member)` | 동일 구성원 쌍은 링크 1개만 | 중복 팀 허용 여부는 OD-02 미결정 — 허용 시 제약 제거+팀 ID 구분, 금지 시 유지 근거 명시 | OD-02 | P1 | 중복 팀 생성 시도 테스트 |
+| MT-03 | `202612150133:23` `v15_team_one_pending_invite` | 발신자당 PENDING 초대 1개 | 복수 팀 형성 시도 병행 가능하도록 초대 묶음/시도 ID 단위 제한으로 교체 | OD-02 초대 규칙 | P1 | 병행 초대 2건 생성 테스트 |
+| MT-04 | `202612150133:44-53` `v15_pair_linked`/`v15_team_eligible` | 쌍 링크 존재=팀 자격, 팀 수 제한 없음 | 최대 4 검사와 PASS 게이트(D-04)를 자격 판정에 포함 | D-03, D-04 | P0 | 5번째 팀 생성·미인증 매칭 신청 거부 테스트 |
+| MT-05 | `202612170161_v172_preserve_friend_setup.sql:27-44` `v15_team_onboarding_view` 최종본, `v172_team_setup`(user PK, `161:2-3`) | 친구 목록+초대 목록에 `complete`(친구>0)·`setupFinished`라는 사용자 단수 완료 개념이 추가돼 온보딩 완료=팀 1개를 가정한다. 팀 목록 개념 없음 | 내 팀 목록(최대 4, 각 팀 상태·프로필·plan) 반환으로 확장하고, `v172_team_setup`/`complete`/`setupFinished` 단수 완료 개념을 제거하거나 유지 정책을 OD-02로 결정 | MT-01, OD-02 | P1 | 팀 4개 사용자 홈 조회 계약 테스트, 두 번째 팀 형성 후 완료 상태 테스트 |
+| MT-06 | `202612160156_v172_friend_invite_lifecycle.sql:38-97` `v15_team_onboarding` | 수락 즉시 링크 생성, 선택 단계 없음 | 수락→선택 대기→선택 시 팀 생성 트랜잭션, 미선택자 처리 | OD-02 | P1 | 수락 후 미선택 상태·선택 경합 테스트 |
+| MT-07 | `202612150134_v15_round_matching.sql:24-36` `v15_searches`/`v15_activity_choices` | 탐색·활동 선택이 unit+개인 선호(`socialing_preferences`)에 결합 | 팀 단위 조건(일정·활동·지역)만으로 재구성, 개인 조건 제거(D-01) | D-01 | P1 | 개인 조건 없이 후보 선정 재현 테스트 |
+| MT-08 | `202612120109:22-31` `socialing_preferences` | 개인별 windows/formats/genders/budget가 매칭 입력 | Baseline에서 제외 또는 팀 조건으로 대체, 개인 조건은 연기(F-29) | D-01 | P2 | 계약에서 개인 조건 필드 부재 확인 |
+| MT-09 | `202612150134:61` `v15_one_open_round` | unit당 열린 라운드 1개 (팀 단위로는 타당) | 유지하되 동일 사용자 포함 팀들의 동시 라운드 정책은 OD-01/02 미결정 | OD-01 | P1 | 같은 사용자의 두 팀 동시 신청 시나리오 테스트 |
+| MT-10 | `202612150134:194` `v15_pair_fit`, `202612150134:63-82` `v15_candidates` | 후보 산정에서는 `not array[l.owner,l.partner] && array[r.owner,r.partner]`로 구성원 교집합이 이미 제외된다. 다만 테이블 제약·타 경로 보장은 없다 | 신설이 아니라 Baseline에서 교집합 제외를 보존하고 회귀 테스트로 고정한다 | 불변조건 4 | P1 | 교집합 팀 쌍이 후보에 나타나지 않음 검증 |
+| MT-11 | `202612150134:84-` `v15_responses`, `202612150140:270-276` 제출 | 투표가 (round,unit,uid) 단위 — 개인 투표 구조 자체는 재사용 가능 | 매칭 ID 명시, 복수 팀 소속 사용자의 투표 분리 유지 | D-02 | P1 | 두 팀 소속 사용자가 각 팀에서 독립 투표 테스트 |
+| MT-12 | `202612150140:286-292` `socialing('round_status')` | `limit 1`로 "내 현재 unit" 하나만 반환 | 팀 ID 인자 필수화, 팀별 상태 목록 반환 | MT-05 | P1 | 팀 2개 상태 동시 조회 테스트 |
+| MT-13 | `202612160149_v17_preserve_rematch_status.sql:3-9` `socialing_view` 최종본(rematching 추가), `v15_round_view`는 `202612160146`에서 재정의 | 단일 unit 뷰, `teamFriend` 단수 | 팀 목록 뷰로 교체, 팀 프로필·plan 포함 | MT-01 | P2 | 계약 스키마 테스트 |
+| MT-14 | `frontend/src/features/friend-groups/home-state.ts:10-52`(판정 로직), `frontend/src/features/social-profile/onboarding-sections.tsx:60` 온보딩 게이트(complete/setupFinished), `frontend/src/features/social-profile/FriendTeam.tsx` 발급 초대 로컬 저장 단수(issued/pending find) | 홈 상태·온보딩 게이트·발급 초대 저장이 unit/팀 단수 전제 | 팀 목록+선택된 팀 컨텍스트로 재설계 (Expo는 참조 동결, Swift 홈 신규 설계 근거) | D-03 | P1 | Swift 홈 상태 모델 테스트(팀 0~4개) |
+| MT-15 | `frontend/src/features/socialing/api.ts:14` queryKey `[uid,'socialing']`, `:65` `[uid,'socialing-round']`, `setQueryData` 단수 교체(`:47-57`, `:78-84`); `frontend/src/features/friend-groups/api.ts:87` queryKey `[uid,rpc,action,body]` | 팀 단수 캐시이며 키에 팀 컨텍스트가 없다 | Swift/Web 계약에서 팀 ID를 키·인자로 명시, 계정 격리 유지 | D-11 | P2 | 팀 전환 시 타 팀 데이터 노출 없음 테스트 |
+| MT-16 | `frontend/src/features/chat/useGroupChat.ts:64-79` | 채널 자체는 group 단위이나, 그 아래 `friend_group_queue` uid PK(MT-25)가 사용자당 그룹 1개만 표현하므로 복수 그룹 양립 판정은 MT-25 해소에 종속된다 | MT-25 해소 후 유지. 그룹 목록·읽지 않음 집계만 복수화 | MT-25 | P3 | 그룹 2개 동시 구독 테스트(MT-25 검증과 함께) |
+| MT-17 | `202612150144_v16_group_notifications.sql:11-118` push jobs | 알림이 room/person 단위, 팀 식별 없음 | 페이로드에 팀/매칭 ID 포함, APNs 직접(D-12)으로 라우팅 | D-12 | P1 | 알림 탭 시 해당 팀/그룹으로 이동 검증 |
+| MT-18 | `ios/Reel/Onboarding/OnboardingService.swift:59-105` | `chooseTeammate`/`saveTeam`/`savePlan`/`teammateProfile` 등 팀 식별자 없는 단수 계약 | 전 메서드에 teamID 도입, 팀 목록 조회 추가 | D-03 | P1 | 계약 매핑표 재검증 |
+| MT-19 | `ios/Reel/Onboarding/OnboardingModel.swift:149,224,347-374`, `ios/Reel/OnboardingHost.swift:15,20,22,24` `AppStore` 단수 상태(inviter/pendingInvite/acceptedInvite/team), `ios/Reel/Team/TeamFlowView.swift:337` stage 파생 | inviter/teammate/team 단수 상태, 온보딩 종료=팀 1개 | 온보딩 후 팀 추가 형성 흐름(F-62)과 복수 팀 상태 모델 분리 | D-03 | P1 | 두 번째 팀 형성 여정 테스트 |
+| MT-20 | `ios/Reel/Team/TeamFlowView.swift:12-46` `TeamProfile`/`TeamPlan` | 식별자 없는 값 타입 | teamID·버전·상태 포함, 팀별 편집 | MT-18 | P2 | 모델 단위 테스트 |
+| MT-21 | `202612150136_v15_credit_ledger.sql:18-20`, `202612150137_v15_commitments.sql`, `v15_rematch_quote` 최종본 `202612160146`, `v15_rematches`(uid 기준), `202612150140` `start_team` 재신청 검사 | 크레딧·재탐색 제한/비용·재신청 제한·재고려 차단·크레딧 일일 획득 상한(`136:19`)이 모두 사용자 단위로 누적되고, 예치는 그룹/약속 단위다 | 유지 가능. 복수 팀 동시 약속 시 예치 중복·잔액 경합 규칙과, 한 팀의 재탐색·재신청·일일 상한 소진이 다른 팀의 비용·대기에 영향을 주는지(사용자 단위 제한의 팀 간 공유 여부)를 OD-01/OD-04로 결정해 명시 | D-08, OD-01, OD-04 | P1 | 동시 예치 2건 잔액 무결성 테스트, 한 팀 재탐색 후 다른 팀 비용 조회 테스트 |
+| MT-22 | 약속·체크인 (`friend_commitment` RPC군, `commitment-api.ts:54-91`) | 약속 자체는 그룹 ID 단위이나, 그룹 연결이 `friend_group_queue` uid PK(MT-25)에 종속돼 복수 팀 양립 판정은 MT-25 해소에 종속된다 | MT-25 해소 후 유지. 일정 충돌 정책은 OD-01/02 미결정으로 명시 | MT-25, OD-01 | P2 | 충돌 약속 시나리오 결정 후 테스트 |
+| MT-23 | RLS/권한 전반 (`socialing_units` 등 app_private + definer RPC) | owner/partner 열 기준 권한 | 멤버십 기준 권한으로 재설계, 팀 데이터 접근은 구성원만 | 불변조건 6 | P0 | 비구성원 접근 거부 테스트 전수 |
+| MT-24 | 초대 링크·딥링크 (F-20/F-49, app-links) | 링크가 발신자 단위 | 형성 시도/팀 맥락 식별, 웹 랜딩에서 수락 재개 | D-09 | P2 | 링크 경유 가입→수락 여정 테스트 |
+| MT-25 | `202612090079_friend_group_matching.sql:9-10` `friend_group_queue(uid primary key, …)`, `202612150134:389-393` `v15_create_match`의 `on conflict(uid) do update`, `friend_group_status(who)` 최종본(079:251, 이후 125·130 재정의), Expo `friend-groups/api.ts:93` 단수 조회, `socialing_available`(`202612120109:63-66`) | 사용자당 활성 매칭/그룹 1개만 표현 가능하고, 두 번째 매칭이 첫 그룹 연결을 조용히 덮어쓴다. 큐 상태가 IDLE이 아니면 매칭도 막힌다 | 멤버십을 (match/room, uid) 관계로 분리하거나, 동시 그룹 1개 제한을 OD-01 정책으로 명시하고 서버가 두 번째 그룹 개설을 거부한다(덮어쓰기 금지) | D-03, OD-01 | P0 | 같은 사용자의 두 팀이 연속 상호 선택될 때 첫 그룹 접근 유지 또는 명시적 거부 테스트 |
+| MT-26 | `202612120109_socialing.sql:56-61` `socialing_open(who)`, 사용처 `202612150140:302` `start_team`(본인·상대 양쪽 검사), `202612150134:627`; `socialing('status')` 단수 반환(`109:181`, 140 status 폴백) | PENDING/ACCEPTED/WAITING unit이 하나라도 있으면 두 번째 팀 신청 자체가 거부되고, status는 `limit 1` 단수 반환이다 | 열린 신청 수 상한을 OD-01/02 정책(동시 매칭 허용 수)으로 교체하고, status는 team_id 인자 필수+목록 반환으로 바꾼다 | D-03, OD-01, OD-02 | P0 | 두 번째 팀 신청 허용/거부 정책 테스트, 팀 2개 status 동시 조회 테스트 |
+
+위 MT-01~MT-26은 현재까지 확인된 주요 범위이며 전수라고 주장하지 않는다. MT-25·MT-26이 뒤늦게 발견된 만큼, Phase 2B 설계에서 DB/RPC/Edge·클라이언트 단수 가정을 다시 전수 점검해야 한다. 미결정(활성 팀 산정, 중복 팀, 동시 매칭 충돌 등)은 [01 §6](01_PRODUCT_SPEC.md)에 결정 시점과 함께 남겼다.
+
+## 12. Phase 1.5 재평가 — Clean Baseline 전략 (D-06, 채택은 OD-23 미결정)
+
+### 12.1 전략 비교와 권고
+
+| 기준 | A. 기존 DB 유지 + 전진 마이그레이션 누적 | B. 유지 로직 추출 + 신규 Clean Baseline (신규 Supabase 환경) |
+|---|---|---|
+| 레거시 제거 | 제거가 운영 DB 파괴 변경이라 객체마다 안전성을 입증해야 한다. 제외 규모는 테이블 99/222(45%)·public RPC 48/129(37%) | 포함하지 않으면 끝난다. 입증 부담이 "지워도 안전한가"에서 "없어도 제품이 도는가"(격리 환경 테스트)로 바뀐다 |
+| 비즈니스 로직 재사용 | 100% 그대로이나 재사용 단위가 169개 파일 재생 결과라 추적이 어렵고, D-03/D-04/D-08/D-12 의미 변경을 ALTER로 얹어야 한다 | 최종 유효 본문을 객체 단위로 선별한다(테이블 REUSE 59+ADAPT 49, RPC REUSE 36+ADAPT 27+REBUILD 2). 의미 변경을 초기 제약으로 표현할 수 있다 |
+| 보안·무결성 회귀 위험 | 낮음. 단 anon RPC 11개 등 기존 부채도 승계 | 가장 큰 위험: 선별 누락 시 조용한 규칙 소실. 동등성 검증(§12.3)을 게이트로 삼지 않는 B는 채택 불가 |
+| 개발·테스트·운영 복잡도 | 마이그레이션 169개 재생과 업그레이드 경로 테스트가 계속 필요. 환경 1개 | 베이스라인이 소수 파일로 축소되나 전환 기간 환경 2개(기존 동결 참조 + 신규)와 Auth/버킷/cron/Vault/Edge env 프로비저닝이 필요 |
+| Swift·Web 계약 통합 비용 | `(action,jsonb)` 디스패처 62개와 은퇴 액션 wrapper까지 계약 표면에 남는다 | 계약 재명명·재범위화 기회. Swift 서버 호출이 0건이라 지금이 교체 비용 최소 시점이다 |
+
+**권고: B(Clean Baseline)를 우선 전략으로 채택하되 조건부다. 단 이 권고는 채택 결정이 아니다.** 채택 여부, 아래 조건 ①~③의 충족 판정, 신규 Supabase 환경 프로비저닝 승인은 OD-23이며 Phase 2A 종료 전(2B 착수 전)에 결정하고 Phase 2B/2C를 차단한다. OD-23 게이트를 통과하기 전까지 이 절과 03·05의 Baseline 서술은 전부 "B 채택 시" 조건부이며, 조건이 빠지거나 채택되지 않으면 Strategy A(기존 DB 유지+전진 마이그레이션)로 회귀한다. 근거는 D-06으로 데이터 이관 비용이 소멸했고, 제외 규모가 크며, 의미 변경 재작업이 A에서도 불가피하고, Swift 계약이 아직 없다는 점이다. 조건: ① 동등성 검증(골든 시나리오+불변조건+grant/정책 인벤토리 대조)을 베이스라인 머지 게이트로 삼을 것, ② 기존 환경은 동결 참조로 유지하고 삭제/리셋은 별도 승인으로 분리할 것(D-06은 원격 DB 삭제 승인이 아니다), ③ UNKNOWN(AI·콘텐츠·메트릭) 처분을 동결 전에 결정하거나 "미포함+후속 전진 마이그레이션 추가 가능"을 명시할 것. 조건 충족 판정 주체는 owner이며 판정 시점은 OD-23 결정 시점이다. 조건이 빠지면 A로 회귀한다.
+
+**기존 마이그레이션 169개를 단순 연결하거나 이름만 변경한 결과는 Clean Baseline이 아니다.** 객체 집합이 그대로라 레거시 테이블, `_before_*` 체인, 은퇴 액션 wrapper, Expo 토큰 정규식까지 전부 들어간다. Clean Baseline의 요건은 객체 단위 선별, 검토된 스쿼시 DDL(최종 유효 정의만, 기본 권한 잠금을 첫 파일에), 필요한 곳의 계약 재명명·재범위화, 의미 변경(D-03/D-04/D-08/D-12)의 초기 제약 반영이다.
+
+**순서(B 채택 시)**: 신규 Baseline 구축(선별 목록 확정→스쿼시 DDL+참조 데이터+프로비저닝 체크리스트) → 격리 환경 검증(동등성·인벤토리 대조) → 클라이언트 전환(Swift 유지 기능 전부 구현·검증 D-07 + 웹 표면 D-09) → 기존 환경 폐기(별도 owner 승인). 기존 환경은 전환 완료까지 버그픽스 외 동결한다.
+
+### 12.2 도메인별 재사용·재설계 분류
+
+분류: `REUSE`=기존 로직·계약 재사용, `ADAPT`=기존 객체를 신규 요구사항에 맞게 수정, `NEW`=기존 객체가 없어 신설(ADAPT와 구분한다), `REBUILD`=구조적 불일치로 재설계, `EXCLUDE`=신규 Baseline에서 제외, `UNKNOWN`=의존성·제품 범위 확인 필요.
+
+**수치는 잠정이다.** 아래 REUSE/ADAPT/EXCLUDE 객체 수는 객체별 목록이 이 문서에 없어 Phase 2A에서 객체 목록으로 검증하기 전까지 잠정이며, 검증 불가능한 정밀도로 인용하지 않는다. 특히 기존 객체 수정(ADAPT)과 신설(NEW, 예: 팀/멤버십 분리 테이블, 최대 4 상한 제약)이 현재 표에서는 ADAPT에 섞여 있어, Phase 2A 객체 목록에서 NEW를 분리해 재계산한다. 그 전까지 ADAPT 수치는 "ADAPT+NEW 잠정 합계"로 읽는다.
+
+**app_private 함수 565개는 미분류다.** 개별 행이 없어 아래 표 수치에 포함되지 않았으며, "유지 객체의 의존성 폐쇄에 들면 REUSE/ADAPT, 아니면 EXCLUDE" 원칙만으로는 재사용 규모를 확정할 수 없다. Phase 2A에서 의존성 폐쇄를 기계 추출해 분류를 확정하기 전까지 재사용 규모 주장은 이 565개를 제외한 잠정값이다.
+
+도메인 배정 규칙: 객체마다 하나의 주 도메인에만 배정하며, 배정 기준은 객체가 속한 제품 흐름(소유 도메인)이다. 예컨대 `socialing_units`처럼 팀·신청·상태를 겸하는 객체는 Invitation/Team에 배정하고 Matching/Group에서 중복 계산하지 않는다. 부록 C 테이블 222개와 부록 D public RPC 129개를 이 규칙으로 배정했다. 트리거 80개는 소속 테이블 분류를 상속하고(유지 35/제외 41/UNKNOWN 4), cron 18개는 유지·적응 11/제외 6/UNKNOWN 1이다. 디스패처(`app_command`/`app_query`/`socialing`)는 액션 단위 분류를 Phase 2A에서 별도 대조한다.
+
+UNKNOWN 처분은 하나로 통일한다: UNKNOWN 객체는 동결 전에 OD로 처분을 결정하거나, "미포함+후속 전진 마이그레이션으로 추가 가능"을 객체별로 명시한 경우에만 미포함으로 동결한다. 같은 UNKNOWN 범주에 제외 확정과 유지 확정을 섞지 않는다.
+
+| 도메인 | 테이블 | RPC | REUSE | ADAPT | REBUILD | EXCLUDE | UNKNOWN | 방향 |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Auth/Identity | 13 | 13 | 4/6 | 8/5 | – | 1/2 | – | D-04: 가입 허용 상태와 매칭 PASS 게이트 분리. 전화 OTP 6자리(D-05) |
+| Profile/Privacy | 8 | 6 | 5/5 | 3/1 | – | – | – | REUSE. 개인 매칭 조건 객체는 만들지 않음(D-01) |
+| Invitation/Team (Formation) | 7 | 3 | – | 5/3 | – | 2/– | – | D-03 핵심 변경: 단일 팀 가정 3곳(발신자당 PENDING 1개, `v172_team_setup` user PK, 수락=링크 생성) 재설계, 최대 4 상한 신설 |
+| Matching/Group | 26 | 12 | 7/4 | 19/5 | – | –/3 | – | D-02 흐름 유지, 조건은 팀 단위(D-01), 상태는 팀 단위 키잉(D-03), 동일 사용자 포함 팀 쌍 후보 제외 |
+| Chat/Media | 15 | 16 | 14/13 | – | – | 1/3 | – | REUSE. 버킷 3개 private와 Edge 경유 업로드 유지 |
+| Credit/Commitment/Check-in | 22 | 11 | 11/5 | 6/– | – | 5/6 | – | D-08: 원장·예치·반환·몰수 REUSE, 결제 테이블·RPC·Edge·cron EXCLUDE |
+| Notification | 11 | 13 | 2/– | 8/13 | – | 1/– | – | D-12: Expo 토큰 검증·`exp.host` 발송 교체, fence·큐·재시도 구조 재사용 |
+| Safety/Moderation | 8 | 1* | 6/1 | – | – | 2/– | – | REUSE. 신고/차단은 디스패처 내부 액션이라 RPC 수에 드러나지 않음 |
+| AI | 10 | 4 | – | – | – | – | 10/4 | OD-11 결정 전 동결 불가. 핵심 경로 의존이 없으면 미포함 후 추가 가능 |
+| Web/Operations | 15 | 16 | 10/2 | – | –/2 | – | 5/12 | 디스패처 REBUILD 2. D-09 웹 계약은 유지 도메인 계약 공유 |
+| Legacy | 87 | 34 | – | – | – | 87/34 | – | EXCLUDE. 단 웹 체험·AI 결정에 따라 일부 UNKNOWN 승격 가능 |
+| **합계** | **222** | **129** | **59/36** | **49/27** | **0/2** | **99/48** | **15/16** | |
+
+표기 `a/b`는 테이블/RPC 수다. 부록 C~F의 기존 KEEP/UNKNOWN 열은 감사 시점 분류이며, 위 재분류가 Phase 1.5 평가로 우선한다. 다만 부록 분류와 정반대인 객체가 다수 있어 대조표 없이는 어느 열이 왜 바뀌었는지 추적할 수 없으므로, 객체별 확정 목록과 부록 대조표는 Phase 2A 산출물이며 그 전까지 위 수치는 잠정이다. 이 절 전체는 OD-23 채택 시에만 유효하고, 미채택 시 Strategy A 기준으로 재평가한다.
+
+### 12.3 보존 자산과 회귀 검증 계획
+
+| 경계 | 보존할 것 | 검증 |
+|---|---|---|
+| RLS·권한 | 전 테이블 RLS on, 정책 없는 테이블 직접 접근 거부, 직접 grant는 invalidation용 컬럼 grant만, app_private 사용권 회수, default privileges 잠금을 베이스라인 첫 파일에 | 격리 환경에서 anon/authenticated 전 테이블 접근 시도 자동 검사, 정책/grant 인벤토리 대조 |
+| SECURITY DEFINER | 전부 `search_path=''`, 명시 grant만 실행, anon grant는 승인 목록만, stranded 함수 미포함 | 함수 인벤토리(security/search_path/grants) 자동 추출·대조, anon 열거·남용 케이스 |
+| 크레딧 원장 | `(owner,dedupe)` unique, `reversed` unique, 잔액 검사+잠금, 예치/반환/몰수 전이 | dedupe 재시도 1회 반영, 동시 차감 음수 불가, 원장 합계=잔액 |
+| 투표·상호 선택·그룹 | 구성원별 투표, 팀 선택=2인 모두 제출·포함(`v15_unanimous`), 상호 선택=양 팀 전원 찬성, 경합 시 `v15_choose_pairs` 배정 쌍만 4인 그룹, 사진 비공개 | 골든 시나리오(한쪽 찬성/양쪽 찬성/거절/만료/재추천), 그룹 정원·멤버 일치, 비멤버 접근 거부 |
+| 계정 격리·개인정보 | `auth.uid()` 본인 검사, 공개 범위, 연락처 digest, 위치 비노출, 차단 강제 | 타 계정 토큰 전수 거부, 초대 미리보기가 차단 관계 비노출 |
+| 인증·연령 게이트 | PASS 전 매칭 진입 서버 거부(D-04), 6자리 OTP 제한(D-05), 연령 서버 판정, 계정 상태 전이 | 미인증 매칭 시도 거부, OTP 오입력 제한, 미성년 케이스, 클라이언트 플래그 우회 불가 |
+
+기존 DB 통합 테스트 중 유효한 비즈니스 시나리오는 포팅한다: 그대로 포팅(`team-onboarding`, `v15-rounds`, `v15-commitments`, `friend-group-commitment`, `release-security` 계열, `social-privacy`, `v16-moments`, `v16-notifications`, `friend-groups`), 적응 포팅(`push-lifecycle` APNs 토큰, `social-groups` 결제 구간 제거, `pilot-providers` 본인인증만), 부정 테스트 전환(`legacy-api`/`legacy-catalog` — 제외 객체 부재 확인), 포팅 제외(결제·experience/lightning/recruitment/story 계열). 동등성 검증은 골든 시나리오(가입→프로필→초대→선택→팀 조건→PASS→후보 투표→상호 선택→그룹→채팅→동의→예치→체크인→반환/몰수; 이 순서는 PASS 전 Formation 허용 범위가 OD-03으로 결정되기 전까지 **가정**이며 현행 코드의 `active()` 강제 순서와 반대다), 불변조건 SQL 단언, 객체 인벤토리 대조, DDL 밖 설정(Auth OTP, 버킷, cron heartbeat, Vault, Edge env) 프로비저닝 체크리스트로 구성한다.
+
+## 13. Phase 1.5 재평가 — 기술부채 판정 변경 요약
+
+- **TD-001 해소**: PR #47 병합으로 main CI green(§1). T-001은 COMPLETE다.
+- **TD-002 강등**: D-13으로 Branch Protection은 선택 사항이다. 어떤 Phase 게이트·의존성·인수 기준에도 넣지 않으며 T-002는 REMOVE다.
+- **TD-006 강등**: D-10으로 bundle id 승계 의무가 없어 P0→P1. 엔타이틀먼트·서명은 프로비저닝 단계 과제다.
+- **TD-008 재정의**: D-04로 연령 보증은 PASS가 담당하고 전화 자기신고 폴백(F-09)은 폐기됐다. 남은 부채는 PASS 게이트 서버 강제와 미성년 서버 기록이다.
+- **TD-017/TD-021 확정**: D-12 APNs 직접으로 전환 방향이 확정됐고 Expo 릴레이 임시안은 없다.
+- **TD-018 축소**: D-11 Bearer 확정, App Attest 제외. `pilot-payments`는 D-08로 계약 자체가 폐기돼 전환 대상에서 빠진다.
+- **TD-023/TD-024/TD-030 전환**: D-06으로 전진 마이그레이션 청산이 아니라 baseline-EXCLUDE 판정 문제로 바뀌었다(§12.2, RM-36).
+- **TD-034 재정의**: D-09로 최소 웹 표면이 아니라 유입·가입·체험 웹앱 전환 설계가 과제다.
+- CI 추가 성능 최적화는 D-13으로 아키텍처 전환 완료까지 보류한다. 기존 CI 설계(fail-closed gate, 고위험 Full CI, Release 데모 배제)는 유지한다.
+
 
 ---
 
