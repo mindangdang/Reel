@@ -76,6 +76,8 @@ struct NativeGroupEntry: View {
     @State private var error: String?
     var refreshGroup: () async -> Void = {}
     @State private var submitting = false
+    @State private var readyPhoto: Photo?
+    private struct Photo: Equatable, Hashable { let person: UUID; let revision: String }
     private struct Review: Encodable { let id: UUID; let peer: UUID }
 
     var body: some View {
@@ -83,11 +85,24 @@ struct NativeGroupEntry: View {
             List {
                 Section("그룹 멤버") {
                     if let person = group.intro.first(where: { !$0.seen }) {
-                        if person.photo != nil { NativeProfilePicture(person: person.id, backend: backend) }
+                        let photo = person.photo.map { Photo(person: person.id, revision: $0) }
+                        if let photo {
+                            NativeProfilePicture(person: person.id, backend: backend) { ready in
+                                if ready { readyPhoto = photo }
+                                else if readyPhoto == photo { readyPhoto = nil }
+                            }.id(photo)
+                        } else {
+                            Text("프로필 사진을 사용할 수 없어요.").foregroundStyle(.secondary)
+                            Button("그룹 소개 다시 확인") { Task { await reload() } }.disabled(submitting)
+                        }
                         Text(person.summary)
                         Button("이 소개 확인") { review(person.id) }
                             .accessibilityIdentifier("native-intro-" + person.id.uuidString.lowercased())
-                            .disabled(submitting)
+                            .disabled(submitting || photo == nil || readyPhoto != photo)
+                    } else {
+                        Text(group.profileReady == false ? "인증된 사진과 기본 정보를 확인해 주세요." : "그룹원 소개를 불러올 수 없어요.")
+                            .foregroundStyle(.secondary)
+                        Button("그룹 소개 다시 확인") { Task { await reload() } }.disabled(submitting)
                     }
                 }
                 NavigationLink("그룹 공개 설정과 안전") {
@@ -104,8 +119,20 @@ struct NativeGroupEntry: View {
         }
     }
 
-    private func review(_ id: UUID) {
+    private func reload() async {
         guard !submitting else { return }
+        submitting = true
+        defer { submitting = false }
+        do {
+            group = try await backend.action("friend_group", "status", EmptyBody())
+            error = nil
+        } catch {
+            if !Task.isCancelled { self.error = error.localizedDescription }
+        }
+    }
+
+    private func review(_ id: UUID) {
+        guard !submitting, readyPhoto?.person == id else { return }
         submitting = true
         Task {
             defer { submitting = false }

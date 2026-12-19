@@ -75,43 +75,74 @@ struct NativeProfileEditor: View {
 struct NativeProfilePicture: View {
     private struct Person: Encodable { let person: UUID }
     private struct Media: Decodable { let resourceId: UUID; let revision: String; let original: String; let thumbnail: String? }
-    private struct ReadScope: Hashable { let person: UUID; let phase: ScenePhase }
+    private struct ReadScope: Hashable { let person: UUID; let phase: ScenePhase; let attempt: Int }
     let person: UUID
     let backend: ReelBackend
+    var onAvailability: ((Bool) -> Void)? = nil
     @State private var image: PrivateImage?
+    @State private var failed = false
+    @State private var attempt = 0
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        Group {
-            if let image { Image(decorative:image.image,scale:1).resizable().scaledToFill() }
-            else { Image("DefaultProfile").resizable().scaledToFill() }
-        }.frame(width:64,height:64).clipShape(Circle()).accessibilityHidden(true)
-        .task(id: ReadScope(person: person, phase: scenePhase)) {
-            image = nil
+        let required = onAvailability != nil
+        VStack {
+            Group {
+                if let image { Image(decorative: image.image, scale: 1).resizable().scaledToFill() }
+                else { Image("DefaultProfile").resizable().scaledToFill() }
+            }
+            .frame(width: required ? 180 : 64, height: required ? 180 : 64)
+            .clipShape(Circle())
+            .accessibilityHidden(true)
+            if required && image == nil {
+                if failed {
+                    Text("프로필 사진을 불러오지 못했어요.").foregroundStyle(.secondary)
+                    Button("사진 다시 불러오기") { attempt += 1 }.buttonStyle(.borderless)
+                } else if scenePhase == .active {
+                    ProgressView("프로필 사진을 불러오는 중이에요.")
+                }
+            }
+        }
+        .task(id: ReadScope(person: person, phase: scenePhase, attempt: attempt)) {
+            clear()
+            failed = false
             if scenePhase == .active { await load() }
-        }.onDisappear { image = nil }
+        }
+        .onDisappear { clear() }
+    }
+
+    private func clear() {
+        image = nil
+        onAvailability?(false)
     }
 
     private func load() async {
-        guard let lease=backend.identity else { return }
+        guard let lease = backend.identity else { return }
         do {
-            let resource: Media? = try await backend.rpc("profile_media",Person(person:person))
+            let resource: Media? = try await backend.rpc("profile_media", Person(person: person))
             try Task.checkCancellation()
-            guard let resource else { await backend.images.invalidate(lease.account,resource:person); return }
-            let path=resource.thumbnail ?? resource.original
-            let key=PrivateMediaCache.Key(identity:lease,resource:resource.resourceId,revision:resource.revision,
-                                            variant:resource.thumbnail == nil ? .profileOriginal : .profileThumbnail)
-            let loaded=try await backend.images.image(key) {
-                _ = try await backend.token(for:lease)
-                return try await backend.supabase.storage.from("profile-photos").download(path:path)
+            guard let resource else {
+                failed = true
+                await backend.images.invalidate(lease.account, resource: person)
+                return
             }
+            let path = resource.thumbnail ?? resource.original
+            let key = PrivateMediaCache.Key(identity: lease, resource: resource.resourceId, revision: resource.revision,
+                                            variant: resource.thumbnail == nil ? .profileOriginal : .profileThumbnail)
+            let loaded = try await backend.images.image(key) {
+                _ = try await backend.token(for: lease)
+                return try await backend.supabase.storage.from("profile-photos").download(path: path)
+            }
+            try Task.checkCancellation()
             try backend.verify(lease)
             guard scenePhase == .active else { return }
-            image=loaded
+            image = loaded
+            onAvailability?(true)
         } catch {
             guard !Task.isCancelled else { return }
-            image=nil
-            await backend.images.invalidate(lease.account,resource:person)
+            clear()
+            failed = true
+            await backend.images.invalidate(lease.account, resource: person)
         }
     }
 }

@@ -67,7 +67,13 @@ export async function prepareNativeProductJourney() {
     // location, invitations, matching and membership use the product commands.
     await user.call('app_command', 'terms');
     await user.call('app_command', 'mock_identity');
-    await user.call('app_command', 'mock_face', { photo: 'fixture:1' });
+    const photo = user.credentials.id + '/' + randomUUID() + '.jpg';
+    const avatar = jpeg.encode({ width: 32, height: 32, data: Buffer.alloc(32 * 32 * 4, 32 * (index + 1)) }, 90).data;
+    unwrap(await service.storage.from('profile-photos').upload(photo, avatar, { contentType: 'image/jpeg' }),
+      'Upload isolated profile photo');
+    unwrap(await service.rpc('record_face', { uid: user.credentials.id, source: 'operator_review', ref: randomUUID(), photo }),
+      'Record isolated provider approval');
+    user.photo = photo;
     await user.call('native_onboarding_v1', 'region', { region: district });
     const location = await user.call('native_onboarding_v1', 'position', {
       source: 'device_gps', lat: 37.5539 + index / 10_000, lon: 126.8959, accuracyMeters: 10, measuredAt: now,
@@ -143,6 +149,13 @@ export async function verifyNativeProductAssignment({ sql, participants, outside
   const members = sql('select user_id from public.group_members where group_id=' + literal(room) + ' order by user_id');
   assert.deepEqual(members.split('\n'), participants.map(({ credentials }) => credentials.id).sort());
   assert.equal(sql(`select count(*) from app_private.native_team_members where person=any(${sqlArray(participants.map(({ credentials }) => credentials.id))})`), '4');
+  const [owner, viewer] = participants;
+  const media = unwrap(await viewer.actor.rpc('profile_media', { person: owner.credentials.id }), 'Authorized profile media');
+  assert.equal(media.original, owner.photo);
+  const avatar = unwrap(await viewer.actor.storage.from('profile-photos').download(media.original), 'Read protected profile photo');
+  assert.equal(jpeg.decode(Buffer.from(await avatar.arrayBuffer())).width, 32);
+  assert.equal(unwrap(await outsider.actor.rpc('profile_media', { person: owner.credentials.id }), 'Outsider profile media'), null);
+  assert.ok((await outsider.actor.storage.from('profile-photos').download(owner.photo)).error);
   console.log('PASS independent Auth accounts, onboarding, two invitations, match confirmations, mutual selections and four-person assignment');
   return { room, match };
 }

@@ -9,6 +9,7 @@ struct NativeGroup: Decodable {
     let state: String
     let room: UUID?
     let introRequired: Bool?
+    let profileReady: Bool?
     struct Intro: Decodable, Identifiable {
         let id: UUID
         let photo: String?

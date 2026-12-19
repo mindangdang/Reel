@@ -52,7 +52,12 @@ final class NativeBackendUITests: XCTestCase {
         let roomOpened = Date()
         for member in config.users[1...3].map(\.id).sorted() {
             let review = app.buttons["native-intro-" + member]
-            XCTAssertTrue(review.waitForExistence(timeout:12), "Each introduction must be reviewed in server order")
+            let photoReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND enabled == true"), object: review)
+            await fulfillment(of: [photoReady], timeout: 12)
+            guard review.exists, review.isEnabled else {
+                XCTFail("Each authorized introduction photo must load before review")
+                return
+            }
             review.tap()
         }
         let composer = app.descendants(matching:.any).matching(identifier:"native-chat-composer").firstMatch
