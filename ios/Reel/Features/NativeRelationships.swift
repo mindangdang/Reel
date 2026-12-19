@@ -139,6 +139,7 @@ struct NativeAttendedPeers: View {
     @State private var text = ""
     @State private var issue: String?
     @State private var sent: Set<UUID> = []
+    @State private var sending = false
 
     var body: some View {
         List {
@@ -157,6 +158,8 @@ struct NativeAttendedPeers: View {
                     }
                     if peer.canRequest && !sent.contains(peer.id) {
                         Button("호감 메시지 쓰기") { text = ""; recipient = peer }
+                            .accessibilityIdentifier("native-relationship-interest-" + peer.id.uuidString.lowercased())
+                            .disabled(sending || quote == nil)
                     } else if sent.contains(peer.id) { Text("보냈어요.").foregroundStyle(.secondary) }
                     NavigationLink("안전 및 신고") { NativePeerSafety(person:peer.id,backend:backend) }
                 }
@@ -176,17 +179,22 @@ struct NativeAttendedPeers: View {
 
     private func load() async {
         do {
-            peers = try await backend.action("activity_connections","appointment_peers",NativeID(id:appointment))
-            let cost: Costs = try await backend.action("friend_points","wallet",EmptyBody())
+            async let eligible: [Peer] = backend.action("activity_connections","appointment_peers",NativeID(id:appointment))
+            async let costs: Costs = backend.action("friend_points","wallet",EmptyBody())
+            let (updated, cost) = try await (eligible, costs)
+            peers = updated
             quote = cost.cost.interest
             issue = nil
         } catch { if !Task.isCancelled { issue = error.localizedDescription } }
     }
 
     private func send(_ peer:Peer) {
+        guard !sending else { return }
         guard !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { issue = "메시지 내용을 입력해 주세요."; return }
         let details = Interest(id:peer.room,peer:peer.id,message:text)
+        sending = true
         Task {
+            defer { sending = false }
             do {
                 let _: Bool = try await backend.action("friend_points","interest",details)
                 sent.insert(peer.id)

@@ -8,14 +8,15 @@ final class NativeBackendUITests: XCTestCase {
         let room: String?
         let candidate: String?
         let users: [User]
-        let privateChat: String?
+        let appointment: String?
+        let interest: String?
         let privateMessage: String?
         let moment: String?
         let momentJPEG: String?
 
         func inRoom(_ room: String) -> Self {
             Self(url: url, key: key, room: room, candidate: candidate, users: users,
-                 privateChat: privateChat, privateMessage: privateMessage, moment: moment, momentJPEG: momentJPEG)
+                 appointment: appointment, interest: interest, privateMessage: privateMessage, moment: moment, momentJPEG: momentJPEG)
         }
     }
 
@@ -242,7 +243,6 @@ final class NativeBackendUITests: XCTestCase {
         continueAfterFailure = false
         let raw = try XCTUnwrap(ProcessInfo.processInfo.environment["REEL_TEST_CONFIGURATION"])
         let config = try JSONDecoder().decode(Configuration.self, from: Data(raw.utf8))
-        let chat = try XCTUnwrap(config.privateChat)
         let message = try XCTUnwrap(config.privateMessage)
         let momentID = try XCTUnwrap(config.moment)
         let momentJPEG = try XCTUnwrap(config.momentJPEG)
@@ -296,8 +296,11 @@ final class NativeBackendUITests: XCTestCase {
         XCTAssertTrue(replyFound, "An independent member must see one reply referencing the authorized Moment")
         try await verifyMomentUploadRecovery(app, configuration: config, room: room, peer: peer)
         app.navigationBars["그룹 대화"].buttons.firstMatch.tap()
+        let chat = try await sendAttendedInterest(app, configuration: config, peer: peer, firstMessage: message)
+        conversations.tap()
 
         let direct = app.buttons["native-private-" + chat].firstMatch
+        if !direct.waitForExistence(timeout: 4) { app.swipeDown() }
         XCTAssertTrue(direct.waitForExistence(timeout:12), "The accepted relationship must open a private chat")
         direct.tap()
         let composer = app.descendants(matching:.any).matching(identifier:"native-chat-composer").firstMatch
@@ -343,6 +346,61 @@ final class NativeBackendUITests: XCTestCase {
         app.buttons["로그아웃"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Apple로 로그인"].firstMatch.waitForExistence(timeout:12))
         shot(app,"native-backend-privacy-sign-out")
+    }
+
+    @MainActor
+    private func sendAttendedInterest(_ app: XCUIApplication, configuration config: Configuration,
+                                      peer: String, firstMessage: String) async throws -> String {
+        let appointment = try XCTUnwrap(config.appointment)
+        let interest = try XCTUnwrap(config.interest)
+        app.tabBars.buttons["소셜링"].tap()
+        let appointments = app.buttons["그룹 약속"].firstMatch
+        XCTAssertTrue(appointments.waitForExistence(timeout: 15))
+        appointments.tap()
+        let record = app.buttons["native-appointment-" + appointment].firstMatch
+        if !record.waitForExistence(timeout: 5) { app.swipeUp() }
+        XCTAssertTrue(record.waitForExistence(timeout: 12))
+        record.tap()
+        let attendees = app.buttons["함께 만난 그룹원"].firstMatch
+        XCTAssertTrue(attendees.waitForExistence(timeout: 12))
+        attendees.tap()
+        let request = app.buttons["native-relationship-interest-" + config.users[2].id].firstMatch
+        XCTAssertTrue(request.waitForExistence(timeout: 12))
+        request.tap()
+        let alert = app.alerts["호감 메시지"]
+        let field = alert.textFields["메시지"]
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText(interest)
+        let send = alert.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "보내기")).firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 8))
+        send.tap()
+        XCTAssertTrue(app.staticTexts["보냈어요."].firstMatch.waitForExistence(timeout: 12))
+        shot(app, "native-backend-relationship-interest")
+
+        struct Request: Decodable { let id: String; let state: String; let body: String?; let incoming: Bool }
+        let endpoint = config.url.appending(path: "rest/v1/rpc/activity_connections")
+        let (data, status) = try await post(endpoint, key: config.key, token: peer,
+            body: ["action": "inbox", "body": [:] as [String: String]])
+        XCTAssertEqual(status, 200)
+        let inbox = try JSONDecoder().decode([Request].self, from: data)
+        let matching = inbox.filter { $0.state == "PENDING" && $0.body == interest && $0.incoming }
+        XCTAssertEqual(matching.count, 1)
+        let chat = try XCTUnwrap(matching.first?.id)
+        let (_, acceptStatus) = try await post(endpoint, key: config.key, token: peer,
+            body: ["action": "accept", "body": ["id": chat]])
+        XCTAssertEqual(acceptStatus, 200)
+        let actor = try await token(config, user: config.users[0])
+        let postBody = ["scope": "private", "context": chat, "clientId": UUID().uuidString.lowercased(), "text": firstMessage]
+        for _ in 0..<2 {
+            let (_, postStatus) = try await post(endpoint, key: config.key, token: actor,
+                body: ["action": "post", "body": postBody])
+            XCTAssertEqual(postStatus, 200)
+        }
+        for title in ["함께 만난 그룹원", "약속 상세", "약속"] {
+            app.navigationBars[title].buttons.firstMatch.tap()
+        }
+        return chat
     }
 
     @MainActor

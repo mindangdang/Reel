@@ -245,24 +245,40 @@ export async function advanceNativeProductJourney({ env, sql, room, match, parti
   await peer.call('friend_group', 'privacy', { shareBasics: true, sharePhoto: true, receive: true });
   const eligible = await primary.call('activity_connections', 'appointment_peers', { id });
   assert.ok(eligible.some(({ id: person, canRequest }) => person === peer.credentials.id && canRequest));
-  const message = '다음에도 산책할까요?';
+  const activity = { appointment: id, momentId, interest: nativeProposal ? 'Native acceptance interest' : '다음에도 산책할까요?', privateMessage: '다음 주에도 만나요.' };
+  if (nativeProposal) return activity;
   assert.equal(await primary.call('friend_points', 'interest', {
-    scope: 'friend_group', id: room, peer: peer.credentials.id, message,
+    scope: 'friend_group', id: room, peer: peer.credentials.id, message: activity.interest,
   }), true);
+  await seedAcceptedRelationship({ participants }, activity);
+  activity.direct = await verifyNativeProductRelationship({ participants, outsider }, activity);
+  return activity;
+}
+
+async function seedAcceptedRelationship({ participants }, activity) {
+  const [primary, , peer] = participants;
   const inbox = await peer.call('activity_connections', 'inbox');
-  const introduction = inbox.find(({ state, body, incoming }) => state === 'PENDING' && body === message && incoming);
+  const introduction = inbox.find(({ state, body, incoming }) => state === 'PENDING' && body === activity.interest && incoming);
   assert.ok(introduction);
   await peer.call('activity_connections', 'accept', { id: introduction.id });
   const direct = { scope: 'private', context: introduction.id };
-  const post = { ...direct, clientId: randomUUID(), text: '다음 주에도 만나요.' };
+  const post = { ...direct, clientId: randomUUID(), text: activity.privateMessage };
   await primary.call('activity_connections', 'post', post);
   await primary.call('activity_connections', 'post', post);
+}
+
+export async function verifyNativeProductRelationship({ participants, outsider }, activity) {
+  const [, , peer] = participants;
+  const inbox = await peer.call('activity_connections', 'inbox');
+  const accepted = inbox.filter(({ state, body, incoming }) => state === 'ACCEPTED' && body === activity.interest && incoming);
+  assert.equal(accepted.length, 1);
+  const direct = { scope: 'private', context: accepted[0].id };
   const directPage = await peer.call('activity_connections', 'conversation', direct);
-  assert.equal(directPage.posts.filter(({ text }) => text === post.text).length, 1);
+  assert.equal(directPage.posts.filter(({ text }) => text === activity.privateMessage).length, 1);
   const outsiderDirect = await outsider.actor.rpc('activity_connections', { action: 'conversation', body: direct });
   assert.ok(outsiderDirect.error || outsiderDirect.data == null);
   console.log('PASS attended relationship request and private-chat idempotency');
-  return { direct, privateMessage: post.text, momentId };
+  return direct;
 }
 
 export async function verifyNativeProductRevocation({ env, sql, participants, outsider, room }, activity, native = false) {
