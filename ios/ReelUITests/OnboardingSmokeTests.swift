@@ -138,11 +138,16 @@ final class OnboardingSmokeTests: XCTestCase {
 
     /// 답장 기다리기: 수락한 친구가 켜지면 그중 한 명을 골라 팀을 만든다. 가장 먼저 수락한 친구와 자동으로 팀이 되지 않는다.
     func testWaitingForAcceptanceThenChoosingATeammate() {
-        app.launchArguments += ["-teamstage", "waiting", "-teamfriends", "2"]
+        // 첫 수락까지의 짧은 시간에 기대면 느린 CI에서 기다리는 화면을 놓친다.
+        // 먼저 수락을 멈춰 기다리는 화면을 확인하고, 다시 실행해 수락 뒤 선택을 확인한다.
+        app.launchArguments += ["-teamstage", "waiting", "-teamfriends", "2", "-noaccept", "YES"]
         app.launch()
         see("친구들 답장을 기다려요!")
         see("앱을 나가도 괜찮아요.")
         shot("15-team-waiting")
+        app.terminate()
+        app.launchArguments.removeLast(2)
+        app.launch()
         // 시연 서비스에서는 잠시 뒤 친구가 차례로 수락한다.
         tap("지우 님이랑 팀 하기")
         see("우리 팀이 생겼어요!")
