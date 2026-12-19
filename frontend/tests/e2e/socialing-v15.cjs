@@ -151,8 +151,9 @@ async function runV15Socialing({ browser, button, heading, text, visible, open, 
       await button(first, '새 초대 링크 만들기').click();
       await button(first, '기존 링크를 무효로 하고 새 링크 만들기').click();
       await button(first, '초대 링크 직접 보기').click();
-      await visible(reveal);
-      const replacement = (await reveal.textContent()).trim();
+      const newLink = reveal.filter({ hasNotText: invite });
+      await visible(newLink);
+      const replacement = (await newLink.textContent()).trim();
       assert.ok(replacement !== invite, 'Reissue must generate a different invitation URL');
       await open(second, invite, text(second, '취소된 초대장이에요'));
       await shot(second, '390-dark-cancelled-invitation');

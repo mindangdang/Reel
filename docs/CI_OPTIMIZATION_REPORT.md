@@ -1,4 +1,95 @@
-# CI 실행 시간과 개발 반복 개선
+# Reel CI 선택 실행과 성능
+
+## PR #34 재검증
+
+### 병합 검사와 변경 범위
+
+| 확인 범위 | 기존 #34 | 개선 후 |
+| --- | --- | --- |
+| PR 검사 대상 | PR head | GitHub 테스트 병합 SHA. 두 부모와 checkout을 확인하고 이벤트 base가 이미 앞서면 Full |
+| 결과 집계 | 선언한 검사 결과 비교 | 직접 의존 Job 전체와 계획이 정확히 일치해야 통과. 실패·취소·누락·계획 밖 실행과 생략 거부 |
+| Python·Swift 단독 | 공통 구조 검사 및 프론트엔드 Fast static | 공통 구조·레거시 정적·자격 증명 검사에 각 언어의 검사만 추가 |
+| iOS | 정해진 가입·앱 진입 경로 | 앱 Swift·UI 자산·번역은 UI smoke. 앱 진입·인증·온보딩·상태·공유 서비스·탐색·프로젝트 설정은 Release도 확인. 단위 테스트만 변경하면 Debug·unit |
+| 새 SQL | 경로와 위험 신호 패턴 | 평범한 비고유 인덱스 또는 제한된 비공개 스키마의 nullable 기본 타입 열 추가만 선택 검사. 주석 등 허용 문법 밖의 변경은 Full |
+| SQL 변경 이력과 계약 | 일부 위험 신호 검사 | 기존 SQL 수정·삭제, 권한, RLS, 함수·RPC·트리거, 데이터 변환, 제약조건·삭제는 Full |
+| 공통 계약 | 대표 API 계약 | 피처 API, AI 소비자, 공유 사진 인코딩, Python 핵심 진입점, Swift 네트워크 계약 및 미분류 경로를 Full로 확대 |
+
+선택 SQL은 Fresh DB 통합 21개, 카탈로그의 최신 보존 시작점 `v17.0`, 레거시 복구 및 Browser E2E를 실행합니다. DB에 배포된 운영 버전은 확인 불가입니다. 배포 기록을 확인할 수 있는 관리자가 실제 시작점을 카탈로그와 대조해야 합니다.
+
+### 비교 실행과 측정 범위
+
+이미 시작한 격리 비교 실행의 GitHub 표시 경과 시간입니다. 입력별 한 번씩 측정했으며 대기와 다운로드 편차를 포함합니다. 모든 비교용 Draft PR을 닫고 임시 브랜치를 삭제했습니다. 비교 실행과 최종 회귀 검사의 링크는 아래와 [PR #34 검사](https://github.com/mindangdang/Reel/pull/34/checks)에 남습니다.
+
+| 시나리오 | App checks 전 → 후 | iOS app 전 → 후 | 선택 검증 |
+| --- | --- | --- | --- |
+| 문서 | [1분 9초](https://github.com/mindangdang/Reel/actions/runs/50488287119) → [1분 7초](https://github.com/mindangdang/Reel/actions/runs/50488812538) | [17초](https://github.com/mindangdang/Reel/actions/runs/50488287124) → [16초](https://github.com/mindangdang/Reel/actions/runs/50488812618) | 구조·자격 증명·집계 성공. 제품 Job과 macOS 생략 |
+| 일반 Python | [1분 49초](https://github.com/mindangdang/Reel/actions/runs/50488689405) → [1분 8초](https://github.com/mindangdang/Reel/actions/runs/50488807904) | [22초](https://github.com/mindangdang/Reel/actions/runs/50488689337) → [25초](https://github.com/mindangdang/Reel/actions/runs/50488807864) | AI Gateway와 집계 성공. DB·브라우저·macOS 생략 |
+| 프론트엔드 UI | [7분 15초](https://github.com/mindangdang/Reel/actions/runs/50488283631) → [실행 기록](https://github.com/mindangdang/Reel/actions/runs/50488810474) | [32초](https://github.com/mindangdang/Reel/actions/runs/50488283609) → [14초](https://github.com/mindangdang/Reel/actions/runs/50488810419) | Quality와 Browser E2E 선택. DB 행렬과 macOS 생략 |
+| 일반 Swift | [1분 39초](https://github.com/mindangdang/Reel/actions/runs/50488282640) → [1분 3초](https://github.com/mindangdang/Reel/actions/runs/50488814041) | [7분 47초](https://github.com/mindangdang/Reel/actions/runs/50488282590) → [실행 기록](https://github.com/mindangdang/Reel/actions/runs/50488813976) | App 집계 성공. macOS Debug·unit 선택, DB·브라우저 생략 |
+| 일반 SQL | [실행 기록](https://github.com/mindangdang/Reel/actions/runs/50488694149) → [E2E 실패 실행](https://github.com/mindangdang/Reel/actions/runs/50488816746) | [25초](https://github.com/mindangdang/Reel/actions/runs/50488694074) → [30초](https://github.com/mindangdang/Reel/actions/runs/50488816747) | 통합 3샤드·업그레이드 1샤드 통과. Browser E2E에서 재발급 직후 이전 링크를 읽는 경합 발견 |
+
+고의 실패 실행에서 `ai-gateway` 실패가 `app-checks` 실패로 이어졌고 정상 범위 밖의 iOS 빌드는 생략됐습니다. 취소·비정상 생략·누락은 집계 회귀 테스트로 검증했습니다. 고위험·복합 변경·미분류 분기와 테스트 병합 SHA 불일치도 자동화로 검증했습니다. [고의 실패 App 실행](https://github.com/mindangdang/Reel/actions/runs/50488818113) · [같은 커밋의 iOS 실행](https://github.com/mindangdang/Reel/actions/runs/50488818092)
+
+### Critical path와 유지한 검사
+
+- 기존 #34 Full App은 8분 34초였고 첫 로그부터 마지막 로그까지 473초, 합산 Runner 로그 구간은 약 1,697초였습니다. E2E가 438초, Quality 181초, DB 통합 261·180·219초, 업그레이드 140·157초였습니다. 알림 확장은 macOS 76초를 사용했습니다. DB는 독립 스택·스위트별 reset·합성 fixture·기존 업그레이드 18개를 유지했습니다. 이전 샤딩 로그에 있는 reset·fixture 비용은 재사용에서 생길 격리 위험과 함께 평가했습니다. [기존 #34 App Full](https://github.com/mindangdang/Reel/actions/runs/50485899625)
+- 기존 #34 Full iOS는 13분 51초였고 macOS 로그 구간 621초 중 Debug 36초, Release 63초, 테스트 명령 498초였습니다. 최초 XCTest 시작까지 약 202초, UI 두 테스트 본문 174초, 종료 후 정리 약 103초였습니다. Runner 대기와 Simulator 대기는 동일 지표로 합산하지 않습니다. 새 워크플로는 빌드와 Simulator 부팅을 겹치고 부팅 대기 단계를 따로 기록합니다. 기존 Xcode·시뮬레이터·Release 데모 배제와 Debug 산출물 재사용, XCTest 구성은 유지합니다. [기존 #34 iOS Full](https://github.com/mindangdang/Reel/actions/runs/50485899630)
+- 개선 SQL 표본에서 Browser DB 준비 25.05초, Expo 서버 시작 2.04초, 첫 번들·탐색 13.64초, V14 135.72초를 기록했습니다. 성공 시 스크린샷 파일 생성을 생략하고 실패 시 세션 화면을 저장합니다. 레이아웃 assertion과 선택적 전체 캡처는 유지했습니다. V15 초대 링크 재발급은 새 링크가 나타날 때까지 기다린 뒤 링크 변경, 기존 링크 무효, 새 링크 유효를 그대로 검사합니다. V14와 V15는 각 흐름 안에서 계정·대화·약속의 연속성이 필요해 시나리오 분할이나 로그인 생략을 적용하지 않았습니다.
+- 세 집계 Job은 Ubuntu Runner의 Node를 사용해 별도 Node 설정을 생략합니다. 체크아웃과 결과 대조를 유지합니다. npm 다운로드 캐시는 테스트 결과를 저장하지 않으며 종속 패키지를 설치하지 않는 Fast 업그레이드의 캐시 복원을 생략합니다. 신규 캐시, DB 스택 재사용, 샤드 재배정의 전후 효과와 유형별 캐시 적중률은 확인 불가입니다. 단일 표본으로 중앙값이나 절감률을 산출하지 않았습니다.
+
+### 병합 조건
+
+공개 API는 제한으로 403을 반환했고 브라우저의 저장소 보호 설정에도 읽기 접근을 확보하지 못했습니다. 저장소 관리자는 `app-checks`·`ios-app` 필수 등록과 출처, 이름 충돌과 기존 개별 검사, bypass, strict base 갱신 또는 merge queue, CI 변경의 필수 리뷰를 확인해야 합니다. 병합 SHA를 검사해도 검사 후의 base 이동이나 PR에서 CI 자체를 수정하는 상황에는 이 정책이 필요합니다. [GitHub 필수 상태 검사](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
+
+## 12월 19일 변경 전 실측
+
+GitHub Actions의 최신 목록 22건씩에서 완료된 성공·실패를 사용했습니다. 취소·진행 중인 건은 제외했습니다. 경과 시간은 workflow 생성에서 완료까지이며 Runner 시간은 Job 시작부터 완료까지의 합입니다. [App checks 실행 목록](https://github.com/mindangdang/find_friend/actions/workflows/checks.yml) · [iOS app 실행 목록](https://github.com/mindangdang/find_friend/actions/workflows/ios-app.yml)
+
+| Workflow | 표본 | 경과 중앙값 / 최대 | 최신 성공 main |
+| --- | ---: | ---: | ---: |
+| App checks | 15 | 7분 2초 / 9분 11초 | 6분 30초 |
+| iOS app | 12 | 약 17분 6초 / 23분 19초 | 9분 42초 |
+
+App checks의 합산 Runner 중앙값은 30분 13초, macOS 중앙값은 1분 18초였습니다. 최신 main은 Runner 28분 16초를 썼고, 알림 확장이 그중 macOS 79초를 사용했습니다. E2E가 388초로 마지막에 끝났습니다. DB 통합 샤드는 172·207·258초, 업그레이드는 164·165초였습니다. 각 DB 통합 샤드의 패키지 설치는 19~28초였고, 개별 스위트는 스택 신원 검사와 독립 reset을 거칩니다. [App checks 작업 기록](https://github.com/mindangdang/find_friend/actions/runs/50483128065)
+
+같은 실행에서 Quality 238초 중 설치 26초, lint·typecheck·ratchet 28초, 레거시 43초, Expo export 72초, Playwright 설치와 pilot 웹 보안 29초가 걸렸습니다. 별도 E2E도 패키지 25초와 Chromium 21초를 설치했습니다. 같은 시점의 iOS main에서 Debug 빌드 49초, Release 40초, unit 단계 165초, UI 단계 306초가 걸렸습니다. iOS는 Debug와 Release 빌드 뒤 unit과 UI에서 각각 `xcodebuild test`를 호출했고, 실패 시 UI를 다시 시도했습니다. [Quality 작업 기록](https://github.com/mindangdang/find_friend/actions/runs/50483128065) · [iOS 최신 성공 작업 기록](https://github.com/mindangdang/find_friend/actions/runs/50483127957)
+
+## PR 선택 규칙
+
+| 전체 diff에 포함된 변경 | 추가로 실행하는 검사 |
+| --- | --- |
+| 문서에 한정 | 구조·레거시 정적 검사 및 PR 커밋 자격 증명 검사 |
+| 일반 제품 변경 | 관련 Fast CI, 공통 구조·레거시 정적 검사와 PR 커밋 자격 증명 검사 |
+| Expo 이미지 | iOS·Android export 및 pilot 웹 보안 |
+| Expo 화면·컴포넌트·기능 | 위 Expo 검사와 Chromium socialing E2E |
+| Python 구현 | ruff, 포맷, pytest. API·스키마·설정의 파급 범위가 넓으면 Full |
+| Edge Function | Deno 전체 Edge 진입점 타입 확인 및 DB 격리·pilot·release 보안. push·moments는 알림 수명주기 포함 |
+| 허용 문법의 새 SQL 마이그레이션 | Fresh DB 통합 21개, 최신 등록 업그레이드 `v17.0`, 레거시 복구 및 E2E |
+| 독립 Swift 앱 | Debug 빌드·unit. 앱 Swift·UI 자산·번역 변경은 UI smoke. 진입·탐색·인증·서비스·상태 또는 프로젝트/권한 설정은 Release 데모 배제 검사 추가 |
+| Expo 알림 확장 | unsigned 확장 빌드, payload Swift 검사, 네이티브 export 및 push DB 통합 |
+| 인증·금융·개인정보·권한, 공유 계약, lockfile, CI, 미분류 경로 | Full. 기존 SQL 수정·삭제 또는 새 SQL이 허용 문법 밖이면 Full |
+
+일반 SQL도 Fresh DB 권한·RLS·무결성 검사를 포함한 통합 전부를 실행합니다. 이미 적용된 SQL을 수정하거나 삭제하면 전체 업그레이드를 실행합니다. 운영 DB의 배포 버전은 확인하지 못했으므로 `v17.0`을 카탈로그에서 확인 가능한 최신 보존 기준점으로 사용합니다. Full의 업그레이드 기준점 18개와 기존 통합 3샤드·업그레이드 2샤드를 유지합니다.
+
+Expo 앱 설정과 EAS 프로필에서 iOS·Android·웹을 확인했습니다. Full에서 세 플랫폼을 export합니다. pilot HTTPS 보안은 배포 환경과 공개 설정을 검증하는 별도 빌드입니다. 브라우저 작업에서 Playwright 설치를 한 번 공유합니다. 일반 PR의 구조 검사와 레거시 정적 검사는 DB 없이 실행하며, 레거시 초기화·복구 검사는 관련 변경과 Full에서 수행합니다. 별도 Runner에서 격리가 필요한 DB 샤드·브라우저·확장의 패키지 설치는 각각 유지합니다. 업그레이드 샤드는 워크스페이스 설치와 npm 캐시 복원을 생략합니다.
+
+iOS는 Debug `build-for-testing` 결과물을 재사용해 선택된 unit과 UI 테스트를 한 번의 `test-without-building`으로 실행합니다. Release는 새 Runner의 별도 DerivedData에서 빌드하고 Debug의 데모 서비스 존재와 Release에서의 부재를 모두 확인합니다. 온보딩 UI의 가입·PASS 실패 복구·얼굴 확인·지역 화면 도달·선택 정보 건너뛰기·가입 결과 assertion은 유지했습니다. 화면마다 찍던 수동 스크린샷과 미사용 키 입력 헬퍼를 제거했습니다. XCTest 실패 결과는 xcresult로 보관합니다.
+
+## 변경 후 비교 및 검증
+
+| 범위 | 변경 전 | 변경 후 실행 계획 |
+| --- | --- | --- |
+| 문서·Python·Swift 무관 PR의 DB | 통합 21개 + 업그레이드 18개 | 0개 |
+| 독립 Swift·알림 확장과 무관한 PR | macOS 2개 워크플로 실행 | macOS 0개 |
+| 일반 새 마이그레이션 | 업그레이드 18개 | `v17.0` 1개 |
+| iOS Full | Debug build, unit test, UI test 및 실패 재시도, Release build | 공용 Debug test build, Simulator test 1회, Release build |
+| App Full 브라우저 준비 | Chromium 설치 2회 | Chromium 설치 1회 |
+
+표의 변경 후 값은 초기 선택 실행 설계에서 비교한 작업 수입니다. 현재 PR 검사와 최신 실측은 위 재검증에 기록합니다. DB 통합은 스위트별 스택 reset을 유지하며 전체 브라우저 시나리오와 함께 App checks의 주요 비용입니다.
+
+로컬에서 `actionlint`, 선택 규칙과 결과 집계 테스트 7개, Swift 문법, DB preflight probe와 `v17.0` 업그레이드를 검증했습니다. GitHub 공개 API에서 main 적용 Rules는 빈 목록이었고 Branch Protection 상세는 HTTP 401이었습니다. 보호 설정 변경 여부는 저장소 관리자 확인이 필요합니다. [실행과 실패 재현](TESTING.md#원격-선택-검사)
+
+## 이전 샤딩 개선 기록
 
 ## 기준선
 
@@ -30,21 +121,6 @@
 기존 `quality`, `database`, `e2e`, `ai-gateway` 이름과 PR의 전체 실행 정책을 유지합니다. `database`는 `always()`에서 계획 및 두 매트릭스의 결과가 모두 `success`인지 확인합니다. 공개 API의 main 브랜치 적용 Rules 응답은 빈 목록이었고, Branch Protection 상세는 인증 권한 부족으로 확인하지 못했습니다. 규칙은 조정하지 않았습니다.
 
 업그레이드 샤드와 Fast upgrade는 Node 표준 라이브러리, psql, 핀된 Supabase CLI만 사용하며 워크스페이스 npm 설치를 생략합니다. 기존 npm 다운로드 캐시를 사용합니다. DB 초기 상태 재사용은 Auth·Storage·Realtime·Cron·Edge와 DB marker까지 동등하게 초기화해야 하므로 이번 변경에 포함하지 않았습니다. Native·uv·Deno·브라우저 캐시 추가 효과는 cold/warm 반복 표본을 확보한 뒤 판단합니다. 전체 Expo export와 pilot HTTPS 보안 빌드는 환경·공개 설정이 달라 각각 유지했습니다. E2E와 Quality를 독립 유지하고 Draft에도 전체 CI를 실행하는 Option A를 유지합니다.
-
-## PR #22 재개
-
-PR #22는 `c212341b6ed9ed9fd43e3edee4a663b516cbea6f`, Open·Draft·미병합입니다. `git merge-tree`로 통합을 모의한 결과 두 변경은 `scripts/test-suites.mjs`의 기존 cutoff 위치에서만 충돌했습니다. Muse가 main을 반영할 때 cutoff `['v17.0', '202612160151']`를 `scripts/test-suite-catalog.mjs`에 추가하고, 제품 브랜치의 v17.0 보존 fixture와 추가 레거시 RPC 검증은 러너에 유지합니다. 임시 통합본에서 구문 검사, 기준점 18개 출력 및 Fast CI의 v17.0 선택을 확인했습니다. 제품 마이그레이션 적용 검증은 PR #22 재개 시 진행합니다.
-
-```bash
-git switch muse/v17.1-product-pruning
-git fetch origin main
-git merge origin/main
-node scripts/test-suites.mjs upgrade --list
-npm run test:db -- social-groups
-node scripts/test-suites.mjs upgrade v17.0
-```
-
-Muse GitHub App의 dispatch 권한은 이 환경에서 확인할 수 없었습니다. Actions 쓰기 권한이 있을 때만 CLI 또는 API를 사용합니다. 브랜치 갱신, 선택적 원격 실행, 병합 후 smoke는 [테스트 안내](TESTING.md#원격-선택-검사)를 따릅니다.
 
 ## 비교 실행
 

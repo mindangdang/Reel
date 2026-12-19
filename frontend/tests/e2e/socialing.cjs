@@ -6,6 +6,7 @@ const fixture = (mode, ...args) => execFileSync(process.execPath,
   [require.resolve('./socialing-db.mjs'), 'browser-' + mode, ...args], { encoding: 'utf8' }).trim();
 
 async function runSocialing({ base, browser, button, heading, text, visible, open, shot }) {
+  const startV14 = performance.now();
   const start = '어떤 방식으로 만날까요?';
   const pending = '파트너의 응답을 기다려요';
   const ready = '파트너와 조건을 확인해 주세요';
@@ -16,6 +17,7 @@ async function runSocialing({ base, browser, button, heading, text, visible, ope
       isMobile: true, hasTouch: true, colorScheme: index % 2 === 0 ? 'light' : 'dark' })));
   const [a, b, c, d, e, f] = pages;
   await open(a, '/', button(a, 'Google 간편 로그인'));
+  console.log(`Browser first navigation and bundle ready · ${((performance.now() - startV14) / 1000).toFixed(2)}s`);
   await visible(button(a, '카카오 간편 로그인'));
   await visible(button(a, 'Apple 간편 로그인'));
   await visible(a.getByRole('link', { name: '처음이라면? 회원가입' }));
@@ -451,7 +453,10 @@ async function runSocialing({ base, browser, button, heading, text, visible, ope
   await visible(heading(a, '공개 참가자 둘러보기'));
   console.log('PASS V14 browser: signup, rematch, free group, optional mission, revised agreement, demo credits, four holds, GPS returns, follow-up, report and participant board');
   await Promise.all(pages.map((page) => page.context().close()));
+  console.log(`Browser V14 total · ${((performance.now() - startV14) / 1000).toFixed(2)}s`);
+  const startV15 = performance.now();
   await runV15Socialing({ browser, button, heading, text, visible, open, shot, signup, fixture, example });
+  console.log(`Browser V15 total · ${((performance.now() - startV15) / 1000).toFixed(2)}s`);
 }
 
 module.exports = { runSocialing };

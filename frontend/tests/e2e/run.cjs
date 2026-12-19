@@ -23,6 +23,7 @@ async function main() {
   const navigationTimeout = Number(process.env.DONGNE_E2E_NAVIGATION_TIMEOUT_MS ?? 180000);
   assert.ok(Number.isSafeInteger(navigationTimeout) && navigationTimeout > 0);
   const captureScreenshots = process.env.DONGNE_E2E_SCREENSHOTS === '1';
+  const captureFailure = captureScreenshots || process.env.DONGNE_E2E_SCREENSHOTS === 'failure';
   const screenshots = resolve(process.env.DONGNE_E2E_SCREENSHOT_DIR || 'screenshots/local', name);
 
   const open = async (page, route, target) => {
@@ -38,15 +39,16 @@ async function main() {
     }
   }
 
-  if (captureScreenshots) mkdirSync(screenshots, { recursive: true });
+  if (captureFailure) mkdirSync(screenshots, { recursive: true });
   const browser = await chromium.launch({ channel: 'chromium' });
   try {
     await scenarios[name]({ browser, apiPort, base, button, heading, text, visible, open, shot });
   } catch (error) {
-    if (captureScreenshots) {
+    if (captureFailure) {
       const pages = browser.contexts().flatMap((context) => context.pages());
       await Promise.allSettled(pages.map((page, index) => page.screenshot({
         path: resolve(screenshots, `failure-session-${index + 1}.png`),
+        timeout: 5000,
       })));
     }
     throw error;

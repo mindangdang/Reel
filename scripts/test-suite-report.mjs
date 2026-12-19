@@ -16,9 +16,11 @@ export function reproduction(kind, names) {
 // Reports only known repository paths, stage labels, and structured error codes.
 // Raw child output and assertion values are not copied into summaries.
 export function failureDetails(error) {
-  const sqlstate = String(error.stderr ?? '').match(/\bSQLSTATE(?:\s*[:=]\s*|\s+)([0-9A-Z]{5})\b|\bERROR:\s+([0-9A-Z]{5}):/);
+  const child = error.cause ?? error;
+  const output = [child.stderr, child.stdout].filter(Boolean).join('\n');
+  const sqlstate = output.match(/\bSQLSTATE(?:\s*[:=]\s*|\s+)([0-9A-Z]{5})\b|\bERROR:\s+([0-9A-Z]{5}):/);
   const state = sqlstate?.[1] ?? sqlstate?.[2];
-  const code = [error.code, error.status, error.signal].find((value) =>
+  const code = [child.code, child.status, child.signal].find((value) =>
     typeof value === 'number' || /^(?:E[A-Z][A-Z_]+|SIG[A-Z]+)$/.test(value ?? ''));
   return [state && 'SQLSTATE ' + state, code !== undefined && 'exit/system code ' + code].filter(Boolean).join(', ');
 }
@@ -73,7 +75,8 @@ export function suiteReporter(kind, names, { scope, command }) {
           `| ${name} | ${status} | ${seconds(elapsed)} | ${status === 'FAIL' ? [stage, file, details].filter(Boolean).join(' · ') : ''} |`),
         ...missing.map((name) => `| ${name} | NOT RUN | | | `),
         '', ...(slowest ? [`Slowest suite: ${slowest.name} (${seconds(slowest.elapsed)}s)`, ''] : []),
-        ...(remote ? ['Remote retry: ' + remote + ' (verify checkout SHA)', ''] : []),
+        ...(remote && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch'
+          ? ['Remote retry: ' + remote + ' -f expected_sha=' + commit, ''] : []),
         ...(retry ? [`Reproduce \`${retry}\``, ''] : []),
       ]);
     },
