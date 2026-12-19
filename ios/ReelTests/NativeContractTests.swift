@@ -3,6 +3,20 @@ import XCTest
 
 @MainActor
 final class NativeContractTests: XCTestCase {
+    func testRecallFiltersUseTheSessionContract() throws {
+        let filters = try XCTUnwrap(NativeRecallFilters(keywords: " 보드게임, 산책 ", nickname: " 바다 ",
+                                                       minimum: "24", maximum: "29", samePod: true))
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(filters)) as? [String: Any])
+        XCTAssertEqual(payload["terms"] as? [String], ["보드게임", "산책"])
+        XCTAssertEqual(payload["nickname"] as? String, "바다")
+        XCTAssertEqual(payload["minAge"] as? Int, 24)
+        XCTAssertEqual(payload["maxAge"] as? Int, 29)
+        XCTAssertEqual(payload["samePod"] as? Bool, true)
+        XCTAssertNil(NativeRecallFilters(keywords: "a,b,c,d,e,f,g", nickname: "", minimum: "", maximum: "", samePod: false))
+        XCTAssertNil(NativeRecallFilters(keywords: "", nickname: "", minimum: "18", maximum: "", samePod: false))
+        XCTAssertNil(NativeRecallFilters(keywords: "", nickname: "", minimum: "30", maximum: "27", samePod: false))
+    }
+
     func testProfileScalarNormalization() {
         XCTAssertEqual(ProfileText.normalized("  한글 \t Cafe\u{0301} 👩‍💻  "), "한글 Café 👩‍💻")
         XCTAssertTrue(ProfileText.valid(String(repeating: "가", count: 100), range: 5...100))

@@ -53,6 +53,7 @@ private struct ActivityDetails: Decodable {
         let startsAt: String
         let endsAt: String
         let checkInOpen: Bool
+        let started: Bool?
         let ended: Bool
         let attendance: String?
     }
@@ -333,6 +334,11 @@ struct NativeActivityDetails: View {
                 Section("일정") {
                     ForEach(item.sessions) { session in
                         LabeledContent(displayDate(session.startsAt),value:session.attendance == nil ? "" : "참석 기록")
+                        if session.attendance == "HOST", session.started == true || session.ended {
+                            NavigationLink(session.ended ? "그때 만났던 사람 찾기" : "지금 함께하는 사람 찾기") {
+                                NativeActivityRecall(session: session.id, backend: backend)
+                            }
+                        }
                         if session.ended, session.attendance == "HOST" {
                             NavigationLink("활동 마무리와 다음 참여") {
                                 NativeActivityFollowup(session: session.id, backend: backend)
