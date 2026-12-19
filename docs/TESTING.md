@@ -21,20 +21,28 @@ Edge Function 검사는 [CI](../.github/workflows/checks.yml)와 동일한 Deno 
 
 로컬 검증 전 `npm run test:preflight`로 Node, npm, psql, 잠긴 Supabase CLI의 실행 여부, 로컬 쓰기 및 루프백 포트를 확인합니다. CLI가 캐시에 없으면 출력된 명령으로 준비합니다. `npm run test:preflight -- --probe`는 frozen Native Runtime을 설치·기동하고 `test-stack-isolation`을 수행한 뒤 자체 스택을 삭제합니다. 로컬 DB 검사에는 Docker가 필요하지 않습니다.
 
-Fast checks는 지정한 브랜치의 카탈로그에서 대상을 확인합니다. `database`, `upgrade`, `e2e`에는 대상이 하나 이상 필요하며 쉼표나 공백으로 구분합니다. 중복 이름은 한 번만 실행합니다. `static`, `web-security`, `ai-gateway`, `legacy`는 대상 입력을 비웁니다. Static은 lint, typecheck, unit·빠른 계약 검사, 디자인 정적 검사, 레거시 구조 검사와 main 공통 조상 기준 quality ratchet을 실행합니다.
+Fast checks는 지정한 브랜치의 카탈로그에서 대상을 확인합니다. `database`, `upgrade`, `e2e`에는 대상이 하나 이상 필요하며 쉼표나 공백으로 구분합니다. 중복 이름은 한 번만 실행합니다. `docs`, `static`, `web-security`, `ai-gateway`, `legacy`는 대상 입력을 비웁니다. `docs`는 구조와 레거시 정적 검사를, `static`은 lint, typecheck, unit·빠른 계약 검사, 디자인 정적 검사, 레거시 구조 검사와 quality ratchet을 실행합니다.
+
+| 변경 | 먼저 실행할 로컬 검사 | 원격 Fast checks |
+| --- | --- | --- |
+| 문서 | `npm run test:structure`와 `node scripts/check-legacy.mjs` | `docs` |
+| 일반 Python | `FAST_CHECK_SUITE=ai-gateway node scripts/ci-checks.mjs run` | `ai-gateway` |
+| 프론트엔드 UI | `npm run lint`, `npm run typecheck`, 관련 단위 검사 | `static`, `e2e / socialing` |
+| 일반 Swift | [iOS workflow](../.github/workflows/ios-app.yml)의 Debug와 관련 XCTest | PR의 iOS app |
+| SQL 또는 DB | `npm run test:db -- 이름`, `node scripts/test-suites.mjs upgrade 버전` | `database / 이름`, `upgrade / 버전` |
 
 ```bash
 npm run test:db -- --list
 node scripts/test-suites.mjs upgrade --list
 npm run test:e2e -- --list
 
-gh workflow run fast-checks.yml --ref BRANCH -f suite=database -f targets=social-groups,meeting-proposals
-gh workflow run fast-checks.yml --ref BRANCH -f suite=upgrade -f targets=v16.1
-gh workflow run fast-checks.yml --ref BRANCH -f suite=web-security
-gh run list --workflow fast-checks.yml --branch BRANCH --json databaseId,headSha,status,conclusion,url
-gh run view RUN_ID --json headSha,conclusion,url
+sha=$(git rev-parse HEAD)
+gh workflow run fast-checks.yml --ref BRANCH -f suite=database -f targets=social-groups,meeting-proposals -f expected_sha="$sha"
+gh run list --workflow fast-checks.yml --branch BRANCH --commit "$sha" --event workflow_dispatch --json databaseId,headSha,status,conclusion,url
 gh run watch RUN_ID --exit-status
-gh run view RUN_ID --log-failed
+gh run view RUN_ID --json headSha,conclusion,jobs,url
+gh run view --job JOB_ID --log-failed
+gh run rerun RUN_ID --failed
 ```
 
 - **로컬 DB 가능** · `npm run test:db -- social-groups` 또는 `node scripts/test-suites.mjs upgrade v16.1`을 실행합니다.
@@ -43,11 +51,13 @@ gh run view RUN_ID --log-failed
 
 ### PR 자동 선택과 Full 실행
 
-PR에서는 공통 조상부터 PR head까지의 전체 diff를 검사합니다. 이동은 두 경로를 검사합니다. 일반 실행 계획은 Actions의 계획 Job Summary에서 확인할 수 있습니다. [선택 범위 표](CI_OPTIMIZATION_REPORT.md#pr-선택-규칙)
+Fast 검사 Summary의 실행 ID, attempt 및 checkout SHA를 요청 값과 대조합니다. 실패 Job의 스위트명, SQLSTATE 또는 종료 코드와 재현 명령으로 해당 검사부터 재현합니다. 같은 SHA의 실패 Job만 다시 실행할 때는 `--failed` 또는 `--job JOB_ID`를 사용합니다. 수정 커밋을 검증할 때는 새 SHA와 실패 범위로 dispatch합니다. [GitHub 실패 작업 재실행](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
 
-- PR의 `app-checks`와 `ios-app`은 실행 계획과 Job 결과가 일치할 때 통과합니다. 기존 `quality`, `database`, `e2e`, `ai-gateway` 이름도 유지됩니다. 계획에 있는 작업의 실패·취소·생략 또는 계획 자체의 실패는 집계를 실패시킵니다.
+PR에서는 공통 조상부터 PR head까지의 전체 diff로 범위를 정하고 GitHub의 테스트 병합 커밋을 검사합니다. 이동은 두 경로를 검사합니다. 계획 Job이 checkout SHA와 병합의 두 부모를 확인하고 실행 ID, 테스트 병합 SHA, PR head 및 base를 기록합니다. 이벤트에 포함된 base가 공통 조상보다 앞서면 Full로 실행합니다. [선택 범위 표](CI_OPTIMIZATION_REPORT.md#pr-선택-규칙)
+
+- PR의 `app-checks`와 `ios-app`은 계획과 직접 의존하는 모든 Job 결과가 정확히 일치할 때 통과합니다. 예상하지 않은 실행이나 생략, 실패·취소, 결과 누락 및 계획 실패는 집계를 실패시킵니다. App 계획 Job은 문서 PR에서도 선택 규칙 회귀 테스트를 실행합니다.
 - `main` 푸시, `v*` 태그, merge queue와 수동 dispatch에서 Full 범위로 검사합니다. App checks는 매주 월요일 17:27 UTC에도 의존성 감사와 전체 이력 자격 증명 검사를 포함한 Full 범위를 실행합니다.
-- Branch Protection 및 Rulesets에서 `app-checks`와 `ios-app`을 병합 조건으로 확인하세요. 기존 필수 상태를 검토하고, 샤드 같은 선택 실행 작업을 직접 필수로 지정한 경우 저장소 관리자와 집계 상태 전환을 조율합니다. [GitHub 필수 상태 검사](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks)
+- 저장소 관리자는 Branch Protection 및 Rulesets에서 GitHub Actions 출처의 `app-checks`와 `ios-app` 필수 등록, 충돌하는 검사 이름과 우회 주체, 최신 base 요구 또는 merge queue 적용을 확인합니다. base가 검사 도중 갱신돼도 PR 이벤트가 자동으로 다시 발생한다는 보장은 없습니다. 워크플로·선택기 변경은 필수 리뷰로 보호합니다. [GitHub 필수 상태 검사](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks)
 
 ```bash
 npm run test:preflight
