@@ -87,7 +87,7 @@ jobs:
       - name: Export screenshots from the native test runs
         if: always()
         run: |
-          for result in ReelNativeBackend ReelUITests; do
+          for result in ReelNativeBackend ReelNativeBackend-Privacy ReelUITests; do
             if test -f "$RUNNER_TEMP/$result.xcresult/Info.plist"; then
               xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$result.xcresult" --output-path "$RUNNER_TEMP/$result-screenshots"
             fi
@@ -98,8 +98,8 @@ jobs:
         with:
           name: ios-native-backend-acceptance
           path: |
-            ${{ runner.temp }}/ReelNativeBackend.xcresult
-            ${{ runner.temp }}/ReelNativeBackend-screenshots
+            ${{ runner.temp }}/ReelNativeBackend*.xcresult
+            ${{ runner.temp }}/ReelNativeBackend*-screenshots
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep UI test screenshots

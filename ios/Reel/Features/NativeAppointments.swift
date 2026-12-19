@@ -132,9 +132,11 @@ struct NativeAppointmentsView: View {
             Section("현재 및 지난 약속") {
                 ForEach(activities) { item in
                     NavigationLink(item.title) { NativeAppointmentView(id: item.id, backend: backend) }
+                        .accessibilityIdentifier("native-appointment-" + item.id.uuidString.lowercased())
                 }
                 if let id = plan?.appointment, !activities.contains(where: { $0.id == id }) {
                     NavigationLink("현재 약속") { NativeAppointmentView(id: id, backend: backend) }
+                        .accessibilityIdentifier("native-appointment-" + id.uuidString.lowercased())
                 }
                 if activities.isEmpty && plan?.appointment == nil && !busy { Text("표시할 약속이 없어요.").foregroundStyle(.secondary) }
             }

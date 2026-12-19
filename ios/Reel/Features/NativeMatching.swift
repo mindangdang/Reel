@@ -9,7 +9,10 @@ struct NativeGroup: Decodable {
     let state: String
     let room: UUID?
     let introRequired: Bool?
-    let intro: [ReelFriend]
+    struct Intro: Decodable, Identifiable { let id: UUID; let name: String; let seen: Bool }
+    struct Privacy: Codable { let shareBasics: Bool; let sharePhoto: Bool; let receive: Bool }
+    let intro: [Intro]
+    let prefs: Privacy?
     let members: [ReelFriend]
     struct Socialing: Decodable { let match: UUID? }
     let socialing: Socialing?
@@ -206,8 +209,11 @@ struct NativeMatchingView: View {
             if model.loaded && model.application?.open != true { startSection }
             if let group = model.currentGroup, let room = group.room {
                 Section("내 그룹") {
-                    NavigationLink("그룹 대화") { NativeGroupEntry(group: group, room: room, backend: model.backend) }
+                    NavigationLink("그룹 대화") { NativeGroupEntry(group: group, room: room, backend: model.backend, refreshGroup: model.refresh) }
                     NavigationLink("그룹 약속") { NativeAppointmentsView(room: room, match: group.socialing?.match, backend: model.backend) }
+                    NavigationLink("그룹 공개 설정과 안전") {
+                        NativeGroupSettings(group: group, room: room, backend: model.backend, refreshGroup: model.refresh)
+                    }
                 }
             }
             if let problem = model.problem { Text(problem).foregroundStyle(.secondary); Button("다시 확인") { Task { await model.refresh() } } }

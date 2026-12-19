@@ -399,6 +399,7 @@ struct NativeConversationView: View {
                                     Task { await model.load(cursor: nil) }
                                 }
                             }
+                            .accessibilityIdentifier("native-moment-" + moment.id.uuidString.lowercased())
                         }
                         if let text = message.text { Text(text).textSelection(.enabled) }
                         if let item = message.local { pendingActions(item) }

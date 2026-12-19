@@ -7,6 +7,9 @@ final class NativeBackendUITests: XCTestCase {
         let key: String
         let room: String
         let users: [User]
+        let privateChat: String?
+        let privateMessage: String?
+        let moment: String?
     }
 
     @MainActor
@@ -37,8 +40,15 @@ final class NativeBackendUITests: XCTestCase {
         let room = app.buttons["native-room-" + config.room].firstMatch
         XCTAssertTrue(room.waitForExistence(timeout:15),"The authenticated account's group must be listed")
         room.tap()
+        let roomOpened = Date()
+        for member in config.users[1...3].map(\.id).sorted() {
+            let review = app.buttons["native-intro-" + member]
+            XCTAssertTrue(review.waitForExistence(timeout:12), "Each introduction must be reviewed in server order")
+            review.tap()
+        }
         let composer = app.descendants(matching:.any).matching(identifier:"native-chat-composer").firstMatch
         XCTAssertTrue(composer.waitForExistence(timeout:15),"The native app must authorize group history before composing")
+        print("Native test group tap to authorized composer including introductions (ms):", Int(Date().timeIntervalSince(roomOpened) * 1000))
         let message = "Native acceptance " + UUID().uuidString
         composer.tap()
         composer.typeText(message)
@@ -64,6 +74,7 @@ final class NativeBackendUITests: XCTestCase {
             try await Task.sleep(for:.milliseconds(500))
         }
         XCTAssertNotNil(peerMessage,"A separate authenticated peer must observe the authoritative persisted message")
+        print("Native test send tap to independent peer visibility (ms):", Int(Date().timeIntervalSince(sentAt) * 1000))
         app.terminate()
         let initialEnvironment = app.launchEnvironment
         app.launchEnvironment.removeValue(forKey: "REEL_NATIVE_TEST_EMAIL")
@@ -73,9 +84,11 @@ final class NativeBackendUITests: XCTestCase {
                       "A cold launch must restore the persisted session without fixture sign-in")
         conversations.tap()
         XCTAssertTrue(room.waitForExistence(timeout:12))
+        let reopenStarted = Date()
         room.tap()
         XCTAssertTrue(app.staticTexts[message].firstMatch.waitForExistence(timeout:12),
                       "Restart must recover the acknowledged server message after response loss")
+        print("Native test group tap to restored message history (ms):", Int(Date().timeIntervalSince(reopenStarted) * 1000))
         XCTAssertEqual(app.staticTexts.matching(identifier:message).count,1)
         let (stored,verifiedStatus)=try await page(config,token:peer)
         XCTAssertEqual(verifiedStatus,200)
@@ -92,6 +105,22 @@ final class NativeBackendUITests: XCTestCase {
         let outsider = try await token(config,user:config.users[4])
         let (_,denied) = try await page(config,token:outsider)
         XCTAssertEqual(denied,403,"An independently authenticated outsider must reach the authorization gate")
+
+        app.tabBars.buttons["소셜링"].tap()
+        let appointments = app.buttons["그룹 약속"].firstMatch
+        XCTAssertTrue(appointments.waitForExistence(timeout:15))
+        appointments.tap()
+        let propose = app.buttons["이 시간과 장소 제안"].firstMatch
+        XCTAssertTrue(propose.waitForExistence(timeout:12), "The matched group's approved venue option must be actionable")
+        propose.tap()
+        let appointment = app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@", "native-appointment-")).firstMatch
+        XCTAssertTrue(appointment.waitForExistence(timeout:12), "The native proposal must appear after server acknowledgment")
+        appointment.tap()
+        let agree = app.buttons["이 약속에 동의"].firstMatch
+        XCTAssertTrue(agree.waitForExistence(timeout:12))
+        agree.tap()
+        XCTAssertTrue(app.buttons["동의 철회"].firstMatch.waitForExistence(timeout:12))
+        shot(app,"native-backend-appointment")
 
         let profile = app.tabBars.buttons["프로필"]
         profile.tap()
@@ -123,6 +152,87 @@ final class NativeBackendUITests: XCTestCase {
                       "The outsider's conversation request must complete before inspecting the room list")
         XCTAssertFalse(room.exists, "The outsider must not inherit the previous account's room")
         XCTAssertFalse(app.staticTexts[message].exists)
+    }
+
+    @MainActor
+    func testAcceptedPrivateConversationAndDisclosureWithdrawal() async throws {
+        continueAfterFailure = false
+        let raw = try XCTUnwrap(ProcessInfo.processInfo.environment["REEL_TEST_CONFIGURATION"])
+        let config = try JSONDecoder().decode(Configuration.self, from: Data(raw.utf8))
+        let chat = try XCTUnwrap(config.privateChat)
+        let message = try XCTUnwrap(config.privateMessage)
+        let momentID = try XCTUnwrap(config.moment)
+        let app = XCUIApplication()
+        app.launchArguments = ["-native-backend-test","-AppleLanguages","(ko)","-AppleLocale","ko_KR"]
+        app.launchEnvironment = [
+            "REEL_SUPABASE_URL": config.url.absoluteString,
+            "REEL_SUPABASE_PUBLISHABLE_KEY": config.key,
+            "REEL_NATIVE_TEST_EMAIL": config.users[0].email,
+            "REEL_NATIVE_TEST_PASSWORD": config.users[0].password,
+        ]
+        let conversations = app.tabBars.buttons["대화"]
+        XCTAssertTrue(conversations.waitForExistence(timeout:18))
+        conversations.tap()
+        let room = app.buttons["native-room-" + config.room].firstMatch
+        XCTAssertTrue(room.waitForExistence(timeout:12))
+        room.tap()
+        let moment = app.buttons["native-moment-" + momentID].firstMatch
+        XCTAssertTrue(moment.waitForExistence(timeout:12))
+        let openTime = Date()
+        moment.tap()
+        let heart = app.buttons["❤️ 0"].firstMatch
+        XCTAssertTrue(heart.waitForExistence(timeout:12), "Authorized media must render before reaction buttons appear")
+        print("Native test Moment tap to authorized photo rendering (ms):", Int(Date().timeIntervalSince(openTime) * 1000))
+        heart.tap()
+        XCTAssertTrue(app.buttons["❤️ 1"].firstMatch.waitForExistence(timeout:12))
+        shot(app,"native-backend-moment")
+        app.navigationBars["모먼트"].buttons.firstMatch.tap()
+        app.navigationBars["그룹 대화"].buttons.firstMatch.tap()
+
+        let direct = app.buttons["native-private-" + chat].firstMatch
+        XCTAssertTrue(direct.waitForExistence(timeout:12), "The accepted relationship must open a private chat")
+        direct.tap()
+        let composer = app.descendants(matching:.any).matching(identifier:"native-chat-composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout:12))
+        XCTAssertTrue(app.staticTexts[message].firstMatch.waitForExistence(timeout:12))
+        composer.tap()
+        composer.typeText("Native private reply")
+        app.buttons["보내기"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Native private reply"].firstMatch.waitForExistence(timeout:12))
+        let peer = try await token(config, user: config.users[2])
+        var received = false
+        for _ in 0..<12 {
+            struct PrivatePage: Decodable {
+                struct Post: Decodable { let text: String }
+                let posts: [Post]
+            }
+            let (body, status) = try await post(config.url.appending(path: "rest/v1/rpc/activity_connections"), key: config.key,
+                token: peer, body: ["action": "conversation", "body": ["scope": "private", "context": chat]])
+            XCTAssertEqual(status, 200)
+            let history = try JSONDecoder().decode(PrivatePage.self, from: body)
+            let replies = history.posts.filter { $0.text == "Native private reply" }
+            XCTAssertLessThanOrEqual(replies.count, 1)
+            if !replies.isEmpty { received = true; break }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        XCTAssertTrue(received, "The recipient must see the native private reply before withdrawal and logout")
+        shot(app,"native-backend-private")
+
+        app.navigationBars.firstMatch.buttons.firstMatch.tap()
+        app.tabBars.buttons["소셜링"].tap()
+        let privacy = app.buttons["그룹 공개 설정과 안전"].firstMatch
+        XCTAssertTrue(privacy.waitForExistence(timeout:12))
+        privacy.tap()
+        app.buttons["공개 동의 철회"].firstMatch.tap()
+        let confirm = app.buttons["공개 철회 및 나가기"]
+        XCTAssertTrue(confirm.waitForExistence(timeout:8))
+        confirm.tap()
+        XCTAssertTrue(app.navigationBars["소셜링"].waitForExistence(timeout:12))
+        XCTAssertFalse(privacy.exists)
+        app.tabBars.buttons["프로필"].tap()
+        app.buttons["로그아웃"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Apple로 로그인"].firstMatch.waitForExistence(timeout:12))
+        shot(app,"native-backend-privacy-sign-out")
     }
 
     private struct Page: Decodable {

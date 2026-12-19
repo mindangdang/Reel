@@ -10,6 +10,7 @@ const database = {
   'v174-messaging': [integration + 'v174-messaging.mjs'],
   'v174-push': [integration + 'v174-push.mjs'],
   'v174-native': [integration + 'v174-native.mjs'],
+  'native-product-journey': ['ios/tests/native-product-journey.mjs', '--api'],
   'push-lifecycle': [integration + 'push-lifecycle.mjs'],
   'v15-commitments': integration + 'v15-commitments.sql',
   'team-onboarding': [integration + 'team-onboarding.mjs'],

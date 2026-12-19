@@ -14,7 +14,7 @@ struct NativeConversationList: View {
     var body: some View {
         List {
             if let group, let room = group.room {
-                NavigationLink("내 그룹") { NativeGroupEntry(group: group, room: room, backend: backend) }
+                NavigationLink("내 그룹") { NativeGroupEntry(group: group, room: room, backend: backend, refreshGroup: load) }
                     .accessibilityIdentifier("native-room-" + room.uuidString.lowercased())
             }
             Section("참여한 그룹") {
@@ -36,6 +36,7 @@ struct NativeConversationList: View {
                             if let body = dialog.lastMessage { Text(body).lineLimit(1).foregroundStyle(.secondary) }
                         }
                     }
+                    .accessibilityIdentifier("native-private-" + dialog.id.uuidString.lowercased())
                 }
                 if loaded && direct.isEmpty && !busy && error == nil { Text("아직 개인 대화가 없어요.").foregroundStyle(.secondary) }
             }
@@ -69,9 +70,11 @@ struct NativeConversationList: View {
 
 struct NativeGroupEntry: View {
     @State var group: NativeGroup
+    @Environment(\.dismiss) private var dismiss
     let room: UUID
     let backend: ReelBackend
     @State private var error: String?
+    var refreshGroup: () async -> Void = {}
     @State private var submitting = false
     private struct Review: Encodable { let id: UUID; let peer: UUID }
 
@@ -79,8 +82,17 @@ struct NativeGroupEntry: View {
         if group.introRequired == true {
             List {
                 Section("그룹 멤버") {
-                    ForEach(group.intro) { person in
-                        Button(person.name + " 소개 확인") { review(person.id) }.disabled(submitting)
+                    if let person = group.intro.first(where: { !$0.seen }) {
+                        NavigationLink(person.name + " 프로필 보기") { NativePeerProfile(person: person.id, backend: backend) }
+                        Button(person.name + " 소개 확인") { review(person.id) }
+                            .accessibilityIdentifier("native-intro-" + person.id.uuidString.lowercased())
+                            .disabled(submitting)
+                    }
+                }
+                NavigationLink("그룹 공개 설정과 안전") {
+                    NativeGroupSettings(group: group, room: room, backend: backend) {
+                        await refreshGroup()
+                        dismiss()
                     }
                 }
                 if let error { Text(error) }
@@ -98,6 +110,106 @@ struct NativeGroupEntry: View {
             defer { submitting = false }
             do { group = try await backend.action("friend_group", "review", Review(id: room, peer: id)); error = nil }
             catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+struct NativeGroupSettings: View {
+    private enum Exit: String, Identifiable {
+        case leave, revoke
+        var id: Self { self }
+        var confirmation: String {
+            switch self {
+            case .leave: "그룹 소개와 채팅은 닫혀요. 이미 수락한 관계와 내 결제 및 반환 기록은 보존돼요."
+            case .revoke: "공개 동의를 철회하면 그룹에서 나가고 새 매칭을 신청할 수 없어요. 이미 확정한 약속과 관계는 보존돼요."
+            }
+        }
+    }
+
+    private struct LeaveRequest: Encodable { let groupId: UUID }
+
+    @State var group: NativeGroup
+    let room: UUID
+    let backend: ReelBackend
+    let refreshGroup: () async -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var pendingExit: Exit?
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var accessEnded = false
+
+    var body: some View {
+        Form {
+            if accessEnded {
+                Text("이 그룹의 공개 설정과 대화가 닫혔어요.").foregroundStyle(.secondary)
+            } else {
+                if let prefs = group.prefs {
+                    Section("개인 요청") {
+                        Toggle("그룹원의 개인 요청 받기", isOn: Binding(get: { prefs.receive }, set: { receive in
+                            save(.init(shareBasics: prefs.shareBasics, sharePhoto: prefs.sharePhoto, receive: receive))
+                        }))
+                    }
+                }
+                Section("그룹원") {
+                    ForEach(group.intro) { person in
+                        NavigationLink(person.name) { NativePeerProfile(person: person.id, backend: backend) }
+                        NavigationLink(person.name + " 안전 및 신고") { NativePeerSafety(person: person.id, backend: backend) }
+                    }
+                    if group.intro.isEmpty { Text("표시할 그룹원이 없어요.").foregroundStyle(.secondary) }
+                }
+                Section("공개 설정") {
+                    if group.prefs != nil {
+                        Button("공개 동의 철회", role: .destructive) { pendingExit = .revoke }
+                    }
+                    Button("친구 그룹 나가기", role: .destructive) { pendingExit = .leave }
+                }
+            }
+            if busy { ProgressView() }
+            if let problem { Text(problem).foregroundStyle(.secondary) }
+        }
+        .disabled(busy)
+        .navigationTitle("그룹 공개 설정과 안전")
+        .confirmationDialog("그룹 이용을 종료할까요?", isPresented: Binding(
+            get: { pendingExit != nil }, set: { if !$0 { pendingExit = nil } }
+        ), titleVisibility: .visible, presenting: pendingExit) { exit in
+            Button(exit == .revoke ? "공개 철회 및 나가기" : "친구 그룹 나가기", role: .destructive) {
+                if exit == .revoke {
+                    save(.init(shareBasics: false, sharePhoto: false, receive: group.prefs?.receive ?? false))
+                } else {
+                    update {
+                        let _: IgnoredResponse = try await backend.action("app_command", "leave_group", LeaveRequest(groupId: room))
+                        return nil
+                    }
+                }
+            }
+        } message: { exit in
+            Text(exit.confirmation)
+        }
+    }
+
+    private func save(_ privacy: NativeGroup.Privacy) {
+        update { try await backend.action("friend_group", "privacy", privacy) }
+    }
+
+    private func update(_ operation: @escaping () async throws -> NativeGroup?) {
+        guard !busy, let lease = backend.identity else { return }
+        busy = true
+        problem = nil
+        Task {
+            defer { busy = false }
+            do {
+                let updated = try await operation()
+                try backend.verify(lease)
+                if let updated, updated.room == room {
+                    group = updated
+                } else {
+                    accessEnded = true
+                    await backend.images.invalidate(lease.account)
+                    try backend.verify(lease)
+                    await refreshGroup()
+                    dismiss()
+                }
+            } catch { if backend.identity == lease { problem = error.localizedDescription } }
         }
     }
 }
