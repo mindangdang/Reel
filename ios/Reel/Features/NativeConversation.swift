@@ -19,6 +19,9 @@ struct NativeMessage: Identifiable {
 
     struct MomentReference: Decodable { let id: UUID; let caption: String? }
 
+    var replyPreview: String { moment?.caption ?? text ?? "공유한 사진" }
+    var canReply: Bool { local == nil && (text != nil || moment != nil) }
+
     static func pending(_ item: PendingMessage) -> Self {
         Self(id: item.acknowledgement?.id ?? item.id, clientId: item.id, text: item.text, name: nil,
              createdAt: item.acknowledgement?.createdAt ?? ISO8601DateFormatter().string(from: item.created),
@@ -34,11 +37,13 @@ private struct GroupMessage: Decodable {
     let name: String?
     let createdAt: String
     let replyText: String?
+    let replyMomentId: UUID?
     let moment: NativeMessage.MomentReference?
 
     func display(owner: UUID) -> NativeMessage {
         NativeMessage(id: id, clientId: clientId, text: text, name: name, createdAt: createdAt,
-                      mine: author == owner, replyText: replyText, moment: moment, local: nil)
+                      mine: author == owner, replyText: replyMomentId == nil ? replyText : "공유한 사진",
+                      moment: moment, local: nil)
     }
 }
 
@@ -396,9 +401,8 @@ struct NativeConversationView: View {
                         if let moment = message.moment {
                             NavigationLink(moment.caption ?? "모먼트 사진") {
                                 NativeMomentDetail(reference: moment, room: model.conversation.id, message: message.id,
-                                                   mine: message.mine, backend: model.backend) {
-                                    Task { await model.load(cursor: nil) }
-                                }
+                                                   mine: message.mine, backend: model.backend, onReply: { selectReply(message) },
+                                                   onDelete: { Task { await model.load(cursor: nil) } })
                             }
                             .accessibilityIdentifier("native-moment-" + moment.id.uuidString.lowercased())
                         }
@@ -406,8 +410,8 @@ struct NativeConversationView: View {
                         if let item = message.local { pendingActions(item) }
                     }.id(message.id)
                     .swipeActions(allowsFullSwipe: false) {
-                        if model.conversation.scope == .group && message.local == nil && message.text != nil {
-                            Button("답장") { model.promptID = nil; model.reply = message; composerFocused = true }
+                        if model.conversation.scope == .group && message.canReply {
+                            Button("답장") { selectReply(message) }
                         }
                         if !message.mine && message.local == nil {
                             Button(role: .destructive) { reporting = message } label: { Label("신고", systemImage: "flag") }
@@ -440,7 +444,7 @@ struct NativeConversationView: View {
             if model.ready && !model.revoked {
                 VStack(spacing: 5) {
                     if let reply = model.reply {
-                        HStack { Text(reply.text ?? "").lineLimit(1); Spacer(); Button("답장 취소") { model.reply = nil } }
+                        HStack { Text(reply.replyPreview).lineLimit(1); Spacer(); Button("답장 취소") { model.reply = nil } }
                     }
                     if model.promptID != nil {
                         HStack { Text("추천 질문에 답하는 중"); Spacer(); Button("취소") { model.promptID = nil } }
@@ -458,6 +462,12 @@ struct NativeConversationView: View {
             if phase == .background { model.suspend() }
         }
         .onDisappear { model.suspend() }
+    }
+
+    private func selectReply(_ message: NativeMessage) {
+        model.promptID = nil
+        model.reply = message
+        composerFocused = true
     }
 
     @ViewBuilder private func pendingActions(_ item: PendingMessage) -> some View {

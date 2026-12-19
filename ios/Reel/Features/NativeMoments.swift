@@ -163,6 +163,7 @@ struct NativeMomentDetail: View {
     let message: UUID
     let mine: Bool
     let backend: ReelBackend
+    let onReply: () -> Void
     let onDelete: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -194,6 +195,7 @@ struct NativeMomentDetail: View {
                                 .buttonStyle(.bordered)
                         }
                     }
+                    Button("사진에 답장") { onReply(); dismiss() }
                     if mine { Button("모먼트 삭제", role: .destructive) { confirmsDelete = true } }
                 }
                 if let problem { Text(problem); Button("다시 확인") { Task { await load() } } }

@@ -94,6 +94,13 @@ final class NativeBackendUITests: XCTestCase {
         XCTAssertEqual(verifiedStatus,200)
         XCTAssertEqual(try JSONDecoder().decode(Page.self,from:stored).items.filter { $0.text == message }.count,1)
         shot(app,"native-backend-message-recovered")
+
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.state == .runningBackgroundSuspended || app.wait(for: .runningBackground, timeout: 12),
+                      "The authenticated app must enter the background")
+        app.activate()
+        XCTAssertTrue(app.staticTexts[message].firstMatch.waitForExistence(timeout:12),
+                      "Returning to the foreground must preserve the authorized conversation")
         for user in config.users[2...3] {
             let member = try await token(config, user:user)
             let (data,status) = try await page(config,token:member)
@@ -186,7 +193,25 @@ final class NativeBackendUITests: XCTestCase {
         heart.tap()
         XCTAssertTrue(app.buttons["❤️ 1"].firstMatch.waitForExistence(timeout:12))
         shot(app,"native-backend-moment")
-        app.navigationBars["모먼트"].buttons.firstMatch.tap()
+        app.buttons["사진에 답장"].tap()
+        let groupComposer = app.descendants(matching: .any).matching(identifier: "native-chat-composer").firstMatch
+        XCTAssertTrue(groupComposer.waitForExistence(timeout: 12))
+        groupComposer.tap()
+        groupComposer.typeText("Native Moment reply")
+        app.buttons["보내기"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Native Moment reply"].firstMatch.waitForExistence(timeout: 12))
+        let peer = try await token(config, user: config.users[2])
+        var replyFound = false
+        for _ in 0..<12 {
+            let (body, status) = try await page(config, token: peer)
+            XCTAssertEqual(status, 200)
+            let rows = try JSONDecoder().decode(Page.self, from: body).items
+            let replies = rows.filter { $0.text == "Native Moment reply" && $0.replyMomentId?.uuidString.lowercased() == momentID }
+            XCTAssertLessThanOrEqual(replies.count, 1)
+            if !replies.isEmpty { replyFound = true; break }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        XCTAssertTrue(replyFound, "An independent member must see one reply referencing the authorized Moment")
         app.navigationBars["그룹 대화"].buttons.firstMatch.tap()
 
         let direct = app.buttons["native-private-" + chat].firstMatch
@@ -199,7 +224,6 @@ final class NativeBackendUITests: XCTestCase {
         composer.typeText("Native private reply")
         app.buttons["보내기"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Native private reply"].firstMatch.waitForExistence(timeout:12))
-        let peer = try await token(config, user: config.users[2])
         var received = false
         for _ in 0..<12 {
             struct PrivatePage: Decodable {
@@ -236,7 +260,12 @@ final class NativeBackendUITests: XCTestCase {
     }
 
     private struct Page: Decodable {
-        struct Message: Decodable { let id: UUID; let text: String?; let clientId: UUID? }
+        struct Message: Decodable {
+            let id: UUID
+            let text: String?
+            let clientId: UUID?
+            let replyMomentId: UUID?
+        }
         let items: [Message]
     }
 
