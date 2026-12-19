@@ -13,11 +13,55 @@ final class NativeBackendUITests: XCTestCase {
         let privateMessage: String?
         let moment: String?
         let momentJPEG: String?
+        let invitation: URL?
 
         func inRoom(_ room: String) -> Self {
             Self(url: url, key: key, room: room, candidate: candidate, users: users,
-                 appointment: appointment, interest: interest, privateMessage: privateMessage, moment: moment, momentJPEG: momentJPEG)
+                 appointment: appointment, interest: interest, privateMessage: privateMessage, moment: moment,
+                 momentJPEG: momentJPEG, invitation: invitation)
         }
+    }
+
+    @MainActor
+    func testAcceptTeamInviteAndStartMatching() throws {
+        continueAfterFailure = false
+        let raw = try XCTUnwrap(ProcessInfo.processInfo.environment["REEL_TEST_CONFIGURATION"])
+        let config = try JSONDecoder().decode(Configuration.self, from: Data(raw.utf8))
+        let invite = try XCTUnwrap(config.invitation)
+        XCTAssertTrue(["127.0.0.1", "localhost", "::1"].contains(config.url.host ?? ""))
+        XCTAssertEqual(invite.scheme, "reel")
+        XCTAssertEqual(invite.host, "friend-team-invite")
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-native-backend-test", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
+        app.launchEnvironment = [
+            "REEL_SUPABASE_URL": config.url.absoluteString,
+            "REEL_SUPABASE_PUBLISHABLE_KEY": config.key,
+            "REEL_NATIVE_TEST_EMAIL": config.users[0].email,
+            "REEL_NATIVE_TEST_PASSWORD": config.users[0].password,
+        ]
+        app.launch()
+        let matching = app.tabBars.buttons["소셜링"]
+        XCTAssertTrue(matching.waitForExistence(timeout: 18))
+        app.open(invite)
+        let accept = app.buttons["친구 초대 수락"]
+        XCTAssertTrue(accept.waitForExistence(timeout: 12), "The live invitation must open the Friends tab")
+        accept.tap()
+        XCTAssertTrue(app.staticTexts["함께할 친구와 연결됐어요."].waitForExistence(timeout: 12))
+        shot(app, "native-backend-invitation")
+
+        matching.tap()
+        let people = app.descendants(matching: .any)["native-match-peer"].firstMatch
+        XCTAssertTrue(people.waitForExistence(timeout: 12))
+        people.tap()
+        app.buttons["네이티브 참여자 2"].firstMatch.tap()
+        let districts = app.descendants(matching: .any)["native-match-district"].firstMatch
+        XCTAssertTrue(districts.waitForExistence(timeout: 12))
+        districts.tap()
+        app.buttons["마포구"].firstMatch.tap()
+        app.buttons["신청 시작"].tap()
+        XCTAssertTrue(app.buttons["신청 조건 보기"].waitForExistence(timeout: 12))
+        shot(app, "native-backend-matching-started")
     }
 
     @MainActor

@@ -91,7 +91,7 @@ jobs:
       - name: Export screenshots from the native test runs
         if: always()
         run: |
-          for result in ReelNativeBackend ReelNativeBackend-Privacy ReelUITests; do
+          for result in ReelNativeBackend-Invitation ReelNativeBackend ReelNativeBackend-Privacy ReelUITests; do
             if test -f "$RUNNER_TEMP/$result.xcresult/Info.plist"; then
               xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$result.xcresult" --output-path "$RUNNER_TEMP/$result-screenshots"
             fi

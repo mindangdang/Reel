@@ -184,6 +184,7 @@ final class NativeMatchingModel {
 
 struct NativeMatchingView: View {
     @State var model: NativeMatchingModel
+    let isSelected: Bool
     @Environment(\.scenePhase) private var scenePhase
     @Environment(OnboardingModel.self) private var onboarding
     @State private var peer: UUID?
@@ -237,8 +238,8 @@ struct NativeMatchingView: View {
         }
         .navigationTitle("소셜링")
         .refreshable { await model.refresh() }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
+        .task(id: isSelected && scenePhase == .active) {
+            guard isSelected && scenePhase == .active else { return }
             await model.refresh()
             while !Task.isCancelled && model.application?.open == true {
                 do { try await Task.sleep(for: .seconds(15)) } catch { break }
@@ -264,11 +265,13 @@ struct NativeMatchingView: View {
                     Text("친구 선택").tag(UUID?.none)
                     ForEach(model.peers) { friend in Text(friend.name).tag(Optional(friend.id)) }
                 }
+                .accessibilityIdentifier("native-match-peer")
                 Picker("활동", selection: $activity) { ForEach(activities, id: \.0) { Text($0.1).tag($0.0) } }
                 Picker("만날 지역", selection: $district) {
                     Text("지역 선택").tag("")
                     ForEach(model.districts, id: \.self) { Text($0).tag($0) }
                 }
+                .accessibilityIdentifier("native-match-district")
                 Picker("목적", selection: $purpose) { ForEach(purposes, id: \.0) { Text($0.1).tag($0.0) } }
                 Button("신청 시작") {
                     guard let peer else { return }

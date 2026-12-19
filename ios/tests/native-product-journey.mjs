@@ -90,19 +90,40 @@ export async function prepareNativeProductJourney() {
   }
 
   const participants = users.slice(0, 4);
+  const configuration = { url: env.API_URL, key: env.PUBLISHABLE_KEY, users: users.map(({ credentials }) => credentials) };
+  const fixture = { env, sql, participants, outsider: users[4] };
+  const token = await issueTeamInvitation(participants[1]);
+  return { configuration, fixture, invitation: 'reel://friend-team-invite/' + token };
+}
+
+async function issueTeamInvitation(user) {
+  const token = randomBytes(32).toString('hex');
+  const invitation = await user.call('native_team_v1', 'issue', { token });
+  assert.ok(invitation.issuedInviteId);
+  return token;
+}
+
+export async function stageNativeProductMatching({ participants, sql }) {
   const units = [];
   for (let i = 0; i < participants.length; i += 2) {
     const [owner, partner] = participants.slice(i, i + 2);
-    const token = randomBytes(32).toString('hex');
-    const invitation = await owner.call('native_team_v1', 'issue', { token });
-    assert.ok(invitation.issuedInviteId);
-    await partner.call('native_team_v1', 'accept', { token });
+    const startedByPrimary = i === 0;
+    if (!startedByPrimary) {
+      const token = await issueTeamInvitation(owner);
+      await partner.call('native_team_v1', 'accept', { token });
+    }
     const team = await owner.call('native_team_v1', 'status');
-    assert.equal(team.team.partnerId, partner.credentials.id);
-    assert.equal((await partner.call('native_team_v1', 'status')).team.partnerId, owner.credentials.id);
-    const unit = await owner.call('socialing', 'start_team', {
-      peer: partner.credentials.id, activity: 'boardgame', district, purpose: 'friend',
-    });
+    assert.equal(team.team?.partnerId, partner.credentials.id);
+    assert.equal((await partner.call('native_team_v1', 'status')).team?.partnerId, owner.credentials.id);
+    const unit = startedByPrimary
+      ? await owner.call('socialing', 'status')
+      : await owner.call('socialing', 'start_team', {
+        peer: partner.credentials.id, activity: 'boardgame', district, purpose: 'friend',
+      });
+    assert.ok(unit?.id, 'The primary actor must have started the matching application');
+    assert.equal(unit.activity, 'boardgame');
+    assert.equal(unit.district, district);
+    assert.equal(unit.purpose, 'friend');
     const conditions = {
       id: unit.id, version: unit.version, windows, activities: ['board-games', 'cafe'],
       budget: 20000, consent: true, relationshipIntent: 1, genders: ['여성', '남성'], openToNew: true,
@@ -129,9 +150,7 @@ export async function prepareNativeProductJourney() {
       });
     }
   }
-  const configuration = { url: env.API_URL, key: env.PUBLISHABLE_KEY, candidate, users: users.map(({ credentials }) => credentials) };
-  const fixture = { env, sql, participants, outsider: users[4] };
-  return { configuration, fixture };
+  return candidate;
 }
 
 export async function verifyNativeProductAssignment({ sql, participants, outsider }) {
@@ -323,13 +342,18 @@ export async function verifyNativeProductRevocation({ env, sql, participants, ou
 }
 
 if (process.argv.includes('--api')) {
-  const { configuration, fixture } = await prepareNativeProductJourney();
-  const [primary] = fixture.participants;
+  const { fixture, invitation } = await prepareNativeProductJourney();
+  const [primary, partner] = fixture.participants;
+  await primary.call('native_team_v1', 'accept', { token: new URL(invitation).pathname.slice(1) });
+  await primary.call('socialing', 'start_team', {
+    peer: partner.credentials.id, activity: 'boardgame', district, purpose: 'friend',
+  });
+  const candidate = await stageNativeProductMatching(fixture);
   const review = await primary.call('socialing', 'round_status');
   assert.equal(review.assignment, null);
   assert.equal(review.submitted, false);
   await primary.call('socialing', 'round_choices', {
-    id: review.unit, round: review.round, choices: [configuration.candidate],
+    id: review.unit, round: review.round, choices: [candidate],
   });
   Object.assign(fixture, await verifyNativeProductAssignment(fixture));
   const { room } = fixture;

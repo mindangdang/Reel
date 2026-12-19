@@ -15,7 +15,7 @@ struct NativeHomeView: View {
     var body: some View {
         TabView(selection:$tab) {
             if let backend = service.backend {
-                NavigationStack { NativeMatchingView(model: NativeMatchingModel(backend: backend)) }
+                NavigationStack { NativeMatchingView(model: NativeMatchingModel(backend: backend), isSelected: tab == 0) }
                     .tabItem { Label("소셜링", systemImage: "person.2.wave.2") }.tag(0)
                 NavigationStack { NativeActivities(backend: backend, region: service.progress?.region ?? "") }
                     .tabItem { Label("활동", systemImage: "calendar") }.tag(4)
@@ -56,6 +56,9 @@ struct NativeHomeView: View {
                     await service.push?.onSession(prefs.notificationsEnabled)
                 } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
             }
+        }
+        .onChange(of: service.incomingState, initial: true) { _, state in
+            if state != nil { tab = 2 }
         }
         .onChange(of: service.push?.destination?.routeID) { _, _ in
             guard let route = service.push?.destination else { return }

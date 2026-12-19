@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import jpeg from 'jpeg-js';
 import {
-  advanceNativeProductJourney, prepareNativeProductJourney, verifyNativeProductAssignment,
+  advanceNativeProductJourney, prepareNativeProductJourney, stageNativeProductMatching, verifyNativeProductAssignment,
   verifyNativeProductRelationship, verifyNativeProductRevocation,
 } from './native-product-journey.mjs';
 
@@ -14,7 +14,7 @@ assert.match(sim ?? '', /^[0-9A-Fa-f-]{36}$/);
 assert.ok(derived);
 assert.ok(result?.endsWith('.xcresult'));
 
-const { configuration, fixture } = await prepareNativeProductJourney();
+const { configuration, fixture, invitation } = await prepareNativeProductJourney();
 function runTest(method, path, config) {
   const args = ['test', '-project', 'Reel.xcodeproj', '-scheme', 'Reel', '-destination', 'platform=iOS Simulator,id=' + sim,
     '-derivedDataPath', derived + '/debug', '-only-testing:ReelUITests/NativeBackendUITests/' + method,
@@ -27,6 +27,10 @@ function runTest(method, path, config) {
   });
 }
 
+runTest('testAcceptTeamInviteAndStartMatching', result.replace(/\.xcresult$/, '-Invitation.xcresult'), {
+  ...configuration, invitation,
+});
+configuration.candidate = await stageNativeProductMatching(fixture);
 runTest('testGroupMessageFromNativeUIReachesAuthorizedPeerOnly', result, configuration);
 Object.assign(fixture, await verifyNativeProductAssignment(fixture));
 const activity = await advanceNativeProductJourney(fixture, { nativeProposal: true });
