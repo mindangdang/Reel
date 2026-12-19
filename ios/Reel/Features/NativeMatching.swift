@@ -30,7 +30,16 @@ struct NativeGroup: Decodable {
     struct Privacy: Codable { let shareBasics: Bool; let sharePhoto: Bool; let receive: Bool }
     let intro: [Intro]
     let prefs: Privacy?
-    let members: [ReelFriend]
+    struct Member: Decodable, Identifiable {
+        let id: UUID
+        let name: String
+        let connected: Bool?
+        let receive: Bool?
+        let relationshipAllowed: Bool?
+
+        var canPropose: Bool { connected == true && receive == true && relationshipAllowed == true }
+    }
+    let members: [Member]
     struct Socialing: Decodable { let match: UUID? }
     let socialing: Socialing?
 }

@@ -893,7 +893,10 @@ if (mode === 'benchmark-socialing') {
   rpc(2, 'friend_activity', 'vote', { ...activity, choices: [1] });
   rpc(1, 'friend_activity', 'confirm', { ...activity, option: 1 });
   assert.equal(wallet(2).entries.filter((entry) => entry.reason === 'confirmed').length, 1);
-  const pair = { ...proposal, id: '93000000-0000-4000-8000-000000000002', peer: uid(2) };
+  const pairStart = run(`select (${quote(starts)}::timestamptz + interval '1 day')::text;`);
+  const pair = { ...proposal, id: '93000000-0000-4000-8000-000000000002', peer: uid(2), options: [pairStart] };
+  const pairActivity = { room, id: pair.id };
+  const pairConfirmation = { ...pairActivity, option: 1, venueId: 'mangwon' };
   const balance = wallet(1).balance;
   rpc(1, 'friend_activity', 'propose', pair);
   rpc(1, 'friend_activity', 'propose', pair);
@@ -901,7 +904,21 @@ if (mode === 'benchmark-socialing') {
   assert.ok(!wallet(1).entries.some((entry) => entry.reason === 'pair'));
   assert.ok(rpc(2, 'friend_activity', 'list', { room }).some((entry) => entry.id === pair.id));
   assert.ok(!rpc(3, 'friend_activity', 'list', { room }).some((entry) => entry.id === pair.id));
-  rejected(3, 'friend_activity', 'vote', { room, id: pair.id, choices: [1] }, '확인할 수 없는 활동');
+  rejected(3, 'friend_activity', 'vote', { ...pairActivity, choices: [1] }, '확인할 수 없는 활동');
+  rpc(1, 'friend_activity', 'vote', { ...pairActivity, choices: [1] });
+  rejected(1, 'friend_activity', 'confirm', pairConfirmation, '최소 인원');
+  rpc(2, 'friend_activity', 'vote', { ...pairActivity, choices: [1] });
+  rpc(1, 'friend_activity', 'confirm', pairConfirmation);
+  const pairState = (slot) => rpc(slot, 'friend_activity', 'list', { room }).find(({ id }) => id === pair.id);
+  assert.equal(pairState(2).private, true);
+  assert.equal(pairState(2).depositRequired, true);
+  assert.equal(pairState(2).commitmentStarted, true);
+  assert.equal(pairState(2).experienceFlow, false);
+  assert.equal(pairState(3), undefined);
+  const pairDeposit = { id: pair.id, version: 1, amount: 5000, agreed: true };
+  assert.equal(rpc(2, 'friend_commitment', 'status', pairDeposit).minimum, 2);
+  assert.equal(rpc(3, 'friend_commitment', 'status', pairDeposit), null);
+  rpc(1, 'friend_commitment', 'cancel', { ...pairDeposit });
 
   run("begin; " + [1, 2, 3, 4, 5].map((n) =>
     `select app_private.friend_points_record('${uid(4)}','confirmed','cap:${n}',null,null);`).join(' ') + ' commit;');

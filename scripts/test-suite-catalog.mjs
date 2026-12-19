@@ -27,6 +27,7 @@ const database = {
   'joint-enrollment': [integration + 'supplier-programs.mjs', 'joint-business'],
   'activity-connections': [integration + 'supplier-programs.mjs', 'activity-connections'],
   'community-quality': [integration + 'supplier-programs.mjs', 'community-quality'],
+  'group-program-recall': [integration + 'supplier-programs.mjs', 'group-program-recall'],
 };
 const benchmarks = {
   'native-api': [integration + 'v174-api-benchmark.mjs'],

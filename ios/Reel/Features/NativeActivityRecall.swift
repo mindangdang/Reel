@@ -92,7 +92,7 @@ struct NativeActivityRecall: View {
         let wallet: Wallet
     }
 
-    private struct PaidInterest: Encodable {
+    private struct CrossGroupInterest: Encodable {
         let scope = "recall"
         let id: UUID
         let peer: UUID
@@ -116,9 +116,9 @@ struct NativeActivityRecall: View {
     @State private var issue: String?
     @State private var writing = false
     @State private var confirmingWithdrawal = false
-    @State private var paidQuote: CrossGroupQuote?
-    @State private var paidProblem: String?
-    @State private var paidRecipient: Participant?
+    @State private var crossGroupQuote: CrossGroupQuote?
+    @State private var crossGroupProblem: String?
+    @State private var crossGroupRecipient: Participant?
     @State private var sent: Set<UUID> = []
 
     private var input: NativeRecallFilters? {
@@ -136,8 +136,8 @@ struct NativeActivityRecall: View {
                     if results.isEmpty {
                         Text("일치하는 공동 참석자가 없어요.").foregroundStyle(.secondary)
                     }
-                    if let paidProblem {
-                        Text(paidProblem).foregroundStyle(.secondary)
+                    if let crossGroupProblem {
+                        Text(crossGroupProblem).foregroundStyle(.secondary)
                         Button("관심 요청 조건 다시 확인") { restartSearch() }.disabled(writing)
                     }
                     ForEach(results) { participant in
@@ -170,14 +170,16 @@ struct NativeActivityRecall: View {
         .onDisappear {
             results = nil
             status = nil
-            paidQuote = nil
-            paidRecipient = nil
+            crossGroupQuote = nil
+            crossGroupRecipient = nil
         }
         .confirmationDialog("다른 그룹 친구에게 관심을 보낼까요?", isPresented: Binding(
-            get: { paidRecipient != nil }, set: { if !$0 { paidRecipient = nil } }
-        ), presenting: paidRecipient) { participant in
-            if let paidQuote {
-                Button("\(paidQuote.wallet.cost.recall)C로 보내기") { sendPaidInterest(participant.id) }
+            get: { crossGroupRecipient != nil }, set: { if !$0 { crossGroupRecipient = nil } }
+        ), presenting: crossGroupRecipient) { participant in
+            if let crossGroupQuote {
+                Button(crossGroupQuote.wallet.cost.recall > 0 ? "\(crossGroupQuote.wallet.cost.recall)C로 보내기" : "관심 보내기") {
+                    sendCrossGroupInterest(participant.id)
+                }
             }
         } message: { participant in
             Text("\(participant.nickname) 님이 수락하면 개인 대화가 열려요.")
@@ -247,10 +249,12 @@ struct NativeActivityRecall: View {
                 }
             }
             if status.ended {
-                if let quote = paidQuote, quote.peers.contains(participant.id) {
+                if let quote = crossGroupQuote, quote.peers.contains(participant.id) {
                     if sent.contains(participant.id) { Text("관심을 보냈어요.").foregroundStyle(.secondary) }
                     else {
-                        Button("다른 그룹 친구에게 관심 · \(quote.wallet.cost.recall)C") { paidRecipient = participant }
+                        Button(quote.wallet.cost.recall > 0 ? "다른 그룹 친구에게 관심 · \(quote.wallet.cost.recall)C" : "다른 그룹 친구에게 관심") {
+                            crossGroupRecipient = participant
+                        }
                             .disabled(writing || quote.wallet.balance < quote.wallet.cost.recall)
                         if quote.wallet.balance < quote.wallet.cost.recall {
                             Text("사용할 수 있는 크레딧이 부족해요.").font(.footnote).foregroundStyle(.secondary)
@@ -276,9 +280,9 @@ struct NativeActivityRecall: View {
 
     private func restartSearch() {
         results = nil
-        paidQuote = nil
-        paidProblem = nil
-        paidRecipient = nil
+        crossGroupQuote = nil
+        crossGroupProblem = nil
+        crossGroupRecipient = nil
         issue = nil
         busy = scenePhase == .active
         request = UUID()
@@ -300,23 +304,23 @@ struct NativeActivityRecall: View {
             results = rows
             issue = nil
             if latest.ended, let rows, !rows.isEmpty {
-                await refreshPaidQuote(operation: operation, identity: identity, resultIDs: Set(rows.map(\.id)))
+                await refreshCrossGroupQuote(operation: operation, identity: identity, resultIDs: Set(rows.map(\.id)))
             } else {
-                paidQuote = nil
-                paidProblem = nil
+                crossGroupQuote = nil
+                crossGroupProblem = nil
             }
             return true
         } catch {
             guard !Task.isCancelled, operation == request, scenePhase == .active, backend.identity == identity else { return false }
             status = nil
             results = nil
-            paidQuote = nil
+            crossGroupQuote = nil
             issue = error.localizedDescription
             return false
         }
     }
 
-    private func refreshPaidQuote(operation: UUID, identity: SessionIdentity, resultIDs: Set<UUID>) async {
+    private func refreshCrossGroupQuote(operation: UUID, identity: SessionIdentity, resultIDs: Set<UUID>) async {
         do {
             let eligible: [UUID] = try await backend.action("friend_program", "recall_peers", NativeID(id: session))
             let peers = resultIDs.intersection(eligible)
@@ -327,33 +331,33 @@ struct NativeActivityRecall: View {
                 quote = CrossGroupQuote(peers: peers, wallet: wallet)
             }
             guard !Task.isCancelled, operation == request, scenePhase == .active, backend.identity == identity else { return }
-            paidQuote = quote
-            paidProblem = nil
+            crossGroupQuote = quote
+            crossGroupProblem = nil
         } catch {
             guard !Task.isCancelled, operation == request, scenePhase == .active, backend.identity == identity else { return }
-            paidQuote = nil
-            paidProblem = "관심 요청 조건을 불러오지 못했어요."
+            crossGroupQuote = nil
+            crossGroupProblem = "관심 요청 조건을 불러오지 못했어요."
         }
     }
 
-    private func sendPaidInterest(_ peer: UUID) {
-        guard !writing, let identity = backend.identity, let quote = paidQuote, quote.peers.contains(peer),
+    private func sendCrossGroupInterest(_ peer: UUID) {
+        guard !writing, let identity = backend.identity, let quote = crossGroupQuote, quote.peers.contains(peer),
               quote.wallet.balance >= quote.wallet.cost.recall, !sent.contains(peer) else { return }
         writing = true
-        paidProblem = nil
+        crossGroupProblem = nil
         request = UUID()
         Task {
             defer { writing = false }
             do {
-                let acknowledged: Bool = try await backend.action("friend_points", "interest", PaidInterest(id: session, peer: peer))
+                let acknowledged: Bool = try await backend.action("friend_points", "interest", CrossGroupInterest(id: session, peer: peer))
                 guard backend.identity == identity, scenePhase == .active else { return }
                 if acknowledged {
                     sent.insert(peer)
                     restartSearch()
-                } else { paidProblem = "관심을 보내지 못했어요. 다시 확인해 주세요." }
+                } else { crossGroupProblem = "관심을 보내지 못했어요. 다시 확인해 주세요." }
             } catch {
                 guard backend.identity == identity, scenePhase == .active else { return }
-                paidProblem = error.localizedDescription
+                crossGroupProblem = error.localizedDescription
             }
         }
     }
@@ -367,7 +371,7 @@ struct NativeActivityRecall: View {
         if action == "consent", !enabled {
             filters = nil
             results = nil
-            paidQuote = nil
+            crossGroupQuote = nil
         }
         Task {
             defer { writing = false }

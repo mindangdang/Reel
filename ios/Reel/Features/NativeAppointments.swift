@@ -10,6 +10,7 @@ struct NativeAppointment: Decodable {
     let amount: Int
     let funded: Int
     let creditMode: Bool?
+    let mock: Bool?
     let canCancel: Bool
     let canWithdraw: Bool
     let canDeposit: Bool
@@ -59,7 +60,6 @@ private struct PlanChoice: Encodable {
     let direct: Terms?
 }
 private struct FollowupWindows: Encodable { let match: UUID; let windows: [MatchWindows]; let preferredActivity: String? }
-private struct AppointmentActivity: Decodable, Identifiable { let id: UUID; let title: String }
 private struct AppointmentAgreement: Decodable { let count: Int; let required: Int; let version: Int; let canAgree: Bool; let agreed: Bool }
 private struct AppointmentWrite: Encodable {
     let id: UUID
@@ -86,7 +86,8 @@ struct NativeAppointmentsView: View {
     let room: UUID
     var match: UUID? = nil
     let backend: ReelBackend
-    @State private var activities: [AppointmentActivity] = []
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var activities: [NativeGroupActivity] = []
     @State private var plan: AppointmentPlan?
     @State private var error: String?
     @State private var busy = false
@@ -134,8 +135,13 @@ struct NativeAppointmentsView: View {
             NavigationLink("장소 혜택") { NativeVenueBenefits(room: room, backend: backend) }
             Section("현재 및 지난 약속") {
                 ForEach(activities) { item in
-                    NavigationLink(item.title) { NativeAppointmentView(id: item.id, backend: backend) }
-                        .accessibilityIdentifier("native-appointment-" + item.id.uuidString.lowercased())
+                    NavigationLink(item.title) {
+                        if item.experienceFlow || item.commitmentStarted || item.id == plan?.appointment {
+                            NativeAppointmentView(id: item.id, backend: backend)
+                        }
+                        else { NativeActivityBallot(room: room, id: item.id, backend: backend) }
+                    }
+                    .accessibilityIdentifier("native-appointment-" + item.id.uuidString.lowercased())
                 }
                 if let id = plan?.appointment, !activities.contains(where: { $0.id == id }) {
                     NavigationLink("현재 약속") { NativeAppointmentView(id: id, backend: backend) }
@@ -146,9 +152,15 @@ struct NativeAppointmentsView: View {
             if let error { Text(error); Button("다시 확인") { Task { await refresh() } } }
         }
         .navigationTitle("약속")
-        .task { await refresh() }
+        .task(id: scenePhase) {
+            if scenePhase == .active { await refresh() }
+            else { clear() }
+        }
         .refreshable { await refresh() }
         .onChange(of: filter) { Task { await refresh() } }
+        .onAppear {
+            if scenePhase == .active && !activities.isEmpty { Task { await refresh() } }
+        }
         .sheet(item:$direct) { option in
             DirectPlanForm(option:option,budget:plan?.directBudget ?? option.finalPrice) { terms in choose(option,terms:terms) }
         }
@@ -184,14 +196,40 @@ struct NativeAppointmentsView: View {
     }
 
     private func refresh() async {
-        guard !busy else { return }
+        guard !busy, let identity = backend.identity else { return }
         busy = true
         defer { busy = false }
         do {
-            activities = try await backend.action("friend_activity", "list", RoomRequest(room: room))
-            if let match { plan = try await backend.action("socialing_plan", "list", PlanRequest(match:match,activity:filter.isEmpty ? nil : filter)) }
+            let history: [NativeGroupActivity] = try await backend.action("friend_activity", "list", RoomRequest(room: room))
+            guard !Task.isCancelled, scenePhase == .active else { return }
+            try backend.verify(identity)
+            activities = history
+        } catch {
+            guard !Task.isCancelled, backend.identity == identity, scenePhase == .active else { return }
+            clear()
+            self.error = error.localizedDescription
+            return
+        }
+        do {
+            if let match {
+                let value: AppointmentPlan = try await backend.action("socialing_plan", "list",
+                    PlanRequest(match: match, activity: filter.isEmpty ? nil : filter))
+                guard !Task.isCancelled, scenePhase == .active else { return }
+                try backend.verify(identity)
+                plan = value
+            }
             error = nil
-        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        } catch {
+            guard !Task.isCancelled, backend.identity == identity, scenePhase == .active else { return }
+            plan = nil
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func clear() {
+        activities = []
+        plan = nil
+        error = nil
     }
 }
 
@@ -295,8 +333,8 @@ struct NativeAppointmentView: View {
                     }
                 }
                 Section("보증금과 체크인") {
-                    if status.creditMode == true {
-                        LabeledContent("내 보증금", value: "\(status.amount)C")
+                    if status.creditMode == true || status.mock == true || status.deposit != nil {
+                        LabeledContent("내 보증금", value: amountLabel(status))
                         if let state = status.deposit {
                             LabeledContent("보증금 상태", value: depositLabel(state))
                                 .accessibilityElement(children: .ignore)
@@ -304,7 +342,9 @@ struct NativeAppointmentView: View {
                                 .accessibilityValue(depositLabel(state))
                                 .accessibilityIdentifier("native-appointment-deposit-state")
                         }
-                        if status.canDeposit { Button("\(status.amount)C 보증금 제출") { deposit = true } }
+                        if status.canDeposit, status.creditMode == true || status.mock == true {
+                            Button(amountLabel(status) + " 보증금 제출") { deposit = true }
+                        }
                     }
                     if status.canCheckIn { Button("현재 위치로 체크인") { checkIn(status) } }
                     if status.canWithdraw { Button("참여 철회", role: .destructive) { command("withdraw", AppointmentWrite(id: id, version: status.version)) } }
@@ -322,8 +362,8 @@ struct NativeAppointmentView: View {
         .disabled(busy)
         .task { await refresh() }
         .refreshable { await refresh() }
-        .confirmationDialog("내 크레딧으로 보증금을 제출할까요?", isPresented: $deposit) {
-            if let current = status { Button("\(current.amount)C 제출") { command("deposit", AppointmentWrite(id: id, version: current.version, agreed: true, amount: current.amount)) } }
+        .confirmationDialog(status?.creditMode == true ? "내 크레딧으로 보증금을 제출할까요?" : "모의 보증금을 제출할까요?", isPresented: $deposit) {
+            if let current = status { Button(amountLabel(current) + " 제출") { command("deposit", AppointmentWrite(id: id, version: current.version, agreed: true, amount: current.amount)) } }
         }
         .confirmationDialog("약속 취소에 동의할까요?", isPresented: $cancellation) {
             if let current = status { Button("취소에 동의", role: .destructive) { command("cancel", AppointmentWrite(id: id, version: current.version, agreed: true)) } }
@@ -398,6 +438,10 @@ struct NativeAppointmentView: View {
         }
     }
 
+    private func amountLabel(_ current: NativeAppointment) -> String {
+        current.amount.formatted() + (current.creditMode == true ? "C" : "원")
+    }
+
     private func depositLabel(_ value: String) -> String {
         switch value {
         case "HELD": "보유 중"
@@ -409,8 +453,11 @@ struct NativeAppointmentView: View {
 }
 
 func displayDate(_ value: String) -> String {
+    activityDate(value)?.formatted(date: .abbreviated, time: .shortened) ?? value
+}
+
+func activityDate(_ value: String) -> Date? {
     let precise = ISO8601DateFormatter()
     precise.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
-    return (precise.date(from: value) ?? ISO8601DateFormatter().date(from: value))?
-        .formatted(date: .abbreviated, time: .shortened) ?? value
+    return precise.date(from: value) ?? ISO8601DateFormatter().date(from: value)
 }

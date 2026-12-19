@@ -15,6 +15,7 @@ struct NativePeerProfile: View {
 
     let person: UUID
     let backend: ReelBackend
+    var proposalRoom: UUID? = nil
     @State private var profile: Profile?
     @State private var loaded = false
     @State private var request: UUID?
@@ -39,6 +40,11 @@ struct NativePeerProfile: View {
                                     .accessibilityLabel("공통 관심사, " + interest)
                             } else { Text(interest) }
                         }
+                    }
+                }
+                if let proposalRoom {
+                    NavigationLink("2인 일정 제안 작성") {
+                        NativePairActivityProposal(room: proposalRoom, peer: person, backend: backend)
                     }
                 }
                 NavigationLink("안전 및 신고") { NativePeerSafety(person: person, backend: backend) }

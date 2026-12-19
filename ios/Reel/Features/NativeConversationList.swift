@@ -186,7 +186,9 @@ struct NativeGroupSettings: View {
                         }
                     } else {
                         ForEach(group.members) { person in
-                            NavigationLink(person.name) { NativePeerProfile(person: person.id, backend: backend) }
+                            NavigationLink(person.name) {
+                                NativePeerProfile(person: person.id, backend: backend, proposalRoom: person.canPropose ? room : nil)
+                            }
                             NavigationLink(person.name + " 안전 및 신고") { NativePeerSafety(person: person.id, backend: backend) }
                         }
                     }

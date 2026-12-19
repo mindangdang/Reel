@@ -282,6 +282,107 @@ try {
       clock(null);
     }
     console.log('PASS community-pods-benchmark');
+  } else if (mode === 'group-program-recall') {
+    const [first, sameGroup, differentGroup, partnerMember, outsider] = [41, 42, 43, 44, 45];
+    addScenarioUsers([first, sameGroup, differentGroup, partnerMember, outsider]);
+    function makeRoom(slots) {
+      const room = randomUUID();
+      const match = randomUUID();
+      const roster = slots.map((slot) => literal(account(slot))).join(',');
+      psql(`begin; ${guard}
+        insert into public.groups(id,name,description,status,activated_at)
+          values(${literal(room)},'프로그램 확인 그룹','격리 검증용 소셜링 그룹','ACTIVE',app_private.clock());
+        insert into app_private.friend_group_matches(id,room,state,activation_v113)
+          values(${literal(match)},${literal(room)},'PROPOSED',true);
+        insert into public.group_members(group_id,user_id,joined_at)
+          select ${literal(room)},uid,app_private.clock() from unnest(array[${roster}]::uuid[]) members(uid);
+        insert into app_private.friend_group_queue(uid,state,match,min_age,max_age,km,schedule,occupation,purpose,
+          budget,interests,receive,share_basics,share_photo,disclosure_at)
+          select uid,'ACTIVE',${literal(match)},19,40,10,
+            array['WEEKDAY_MORNING','WEEKDAY_LUNCH','WEEKDAY_AFTERNOON','WEEKDAY_EVENING','WEEKEND'],
+            'employee','friend',10000,array['climbing'],true,true,true,app_private.clock() from unnest(array[${roster}]::uuid[]) members(uid);
+        insert into public.user_locations(user_id,point,region)
+          select uid,app_private.points(126.917,37.556),'마포구' from unnest(array[${roster}]::uuid[]) members(uid);
+        update public.profiles set gender='여성',region='마포구',photo_path='fixture:group-program:'||user_id
+          where user_id in (${roster});
+        update public.face_verifications set photo_path='fixture:group-program:'||user_id
+          where user_id in (${roster});
+        update app_private.friend_group_matches set state='ACTIVE' where id=${literal(match)};
+        commit;`);
+      for (const slot of slots) {
+        const state = call(slot, 'friend_group', 'status');
+        for (const peer of state.intro) call(slot, 'friend_group', 'review', { id: room, peer: peer.id });
+        assert.equal(call(slot, 'friend_group', 'status').introRequired, false);
+      }
+      return room;
+    }
+    const one = makeRoom([first, sameGroup]);
+    const two = makeRoom([differentGroup, partnerMember]);
+    const draft = create(2, gym.id, 'IMMEDIATE', 0, { format: 'DROP_IN', capacity: 8 });
+    const course = ops(2, ops(2, draft, 'ops_session', {
+      startsAt: date(12), endsAt: date(13), agenda: '함께하는 가상 프로그램',
+    }), 'ops_publish');
+    const id = course.id;
+    const session = course.sessions[0].id;
+    const userProgram = (user, action, room) => call(user, 'friend_program', action, { room, id });
+    const sessionAction = (user, action, body) => call(user, 'experience_connections', action, { session, ...body });
+    const recall = (user) => call(user, 'friend_program', 'recall_peers', { id: session });
+    const balance = (user) => call(user, 'friend_points', 'wallet');
+    assert.equal(query(0, 'detail', id).id, id);
+    const recommended = userProgram(first, 'recommend', one).find((item) => item.id === id);
+    assert.equal(recommended.minutes, 60);
+    assert.equal(recommended.seats, 8);
+    assert.equal(typeof recommended.starts, 'string');
+    assert.equal(typeof recommended.reason, 'string');
+    rejected(() => userProgram(outsider, 'recommend', one), /그룹원 소개/);
+    rejected(() => userProgram(first, 'select', one), /공유된 활동/);
+    assert.equal(userProgram(first, 'share', one), true);
+    assert.equal(userProgram(differentGroup, 'share', two), true);
+    assert.deepEqual(userProgram(first, 'list', one), [{ id, title: course.title, price: 0 }]);
+    assert.deepEqual(userProgram(outsider, 'rooms'), []);
+    assert.deepEqual(userProgram(first, 'rooms'), [{ room: one, selected: false, confirmed: 0 }]);
+    assert.equal(userProgram(first, 'select', one), true);
+    assert.equal(userProgram(first, 'unselect', one), true);
+    assert.deepEqual(userProgram(first, 'rooms'), [{ room: one, selected: false, confirmed: 0 }]);
+    for (const [user, room] of [[first, one], [sameGroup, one], [differentGroup, two]]) {
+      assert.equal(userProgram(user, 'select', room), true);
+      assert.equal(query(user, 'detail', id).membership, null);
+      assert.equal(ops(user, course, 'apply').membership.state, 'CONFIRMED');
+      rejected(() => userProgram(user, 'unselect', room), /개별 신청/);
+    }
+    assert.deepEqual(userProgram(first, 'rooms'), [{ room: one, selected: true, confirmed: 2 }]);
+    assert.deepEqual(userProgram(partnerMember, 'rooms'), [{ room: two, selected: false, confirmed: 1 }]);
+    assert.deepEqual(recall(first), []);
+    ops(2, course, 'ops_close');
+    clock(date(12.2));
+    for (const user of [first, sameGroup, differentGroup]) {
+      ops(2, course, 'ops_attend', { user: account(user), session });
+      assert.equal(sessionAction(user, 'consent', { enabled: true }), true);
+      assert.equal(call(user, 'activity_connections', 'set_settings', { enabled: true }), true);
+    }
+    assert.deepEqual(recall(first), []);
+    clock(date(14));
+    const visible = sessionAction(first, 'recall').map((item) => item.id).sort();
+    assert.deepEqual(visible, [account(sameGroup), account(differentGroup)]);
+    assert.deepEqual(recall(first), [account(differentGroup)]);
+    assert.deepEqual(recall(outsider), []);
+    const body = { id: session, peer: account(differentGroup), scope: 'recall' };
+    rejected(() => call(outsider, 'friend_points', 'interest', body), /현재 이 사람에게/);
+    rejected(() => call(first, 'friend_points', 'interest', { ...body, peer: account(sameGroup) }), /현재 이 사람에게/);
+    const before = balance(first);
+    assert.equal(before.cost.recall, 0);
+    for (let retry = 0; retry < 2; retry++) assert.equal(call(first, 'friend_points', 'interest', body), true);
+    const after = balance(first);
+    assert.equal(after.balance, before.balance);
+    assert.ok(!after.entries.some(({ reason }) => reason === 'recall'));
+    assert.equal(psql(`select count(*) from app_private.activity_introductions where scope='recall'
+      and context_id=${literal(session)} and sender=${literal(account(first))} and recipient=${literal(account(differentGroup))}`), '1');
+    assert.equal(sessionAction(differentGroup, 'consent', { enabled: false }), true);
+    assert.deepEqual(recall(first), []);
+    assert.ok(!sessionAction(first, 'recall').some((item) => item.id === account(differentGroup)));
+    rejected(() => call(first, 'friend_points', 'interest', body), /현재 이 사람에게/);
+    assert.equal(balance(first).balance, after.balance);
+    console.log('PASS group program sharing, independent registration, cross-group credit and disclosure withdrawal');
   } else if (mode === 'community-quality') {
     psql(`begin; ${guard} update app_private.v82_partners set fixture=true where id=${literal(gym.id)}; commit;`);
     const makeProgram = (hours, capacity = 12) => {
