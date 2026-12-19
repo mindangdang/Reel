@@ -33,6 +33,22 @@ export function fastPlan(kind, text = '') {
 const fullChecks = ['static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
   'ai_gateway', 'native_extension', 'e2e', 'web_security', 'ios_app', 'ios_ui', 'ios_release'];
 const highRisk = /auth|payment|deposit|credit|privacy|private|session|identity|role|policy|privilege|bypass|billing|refund|ledger|encrypt|access|secret|permission|security|webhook|rls|grant|consent|verification|wallet|retention|pass|onboarding/i;
+const sharedPaths = /^(?:\.github\/|scripts\/|\.env|frontend\/src\/(?:infrastructure|lib|features\/ai)\/|package(?:-lock)?\.json$)|\/(?:[^/]*[-.]api|api|[^/]*contracts?)\.ts$|\/types\/|\/database\.types\.|\/(?:package(?:-lock)?\.json|uv\.lock|pyproject\.toml)$/;
+const nativeDocs = /^ios\/docs\/(?:[^/]+\.md|screenshots\/[^/]+\.(?:jpe?g|png))$/;
+const migrations = 'infrastructure/supabase/migrations/';
+
+// Opt in only straightforward additive DDL. Syntax outside these two shapes
+// needs the history matrix, including public columns that change API results.
+const simpleIndex = /^create index (?:if not exists )?[a-z_]\w* on (?:public|app_private)\.[a-z_]\w* \([a-z_]\w*(?: *, *[a-z_]\w*)*\)$/i;
+const nullablePrivateColumn = /^alter table app_private\.[a-z_]\w* add column (?:if not exists )?[a-z_]\w* (?:text|integer|bigint|boolean|uuid|date|timestamptz)$/i;
+
+export function isAdditiveMigration(sql) {
+  const statements = sql.trim().split(';');
+  return statements.pop() === '' && statements.length > 0 && statements.every((statement) => {
+    const normalized = statement.trim().replace(/\s+/g, ' ').replace(/\( */g, '(').replace(/ *\)/g, ')');
+    return simpleIndex.test(normalized) || nullablePrivateColumn.test(normalized);
+  });
+}
 
 export function scopeFor(paths) {
   const checks = new Set();
@@ -40,29 +56,38 @@ export function scopeFor(paths) {
   let upgrade = false;
   let full = !paths?.length;
   for (const path of paths ?? []) {
-    if (/^(?:docs\/|(?:frontend\/|ios\/|backend\/)?README\.md$|LICENSE$)/.test(path) && /\.(?:md|png|svg)$|^LICENSE$/.test(path)) continue;
-    checks.add('static');
-    if (/^(?:\.github\/|scripts\/|\.env|frontend\/src\/(?:infrastructure|lib)\/|package(?:-lock)?\.json$)/.test(path)
-      || /\/api\.ts$|\/[^/]*contracts?\.ts$|\/types\/|\/database\.types\.|\/supabase\/rpc\.ts$|\/(?:package(?:-lock)?\.json|uv\.lock|pyproject\.toml)$/.test(path)) {
+    if (nativeDocs.test(path) || (/^(?:docs\/|(?:frontend\/|ios\/|backend\/)?README\.md$|LICENSE$)/.test(path)
+      && /\.(?:md|png|svg)$|^LICENSE$/.test(path))) continue;
+    if (sharedPaths.test(path)) {
       full = true;
     } else if (path.startsWith('ios/')) {
       checks.add('ios_app');
-      if (/ReelUITests|Onboarding|ReelApp|\.xcstrings|\.plist|\.xcodeproj/.test(path)) checks.add('ios_ui');
-      if (highRisk.test(path) || /\.plist|\.xcodeproj/.test(path)) checks.add('ios_release');
+      // The stand-alone app is currently the onboarding flow, including its
+      // shared navigation, visual components and asset catalog.
+      if (!/^ios\/ReelTests\/[^/]+\.swift$/.test(path)) {
+        checks.add('ios_ui');
+        if (!/^ios\/(?:Reel\/|ReelUITests\/)/.test(path)
+          || /\/Onboarding\/|ReelApp|OnboardingHost|Auth|Login|Session|Pass|Identity|Consent|Privacy|Permission|Navigation|\.plist|\.entitlements|\.xcconfig/i.test(path)) {
+          checks.add('ios_release');
+        }
+      }
+      if (/^ios\/Reel\/.*(?:API|Supabase|Gateway|Endpoint|Network|Contract).*\.swift$/.test(path)) full = true;
     } else if (highRisk.test(path)) {
       full = true;
-    } else if (path.startsWith('backend/')) {
+    } else if (/^backend\/(?:app|tests)\/.*\.py$/.test(path)) {
       checks.add('ai_gateway');
-      // Browser tests use the local AI fallback. Shared gateway API changes
-      // also validate consumers and the browser bundle.
-      if (/\/api|\/schemas?|\/main\.py/.test(path)) full = true;
-    } else if (path.startsWith('infrastructure/supabase/migrations/')) {
+      // Chromium uses the local fallback. Gateway transport, settings and
+      // public schemas need the consumer checks as well as Python tests.
+      if (/^backend\/app\/(?:api\/|core\/|main\.py$)|\/schemas?\.py$/.test(path)) full = true;
+    } else if (path.startsWith(migrations)) {
       upgrade = true;
+      checks.add('static');
       for (const name of availableNames('database')) database.add(name);
       checks.add('e2e');
       checks.add('legacy');
     } else if (path.startsWith('infrastructure/supabase/functions/')) {
-      if (path.includes('/_shared/')) full = true;
+      if (/\/(?:_shared|memory-photos)\//.test(path)) full = true;
+      checks.add('static');
       checks.add('edge');
       database.add('test-stack-isolation');
       database.add('pilot-readiness');
@@ -72,16 +97,19 @@ export function scopeFor(paths) {
         database.add('v16-notifications');
       }
     } else if (path.startsWith('frontend/plugins/reel-communication-notifications/')) {
+      checks.add('static');
       checks.add('native_extension');
       checks.add('export_native');
       database.add('push-lifecycle');
     } else if (/^frontend\/(?:src|assets)\//.test(path)) {
+      checks.add('static');
       if (!path.startsWith('frontend/assets/')) checks.add('e2e');
       checks.add('export_native');
       checks.add('web_security');
     } else if (/^frontend\/tests\/(?:unit|component)\//.test(path)) {
-      // Covered by the Fast CI test command.
+      checks.add('static');
     } else if (path.startsWith('frontend/tests/e2e/')) {
+      checks.add('static');
       checks.add('e2e');
     } else {
       full = true;
@@ -110,9 +138,9 @@ export function pullRequestDiff(base, head) {
     const migrations = 'infrastructure/supabase/migrations/';
     let riskyMigration = false;
     if (paths.some((path) => path.startsWith(migrations))) {
-      const changed = git([...diff, '--name-only', '--diff-filter=DM', '--', migrations]);
-      const added = git([...diff, '--unified=0', '--diff-filter=A', '--', migrations]);
-      riskyMigration = Boolean(changed) || /\b(?:policy|policies|security definer|grant|revoke|row level security|auth\.|service_role|app_private\.v12_payments|credit_ledger)\b/i.test(added);
+      const nonAdditions = git([...diff, '--name-only', '--diff-filter=a', '--', migrations]);
+      riskyMigration = Boolean(nonAdditions) || paths.filter((path) => path.startsWith(migrations)).some((path) =>
+        !path.endsWith('.sql') || !isAdditiveMigration(git(['show', head + ':' + path])));
     }
     return { paths, ancestor, riskyMigration };
   } catch {
@@ -121,36 +149,54 @@ export function pullRequestDiff(base, head) {
 }
 
 export function plannedJobsPassed(needs, expected) {
-  return Object.entries(expected).every(([job, shouldRun]) =>
-    needs?.[job]?.result === (shouldRun ? 'success' : 'skipped'));
+  if (!needs || !expected) return false;
+  const jobs = Object.entries(expected);
+  return jobs.length > 0 && jobs.length === Object.keys(needs).length
+    && jobs.every(([job, shouldRun]) => typeof shouldRun === 'boolean'
+      && needs[job]?.result === (shouldRun ? 'success' : 'skipped'));
 }
 
 function writePlan() {
-  const diff = process.env.GITHUB_EVENT_NAME === 'pull_request'
-    ? pullRequestDiff(process.env.CI_BASE_SHA, process.env.CI_HEAD_SHA) : null;
-  const scope = scopeFor(diff?.riskyMigration ? null : diff?.paths);
-  const base = diff?.ancestor ?? '';
+  const { GITHUB_EVENT_NAME, GITHUB_SHA, GITHUB_RUN_ID, CI_BASE_SHA, CI_HEAD_SHA } = process.env;
+  const tested = checkoutSha();
+  const isPr = GITHUB_EVENT_NAME === 'pull_request';
+  if (GITHUB_SHA) {
+    if (tested !== GITHUB_SHA) throw new Error('Checkout does not match the workflow event SHA.');
+    if (isPr) {
+      const parents = execFileSync('git', ['show', '-s', '--format=%P', tested], { encoding: 'utf8' }).trim();
+      if (parents !== CI_BASE_SHA + ' ' + CI_HEAD_SHA) throw new Error('Checkout does not match the PR test merge parents.');
+    }
+  }
+  const diff = isPr ? pullRequestDiff(CI_BASE_SHA, CI_HEAD_SHA) : null;
+  const baseAdvanced = diff && diff.ancestor !== CI_BASE_SHA;
+  const scope = scopeFor(diff?.riskyMigration || baseAdvanced ? null : diff?.paths);
+  const base = isPr && diff ? CI_BASE_SHA : '';
   const outputs = { ...scope, base };
   for (const [key, value] of Object.entries(outputs)) {
     const record = key + '=' + (typeof value === 'string' ? value : JSON.stringify(value)) + '\n';
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, record);
     else process.stdout.write(record);
   }
-  appendSummary([
+  const details = [
     '### CI selection',
-    scope.full ? 'Full checks (full event, unclassified/high-risk changes, or no usable diff).' :
+    `Run ${GITHUB_RUN_ID ?? 'local'} · Checkout ${markdownCode(tested)}`,
+    ...(isPr ? [`PR head ${markdownCode(CI_HEAD_SHA ?? '')} · base ${markdownCode(CI_BASE_SHA ?? '')}`] : []),
+    scope.full ? `Full checks (${baseAdvanced ? 'base advanced' : 'full event, unclassified/high-risk changes, or no usable diff'}).` :
       `Selective checks for ${diff.paths.length} changed paths. Unselected jobs have no matching changes.`,
     'Selected: ' + (fullChecks.filter((check) => scope[check]).join(', ') || 'documentation and structure')
       + (scope.database_needed ? ', database' : '') + (scope.upgrade_needed ? ', upgrade' : ''),
-  ]);
+  ];
+  if (process.env.GITHUB_OUTPUT) console.log(details.slice(1).join('\n'));
+  appendSummary(details);
 }
 
 function verifyResult() {
   const needs = JSON.parse(process.env.CI_RESULTS ?? '{}');
   const expected = JSON.parse(process.env.CI_EXPECTED ?? '{}');
-  if (!Object.keys(expected).length || !plannedJobsPassed(needs, expected)) {
-    throw new Error('CI result differs from the plan: ' + JSON.stringify(
-      Object.fromEntries(Object.keys(expected).map((job) => [job, needs[job]?.result ?? 'missing']))));
+  if (!plannedJobsPassed(needs, expected)) {
+    const results = Object.fromEntries(Object.keys(needs).map((job) => [job, needs[job]?.result ?? 'missing']));
+    throw new Error('CI result differs from the plan. Expected jobs: ' + JSON.stringify(expected)
+      + '. Actual results: ' + JSON.stringify(results));
   }
 }
 
@@ -166,7 +212,10 @@ export function runCommands(commands, { execute = spawnSync, output = console.lo
     const result = `${exit === 0 ? 'PASS' : 'FAIL'} ${command} · ${((performance.now() - start) / 1000).toFixed(2)}s`;
     output(result);
     summary(['', '- ' + result]);
-    if (error || signal || exit !== 0) return exit || 1;
+    if (error || signal || exit !== 0) {
+      summary(['', 'Failed command: ' + markdownCode(command)]);
+      return exit || 1;
+    }
   }
   return 0;
 }
@@ -176,8 +225,11 @@ function fast(action) {
   const { names, commands } = fastPlan(kind, process.env.FAST_CHECK_TARGETS);
   if (action === 'validate') {
     const sha = checkoutSha();
+    const pinnedSha = process.env.FAST_CHECK_EXPECTED_SHA;
+    if (pinnedSha && pinnedSha !== sha) throw new Error('Fast checks resolved a different checkout than expected.');
     appendSummary([
       '### Fast checks · selected scope only', '',
+      `Run ${process.env.GITHUB_RUN_ID ?? 'local'} · attempt ${process.env.GITHUB_RUN_ATTEMPT ?? '1'}`,
       'Checkout ' + markdownCode(sha) + ' · category ' + markdownCode(kind), '',
       'Targets: ' + (names.length ? names.join(', ') : 'category checks'), '',
       ...commands.map((command) => '- ' + markdownCode(command.join(' '))), '',
@@ -196,8 +248,7 @@ function fast(action) {
     const retry = 'gh workflow run fast-checks.yml --ref BRANCH -f suite=' + kind
       + (names.length ? ' -f targets=' + names.join(',') : '');
     appendSummary([
-      '', 'Reproduce: ' + commands.map((command) => markdownCode(command.join(' '))).join(' → '),
-      '', 'Remote retry: ' + markdownCode(retry) + ' (verify checkout SHA)',
+      '', 'Remote retry: ' + markdownCode(retry + ' -f expected_sha=' + checkoutSha()),
     ]);
   }
 }

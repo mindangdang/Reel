@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
@@ -41,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Select Xcode 26
         run: |
@@ -50,18 +50,23 @@ jobs:
           sudo xcode-select -s "$xcode"
           xcodebuild -version
           echo "DERIVED=$RUNNER_TEMP/reel-derived" >> "$GITHUB_ENV"
-      - name: Pick a simulator
+      - name: Select and start the simulator
         run: |
-          udid=$(xcrun simctl list devices available -j | python3 -c "
+          device=$(xcrun simctl list devices available -j | python3 -c "
           import json, sys
           devices = json.load(sys.stdin)['devices']
           phones = [(runtime, d) for runtime, items in devices.items() if 'SimRuntime.iOS-' in runtime for d in items if d['name'].startswith('iPhone')]
           phones.sort(key=lambda item: [int(part) for part in item[0].rsplit('iOS-', 1)[1].split('-')])
-          print(phones[-1][1]['udid'])
+          phone = phones[-1][1]
+          print(phone['udid'], phone['state'])
           ")
-          test -n "$udid"
+          read -r udid state <<< "$device"
+          test -n "$udid" && test -n "$state"
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
           xcrun simctl list devices available | grep "$udid"
+          if [[ "$state" == Shutdown ]]; then
+            xcrun simctl boot "$udid"
+          fi
       - name: Build Debug app and test bundles
         working-directory: ios
         run: xcodebuild build-for-testing -project Reel.xcodeproj -scheme Reel -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" CODE_SIGNING_ALLOWED=NO
@@ -79,6 +84,8 @@ jobs:
             echo "Demo onboarding code was compiled into the Release build."
             exit 1
           fi
+      - name: Wait for simulator readiness
+        run: xcrun simctl bootstatus "$SIMULATOR"
       - name: Run simulator tests
         working-directory: ios
         env:
@@ -105,11 +112,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '24'
+      # Ubuntu includes Node; the gate only compares job result JSON.
       - run: node scripts/ci-checks.mjs result
         env:
           CI_RESULTS: ${{ toJSON(needs) }}

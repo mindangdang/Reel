@@ -69,7 +69,7 @@ export function runDatabase(command, target = databaseTarget()) {
     const output = supabaseCommand(args, command === 'install' ? { workdir: target.workdir } : target);
     return command === 'status' ? JSON.parse(output) : undefined;
   } catch (error) {
-    throw new Error(`로컬 Supabase ${command} 단계에 실패했습니다. 포트, 스택 상태와 잠금 파일을 확인해 주세요.${failureDiagnostic(error)}`);
+    throw new Error(`로컬 Supabase ${command} 단계에 실패했습니다. 포트, 스택 상태와 잠금 파일을 확인해 주세요.${failureDiagnostic(error)}`, { cause: error });
   }
 }
 
@@ -78,7 +78,7 @@ export function applyLocalMigrations(target) {
     const { applied } = JSON.parse(supabaseCommand(['migration', 'up'], target));
     return applied.length;
   } catch (error) {
-    throw new Error(`로컬 Supabase 마이그레이션에 실패했습니다. SQL 파일과 로컬 적용 이력을 확인해 주세요.${failureDiagnostic(error)}`);
+    throw new Error(`로컬 Supabase 마이그레이션에 실패했습니다. SQL 파일과 로컬 적용 이력을 확인해 주세요.${failureDiagnostic(error)}`, { cause: error });
   }
 }
 

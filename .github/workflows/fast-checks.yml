@@ -8,6 +8,7 @@ on:
         required: true
         options:
           - static
+          - docs
           - database
           - upgrade
           - e2e
@@ -16,6 +17,9 @@ on:
           - legacy
       targets:
         description: Suite names (required for database, upgrade and e2e)
+        type: string
+      expected_sha:
+        description: Optional exact checkout SHA, rejects a moved branch before running tests
         type: string
 permissions:
   contents: read
@@ -28,6 +32,7 @@ jobs:
       FAST_CHECK_MANUAL: 'true'
       FAST_CHECK_SUITE: ${{ inputs.suite }}
       FAST_CHECK_TARGETS: ${{ inputs.targets }}
+      FAST_CHECK_EXPECTED_SHA: ${{ inputs.expected_sha }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -37,7 +42,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-          cache: ${{ inputs.suite != 'ai-gateway' && 'npm' || '' }}
+          cache: ${{ inputs.suite != 'ai-gateway' && inputs.suite != 'upgrade' && 'npm' || '' }}
       - name: Validate category and targets
         run: node scripts/ci-checks.mjs validate
       - run: npm ci
