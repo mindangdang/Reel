@@ -130,6 +130,7 @@ final class NativeBackendUITests: XCTestCase {
         XCTAssertTrue(propose.waitForExistence(timeout:12), "The matched group's approved venue option must be actionable")
         propose.tap()
         let appointment = app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@", "native-appointment-")).firstMatch
+        if !appointment.waitForExistence(timeout: 5) { app.swipeUp() }
         XCTAssertTrue(appointment.waitForExistence(timeout:12), "The native proposal must appear after server acknowledgment")
         let appointmentPrefix = "native-appointment-"
         let appointmentID = String(appointment.identifier.dropFirst(appointmentPrefix.count))
@@ -210,7 +211,9 @@ final class NativeBackendUITests: XCTestCase {
         XCTAssertTrue(submit.waitForExistence(timeout: 12))
         shot(app, "native-backend-candidate")
         submit.tap()
-        XCTAssertTrue(app.buttons["그룹 대화"].firstMatch.waitForExistence(timeout: 18),
+        let groupEntry = app.buttons["그룹 대화"].firstMatch
+        if !groupEntry.waitForExistence(timeout: 5) { app.swipeUp() }
+        XCTAssertTrue(groupEntry.waitForExistence(timeout: 12),
                       "The fourth participant's native choice must expose the assigned group")
         struct Group: Decodable {
             struct Intro: Decodable { let id: UUID; let seen: Bool }
