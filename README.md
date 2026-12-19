@@ -91,3 +91,5 @@ npm run dev
 [V16 제품 사양](docs/V16.0_PRODUCT_SPEC.md) · [개발 보고서](docs/V16.0_REPORT.md) · [검증 명령](docs/TESTING.md)
 
 V16.1은 신규 기능 없이 기술 부채를 정리한 엔지니어링 릴리스다. [V16.1 보고서](docs/V16.1_REPORT.md)
+
+<!-- CI benchmark fixture -->
