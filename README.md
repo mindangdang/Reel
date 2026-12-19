@@ -21,14 +21,14 @@ npm run ios
 
 Xcode에서 Reel 스킴과 iOS 시뮬레이터를 선택합니다. 실제 백엔드 모드는 Supabase의 URL과 publishable key를 Build Settings 또는 Debug 실행 환경의 `REEL_SUPABASE_URL`, `REEL_SUPABASE_PUBLISHABLE_KEY`로 받습니다. 서비스 역할 키는 앱에 넣지 않습니다. 기본 Debug와 Release는 실제 서비스로 시작합니다. 시연은 Debug의 명시적인 `-reel-demo` 인자 또는 Demo 구성을 사용합니다.
 
-승인된 HTTPS 주소에서 `REEL_PASS_BRIDGE_URL`과 `REEL_INVITATION_ORIGIN`을 설정합니다. OAuth 콜백으로 `reel://auth-callback`을 등록합니다. PASS 채널, 실제 APNs와 서명, 앱 링크 및 약관 공개는 별도 승인과 설정이 필요합니다. 설정이 없는 기능은 해당 작업을 진행하지 않습니다.
+승인된 HTTPS 주소에서 `REEL_PASS_BRIDGE_URL`과 `REEL_INVITATION_ORIGIN`을 설정합니다. 공개 활동 공유에는 승인된 웹 출처를 `REEL_EXPERIENCE_WEB_ORIGIN`에 설정합니다. OAuth 콜백으로 `reel://auth-callback`을 등록합니다. PASS 채널, 실제 APNs와 서명, 앱 링크 및 약관 공개는 별도 승인과 설정이 필요합니다. 설정이 없는 기능은 해당 작업을 진행하지 않습니다.
 
 ```bash
 xcodebuild -project ios/Reel.xcodeproj -scheme Reel -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 npm run test:db -- v174-native v174-messaging v174-push release-security
 ```
 
-macOS의 격리 Supabase 네이티브 UI 검사는 시뮬레이터 UUID `SIMULATOR`와 테스트 출력 경로 `DERIVED`, `REEL_NATIVE_RESULT`를 지정한 뒤 `npm run test:native:integration`으로 실행합니다. 해당 검사는 테스트 스택에만 합성 계정을 설정합니다. [네이티브 계약](docs/NATIVE_API_CONTRACT.md) · [기능 이전 상태](docs/V17.4_NATIVE_FEATURE_PARITY.md) · [출시 확인 기준](docs/V17.4_FINAL_RELEASE_ACCEPTANCE.md)
+macOS의 격리 Supabase 네이티브 UI 검사는 시뮬레이터 UUID `SIMULATOR`와 테스트 출력 경로 `DERIVED`, `REEL_NATIVE_RESULT`를 지정한 뒤 `npm run test:native:integration`으로 실행합니다. 이 검사는 격리 스택에서 합성 계정 네 명으로 새 그룹을 만들고, 기본 사용자의 SwiftUI 조작과 다른 참가자의 독립 Auth 세션으로 서버 상태를 확인합니다. [네이티브 계약](docs/NATIVE_API_CONTRACT.md) · [기능 이전 상태](docs/V17.4_NATIVE_FEATURE_PARITY.md) · [출시 확인 기준](docs/V17.4_FINAL_RELEASE_ACCEPTANCE.md)
 
 ## 레거시 웹 체험과 회귀 검사
 
