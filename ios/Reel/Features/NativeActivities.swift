@@ -58,6 +58,7 @@ struct NativeActivities: View {
                 Text("내 신청").tag(true)
             }.pickerStyle(.segmented)
             Toggle("무료만 보기",isOn:$free)
+            NavigationLink("공동 참여 요청") { NativeJointRequests(backend: backend) }
             if busy { ProgressView() }
             ForEach(displayed) { item in
                 NavigationLink {
@@ -115,7 +116,10 @@ struct NativeActivityDetails: View {
                 Section("참가") {
                     if let member = item.membership { Text(memberLabel(member.state)) }
                     if let notice = item.paymentNotice { Text(notice) }
-                    if canApply(item) { Button("조건에 동의하고 신청") { pendingAction = "apply" } }
+                    if canApply(item) {
+                        Button("조건에 동의하고 신청") { pendingAction = "apply" }
+                        NavigationLink("함께 신청하기") { NativeJointPeerPicker(backend: backend, cohort: id) }
+                    }
                     if ["AFTER_TRIAL","INVITE"].contains(item.admission),item.membership?.state == "OFFERED" {
                         Button("조건에 동의하고 수락") { pendingAction = "accept" }
                     }

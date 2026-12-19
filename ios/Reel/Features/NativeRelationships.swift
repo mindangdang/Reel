@@ -38,6 +38,7 @@ struct NativeRelationshipInbox: View {
                     NavigationLink("안전 및 신고") { NativePeerSafety(person: item.peer, backend: backend) }
                 }
             }
+            NavigationLink("보내고 받은 공동 참여") { NativeJointRequests(backend: backend) }
             if records.isEmpty && !busy { Text("표시할 개인 요청이 없어요.").foregroundStyle(.secondary) }
             if let issue { Text(issue); Button("다시 확인") { Task { await load() } } }
         }
@@ -119,6 +120,7 @@ struct NativeAttendedPeers: View {
         let nickname: String
         let room: UUID
         let chatId: UUID?
+        let jointAllowed: Bool
         let canRequest: Bool
     }
     private struct Costs: Decodable { struct Cost: Decodable { let interest: Int }; let cost: Cost }
@@ -145,6 +147,12 @@ struct NativeAttendedPeers: View {
                     if let chat = peer.chatId {
                         NavigationLink("개인 대화 열기") {
                             NativeConversationView(model: ConversationModel(conversation: .init(scope:.direct,id:chat),backend:backend),title:peer.nickname)
+                        }
+                    }
+                    if let chat = peer.chatId, peer.jointAllowed {
+                        NavigationLink("함께할 활동 고르기") {
+                            NativeJointComposer(peer: .init(id: peer.id, introductionId: chat, nickname: peer.nickname,
+                                                           jointAllowed: true), backend: backend)
                         }
                     }
                     if peer.canRequest && !sent.contains(peer.id) {
