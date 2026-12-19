@@ -26,6 +26,37 @@ struct NativeRecallFilters: Encodable, Equatable {
         self.maxAge = upper
         self.samePod = samePod
     }
+
+    static func fromSentence(_ sentence: String) -> Self? {
+        let text = sentence.precomposedStringWithCompatibilityMapping.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prohibited = #/얼굴|생김새|외모|키가|몸무게|체중|전화번호|연락처|카톡|주소|실시간\s*위치|주민등록|비공개|채팅\s*(내용|기록)|메시지\s*(내용|기록)|직장|학교|집이|[0-9]{3}[- ]?[0-9]{4}[- ]?[0-9]{4}|@/#
+        guard text.count <= 160, !text.contains(prohibited) else { return nil }
+        let ageBand = #/(20|30|40|50|60|70|80|90|100|110)\s*대(?:\s*(초반|중반|후반))?/#
+        let exactAge = #/\b(19|[2-9][0-9]|1[01][0-9]|120)\s*(?:살|세)/#
+        let pod = #/(?:같은\s*(?:소그룹|조|팀)|우리\s*(?:소그룹|조))(?:에서)?/#
+        let handle = #/(?:닉네임|이름)(?:이|은|는)?\s*[:：]?\s*["“]?([\p{L}\p{N}_]{1,24})/#
+        let band = text.firstMatch(of: ageBand)
+        let age = text.firstMatch(of: exactAge).flatMap { Int($0.1) }
+        let offset = switch band?.2 { case "중반": (3, 6); case "후반": (7, 9); case "초반": (0, 2); default: (0, 9) }
+        let base = band.flatMap { Int($0.1) }
+        let lower = base.map { $0 + offset.0 } ?? age
+        let upper = base.map { $0 + offset.1 } ?? age
+        let name = text.firstMatch(of: handle).map { String($0.1) } ?? ""
+        let samePod = text.contains(pod)
+        let publicTerms = text.replacing(ageBand, with: " ").replacing(exactAge, with: " ")
+            .replacing(pod, with: " ").replacing(handle, with: " ")
+            .replacing(#/같이\s*참석|함께\s*참석|좋아하[는던]|관심\s*있[는던]|즐기[는던]|같이\s*있[었던는]+|소개에|참가자|사람|찾아\s*줘|찾기|누구|했던/#, with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let simple = text.wholeMatch(of: #/[\p{L}\p{N}_]{1,24}/#)
+        let tokens = simple != nil ? [publicTerms] : publicTerms.matches(of: #/[\p{L}\p{N}_]{2,24}/#)
+            .map { String($0.output).replacing(#/(?:에서|처럼|하고|이라|이랑|에게|[을를은는이가도])$/#, with: "") }
+            .filter { $0.count >= 2 }
+        var seen: Set<String> = []
+        let terms = tokens.filter { seen.insert($0).inserted }.prefix(6)
+        guard text.isEmpty || !terms.isEmpty || !name.isEmpty || samePod || lower != nil else { return nil }
+        return Self(keywords: terms.joined(separator: ","), nickname: name, minimum: lower.map(String.init) ?? "",
+                    maximum: upper.map(String.init) ?? "", samePod: samePod)
+    }
 }
 
 struct NativeActivityRecall: View {
@@ -50,9 +81,28 @@ struct NativeActivityRecall: View {
     private struct Search: Encodable { let session: UUID; let filters: NativeRecallFilters }
     private struct Change: Encodable { let session: UUID; let peer: UUID?; let enabled: Bool }
 
+    private struct Wallet: Decodable {
+        struct Cost: Decodable { let recall: Int }
+        let balance: Int
+        let cost: Cost
+    }
+
+    private struct CrossGroupQuote {
+        let peers: Set<UUID>
+        let wallet: Wallet
+    }
+
+    private struct PaidInterest: Encodable {
+        let scope = "recall"
+        let id: UUID
+        let peer: UUID
+    }
+
     let session: UUID
     let backend: ReelBackend
     @Environment(\.scenePhase) private var scenePhase
+    @State private var sentence = ""
+    @State private var explicitFilters = false
     @State private var keywords = ""
     @State private var nickname = ""
     @State private var minimum = ""
@@ -66,9 +116,15 @@ struct NativeActivityRecall: View {
     @State private var issue: String?
     @State private var writing = false
     @State private var confirmingWithdrawal = false
+    @State private var paidQuote: CrossGroupQuote?
+    @State private var paidProblem: String?
+    @State private var paidRecipient: Participant?
+    @State private var sent: Set<UUID> = []
 
     private var input: NativeRecallFilters? {
-        .init(keywords: keywords, nickname: nickname, minimum: minimum, maximum: maximum, samePod: samePod)
+        if explicitFilters {
+            .init(keywords: keywords, nickname: nickname, minimum: minimum, maximum: maximum, samePod: samePod)
+        } else { .fromSentence(sentence) }
     }
 
     var body: some View {
@@ -79,6 +135,10 @@ struct NativeActivityRecall: View {
                 if let results {
                     if results.isEmpty {
                         Text("일치하는 공동 참석자가 없어요.").foregroundStyle(.secondary)
+                    }
+                    if let paidProblem {
+                        Text(paidProblem).foregroundStyle(.secondary)
+                        Button("관심 요청 조건 다시 확인") { restartSearch() }.disabled(writing)
                     }
                     ForEach(results) { participant in
                         participantRow(participant, status: status)
@@ -110,6 +170,17 @@ struct NativeActivityRecall: View {
         .onDisappear {
             results = nil
             status = nil
+            paidQuote = nil
+            paidRecipient = nil
+        }
+        .confirmationDialog("다른 그룹 친구에게 관심을 보낼까요?", isPresented: Binding(
+            get: { paidRecipient != nil }, set: { if !$0 { paidRecipient = nil } }
+        ), presenting: paidRecipient) { participant in
+            if let paidQuote {
+                Button("\(paidQuote.wallet.cost.recall)C로 보내기") { sendPaidInterest(participant.id) }
+            }
+        } message: { participant in
+            Text("\(participant.nickname) 님이 수락하면 개인 대화가 열려요.")
         }
         .confirmationDialog("이 회차 검색 공개를 끌까요?", isPresented: $confirmingWithdrawal) {
             Button("검색 공개 끄기", role: .destructive) { update("consent", enabled: false) }
@@ -132,15 +203,23 @@ struct NativeActivityRecall: View {
 
     private var search: some View {
         Section("기억나는 공개 정보") {
-            TextField("공개 닉네임", text: $nickname)
-            TextField("공개 관심사 또는 소개 검색어", text: $keywords)
-            Text("검색어는 쉼표로 구분해 최대 여섯 개 입력할 수 있어요.")
-                .font(.footnote).foregroundStyle(.secondary)
-            TextField("최소 공개 나이", text: $minimum).keyboardType(.numberPad)
-            TextField("최대 공개 나이", text: $maximum).keyboardType(.numberPad)
-            Toggle("같은 소그룹만", isOn: $samePod)
+            Toggle("검색 조건 직접 입력", isOn: $explicitFilters)
+            if explicitFilters {
+                TextField("공개 닉네임", text: $nickname)
+                TextField("공개 관심사 또는 소개 검색어", text: $keywords)
+                Text("검색어는 쉼표로 구분해 최대 여섯 개 입력할 수 있어요.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                TextField("최소 공개 나이", text: $minimum).keyboardType(.numberPad)
+                TextField("최대 공개 나이", text: $maximum).keyboardType(.numberPad)
+                Toggle("같은 소그룹만", isOn: $samePod)
+            } else {
+                TextField("예: 같은 소그룹에서 보드게임을 좋아하던 사람", text: $sentence, axis: .vertical)
+                    .accessibilityLabel("기억나는 공개 정보").lineLimit(2...3)
+            }
             if input == nil {
-                Text("닉네임과 검색어는 24자까지 입력할 수 있어요. 나이는 19세에서 120세 사이로 입력해 주세요.")
+                Text(explicitFilters
+                     ? "닉네임과 검색어는 24자까지 입력할 수 있어요. 나이는 19세에서 120세 사이로 입력해 주세요."
+                     : "공개 닉네임, 공개 나이, 관심사 또는 같은 소그룹 여부를 160자 안으로 입력해 주세요.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Button("공동 참석자 검색") {
@@ -168,6 +247,16 @@ struct NativeActivityRecall: View {
                 }
             }
             if status.ended {
+                if let quote = paidQuote, quote.peers.contains(participant.id) {
+                    if sent.contains(participant.id) { Text("관심을 보냈어요.").foregroundStyle(.secondary) }
+                    else {
+                        Button("다른 그룹 친구에게 관심 · \(quote.wallet.cost.recall)C") { paidRecipient = participant }
+                            .disabled(writing || quote.wallet.balance < quote.wallet.cost.recall)
+                        if quote.wallet.balance < quote.wallet.cost.recall {
+                            Text("사용할 수 있는 크레딧이 부족해요.").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Button(participant.selected ? "내 관심 철회" : "다시 만나고 싶어요") {
                     update("interest", peer: participant.id, enabled: !participant.selected)
                 }.disabled(writing || (!status.searchable && !participant.selected))
@@ -187,6 +276,9 @@ struct NativeActivityRecall: View {
 
     private func restartSearch() {
         results = nil
+        paidQuote = nil
+        paidProblem = nil
+        paidRecipient = nil
         issue = nil
         busy = scenePhase == .active
         request = UUID()
@@ -207,13 +299,62 @@ struct NativeActivityRecall: View {
             status = latest
             results = rows
             issue = nil
+            if latest.ended, let rows, !rows.isEmpty {
+                await refreshPaidQuote(operation: operation, identity: identity, resultIDs: Set(rows.map(\.id)))
+            } else {
+                paidQuote = nil
+                paidProblem = nil
+            }
             return true
         } catch {
             guard !Task.isCancelled, operation == request, scenePhase == .active, backend.identity == identity else { return false }
             status = nil
             results = nil
+            paidQuote = nil
             issue = error.localizedDescription
             return false
+        }
+    }
+
+    private func refreshPaidQuote(operation: UUID, identity: SessionIdentity, resultIDs: Set<UUID>) async {
+        do {
+            let eligible: [UUID] = try await backend.action("friend_program", "recall_peers", NativeID(id: session))
+            let peers = resultIDs.intersection(eligible)
+            let quote: CrossGroupQuote?
+            if peers.isEmpty { quote = nil }
+            else {
+                let wallet: Wallet = try await backend.action("friend_points", "wallet", EmptyBody())
+                quote = CrossGroupQuote(peers: peers, wallet: wallet)
+            }
+            guard !Task.isCancelled, operation == request, scenePhase == .active, backend.identity == identity else { return }
+            paidQuote = quote
+            paidProblem = nil
+        } catch {
+            guard !Task.isCancelled, operation == request, scenePhase == .active, backend.identity == identity else { return }
+            paidQuote = nil
+            paidProblem = "관심 요청 조건을 불러오지 못했어요."
+        }
+    }
+
+    private func sendPaidInterest(_ peer: UUID) {
+        guard !writing, let identity = backend.identity, let quote = paidQuote, quote.peers.contains(peer),
+              quote.wallet.balance >= quote.wallet.cost.recall, !sent.contains(peer) else { return }
+        writing = true
+        paidProblem = nil
+        request = UUID()
+        Task {
+            defer { writing = false }
+            do {
+                let acknowledged: Bool = try await backend.action("friend_points", "interest", PaidInterest(id: session, peer: peer))
+                guard backend.identity == identity, scenePhase == .active else { return }
+                if acknowledged {
+                    sent.insert(peer)
+                    restartSearch()
+                } else { paidProblem = "관심을 보내지 못했어요. 다시 확인해 주세요." }
+            } catch {
+                guard backend.identity == identity, scenePhase == .active else { return }
+                paidProblem = error.localizedDescription
+            }
         }
     }
 
@@ -226,6 +367,7 @@ struct NativeActivityRecall: View {
         if action == "consent", !enabled {
             filters = nil
             results = nil
+            paidQuote = nil
         }
         Task {
             defer { writing = false }

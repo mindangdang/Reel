@@ -17,6 +17,17 @@ final class NativeContractTests: XCTestCase {
         XCTAssertNil(NativeRecallFilters(keywords: "", nickname: "", minimum: "30", maximum: "27", samePod: false))
     }
 
+    func testRecallSentenceUsesOnlySupportedPublicConditions() throws {
+        let filters = try XCTUnwrap(NativeRecallFilters.fromSentence("같은 소그룹에서 보드게임을 좋아하던 20대 초반 사람"))
+        XCTAssertEqual(filters.terms, ["보드게임"])
+        XCTAssertTrue(filters.samePod)
+        XCTAssertEqual(filters.minAge, 20)
+        XCTAssertEqual(filters.maxAge, 22)
+        XCTAssertEqual(NativeRecallFilters.fromSentence("닉네임이 바다, 25세")?.nickname, "바다")
+        XCTAssertNil(NativeRecallFilters.fromSentence("전화번호를 찾아줘"))
+        XCTAssertNil(NativeRecallFilters.fromSentence(String(repeating: "가", count: 161)))
+    }
+
     func testProfileScalarNormalization() {
         XCTAssertEqual(ProfileText.normalized("  한글 \t Cafe\u{0301} 👩‍💻  "), "한글 Café 👩‍💻")
         XCTAssertTrue(ProfileText.valid(String(repeating: "가", count: 100), range: 5...100))
