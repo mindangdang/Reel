@@ -8,6 +8,8 @@ final class OnboardingSmokeTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
+        // 앞 테스트에서 답하지 않은 위치 권한 창이 다음 테스트로 넘어오지 않게 한다.
+        app.resetAuthorizationStatus(for: .location)
         app.launchArguments = ["-fast", "YES", "-clearUnderage", "YES", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
     }
 
@@ -31,6 +33,17 @@ final class OnboardingSmokeTests: XCTestCase {
     private func see(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let found = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: 10), "글이 보이지 않는다: \(text)", file: file, line: line)
+    }
+
+    /// 지역 화면에 들어오면 위치 권한 창이 뜬다. 여기서 답해 다음 테스트로 넘기지 않는다.
+    private func denyLocationIfAsked() {
+        let alert = app.alerts.firstMatch
+        guard alert.waitForExistence(timeout: 5) else { return }
+        let deny = alert.buttons.matching(
+            NSPredicate(format: "label IN %@", ["Don’t Allow", "Don't Allow", "허용 안 함"])
+        ).firstMatch
+        XCTAssertTrue(deny.waitForExistence(timeout: 5), "위치 권한 창의 거절 버튼이 없다")
+        deny.tap()
     }
 
     private func shot(_ name: String) {
@@ -70,6 +83,8 @@ final class OnboardingSmokeTests: XCTestCase {
 
         // 제목은 위치 권한에 따라 달라진다(허용이면 "마포구, 맞나요?"처럼 바뀐다). 그래서 늘 있는 버튼으로 확인한다.
         XCTAssertTrue(app.buttons["이 동네로 할게요"].waitForExistence(timeout: 10), "지역 화면까지 와야 한다")
+        denyLocationIfAsked()
+        XCTAssertTrue(app.buttons["이 동네로 할게요"].waitForExistence(timeout: 10), "위치를 거절해도 지역 화면에 있어야 한다")
     }
 
     /// 선택 정보를 건너뛰고 → 엎어 둔 카드가 돌아서며 완성 카드 → 친구 초대는 나중에 → 가입 뒤 팀 흐름(팀원 없음).
