@@ -21,7 +21,7 @@ Edge Function 검사는 [CI](../.github/workflows/checks.yml)와 동일한 Deno 
 
 로컬 검증 전 `npm run test:preflight`로 Node, npm, psql, 잠긴 Supabase CLI의 실행 여부, 로컬 쓰기 및 루프백 포트를 확인합니다. CLI가 캐시에 없으면 출력된 명령으로 준비합니다. `npm run test:preflight -- --probe`는 frozen Native Runtime을 설치·기동하고 `test-stack-isolation`을 수행한 뒤 자체 스택을 삭제합니다. 로컬 DB 검사에는 Docker가 필요하지 않습니다.
 
-Fast checks는 지정한 브랜치의 카탈로그에서 대상을 확인합니다. `database`, `upgrade`, `e2e`에는 대상이 하나 이상 필요하며 쉼표나 공백으로 구분합니다. 중복 이름은 한 번만 실행합니다. `static`, `web-security`, `ai-gateway`, `legacy`는 대상 입력을 비웁니다. Static은 lint·typecheck·structure와 main 공통 조상 기준 quality ratchet을 실행합니다.
+Fast checks는 지정한 브랜치의 카탈로그에서 대상을 확인합니다. `database`, `upgrade`, `e2e`에는 대상이 하나 이상 필요하며 쉼표나 공백으로 구분합니다. 중복 이름은 한 번만 실행합니다. `static`, `web-security`, `ai-gateway`, `legacy`는 대상 입력을 비웁니다. Static은 lint, typecheck, unit·빠른 계약 검사, 디자인 정적 검사, 레거시 구조 검사와 main 공통 조상 기준 quality ratchet을 실행합니다.
 
 ```bash
 npm run test:db -- --list
@@ -41,9 +41,28 @@ gh run view RUN_ID --log-failed
 - **Actions 실행 권한 있음** · CLI 또는 `POST /repos/mindangdang/find_friend/actions/workflows/fast-checks.yml/dispatches`에 `{"ref":"BRANCH","inputs":{"suite":"database","targets":"social-groups"}}`를 보냅니다. GitHub App 또는 fine-grained 자격 증명은 이 저장소의 **Actions: write** 권한이 필요합니다. 실행 ID와 실제 checkout SHA를 비교합니다. [GitHub dispatch API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
 - **Actions 실행 권한 없음** · 저장소 쓰기 권한이 있는 사용자가 Actions → Fast checks → Run workflow에서 대상 브랜치, suite 및 targets를 선택합니다. Muse의 App 설치 권한은 대상 환경에서 확인해야 합니다. [GitHub 수동 실행](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
-GitHub는 새 workflow 파일이 기본 브랜치에 올라온 후 수동 실행을 허용합니다. 대상 브랜치에도 해당 workflow가 있어야 하므로 main을 먼저 반영합니다. 병합 후 main에서 `database / test-stack-isolation`, `upgrade / v16.1`, `web-security`를 실행하고 각각의 Run ID, checkout SHA, 결과를 확인합니다. 빈 DB 대상을 제출하면 검증 단계에서 실패해야 합니다. [GitHub 이벤트 조건](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+### PR 자동 선택과 Full 실행
 
-App checks는 Draft를 포함한 PR과 main에서 전체 검사를 실행합니다. DB 통합과 업그레이드는 독립 Runner에 분산됩니다. Job Summary에 대상별 시간, 실패 단계, 가능한 경우 SQLSTATE, 재현 명령이 표시됩니다. `database`는 계획과 두 매트릭스가 모두 성공했을 때 통과합니다. Fast checks는 전체 App checks의 병합 검사를 대신할 수 없습니다.
+PR에서는 공통 조상부터 PR head까지의 전체 diff를 검사합니다. 이동은 두 경로를 검사합니다. 일반 실행 계획은 Actions의 계획 Job Summary에서 확인할 수 있습니다. [선택 범위 표](CI_OPTIMIZATION_REPORT.md#pr-선택-규칙)
+
+- PR의 `app-checks`와 `ios-app`은 실행 계획과 Job 결과가 일치할 때 통과합니다. 기존 `quality`, `database`, `e2e`, `ai-gateway` 이름도 유지됩니다. 계획에 있는 작업의 실패·취소·생략 또는 계획 자체의 실패는 집계를 실패시킵니다.
+- `main` 푸시, `v*` 태그, merge queue와 수동 dispatch에서 Full 범위로 검사합니다. App checks는 매주 월요일 17:27 UTC에도 의존성 감사와 전체 이력 자격 증명 검사를 포함한 Full 범위를 실행합니다.
+- Branch Protection 및 Rulesets에서 `app-checks`와 `ios-app`을 병합 조건으로 확인하세요. 기존 필수 상태를 검토하고, 샤드 같은 선택 실행 작업을 직접 필수로 지정한 경우 저장소 관리자와 집계 상태 전환을 조율합니다. [GitHub 필수 상태 검사](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks)
+
+```bash
+npm run test:preflight
+FAST_CHECK_SUITE=static FAST_CHECK_MANUAL=true node scripts/ci-checks.mjs run
+node --test scripts/ci-checks.test.mjs
+actionlint
+GITHUB_EVENT_NAME=pull_request CI_BASE_SHA="$(git rev-parse origin/main)" CI_HEAD_SHA="$(git rev-parse HEAD)" node scripts/ci-checks.mjs plan
+
+gh workflow run checks.yml --ref BRANCH
+gh workflow run ios-app.yml --ref BRANCH
+```
+
+실패한 검사만 재현하려면 Actions가 출력한 `Run:` 또는 Job Summary의 재현 명령을 사용합니다. DB 통합은 `npm run test:db -- 이름`, 업그레이드는 `node scripts/test-suites.mjs upgrade 버전`, 브라우저는 `npm run test:e2e -- socialing`으로 재현합니다. 로컬 iOS는 Xcode 26과 사용 가능한 iPhone Simulator가 필요합니다. [iOS 실행 명령](../.github/workflows/ios-app.yml)
+
+새 DB·E2E 스위트는 `scripts/test-suite-catalog.mjs`의 기존 카탈로그나 E2E 러너에 등록합니다. Full 배정은 카탈로그를 사용합니다. 특정 변경에서 항상 실행해야 한다면 `scripts/ci-checks.mjs`의 계획과 `scripts/ci-checks.test.mjs`의 시나리오를 함께 갱신합니다. DB 업그레이드 기준점 추가 시 합성 데이터의 보존과 재적용 결과를 확인합니다.
 
 ## 로컬 DB와 브라우저에서 확인
 

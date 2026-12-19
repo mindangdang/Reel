@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
+      FAST_CHECK_MANUAL: 'true'
       FAST_CHECK_SUITE: ${{ inputs.suite }}
       FAST_CHECK_TARGETS: ${{ inputs.targets }}
     steps:

@@ -3,14 +3,53 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v*']
+  merge_group:
+  schedule:
+    - cron: '27 17 * * 1'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: checks-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: checks-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  db-plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.plan.outputs.base }}
+      full: ${{ steps.plan.outputs.full }}
+      static: ${{ steps.plan.outputs.static }}
+      edge: ${{ steps.plan.outputs.edge }}
+      audit: ${{ steps.plan.outputs.audit }}
+      export_native: ${{ steps.plan.outputs.export_native }}
+      export_web: ${{ steps.plan.outputs.export_web }}
+      legacy: ${{ steps.plan.outputs.legacy }}
+      ai_gateway: ${{ steps.plan.outputs.ai_gateway }}
+      native_extension: ${{ steps.plan.outputs.native_extension }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+      web_security: ${{ steps.plan.outputs.web_security }}
+      database_needed: ${{ steps.plan.outputs.database_needed }}
+      upgrade_needed: ${{ steps.plan.outputs.upgrade_needed }}
+      database: ${{ steps.plan.outputs.database }}
+      upgrade: ${{ steps.plan.outputs.upgrade }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - id: plan
+        run: node scripts/ci-checks.mjs plan
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
   quality:
+    needs: db-plan
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -24,27 +63,32 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - name: Code quality ratchet
+      - name: Fast checks
+        run: node scripts/ci-checks.mjs run
         env:
-          QUALITY_BASELINE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: npm run test:quality
-      - run: npm run test:legacy
-      - run: npm test
-      - run: npm run test:design
+          FAST_CHECK_SUITE: ${{ needs.db-plan.outputs.static == 'true' && 'static' || 'docs' }}
+          QUALITY_BASELINE_BASE_SHA: ${{ needs.db-plan.outputs.base || github.event.pull_request.base.sha || github.event.before }}
+      - name: Legacy catalog, retired RPCs and recovery
+        if: ${{ needs.db-plan.outputs.legacy == 'true' }}
+        run: node scripts/test-suites.mjs legacy
       - uses: denoland/setup-deno@v2
+        if: ${{ needs.db-plan.outputs.edge == 'true' }}
         with:
           deno-version: '2.9.9'
       - name: Type-check pilot Edge functions
+        if: ${{ needs.db-plan.outputs.edge == 'true' }}
         run: deno check --no-lock --node-modules-dir=none infrastructure/supabase/functions/{pilot-payments,pilot-verification,pilot-apple-events,memory-photos,group-moments,push-dispatch}/index.ts
       - name: Verify signed webhooks and safe Edge telemetry
+        if: ${{ needs.db-plan.outputs.edge == 'true' }}
         run: >-
           deno test --no-lock --node-modules-dir=none --allow-env=DONGNE_OBSERVABILITY_ENV,DONGNE_RELEASE_SHA,SENTRY_EDGE_DSN
           infrastructure/supabase/functions/pilot-payments/webhook.test.ts
           infrastructure/supabase/functions/_shared/pilot-monitoring.test.ts
       - run: npm audit --omit=dev --audit-level=high
-      - name: Scan Git history for credentials
+        if: ${{ needs.db-plan.outputs.audit == 'true' }}
+      - name: Scan credentials in the PR range or full history
+        env:
+          PR_BASE: ${{ needs.db-plan.outputs.full != 'true' && needs.db-plan.outputs.base || '' }}
         run: |
           cd "$RUNNER_TEMP"
           gitleaks_release=https://github.com/gitleaks/gitleaks/releases/download/v8.30.1
@@ -53,14 +97,23 @@ jobs:
           curl --fail --silent --show-error --location --remote-name "$gitleaks_release/gitleaks_8.30.1_checksums.txt"
           awk -v archive="$gitleaks_archive" '$2 == archive' gitleaks_8.30.1_checksums.txt | sha256sum --check
           tar -xzf "$gitleaks_archive" gitleaks
-          "$RUNNER_TEMP/gitleaks" git --redact "$GITHUB_WORKSPACE"
+          args=(git --redact)
+          if [[ -n "$PR_BASE" ]]; then
+            args+=("--log-opts=$PR_BASE..HEAD")
+          fi
+          "$RUNNER_TEMP/gitleaks" "${args[@]}" "$GITHUB_WORKSPACE"
       - run: npx expo-doctor
+        if: ${{ needs.db-plan.outputs.export_native == 'true' }}
+        working-directory: frontend
+      - run: npx expo export --platform ios --platform android
+        if: ${{ needs.db-plan.outputs.export_native == 'true' && needs.db-plan.outputs.export_web != 'true' }}
         working-directory: frontend
       - run: npx expo export --platform all
+        if: ${{ needs.db-plan.outputs.export_web == 'true' }}
         working-directory: frontend
-      - run: npm exec --yes --package=playwright@1.65.2 -- playwright install --with-deps chromium
-      - run: npm run test:security:web
   ai-gateway:
+    needs: db-plan
+    if: ${{ needs.db-plan.outputs.ai_gateway == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -73,10 +126,12 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install uv==0.13.10
       - run: uv sync --locked --project backend --python 3.12
-      - run: uv run --locked --project backend ruff check backend
-      - run: uv run --locked --project backend ruff format --check backend
-      - run: uv run --locked --project backend pytest backend/tests
+      - run: node scripts/ci-checks.mjs run
+        env:
+          FAST_CHECK_SUITE: ai-gateway
   native-extension:
+    needs: db-plan
+    if: ${{ needs.db-plan.outputs.native_extension == 'true' }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -100,25 +155,10 @@ jobs:
           project=$(find ios -name '*.xcodeproj' -prune -print | head -1)
           test -n "$project"
           xcodebuild -project "$project" -target ReelNotificationService -configuration Debug -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build
-  db-plan:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      database: ${{ steps.plan.outputs.database }}
-      upgrade: ${{ steps.plan.outputs.upgrade }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-      - id: plan
-        run: node scripts/ci-checks.mjs matrix
   database-integration-shards:
     name: Database integration (${{ matrix.shard }})
     needs: db-plan
+    if: ${{ needs.db-plan.outputs.database_needed == 'true' }}
     timeout-minutes: 35
     runs-on: ubuntu-24.04
     strategy:
@@ -140,12 +180,19 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y postgresql-client
           fi
-      - run: node scripts/test-suites.mjs database --shard "$SHARD"
+      - run: |
+          if [[ -n "$TARGETS" ]]; then
+            FAST_CHECK_TARGETS="$TARGETS" FAST_CHECK_SUITE=database node scripts/ci-checks.mjs run
+          else
+            node scripts/test-suites.mjs database --shard "$SHARD"
+          fi
         env:
           SHARD: ${{ matrix.shard }}
+          TARGETS: ${{ matrix.targets }}
   database-upgrade-shards:
     name: Database upgrade (${{ matrix.shard }})
     needs: db-plan
+    if: ${{ needs.db-plan.outputs.upgrade_needed == 'true' }}
     timeout-minutes: 35
     runs-on: ubuntu-24.04
     strategy:
@@ -159,16 +206,21 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-          cache: npm
       - name: Ensure PostgreSQL client is installed
         run: |
           if ! command -v psql > /dev/null; then
             sudo apt-get update
             sudo apt-get install -y postgresql-client
           fi
-      - run: node scripts/test-suites.mjs upgrade --shard "$SHARD"
+      - run: |
+          if [[ -n "$TARGETS" ]]; then
+            FAST_CHECK_TARGETS="$TARGETS" FAST_CHECK_SUITE=upgrade node scripts/ci-checks.mjs run
+          else
+            node scripts/test-suites.mjs upgrade --shard "$SHARD"
+          fi
         env:
           SHARD: ${{ matrix.shard }}
+          TARGETS: ${{ matrix.targets }}
   database:
     needs: [db-plan, database-integration-shards, database-upgrade-shards]
     if: ${{ always() }}
@@ -182,10 +234,16 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - run: node scripts/ci-checks.mjs database-result
+      - run: node scripts/ci-checks.mjs result
         env:
-          DATABASE_JOB_RESULTS: ${{ toJSON(needs) }}
+          CI_RESULTS: ${{ toJSON(needs) }}
+          CI_EXPECTED: >-
+            {"db-plan":true,
+            "database-integration-shards":${{ needs.db-plan.outputs.database_needed == 'true' }},
+            "database-upgrade-shards":${{ needs.db-plan.outputs.upgrade_needed == 'true' }}}
   e2e:
+    needs: db-plan
+    if: ${{ needs.db-plan.outputs.e2e == 'true' || needs.db-plan.outputs.web_security == 'true' }}
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
@@ -205,12 +263,40 @@ jobs:
             sudo apt-get install -y postgresql-client
           fi
       - run: npm exec --yes --package=playwright@1.65.2 -- playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - name: Browser end-to-end
+        if: ${{ needs.db-plan.outputs.e2e == 'true' }}
+        run: npm run test:e2e
         env:
           DONGNE_E2E_SCREENSHOTS: '1'
+      - name: Pilot web security
+        if: ${{ !cancelled() && needs.db-plan.outputs.web_security == 'true' }}
+        run: node scripts/ci-checks.mjs run
+        env:
+          FAST_CHECK_SUITE: web-security
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: failure()
         with:
           name: chromium-screenshots
           path: screenshots/local/
           if-no-files-found: ignore
+  app-checks:
+    needs: [db-plan, quality, database, ai-gateway, native-extension, e2e]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: node scripts/ci-checks.mjs result
+        env:
+          CI_RESULTS: ${{ toJSON(needs) }}
+          CI_EXPECTED: >-
+            {"db-plan":true,"quality":true,"database":true,
+            "ai-gateway":${{ needs.db-plan.outputs.ai_gateway == 'true' }},
+            "native-extension":${{ needs.db-plan.outputs.native_extension == 'true' }},
+            "e2e":${{ needs.db-plan.outputs.e2e == 'true' || needs.db-plan.outputs.web_security == 'true' }}}
