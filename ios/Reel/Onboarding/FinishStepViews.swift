@@ -66,6 +66,8 @@ struct ExtrasStepView: View {
         @Bindable var model = model
         OnboardingPage(
             title: tr("조금 더 알려 주세요"),
+            // 채우는 쪽이 훨씬 좋다는 것을 제목 바로 아래에서 알려 준다 (2026-12-19 사용자 요청).
+            lead: tr("채울수록 상대가 나를 더 잘 알 수 있어요.\n잘 맞는 팀도 더 쉽게 만나요."),
             subtitle: tr("건너뛰어도 괜찮아요.\n프로필에서 언제든 바꿀 수 있어요."),
             progress: model.progress(.extras)
         ) {
@@ -303,8 +305,15 @@ struct DoneStepView: View {
     @State private var isCompact = false
     @State private var isSaving = false
     @State private var warning: String?
-    // 카드는 처음부터 한 장이다. 만드는 동안에는 엎어 둔 채(로고만 있는 까만 뒷면)로 기다리고,
-    // 다 되면 한 번 돌아서며 완성된 앞면을 보여 준다. 사진만 먼저 보였다가 글자가 얹히는 일이 없다 (2026-12-19 사용자 지적).
+    // 만드는 동안에는 Reel 로고가 그려지고, 다 되면 그 자리에서 카드가 톡 튀어나오며 돌아서서 완성된 앞면을 보여 준다
+    // (2026-12-19 사용자 요청: "릴 로고 애니메이션 넣어주고, 좀 더 뿅하고 튀어나오게. 지금은 너무 조용한 느낌").
+    // 카드는 한 장이다. 사진만 먼저 보였다가 글자가 얹히는 일이 없다 (2026-12-19 사용자 지적).
+    /// 카드가 튀어나왔다. 그 전에는 카드를 감춰 두고 로고만 보여 준다.
+    @State private var pops = false
+    /// 다시 시도할 때마다 로고를 처음부터 다시 그린다.
+    @State private var attempt = 0
+    /// 3D 카드를 화면에 올렸다. 카드 준비는 무거워서 로고를 그리는 동안 하면 로고가 뚝 끊긴다. 로고를 다 그린 뒤에 올린다.
+    @State private var showsCard = false
     /// 카드가 돌아서기 시작했다. 만드는 중이라는 글은 이때 사라진다(새 글과 겹쳐 보이지 않게).
     @State private var isTurning = false
     /// 카드가 돌아서는 동안 뒤에서 빛이 번진다.
@@ -320,6 +329,7 @@ struct DoneStepView: View {
         blooms = false
         hasLanded = false
         showsButton = false
+        pops = false
         withAnimation(.rState) { phase = .building }
         warning = nil
         let began = ContinuousClock.now
@@ -327,23 +337,30 @@ struct DoneStepView: View {
             try await model.service.saveProfile(model)
             guard model.path.last == .done else { return }
             if reduceMotion {
+                showsCard = true
                 phase = .ready
                 blooms = true
+                pops = true
                 landed()
                 return
             }
-            // 저장이 아주 빨리 끝나도, 엎어 둔 카드를 잠깐은 보여 준다. 바로 돌아서면 무엇이 일어났는지 알기 어렵다.
+            // 저장이 아주 빨리 끝나도 로고가 다 그려질 때까지는 기다린다. 그리다 만 로고에서 넘어가면 어색하다.
+            let least = Duration.seconds(ReelLogoWriting.settleTime() + 0.25)
             let waited = ContinuousClock.now - began
-            if waited < .milliseconds(1_200) { try? await Task.sleep(for: .milliseconds(1_200) - waited) }
+            if waited < least { try? await Task.sleep(for: least - waited) }
             guard model.path.last == .done else { return }
-            // 1. 만드는 중이라는 글이 먼저 물러난다.
-            withAnimation(.easeOut(duration: 0.3)) { isTurning = true }
-            try? await Task.sleep(for: .milliseconds(300))
+            // 1. 만드는 중이라는 글이 물러나고, 로고가 이쪽으로 살짝 다가오며 사라진다.
+            //    (카드는 로고를 다 그렸을 때 이미 올라와 있다. 혹시 아니면 튀어나오기 전에 여기서 올린다.)
+            showsCard = true
+            withAnimation(.easeIn(duration: 0.26)) { isTurning = true }
+            try? await Task.sleep(for: .milliseconds(200))
             guard model.path.last == .done else { return }
-            // 2. 카드가 천천히 돌아서며 이쪽으로 다가오고, 뒤에서 빛이 번진다.
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7)
+            // 2. 그 자리에서 카드가 톡 튀어나오며(조금 넘쳤다가 제 크기로) 돌아서고, 뒤에서 빛이 확 번진다.
+            showsCard = true
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.9)
             phase = .ready
-            withAnimation(.easeInOut(duration: 1.3)) { blooms = true }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.58)) { pops = true }
+            withAnimation(.easeOut(duration: 0.8)) { blooms = true }
             // 3. 앞면으로 서면 landed()가 불린다. 혹시 불리지 않아도 버튼은 나오게 한다.
             try? await Task.sleep(for: .milliseconds(3_000))
             if model.path.last == .done { landed() }
@@ -359,6 +376,7 @@ struct DoneStepView: View {
     private func landed() {
         guard !hasLanded else { return }
         Haptic.success()
+        AccessibilityNotification.Announcement(tr("프로필이 완성됐어요!")).post()
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.7)) { hasLanded = true }
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.5).delay(0.55)) { showsButton = true }
     }
@@ -366,7 +384,13 @@ struct DoneStepView: View {
     /// 친구 초대가 남아 있으면 그리로 넘어가고, 아니면(초대받아 들어온 사람) 여기서 가입을 저장한다.
     private func start() {
         guard !isSaving else { return }
-        if phase == .failed { Task { await build() }; return }
+        if phase == .failed {
+            // 누르는 즉시 상태를 바꿔서, 빠르게 두 번 눌러도 저장이 두 번 돌지 않게 한다.
+            attempt += 1
+            withAnimation(.rState) { phase = .building }
+            Task { await build() }
+            return
+        }
         if model.invitesAfterCard { model.advance(from: .done); return }
         Task {
             isSaving = true
@@ -415,29 +439,26 @@ struct DoneStepView: View {
                     .opacity(blooms ? (hasLanded ? 0.6 : 0.95) : 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-                // 만드는 동안에는 엎어 둔 채로 기다리고, 다 되면(phase == .ready) 돌아선다.
-                ProfileCard(info: ProfileCardInfo(
-                    photo: model.photo,
-                    name: model.nickname.trimmingCharacters(in: .whitespaces),
-                    detail: tr("만 \(model.verifiedAge ?? 0)세") + " · " + model.region,
-                    bio: model.bio.trimmingCharacters(in: .whitespacesAndNewlines),
-                    tags: InterestCategory.all.flatMap(\.items).filter { model.interests.contains($0) }.prefix(6).map { InterestCategory.label(for: $0) },
-                    facts: facts,
-                    about: about,
-                    photoIsAI: model.photoIsAI,
-                    isAgeVerified: !model.ageIsSelfReported,
-                    teammate: teammate.map { tr("\($0) 님의 초대") },
-                    socials: SocialKind.allCases.compactMap { kind in model.socials[kind.rawValue].map { kind.title + " @" + $0 } }
-                ), startsFaceDown: true, onLand: landed, isHeld: phase != .ready)
-                // 움직임을 줄인 화면에서는 돌아서지 않으므로, 다 될 때까지 감춰 둔다.
-                .opacity(reduceMotion && phase != .ready ? 0 : phase == .failed ? 0.45 : 1)
-                // 작은 화면에서는 카드도 같이 줄인다. 자리만 줄이면 카드가 제목과 안내 글을 가린다.
-                .scaleEffect(isCompact ? 0.76 : 1)
-                .allowsHitTesting(hasLanded)
-                .accessibilityHidden(!hasLanded)
-                // 움직임을 줄인 화면에서는 카드를 감춰 두므로, 만드는 동안 돌아가는 표시를 대신 보여 준다.
+                // 만드는 동안: Reel 로고가 그려진다. 실패하면 흐리게 남는다.
+                if !hasLanded {
+                    ReelLogoWriting(width: isCompact ? 150 : 190, onDrawn: { showsCard = true })
+                        .id(attempt)
+                        .scaleEffect(isTurning ? 1.22 : 1)
+                        .blur(radius: isTurning ? 6 : 0)
+                        .opacity(isTurning ? 0 : phase == .failed ? 0.4 : 1)
+                }
+                // 만드는 동안에는 엎어 둔 채 감춰 두고, 다 되면(phase == .ready) 튀어나오며 돌아선다.
+                if showsCard {
+                    ProfileCard(info: model.cardInfo(teammate: teammate.map { tr("\($0) 님의 초대") }), startsFaceDown: true, onLand: landed, isHeld: phase != .ready)
+                        .opacity(pops ? 1 : 0)
+                        // 작은 화면에서는 카드도 같이 줄인다. 자리만 줄이면 카드가 제목과 안내 글을 가린다.
+                        .scaleEffect((isCompact ? 0.76 : 1) * (pops ? 1 : 0.3))
+                        .allowsHitTesting(hasLanded)
+                        .accessibilityHidden(!hasLanded)
+                }
+                // 움직임을 줄인 화면에서는 로고가 그려지지 않고 서 있으므로, 만드는 동안 돌아가는 표시를 아래에 함께 보여 준다.
                 if reduceMotion, phase == .building {
-                    ProgressView().controlSize(.large)
+                    ProgressView().controlSize(.large).offset(y: 96)
                 }
             }
             // 작은 화면(iPhone SE 등)에서는 카드를 줄여서 아래 설명과 버튼이 가려지지 않게 한다.
@@ -460,34 +481,55 @@ struct DoneStepView: View {
         .task { if phase == .building { await build() } }
     }
 
-    private var facts: [String] {
+    /// 친구 초대는 카드 다음이라, 이 화면에서 팀이 정해져 있는 사람은 초대 링크로 들어온 사람뿐이다.
+    private var teammate: String? { model.inviter?.name }
+}
+
+// MARK: - 내 프로필 카드
+
+extension OnboardingModel {
+    /// 내 프로필 카드에 들어갈 내용. 상대 팀에게 보이는 모습 그대로다.
+    func cardInfo(teammate: String? = nil) -> ProfileCardInfo {
+        ProfileCardInfo(
+            photo: photo,
+            name: nickname.trimmingCharacters(in: .whitespaces),
+            detail: tr("만 \(verifiedAge ?? 0)세") + " · " + region,
+            bio: bio.trimmingCharacters(in: .whitespacesAndNewlines),
+            tags: InterestCategory.all.flatMap(\.items).filter { interests.contains($0) }.prefix(6).map { InterestCategory.label(for: $0) },
+            facts: cardFacts,
+            about: cardAbout,
+            photoIsAI: photoIsAI,
+            isAgeVerified: !ageIsSelfReported,
+            teammate: teammate,
+            socials: SocialKind.allCases.compactMap { kind in socials[kind.rawValue].map { kind.title + " @" + $0 } }
+        )
+    }
+
+    private var cardFacts: [String] {
         var list: [String] = []
-        if let height = model.height { list.append("\(height)cm") }
-        if let mbti = model.mbtiText { list.append(mbti) }
+        if let height = height { list.append("\(height)cm") }
+        if let mbti = mbtiText { list.append(mbti) }
         // 카드에서는 제목 없이 한 줄로 보이므로, 무엇에 대한 답인지 문장에 담는다 (다른 언어에서 "가끔"만 남지 않게).
-        if let drinking = model.drinking { list.append([tr("술은 안 마셔요"), tr("술은 가끔 마셔요"), tr("술을 즐겨 마셔요")][Habit.allCases.firstIndex(of: drinking) ?? 0]) }
-        if let smoking = model.smoking { list.append([tr("담배는 안 피워요"), tr("담배는 가끔 피워요"), tr("담배를 피워요")][Habit.allCases.firstIndex(of: smoking) ?? 0]) }
-        if let exercise = model.exercise { list.append([tr("운동은 안 해요"), tr("운동은 가끔 해요"), tr("운동을 자주 해요")][Habit.allCases.firstIndex(of: exercise) ?? 0]) }
-        if let pets = model.pets { list.append([tr("반려동물은 없어요"), tr("동물을 좋아해요"), tr("반려동물을 키워요")][Habit.allCases.firstIndex(of: pets) ?? 0]) }
-        if let texting = model.texting { list.append([tr("연락은 필요할 때만 해요"), tr("연락은 적당히 해요"), tr("연락을 자주 해요")][Habit.allCases.firstIndex(of: texting) ?? 0]) }
-        if let weekend = model.weekend { list.append([tr("주말엔 집에서 쉬어요"), tr("주말엔 집 반 밖 반이에요"), tr("주말엔 밖에 나가요")][Habit.allCases.firstIndex(of: weekend) ?? 0]) }
+        if let drinking = drinking { list.append([tr("술은 안 마셔요"), tr("술은 가끔 마셔요"), tr("술을 즐겨 마셔요")][Habit.allCases.firstIndex(of: drinking) ?? 0]) }
+        if let smoking = smoking { list.append([tr("담배는 안 피워요"), tr("담배는 가끔 피워요"), tr("담배를 피워요")][Habit.allCases.firstIndex(of: smoking) ?? 0]) }
+        if let exercise = exercise { list.append([tr("운동은 안 해요"), tr("운동은 가끔 해요"), tr("운동을 자주 해요")][Habit.allCases.firstIndex(of: exercise) ?? 0]) }
+        if let pets = pets { list.append([tr("반려동물은 없어요"), tr("동물을 좋아해요"), tr("반려동물을 키워요")][Habit.allCases.firstIndex(of: pets) ?? 0]) }
+        if let texting = texting { list.append([tr("연락은 필요할 때만 해요"), tr("연락은 적당히 해요"), tr("연락을 자주 해요")][Habit.allCases.firstIndex(of: texting) ?? 0]) }
+        if let weekend = weekend { list.append([tr("주말엔 집에서 쉬어요"), tr("주말엔 집 반 밖 반이에요"), tr("주말엔 밖에 나가요")][Habit.allCases.firstIndex(of: weekend) ?? 0]) }
         return list
     }
 
-    private var about: [String] {
+    private var cardAbout: [String] {
         var list: [String] = []
-        let study = [model.school, model.major].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · ")
-        let job = model.job.trimmingCharacters(in: .whitespaces)
-        let say = model.friendsSay.trimmingCharacters(in: .whitespaces)
+        let study = [school, major].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let job = job.trimmingCharacters(in: .whitespaces)
+        let say = friendsSay.trimmingCharacters(in: .whitespaces)
         if !study.isEmpty { list.append(study) }
         if !job.isEmpty { list.append(job) }
-        list += model.traits.map(PersonTrait.label)
+        list += traits.map(PersonTrait.label)
         if !say.isEmpty { list.append("“" + say + "”") }
         return list
     }
-
-    /// 친구 초대는 카드 다음이라, 이 화면에서 팀이 정해져 있는 사람은 초대 링크로 들어온 사람뿐이다.
-    private var teammate: String? { model.inviter?.name }
 }
 
 // MARK: - 알림 묻기

@@ -54,19 +54,17 @@ struct RegionStepView: View {
 
     var body: some View {
         Map(position: $camera) {
-            // 내 위치 점은 실제 GPS를 얻은 뒤로 계속 보인다. 지역 이름을 고쳐도 사라지지 않는다.
-            if model.gpsCoordinate != nil { UserAnnotation().tint(ReelBrand.accent) }
+            // 내 위치 점은 그리지 않는다 (2026-12-19 사용자 요청: 실제 아이폰에서 까만 점으로 보여 어색하다). 동네 원과 이름표만 보인다.
             if let center = model.regionCoordinate, isValid {
                 MapCircle(center: center, radius: 2_200)
                     .foregroundStyle(ReelBrand.accent.opacity(0.18))
                     .stroke(ReelBrand.accent.opacity(0.8), lineWidth: 1.5)
-                Annotation("", coordinate: center, anchor: .bottom) {
+                Annotation("", coordinate: center, anchor: .center) {
                     Text(trimmed)
                         .font(.headline)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                         .modifier(MapLabelGlass())
-                        .padding(.bottom, showsMe ? 18 : 0)  // 내 위치 점을 가리지 않게 위에 띄운다
                 }
             }
         }

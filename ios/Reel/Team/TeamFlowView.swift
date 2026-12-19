@@ -93,6 +93,7 @@ struct TeamFlowView: View {
     /// 상대 팀을 찾을 때까지 걸릴 것으로 보이는 시간(초). 서버가 알려 주지 않으면 nil.
     @State private var wait: TimeInterval?
     @State private var showsMate = false
+    @State private var showsMyCard = false
     /// 초대를 마지막으로 보낸 때. 이 화면은 초대를 보낸 직후에 열리므로 처음에는 지금이다.
     @State private var sentAt = Date.now
     @State private var isResending = false
@@ -148,6 +149,7 @@ struct TeamFlowView: View {
         .animation(.smooth(duration: 0.3), value: launch == nil)
         .task { setUp() }
         .sheet(isPresented: $showsMate) { TeammateProfileSheet(mate: store.inviter, service: onboarding.service) }
+        .sheet(isPresented: $showsMyCard) { MyCardSheet(info: onboarding.cardInfo()) }
         // 화면마다 서버에 묻는 일. 화면이 바뀌면 앞의 일은 그만둔다.
         .task(id: stage.rawValue + (didSetUp ? "" : "-") + (isStarting ? "*" : "")) {
             guard didSetUp else { return }
@@ -189,7 +191,9 @@ struct TeamFlowView: View {
             // (홈 화면이 붙으면 거기서 초대한다.)
             TeamWaitingView(me: store.me.photo, friends: store.invited, chosen: chosen, news: news, warning: warning, isBusy: isBusy,
                             onChoose: choose, onConfirm: confirmTeammate, onInvite: inviteFriends,
-                            resendAt: sentAt.addingTimeInterval(Self.resendGap), isResending: isResending, didResend: didResend, onResend: resend)
+                            resendAt: sentAt.addingTimeInterval(Self.resendGap), isResending: isResending, didResend: didResend, onResend: resend,
+                            // 가입할 때 적은 내용이 이 기기에 남아 있을 때만 카드를 보여 줄 수 있다.
+                            onCard: onboarding.nickname.trimmingCharacters(in: .whitespaces).isEmpty ? nil : { showsMyCard = true })
         case .asked:
             InviteAskView(inviter: store.pendingInvite, warning: warning, isBusy: isBusy, onAnswer: answer)
         case .pending:
@@ -567,6 +571,7 @@ struct TeamPage<Content: View, Footer: View>: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollIndicators(.hidden)
         }
+        .onboardingTopFade()
         .onboardingBottomBar { footer }
     }
 }
@@ -624,6 +629,8 @@ private struct StartCurtain: View {
     @State private var drawn: CGFloat = 0
     /// 다 그려졌다. 이때부터는 가리지 않은 원본 그림을 보여 준다.
     @State private var isDrawn = false
+    /// 로고를 지나쳐 들어가기 시작했는지. 이때부터는 로고 그림만 남긴다 (크게 키우는 동안 그릴 것을 줄인다).
+    @State private var isZooming = false
     /// 숨을 들이쉬듯 살짝 물러난다.
     @State private var isBack = false
     /// 로고를 지나쳐 들어가는 정도 (0…1)
@@ -638,10 +645,10 @@ private struct StartCurtain: View {
         ZStack {
             ReelBrand.background.ignoresSafeArea()
                 .modifier(ZoomVeil(progress: through, isPlain: reduceMotion))
-            // 로고 그림을 선 모양으로 가려서, 선이 지나간 자리만 보이게 한다.
-            // 겹치는 획이 미리 보이지 않게 그린다. 다 그려지면 가리지 않은 원본 그림으로 바꾼다.
-            Group {
-                if isDrawn { ReelMonoLogo(width: width) } else { ReelLogoStroke(width: width, drawn: drawn) }
+            // 그리는 동안에는 줄을 직접 그리고(겹치는 획이 미리 보이지 않게), 다 그려지면 그 위에 로고 그림을 스르륵 겹친다.
+            ZStack {
+                if !isZooming { ReelLogoStroke(width: width, drawn: drawn) }
+                ReelMonoLogo(width: width).opacity(isDrawn ? 1 : 0)
             }
                 .scaleEffect(isBack ? 0.93 : 1)
                 .modifier(ZoomPast(progress: through, isPlain: reduceMotion))
@@ -666,11 +673,12 @@ private struct StartCurtain: View {
                 try? await Task.sleep(for: .milliseconds(300))
             }
             try? await Task.sleep(for: .milliseconds(260))
-            isDrawn = true
+            withAnimation(.easeInOut(duration: 0.3)) { isDrawn = true }
             // 살짝 물러났다가,
             withAnimation(.easeInOut(duration: 0.42)) { isBack = true }
             try? await Task.sleep(for: .milliseconds(360))
             // 로고를 지나쳐 들어간다.
+            isZooming = true
             Haptic.success()
             onOpen()
             withAnimation(Self.zoom) { through = 1 }

@@ -34,6 +34,8 @@ enum ReelBrand {
 /// 질문 하나짜리 화면. 가운데: 제목·내용·설명, 아래: 알약 버튼과 진행 막대(자판이 뜨면 자판 바로 위).
 struct OnboardingPage<Content: View, Footer: View>: View {
     let title: String
+    /// 제목 바로 아래에 붙는 한 줄. 이 화면을 채우면 좋은 점처럼, 먼저 읽혀야 하는 말에 쓴다.
+    var lead = ""
     let subtitle: String
     var isWarning = false
     let progress: CGFloat
@@ -44,7 +46,10 @@ struct OnboardingPage<Content: View, Footer: View>: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(spacing: 28) {
-                    OnboardingTitle(text: title)
+                    VStack(spacing: 10) {
+                        OnboardingTitle(text: title)
+                        if !lead.isEmpty { OnboardingCaption(text: lead) }
+                    }
                     content
                     if !subtitle.isEmpty { OnboardingCaption(text: subtitle, isWarning: isWarning) }
                 }
@@ -57,6 +62,7 @@ struct OnboardingPage<Content: View, Footer: View>: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollIndicators(.hidden)
         }
+        .onboardingTopFade()
         .background(ReelBrand.background.ignoresSafeArea())
         .onboardingBottomBar {
             footer
@@ -176,7 +182,8 @@ extension View {
             }
     }
 
-    /// 아래 버튼 자리. iOS 26은 내용이 유리 뒤로 흐려지며 지나가는 막대(safeAreaBar)를 쓴다.
+    /// 아래 버튼 자리. 버튼 뒤로 지나가는 내용은 `EdgeFade`로 잦아든다.
+    /// 시스템 막대(safeAreaBar)의 흐림은 쓰지 않는다: 어두운 화면에서 뭉개진 내용이 버튼 뒤에 그대로 보인다 (2026-12-19 사용자 지적).
     @ViewBuilder
     func onboardingBottomBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
         let content = VStack(spacing: 10) { bar() }
@@ -184,13 +191,19 @@ extension View {
             .padding(.horizontal, 20)
             .padding(.top, 10)
             .padding(.bottom, 16)
+            .frame(maxWidth: .infinity)
+            // 버튼이 있는 자리는 덮고, 그 위 22pt부터 옅어지기 시작한다.
+            .background { EdgeFade(edge: .bottom).padding(.top, -22).ignoresSafeArea(.container, edges: .bottom) }
             .modifier(LargeTextBacking())
         if #available(iOS 26.0, *) {
-            safeAreaBar(edge: .bottom, spacing: 0) { content }
+            safeAreaInset(edge: .bottom, spacing: 0) { content }.scrollEdgeEffectHidden(true, for: .bottom)
         } else {
             safeAreaInset(edge: .bottom, spacing: 0) { content }
         }
     }
+
+    /// 화면 위쪽(뒤로 가기 단추가 있는 자리) 뒤로 지나가는 내용이 `EdgeFade`로 잦아든다. 스크롤되는 화면에 붙인다.
+    func onboardingTopFade() -> some View { modifier(TopFade()) }
 
     @ViewBuilder
     func onboardingGlass<S: Shape>(in shape: S, selected: Bool = false, isFaded: Bool = false) -> some View {
@@ -199,6 +212,80 @@ extension View {
             glassEffect(selected ? .regular.tint(accent).interactive() : .regular.interactive(), in: shape)
         } else {
             background(selected ? AnyShapeStyle(accent) : AnyShapeStyle(.ultraThinMaterial), in: shape)
+        }
+    }
+}
+
+/// 화면 위·아래 가장자리. 그 뒤로 지나가는 내용이 바탕색으로 스르륵 잦아든다.
+/// 가장자리 쪽은 바탕색으로 덮고, 화면 안쪽 끝 `feather`만큼만 흐려지며 옅어져서 경계선이 보이지 않는다.
+/// 버튼이나 제목 뒤에 뭉개진 내용이 비치지 않는다 (2026-12-19 사용자 지적: 시스템 흐림은 버튼 뒤로 내용이 그대로 보인다).
+struct EdgeFade: View {
+    let edge: VerticalEdge
+    /// 옅어지는 구간의 높이
+    var feather: CGFloat = 32
+    /// 옅어지는 구간의 진하기 (0이면 그 구간은 아무것도 덮지 않는다)
+    var strength: CGFloat = 1
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            ReelBrand.background.opacity(0.96)
+        }
+        .mask {
+            VStack(spacing: 0) {
+                if edge == .top { Color.black }
+                LinearGradient(
+                    stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.9), location: 0.2), .init(color: .black.opacity(0.62), location: 0.45),
+                            .init(color: .black.opacity(0.28), location: 0.72), .init(color: .black.opacity(0.08), location: 0.9), .init(color: .clear, location: 1)],
+                    startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top
+                )
+                .frame(height: feather)
+                .opacity(strength)
+                if edge == .bottom { Color.black }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct TopFade: ViewModifier {
+    /// 내용을 얼마나 올렸는지 (0: 맨 위, 1: 18pt 넘게 올림).
+    /// 맨 위에 있을 때는 가릴 것이 없으므로 옅어지는 띠를 치운다. 그대로 두면 제목 윗부분이 흐려진다 (2026-12-19 리뷰).
+    @State private var scrolled: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            fade(content, strength: scrolled)
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    min(1, max(0, (geometry.contentOffset.y + geometry.contentInsets.top) / 18))
+                } action: { _, value in
+                    scrolled = value
+                }
+        } else {
+            // 올린 정도를 알 수 없는 iOS 17에서는 위쪽 여백(16pt) 안에서만 옅어지게 해서 제목을 덮지 않는다.
+            fade(content, strength: 1, feather: 14)
+        }
+    }
+
+    @ViewBuilder
+    private func fade(_ content: Content, strength: CGFloat, feather: CGFloat = 34) -> some View {
+        let faded = content
+            .overlay(alignment: .top) {
+                GeometryReader { proxy in
+                    // 상태 표시줄과 뒤로 가기 단추(검색칸)가 있는 자리는 덮고, 그 아래로 옅어진다.
+                    EdgeFade(edge: .top, feather: feather, strength: strength)
+                        .frame(height: proxy.safeAreaInsets.top + feather)
+                        .offset(y: -proxy.safeAreaInsets.top)
+                }
+                .allowsHitTesting(false)
+            }
+            // 시스템이 위쪽 막대에 까는 바탕은 끈다 (겹치면 띠가 생긴다).
+            .toolbarBackground(.hidden, for: .navigationBar)
+        if #available(iOS 26.0, *) {
+            faded.scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            faded
         }
     }
 }

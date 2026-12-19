@@ -8,16 +8,25 @@ import SwiftUI
 /// 로고 그림(1983×1054)의 튜브 한가운데를 따라가는 선. 로고 그림이 바뀌면 점도 다시 따야 한다.
 struct ReelLogoLine: Shape {
     static let canvas = CGSize(width: 1983, height: 1054)
-    /// 튜브 굵기 (canvas 기준)
-    static let tube: CGFloat = 146
+    /// 튜브 굵기 (canvas 기준, 그림의 윤곽에 맞춘 값)
+    static let tube: CGFloat = 147
 
+    /// 손으로 딴 점을 로고 그림의 윤곽에 맞게 다듬은 값이다 (그림의 윤곽과 평균 0.4 차이).
+    /// 다른 획 밑에 가려진 자리는 맞출 윤곽이 없으므로, 이웃 점과 매끄럽게 이어지도록 맞췄다 (그리는 동안에는 그 자리도 보인다).
     private static let points: [CGPoint] = [
-        (114, 940), (153, 800), (188, 690), (232, 545), (290, 405), (375, 300), (495, 258), (612, 292), (672, 385), (645, 480),
-        (565, 550), (400, 606), (300, 630), (262, 690), (290, 770), (370, 870), (487, 924), (600, 888), (700, 815), (795, 750),
-        (935, 650), (1010, 520), (905, 437), (770, 520), (700, 690), (725, 850), (832, 927), (970, 888), (1100, 812), (1198, 750),
-        (1338, 650), (1413, 520), (1308, 437), (1173, 520), (1103, 690), (1128, 850), (1235, 929), (1370, 886), (1470, 800),
-        (1532, 731), (1642, 586), (1780, 370), (1836, 215), (1738, 113), (1640, 190), (1580, 340), (1540, 540), (1514, 730),
-        (1540, 865), (1645, 930), (1770, 888), (1870, 824)
+        (114.7, 940.0), (132.3, 873.7), (153.0, 798.7), (170.1, 738.7), (188.0, 678.0), (209.1, 609.0), (232.0, 536.5), (253.8, 473.4),
+        (281.0, 407.3), (317.9, 341.6), (368.9, 291.5), (429.8, 266.3), (499.2, 257.5), (572.8, 268.6), (621.0, 292.0), (656.2, 331.9),
+        (672.0, 378.7), (667.1, 427.5), (643.5, 478.3), (612.3, 515.1), (566.6, 550.0), (498.3, 581.6), (410.6, 602.9), (333.2, 616.1),
+        (287.0, 638.4), (266.1, 665.5), (262.0, 687.6), (270.6, 729.7), (287.0, 764.1), (322.1, 815.8), (372.3, 870.0), (423.6, 905.8),
+        (478.1, 923.0), (539.9, 915.4), (594.1, 890.0), (646.6, 851.6), (696.6, 813.7), (746.7, 777.6), (798.9, 740.5), (861.1, 698.8),
+        (930.2, 650.0), (991.7, 585.3), (1009.5, 523.4), (981.0, 462.7), (919.0, 436.5), (837.6, 454.3), (766.1, 511.6), (722.1, 588.2),
+        (700.0, 672.9), (695.8, 758.3), (714.2, 836.1), (759.9, 899.9), (816.9, 927.4), (898.1, 919.4), (968.9, 888.0), (1041.7, 840.6),
+        (1091.5, 808.8), (1135.3, 782.2), (1187.3, 750.0), (1256.1, 705.6), (1333.5, 650.0), (1393.0, 587.3), (1411.9, 525.1), (1383.4, 462.0),
+        (1316.7, 436.0), (1232.0, 458.9), (1163.9, 518.3), (1122.4, 595.1), (1102.0, 681.9), (1099.6, 765.7), (1123.1, 846.9), (1167.0, 903.3),
+        (1223.1, 927.8), (1308.1, 917.2), (1382.0, 886.0), (1435.7, 848.4), (1473.4, 811.6), (1496.3, 782.6), (1524.1, 742.9), (1572.1, 675.8),
+        (1639.0, 589.1), (1721.7, 472.8), (1794.0, 356.6), (1830.8, 270.3), (1832.8, 183.2), (1802.3, 135.3), (1736.4, 114.1), (1681.7, 136.4),
+        (1633.5, 189.0), (1601.9, 248.3), (1580.0, 322.0), (1558.4, 425.2), (1539.0, 525.7), (1523.4, 620.3), (1514.0, 710.5), (1515.9, 799.6),
+        (1536.5, 870.0), (1577.0, 911.3), (1641.0, 930.2), (1709.4, 919.3), (1776.2, 890.0), (1829.0, 854.4), (1869.2, 824.6)
     ].map { CGPoint(x: $0.0, y: $0.1) }
 
     func path(in rect: CGRect) -> Path {
@@ -55,48 +64,190 @@ struct ReelMonoLogo: View {
 
 /// 펜으로 쓰듯 한 줄로 그려지는 로고. `drawn`(0…1)만큼 그려진 모습을 보여 준다.
 ///
-/// 로고는 획이 서로 겹친다(R의 기둥과 다리, e와 e, e와 l). 그림을 굵은 선 모양으로만 가리면, 지금 긋는 획 옆에 붙어 있는
-/// 다음 획이 조각나서 미리 보인다 (2026-12-19 사용자 지적: "R에서 글자 겹쳐있는 부분이 어색"). 그래서 이렇게 그린다:
-///   1. 로고 그림은 지금까지 그은 줄 둘레만 보여 주되, **아직 긋지 않은 줄의 자리는 비운다**. 나중 획은 제 차례에만 나타난다.
-///   2. 비운 자리(나중 획이 위로 덮을 곳)는 로고와 같은 색 한 가지로 메운다. 먼저 그은 획이 끊겨 보이지 않는다.
-///   3. 펜 끝은 줄 굵기의 둥근 점으로 보여 준다.
-struct ReelLogoStroke: View {
+/// 로고는 획이 서로 겹친다(R의 기둥과 다리, e와 e, e와 l). 로고 그림에는 **나중 획이 먼저 획을 덮은 모습**(가장자리 선과
+/// 그림자)이 이미 찍혀 있어서, 그림을 조금씩 드러내는 방식으로는 아직 긋지 않은 획의 자국이 먼저 획 위에 미리 보인다
+/// (2026-12-19 사용자 지적, 실제 기기 화면을 프레임 단위로 확인). 그래서 그리는 동안에는 그림을 쓰지 않고 **줄을 직접 그린다**:
+///   1. 줄을 짧은 토막으로 나눠 쓰는 순서대로 그린다. 나중 토막이 먼저 토막 위에 놓이므로, 아직 긋지 않은 획은 어디에도 없다.
+///   2. 토막마다 그림에서 잰 명암(가운데가 밝고 가장자리가 조금 어두운 튜브)으로 칠하고, 이미 그려진 줄 위에만 옅은 그림자를 놓는다.
+///   3. 로고 그림 모양으로 오리지 않는다. 오리면 나중 획이 올 자리에서만 줄이 덜 깎여 가장자리에 작은 턱이 생긴다.
+///      대신 줄의 자리와 굵기를 그림의 윤곽에 맞춰 두었다 (`ReelLogoLine`).
+/// 다 그린 뒤에는 쓰는 쪽에서 로고 그림(`ReelMonoLogo`)을 위에 스르륵 겹쳐 진짜 질감으로 바꾼다.
+struct ReelLogoStroke: View, Animatable {
     var width: CGFloat
     var drawn: CGFloat
     @Environment(\.colorScheme) private var scheme
 
-    /// 로고 그림의 바탕색 (그림에서 잰 값)
-    private var ink: Color { scheme == .dark ? Color(white: 0.933) : Color(white: 0.07) }
-    /// 메우는 줄의 굵기. 줄보다 조금 굵게 긋고 로고 그림 모양으로 오려 낸다.
-    private static let fill: CGFloat = 152
-    /// 그림을 드러내는 굵기. 줄을 손으로 딴 것이라 넉넉해야 가장자리가 잘리지 않는다 (178이면 그림을 다 덮는다).
-    private static let reveal: CGFloat = 178
+    var animatableData: CGFloat {
+        get { drawn }
+        set { drawn = newValue }
+    }
+
+    /// 토막의 경계 (전체 줄에 대한 비율). 줄 굵기와 비슷한 길이로 나누되, **심하게 굽는 자리에서는 자르지 않는다**.
+    /// 굽은 자리에서 자르면 뒤 토막의 잘린 면이 앞 토막의 안쪽을 가로질러 실금이 보인다 (R의 기둥과 다리가 만나는 자리 등).
+    private static let breaks: [CGFloat] = [
+        0, 0.0179, 0.0357, 0.0536, 0.0714, 0.0893, 0.1071, 0.1250, 0.1429, 0.1607, 0.1786, 0.1964, 0.2321, 0.2500, 0.2679,
+        0.2857, 0.3036, 0.3214, 0.3393, 0.3929, 0.4107, 0.4286, 0.4464, 0.4821, 0.5000, 0.5179, 0.5357, 0.5536, 0.5893,
+        0.6071, 0.6250, 0.6429, 0.6607, 0.6964, 0.7143, 0.7321, 0.7500, 0.7679, 0.7857, 0.8036, 0.8571, 0.8750, 0.8929,
+        0.9107, 0.9286, 0.9464, 0.9643, 0.9821, 1
+    ]
+    /// 토막끼리 살짝 겹치는 길이(전체 줄에 대한 비율). 이음매에 실금이 생기지 않게 한다.
+    private static let overlap: CGFloat = 0.002
+
+    /// 튜브의 명암: (굵기, 밝기). 로고 그림을 가로질러 잰 값이다. 굵은 것부터 칠한다.
+    private var shades: [(CGFloat, Double)] {
+        scheme == .dark
+            ? [(147, 0.875), (139, 0.9), (129, 0.92), (117, 0.935), (103, 0.947)]
+            : [(147, 0.02), (139, 0.04), (129, 0.058), (117, 0.075), (103, 0.092)]
+    }
+    /// 위에 놓이는 줄이 아래 줄에 드리우는 옅은 그림자: (굵기, 진하기)
+    private static let shadows: [(CGFloat, Double)] = [(181, 0.02), (169, 0.03), (157, 0.045)]
+
+    /// 한 크기에서 쓰는 줄과, 끝까지 그은 토막들. 그리는 동안 매 프레임 다시 자르면 계산이 많아서 한 번만 만들어 둔다.
+    private struct Pieces {
+        let line: Path
+        /// 그림자용 (겹치지 않는 토막)
+        let shade: [Path]
+        /// 몸통용 (앞 토막과 조금 겹치는 토막)
+        let body: [Path]
+    }
+    private static var cache: [CGFloat: Pieces] = [:]
+
+    private static func pieces(width: CGFloat) -> Pieces {
+        if let made = cache[width] { return made }
+        let size = CGSize(width: width, height: width * ReelLogoLine.canvas.height / ReelLogoLine.canvas.width)
+        let line = ReelLogoLine().path(in: CGRect(origin: .zero, size: size))
+        var shade: [Path] = []
+        var body: [Path] = []
+        for index in 0..<(breaks.count - 1) {
+            shade.append(line.trimmedPath(from: breaks[index], to: breaks[index + 1]))
+            body.append(line.trimmedPath(from: max(breaks[index] - overlap, 0), to: breaks[index + 1]))
+        }
+        if cache.count > 8 { cache.removeAll() }
+        let made = Pieces(line: line, shade: shade, body: body)
+        cache[width] = made
+        return made
+    }
 
     var body: some View {
-        let scale = width / ReelLogoLine.canvas.width
-        func style(_ line: CGFloat, cap: CGLineCap = .round) -> StrokeStyle {
-            StrokeStyle(lineWidth: line * scale, lineCap: cap, lineJoin: .round)
-        }
-        return ZStack {
-            // 메우는 줄은 로고 그림 모양으로 오려서, 줄 가장자리까지 꽉 차되 그림 밖으로는 나가지 않게 한다.
-            ReelLogoLine().trim(from: 0, to: drawn).stroke(ink, style: style(Self.fill))
-                .mask { ReelMonoLogo(width: width) }
-            ReelMonoLogo(width: width)
-                .mask {
-                    ZStack {
-                        // 끝은 잘라 둔다. 둥글게 두면 펜 끝 앞쪽의 아직 긋지 않은 줄 가장자리가 삐죽 보인다.
-                        ReelLogoLine().trim(from: 0, to: drawn).stroke(style: style(Self.reveal, cap: .butt))
-                        ReelLogoLine().trim(from: drawn, to: 1).stroke(style: style(ReelLogoLine.tube + 8, cap: .butt))
-                            .blendMode(.destinationOut)
-                        // 펜 끝
-                        ReelLogoLine().trim(from: max(drawn - 0.0004, 0), to: drawn).stroke(style: style(ReelLogoLine.tube))
-                            .opacity(drawn > 0 ? 1 : 0)
-                    }
-                    .compositingGroup()
+        let shades = shades
+        let drawn = min(max(drawn, 0), 1)
+        let made = Self.pieces(width: width)
+        return Canvas { context, size in
+            guard drawn > 0 else { return }
+            let scale = size.width / ReelLogoLine.canvas.width
+            let line = made.line
+            /// 줄 위의 한 점 (전체 줄에 대한 비율)
+            func point(at part: CGFloat) -> CGPoint? {
+                line.trimmedPath(from: 0, to: max(part, 0.0002)).currentPoint
+            }
+            /// 줄 끝의 둥근 머리가 놓일 자리: `point`에서 `toward` 쪽 절반. 나머지 절반은 줄이 있는 자리라, 그리면 줄 위에 둥근 자국이 남는다.
+            /// 줄과 맞닿는 쪽으로는 조금 넉넉히 넘겨서 틈이 없게 한다 (넘긴 자리는 줄의 몸통과 명암이 같다).
+            /// `exact`는 넘기지 않은 딱 절반이다 (그림자용: 그림자는 겹치면 그 자리만 진해진다).
+            func head(at point: CGPoint, toward next: CGPoint) -> (center: CGPoint, half: Path, exact: Path) {
+                let turn = CGAffineTransform(translationX: point.x, y: point.y).rotated(by: atan2(next.y - point.y, next.x - point.x))
+                let reach = ReelLogoLine.tube * scale
+                return (
+                    point,
+                    Path(CGRect(x: -3, y: -reach, width: reach + 3, height: reach * 2)).applying(turn),
+                    Path(CGRect(x: 0, y: -reach, width: reach, height: reach * 2)).applying(turn)
+                )
+            }
+            for index in 0..<(Self.breaks.count - 1) {
+                let from = Self.breaks[index]
+                guard from < drawn else { break }
+                let to = min(Self.breaks[index + 1], drawn)
+                // 이 토막에 붙는 둥근 머리: 줄의 첫머리, 그리고 지금 긋고 있는 펜 끝
+                var heads: [(center: CGPoint, half: Path, exact: Path)] = []
+                var tipHead: (center: CGPoint, half: Path, exact: Path)?
+                if index == 0, let start = point(at: 0), let after = point(at: 0.002) {
+                    heads.append(head(at: start, toward: CGPoint(x: start.x * 2 - after.x, y: start.y * 2 - after.y)))
                 }
+                if to >= drawn, let tip = point(at: drawn) {
+                    if drawn < 0.002, let after = point(at: 0.004) {
+                        tipHead = head(at: tip, toward: after)
+                    } else if let before = point(at: drawn - 0.0008) {
+                        tipHead = head(at: tip, toward: CGPoint(x: tip.x * 2 - before.x, y: tip.y * 2 - before.y))
+                    }
+                    if let tipHead { heads.append(tipHead) }
+                }
+                // 그림자는 이미 그려진 줄 위에만 놓는다 (빈 바탕에는 놓지 않는다). 토막끼리 겹치면 그 자리만 진해지므로 겹치지 않게 긋는다.
+                // 펜 끝에서는 그림자도 둥글게 끝낸다. 반듯하게 자르면 아래 줄 위에 그림자가 뚝 끊긴 턱이 보인다.
+                let isWhole = to >= Self.breaks[index + 1]
+                let shade = isWhole ? made.shade[index] : line.trimmedPath(from: from, to: to)
+                context.blendMode = .sourceAtop
+                for (thick, alpha) in Self.shadows {
+                    let color = GraphicsContext.Shading.color(.black.opacity(alpha))
+                    context.stroke(shade, with: color, style: StrokeStyle(lineWidth: thick * scale, lineCap: .butt, lineJoin: .round))
+                    if let tipHead {
+                        let radius = thick * scale / 2
+                        var layer = context
+                        layer.clip(to: tipHead.exact)
+                        layer.fill(Path(ellipseIn: CGRect(x: tipHead.center.x - radius, y: tipHead.center.y - radius, width: radius * 2, height: radius * 2)), with: color)
+                    }
+                }
+                context.blendMode = .normal
+                let piece = isWhole ? made.body[index] : line.trimmedPath(from: max(from - Self.overlap, 0), to: to)
+                // 명암을 굵은 것부터 한 겹씩, **몸통과 머리를 같은 겹에서 함께** 칠한다.
+                // 따로 칠하면 심하게 굽은 자리에서 한쪽의 어두운 가장자리가 다른 쪽의 밝은 가운데를 가로질러 실금이 보인다.
+                for (thick, white) in shades {
+                    let color = GraphicsContext.Shading.color(Color(white: white))
+                    context.stroke(piece, with: color, style: StrokeStyle(lineWidth: thick * scale, lineCap: .butt, lineJoin: .round))
+                    let radius = thick * scale / 2
+                    for head in heads {
+                        var layer = context
+                        layer.clip(to: head.half)
+                        layer.fill(Path(ellipseIn: CGRect(x: head.center.x - radius, y: head.center.y - radius, width: radius * 2, height: radius * 2)), with: color)
+                    }
+                }
+            }
         }
         .frame(width: width, height: width * ReelLogoLine.canvas.height / ReelLogoLine.canvas.width)
         .accessibilityHidden(true)
+    }
+}
+
+/// 로고가 한 번 그려지고, 다 그려지면 로고 그림으로 스르륵 바뀐다. 잠깐 기다리는 화면에 쓴다 (프로필 카드를 만드는 동안 등).
+struct ReelLogoWriting: View {
+    var width: CGFloat
+    /// 그리는 데 걸리는 시간(초)
+    var duration = 1.5
+    /// 다 그렸을 때 한 번 불린다. 무거운 준비(3D 카드 등)는 이 뒤에 시작해야 그리는 동안 끊기지 않는다.
+    var onDrawn: (() -> Void)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var drawn: CGFloat = 0
+    @State private var isDrawn = false
+    /// 그림으로 다 바뀌었다. 그때까지는 그린 줄을 그대로 밑에 둔다 (둘을 맞바꾸면 중간에 로고가 잠깐 어두워진다).
+    @State private var isSettled = false
+
+    /// 나타나서 그림으로 바뀌기까지 걸리는 시간(초). 이만큼은 기다려야 그리다 만 로고가 보이지 않는다.
+    static func settleTime(duration: Double = 1.5) -> Double { 0.15 + duration + 0.2 + 0.4 }
+
+    var body: some View {
+        ZStack {
+            if !isSettled { ReelLogoStroke(width: width, drawn: drawn) }
+            ReelMonoLogo(width: width).opacity(isDrawn ? 1 : 0)
+        }
+        .accessibilityHidden(true)
+        .task {
+            if reduceMotion {
+                drawn = 1
+                isDrawn = true
+                isSettled = true
+                onDrawn?()
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(150))
+            withAnimation(.timingCurve(0.45, 0, 0.25, 1, duration: duration)) { drawn = 1 }
+            try? await Task.sleep(for: .seconds(duration))
+            guard !Task.isCancelled else { return }
+            onDrawn?()
+            try? await Task.sleep(for: .seconds(0.2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.4)) { isDrawn = true }
+            try? await Task.sleep(for: .seconds(0.45))
+            guard !Task.isCancelled else { return }
+            isSettled = true
+        }
     }
 }
 
@@ -157,12 +308,9 @@ struct ReelLogoHero: View {
         return layout {
             if showsLogo { ZStack {
                 if showsLights { logo.blur(radius: 44).scaleEffect(1.12).opacity(halo) }
-                // 그려지는 동안만 선 모양으로 가린다. 다 그려지면 원본 그대로 보여 준다.
-                if isComplete {
-                    logo
-                } else {
-                    ReelLogoStroke(width: width, drawn: drawn)
-                }
+                // 그리는 동안에는 줄을 직접 그리고, 다 그려지면 그 위에 로고 그림을 스르륵 겹친다.
+                if !isStacked { ReelLogoStroke(width: width, drawn: drawn) }
+                logo.opacity(isComplete ? 1 : 0)
                 if showsLights {
                     Group {
                         pair(head: left, forward: true).opacity(leftGlow)
@@ -302,8 +450,8 @@ struct ReelLogoHero: View {
         withAnimation(.timingCurve(0.45, 0, 0.25, 1, duration: 1.8)) { drawn = 1 }
         withAnimation(.smooth(duration: 2.1)) { settled = true }
         guard await pause(1.85) else { return false }
-        // 다 그려진 뒤에는 가리지 않은 원본 그림으로 바꾼다.
-        isComplete = true
+        // 다 그려진 뒤에는 로고 그림을 위에 스르륵 겹쳐 진짜 질감으로 바꾼다.
+        withAnimation(.easeInOut(duration: 0.45)) { isComplete = true }
         guard await pause(1.0) else { return false }
         withAnimation(.easeIn(duration: 0.5)) { logoShown = false }
         return await pause(0.42)

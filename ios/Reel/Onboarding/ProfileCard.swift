@@ -378,9 +378,9 @@ private struct ProfileCardScene: UIViewRepresentable {
                 target = angle + .pi
             }
             if !isDragging {
-                // 스프링으로 목표 면에 돌아간다. 처음 돌아설 때는 느긋하게, 그 뒤 손으로 뒤집을 때는 탄탄하게.
+                // 스프링으로 목표 면에 돌아간다. 처음 돌아설 때는 조금 부드럽게(그래도 톡 하고 서게), 그 뒤 손으로 뒤집을 때는 탄탄하게.
                 let isRevealing = startsFaceDown && !hasLanded
-                let pull = isRevealing ? 14.0 : 26.0, drag = isRevealing ? 5.6 : 7.0
+                let pull = isRevealing ? 19.0 : 26.0, drag = isRevealing ? 6.2 : 7.0
                 velocity += ((target - angle) * pull - velocity * drag) * delta
                 angle += velocity * delta
                 pitch += (0 - pitch) * min(1, delta * 7)
@@ -435,7 +435,7 @@ private struct ProfileCardScene: UIViewRepresentable {
             } else if startsFaceDown {
                 // 엎어 둔 동안은 조금 작게 있다가, 돌아서면서 이쪽으로 다가와 제 크기가 된다(중간에 살짝 더 다가왔다가 물러난다).
                 let ease = turned * turned * (3 - 2 * turned)
-                scale = isRevealing ? 0.9 + 0.1 * ease + 0.045 * sin(.pi * turned) : 1
+                scale = isRevealing ? 0.9 + 0.1 * ease + 0.07 * sin(.pi * turned) : 1
             } else {
                 // 작게 시작해서 제 크기로 온다.
                 let grow = min(1, time / 0.7)

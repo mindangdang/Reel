@@ -27,6 +27,8 @@ struct TeamWaitingView: View {
     var didResend = false
     /// 아직 수락하지 않은 친구들에게 초대를 다시 보낸다. 없으면 버튼을 보이지 않는다.
     var onResend: (() -> Void)?
+    /// 내 프로필 카드를 연다. 없으면 버튼을 보이지 않는다.
+    var onCard: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = Date.now
 
@@ -59,13 +61,22 @@ struct TeamWaitingView: View {
     }
 
     var body: some View {
-        TeamPage(title: title, subtitle: subtitle, warning: warning) {
+        // 친구를 초대했으면 안내 글을 얼굴 바로 아래에 직접 둔다 (그 아래로 "기다리는 동안"이 이어진다).
+        TeamPage(title: title, subtitle: friends.isEmpty ? subtitle : "", warning: friends.isEmpty ? warning : nil) {
             if friends.isEmpty {
                 TeamHowItWorks()
             } else {
                 VStack(spacing: 26) {
                     seats
                     if friends.count > 1 { choices } else if let only = friends.first { status(of: only) }
+                    OnboardingCaption(text: warning ?? subtitle, isWarning: warning != nil)
+                    // 아무도 수락하지 않은 동안에는 할 일이 없어 화면이 비어 보인다 (2026-12-19 사용자 지적).
+                    // 그동안 볼 것과 할 것을 둔다. 누가 수락하면 팀원을 고르는 데 집중하도록 물러난다.
+                    // 따로 애니메이션을 걸지 않는다. 수락을 반영하는 쪽(watchAnswers)이 이미 애니메이션 안에서 값을 바꾸므로,
+                    // 이 묶음이 물러나는 것과 위 내용이 자리를 옮기는 것이 친구 자리가 켜지는 것과 같은 박자로 움직인다.
+                    if accepted.isEmpty {
+                        meanwhile.transition(.opacity)
+                    }
                 }
             }
         } footer: {
@@ -116,6 +127,27 @@ struct TeamWaitingView: View {
                 .animation(.easeOut(duration: 0.8), value: accepted.isEmpty)
         }
         .accessibilityHidden(true)
+    }
+
+    /// 기다리는 동안 볼 것과 할 것: 내 프로필 카드 보기, 친구 더 초대하기, 그리고 앞으로의 순서.
+    private var meanwhile: some View {
+        VStack(spacing: 22) {
+            GlassGroup(spacing: 10) {
+                VStack(spacing: 10) {
+                    if let onCard { WaitAction(symbol: "person.crop.rectangle", title: tr("내 프로필 카드 보기"), action: onCard) }
+                    if let onInvite { WaitAction(symbol: "person.badge.plus", title: tr("친구 더 초대하기"), action: onInvite) }
+                }
+            }
+            VStack(spacing: 14) {
+                Text(tr("이렇게 진행돼요"))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                TeamHowItWorks()
+            }
+        }
+        .frame(maxWidth: 330)
+        .padding(.top, 8)
     }
 
     /// 초대한 친구가 여럿일 때: 수락한 친구는 켜져서 누를 수 있고, 아직인 친구는 흐리다.
@@ -216,6 +248,56 @@ private struct FriendChoice: View {
         .disabled(!friend.hasAccepted)
         .accessibilityLabel(friend.name + ", " + (friend.hasAccepted ? tr("수락") : tr("기다리는 중")))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+}
+
+/// 기다리는 동안 할 수 있는 일 한 줄.
+private struct WaitAction: View {
+    let symbol: String
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(ReelBrand.accent)
+                    .frame(width: 28)
+                    .accessibilityHidden(true)
+                Text(title).font(.headline).foregroundStyle(.primary)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 20)
+            .frame(minHeight: 56)
+            .contentShape(Capsule())
+            .onboardingGlass(in: Capsule())
+        }
+        .buttonStyle(TapStyle())
+    }
+}
+
+/// 내 프로필 카드를 다시 본다. 상대 팀에게 보이는 모습 그대로이고, 눌러서 뒤집을 수 있다.
+struct MyCardSheet: View {
+    let info: ProfileCardInfo
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 14) {
+            ProfileCard(info: info)
+                .frame(width: 320, height: 430)
+            Button { dismiss() } label: { OnboardingSecondaryLabel(title: tr("닫기"), isWide: true) }
+                .onboardingSecondaryButton()
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 30)
+        .padding(.bottom, 12)
+        .presentationDetents([.height(570)])
+        .presentationDragIndicator(.visible)
     }
 }
 
