@@ -1,5 +1,7 @@
 # 앱과 서버 구조
 
+> **AS-IS 고지 (2026-12-20):** 이 문서는 현재 Expo 참조 구현·서버 구조의 서술이다. 기술 아키텍처의 TO-BE 정본은 [migration/03_TARGET_ARCHITECTURE.md](migration/03_TARGET_ARCHITECTURE.md)이며, 확정 결정 D-01~D-13([migration/01_PRODUCT_SPEC.md](migration/01_PRODUCT_SPEC.md) §5.1)과 충돌하는 서술(실현금 결제·보증금, 개인 선호 조건, 가입 단계 본인인증, Expo Push 전제 등)은 TO-BE 기준이 아니다. 미결정 정책(그룹 수명 OD-10, 보조면 OD-06, AI 공급자 OD-11 등)은 이 문서가 결정하지 않는다. UI/UX 디자인 정본은 `../ios/` 내부 SwiftUI 디자인 체계이며, `frontend/src/design` 등 Expo 디자인 자산은 현행 실행용일 뿐 디자인 기준이 아니다.
+
 V16.1에서 클라이언트 경계를 검사로 고정했다. 계정 쿼리 무효화·개인정보 리셋은
 `frontend/src/lib/account-queries.ts`와 `lib/api.ts` 헬퍼가, JPEG 처리는 `lib/image-jpeg.ts`가,
 RPC 전송·검증은 `infrastructure/supabase/rpc.ts`의 `rpcOutput`/`rpcCall`이 소유한다.

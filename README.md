@@ -1,12 +1,12 @@
 # Reel
 
-> 전환 고지 (2026-12-20): SwiftUI가 유일한 정식 모바일 클라이언트이며, Expo/React Native 앱은 전환 완료까지 동결된 참조 구현입니다. 웹앱은 사용자 유입·소개·가입·설치 전 체험·접근성 표면으로 유지합니다. 확정 결정 D-01~D-13과 마이그레이션 계획은 [docs/migration/01_PRODUCT_SPEC.md](docs/migration/01_PRODUCT_SPEC.md)와 [docs/migration/05_MIGRATION_PLAN.md](docs/migration/05_MIGRATION_PLAN.md)가 정본이며, 아래 체험·실행 안내는 현재 참조 구현(Expo 웹) 기준입니다.
+> 전환 고지 (2026-12-20): SwiftUI가 유일한 정식 모바일 클라이언트이며, Expo/React Native 앱은 전환 완료까지 동결된 참조 구현입니다. 웹앱은 사용자 유입·소개·가입·설치 전 체험·접근성 표면으로 유지합니다. 제품 요구사항은 [docs/migration/01_PRODUCT_SPEC.md](docs/migration/01_PRODUCT_SPEC.md), 기술 아키텍처는 [docs/migration/03_TARGET_ARCHITECTURE.md](docs/migration/03_TARGET_ARCHITECTURE.md), 마이그레이션 계획은 [docs/migration/05_MIGRATION_PLAN.md](docs/migration/05_MIGRATION_PLAN.md)가 정본입니다. Reel의 UI/UX 디자인 정본은 `ios/` 경로 내부의 SwiftUI 디자인 체계로 단일화한다. 그 외 기존 디자인 지침은 폐기되었으며 신규 구현의 참조 기준으로 사용하지 않는다. 아래 체험·실행 안내는 현재 참조 구현(Expo 웹) 기준입니다.
 
-**팀 소셜링** · 친구와 연결해 2인 팀을 만들고, 팀 단위 일정·활동·지역 조건을 등록합니다. 라운드가 열리면 상대 팀을 여러 팀 골라 제출할 수 있습니다. 양쪽 두 명이 모두 고른 후보를 기준으로 방을 배정합니다.
+**팀 소셜링** · Team Formation(친구 초대·팀원 선택·2인 팀 구성)과 Team Matching(팀 간 후보·개별 투표·상호 선택)은 순차·독립 도메인이며, 한 사용자는 최대 4개 팀에 동시에 참여할 수 있습니다. 친구와 연결해 2인 팀을 만들고, 팀 단위 일정·활동·지역 조건을 등록합니다. 라운드가 열리면 상대 팀을 여러 팀 골라 제출할 수 있습니다. 양쪽 두 명이 모두 고른 후보를 기준으로 방을 배정합니다.
 
 **내 그룹** · 배정과 함께 공통 날짜가 확정됩니다. 채팅에서 미디어와 미션을 선택적으로 공유하고, 기한 안에 시간·장소·비용에 모두 동의한 뒤 각자 크레딧을 예치합니다. 현장에서 GPS로 체크인한 뒤 반환 내역을 확인하고, 원하면 추억을 공유할 수 있습니다.
 
-**활동** · 그룹 대기 중에도 무료·1만 원 이하·구·동·시간으로 공개 활동을 찾고 개별 신청할 수 있습니다. 새로 만난 참가자에게는 공동 참석이 확인된 뒤 개인 요청을 보낼 수 있습니다.
+**활동** · (현행 참조 구현의 보조면이며 유지 여부는 OD-06 미결정) 그룹 대기 중에도 무료·1만 원 이하·구·동·시간으로 공개 활동을 찾고 개별 신청할 수 있습니다. 새로 만난 참가자에게는 공동 참석이 확인된 뒤 개인 요청을 보낼 수 있습니다.
 
 **채팅과 프로필** · 진행 중인 그룹과 개인 대화를 확인하고, 관계·만남 기록·크레딧 원장을 한 곳의 프로필에서 관리합니다.
 
@@ -33,7 +33,7 @@ npm run demo
 
 체험 DB는 기본 개발 DB와 포트 및 저장 위치가 분리되어 있습니다. 재실행해도 신청·참석 기록이 이어집니다. 초기화하면 체험 중 생성한 데이터가 지워집니다. 체험 계정·장소·크레딧과 시계는 합성 데이터로 운영됩니다. [직접 체험 순서와 결과](docs/SCENARIOS.md)
 
-V15는 로컬 체험 스택에서 활성화됩니다. 호스팅 환경에서 새 V15 팀 가입과 검색을 열려면 운영자가 전환 플래그를 켜야 합니다. 진행 중인 V14 기록은 당시 약속 조건과 함께 조회됩니다. [V15 개발 보고서](docs/V15.0_REPORT.md)
+(AS-IS 체험 안내) V15는 로컬 체험 스택에서 활성화됩니다. 호스팅 환경에서 새 V15 팀 가입과 검색을 열려면 운영자가 전환 플래그를 켜야 합니다. 진행 중인 V14 기록은 당시 약속 조건과 함께 조회됩니다. [V15 개발 보고서](docs/V15.0_REPORT.md)
 
 ## 준비
 
@@ -63,7 +63,7 @@ npm run dev
 | FastAPI | Supabase 실행 후 `npm run backend` |
 | Expo 웹만 실행 | `npm run setup:local` 후 `npm run web` |
 | AI 없이 앱만 처음 실행 | `npm ci`, `npm run db:start`, `npm run setup:local`, `npm run web` |
-| 네이티브 미리보기 | `npm run ios` 또는 `npm run android`. Android 에뮬레이터는 Expo 설정의 Supabase 호스트를 `10.0.2.2`로 지정합니다. |
+| 네이티브 미리보기 (Expo 참조 구현 한정) | `npm run ios` 또는 `npm run android`. Android 에뮬레이터는 Expo 설정의 Supabase 호스트를 `10.0.2.2`로 지정합니다. SwiftUI 앱은 [ios/README.md](ios/README.md)를 참고합니다. |
 
 표준 개발 DB는 마이그레이션으로 준비합니다. 합성 계정과 체험 프로그램을 초기화하는 공식 진입점은 `npm run demo`입니다. 자동 검사는 [별도 테스트 DB](docs/TESTING.md#로컬-db와-브라우저에서-확인)에서 실행합니다. `npm run setup:local`은 기존 프론트엔드 설정 파일을 보존합니다.
 
@@ -80,6 +80,7 @@ npm run dev
 
 ## 체험과 테스트
 
+- [마이그레이션 정본](docs/migration/01_PRODUCT_SPEC.md) · [SwiftUI 앱](ios/README.md) · [V17.3 보고서](docs/V17.3_REPORT.md) · [V17.2 인수 보고서](docs/V17.2_ACCEPTANCE_REPORT.md)
 - [직접 체험](docs/SCENARIOS.md) · V15 팀 수락·2:2 매칭, V16 사진 Moment, 무료 채팅, GPS 반환과 다음 만남
 - [V14.0 개발 보고서](docs/V14.0_REPORT.md) · [360px·390px 화면과 동선](docs/V14.0_WORKFLOW_AUDIT.md) · [파일럿 지표](docs/V14.0_PILOT_METRICS.md)
 - [검사 명령과 통과 기준](docs/TESTING.md) · [프로젝트 개발 기준](docs/DEVELOPMENT.md) · [문서 안내](docs/README.md)

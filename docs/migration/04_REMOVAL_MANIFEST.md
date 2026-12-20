@@ -1,6 +1,6 @@
 # 04. Removal Manifest (Phase 1.5 재평가본)
 
-> 기준선: main `8d119cf` (PR #47·#48 병합). 확정 결정 D-01~D-13이 기존 판정보다 우선한다.
+> 기준선: main `8d119cf` (PR #47·#48 병합). 확정 결정 D-01~D-13이 기존 판정보다 우선한다. 동결 게이트 재검증 기준선은 main `9d7534d` (PR #50~#53 병합)이며, RM-01 삭제 완료와 RM-37/RM-38(OD-17 디자인 자산)은 2026-12-20에 반영했다.
 > ID 체계: `F-` `C-` `TD-` `RM-` `T-` `OD-` `D-` `MT-`.
 
 ## 원칙
@@ -12,13 +12,13 @@
 - **Expo 모바일 제거와 웹 유지·전환은 별도 트랙이다**(D-07/D-09). 모바일 제거 PR이 웹 빌드를 깨면 안 되며 두 트랙의 게이트는 독립이다.
 - **PASS와 결제에서 공유하는 PortOne 구현은 분리 평가한다.** 결제 전용분만 제거 후보이고 PASS 공유분은 삭제 금지다(아래 보호 목록).
 - Demo 서비스와 테스트 fixture는 유효한 개발·검증 수단이므로 유지한다.
-- 상태: `READY`=의존성·대체·검증 확인, `BLOCKED`=대체 구현/선행 작업 필요, `OWNER_APPROVAL`=제품·운영 결정 필요, `UNKNOWN`=안전한 삭제 여부 확인 불가.
+- 상태: `READY`=의존성·대체·검증 확인, `BLOCKED`=대체 구현/선행 작업 필요, `OWNER_APPROVAL`=제품·운영 결정 필요, `UNKNOWN`=안전한 삭제 여부 확인 불가, `DONE`=삭제 완료. 디자인 지침 폐기(OD-17)와 물리적 파일 삭제는 구분해 기록한다: 지침 폐기는 즉시 효력이 있고, 런타임 의존 자산의 물리 삭제만 Phase 8로 이관한다.
 
-**READY는 RM-01 1건뿐이다.** RM-01~RM-28 재평가 집계: READY 1 / BLOCKED 22 / OWNER_APPROVAL 4 (RM-09, RM-19, RM-23, RM-26) / UNKNOWN 1 (RM-15의 구 환경 외부 등록 부분 — baseline 관점에서는 EXCLUDE 확정). 신규 RM-29~RM-36은 전부 BLOCKED다. **36건은 독립 작업 수가 아니다**: RM-36은 RM-14의 실행 분리이며 RM-10~RM-13·RM-24(EXCLUDE분)는 RM-36의 부분집합, RM-16은 RM-33의 부분집합, RM-07의 `@portone/browser-sdk`는 RM-32에 흡수된다. 집계는 항목 수이지 작업량이 아니다.
+**RM-01은 PR #51에서 삭제 완료됐다.** RM-01~RM-28 재평가 집계(삭제 전 기준): READY 1(RM-01, 삭제 완료) / BLOCKED 22 / OWNER_APPROVAL 4 (RM-09, RM-19, RM-23, RM-26) / UNKNOWN 1 (RM-15의 구 환경 외부 등록 부분 — baseline 관점에서는 EXCLUDE 확정). RM-29~RM-36은 전부 BLOCKED이며, OD-17 디자인 자산 RM-37(삭제 완료)과 RM-38(Phase 8 BLOCKED)을 추가해 총 38건이다. **36건은 독립 작업 수가 아니다**: RM-36은 RM-14의 실행 분리이며 RM-10~RM-13·RM-24(EXCLUDE분)는 RM-36의 부분집합, RM-16은 RM-33의 부분집합, RM-07의 `@portone/browser-sdk`는 RM-32에 흡수된다. 집계는 항목 수이지 작업량이 아니다.
 
 | Removal ID | 유형 | Path/Object | Reason | Current Consumers | Replacement | Preconditions | Data Impact | Risk | Verification | Target Phase | Status |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| RM-01 | repo | `infrastructure/supabase/functions/_shared/providers.ts` | 공급자 인터페이스 선언뿐, import하는 곳 없음 (레포 전체 재검증: 문서 링크 1건만) | `docs/ARCHITECTURE.md:107` 링크만 | 없음 | 재검증: 레포 전체 참조는 `docs/ARCHITECTURE.md:107` 링크 1건뿐(grep 확인). 같은 PR에서 링크 제거. 데이터 영향 없음 | 없음 | P3 | 코드 import 0 + `docs/ARCHITECTURE.md:107` 링크 제거 + Edge 타입검사 (문서 내 RM-01 서술 자체는 grep 대상에서 제외) | Phase 2A (즉시 가능) | READY |
+| RM-01 | repo | `infrastructure/supabase/functions/_shared/providers.ts` | 공급자 인터페이스 선언뿐, import하는 곳 없음 (레포 전체 재검증: 문서 링크 1건만) | `docs/ARCHITECTURE.md:107` 링크만 | 없음 | 재검증: 레포 전체 참조는 `docs/ARCHITECTURE.md:107` 링크 1건뿐(grep 확인). 같은 PR에서 링크 제거. 데이터 영향 없음 | 없음 | P3 | 코드 import 0 + `docs/ARCHITECTURE.md:107` 링크 제거 + Edge 타입검사 (문서 내 RM-01 서술 자체는 grep 대상에서 제외) | Phase 2A (즉시 가능) | DONE (PR #51 삭제 완료) |
 | RM-02 | repo | `AppStore.demoQuickStart` (`ios/Reel/OnboardingHost.swift:30-34`) | 게이트 없이 Release 포함 | Demo 로그인 경로 | Demo 구성 전용 게이트 | 호출처 전수 확인 + Demo 게이트(`#if DEBUG \|\| REEL_DEMO`) 적용 (D 영향: D-10: Demo bundle id 분리는 프로비저닝 시 정식 ID와 함께 확정) | 없음 | P1 | Release demo 문자열 부재 검사 | Phase 3 | BLOCKED |
 | RM-03 | repo | `deleteAccount` 동기 메서드 (`OnboardingService.swift:107`) | async 삭제 계약으로 교체 | `OnboardingModel.swift:341-345` | C-23 계약 | async 삭제 계약(C-23) 구현이 대체. Clean Baseline에서는 삭제 상태머신을 처음부터 설계(2B) (D 영향: D-06: 보존 의무 기록 범위 축소 가능하나 삭제 의미는 유지) | 계정 삭제 의미 변경 주의 | P0 | 삭제 여정 테스트 | Phase 3 (설계 2B) | BLOCKED |
 | RM-04 | repo | Swift Gender 단계 비활성 코드 | 전화 흐름이 Phone/Code 재사용 | 전화 흐름 | OD-03 정책 확정 후 정리 | 전제: 2B에서 성별 필드 출처(PASS vs 자기신고)·잠금 규칙 확정 (D 영향: D-04/D-05: PASS가 매칭 전 게이트, 전화 가입 허용 → 성별 수집 시점/출처를 2B에서 확정하면 owner 결정 없이 정리 가능) | 없음 | P2 | 흐름 테스트 | Phase 3 (설계 2B) | BLOCKED |
@@ -55,6 +55,9 @@
 | RM-35 | 양쪽 | 이메일 OTP 잔재: `verifyOtp`/`signInWithOtp`(email) | F-03 RETIRED, D-05 (baseline-EXCLUDE + repo 삭제) | 가입 흐름 | 전화 OTP 6자리 | baseline Auth 설정에서 이메일 가입 비활성화(2C). 운영자 MFA TOTP는 유지 | 없음 | P2 | 가입 여정, 이메일 OTP 참조 grep 0 | Phase 2B 결정 → Phase 8 repo 삭제 (Expo 모바일 제거와 동시) | BLOCKED |
 | RM-36 | EXCLUDE | 레거시 스키마 baseline-EXCLUDE 실행 단위 (RM-14 실행 분리) | D-06 (baseline-EXCLUDE, repo 파일 삭제 아님) | 구세대 객체 전수 | 유지 도메인만으로 구성한 Clean Baseline | Phase 2A 객체별 분류표(추출/제외/웹·운영 전용) 작성 → 2B 확정 → 2C 미포함 검증. 마이그레이션 169개는 아카이브 보존, 구 환경 객체 삭제는 별도 승인(Phase 8) | 신규 환경에 레거시 데이터 없음 | P1 | 객체 인벤토리 대조 테스트(제외 객체 부재) | Phase 2A→2B→2C, 구 환경 청산 Phase 8 | BLOCKED |
 
+| RM-37 | repo | `docs/REEL_DESIGN_SPEC.md`, `docs/VISUAL_DESIGN_SPEC.md` (레거시 디자인 전용 문서) | OD-17 확정: `ios/` 내부 SwiftUI 디자인 체계가 유일한 UI/UX 정본, `ios/` 외부 디자인 지침 폐기 | 문서 링크만 (활성: `docs/README.md`, `docs/DESIGN_SYSTEM.md`; 역사: V17.0 계열 3건). 코드·CI 참조 0 | `ios/README.md`와 `ios/Reel/` SwiftUI 구현 | 비디자인 사실(스토어용 고해상도 로고 원본 확인 TODO, slug/scheme/bundle ID 호환성 서술)을 design-cleanup.md에 이관하고 활성·역사 문서 링크를 정리한 뒤 삭제 | 없음 | P3 | 레포 전체 참조 grep 0(마이그레이션·closure 기록 제외) + 링크 검사 | Phase 1.5 (동결 게이트 PR) | DONE |
+| RM-38 | repo | Expo 디자인 런타임 자산: `frontend/src/design/*`(토큰·테마·CSS), `frontend/src/components/{ui.tsx,ui/*,glass.tsx,photos.tsx}`, `frontend/assets/generated/*` 유지분 | OD-17 확정으로 디자인 정본 지위 폐기. 단 현행 Expo·웹 실행과 CI(`scripts/check-design.mjs`)가 직접 참조 | `@/design` import, 컴포넌트 참조 다수, `check-design.mjs` 토큰 검사 | `ios/` SwiftUI 디자인 체계 (신규 디자인은 여기서만 판단) | Expo 모바일 제거 게이트(RM-28) 충족과 같은 PR에서 물리 삭제. RM-28의 부분집합이며, 그 전까지 신규 SwiftUI·웹 디자인의 참조 기준으로 사용하지 않음 | 없음 | P2 | 참조 grep 0 + Full CI green | Phase 8 | BLOCKED |
+
 ## Expo 모바일 제거 게이트 (RM-28 선행 조건, D-07/D-09)
 
 전부 충족되기 전에는 Expo 모바일을 제거하지 않는다. 웹 트랙(RM-27)은 독립 게이트로 병행한다.
@@ -80,5 +83,6 @@
 - **PortOne PASS 공유분**: `loadPortOne` 로더와 `requestIdentityVerification`(`frontend/src/lib/portone.ts:1-6,24,32-53`), 공유 타입 `PortOneResult`/`PortOneBrowser`/`PortOneWindow`(21-28행), `PilotSignup.tsx`, `PassNative.tsx`, `pass-attempt.ts`, Edge `pilot-verification`의 **identity 경로뿐 아니라 photo-upload/photo-status/photo-cleanup/face-preview/identity-change-* 액션 전체**(C-37 사진 업로드·C-64 신원 변경·C-70이 이 Edge에 의존), PASS env(`PORTONE_API_SECRET`/`PORTONE_STORE_ID`/`PORTONE_IDENTITY_CHANNEL_KEY` — 앞의 둘은 결제 Edge와 공유하므로 RM-30 실행 시 삭제 금지), `identity_verifications.provider='portone_v2'` 기록. PortOne 계약·secret은 PASS용으로 존속하고 결제 채널만 해지/미사용 처리한다.
 - 마이그레이션 파일 169개: 적용 이력으로 아카이브 보존. baseline-EXCLUDE는 미포함이지 파일 삭제가 아니다.
 - 버전 보고서 99개 + docs 이미지 38개: 링크 안정성 정책상 제자리 보존.
+- `ios/` 내부 디자인 파일과 SwiftUI 구현: OD-17 UI/UX 정본으로 보호하며, 레거시 디자인 정리 과정에서 수정·삭제하지 않는다. `docs/DESIGN_SYSTEM.md`의 역사 섹션과 서울 지도 경계 데이터 출처 표기(geoBoundaries KOR ADM2, City Population, CC BY 3.0)는 폐기 배너와 함께 보존한다.
 - Demo 서비스/fixture, 유효한 integration 시나리오: 검증 수단으로 유지.
 - 크레딧 원장 규칙과 출시 후 원장 기록: 보존 정책은 OD-14로 확정한다. 기존 환경 데이터는 D-06으로 보존 의무가 없으나, 환경 종료·삭제는 별도 승인이다.

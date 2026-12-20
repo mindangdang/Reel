@@ -1,5 +1,7 @@
 # Phase 1.5 게이트 판정 (preflight)
 
+> **후속 판정으로 대체됨 (2026-12-20):** 아래 판정은 기준선 `96614cc` 시점의 역사 기록이다. OD 표기 통일, TD-033 게이트 확장, OD-17 확정과 디자인 자산 정리, 정본 문서 충돌 해소를 거쳐 [freeze-gate-closure.md](freeze-gate-closure.md)에서 Phase 1.5 FROZEN, Phase 2A 진입 GO로 재판정했다.
+
 - 판정일: 2026-12-20
 - 기준선: main `96614cc582c23dd8819d11a98f8444959a682ba3` (PR #50 병합 커밋, head `b4fa397`)
 - main CI: App checks run `50516301147` success (집계 `app-checks` success), iOS app run `50516301153` success (집계 `ios-app` success). PR #50 head 선택 CI도 `app-checks`/`ios-app` success.

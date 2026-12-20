@@ -151,10 +151,10 @@
 | X-06 | 후보 공개: 무료 소개+파트너 채팅 vs 라운드 투표+사진 비공개 | `SOCIAL_ENGAGEMENT_DESIGN.md:7` vs `USER_WORKFLOW.md:15` | **D-02로 해소**: 후보 제시·개별 투표·상호 선택·사진 비공개가 정본 |
 | X-07 | 사진 보존: 30일 vs 영속 Moment vs 앨범 동의 | `SOCIAL_ENGAGEMENT_DESIGN.md:7`, `V17.0_PRODUCT_SPEC.md:9` | OD-13 |
 | X-08 | AI 자세: 파일럿 AI off·로컬 Gemma만 vs Swift AI 사진(F-17)/활동 추천(F-51)이 사용자 요청으로 핵심 흐름에 포함 | `PILOT_RUNBOOK.md:7`, `DEPLOYMENT_RUNBOOK.md:7` vs `AIPhotoView.swift:4`, `OnboardingService.swift:92-94` | OD-11 (포함은 결정, 공급자/진실성은 미결정). 폐기된 탐색 문구(F-32)는 AI 포함 근거로 인용하지 않는다 |
-| X-09 | 문서 인덱스 낡음: 현행/최신이 V17.1/V16.1에서 멈춤, V17.2/V17.3·REEL_DESIGN_SPEC·ios/README 미수록 | `docs/README.md:20-21,33-38`, `RELEASES.md` | OD-17, T-006 |
+| X-09 | 문서 인덱스 낡음: 현행/최신이 V17.1/V16.1에서 멈춤, V17.2/V17.3·REEL_DESIGN_SPEC·ios/README 미수록 | `docs/README.md:20-21,33-38`, `RELEASES.md` | **OD-17 확정으로 해소 (2026-12-20)**: 인덱스 재편, V17.2/V17.3·ios/README 수록. 경위는 phase2a/preflight/design-cleanup.md |
 | X-10 | 루트 README가 삭제된 "Reel AI" 진입 안내, SwiftUI 전환 언급 전무 | `README.md`, `AGENTS.md`, `docs/DEVELOPMENT.md` (grep 무히트) | T-006, T-043 |
 | X-11 | Swift vs 서버 계약: Kakao 제외(결정됨), 관심사 178 vs 10, 4자리 UI는 D-05로 6자리 변경 확정, 선택정보/소셜/AI사진/plan 저장소 없음. 활동지역은 양쪽 모두 구·시·군 규칙으로 일치 | `ios/README.md` "서버를 붙일 때 정해야 할 것", `OnboardingModel.swift:8,318-325` | OD-01~OD-09 (결정 이행 설계) |
-| X-12 | 디자인 정본: REEL_DESIGN_SPEC(2026-12-17) vs VISUAL_DESIGN_SPEC vs DESIGN_SYSTEM(V11.3 섹션 포함) | `docs/README.md:14`는 VISUAL만 색인 | OD-17 |
+| X-12 | 디자인 정본: REEL_DESIGN_SPEC(2026-12-17) vs VISUAL_DESIGN_SPEC vs DESIGN_SYSTEM(V11.3 섹션 포함) | `docs/README.md:14`는 VISUAL만 색인 | **OD-17 확정으로 해소 (2026-12-20)**: `ios/` 내부 SwiftUI 디자인 체계가 유일한 UI/UX 정본, `ios/` 외부 디자인 지침 폐기·레거시 디자인 전용 문서 삭제 |
 | X-13 | V17.0 라우트 인벤토리(76파일)에 `/reel-preview` 없음, 라우트 수 표기 76/78→68/69 혼재 | `docs/V17.0_ROUTE_INVENTORY.md` vs 현재 69파일 | 본 감사 §02 부록이 정본 |
 | X-14 | 과거 "제거 가능 DB 함수 47개" manifest 미보존, 재감사 결과 미해결 4+안전 제거 1 | `docs/V17.3_*` 기록 | 오래된 제거 수 주장은 미증명으로 취급 |
 | X-15 | 원격 LLM 모드 존재 vs "자연어 분석은 로컬 Gemma만" 문서 | `backend/app/core/settings.py:96-107` vs `docs/DEVELOPMENT.md` | OD-11 |
@@ -182,17 +182,19 @@ V16.1–V17.3 제거 주장 표본 검증: 삭제 주장 경로 10개(`/ai`, `/t
 | D-12 | iOS 푸시 알림은 APNs 직접 연동으로 전환한다 | F-48, OD-21, C-26/C-60, RM-16/RM-33 |
 | D-13 | Branch Protection은 선택 사항이며 마이그레이션 차단 조건에서 제외한다. CI 추가 성능 최적화는 아키텍처 전환 완료까지 보류한다 | TD-001/TD-002 재평가, T-002 REMOVE |
 
+정본 체계 (OD-17 확정, 2026-12-20): 제품 요구사항·정책은 이 문서(01), 기술 아키텍처·계약은 [03_TARGET_ARCHITECTURE.md](03_TARGET_ARCHITECTURE.md), UI/UX 디자인은 `ios/` 경로 내부의 SwiftUI 디자인 명세·디자인 시스템·UI 컴포넌트 및 화면 구현([../../ios/README.md](../../ios/README.md)와 `ios/Reel/`)이 정본이다. `ios/` 외부의 기존 디자인 지침은 모두 효력이 폐기됐으며, 기존 Expo 디자인은 신규 SwiftUI 및 웹 디자인의 참조 기준으로 사용하지 않는다. 각 문서는 해당 영역의 정본으로 사용하고, Swift 디자인은 확정된 제품 정책이나 보안 요구사항을 변경할 수 없으며, 기존 Expo 구현은 보존 대상 비즈니스 로직의 근거이지 목표 아키텍처의 정본이 아니다. 서로 다른 영역의 정본이 충돌하면 명시적으로 확정된 사용자 결정을 우선하고, 미확정 정책은 구현 편의에 따라 결정하지 않는다.
+
 ### 5.2 OD-01~OD-23 상태 재평가
 
-상태: `RESOLVED` / `PARTIALLY_RESOLVED` / `DEFERRED` / `OPEN`. 집계: RESOLVED 0, PARTIALLY_RESOLVED 16 (OD-01~06, 08, 09, 12, 14, 16~21), OPEN 6 (OD-07, 10, 11, 13, 22, 23), DEFERRED 1 (OD-15). 방향이 확정됐어도 차단 요소가 남은 OD는 RESOLVED로 표기하지 않는다. "2B 입력/후속 추가" 열은 Baseline 동결(2B/2C) 전에 결정이 필요한지, 아니면 후속 전진 마이그레이션으로 추가 가능한지를 표시한다([02 §12.1](02_CODEBASE_AUDIT.md) 조건 ③). 각 OD의 결정 작업 연결은 [05](05_MIGRATION_PLAN.md) OD 게이트 표를 따르며, 차단 Phase는 이 표가 정본이다.
+상태: `RESOLVED` / `PARTIALLY_RESOLVED` / `DEFERRED` / `OPEN`. 집계: RESOLVED 1 (OD-17), PARTIALLY_RESOLVED 15 (OD-01~06, 08, 09, 12, 14, 16, 18~21), OPEN 6 (OD-07, 10, 11, 13, 22, 23), DEFERRED 1 (OD-15). 방향이 확정됐어도 차단 요소가 남은 OD는 RESOLVED로 표기하지 않는다. "2B 입력/후속 추가" 열은 Baseline 동결(2B/2C) 전에 결정이 필요한지, 아니면 후속 전진 마이그레이션으로 추가 가능한지를 표시한다([02 §12.1](02_CODEBASE_AUDIT.md) 조건 ③). 차단 표기 규약: Phase 번호는 해당 Phase 진입 차단을, `작업:` 뒤 Task ID는 그 작업만 차단을 뜻하며, 결정 시점과 차단 Phase를 구분한다. 이 표와 [05](05_MIGRATION_PLAN.md) §9는 동일 표기를 유지하고, 결정 작업 연결은 05 §9를 따른다 (2026-12-20 동결 게이트 재검증에서 11건 불일치를 실제 Task 의존성 기준으로 통일).
 
 | OD | 상태 | 근거 결정 | 남은 질문 | 결정 시점 | 차단 Phase/Task | 2B 입력/후속 추가 |
 |---|---|---|---|---|---|---|
 | OD-01 매칭 안전 보장 | PARTIALLY_RESOLVED | D-01 팀 단위 조건, D-02 기존 흐름 유지, 집계 규칙은 코드 도출(§2.3) | 세부 알고리즘, purpose·점수화 입력 경계(§2.3 분류표), 복수 팀 동시 매칭·일정 충돌, 동일 구성원 팀 간 매칭 금지 세부, 후보 상한 정책값 확정, 조건 수정·만료, 사용자 단위 제한(재탐색·재신청)의 팀 간 공유 | Phase 2B 계약 동결 전(집계·경합·경계), Phase 5 전(알고리즘) | Phase 5 | 2B 입력 필요(집계·경계), 알고리즘 세부만 후속 가능 |
 | OD-02 친구/팀 형성 | PARTIALLY_RESOLVED | D-03 최대 4팀 | 다중 초대 1회 생성 팀 수, 미선택자 만료/재초대/통지 문구와 같은 배치 두 번째 팀 선택 가능 여부, 기존 친구와의 추가 팀 형성 경로(F-26 대체 여부, F-62), 친구 연결 해제와 팀 탈퇴의 구분, 상한 검사 시점(발송/수락/선택)과 선택 대기 산입, 초대 링크 수명·자동 수락 여부, 스팸·열거 제한, 활성 팀 산정·해체·탈퇴·만료와 진행 중 라운드·그룹·예치·채팅 파급, 팀 프로필/조건 편집 권한, 동일 구성원 중복 팀 허용 | Phase 2B(불변조건), Phase 4 전(초대 규칙) | Phase 4 | 2B 입력 필요(불변조건·활성 산정) |
-| OD-03 본인인증 보증 | PARTIALLY_RESOLVED | D-04 전화 가입 + 매칭 전 PASS 서버 강제 | PASS 미완료 사용자의 허용 범위(프로필/초대/수락/선택/팀 조건 초안 등록 각각), 얼굴 확인 시점과 PASS와의 순서, 얼굴 게이트의 권한 등급 포함 여부, 미성년 판정 후 계정 상태, 팀원별 PASS와 매칭 권한 세부, 성별 저장·변경 잠금, PASS 계약·중복 계정 | Phase 2B(권한 모델), Phase 3 전(계약) | Phase 3, 4, 5 | 2B 입력 필요(권한 모델) |
-| OD-04 돈 시스템 | PARTIALLY_RESOLVED | D-08 크레딧 유지·실현금 제외 | 획득/지출 수치 유지 여부(환영·재탐색 비용 포함), 크레딧 일일 획득 상한 등 사용자 단위 제한의 복수 팀 공유(OD-01 연동), 크레딧 판매·수익화 여부 | 수치: Phase 4 전 / 수익화: Phase 6 전 | Phase 4, 6 | 원장 스키마는 2B 입력, 수치는 후속 변경 가능 |
-| OD-05 로그인/OTP | PARTIALLY_RESOLVED | D-05 6자리 Supabase SMS OTP, D-06 이관 의무 없음 | SMS 공급자 계약·비용·남용 제한, 전화번호 변경/계정 복구, 웹 가입 인증 수단(OD-19 하위) | Phase 3 전 | Phase 3 | 계약 표면은 2B 입력, 공급자 계약은 후속 가능 |
+| OD-03 본인인증 보증 | PARTIALLY_RESOLVED | D-04 전화 가입 + 매칭 전 PASS 서버 강제 | PASS 미완료 사용자의 허용 범위(프로필/초대/수락/선택/팀 조건 초안 등록 각각), 얼굴 확인 시점과 PASS와의 순서, 얼굴 게이트의 권한 등급 포함 여부, 미성년 판정 후 계정 상태, 팀원별 PASS와 매칭 권한 세부, 성별 저장·변경 잠금, PASS 계약·중복 계정 | Phase 2B(권한 모델), Phase 3 전(계약) | Phase 3, 5 (작업: 4-1) | 2B 입력 필요(권한 모델) |
+| OD-04 돈 시스템 | PARTIALLY_RESOLVED | D-08 크레딧 유지·실현금 제외 | 획득/지출 수치 유지 여부(환영·재탐색 비용 포함), 크레딧 일일 획득 상한 등 사용자 단위 제한의 복수 팀 공유(OD-01 연동), 크레딧 판매·수익화 여부 | 수치: Phase 4 전 / 수익화: Phase 6 전 (환영 크레딧 지급 Task 배치는 OWNER_ACTION, 아래 §6 참조) | Phase 4, 6 (작업: 5-5, 6-4) | 원장 스키마는 2B 입력, 수치는 후속 변경 가능 |
+| OD-05 로그인/OTP | PARTIALLY_RESOLVED | D-05 6자리 Supabase SMS OTP, D-06 이관 의무 없음 | SMS 공급자 계약·비용·남용 제한, 전화번호 변경/계정 복구, 웹 가입 인증 수단(OD-19 하위) | SMS 공급자 Phase 3 전, 웹 인증 Phase 7 전 | 작업: 3-2, 7-1 | 계약 표면은 2B 입력, 공급자 계약은 후속 가능 |
 | OD-06 SwiftUI 범위 | PARTIALLY_RESOLVED | D-07, D-09 | UNDECIDED 보조 기능(F-37/44/46/47/50/53/55/56) 유지 여부 | Baseline 포함 여부는 Phase 2B, 각 기능 Phase 진입 전, 늦어도 Phase 6 시작 전 | Phase 6, 8 | 포함 여부 목록은 2B 입력, 미포함분은 후속 전진 마이그레이션 추가 가능함을 명시할 것 |
 | OD-07 프로필 확장 설계 | OPEN | — | 스키마, 항목별 공개 범위, 소셜 ID 검증·공개 시점, AI 동일성 임계, 관심사 카탈로그, 관심사 인원 수 표시의 최소 집단 크기 | Phase 2B, Phase 3 전 | Phase 3 | 2B 입력 필요 |
 | OD-08 지역/GPS | PARTIALLY_RESOLVED | D-01 지역은 팀 단위 조건 | 원본 GPS 업로드/보존/동의, 체크인 위치 처리, 비한국 지역명 | Phase 2B | Phase 3, 5, 6 | 2B 입력 필요 |
@@ -200,17 +202,17 @@ V16.1–V17.3 제거 주장 표본 검증: 삭제 주장 경로 10개(`/ai`, `/t
 | OD-10 그룹 수명 규칙 | OPEN | — | 연장 정족수 3 vs 4, 48+24h vs 장기 전환, 미션 보상 2C vs 5C, 체크인 창 크레딧 경로 기준 재확인 | Phase 5 전 | Phase 5, 6 | 상태 전이 스키마는 2B 입력, 수치는 후속 가능 |
 | OD-11 AI 공급자·진실성 | OPEN | — | 공급자·모델·비용·개인정보, "AI" 표기 진실성, FastAPI 유지 여부, F-50 존폐 | AI 객체 Baseline 포함 여부는 Phase 2B, F-17/F-51 구현 전, 늦어도 Phase 6 | Phase 3, 4, 5, 6 | 포함 여부는 2B 입력, 미포함 시 후속 추가 가능 |
 | OD-12 레거시 세대 존폐 | PARTIALLY_RESOLVED | D-06, D-07 | 어떤 레거시 도메인을 Baseline에 포함할지(OD-06·OD-23 연동) | Phase 2A~2B | Phase 2C, 8 | 2B 입력 필요 |
-| OD-13 사진 보존/동의 | OPEN | — | 30일 vs 영속 Moment vs 앨범 동의, 유형별 보존표 | Phase 3 전(프로필/AI 사진부터 필요) | Phase 3, 6 | 보존 필드는 2B 입력, 기간 수치는 후속 가능 |
-| OD-14 데이터 보존 기간 | PARTIALLY_RESOLVED | D-06 기존 데이터 보존 의무 없음 | 출시 후 운영 데이터·원장 보존 정책(법률), 계정 삭제 cascade 범위 | 삭제 정책 기초는 Phase 3 전, 운영 보존 확정은 Phase 8~9 전 | Phase 3, 8 | 삭제 cascade는 2B 입력, 보존 기간은 후속 가능 |
-| OD-15 출시 형태·언어 | DEFERRED | D-10 배포 설정 미진행 | 파일럿 vs 일반 출시, 언어 범위(Swift 문자열·웹 Phase 7에 영향) | Phase 6 전 | Phase 6, 7, 9 | 후속 추가 가능(문자열 범위만 Phase 6 전 확정) |
-| OD-16 공급자 프로비저닝 | PARTIALLY_RESOLVED | D-10, D-12 | Apple Developer 등록 시점, APNs 키·topic·자격 프로비저닝, PASS 계약, Apple revoke, Sentry, 스토어 라벨 | Phase 3 전 일부, Phase 9 전 전부 | Phase 3, 4, 9 | 후속 가능(계약 표면은 2B에서 고정) |
-| OD-17 정본 문서·디자인 | PARTIALLY_RESOLVED | Phase 1.5 문서군이 마이그레이션 정본 | 디자인 문서 우선순위, 루트 README/AGENTS 갱신 | Phase 2A 착수 전 | Phase 2A (경미) | 해당 없음 |
-| OD-18 앱 정체성 | PARTIALLY_RESOLVED | D-10 승계 의무 없음 | 정식 Bundle ID 자체(Apple 로그인·APNs topic·초대 유니버설 링크를 차단), 딥링크 scheme(OD-20에서 이관) | Phase 3 착수 전(개발용 ID라도) | Phase 3, 4, 9 | 후속 가능(단 Phase 3 착수 전 확정) |
+| OD-13 사진 보존/동의 | OPEN | — | 30일 vs 영속 Moment vs 앨범 동의, 유형별 보존표 | Phase 3 전(프로필/AI 사진 기초), Phase 6 전(Moment 보존표) | Phase 6 (작업: 3-5, 3-9, 6-2) | 보존 필드는 2B 입력, 기간 수치는 후속 가능 |
+| OD-14 데이터 보존 기간 | PARTIALLY_RESOLVED | D-06 기존 데이터 보존 의무 없음 | 출시 후 운영 데이터·원장 보존 정책(법률), 계정 삭제 cascade 범위 | 삭제 정책 기초는 Phase 3 전, 운영 보존 확정은 Phase 8~9 전 | Phase 8 (작업: 3-7, 8-4) | 삭제 cascade는 2B 입력, 보존 기간은 후속 가능 |
+| OD-15 출시 형태·언어 | DEFERRED | D-10 배포 설정 미진행 | 파일럿 vs 일반 출시, 언어 범위(Swift 문자열·웹 Phase 7에 영향) | 언어 범위 Phase 6 전, 출시 형태 Phase 9 전 | 작업: 7-2, 9-3 | 후속 추가 가능(문자열 범위만 Phase 6 전 확정) |
+| OD-16 공급자 프로비저닝 | PARTIALLY_RESOLVED | D-10, D-12 | Apple Developer 등록 시점, APNs 키·topic·자격 프로비저닝, PASS 계약, Apple revoke, Sentry, 스토어 라벨 | Phase 3 전 일부, Phase 9 전 전부 | Phase 3, 9 (작업: 2C-07, 4-5) | 후속 가능(계약 표면은 2B에서 고정) |
+| OD-17 정본 문서·디자인 | RESOLVED | 사용자 확정 (2026-12-20): `ios/` 내부 SwiftUI 디자인 체계가 유일한 UI/UX 정본, `ios/` 외부 디자인 지침 폐기·레거시 디자인 전용 문서 삭제, 제품=01·아키텍처=03 유지 | 없음 (문서 반영은 1.5-4, 자산 분류·삭제 경위는 phase2a/preflight/design-cleanup.md) | 2026-12-20 확정 (Phase 1.5) | 없음 | 해당 없음 |
+| OD-18 앱 정체성 | PARTIALLY_RESOLVED | D-10 승계 의무 없음 | 정식 Bundle ID 자체(Apple 로그인·APNs topic·초대 유니버설 링크를 차단), 딥링크 scheme(OD-20에서 이관) | 개발용 ID Phase 3 착수 전, 정식 ID 프로비저닝 단계 | 작업: 3-1, 4-5, 4-7, 9-3 | 후속 가능(단 Phase 3 착수 전 확정) |
 | OD-19 웹 클라이언트·법적 페이지 | PARTIALLY_RESOLVED | D-09 웹앱 표면 확정, F-63 신설 | 웹 표면 세부 범위, 웹 가입 도달 범위와 앱 핸드오프 지점, 웹 가입 인증 수단(이메일 OTP 포함), 웹 체험 범위, 웹 투표 허용 여부(하위 항목, 결정 전 기본값은 가입·체험·초대까지), 구현 기술(Expo Web 재사용 vs 독립 웹앱), 법적 페이지 URL | Phase 2B(공통 계약·웹 투표), Phase 7 전(범위·기술) | Phase 7, 8 | 공통 계약은 2B 입력, 표면 범위는 후속 가능 |
-| OD-20 네이티브 인증 계약 | PARTIALLY_RESOLVED | D-11 JWT Bearer + 서버 검증, App Attest 제외 | 딥링크 scheme 교체는 OD-18로 이관해 그쪽에서 결정한다. 인증 계약 자체의 잔여는 없음 | scheme은 OD-18 일정(Phase 3 착수 전 개발용, 정식은 프로비저닝) | Phase 9 | 후속 가능 |
-| OD-21 푸시 전송 경로 | PARTIALLY_RESOLVED | D-12 APNs 직접 | 방향은 확정, APNs 키·topic(=Bundle ID)·자격 프로비저닝은 OD-16에 남아 있다 | Phase 4 전(OD-16 연동) | Phase 4 | 후속 가능 |
-| OD-22 운영 지표 RPC 권한 | OPEN | D-06 Baseline 재구축 시 권한 경계 재설계 | 운영자 사용 방식, service_role 전용 여부 | Phase 2B | Phase 2C | 2B 입력 필요 |
-| OD-23 Clean Baseline 채택 | OPEN | D-06 구축 가능(채택 아님) | Clean Baseline(B) 채택 여부 + 조건 ①~③ 충족 판정 + 신규 Supabase 환경 프로비저닝 승인 | Phase 2A 종료 전(2B 착수 전) | Phase 2B, 2C | 이 결정 자체가 2B 전제. 미채택 시 Strategy A 폴백 |
+| OD-20 네이티브 인증 계약 | PARTIALLY_RESOLVED | D-11 JWT Bearer + 서버 검증, App Attest 제외 | 딥링크 scheme 교체는 OD-18로 이관해 그쪽에서 결정한다. 인증 계약 자체의 잔여는 없음 | scheme은 OD-18 일정(Phase 3 착수 전 개발용, 정식은 프로비저닝) | 없음 (OD-18 이관: 작업 4-7, 9-3) | 후속 가능 |
+| OD-21 푸시 전송 경로 | PARTIALLY_RESOLVED | D-12 APNs 직접 | 방향은 확정, APNs 키·topic(=Bundle ID)·자격 프로비저닝은 OD-16에 남아 있다 | 자격 Phase 2C 전, 실기기 검증 Phase 4 전(OD-16 연동) | 작업: 2C-07, 4-5 | 후속 가능 |
+| OD-22 운영 지표 RPC 권한 | OPEN | D-06 Baseline 재구축 시 권한 경계 재설계 | 운영자 사용 방식, service_role 전용 여부 | Phase 2B(권한 모델), Phase 2C 전 확정 | Phase 2C | 2B 입력 필요 |
+| OD-23 Clean Baseline 채택 | OPEN | D-06 구축 가능(채택 아님) | Clean Baseline(B) 채택 여부 + 조건 ①~③ 충족 판정 + 신규 Supabase 환경 프로비저닝 승인 | Phase 2A 종료 게이트 2A-11 (Phase 2A 진입은 차단하지 않음) | Phase 2B, 2C | 이 결정 자체가 2B 전제. 미채택 시 Strategy A 폴백 |
 
 ## 6. 임의 확정 금지 목록 (미결정 유지)
 
@@ -219,7 +221,7 @@ V16.1–V17.3 제거 주장 표본 검증: 삭제 주장 경로 10개(`/ai`, `/t
 | 항목 | 도메인 | 결정 시점 | 차단 Phase |
 |---|---|---|---|
 | Clean Baseline(B) 채택 여부, 조건 충족 판정, 신규 Supabase 환경 프로비저닝 승인 (OD-23) | Architecture | Phase 2A 종료 전 | 2B, 2C |
-| PASS 미완료 사용자의 허용 범위(프로필/초대/수락/선택/팀 조건 초안), 얼굴 확인 시점·PASS와의 순서, 미성년 판정 후 계정 상태 (OD-03) | Identity/Formation | Phase 2B | 3, 4 |
+| PASS 미완료 사용자의 허용 범위(프로필/초대/수락/선택/팀 조건 초안), 얼굴 확인 시점·PASS와의 순서, 미성년 판정 후 계정 상태 (OD-03) | Identity/Formation | Phase 2B | 3, 5 (작업: 4-1) |
 | 다중 초대 1회에서 생성 가능한 팀 수, 미선택 초대 처리(만료·재초대·통지), 같은 배치 두 번째 팀 선택 가능 여부 | Team Formation | Phase 4 전 | 4 |
 | 기존 친구와의 추가 팀 형성 경로(F-62), 친구 연결 해제와 팀 탈퇴의 구분, 팀 해체·탈퇴의 라운드·그룹·예치·채팅 파급 | Team Formation | Phase 2B~4 전 | 4 |
 | 최대 4 상한 검사 시점(발송/수락/선택)과 선택 대기 산입, 초대 링크 자동 수락 여부 | Team Formation | Phase 2B | 4 |
@@ -228,7 +230,7 @@ V16.1–V17.3 제거 주장 표본 검증: 삭제 주장 경로 10개(`/ai`, `/t
 | purpose·점수화 입력의 D-01 경계, 조건 작성·승인 주체·매칭 진입 트리거·수정·만료 | Team Matching | Phase 2B | 4, 5 |
 | 동일 구성원 중복 팀 허용 여부 | Team Formation | Phase 2B | 2C, 4 |
 | 활성 팀 수 산정 및 해체·탈퇴·만료 규칙 | Team Formation | Phase 2B | 2C, 4 |
-| 크레딧 수치(Phase 4 전)와 수익화(Phase 6 전) | Credit | Phase 4 전 / 6 전 | 4, 6 |
+| 크레딧 수치(Phase 4 전)와 수익화(Phase 6 전). 환영 크레딧 지급을 Phase 4 Task에 넣을지 6-4로 미룰지는 OWNER_ACTION (결정 전까지 Phase 4 차단을 유지) | Credit | Phase 4 전 / 6 전 | 4, 6 |
 | AI 공급자·모델·비용·개인정보 정책 | AI | F-17/F-51 구현 전 | 3, 4, 5, 6 |
 | 그룹 수명·연장·미션 보상 정책 | Group | Phase 5 전 | 5, 6 |
 | 웹 가입 도달 범위·앱 핸드오프, 웹 투표 허용(결정 전 기본값: 가입·체험·초대까지) | Web | Phase 2B(투표), 7 전(범위) | 7 |

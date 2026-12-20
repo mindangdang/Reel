@@ -19,12 +19,13 @@ const retiredPaths = [
 for (const path of retiredPaths) assert.ok(!existsSync(path), 'Retired path: ' + path);
 
 const identifiers = /\b(?:socialMode|social_mode|social_preferences|SocialMode|friend_match_batch|meeting_intents?|friend_discovery|friend_group_before_pilot|friend_match_ready_legacy|dev_seed_email|dev_mock_enabled)\b|\b[EI] 모드\b|legacy-friend-discovery|setup:local-fixtures|test:e2e:(?:ai|pilot-web)/;
-const paths = ['frontend/src', 'frontend/tests', 'infrastructure/supabase/functions', fixtures, 'backend/app', 'scripts', '.github/workflows'];
+const paths = ['frontend/src', 'frontend/tests', 'infrastructure/supabase/functions', fixtures, 'backend/app', 'scripts', '.github/workflows', 'ios'];
 const files = paths.flatMap((path) => readdirSync(path, { recursive: true, withFileTypes: true })
-  .filter((entry) => entry.isFile()).map((entry) => entry.parentPath + '/' + entry.name));
+  .filter((entry) => entry.isFile() && !/\/(?:xcuserdata|DerivedData|\.build|Pods)\//.test(entry.parentPath))
+  .map((entry) => entry.parentPath + '/' + entry.name));
 const violations = new Set();
 for (const file of files) {
-  if (!/\.(?:[cm]?[jt]sx?|sql|py|ya?ml)$/.test(file) || !existsSync(file)) continue;
+  if (!/\.(?:[cm]?[jt]sx?|sql|py|ya?ml|swift|md|plist|pbxproj|xcstrings|xcscheme|json|svg|entitlements|xcconfig|strings)$/.test(file) || !existsSync(file)) continue;
   if (['scripts/check-legacy.mjs', 'frontend/tests/integration/legacy-catalog.sql', 'frontend/tests/integration/legacy-api.sql',
     'frontend/tests/integration/legacy-fixtures.mjs', 'frontend/tests/integration/pre-upgrade-intent.sql'].includes(file)) continue;
   readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
@@ -34,6 +35,7 @@ for (const file of files) {
     }
   });
 }
+assert.ok(files.some((file) => file.startsWith('ios/') && file.endsWith('.swift')), 'iOS legacy scan path missing');
 assert.deepEqual([...violations], [], 'Retired code or contract');
 assert.match(readFileSync('infrastructure/supabase/config.toml', 'utf8'), /^\[db\.seed\]\s+enabled = false$/m);
 console.log('PASS retired paths and contracts, one E2E, one demo fixture.');

@@ -10,7 +10,7 @@ Node.js 24, npm과 PostgreSQL 클라이언트 `psql`을 준비합니다. 브라�
 | `npm run test:structure` | 기능 경계, 순환 의존성, 앱 도달 가능성, 미사용 export, allowlist 실효성 |
 | `npm run test:quality` | 복잡도·대형 파일·억제 주석 ratchet(`scripts/quality-baseline.json` 이하 유지) |
 | `npm run test:legacy` | 단일 데모·E2E, 폐기 코드와 활성 DB 카탈로그, 인증된 RPC 거부, 합성 데이터 삭제·복구 |
-| `npm run test:design` | 화면의 디자인 토큰과 정적 자산 |
+| `npm run test:design` | Expo 참조 구현 화면의 디자인 토큰과 정적 자산 (현행 실행 검사이며 디자인 정본은 `../ios/` SwiftUI 체계) |
 | `npm run test:ai-gateway` | Gateway 권한, 비공개 정보 처리 및 모델 장애. 실제 모델은 `npm run test:ai:live`로 별도 검사 |
 | `npm run test:security:web` | 합성 HTTPS 경로에서 CSP, 운영 로그인 설정, 개발 인증 비노출, 텔레메트리 제한과 소스맵 제외 |
 | `cd frontend && npx expo export --platform all` | Web·iOS·Android 번들 생성. 네이티브 서명 빌드는 해당 SDK와 빌드 호스트를 사용 |
@@ -59,7 +59,7 @@ PR에서는 공통 조상부터 PR head까지의 전체 diff로 범위를 정하
 - 집계 Job은 종료 시점의 PR base 브랜치가 검사 시작 시점의 base SHA와 같은지 확인합니다. CI 도중 base가 이동하면 검사한 테스트 병합이 실제 병합과 달라지므로 집계를 실패시키고, 브랜치를 갱신한 뒤 새 테스트 병합으로 다시 검사해야 합니다.
 - 인증·결제·개인정보·동의·토큰·관리자 경로와 공통 API 계약은 클라이언트 종류와 관계없이 Full로 실행합니다. 일반 SwiftUI 제품 변경은 Debug·UI·Release 데모 배제 검사를, iOS 단위 테스트만 바꾸면 Debug·unit을, UI 테스트만 바꾸면 Debug·unit·UI를 실행합니다.
 - `main` 푸시, `v*` 태그, merge queue와 수동 dispatch에서 Full 범위로 검사합니다. App checks는 매주 월요일 17:27 UTC에도 의존성 감사와 전체 이력 자격 증명 검사를 포함한 Full 범위를 실행합니다.
-- 저장소 관리자는 Branch Protection 및 Rulesets에서 GitHub Actions 출처의 `app-checks`와 `ios-app` 필수 등록, 충돌하는 검사 이름과 우회 주체, 최신 base 요구 또는 merge queue 적용을 확인합니다. 집계의 base 확인 이후 병합 전까지의 경합은 이 설정으로만 닫을 수 있습니다. 워크플로·선택기 변경은 `.github/CODEOWNERS` 소유자 리뷰를 필수로 요구하도록 보호합니다. [GitHub 필수 상태 검사](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks)
+- Branch Protection과 Rulesets는 선택 사항이며 마이그레이션 차단 조건이 아니다(D-13). 현재 저장소에는 설정돼 있지 않으며(2026-12-20 확인), 병합 전 `app-checks`와 `ios-app` 집계 성공 확인은 운영 절차로 수행한다.
 
 ```bash
 npm run test:preflight
