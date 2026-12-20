@@ -1,8 +1,8 @@
 {
   "meta": {
-    "generated_by": "B1 (2B-01) domain-model, 2026-12-20",
-    "baseline_sha": "08c033bd349bd6e0ee6f77d1c36933d49d2317b3",
-    "branch": "phase2b/domain-model",
+    "generated_by": "B1 (2B-01) domain-model, 2026-12-20; Q1~Q10 Owner Decision 정합화 2026-12-20",
+    "baseline_sha": "198a572796970db12662b72066396153894f68a6",
+    "branch": "phase2b/owner-decisions-q1-q10",
     "source": "01 Feature Matrix, 03 Contract Matrix, A12 phase2a/integration/traceability-matrix.json (baseline a1ce903)",
     "counts": {
       "features_total": 63,
@@ -26,11 +26,11 @@
         "SAFETY": 79,
         "TEAM": 29
       },
-      "invariants": 24,
+      "invariants": 29,
       "od_total": 23,
       "od_resolved": 2,
-      "od_partially_resolved": 17,
-      "od_open": 3,
+      "od_partially_resolved": 18,
+      "od_open": 2,
       "od_deferred": 1,
       "rm_total": 39
     },
@@ -45,7 +45,8 @@
       "C-06은 폐기·보류이며 유지 계약 63건에 포함되지 않는다. 행은 ID 참조 무결성을 위해 보존한다.",
       "규칙 착지점은 도메인 단위다. TEAM 규칙 29건과 CREDIT 규칙 17건 등 feature_ids가 빈 규칙 58건은 규칙 단위 기능 연결이 없으며 domain_only를 확정 근거로 쓰지 않는다.",
       "execution_status PASS_PRIOR는 baseline 77a5fef의 과거 기록이며 재실행 결과가 아니다.",
-      "계약 행 584건 전수는 복제하지 않고 A12 traceability-matrix.json을 참조한다."
+      "계약 행 584건 전수는 복제하지 않고 A12 traceability-matrix.json을 참조한다.",
+      "Q1~Q10(2026-12-20 Owner 승인) 반영: Feature/Contract/RM 재분류 행이 없어 집계 변화 없음. OD-13 OPEN->PARTIALLY_RESOLVED, 불변식 INV-25~29 신설. domain_only/segment_overapprox 연결은 승격하지 않았다."
     ]
   },
   "features": [
@@ -264,7 +265,9 @@
           "TeamMembership",
           "PushInstallation"
         ],
-        "invariants": []
+        "invariants": [
+          "INV-29"
+        ]
       },
       "target_contract_ids": [
         "C-23",
@@ -738,7 +741,9 @@
           "Profile",
           "TeamConditionVersion"
         ],
-        "invariants": []
+        "invariants": [
+          "INV-28"
+        ]
       },
       "target_contract_ids": [
         "C-38",
@@ -812,7 +817,8 @@
           "InviteAcceptance"
         ],
         "invariants": [
-          "INV-01"
+          "INV-01",
+          "INV-26"
         ]
       },
       "target_contract_ids": [
@@ -1124,7 +1130,8 @@
         "invariants": [
           "INV-05",
           "INV-09",
-          "INV-10"
+          "INV-10",
+          "INV-25"
         ]
       },
       "target_contract_ids": [
@@ -1252,7 +1259,8 @@
           "ChatMessage"
         ],
         "invariants": [
-          "INV-12"
+          "INV-12",
+          "INV-29"
         ]
       },
       "target_contract_ids": [
@@ -1307,7 +1315,8 @@
           "MediaAsset"
         ],
         "invariants": [
-          "INV-12"
+          "INV-12",
+          "INV-29"
         ]
       },
       "target_contract_ids": [
@@ -1377,7 +1386,9 @@
         ],
         "invariants": [
           "INV-12",
-          "INV-13"
+          "INV-13",
+          "INV-27",
+          "INV-29"
         ]
       },
       "target_contract_ids": [
@@ -1422,7 +1433,8 @@
         ],
         "invariants": [
           "INV-13",
-          "INV-14"
+          "INV-14",
+          "INV-25"
         ]
       },
       "target_contract_ids": [
@@ -1506,7 +1518,8 @@
           "AffinitySignal"
         ],
         "invariants": [
-          "INV-18"
+          "INV-18",
+          "INV-28"
         ]
       },
       "target_contract_ids": [
@@ -2056,7 +2069,7 @@
     },
     {
       "feature_id": "F-62",
-      "name": "복수 팀 관리 (목록·전환·추가 형성·탈퇴·해체·만료 상태 표시)",
+      "name": "복수 팀 관리 (목록·전환·추가 형성·탈퇴·해체 상태 표시)",
       "status": "REQUIRED",
       "model_landing": {
         "domains": [
@@ -2071,7 +2084,9 @@
           "INV-01",
           "INV-02",
           "INV-03",
-          "INV-12"
+          "INV-12",
+          "INV-25",
+          "INV-26"
         ]
       },
       "target_contract_ids": [
@@ -12854,7 +12869,12 @@
     "INV-21",
     "INV-22",
     "INV-23",
-    "INV-24"
+    "INV-24",
+    "INV-25",
+    "INV-26",
+    "INV-27",
+    "INV-28",
+    "INV-29"
   ],
   "decision_changes": {
     "OD-02": "PARTIALLY_RESOLVED 유지, 핵심 확정",
@@ -12862,7 +12882,17 @@
     "OD-07": "OPEN -> PARTIALLY_RESOLVED",
     "OD-09": "PARTIALLY_RESOLVED 유지, 핵심 확정",
     "OD-10": "OPEN -> PARTIALLY_RESOLVED",
-    "RM-39": "신설, 연락처 회원 조회 폐기"
+    "RM-39": "신설, 연락처 회원 조회 폐기",
+    "Q1_OD-01": "PARTIALLY_RESOLVED 유지, 복수 팀 동시 매칭·일정 충돌 방지 확정",
+    "Q2_OD-02": "PARTIALLY_RESOLVED 유지, 명시적 초대 수락·기존 친구 팀 구성 확정",
+    "Q3_OD-02": "PARTIALLY_RESOLVED 유지, Team 자동 만료 없음·일방 해체 확정",
+    "Q4_OD-09": "PARTIALLY_RESOLVED 유지, 작성자 자동 승인·상대 명시 승인 확정",
+    "Q5_OD-10": "PARTIALLY_RESOLVED 유지, Group 생성부터 72시간·동의+예치 성립 확정",
+    "Q6_OD-10": "PARTIALLY_RESOLVED 유지, 만남 후 자동 만료·연장 투표 없는 유지 확정",
+    "Q7_OD-10_OD-04": "PARTIALLY_RESOLVED 유지, 정상 참석 반환·노쇼 확정 몰수 확정",
+    "Q8_OD-07_OD-13": "실제 프로필 사진 공개·인증 원본 비공개 분리 확정, OD-13 OPEN->PARTIALLY_RESOLVED",
+    "Q9_OD-08": "PARTIALLY_RESOLVED 유지, GPS 지역 단위·원본 비영구 보존 확정",
+    "Q10_OD-13_OD-14": "Group 종료 후 접근 차단·보존 후 삭제·탈퇴 식별정보 삭제 기본 확정, 기간·범위 미결정"
   },
   "handoff_tasks": [
     "B2",
