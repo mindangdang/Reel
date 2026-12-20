@@ -133,7 +133,7 @@ erDiagram
     }
     Team {
         uuid team_id PK
-        string status "활성·해체·만료 개요"
+        string status "활성·해체 개요, 자동 만료 없음 Q3"
     }
     TeamMembership {
         uuid team_id PK, FK
@@ -162,7 +162,7 @@ erDiagram
     Team ||--o{ MatchingEntry : "승인 후 명시적 시작"
 ```
 
-초대·수락·선택 대기는 활성 팀 상한에 산입하지 않는다. 동일 배치에서 여러 수락자를 순차 선택해 복수 팀을 만들 수 있으며, 동일 구성원의 활성 팀은 하나만 존재한다.
+초대·수락·선택 대기는 활성 팀 상한에 산입하지 않는다. 초대 링크 가입·열람만으로 자동 수락하지 않고 명시적 수락이 필요하며 기존 친구와도 새 팀을 구성할 수 있다(Q2). 동일 배치에서 여러 수락자를 순차 선택해 복수 팀을 만들 수 있으며, 동일 구성원의 활성 팀은 하나만 존재한다. 활성 Team 자동 만료는 없고 일방 탈퇴 시 해체되며 성립 Group·약속·예치금은 자동 무효화되지 않는다(Q3). 작성·수정자 자동 승인과 상대 명시 승인을 구분한다(Q4).
 
 ## 4. Matching·Group·Appointment·Credit·Affinity
 
@@ -197,7 +197,7 @@ erDiagram
     Group {
         uuid group_id PK
         uuid assignment_id FK
-        datetime appointment_deadline "개설 후 72시간 약속 성립 기한"
+        datetime appointment_deadline "Group 생성부터 72시간 약속 성립 기한 Q5"
         string status "진행·종료·유지 개요"
     }
     Appointment {
@@ -232,7 +232,7 @@ erDiagram
     AffinitySignal }o--|| Friendship : "상호 성립 시에만 생성"
 ```
 
-후보 쌍 관계가 개인 사진 접근 인가의 근거다. 그룹 종료는 팀과 Friendship을 종료시키지 않는다.
+후보 쌍 관계가 실제 프로필 사진 접근 인가의 근거이며 본인인증·얼굴 확인 원본은 후보 공개 대상이 아니고 저장소·접근을 논리 분리한다(Q8). Group 생성부터 72시간 약속 성립 기한을 계산하고(Q5), 만남 확인 후 Group은 자동 만료·연장 투표 없이 유지되며(Q6), 그룹 종료는 팀과 Friendship을 종료시키지 않고 종료 후 채팅·Moment 접근은 차단한다(Q10). 정확한 GPS 원본은 영구 보존 엔티티로 두지 않고 체크인 검증 결과와 분리한다(Q9).
 
 ## 5. Push·Safety
 
