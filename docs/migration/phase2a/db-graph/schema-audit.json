@@ -1,0 +1,2639 @@
+{"baseline_sha": "066463895cd2b72727bcda9427504b68e09b0c8c",
+"comparison": {
+  "bucket": {
+    "added": [],
+    "audit_count": 3,
+    "difference": 0,
+    "ids": [
+      "bucket:group-memories",
+      "bucket:group-moments",
+      "bucket:profile-photos"
+    ],
+    "missing": [],
+    "replay_count": 3
+  },
+  "cron": {
+    "added": [],
+    "audit_count": 18,
+    "difference": 0,
+    "ids": [
+      "cron:dongne-activity-start-reminders",
+      "cron:dongne-ai-budget-retention",
+      "cron:dongne-experience-maintenance",
+      "cron:dongne-experience-wishes",
+      "cron:dongne-friend-group-commitments",
+      "cron:dongne-friend-group-match",
+      "cron:dongne-kakao-transit",
+      "cron:dongne-maintenance",
+      "cron:dongne-pilot-payments",
+      "cron:dongne-pilot-photo-cleanup",
+      "cron:dongne-pilot-reminders",
+      "cron:dongne-push-dispatch",
+      "cron:dongne-recruitment-maintenance",
+      "cron:dongne-social-pods",
+      "cron:dongne-v15-commitments",
+      "cron:dongne-v16-group-social-retention",
+      "cron:dongne-v173-push-delivery-retention",
+      "cron:social-story-retention"
+    ],
+    "missing": [],
+    "replay_count": 18
+  },
+  "edge": {
+    "added": [],
+    "audit_count": 9,
+    "difference": 0,
+    "ids": [
+      "edge:content-ingest",
+      "edge:group-moments",
+      "edge:memory-photos",
+      "edge:pilot-apple-events",
+      "edge:pilot-payments",
+      "edge:pilot-verification",
+      "edge:push-dispatch",
+      "edge:transit-refresh",
+      "edge:verification-webhook"
+    ],
+    "missing": [],
+    "replay_count": 9
+  },
+  "extension": {
+    "audit_count": 3,
+    "difference": 0,
+    "ids": [
+      "extension:extensions.pgcrypto",
+      "extension:extensions.postgis",
+      "extension:pg_catalog.pg_cron"
+    ],
+    "replay_count": 3
+  },
+  "function": {
+    "audit_count": 565,
+    "difference": 0,
+    "ids": [
+      "function:app_private.active(uuid)",
+      "function:app_private.activity_candidates(uuid, uuid, integer)",
+      "function:app_private.activity_card(app_private.activities, uuid)",
+      "function:app_private.activity_cohort_change_notice()",
+      "function:app_private.activity_connections_before_engagement(text, jsonb)",
+      "function:app_private.activity_connections_before_engagement_metrics(text, jsonb)",
+      "function:app_private.activity_connections_before_experience(text, jsonb)",
+      "function:app_private.activity_connections_before_push(text, jsonb)",
+      "function:app_private.activity_connections_before_workflow(text, jsonb)",
+      "function:app_private.activity_connections_without_reasons(text, jsonb)",
+      "function:app_private.activity_context_visible(uuid, text, uuid)",
+      "function:app_private.activity_demand_before_friend_group(text, jsonb)",
+      "function:app_private.activity_facts(app_private.experience_cohorts)",
+      "function:app_private.activity_finance_notice()",
+      "function:app_private.activity_introduction_readable(app_private.activity_introductions, uuid)",
+      "function:app_private.activity_introduction_readable_before_friend_groups(app_private.activity_introductions, uuid)",
+      "function:app_private.activity_introduction_view(app_private.activity_introductions, uuid)",
+      "function:app_private.activity_joint_recipient(app_private.experience_cohorts, uuid, uuid, text, uuid)",
+      "function:app_private.activity_mutual_notice()",
+      "function:app_private.activity_notice(uuid, text, text, text)",
+      "function:app_private.activity_person_visible(uuid, uuid, text, uuid)",
+      "function:app_private.activity_pod_notice()",
+      "function:app_private.activity_preference(uuid)",
+      "function:app_private.activity_report_review_notice()",
+      "function:app_private.activity_visible(app_private.activities)",
+      "function:app_private.age(uuid)",
+      "function:app_private.ages_compatible(uuid, uuid)",
+      "function:app_private.app_command_before_friend_conversation(text, jsonb)",
+      "function:app_private.app_command_before_installations(text, jsonb)",
+      "function:app_private.app_command_before_v16_feedback(text, jsonb)",
+      "function:app_private.app_command_before_v173_push(text, jsonb)",
+      "function:app_private.app_command_v62(text, jsonb)",
+      "function:app_private.app_query_intents(text, jsonb)",
+      "function:app_private.app_query_v60(text, jsonb)",
+      "function:app_private.app_query_v61(text, jsonb)",
+      "function:app_private.attended_verified(uuid, uuid)",
+      "function:app_private.audit_operator_membership()",
+      "function:app_private.bump_chat_policy()",
+      "function:app_private.bump_friend_room(uuid)",
+      "function:app_private.bump_meeting_revision()",
+      "function:app_private.can_discover(uuid)",
+      "function:app_private.can_operate_content(uuid)",
+      "function:app_private.can_read_experience_photo_for(uuid, text)",
+      "function:app_private.can_read_friend_group_photo_for(uuid, text)",
+      "function:app_private.can_read_notice(uuid, text, uuid)",
+      "function:app_private.change_meeting(uuid, text, jsonb)",
+      "function:app_private.change_meeting_before_friend_groups(uuid, text, jsonb)",
+      "function:app_private.change_meeting_v3(uuid, text, jsonb)",
+      "function:app_private.change_meeting_v4(uuid, text, jsonb)",
+      "function:app_private.checkin_request(uuid, text, jsonb)",
+      "function:app_private.claim_push_before_v16_social()",
+      "function:app_private.claim_push_before_v173()",
+      "function:app_private.clean_social_stories()",
+      "function:app_private.clock()",
+      "function:app_private.community_preview_open(uuid)",
+      "function:app_private.community_quality_for(uuid)",
+      "function:app_private.composition_ranges(jsonb)",
+      "function:app_private.consent_and_pay(uuid, jsonb)",
+      "function:app_private.contact_digest(text)",
+      "function:app_private.deliver_activity_start_reminders()",
+      "function:app_private.deliver_experience_wishes(uuid)",
+      "function:app_private.demand_area(text)",
+      "function:app_private.demand_matches_area(text, text, boolean)",
+      "function:app_private.demand_matches_slot(text, timestamp with time zone)",
+      "function:app_private.discovery_blocked(uuid, uuid)",
+      "function:app_private.discovery_preview(text, jsonb)",
+      "function:app_private.eligible(uuid, uuid)",
+      "function:app_private.enqueue_kakao_refresh()",
+      "function:app_private.event(uuid, text, uuid)",
+      "function:app_private.experience_after(uuid, uuid)",
+      "function:app_private.experience_cancel_member(uuid, uuid, uuid)",
+      "function:app_private.experience_card(app_private.experience_cohorts)",
+      "function:app_private.experience_catalog(text, jsonb)",
+      "function:app_private.experience_catalog_write_v60(text, jsonb)",
+      "function:app_private.experience_check_seat(app_private.experience_cohorts, uuid)",
+      "function:app_private.experience_choice_retracted()",
+      "function:app_private.experience_dashboard(app_private.experience_cohorts, uuid)",
+      "function:app_private.experience_detail(app_private.experience_cohorts, uuid, boolean)",
+      "function:app_private.experience_enabled(text)",
+      "function:app_private.experience_financial_event(uuid, uuid, uuid, text)",
+      "function:app_private.experience_maintenance()",
+      "function:app_private.experience_maintenance_v4()",
+      "function:app_private.experience_mutual(uuid, text, uuid, uuid)",
+      "function:app_private.experience_operations(text, jsonb, uuid)",
+      "function:app_private.experience_overlap(uuid, timestamp with time zone, timestamp with time zone, uuid)",
+      "function:app_private.experience_pair(uuid, uuid)",
+      "function:app_private.experience_participation(text, jsonb, uuid)",
+      "function:app_private.experience_payment(uuid, uuid)",
+      "function:app_private.experience_preview(uuid, uuid, uuid)",
+      "function:app_private.experience_public(app_private.experience_cohorts)",
+      "function:app_private.experience_record(uuid, uuid, text)",
+      "function:app_private.experience_rescind_pair(uuid, uuid)",
+      "function:app_private.experience_revise(app_private.experience_cohorts, uuid)",
+      "function:app_private.experience_safety_block()",
+      "function:app_private.experience_settle(app_private.experience_cohorts, uuid)",
+      "function:app_private.experience_shared(uuid, uuid, uuid)",
+      "function:app_private.experience_state(app_private.experience_members)",
+      "function:app_private.filter_friend_chat_notice()",
+      "function:app_private.finish_push_before_v16_social(jsonb)",
+      "function:app_private.finished_attendance(uuid, uuid)",
+      "function:app_private.friend_activity_before_activation(text, jsonb)",
+      "function:app_private.friend_activity_signals(uuid, uuid)",
+      "function:app_private.friend_activity_view(app_private.friend_group_activities, uuid)",
+      "function:app_private.friend_activity_view_before_activation(app_private.friend_group_activities, uuid)",
+      "function:app_private.friend_activity_visible(app_private.friend_group_activities, uuid)",
+      "function:app_private.friend_activity_without_socialing_fee(text, jsonb)",
+      "function:app_private.friend_agreement_count(uuid, integer, uuid, timestamp with time zone, uuid)",
+      "function:app_private.friend_agreement_eligible(uuid, app_private.v7_proposals, uuid)",
+      "function:app_private.friend_attendance_level(app_private.friend_group_activities, uuid)",
+      "function:app_private.friend_commitment_available(uuid, app_private.v7_proposals)",
+      "function:app_private.friend_commitment_before_socialing(text, jsonb)",
+      "function:app_private.friend_commitment_cancel(uuid)",
+      "function:app_private.friend_commitment_open(uuid, app_private.friend_group_activities, integer, text, uuid[], integer)",
+      "function:app_private.friend_commitment_open_before_socialing(uuid, app_private.friend_group_activities, integer, text, uuid[], integer)",
+      "function:app_private.friend_commitment_open_v113(uuid, app_private.friend_group_activities, integer, text, uuid[], integer)",
+      "function:app_private.friend_commitment_open_v130(uuid, app_private.friend_group_activities, integer, text, uuid[], integer)",
+      "function:app_private.friend_commitment_tick()",
+      "function:app_private.friend_commitment_v113(text, jsonb)",
+      "function:app_private.friend_commitment_v130(text, jsonb)",
+      "function:app_private.friend_commitment_v14(text, jsonb)",
+      "function:app_private.friend_commitment_view(uuid, app_private.v7_proposals)",
+      "function:app_private.friend_commitment_view_before_engagement(uuid, app_private.v7_proposals)",
+      "function:app_private.friend_commitment_with_escrow(text, jsonb)",
+      "function:app_private.friend_conversation_notify_first(uuid)",
+      "function:app_private.friend_conversation_prepare(uuid)",
+      "function:app_private.friend_conversation_state(uuid, uuid)",
+      "function:app_private.friend_conversation_theme(uuid)",
+      "function:app_private.friend_engagement_activity_changed()",
+      "function:app_private.friend_engagement_agreement(uuid, uuid, integer, boolean)",
+      "function:app_private.friend_engagement_clock()",
+      "function:app_private.friend_engagement_extend(uuid, uuid, boolean)",
+      "function:app_private.friend_engagement_notice(uuid, text, text, text, boolean)",
+      "function:app_private.friend_engagement_open(uuid)",
+      "function:app_private.friend_engagement_quorum(uuid[])",
+      "function:app_private.friend_engagement_roster(uuid)",
+      "function:app_private.friend_engagement_status(uuid, boolean)",
+      "function:app_private.friend_engagement_sync(uuid)",
+      "function:app_private.friend_engagement_track()",
+      "function:app_private.friend_expired_appointment_member(uuid, uuid, uuid)",
+      "function:app_private.friend_expired_interest_visible(app_private.activity_introductions, uuid)",
+      "function:app_private.friend_extension_count(uuid, uuid)",
+      "function:app_private.friend_first_activity_seed()",
+      "function:app_private.friend_group_actions(text, jsonb)",
+      "function:app_private.friend_group_chat_pair(uuid, uuid, uuid)",
+      "function:app_private.friend_group_job()",
+      "function:app_private.friend_group_receive(uuid)",
+      "function:app_private.friend_group_room_action(text, jsonb)",
+      "function:app_private.friend_group_status(uuid)",
+      "function:app_private.friend_group_status_before_activation(uuid)",
+      "function:app_private.friend_group_status_before_connections(uuid)",
+      "function:app_private.friend_group_status_before_experience(uuid)",
+      "function:app_private.friend_group_with_socialing_summary(text, jsonb)",
+      "function:app_private.friend_identity_snapshot(uuid, uuid)",
+      "function:app_private.friend_identity_view(uuid, uuid)",
+      "function:app_private.friend_intro_complete(uuid, uuid)",
+      "function:app_private.friend_match_eligible(app_private.friend_group_queue)",
+      "function:app_private.friend_match_fit(app_private.friend_group_queue, app_private.friend_group_queue, integer, integer, double precision, integer, boolean)",
+      "function:app_private.friend_match_interests(app_private.friend_group_queue)",
+      "function:app_private.friend_match_profile(uuid)",
+      "function:app_private.friend_match_ready(uuid)",
+      "function:app_private.friend_normalize_chat(text)",
+      "function:app_private.friend_pair_contact(uuid, uuid, uuid)",
+      "function:app_private.friend_point_policy()",
+      "function:app_private.friend_points_balance(uuid)",
+      "function:app_private.friend_points_before_engagement_metrics(text, jsonb)",
+      "function:app_private.friend_points_chat()",
+      "function:app_private.friend_points_record(uuid, text, text, uuid, uuid, uuid)",
+      "function:app_private.friend_points_record_v14(uuid, text, text, uuid, uuid, uuid)",
+      "function:app_private.friend_points_v14(text, jsonb)",
+      "function:app_private.friend_points_welcome()",
+      "function:app_private.friend_program_attendance_points()",
+      "function:app_private.friend_program_before_activation(text, jsonb)",
+      "function:app_private.friend_program_cost(uuid, uuid, uuid)",
+      "function:app_private.friend_program_invite_points()",
+      "function:app_private.friend_program_recommendations(uuid, uuid)",
+      "function:app_private.friend_recall_pair(uuid, uuid, uuid)",
+      "function:app_private.friend_room(uuid, uuid)",
+      "function:app_private.friend_room_pair(uuid, uuid, uuid)",
+      "function:app_private.group_all_eligible(uuid, uuid)",
+      "function:app_private.group_card(uuid, uuid)",
+      "function:app_private.group_card_before_friend_intro(uuid, uuid)",
+      "function:app_private.group_card_v11(uuid, uuid)",
+      "function:app_private.group_chat_since(uuid, uuid)",
+      "function:app_private.group_experience(uuid, uuid)",
+      "function:app_private.group_experience_write(text, jsonb)",
+      "function:app_private.group_invite_candidates(uuid, integer, text, uuid)",
+      "function:app_private.group_journey_lightning(uuid, boolean)",
+      "function:app_private.group_plan_members(uuid, uuid, uuid[])",
+      "function:app_private.group_plan_pairs(uuid[])",
+      "function:app_private.group_plan_state(uuid[])",
+      "function:app_private.group_preflight_v61(jsonb)",
+      "function:app_private.group_route_authorized(app_private.group_route_requests)",
+      "function:app_private.group_windows(uuid)",
+      "function:app_private.groups_action(uuid, text, jsonb)",
+      "function:app_private.groups_action_before_conversation(uuid, text, jsonb)",
+      "function:app_private.groups_action_before_friend_intro(uuid, text, jsonb)",
+      "function:app_private.groups_action_before_friend_matching(uuid, text, jsonb)",
+      "function:app_private.groups_action_v61(uuid, text, jsonb)",
+      "function:app_private.groups_action_v62(uuid, text, jsonb)",
+      "function:app_private.intent_activity_card(app_private.intent_activities, boolean)",
+      "function:app_private.intent_activity_id(text)",
+      "function:app_private.intent_activity_score(text[], text[], boolean, boolean, boolean, boolean)",
+      "function:app_private.intent_activity_similarity(text, text)",
+      "function:app_private.intent_audience(uuid, uuid, text)",
+      "function:app_private.intent_catalog_snapshot(uuid, boolean)",
+      "function:app_private.intent_catalog_snapshot_pre_situations(uuid, boolean)",
+      "function:app_private.intent_catalog_snapshot_v62(uuid, boolean)",
+      "function:app_private.intent_display(app_private.user_intents, boolean)",
+      "function:app_private.intent_fit(app_private.user_intents, jsonb, jsonb, timestamp with time zone)",
+      "function:app_private.intent_group_members(uuid, uuid)",
+      "function:app_private.intent_group_plan(uuid, uuid[], jsonb, text[], tstzrange)",
+      "function:app_private.intent_group_plan_core(uuid, uuid[], jsonb, text[], tstzrange, uuid, jsonb)",
+      "function:app_private.intent_keys(jsonb)",
+      "function:app_private.intent_normalize(text)",
+      "function:app_private.intent_publishable(app_private.user_intents, text)",
+      "function:app_private.intent_search_input(jsonb)",
+      "function:app_private.intent_slots(jsonb, text, timestamp with time zone, timestamp with time zone)",
+      "function:app_private.intent_terms(uuid)",
+      "function:app_private.intent_visible(uuid, app_private.user_intents, text)",
+      "function:app_private.intents_for(uuid, uuid, text, jsonb)",
+      "function:app_private.invitation_open(uuid, uuid, uuid)",
+      "function:app_private.invite(uuid, uuid, uuid)",
+      "function:app_private.invite_listed(uuid, uuid, uuid)",
+      "function:app_private.invite_listed_v61(uuid, uuid, uuid)",
+      "function:app_private.invite_members(uuid, uuid)",
+      "function:app_private.is_admin(uuid)",
+      "function:app_private.joint_experience_before_engagement_metrics(text, jsonb)",
+      "function:app_private.joint_open_seats(app_private.experience_cohorts)",
+      "function:app_private.joint_program_open(app_private.experience_cohorts)",
+      "function:app_private.joint_program_recommendations(uuid, uuid, jsonb)",
+      "function:app_private.joint_release_after_rejection()",
+      "function:app_private.joint_request_notice()",
+      "function:app_private.joint_request_view(app_private.joint_experience_requests, uuid)",
+      "function:app_private.joint_request_view_before_engagement(app_private.joint_experience_requests, uuid)",
+      "function:app_private.joint_required_consent(uuid, integer, uuid, uuid)",
+      "function:app_private.journey_member_visible(uuid, uuid, uuid)",
+      "function:app_private.kakao_pair_authorized(uuid, uuid)",
+      "function:app_private.lifestyle_public(uuid, uuid)",
+      "function:app_private.lightning_accepted(uuid)",
+      "function:app_private.lightning_block()",
+      "function:app_private.lightning_card(uuid, app_private.lightning_meetings)",
+      "function:app_private.lightning_notice(app_private.lightning_meetings, uuid, uuid, text, text)",
+      "function:app_private.lightning_people(app_private.lightning_meetings)",
+      "function:app_private.lightning_photo_visible(uuid, uuid)",
+      "function:app_private.lightning_read(text, jsonb)",
+      "function:app_private.lightning_roster(uuid, app_private.lightning_meetings)",
+      "function:app_private.lightning_status(app_private.lightning_meetings)",
+      "function:app_private.lightning_write(text, jsonb)",
+      "function:app_private.limit_action(uuid, text, integer)",
+      "function:app_private.lock_state()",
+      "function:app_private.maintain_socialing_offers()",
+      "function:app_private.maintenance()",
+      "function:app_private.matched_friend_list(uuid)",
+      "function:app_private.matched_friend_visible(app_private.activity_introductions, uuid)",
+      "function:app_private.matched_joint_allowed(uuid, uuid, uuid)",
+      "function:app_private.meeting_card(uuid, uuid)",
+      "function:app_private.meetings_action(uuid, text, jsonb)",
+      "function:app_private.member(uuid, uuid)",
+      "function:app_private.member_count(uuid)",
+      "function:app_private.messages_for(uuid, uuid, timestamp with time zone, uuid)",
+      "function:app_private.met(uuid, uuid)",
+      "function:app_private.met_in_group(uuid, uuid, uuid)",
+      "function:app_private.met_in_group_v6(uuid, uuid, uuid)",
+      "function:app_private.minutes(uuid, uuid)",
+      "function:app_private.mock()",
+      "function:app_private.mock_face_verification(uuid, text)",
+      "function:app_private.mock_identity_verification(uuid)",
+      "function:app_private.mock_location(uuid, uuid)",
+      "function:app_private.mock_payment(uuid, text, text, boolean)",
+      "function:app_private.mock_transit_routing(uuid)",
+      "function:app_private.normalize_contact_phone(text)",
+      "function:app_private.notice(uuid, text, text, text)",
+      "function:app_private.official_content_url(text, text)",
+      "function:app_private.onboarding(uuid, text, jsonb)",
+      "function:app_private.open_group(uuid)",
+      "function:app_private.operator_assurance(uuid)",
+      "function:app_private.pair_blocked(uuid, uuid)",
+      "function:app_private.parse_intent_terms(jsonb, uuid)",
+      "function:app_private.partner_business_due(app_private.partner_fee_terms, bigint, bigint)",
+      "function:app_private.partner_business_totals(uuid)",
+      "function:app_private.people_candidate_ids(uuid, text, uuid)",
+      "function:app_private.platform_operator(uuid)",
+      "function:app_private.pod_conversation_member(uuid, uuid)",
+      "function:app_private.pod_eligible(uuid, uuid)",
+      "function:app_private.pod_fit(uuid, uuid, uuid, uuid[])",
+      "function:app_private.pod_group_score(jsonb, uuid[])",
+      "function:app_private.pod_improve(jsonb, jsonb)",
+      "function:app_private.pod_improve_neighbors(jsonb, jsonb)",
+      "function:app_private.pod_maintenance()",
+      "function:app_private.pod_pair_mean(jsonb, uuid[])",
+      "function:app_private.pod_pair_score(uuid, uuid, uuid)",
+      "function:app_private.pod_preference_visible(uuid, uuid, uuid)",
+      "function:app_private.pod_reconcile(uuid)",
+      "function:app_private.pod_record_assignment()",
+      "function:app_private.pod_safety_move(uuid, uuid)",
+      "function:app_private.pod_score_between(jsonb, uuid, uuid)",
+      "function:app_private.points(double precision, double precision)",
+      "function:app_private.product_observation_before_engagement_metrics(text, jsonb)",
+      "function:app_private.profile_card(uuid, uuid)",
+      "function:app_private.public_life_zone(text)",
+      "function:app_private.push_avatar(uuid, uuid, text)",
+      "function:app_private.push_backoff(integer)",
+      "function:app_private.push_delivery_cleanup()",
+      "function:app_private.push_dispatch_tick()",
+      "function:app_private.push_live_message(uuid, boolean, uuid, text, timestamp with time zone)",
+      "function:app_private.push_private_content(notifications, timestamp with time zone)",
+      "function:app_private.push_private_post()",
+      "function:app_private.queue_experience_wishes()",
+      "function:app_private.recall_allowed(uuid, uuid, uuid)",
+      "function:app_private.recall_candidates(uuid, uuid, jsonb)",
+      "function:app_private.recall_mutual(uuid, uuid, uuid)",
+      "function:app_private.recall_relation(uuid, uuid)",
+      "function:app_private.receptive(uuid)",
+      "function:app_private.record_deposit_consent(uuid, uuid, integer, jsonb)",
+      "function:app_private.recruitment_activity_match(uuid, uuid, uuid, jsonb, boolean)",
+      "function:app_private.recruitment_application(app_private.group_join_applications, uuid, boolean)",
+      "function:app_private.recruitment_application_status(app_private.group_join_applications)",
+      "function:app_private.recruitment_card(uuid, uuid, jsonb)",
+      "function:app_private.recruitment_first_meeting(uuid)",
+      "function:app_private.recruitment_invalidate_deleted_intent()",
+      "function:app_private.recruitment_maintenance(uuid, uuid)",
+      "function:app_private.recruitment_maintenance_job()",
+      "function:app_private.recruitment_manager(uuid, uuid)",
+      "function:app_private.recruitment_members(uuid, uuid)",
+      "function:app_private.recruitment_membership_history()",
+      "function:app_private.recruitment_notice(app_private.group_join_applications, text)",
+      "function:app_private.recruitment_offer(app_private.user_intents)",
+      "function:app_private.recruitment_opted_in(uuid)",
+      "function:app_private.recruitment_pair_states(uuid[])",
+      "function:app_private.recruitment_protect_confirmed()",
+      "function:app_private.recruitment_refresh(uuid, uuid, uuid, jsonb, boolean, boolean)",
+      "function:app_private.recruitment_resolve(app_private.group_join_applications, text)",
+      "function:app_private.recruitment_route_state(uuid, uuid)",
+      "function:app_private.recruitment_safe_text(text)",
+      "function:app_private.recruitment_slots(uuid, uuid)",
+      "function:app_private.recruitment_state(uuid, uuid, uuid, jsonb, boolean, boolean)",
+      "function:app_private.recruitment_track_meeting()",
+      "function:app_private.recruitment_viewer_state(uuid, uuid, uuid, jsonb, boolean, boolean, boolean)",
+      "function:app_private.refund(uuid, uuid)",
+      "function:app_private.remember_activity_match()",
+      "function:app_private.report_experience(uuid, uuid, uuid, uuid, text, text, jsonb)",
+      "function:app_private.require_experience(uuid, text)",
+      "function:app_private.require_group_plan(uuid[])",
+      "function:app_private.revoke_discovery_preview()",
+      "function:app_private.route_pair_state(uuid, uuid)",
+      "function:app_private.self(uuid)",
+      "function:app_private.session_report_peer(uuid, uuid, uuid)",
+      "function:app_private.situation_available(app_private.intent_presets, text)",
+      "function:app_private.situation_home_snapshot(uuid, text)",
+      "function:app_private.situation_search(text[], app_private.intent_presets, text)",
+      "function:app_private.social_engagement_interest(text, jsonb, boolean)",
+      "function:app_private.social_engagement_request_metadata()",
+      "function:app_private.social_engagement_source(text)",
+      "function:app_private.social_match_photo(app_private.activity_introductions, uuid, profiles)",
+      "function:app_private.social_private_chats(uuid)",
+      "function:app_private.social_profile_photo(uuid, text)",
+      "function:app_private.social_program_notices(uuid)",
+      "function:app_private.social_story(text, jsonb)",
+      "function:app_private.socialing_activity_limits()",
+      "function:app_private.socialing_available(uuid)",
+      "function:app_private.socialing_benefit_active(app_private.socialing_benefits)",
+      "function:app_private.socialing_benefit_roster(uuid, integer, uuid, boolean)",
+      "function:app_private.socialing_candidates(app_private.socialing_units, timestamp with time zone)",
+      "function:app_private.socialing_catalog()",
+      "function:app_private.socialing_close_hold()",
+      "function:app_private.socialing_common(tstzmultirange, integer, timestamp with time zone)",
+      "function:app_private.socialing_direct_write()",
+      "function:app_private.socialing_engagement_cap()",
+      "function:app_private.socialing_finalize_agreement()",
+      "function:app_private.socialing_fit(app_private.socialing_preferences, app_private.socialing_preferences, text)",
+      "function:app_private.socialing_hold_count(uuid)",
+      "function:app_private.socialing_hold_status(uuid, uuid)",
+      "function:app_private.socialing_intent_compatible(integer, integer)",
+      "function:app_private.socialing_legacy_preferences(uuid, text, integer)",
+      "function:app_private.socialing_match_batch()",
+      "function:app_private.socialing_match_batch_v14()",
+      "function:app_private.socialing_missions_v14(text, jsonb)",
+      "function:app_private.socialing_offer_peers(uuid, uuid)",
+      "function:app_private.socialing_open(uuid, uuid)",
+      "function:app_private.socialing_pair_ok(app_private.socialing_preferences, app_private.socialing_preferences)",
+      "function:app_private.socialing_peer_allowed(uuid, uuid)",
+      "function:app_private.socialing_peer_allowed_v14(uuid, uuid)",
+      "function:app_private.socialing_photo(uuid, uuid, uuid, text, boolean)",
+      "function:app_private.socialing_plan(text, jsonb)",
+      "function:app_private.socialing_plan_activity(text)",
+      "function:app_private.socialing_plan_candidates(uuid, uuid, boolean, boolean)",
+      "function:app_private.socialing_plan_ready(app_private.v7_proposals, uuid)",
+      "function:app_private.socialing_record(uuid, app_private.socialing_units, jsonb)",
+      "function:app_private.socialing_relationship_allowed(uuid, uuid)",
+      "function:app_private.socialing_relationship_write()",
+      "function:app_private.socialing_rematch_available(app_private.socialing_units)",
+      "function:app_private.socialing_return_activity_credit()",
+      "function:app_private.socialing_review(uuid, text, jsonb)",
+      "function:app_private.socialing_review_view(uuid, uuid)",
+      "function:app_private.socialing_review_view_without_hold(uuid, uuid)",
+      "function:app_private.socialing_safe_pair(uuid, uuid)",
+      "function:app_private.socialing_select_plan(uuid, app_private.socialing_matches, uuid, jsonb)",
+      "function:app_private.socialing_share_room(uuid, uuid)",
+      "function:app_private.socialing_share_visible(uuid, app_private.socialing_shares)",
+      "function:app_private.socialing_v14(text, jsonb)",
+      "function:app_private.socialing_view(uuid, app_private.socialing_units)",
+      "function:app_private.socialing_view_v130(uuid, app_private.socialing_units)",
+      "function:app_private.socialing_windows(jsonb)",
+      "function:app_private.story_card(app_private.social_stories)",
+      "function:app_private.story_jpeg(bytea)",
+      "function:app_private.story_opportunity(uuid, uuid, uuid, text)",
+      "function:app_private.story_v7_card(app_private.social_stories)",
+      "function:app_private.story_v7_visible(uuid, uuid)",
+      "function:app_private.story_visible(uuid, uuid, text)",
+      "function:app_private.system_message(uuid, text)",
+      "function:app_private.track_activity_intent_registration()",
+      "function:app_private.transit_consented(uuid)",
+      "function:app_private.transit_pairs(uuid)",
+      "function:app_private.travel_limit(uuid, uuid)",
+      "function:app_private.universal_intent(text, jsonb)",
+      "function:app_private.v123_engagement_pilot(uuid[], timestamp with time zone, timestamp with time zone)",
+      "function:app_private.v12_activity_payment(uuid, app_private.v7_proposals)",
+      "function:app_private.v12_admin(uuid)",
+      "function:app_private.v12_admit_payment(app_private.v12_payments)",
+      "function:app_private.v12_allowed(uuid, text)",
+      "function:app_private.v12_attention_on_change()",
+      "function:app_private.v12_checkin(uuid, app_private.v7_proposals, text, jsonb)",
+      "function:app_private.v12_direct_card(uuid, app_private.v7_proposals)",
+      "function:app_private.v12_email_notice(text, text)",
+      "function:app_private.v12_enabled(text)",
+      "function:app_private.v12_friend_group_pilot(uuid[], timestamp with time zone, timestamp with time zone)",
+      "function:app_private.v12_member(uuid)",
+      "function:app_private.v12_payment_dispute(uuid, app_private.v7_proposals, jsonb)",
+      "function:app_private.v12_payment_eligible(uuid, app_private.v7_proposals)",
+      "function:app_private.v12_payment_maintenance()",
+      "function:app_private.v12_payment_path(app_private.v7_proposals)",
+      "function:app_private.v12_payment_review(uuid, app_private.v7_proposals, jsonb)",
+      "function:app_private.v12_photo_maintenance()",
+      "function:app_private.v12_queue_refund(uuid, uuid, text, integer)",
+      "function:app_private.v12_remind()",
+      "function:app_private.v12_set_direct_deposit()",
+      "function:app_private.v12_venue_in_range(uuid, geography)",
+      "function:app_private.v15_activity_label(text)",
+      "function:app_private.v15_attendance_changed()",
+      "function:app_private.v15_attendance_milestones(uuid)",
+      "function:app_private.v15_cancel_revoked_consent()",
+      "function:app_private.v15_choose_pairs(uuid[], uuid[], uuid[], uuid[], numeric[], numeric[])",
+      "function:app_private.v15_close_round(uuid, timestamp with time zone)",
+      "function:app_private.v15_close_unsafe_room()",
+      "function:app_private.v15_commitment_maintenance()",
+      "function:app_private.v15_commitment_view(uuid, app_private.v7_proposals, app_private.friend_group_activities)",
+      "function:app_private.v15_create_match(app_private.v15_candidates, timestamp with time zone)",
+      "function:app_private.v15_credit_deposit(uuid, app_private.v7_proposals, app_private.friend_group_activities)",
+      "function:app_private.v15_credit_plan(uuid)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)",
+      "function:app_private.v15_credit_value(text)",
+      "function:app_private.v15_day_windows(tstzmultirange, integer, timestamp with time zone)",
+      "function:app_private.v15_enabled()",
+      "function:app_private.v15_engagement_deadline()",
+      "function:app_private.v15_escrow_return(uuid, uuid, integer, text)",
+      "function:app_private.v15_first_exchange()",
+      "function:app_private.v15_link_accepted_socialing()",
+      "function:app_private.v15_link_friends(uuid, uuid)",
+      "function:app_private.v15_live_windows(app_private.v15_candidates, timestamp with time zone)",
+      "function:app_private.v15_memory(uuid, text, jsonb)",
+      "function:app_private.v15_normalize_activity(text)",
+      "function:app_private.v15_open_round(timestamp with time zone)",
+      "function:app_private.v15_pair_fit(uuid, uuid, timestamp with time zone)",
+      "function:app_private.v15_pair_linked(uuid, uuid)",
+      "function:app_private.v15_photo_ready(uuid)",
+      "function:app_private.v15_rematch_is_voluntary(uuid, uuid, timestamp with time zone)",
+      "function:app_private.v15_rematch_quote(app_private.socialing_units, timestamp with time zone)",
+      "function:app_private.v15_review_attendance(uuid, app_private.v7_proposals, jsonb)",
+      "function:app_private.v15_room(uuid)",
+      "function:app_private.v15_round_view(uuid, app_private.socialing_units)",
+      "function:app_private.v15_round_view_v16(uuid, app_private.socialing_units)",
+      "function:app_private.v15_safe_attendance_roster(app_private.v7_proposals)",
+      "function:app_private.v15_search_ready(uuid, timestamp with time zone)",
+      "function:app_private.v15_settle_revised_plan()",
+      "function:app_private.v15_submit_round(uuid, app_private.socialing_units, text, jsonb)",
+      "function:app_private.v15_team_activities(uuid)",
+      "function:app_private.v15_team_eligible(uuid)",
+      "function:app_private.v15_team_onboarding_view(uuid)",
+      "function:app_private.v15_unanimous(uuid, uuid, uuid)",
+      "function:app_private.v16_consent_to_reconsider(uuid, app_private.socialing_units, jsonb, timestamp with time zone)",
+      "function:app_private.v16_count_departure()",
+      "function:app_private.v16_enqueue_group_message()",
+      "function:app_private.v16_enqueue_group_push(uuid, uuid, uuid, uuid, text)",
+      "function:app_private.v16_enqueue_group_reaction()",
+      "function:app_private.v16_group_digest_due(timestamp with time zone, text, integer)",
+      "function:app_private.v16_group_moments(text, jsonb)",
+      "function:app_private.v16_group_notification_member(uuid, uuid)",
+      "function:app_private.v16_group_push_cleanup()",
+      "function:app_private.v16_group_push_event_visible(app_private.v16_group_push_events, uuid)",
+      "function:app_private.v16_group_push_messages(app_private.v16_group_push_jobs, timestamp with time zone)",
+      "function:app_private.v16_group_push_quiet(app_private.experience_preferences, timestamp with time zone)",
+      "function:app_private.v16_moment_check_report()",
+      "function:app_private.v16_moment_enabled(uuid, uuid)",
+      "function:app_private.v16_moment_message_visible(uuid, uuid)",
+      "function:app_private.v16_moment_reactions_for(uuid, app_private.v16_moments)",
+      "function:app_private.v16_moment_report_changed()",
+      "function:app_private.v16_moment_visible(uuid, app_private.v16_moments)",
+      "function:app_private.v16_reconsider_edges(uuid, uuid, timestamp with time zone)",
+      "function:app_private.v16_reconsider_live(app_private.v15_round_teams, timestamp with time zone)",
+      "function:app_private.v16_release_reconsideration(uuid, uuid)",
+      "function:app_private.v16_save_reconsideration(uuid, uuid, timestamp with time zone)",
+      "function:app_private.v16_separate_chat_push()",
+      "function:app_private.v172_mark_team_setup()",
+      "function:app_private.v17_activity_connections(text, jsonb)",
+      "function:app_private.v17_group_coattendees(uuid, uuid, uuid)",
+      "function:app_private.v17_legacy_photo_enabled(uuid, uuid)",
+      "function:app_private.v5_capture_group_composition()",
+      "function:app_private.v5_capture_invite_intent()",
+      "function:app_private.v5_rate(bigint, bigint)",
+      "function:app_private.v7_audience(uuid, uuid)",
+      "function:app_private.v7_booking_overlaps(uuid, timestamp with time zone, timestamp with time zone, uuid)",
+      "function:app_private.v7_booking_overlaps_before_friend_groups(uuid, timestamp with time zone, timestamp with time zone, uuid)",
+      "function:app_private.v7_can_join(uuid, app_private.v7_proposals)",
+      "function:app_private.v7_card(uuid, app_private.v7_proposals)",
+      "function:app_private.v7_checkin(uuid, app_private.v7_proposals, text, jsonb)",
+      "function:app_private.v7_combinations(uuid, text, text, uuid)",
+      "function:app_private.v7_compatible(app_private.v7_proposals, uuid[], boolean)",
+      "function:app_private.v7_conflict(uuid, timestamp with time zone, timestamp with time zone, uuid)",
+      "function:app_private.v7_discovery(text, jsonb)",
+      "function:app_private.v7_friend_list(uuid)",
+      "function:app_private.v7_legacy_booking_guard()",
+      "function:app_private.v7_market(text, jsonb)",
+      "function:app_private.v7_market_can_review(app_private.v7_market_wait)",
+      "function:app_private.v7_market_milestone()",
+      "function:app_private.v7_market_open_supply()",
+      "function:app_private.v7_market_record(uuid, text, uuid)",
+      "function:app_private.v7_market_region(text)",
+      "function:app_private.v7_members(uuid, boolean)",
+      "function:app_private.v7_met(uuid, uuid)",
+      "function:app_private.v7_offers(uuid, uuid, text, text, integer, timestamp with time zone, timestamp with time zone, text, integer)",
+      "function:app_private.v7_options(uuid, text, uuid, text)",
+      "function:app_private.v7_pair(uuid, uuid)",
+      "function:app_private.v7_profile(uuid, uuid)",
+      "function:app_private.v7_proposable(uuid, uuid, text, text, integer, timestamp with time zone, timestamp with time zone, text, integer)",
+      "function:app_private.v7_proposal(text, jsonb)",
+      "function:app_private.v7_proposal_before_friend_commitment(text, jsonb)",
+      "function:app_private.v7_proposal_v113(text, jsonb)",
+      "function:app_private.v7_relationship(text, jsonb)",
+      "function:app_private.v7_release_mock_deposits()",
+      "function:app_private.v7_safe_roster(uuid, app_private.v7_proposals)",
+      "function:app_private.v7_safe_roster_before_friend_commitment(uuid, app_private.v7_proposals)",
+      "function:app_private.v7_status(app_private.v7_proposals)",
+      "function:app_private.v7_story_match(app_private.v7_proposals)",
+      "function:app_private.v7_terms(app_private.v7_proposals, jsonb)",
+      "function:app_private.v7_verified_attendee(uuid, uuid)",
+      "function:app_private.v7_verified_attendee_v14(uuid, uuid)",
+      "function:app_private.v82_admission(app_private.experience_cohorts)",
+      "function:app_private.v82_composition(jsonb)",
+      "function:app_private.v82_direct_allowed(uuid, uuid, text)",
+      "function:app_private.v82_operations_view(app_private.experience_cohorts, uuid)",
+      "function:app_private.v82_partner_public(uuid)",
+      "function:app_private.v82_partner_role(uuid, uuid)",
+      "function:app_private.v82_partner_view(app_private.v82_partners, uuid)",
+      "function:app_private.v82_people(text, jsonb)",
+      "function:app_private.v82_people_scope(uuid, uuid, text, uuid)",
+      "function:app_private.v82_people_scope_before_friend_groups(uuid, uuid, text, uuid)",
+      "function:app_private.v82_person(uuid, uuid, text)",
+      "function:app_private.v82_program_summary(app_private.experience_cohorts)",
+      "function:app_private.valid_intent_availability(jsonb, text)",
+      "function:app_private.valid_situation(jsonb)",
+      "function:app_private.verified_contact_digest(uuid)",
+      "function:app_private.verified_session_presence(uuid, uuid)",
+      "function:app_private.verified_trust(uuid)",
+      "function:app_private.visible_person(uuid, uuid)",
+      "function:app_private.void_meeting(uuid, uuid, text)"
+    ],
+    "replay_count": 565
+  },
+  "index": {
+    "audit_count": 129,
+    "constraint_backed_ids": [
+      "index:app_private.activities_pkey",
+      "index:app_private.activities_source_id_external_id_key",
+      "index:app_private.activity_contact_preferences_pkey",
+      "index:app_private.activity_conversation_posts_pkey",
+      "index:app_private.activity_introductions_pkey",
+      "index:app_private.activity_report_evidence_pkey",
+      "index:app_private.activity_report_evidence_report_source_key",
+      "index:app_private.activity_saved_people_pkey",
+      "index:app_private.activity_saves_pkey",
+      "index:app_private.activity_shortcuts_pkey",
+      "index:app_private.activity_start_reminders_pkey",
+      "index:app_private.admins_pkey",
+      "index:app_private.availability_windows_pkey",
+      "index:app_private.checkin_challenges_pkey",
+      "index:app_private.contact_blocks_owner_id_digest_key",
+      "index:app_private.contact_blocks_pkey",
+      "index:app_private.contact_secret_pkey",
+      "index:app_private.content_audit_pkey",
+      "index:app_private.content_jobs_pkey",
+      "index:app_private.content_jobs_source_id_slot_key",
+      "index:app_private.content_operators_pkey",
+      "index:app_private.content_reports_pkey",
+      "index:app_private.content_sources_pkey",
+      "index:app_private.deposit_consents_pkey",
+      "index:app_private.discovery_preview_consent_pkey",
+      "index:app_private.experience_attendance_pkey",
+      "index:app_private.experience_choices_pkey",
+      "index:app_private.experience_cohorts_pkey",
+      "index:app_private.experience_detail_daily_pkey",
+      "index:app_private.experience_events_pkey",
+      "index:app_private.experience_feedback_pkey",
+      "index:app_private.experience_finance_pkey",
+      "index:app_private.experience_flags_pkey",
+      "index:app_private.experience_followup_preferences_pkey",
+      "index:app_private.experience_members_pkey",
+      "index:app_private.experience_notices_pkey",
+      "index:app_private.experience_preferences_pkey",
+      "index:app_private.experience_programs_pkey",
+      "index:app_private.experience_quality_pkey",
+      "index:app_private.experience_sessions_cohort_starts_at_key",
+      "index:app_private.experience_sessions_pkey",
+      "index:app_private.experience_shared_entries_pkey",
+      "index:app_private.experience_wish_conditions_pkey",
+      "index:app_private.experience_wish_queue_pkey",
+      "index:app_private.experience_wishes_pkey",
+      "index:app_private.first_discovery_searches_pkey",
+      "index:app_private.friend_conversation_policy_pkey",
+      "index:app_private.friend_conversation_prompt_views_pkey",
+      "index:app_private.friend_conversation_prompts_pkey",
+      "index:app_private.friend_conversation_prompts_room_kind_key",
+      "index:app_private.friend_conversation_sends_pkey",
+      "index:app_private.friend_engagement_agreements_pkey",
+      "index:app_private.friend_engagement_extensions_pkey",
+      "index:app_private.friend_engagement_policy_pkey",
+      "index:app_private.friend_group_activities_pkey",
+      "index:app_private.friend_group_ballots_pkey",
+      "index:app_private.friend_group_engagement_pkey",
+      "index:app_private.friend_group_identity_pkey",
+      "index:app_private.friend_group_matches_pkey",
+      "index:app_private.friend_group_matches_room_key",
+      "index:app_private.friend_group_offers_pkey",
+      "index:app_private.friend_group_program_selections_pkey",
+      "index:app_private.friend_group_programs_pkey",
+      "index:app_private.friend_group_queue_pkey",
+      "index:app_private.friend_group_wishes_pkey",
+      "index:app_private.friend_points_owner_dedupe_key",
+      "index:app_private.friend_points_pkey",
+      "index:app_private.friend_points_reversed_key",
+      "index:app_private.group_activities_pkey",
+      "index:app_private.group_join_applications_pkey",
+      "index:app_private.group_memories_pkey",
+      "index:app_private.group_plan_roles_pkey",
+      "index:app_private.group_quests_pkey",
+      "index:app_private.group_recruitment_consent_pkey",
+      "index:app_private.group_recruitment_settings_pkey",
+      "index:app_private.group_route_requests_pkey",
+      "index:app_private.intent_activities_normalized_label_key",
+      "index:app_private.intent_activities_pkey",
+      "index:app_private.intent_activity_aliases_pkey",
+      "index:app_private.intent_activity_relationships_pkey",
+      "index:app_private.intent_categories_label_key",
+      "index:app_private.intent_categories_pkey",
+      "index:app_private.intent_categories_position_key",
+      "index:app_private.intent_group_plans_pkey",
+      "index:app_private.intent_policies_pkey",
+      "index:app_private.intent_presets_pkey",
+      "index:app_private.joint_experience_requests_pkey",
+      "index:app_private.kakao_transit_budget_pkey",
+      "index:app_private.kakao_transit_consent_pkey",
+      "index:app_private.legacy_group_invites_pkey",
+      "index:app_private.lifestyle_fields_pkey",
+      "index:app_private.lightning_attendance_pkey",
+      "index:app_private.lightning_invitations_pkey",
+      "index:app_private.lightning_meetings_host_request_id_key",
+      "index:app_private.lightning_meetings_pkey",
+      "index:app_private.lightning_notices_pkey",
+      "index:app_private.lightning_venues_name_address_key",
+      "index:app_private.lightning_venues_pkey",
+      "index:app_private.local_fixture_authorization_pkey",
+      "index:app_private.meeting_activities_pkey",
+      "index:app_private.meeting_followups_pkey",
+      "index:app_private.memory_photo_reports_pkey",
+      "index:app_private.memory_photos_pkey",
+      "index:app_private.partner_acquisitions_partner_uid_key",
+      "index:app_private.partner_acquisitions_pkey",
+      "index:app_private.partner_business_events_pkey",
+      "index:app_private.partner_fee_terms_pkey",
+      "index:app_private.pilot_ai_budget_pkey",
+      "index:app_private.pilot_worker_health_pkey",
+      "index:app_private.pod_assignment_events_pkey",
+      "index:app_private.pod_participation_pkey",
+      "index:app_private.pod_preferences_pkey",
+      "index:app_private.program_exchange_plans_pkey",
+      "index:app_private.push_deliveries_job_id_token_key",
+      "index:app_private.push_deliveries_pkey",
+      "index:app_private.push_installations_pkey",
+      "index:app_private.push_preferences_pkey",
+      "index:app_private.quest_templates_pkey",
+      "index:app_private.rate_limits_pkey",
+      "index:app_private.recall_consent_pkey",
+      "index:app_private.recall_interests_pkey",
+      "index:app_private.recruitment_prior_confirmed_pkey",
+      "index:app_private.route_leases_pkey",
+      "index:app_private.runtime_pkey",
+      "index:app_private.saved_experience_pkey",
+      "index:app_private.social_engagement_observations_pkey",
+      "index:app_private.social_pods_cohort_id_key",
+      "index:app_private.social_pods_pkey",
+      "index:app_private.social_stories_id_key",
+      "index:app_private.social_stories_pkey",
+      "index:app_private.socialing_benefit_claims_benefit_proposal_version_key",
+      "index:app_private.socialing_benefit_claims_code_key",
+      "index:app_private.socialing_benefit_claims_pkey",
+      "index:app_private.socialing_benefits_pkey",
+      "index:app_private.socialing_credit_offers_pkey",
+      "index:app_private.socialing_credit_offers_venue_activity_key",
+      "index:app_private.socialing_credit_uses_debit_key",
+      "index:app_private.socialing_credit_uses_pkey",
+      "index:app_private.socialing_feedback_pkey",
+      "index:app_private.socialing_followup_availability_pkey",
+      "index:app_private.socialing_matches_pkey",
+      "index:app_private.socialing_partner_messages_pkey",
+      "index:app_private.socialing_preferences_pkey",
+      "index:app_private.socialing_shares_pkey",
+      "index:app_private.socialing_team_acceptances_pkey",
+      "index:app_private.socialing_units_pkey",
+      "index:app_private.socialing_units_token_hash_key",
+      "index:app_private.socialing_venue_hours_pkey",
+      "index:app_private.story_report_evidence_pkey",
+      "index:app_private.story_report_evidence_story_id_reporter_key",
+      "index:app_private.user_intent_activities_pkey",
+      "index:app_private.user_intents_pkey",
+      "index:app_private.v12_apple_accounts_pkey",
+      "index:app_private.v12_apple_events_pkey",
+      "index:app_private.v12_email_preferences_pkey",
+      "index:app_private.v12_face_submissions_photo_key",
+      "index:app_private.v12_face_submissions_pkey",
+      "index:app_private.v12_face_uploads_pkey",
+      "index:app_private.v12_identity_attempts_pkey",
+      "index:app_private.v12_identity_attempts_uid_key",
+      "index:app_private.v12_manual_deliveries_pkey",
+      "index:app_private.v12_payments_pkey",
+      "index:app_private.v12_payments_proposal_person_version_key",
+      "index:app_private.v12_payments_transaction_id_key",
+      "index:app_private.v12_phone_change_windows_pkey",
+      "index:app_private.v12_photo_cleanup_pkey",
+      "index:app_private.v12_pilot_members_pkey",
+      "index:app_private.v12_policy_acceptances_pkey",
+      "index:app_private.v12_reminders_pkey",
+      "index:app_private.v12_settings_pkey",
+      "index:app_private.v15_activity_choices_pkey",
+      "index:app_private.v15_album_pkey",
+      "index:app_private.v15_cancel_agreements_pkey",
+      "index:app_private.v15_candidates_match_key",
+      "index:app_private.v15_candidates_pkey",
+      "index:app_private.v15_candidates_round_a_b_key",
+      "index:app_private.v15_candidates_round_id_key",
+      "index:app_private.v15_credit_policy_pkey",
+      "index:app_private.v15_escrow_pkey",
+      "index:app_private.v15_matching_policy_pkey",
+      "index:app_private.v15_memories_pkey",
+      "index:app_private.v15_memories_share_key",
+      "index:app_private.v15_photo_consents_pkey",
+      "index:app_private.v15_rematches_pkey",
+      "index:app_private.v15_responses_pkey",
+      "index:app_private.v15_round_observations_pkey",
+      "index:app_private.v15_round_teams_pkey",
+      "index:app_private.v15_rounds_pkey",
+      "index:app_private.v15_searches_pkey",
+      "index:app_private.v15_team_onboarding_invites_pkey",
+      "index:app_private.v15_team_onboarding_invites_token_hash_key",
+      "index:app_private.v15_team_onboarding_links_first_member_second_member_key",
+      "index:app_private.v15_team_onboarding_links_pkey",
+      "index:app_private.v16_departure_counts_pkey",
+      "index:app_private.v16_group_notification_preferences_pkey",
+      "index:app_private.v16_group_push_events_pkey",
+      "index:app_private.v16_group_push_jobs_pkey",
+      "index:app_private.v16_group_push_jobs_room_person_mode_due_at_key",
+      "index:app_private.v16_moment_policy_pkey",
+      "index:app_private.v16_moment_reactions_pkey",
+      "index:app_private.v16_moments_message_key",
+      "index:app_private.v16_moments_pkey",
+      "index:app_private.v16_signup_sources_pkey",
+      "index:app_private.v172_team_setup_pkey",
+      "index:app_private.v5_group_composition_pkey",
+      "index:app_private.v5_invitation_intensity_pkey",
+      "index:app_private.v7_checkin_challenges_pkey",
+      "index:app_private.v7_coordination_pkey",
+      "index:app_private.v7_group_interest_pkey",
+      "index:app_private.v7_group_sources_group_id_key",
+      "index:app_private.v7_group_sources_pkey",
+      "index:app_private.v7_market_assignments_pkey",
+      "index:app_private.v7_market_campaigns_pkey",
+      "index:app_private.v7_market_experiment_pkey",
+      "index:app_private.v7_market_supply_pkey",
+      "index:app_private.v7_market_visits_pkey",
+      "index:app_private.v7_market_wait_pkey",
+      "index:app_private.v7_market_wait_user_id_region_activity_slot_key",
+      "index:app_private.v7_mock_deposits_pkey",
+      "index:app_private.v7_participants_pkey",
+      "index:app_private.v7_policy_pkey",
+      "index:app_private.v7_preferences_pkey",
+      "index:app_private.v7_proposals_friend_activity_key",
+      "index:app_private.v7_proposals_host_request_id_key",
+      "index:app_private.v7_proposals_pkey",
+      "index:app_private.v7_repeat_interest_pkey",
+      "index:app_private.v7_venues_pkey",
+      "index:app_private.v82_partner_audit_pkey",
+      "index:app_private.v82_partner_members_pkey",
+      "index:app_private.v82_partners_pkey",
+      "index:app_private.v82_preferences_pkey",
+      "index:app_private.v82_saved_people_pkey",
+      "index:app_private.verified_contact_phones_digest_key",
+      "index:app_private.verified_contact_phones_pkey",
+      "index:public.app_config_pkey",
+      "index:public.audit_logs_pkey",
+      "index:public.chat_policy_revisions_pkey",
+      "index:public.deposits_meeting_id_user_id_version_key",
+      "index:public.deposits_pkey",
+      "index:public.device_tokens_pkey",
+      "index:public.discovery_revisions_pkey",
+      "index:public.disputes_deposit_id_key",
+      "index:public.disputes_pkey",
+      "index:public.face_verifications_pkey",
+      "index:public.face_verifications_reference_key",
+      "index:public.group_invitations_pkey",
+      "index:public.group_members_pkey",
+      "index:public.groups_pkey",
+      "index:public.identity_verifications_pkey",
+      "index:public.identity_verifications_reference_key",
+      "index:public.interests_label_key",
+      "index:public.interests_pkey",
+      "index:public.meeting_candidates_meeting_id_id_key",
+      "index:public.meeting_candidates_meeting_id_version_starts_at_key",
+      "index:public.meeting_candidates_pkey",
+      "index:public.meeting_checkins_pkey",
+      "index:public.meeting_participants_pkey",
+      "index:public.meeting_revisions_pkey",
+      "index:public.meeting_votes_pkey",
+      "index:public.meetings_id_version_key",
+      "index:public.meetings_pkey",
+      "index:public.messages_group_id_id_key",
+      "index:public.messages_pkey",
+      "index:public.notifications_pkey",
+      "index:public.payment_transactions_idempotency_key_key",
+      "index:public.payment_transactions_pkey",
+      "index:public.private_user_data_pkey",
+      "index:public.profiles_pkey",
+      "index:public.reports_pkey",
+      "index:public.transit_time_cache_pkey",
+      "index:public.user_blocks_pkey",
+      "index:public.user_interests_pkey",
+      "index:public.user_locations_pkey"
+    ],
+    "create_index_statements": [
+      {
+        "lines": [
+          64,
+          64
+        ],
+        "path": "infrastructure/supabase/migrations/202612020001_schema.sql"
+      },
+      {
+        "lines": [
+          80,
+          80
+        ],
+        "path": "infrastructure/supabase/migrations/202612020001_schema.sql"
+      },
+      {
+        "lines": [
+          88,
+          88
+        ],
+        "path": "infrastructure/supabase/migrations/202612020001_schema.sql"
+      },
+      {
+        "lines": [
+          93,
+          93
+        ],
+        "path": "infrastructure/supabase/migrations/202612020001_schema.sql"
+      },
+      {
+        "lines": [
+          99,
+          99
+        ],
+        "path": "infrastructure/supabase/migrations/202612020001_schema.sql"
+      },
+      {
+        "lines": [
+          107,
+          107
+        ],
+        "path": "infrastructure/supabase/migrations/202612020001_schema.sql"
+      },
+      {
+        "lines": [
+          118,
+          118
+        ],
+        "path": "infrastructure/supabase/migrations/202612020001_schema.sql"
+      },
+      {
+        "lines": [
+          119,
+          119
+        ],
+        "path": "infrastructure/supabase/migrations/202612020001_schema.sql"
+      },
+      {
+        "lines": [
+          139,
+          139
+        ],
+        "path": "infrastructure/supabase/migrations/202612020001_schema.sql"
+      },
+      {
+        "lines": [
+          150,
+          150
+        ],
+        "path": "infrastructure/supabase/migrations/202612020001_schema.sql"
+      },
+      {
+        "lines": [
+          167,
+          167
+        ],
+        "path": "infrastructure/supabase/migrations/202612020001_schema.sql"
+      },
+      {
+        "lines": [
+          175,
+          175
+        ],
+        "path": "infrastructure/supabase/migrations/202612020001_schema.sql"
+      },
+      {
+        "lines": [
+          167,
+          167
+        ],
+        "path": "infrastructure/supabase/migrations/202612020010_experience_catalog.sql"
+      },
+      {
+        "lines": [
+          168,
+          168
+        ],
+        "path": "infrastructure/supabase/migrations/202612020010_experience_catalog.sql"
+      },
+      {
+        "lines": [
+          177,
+          177
+        ],
+        "path": "infrastructure/supabase/migrations/202612020010_experience_catalog.sql"
+      },
+      {
+        "lines": [
+          10,
+          10
+        ],
+        "path": "infrastructure/supabase/migrations/202612020011_group_experiences.sql"
+      },
+      {
+        "lines": [
+          25,
+          25
+        ],
+        "path": "infrastructure/supabase/migrations/202612020013_experience_operations.sql"
+      },
+      {
+        "lines": [
+          13,
+          13
+        ],
+        "path": "infrastructure/supabase/migrations/202612020015_memory_photos.sql"
+      },
+      {
+        "lines": [
+          16,
+          16
+        ],
+        "path": "infrastructure/supabase/migrations/202612040016_meeting_intents.sql"
+      },
+      {
+        "lines": [
+          26,
+          26
+        ],
+        "path": "infrastructure/supabase/migrations/202612040016_meeting_intents.sql"
+      },
+      {
+        "lines": [
+          29,
+          29
+        ],
+        "path": "infrastructure/supabase/migrations/202612040016_meeting_intents.sql"
+      },
+      {
+        "lines": [
+          34,
+          34
+        ],
+        "path": "infrastructure/supabase/migrations/202612040017_lightning_meetings.sql"
+      },
+      {
+        "lines": [
+          35,
+          35
+        ],
+        "path": "infrastructure/supabase/migrations/202612040017_lightning_meetings.sql"
+      },
+      {
+        "lines": [
+          44,
+          44
+        ],
+        "path": "infrastructure/supabase/migrations/202612040017_lightning_meetings.sql"
+      },
+      {
+        "lines": [
+          6,
+          6
+        ],
+        "path": "infrastructure/supabase/migrations/202612040020_v5_metrics.sql"
+      },
+      {
+        "lines": [
+          12,
+          12
+        ],
+        "path": "infrastructure/supabase/migrations/202612040021_group_preflight.sql"
+      },
+      {
+        "lines": [
+          13,
+          13
+        ],
+        "path": "infrastructure/supabase/migrations/202612040021_group_preflight.sql"
+      },
+      {
+        "lines": [
+          13,
+          13
+        ],
+        "path": "infrastructure/supabase/migrations/202612040024_discovery_fairness.sql"
+      },
+      {
+        "lines": [
+          133,
+          133
+        ],
+        "path": "infrastructure/supabase/migrations/202612040024_discovery_fairness.sql"
+      },
+      {
+        "lines": [
+          10,
+          10
+        ],
+        "path": "infrastructure/supabase/migrations/202612050027_social_stories.sql"
+      },
+      {
+        "lines": [
+          20,
+          20
+        ],
+        "path": "infrastructure/supabase/migrations/202612050027_social_stories.sql"
+      },
+      {
+        "lines": [
+          8,
+          9
+        ],
+        "path": "infrastructure/supabase/migrations/202612050029_group_journey.sql"
+      },
+      {
+        "lines": [
+          10,
+          10
+        ],
+        "path": "infrastructure/supabase/migrations/202612050029_group_journey.sql"
+      },
+      {
+        "lines": [
+          28,
+          28
+        ],
+        "path": "infrastructure/supabase/migrations/202612050031_intent_catalog.sql"
+      },
+      {
+        "lines": [
+          42,
+          42
+        ],
+        "path": "infrastructure/supabase/migrations/202612050032_universal_intents.sql"
+      },
+      {
+        "lines": [
+          43,
+          43
+        ],
+        "path": "infrastructure/supabase/migrations/202612050032_universal_intents.sql"
+      },
+      {
+        "lines": [
+          44,
+          44
+        ],
+        "path": "infrastructure/supabase/migrations/202612050032_universal_intents.sql"
+      },
+      {
+        "lines": [
+          45,
+          45
+        ],
+        "path": "infrastructure/supabase/migrations/202612050032_universal_intents.sql"
+      },
+      {
+        "lines": [
+          55,
+          55
+        ],
+        "path": "infrastructure/supabase/migrations/202612050032_universal_intents.sql"
+      },
+      {
+        "lines": [
+          2,
+          3
+        ],
+        "path": "infrastructure/supabase/migrations/202612050036_group_recruitment.sql"
+      },
+      {
+        "lines": [
+          4,
+          6
+        ],
+        "path": "infrastructure/supabase/migrations/202612050036_group_recruitment.sql"
+      },
+      {
+        "lines": [
+          16,
+          17
+        ],
+        "path": "infrastructure/supabase/migrations/202612050036_group_recruitment.sql"
+      },
+      {
+        "lines": [
+          18,
+          18
+        ],
+        "path": "infrastructure/supabase/migrations/202612050036_group_recruitment.sql"
+      },
+      {
+        "lines": [
+          41,
+          41
+        ],
+        "path": "infrastructure/supabase/migrations/202612050036_group_recruitment.sql"
+      },
+      {
+        "lines": [
+          42,
+          42
+        ],
+        "path": "infrastructure/supabase/migrations/202612050036_group_recruitment.sql"
+      },
+      {
+        "lines": [
+          43,
+          43
+        ],
+        "path": "infrastructure/supabase/migrations/202612050036_group_recruitment.sql"
+      },
+      {
+        "lines": [
+          44,
+          44
+        ],
+        "path": "infrastructure/supabase/migrations/202612050036_group_recruitment.sql"
+      },
+      {
+        "lines": [
+          45,
+          45
+        ],
+        "path": "infrastructure/supabase/migrations/202612050036_group_recruitment.sql"
+      },
+      {
+        "lines": [
+          42,
+          43
+        ],
+        "path": "infrastructure/supabase/migrations/202612050037_recruitment_group_history.sql"
+      },
+      {
+        "lines": [
+          38,
+          38
+        ],
+        "path": "infrastructure/supabase/migrations/202612070042_v7_proposals.sql"
+      },
+      {
+        "lines": [
+          39,
+          39
+        ],
+        "path": "infrastructure/supabase/migrations/202612070042_v7_proposals.sql"
+      },
+      {
+        "lines": [
+          49,
+          49
+        ],
+        "path": "infrastructure/supabase/migrations/202612070042_v7_proposals.sql"
+      },
+      {
+        "lines": [
+          85,
+          85
+        ],
+        "path": "infrastructure/supabase/migrations/202612070042_v7_proposals.sql"
+      },
+      {
+        "lines": [
+          20,
+          21
+        ],
+        "path": "infrastructure/supabase/migrations/202612070044_v7_stories.sql"
+      },
+      {
+        "lines": [
+          29,
+          29
+        ],
+        "path": "infrastructure/supabase/migrations/202612070045_v7_market.sql"
+      },
+      {
+        "lines": [
+          223,
+          224
+        ],
+        "path": "infrastructure/supabase/migrations/202612070045_v7_market.sql"
+      },
+      {
+        "lines": [
+          40,
+          40
+        ],
+        "path": "infrastructure/supabase/migrations/202612080047_experience_programs.sql"
+      },
+      {
+        "lines": [
+          41,
+          41
+        ],
+        "path": "infrastructure/supabase/migrations/202612080047_experience_programs.sql"
+      },
+      {
+        "lines": [
+          65,
+          65
+        ],
+        "path": "infrastructure/supabase/migrations/202612080047_experience_programs.sql"
+      },
+      {
+        "lines": [
+          79,
+          79
+        ],
+        "path": "infrastructure/supabase/migrations/202612080047_experience_programs.sql"
+      },
+      {
+        "lines": [
+          89,
+          89
+        ],
+        "path": "infrastructure/supabase/migrations/202612080047_experience_programs.sql"
+      },
+      {
+        "lines": [
+          137,
+          137
+        ],
+        "path": "infrastructure/supabase/migrations/202612080047_experience_programs.sql"
+      },
+      {
+        "lines": [
+          16,
+          16
+        ],
+        "path": "infrastructure/supabase/migrations/202612080051_direct_proposals.sql"
+      },
+      {
+        "lines": [
+          21,
+          21
+        ],
+        "path": "infrastructure/supabase/migrations/202612080052_experience_partners.sql"
+      },
+      {
+        "lines": [
+          37,
+          37
+        ],
+        "path": "infrastructure/supabase/migrations/202612080052_experience_partners.sql"
+      },
+      {
+        "lines": [
+          15,
+          16
+        ],
+        "path": "infrastructure/supabase/migrations/202612080055_joint_experiences.sql"
+      },
+      {
+        "lines": [
+          17,
+          17
+        ],
+        "path": "infrastructure/supabase/migrations/202612080055_joint_experiences.sql"
+      },
+      {
+        "lines": [
+          18,
+          18
+        ],
+        "path": "infrastructure/supabase/migrations/202612080055_joint_experiences.sql"
+      },
+      {
+        "lines": [
+          9,
+          9
+        ],
+        "path": "infrastructure/supabase/migrations/202612080056_partner_business.sql"
+      },
+      {
+        "lines": [
+          22,
+          22
+        ],
+        "path": "infrastructure/supabase/migrations/202612080056_partner_business.sql"
+      },
+      {
+        "lines": [
+          35,
+          36
+        ],
+        "path": "infrastructure/supabase/migrations/202612080056_partner_business.sql"
+      },
+      {
+        "lines": [
+          37,
+          37
+        ],
+        "path": "infrastructure/supabase/migrations/202612080056_partner_business.sql"
+      },
+      {
+        "lines": [
+          38,
+          39
+        ],
+        "path": "infrastructure/supabase/migrations/202612080056_partner_business.sql"
+      },
+      {
+        "lines": [
+          40,
+          41
+        ],
+        "path": "infrastructure/supabase/migrations/202612080056_partner_business.sql"
+      },
+      {
+        "lines": [
+          25,
+          26
+        ],
+        "path": "infrastructure/supabase/migrations/202612080062_activity_connections.sql"
+      },
+      {
+        "lines": [
+          27,
+          27
+        ],
+        "path": "infrastructure/supabase/migrations/202612080062_activity_connections.sql"
+      },
+      {
+        "lines": [
+          28,
+          28
+        ],
+        "path": "infrastructure/supabase/migrations/202612080062_activity_connections.sql"
+      },
+      {
+        "lines": [
+          38,
+          38
+        ],
+        "path": "infrastructure/supabase/migrations/202612080062_activity_connections.sql"
+      },
+      {
+        "lines": [
+          39,
+          39
+        ],
+        "path": "infrastructure/supabase/migrations/202612080062_activity_connections.sql"
+      },
+      {
+        "lines": [
+          8,
+          8
+        ],
+        "path": "infrastructure/supabase/migrations/202612090066_social_pods.sql"
+      },
+      {
+        "lines": [
+          22,
+          22
+        ],
+        "path": "infrastructure/supabase/migrations/202612090066_social_pods.sql"
+      },
+      {
+        "lines": [
+          44,
+          44
+        ],
+        "path": "infrastructure/supabase/migrations/202612090066_social_pods.sql"
+      },
+      {
+        "lines": [
+          16,
+          16
+        ],
+        "path": "infrastructure/supabase/migrations/202612090067_experience_connections.sql"
+      },
+      {
+        "lines": [
+          15,
+          15
+        ],
+        "path": "infrastructure/supabase/migrations/202612090068_activity_demand.sql"
+      },
+      {
+        "lines": [
+          3,
+          3
+        ],
+        "path": "infrastructure/supabase/migrations/202612090073_saved_experiences.sql"
+      },
+      {
+        "lines": [
+          12,
+          12
+        ],
+        "path": "infrastructure/supabase/migrations/202612090073_saved_experiences.sql"
+      },
+      {
+        "lines": [
+          10,
+          10
+        ],
+        "path": "infrastructure/supabase/migrations/202612090076_activity_start_reminders.sql"
+      },
+      {
+        "lines": [
+          28,
+          28
+        ],
+        "path": "infrastructure/supabase/migrations/202612090079_friend_group_matching.sql"
+      },
+      {
+        "lines": [
+          29,
+          29
+        ],
+        "path": "infrastructure/supabase/migrations/202612090079_friend_group_matching.sql"
+      },
+      {
+        "lines": [
+          37,
+          37
+        ],
+        "path": "infrastructure/supabase/migrations/202612090079_friend_group_matching.sql"
+      },
+      {
+        "lines": [
+          17,
+          17
+        ],
+        "path": "infrastructure/supabase/migrations/202612090080_friend_group_points.sql"
+      },
+      {
+        "lines": [
+          26,
+          26
+        ],
+        "path": "infrastructure/supabase/migrations/202612090080_friend_group_points.sql"
+      },
+      {
+        "lines": [
+          78,
+          78
+        ],
+        "path": "infrastructure/supabase/migrations/202612090080_friend_group_points.sql"
+      },
+      {
+        "lines": [
+          172,
+          172
+        ],
+        "path": "infrastructure/supabase/migrations/202612090080_friend_group_points.sql"
+      },
+      {
+        "lines": [
+          173,
+          173
+        ],
+        "path": "infrastructure/supabase/migrations/202612090080_friend_group_points.sql"
+      },
+      {
+        "lines": [
+          217,
+          218
+        ],
+        "path": "infrastructure/supabase/migrations/202612100088_friend_group_activation.sql"
+      },
+      {
+        "lines": [
+          24,
+          25
+        ],
+        "path": "infrastructure/supabase/migrations/202612100089_friend_group_commitment.sql"
+      },
+      {
+        "lines": [
+          10,
+          11
+        ],
+        "path": "infrastructure/supabase/migrations/202612100090_friend_group_first_activity.sql"
+      },
+      {
+        "lines": [
+          12,
+          14
+        ],
+        "path": "infrastructure/supabase/migrations/202612100090_friend_group_first_activity.sql"
+      },
+      {
+        "lines": [
+          62,
+          62
+        ],
+        "path": "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql"
+      },
+      {
+        "lines": [
+          2,
+          2
+        ],
+        "path": "infrastructure/supabase/migrations/202612110104_v122_my_activity.sql"
+      },
+      {
+        "lines": [
+          44,
+          45
+        ],
+        "path": "infrastructure/supabase/migrations/202612110105_group_engagement.sql"
+      },
+      {
+        "lines": [
+          22,
+          22
+        ],
+        "path": "infrastructure/supabase/migrations/202612110107_v123_group_conversation.sql"
+      },
+      {
+        "lines": [
+          18,
+          18
+        ],
+        "path": "infrastructure/supabase/migrations/202612120109_socialing.sql"
+      },
+      {
+        "lines": [
+          19,
+          19
+        ],
+        "path": "infrastructure/supabase/migrations/202612120109_socialing.sql"
+      },
+      {
+        "lines": [
+          20,
+          20
+        ],
+        "path": "infrastructure/supabase/migrations/202612120109_socialing.sql"
+      },
+      {
+        "lines": [
+          21,
+          21
+        ],
+        "path": "infrastructure/supabase/migrations/202612120111_socialing_benefits.sql"
+      },
+      {
+        "lines": [
+          14,
+          14
+        ],
+        "path": "infrastructure/supabase/migrations/202612120112_socialing_shares.sql"
+      },
+      {
+        "lines": [
+          15,
+          15
+        ],
+        "path": "infrastructure/supabase/migrations/202612120112_socialing_shares.sql"
+      },
+      {
+        "lines": [
+          17,
+          17
+        ],
+        "path": "infrastructure/supabase/migrations/202612130114_socialing_partner_review.sql"
+      },
+      {
+        "lines": [
+          77,
+          77
+        ],
+        "path": "infrastructure/supabase/migrations/202612130114_socialing_partner_review.sql"
+      },
+      {
+        "lines": [
+          29,
+          30
+        ],
+        "path": "infrastructure/supabase/migrations/202612140128_experience_socialing_plans.sql"
+      },
+      {
+        "lines": [
+          23,
+          23
+        ],
+        "path": "infrastructure/supabase/migrations/202612140131_experience_credits.sql"
+      },
+      {
+        "lines": [
+          11,
+          11
+        ],
+        "path": "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql"
+      },
+      {
+        "lines": [
+          23,
+          23
+        ],
+        "path": "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql"
+      },
+      {
+        "lines": [
+          24,
+          24
+        ],
+        "path": "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql"
+      },
+      {
+        "lines": [
+          61,
+          61
+        ],
+        "path": "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql"
+      },
+      {
+        "lines": [
+          83,
+          83
+        ],
+        "path": "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql"
+      },
+      {
+        "lines": [
+          84,
+          84
+        ],
+        "path": "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql"
+      },
+      {
+        "lines": [
+          105,
+          105
+        ],
+        "path": "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql"
+      },
+      {
+        "lines": [
+          19,
+          19
+        ],
+        "path": "infrastructure/supabase/migrations/202612150137_v15_commitments.sql"
+      },
+      {
+        "lines": [
+          15,
+          16
+        ],
+        "path": "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql"
+      },
+      {
+        "lines": [
+          26,
+          26
+        ],
+        "path": "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql"
+      },
+      {
+        "lines": [
+          67,
+          67
+        ],
+        "path": "infrastructure/supabase/migrations/202612150143_v16_pilot_funnel.sql"
+      },
+      {
+        "lines": [
+          23,
+          23
+        ],
+        "path": "infrastructure/supabase/migrations/202612150144_v16_group_notifications.sql"
+      },
+      {
+        "lines": [
+          34,
+          34
+        ],
+        "path": "infrastructure/supabase/migrations/202612150144_v16_group_notifications.sql"
+      },
+      {
+        "lines": [
+          45,
+          46
+        ],
+        "path": "infrastructure/supabase/migrations/202612170170_v173_push_delivery.sql"
+      },
+      {
+        "lines": [
+          47,
+          48
+        ],
+        "path": "infrastructure/supabase/migrations/202612170170_v173_push_delivery.sql"
+      },
+      {
+        "lines": [
+          49,
+          50
+        ],
+        "path": "infrastructure/supabase/migrations/202612170170_v173_push_delivery.sql"
+      },
+      {
+        "lines": [
+          15,
+          15
+        ],
+        "path": "infrastructure/supabase/migrations/202612170172_v173_push_installations.sql"
+      },
+      {
+        "lines": [
+          131,
+          131
+        ],
+        "path": "infrastructure/supabase/migrations/202612170173_v173_push_delivery_authorization.sql"
+      }
+    ],
+    "difference": -4,
+    "dropped_ids": [
+      "index:app_private.discovery_exposure_pkey",
+      "index:app_private.discovery_exposure_rank",
+      "index:app_private.discovery_exposure_recipient",
+      "index:app_private.discovery_exposure_viewer_day",
+      "index:app_private.friend_group_waiting",
+      "index:app_private.meeting_intents_due",
+      "index:app_private.meeting_intents_pkey",
+      "index:app_private.one_legacy_intent"
+    ],
+    "ids": [
+      "index:app_private.activities_due",
+      "index:app_private.activities_live",
+      "index:app_private.activity_conversation_author",
+      "index:app_private.activity_conversation_recent",
+      "index:app_private.activity_introduction_pair",
+      "index:app_private.activity_introduction_received",
+      "index:app_private.activity_introduction_sent",
+      "index:app_private.activity_opt_ins",
+      "index:app_private.availability_active",
+      "index:app_private.content_jobs_ready",
+      "index:app_private.experience_attendance_by_user",
+      "index:app_private.experience_by_member",
+      "index:app_private.experience_by_program",
+      "index:app_private.experience_catalog",
+      "index:app_private.experience_event_history",
+      "index:app_private.experience_finance_history",
+      "index:app_private.experience_partner_programs",
+      "index:app_private.experience_repeat_root",
+      "index:app_private.experience_sessions_by_start",
+      "index:app_private.experience_wish_demand",
+      "index:app_private.friend_commitment_deadline",
+      "index:app_private.friend_conversation_prompts_room_time",
+      "index:app_private.friend_engagement_due",
+      "index:app_private.friend_first_activity_selected",
+      "index:app_private.friend_first_activity_template",
+      "index:app_private.friend_group_activities_experience",
+      "index:app_private.friend_group_activity_room",
+      "index:app_private.friend_group_assignments",
+      "index:app_private.friend_group_confirmed_calendar",
+      "index:app_private.friend_group_offer_user",
+      "index:app_private.friend_points_recent",
+      "index:app_private.friend_points_room_conversation",
+      "index:app_private.group_routes_expiring",
+      "index:app_private.group_routes_pair",
+      "index:app_private.intent_aliases_by_activity",
+      "index:app_private.joint_experience_pair",
+      "index:app_private.joint_experience_recipient",
+      "index:app_private.joint_experience_sender",
+      "index:app_private.lightning_due",
+      "index:app_private.lightning_group_completed",
+      "index:app_private.lightning_host",
+      "index:app_private.lightning_invitations_recipient",
+      "index:app_private.meeting_activities_public_venue",
+      "index:app_private.memory_photo_one_per_attendee",
+      "index:app_private.partner_acquisition_list",
+      "index:app_private.partner_business_customer_class",
+      "index:app_private.partner_business_evidence",
+      "index:app_private.partner_business_history",
+      "index:app_private.partner_business_unique_stage",
+      "index:app_private.partner_fee_terms_latest",
+      "index:app_private.pod_assignment_events_member",
+      "index:app_private.pod_participation_room",
+      "index:app_private.push_deliveries_receipts",
+      "index:app_private.push_deliveries_retry",
+      "index:app_private.push_deliveries_token",
+      "index:app_private.recall_interests_owner_peer",
+      "index:app_private.recruitment_activity",
+      "index:app_private.recruitment_application_due",
+      "index:app_private.recruitment_application_group",
+      "index:app_private.recruitment_application_intent",
+      "index:app_private.recruitment_application_mine",
+      "index:app_private.recruitment_application_open",
+      "index:app_private.recruitment_open",
+      "index:app_private.saved_experience_cohort",
+      "index:app_private.social_pods_cohort",
+      "index:app_private.social_stories_expiry",
+      "index:app_private.social_story_discovery_v7",
+      "index:app_private.socialing_benefit_catalog",
+      "index:app_private.socialing_credit_capacity",
+      "index:app_private.socialing_owner",
+      "index:app_private.socialing_partner",
+      "index:app_private.socialing_partner_message_timeline",
+      "index:app_private.socialing_recent_rematches",
+      "index:app_private.socialing_shares_photo_cleanup",
+      "index:app_private.socialing_shares_room",
+      "index:app_private.socialing_waiting",
+      "index:app_private.story_evidence_expiry",
+      "index:app_private.user_intent_activity_lookup",
+      "index:app_private.user_intents_expiry",
+      "index:app_private.user_intents_owner",
+      "index:app_private.user_intents_visible",
+      "index:app_private.v12_payments_due",
+      "index:app_private.v15_escrow_open",
+      "index:app_private.v15_one_open_round",
+      "index:app_private.v15_previous_pair",
+      "index:app_private.v15_recent_rematches",
+      "index:app_private.v15_round_candidate_b",
+      "index:app_private.v15_team_onboarding_invites_sender",
+      "index:app_private.v15_team_onboarding_links_second",
+      "index:app_private.v15_team_one_pending_invite",
+      "index:app_private.v16_group_push_due",
+      "index:app_private.v16_group_push_events_job",
+      "index:app_private.v16_moments_cleanup",
+      "index:app_private.v16_moments_room_published",
+      "index:app_private.v16_round_reconsideration",
+      "index:app_private.v5_group_composition_time",
+      "index:app_private.v7_coordination_version",
+      "index:app_private.v7_market_wait_queue",
+      "index:app_private.v7_participants_user",
+      "index:app_private.v7_proposals_open",
+      "index:app_private.v7_proposals_time",
+      "index:app_private.v82_direct_cooldown",
+      "index:app_private.v82_partner_member_scope",
+      "index:public.audit_event",
+      "index:public.audit_recruitment_detail_hour",
+      "index:public.audit_recruitment_discovery_hour",
+      "index:public.audit_recruitment_first_meeting",
+      "index:public.audit_v7_market_observation_day",
+      "index:public.checkins_window",
+      "index:public.deposits_user",
+      "index:public.device_tokens_installation",
+      "index:public.friend_group_unique_visit",
+      "index:public.group_invites_user",
+      "index:public.group_members_user",
+      "index:public.groups_deadline",
+      "index:public.location_space",
+      "index:public.meeting_checkin_history",
+      "index:public.meeting_participants_by_user",
+      "index:public.meetings_due",
+      "index:public.meetings_group",
+      "index:public.messages_group_author_time",
+      "index:public.messages_group_time",
+      "index:public.notifications_private_post",
+      "index:public.notifications_user",
+      "index:public.user_blocks_reverse"
+    ],
+    "replay_count": 125
+  },
+  "migration": {
+    "audit_count": 169,
+    "difference": 0,
+    "ids": [
+      "infrastructure/supabase/migrations/202612020001_schema.sql",
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql",
+      "infrastructure/supabase/migrations/202612020003_groups.sql",
+      "infrastructure/supabase/migrations/202612020004_meetings.sql",
+      "infrastructure/supabase/migrations/202612020005_api.sql",
+      "infrastructure/supabase/migrations/202612020006_social_modes.sql",
+      "infrastructure/supabase/migrations/202612020007_meeting_workflow.sql",
+      "infrastructure/supabase/migrations/202612020008_chat_safety.sql",
+      "infrastructure/supabase/migrations/202612020009_discovery_runtime.sql",
+      "infrastructure/supabase/migrations/202612020010_experience_catalog.sql",
+      "infrastructure/supabase/migrations/202612020011_group_experiences.sql",
+      "infrastructure/supabase/migrations/202612020012_editorial_activities.sql",
+      "infrastructure/supabase/migrations/202612020013_experience_operations.sql",
+      "infrastructure/supabase/migrations/202612020014_experience_maintenance.sql",
+      "infrastructure/supabase/migrations/202612020015_memory_photos.sql",
+      "infrastructure/supabase/migrations/202612040016_meeting_intents.sql",
+      "infrastructure/supabase/migrations/202612040017_lightning_meetings.sql",
+      "infrastructure/supabase/migrations/202612040018_kakao_transit.sql",
+      "infrastructure/supabase/migrations/202612040019_kakao_runtime.sql",
+      "infrastructure/supabase/migrations/202612040020_v5_metrics.sql",
+      "infrastructure/supabase/migrations/202612040021_group_preflight.sql",
+      "infrastructure/supabase/migrations/202612040022_transit_worker.sql",
+      "infrastructure/supabase/migrations/202612040023_lightning_participants.sql",
+      "infrastructure/supabase/migrations/202612040024_discovery_fairness.sql",
+      "infrastructure/supabase/migrations/202612050025_discovery_privacy.sql",
+      "infrastructure/supabase/migrations/202612050026_social_profiles.sql",
+      "infrastructure/supabase/migrations/202612050027_social_stories.sql",
+      "infrastructure/supabase/migrations/202612050028_invitation_refresh.sql",
+      "infrastructure/supabase/migrations/202612050029_group_journey.sql",
+      "infrastructure/supabase/migrations/202612050030_wishlist_visibility.sql",
+      "infrastructure/supabase/migrations/202612050031_intent_catalog.sql",
+      "infrastructure/supabase/migrations/202612050032_universal_intents.sql",
+      "infrastructure/supabase/migrations/202612050033_intent_discovery.sql",
+      "infrastructure/supabase/migrations/202612050034_intent_groups.sql",
+      "infrastructure/supabase/migrations/202612050035_situation_home.sql",
+      "infrastructure/supabase/migrations/202612050036_group_recruitment.sql",
+      "infrastructure/supabase/migrations/202612050037_recruitment_group_history.sql",
+      "infrastructure/supabase/migrations/202612050038_notification_read.sql",
+      "infrastructure/supabase/migrations/202612060039_unified_stories.sql",
+      "infrastructure/supabase/migrations/202612060040_recruitment_browsing.sql",
+      "infrastructure/supabase/migrations/202612070041_v7_discovery.sql",
+      "infrastructure/supabase/migrations/202612070042_v7_proposals.sql",
+      "infrastructure/supabase/migrations/202612070043_v7_relationships.sql",
+      "infrastructure/supabase/migrations/202612070044_v7_stories.sql",
+      "infrastructure/supabase/migrations/202612070045_v7_market.sql",
+      "infrastructure/supabase/migrations/202612070046_v7_booking_guard.sql",
+      "infrastructure/supabase/migrations/202612080047_experience_programs.sql",
+      "infrastructure/supabase/migrations/202612080048_experience_read.sql",
+      "infrastructure/supabase/migrations/202612080049_experience_enrollment.sql",
+      "infrastructure/supabase/migrations/202612080050_experience_safety.sql",
+      "infrastructure/supabase/migrations/202612080051_direct_proposals.sql",
+      "infrastructure/supabase/migrations/202612080052_experience_partners.sql",
+      "infrastructure/supabase/migrations/202612080053_people_and_participation.sql",
+      "infrastructure/supabase/migrations/202612080054_scoped_people_search.sql",
+      "infrastructure/supabase/migrations/202612080055_joint_experiences.sql",
+      "infrastructure/supabase/migrations/202612080056_partner_business.sql",
+      "infrastructure/supabase/migrations/202612080057_activity_summary.sql",
+      "infrastructure/supabase/migrations/202612080058_program_discovery.sql",
+      "infrastructure/supabase/migrations/202612080059_composition_ranges.sql",
+      "infrastructure/supabase/migrations/202612080060_wish_alerts_and_repeat.sql",
+      "infrastructure/supabase/migrations/202612080061_product_acquisition.sql",
+      "infrastructure/supabase/migrations/202612080062_activity_connections.sql",
+      "infrastructure/supabase/migrations/202612080063_joint_existing_participant.sql",
+      "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql",
+      "infrastructure/supabase/migrations/202612080065_activity_list_context.sql",
+      "infrastructure/supabase/migrations/202612090066_social_pods.sql",
+      "infrastructure/supabase/migrations/202612090067_experience_connections.sql",
+      "infrastructure/supabase/migrations/202612090068_activity_demand.sql",
+      "infrastructure/supabase/migrations/202612090069_live_attendee_recall_and_reporting.sql",
+      "infrastructure/supabase/migrations/202612090070_balanced_social_pods.sql",
+      "infrastructure/supabase/migrations/202612090071_joint_request_notices.sql",
+      "infrastructure/supabase/migrations/202612090072_activity_recommendation_signals.sql",
+      "infrastructure/supabase/migrations/202612090073_saved_experiences.sql",
+      "infrastructure/supabase/migrations/202612090074_activity_lifecycle_notices.sql",
+      "infrastructure/supabase/migrations/202612090075_program_copy_permission.sql",
+      "infrastructure/supabase/migrations/202612090076_activity_start_reminders.sql",
+      "infrastructure/supabase/migrations/202612090077_activity_report_review_notices.sql",
+      "infrastructure/supabase/migrations/202612090078_activity_planning.sql",
+      "infrastructure/supabase/migrations/202612090079_friend_group_matching.sql",
+      "infrastructure/supabase/migrations/202612090080_friend_group_points.sql",
+      "infrastructure/supabase/migrations/202612090081_friend_group_activities.sql",
+      "infrastructure/supabase/migrations/202612090082_friend_group_chat_runtime.sql",
+      "infrastructure/supabase/migrations/202612090083_friend_group_preferences.sql",
+      "infrastructure/supabase/migrations/202612090084_friend_group_point_policy.sql",
+      "infrastructure/supabase/migrations/202612090085_friend_group_activity_engagement.sql",
+      "infrastructure/supabase/migrations/202612090086_program_exchange_plan.sql",
+      "infrastructure/supabase/migrations/202612100087_friend_group_interest_scope.sql",
+      "infrastructure/supabase/migrations/202612100088_friend_group_activation.sql",
+      "infrastructure/supabase/migrations/202612100089_friend_group_commitment.sql",
+      "infrastructure/supabase/migrations/202612100090_friend_group_first_activity.sql",
+      "infrastructure/supabase/migrations/202612100091_friend_group_pilot.sql",
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql",
+      "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql",
+      "infrastructure/supabase/migrations/202612100094_pilot_payment_activity.sql",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql",
+      "infrastructure/supabase/migrations/202612100096_v12_pilot_operations.sql",
+      "infrastructure/supabase/migrations/202612100097_v12_pilot_metrics.sql",
+      "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql",
+      "infrastructure/supabase/migrations/202612100099_v121_payment_integrity.sql",
+      "infrastructure/supabase/migrations/202612100100_v121_observability.sql",
+      "infrastructure/supabase/migrations/202612100101_v121_pilot_kpis.sql",
+      "infrastructure/supabase/migrations/202612100102_v121_ai_budget.sql",
+      "infrastructure/supabase/migrations/202612110103_v122_social_workflow.sql",
+      "infrastructure/supabase/migrations/202612110104_v122_my_activity.sql",
+      "infrastructure/supabase/migrations/202612110105_group_engagement.sql",
+      "infrastructure/supabase/migrations/202612110106_expired_group_requests.sql",
+      "infrastructure/supabase/migrations/202612110107_v123_group_conversation.sql",
+      "infrastructure/supabase/migrations/202612110108_v123_engagement_metrics.sql",
+      "infrastructure/supabase/migrations/202612120109_socialing.sql",
+      "infrastructure/supabase/migrations/202612120110_socialing_matching.sql",
+      "infrastructure/supabase/migrations/202612120111_socialing_benefits.sql",
+      "infrastructure/supabase/migrations/202612120112_socialing_shares.sql",
+      "infrastructure/supabase/migrations/202612120113_socialing_metrics.sql",
+      "infrastructure/supabase/migrations/202612130114_socialing_partner_review.sql",
+      "infrastructure/supabase/migrations/202612130115_socialing_matching_efficiency.sql",
+      "infrastructure/supabase/migrations/202612130116_socialing_holds.sql",
+      "infrastructure/supabase/migrations/202612130117_socialing_missions.sql",
+      "infrastructure/supabase/migrations/202612130118_socialing_activity_fee.sql",
+      "infrastructure/supabase/migrations/202612130119_socialing_program_board.sql",
+      "infrastructure/supabase/migrations/202612130120_remove_social_modes.sql",
+      "infrastructure/supabase/migrations/202612130121_remove_independent_group_matching.sql",
+      "infrastructure/supabase/migrations/202612130122_remove_legacy_friend_discovery.sql",
+      "infrastructure/supabase/migrations/202612130123_consolidate_meeting_intents.sql",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql",
+      "infrastructure/supabase/migrations/202612130125_retire_friend_queue_waiting.sql",
+      "infrastructure/supabase/migrations/202612130126_retire_discovery_exposures.sql",
+      "infrastructure/supabase/migrations/202612140127_experience_socialing_activation.sql",
+      "infrastructure/supabase/migrations/202612140128_experience_socialing_plans.sql",
+      "infrastructure/supabase/migrations/202612140129_experience_socialing_funding.sql",
+      "infrastructure/supabase/migrations/202612140130_experience_relationships.sql",
+      "infrastructure/supabase/migrations/202612140131_experience_credits.sql",
+      "infrastructure/supabase/migrations/202612140132_experience_pilot_metrics.sql",
+      "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql",
+      "infrastructure/supabase/migrations/202612150135_v15_round_maintenance.sql",
+      "infrastructure/supabase/migrations/202612150136_v15_credit_ledger.sql",
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql",
+      "infrastructure/supabase/migrations/202612150139_v15_pilot_metrics.sql",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql",
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql",
+      "infrastructure/supabase/migrations/202612150142_v16_direct_appointment.sql",
+      "infrastructure/supabase/migrations/202612150143_v16_pilot_funnel.sql",
+      "infrastructure/supabase/migrations/202612150144_v16_group_notifications.sql",
+      "infrastructure/supabase/migrations/202612150145_v161_dead_object_cleanup.sql",
+      "infrastructure/supabase/migrations/202612160146_v17_match_result.sql",
+      "infrastructure/supabase/migrations/202612160147_v17_legacy_shares_read_only.sql",
+      "infrastructure/supabase/migrations/202612160148_v17_current_team_partner.sql",
+      "infrastructure/supabase/migrations/202612160149_v17_preserve_rematch_status.sql",
+      "infrastructure/supabase/migrations/202612160150_v17_photo_transition.sql",
+      "infrastructure/supabase/migrations/202612160151_v17_attended_group_relationships.sql",
+      "infrastructure/supabase/migrations/202612160152_v171_retire_legacy_product_writes.sql",
+      "infrastructure/supabase/migrations/202612160153_v171_remove_retired_product_bodies.sql",
+      "infrastructure/supabase/migrations/202612160154_v171_close_discovery_bypasses.sql",
+      "infrastructure/supabase/migrations/202612160155_v171_memory_photo_management_only.sql",
+      "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql",
+      "infrastructure/supabase/migrations/202612160157_v172_require_gender_selection.sql",
+      "infrastructure/supabase/migrations/202612160158_v172_manual_region_without_location.sql",
+      "infrastructure/supabase/migrations/202612160159_v172_remove_signup_attribution_collection.sql",
+      "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql",
+      "infrastructure/supabase/migrations/202612170161_v172_preserve_friend_setup.sql",
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql",
+      "infrastructure/supabase/migrations/202612170163_v173_phone_normalization.sql",
+      "infrastructure/supabase/migrations/202612170164_v173_photo_retention.sql",
+      "infrastructure/supabase/migrations/202612170170_v173_push_delivery.sql",
+      "infrastructure/supabase/migrations/202612170171_v173_communication_payload.sql",
+      "infrastructure/supabase/migrations/202612170172_v173_push_installations.sql",
+      "infrastructure/supabase/migrations/202612170173_v173_push_delivery_authorization.sql",
+      "infrastructure/supabase/migrations/202612170174_v173_push_operations.sql"
+    ],
+    "replay_count": 169
+  },
+  "rls_and_storage_policy": {
+    "audit_count": 9,
+    "difference": 0,
+    "ids": [
+      "rls_policy:public.chat_policy_revisions.own_chat_policy_revision",
+      "rls_policy:public.discovery_revisions.discovery_revision_owner",
+      "rls_policy:public.meeting_revisions.meeting_revision_read",
+      "rls_policy:public.messages.chat_read",
+      "rls_policy:public.messages.v16_moment_chat_read",
+      "rls_policy:public.profiles.profile_read",
+      "storage_policy:storage.objects.experience_photo_read",
+      "storage_policy:storage.objects.friend_group_photo_read",
+      "storage_policy:storage.objects.verified_photo_read"
+    ],
+    "replay_count": 9
+  },
+  "rpc": {
+    "added": [],
+    "audit_count": 129,
+    "difference": 0,
+    "ids": [
+      "rpc:public.activity_card_facts(uuid[])",
+      "rpc:public.activity_connections(text, jsonb)",
+      "rpc:public.activity_demand(text, jsonb)",
+      "rpc:public.activity_list_context(uuid[], uuid[])",
+      "rpc:public.app_command(text, jsonb)",
+      "rpc:public.app_query(text, jsonb)",
+      "rpc:public.can_draft_experience()",
+      "rpc:public.can_read_experience_photo(text)",
+      "rpc:public.can_read_friend_group_photo(text)",
+      "rpc:public.can_read_group_chat(uuid)",
+      "rpc:public.can_read_group_message(uuid, uuid)",
+      "rpc:public.can_read_group_message_at(uuid, uuid, timestamp with time zone)",
+      "rpc:public.can_read_meeting_revision(uuid)",
+      "rpc:public.can_read_profile(uuid)",
+      "rpc:public.can_read_v16_moment_message(uuid)",
+      "rpc:public.claim_content_jobs()",
+      "rpc:public.claim_kakao_routes(uuid)",
+      "rpc:public.claim_push()",
+      "rpc:public.claim_routes(uuid)",
+      "rpc:public.community_activity_summary(uuid)",
+      "rpc:public.community_quality(uuid[])",
+      "rpc:public.contact_privacy(text, jsonb)",
+      "rpc:public.content_operation(text, jsonb)",
+      "rpc:public.content_operation_item(uuid)",
+      "rpc:public.content_operation_write(text, jsonb)",
+      "rpc:public.discovery_preferences(text, jsonb)",
+      "rpc:public.discovery_preview(text, jsonb)",
+      "rpc:public.experience_catalog(text, jsonb)",
+      "rpc:public.experience_catalog_write(text, jsonb)",
+      "rpc:public.experience_command(text, jsonb)",
+      "rpc:public.experience_connections(text, jsonb)",
+      "rpc:public.experience_follow(text, jsonb)",
+      "rpc:public.experience_partner(text, jsonb)",
+      "rpc:public.experience_query(text, jsonb)",
+      "rpc:public.experience_summary(uuid)",
+      "rpc:public.finish_content_job(uuid, integer, jsonb, text)",
+      "rpc:public.finish_memory_photo_cleanup(uuid[])",
+      "rpc:public.finish_push(jsonb)",
+      "rpc:public.friend_activity(text, jsonb)",
+      "rpc:public.friend_commitment(text, jsonb)",
+      "rpc:public.friend_group(text, jsonb)",
+      "rpc:public.friend_group_conversation(text, jsonb)",
+      "rpc:public.friend_points(text, jsonb)",
+      "rpc:public.friend_program(text, jsonb)",
+      "rpc:public.group_experience_read(text, jsonb)",
+      "rpc:public.group_experience_write(text, jsonb)",
+      "rpc:public.group_journey_lightning(uuid, boolean)",
+      "rpc:public.group_moments(text, jsonb)",
+      "rpc:public.group_notification_preferences(text, jsonb)",
+      "rpc:public.group_preflight(jsonb)",
+      "rpc:public.group_recruitment(text, jsonb)",
+      "rpc:public.group_recruitment_before_pilot(text, jsonb)",
+      "rpc:public.guard_v16_group_push(jsonb)",
+      "rpc:public.intent_catalog(text, jsonb)",
+      "rpc:public.invite_readiness(text, jsonb)",
+      "rpc:public.joint_experience(text, jsonb)",
+      "rpc:public.kakao_route_current(uuid, uuid, uuid, uuid, uuid)",
+      "rpc:public.lightning_read(text, jsonb)",
+      "rpc:public.lightning_write(text, jsonb)",
+      "rpc:public.manage_memory_photo(uuid, uuid, uuid, text, boolean)",
+      "rpc:public.my_activity_facts(text, jsonb)",
+      "rpc:public.partner_business(text, jsonb)",
+      "rpc:public.pending_memory_photo_cleanup()",
+      "rpc:public.pilot_access(text, jsonb)",
+      "rpc:public.pilot_ai_reserve(integer, integer, integer, integer)",
+      "rpc:public.pilot_apple_event(text, text, text, timestamp with time zone)",
+      "rpc:public.pilot_face_preview_for(uuid, uuid)",
+      "rpc:public.pilot_face_review(text, uuid, text)",
+      "rpc:public.pilot_health(text, text)",
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)",
+      "rpc:public.pilot_operations(text, jsonb)",
+      "rpc:public.pilot_payment_begin(uuid, uuid, integer, text, text, text)",
+      "rpc:public.pilot_payment_cancel_ready(uuid, uuid)",
+      "rpc:public.pilot_payment_claim()",
+      "rpc:public.pilot_payment_finish(uuid, uuid)",
+      "rpc:public.pilot_payment_lookup(uuid, uuid)",
+      "rpc:public.pilot_payment_observe(uuid, text, text, timestamp with time zone, timestamp with time zone)",
+      "rpc:public.pilot_photo_retention()",
+      "rpc:public.pilot_profile_photo(uuid, text, text)",
+      "rpc:public.pilot_profile_photo_readable(text)",
+      "rpc:public.product_observation(text, jsonb)",
+      "rpc:public.program_exchange(text, jsonb)",
+      "rpc:public.push_authorize_deliveries(jsonb)",
+      "rpc:public.push_claim_receipts(integer)",
+      "rpc:public.push_claim_retries(integer)",
+      "rpc:public.push_delivery_metrics()",
+      "rpc:public.push_destination(uuid)",
+      "rpc:public.push_materialize_deliveries(jsonb)",
+      "rpc:public.push_preview_preference()",
+      "rpc:public.push_record_receipts(jsonb)",
+      "rpc:public.push_record_tickets(jsonb)",
+      "rpc:public.reconcile_push_installation(text, bigint, uuid, text, text, text)",
+      "rpc:public.record_face(uuid, text, text, text)",
+      "rpc:public.record_face_before_pilot(uuid, text, text, text)",
+      "rpc:public.record_identity(uuid, text, text, date)",
+      "rpc:public.record_identity_before_pilot(uuid, text, text, date)",
+      "rpc:public.situation_home(text, jsonb)",
+      "rpc:public.social_pods(text, jsonb)",
+      "rpc:public.social_profile(text, jsonb)",
+      "rpc:public.social_story(text, jsonb)",
+      "rpc:public.socialing(text, jsonb)",
+      "rpc:public.socialing_activity_credit(text, jsonb)",
+      "rpc:public.socialing_benefits(text, jsonb)",
+      "rpc:public.socialing_feedback(text, jsonb)",
+      "rpc:public.socialing_hold(text, jsonb)",
+      "rpc:public.socialing_invite_preview(text)",
+      "rpc:public.socialing_missions(text, jsonb)",
+      "rpc:public.socialing_partner_chat(text, jsonb)",
+      "rpc:public.socialing_photo(uuid, uuid, uuid, text, boolean)",
+      "rpc:public.socialing_pilot_metrics(jsonb)",
+      "rpc:public.socialing_plan(text, jsonb)",
+      "rpc:public.socialing_shares(text, jsonb)",
+      "rpc:public.store_kakao_route(uuid, uuid, uuid, uuid, integer, text, uuid)",
+      "rpc:public.transit_consent(text, jsonb)",
+      "rpc:public.universal_intent(text, jsonb)",
+      "rpc:public.v15_album_photo(uuid, uuid, uuid, uuid, text, boolean)",
+      "rpc:public.v15_pilot_metrics(jsonb)",
+      "rpc:public.v15_team_invite_preview(text)",
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "rpc:public.v16_departure_summary(date, date)",
+      "rpc:public.v16_moment_media(uuid, uuid, uuid, text, text, text, text)",
+      "rpc:public.v16_pilot_metrics(jsonb)",
+      "rpc:public.v5_product_metrics(date)",
+      "rpc:public.v7_discovery(text, jsonb)",
+      "rpc:public.v7_market(text, jsonb)",
+      "rpc:public.v7_market_metrics(date)",
+      "rpc:public.v7_proposal(text, jsonb)",
+      "rpc:public.v7_relationship(text, jsonb)",
+      "rpc:public.v82_people(text, jsonb)"
+    ],
+    "missing": [],
+    "replay_count": 129
+  },
+  "table": {
+    "added": [],
+    "audit_count": 222,
+    "difference": 0,
+    "ids": [
+      "table:app_private.activities",
+      "table:app_private.activity_contact_preferences",
+      "table:app_private.activity_conversation_posts",
+      "table:app_private.activity_introductions",
+      "table:app_private.activity_report_evidence",
+      "table:app_private.activity_saved_people",
+      "table:app_private.activity_saves",
+      "table:app_private.activity_shortcuts",
+      "table:app_private.activity_start_reminders",
+      "table:app_private.admins",
+      "table:app_private.availability_windows",
+      "table:app_private.checkin_challenges",
+      "table:app_private.contact_blocks",
+      "table:app_private.contact_secret",
+      "table:app_private.content_audit",
+      "table:app_private.content_jobs",
+      "table:app_private.content_operators",
+      "table:app_private.content_reports",
+      "table:app_private.content_sources",
+      "table:app_private.deposit_consents",
+      "table:app_private.discovery_preview_consent",
+      "table:app_private.experience_attendance",
+      "table:app_private.experience_choices",
+      "table:app_private.experience_cohorts",
+      "table:app_private.experience_detail_daily",
+      "table:app_private.experience_events",
+      "table:app_private.experience_feedback",
+      "table:app_private.experience_finance",
+      "table:app_private.experience_flags",
+      "table:app_private.experience_followup_preferences",
+      "table:app_private.experience_members",
+      "table:app_private.experience_notices",
+      "table:app_private.experience_preferences",
+      "table:app_private.experience_programs",
+      "table:app_private.experience_quality",
+      "table:app_private.experience_sessions",
+      "table:app_private.experience_shared_entries",
+      "table:app_private.experience_wish_conditions",
+      "table:app_private.experience_wish_queue",
+      "table:app_private.experience_wishes",
+      "table:app_private.first_discovery_searches",
+      "table:app_private.friend_conversation_policy",
+      "table:app_private.friend_conversation_prompt_views",
+      "table:app_private.friend_conversation_prompts",
+      "table:app_private.friend_conversation_sends",
+      "table:app_private.friend_engagement_agreements",
+      "table:app_private.friend_engagement_extensions",
+      "table:app_private.friend_engagement_policy",
+      "table:app_private.friend_group_activities",
+      "table:app_private.friend_group_ballots",
+      "table:app_private.friend_group_engagement",
+      "table:app_private.friend_group_identity",
+      "table:app_private.friend_group_matches",
+      "table:app_private.friend_group_offers",
+      "table:app_private.friend_group_program_selections",
+      "table:app_private.friend_group_programs",
+      "table:app_private.friend_group_queue",
+      "table:app_private.friend_group_wishes",
+      "table:app_private.friend_points",
+      "table:app_private.group_activities",
+      "table:app_private.group_join_applications",
+      "table:app_private.group_memories",
+      "table:app_private.group_plan_roles",
+      "table:app_private.group_quests",
+      "table:app_private.group_recruitment_consent",
+      "table:app_private.group_recruitment_settings",
+      "table:app_private.group_route_requests",
+      "table:app_private.intent_activities",
+      "table:app_private.intent_activity_aliases",
+      "table:app_private.intent_activity_relationships",
+      "table:app_private.intent_categories",
+      "table:app_private.intent_group_plans",
+      "table:app_private.intent_policies",
+      "table:app_private.intent_presets",
+      "table:app_private.joint_experience_requests",
+      "table:app_private.kakao_transit_budget",
+      "table:app_private.kakao_transit_consent",
+      "table:app_private.legacy_group_invites",
+      "table:app_private.lifestyle_fields",
+      "table:app_private.lightning_attendance",
+      "table:app_private.lightning_invitations",
+      "table:app_private.lightning_meetings",
+      "table:app_private.lightning_notices",
+      "table:app_private.lightning_venues",
+      "table:app_private.local_fixture_authorization",
+      "table:app_private.meeting_activities",
+      "table:app_private.meeting_followups",
+      "table:app_private.memory_photo_reports",
+      "table:app_private.memory_photos",
+      "table:app_private.partner_acquisitions",
+      "table:app_private.partner_business_events",
+      "table:app_private.partner_fee_terms",
+      "table:app_private.pilot_ai_budget",
+      "table:app_private.pilot_worker_health",
+      "table:app_private.pod_assignment_events",
+      "table:app_private.pod_participation",
+      "table:app_private.pod_preferences",
+      "table:app_private.program_exchange_plans",
+      "table:app_private.push_deliveries",
+      "table:app_private.push_installations",
+      "table:app_private.push_preferences",
+      "table:app_private.quest_templates",
+      "table:app_private.rate_limits",
+      "table:app_private.recall_consent",
+      "table:app_private.recall_interests",
+      "table:app_private.recruitment_prior_confirmed",
+      "table:app_private.route_leases",
+      "table:app_private.runtime",
+      "table:app_private.saved_experience",
+      "table:app_private.social_engagement_observations",
+      "table:app_private.social_pods",
+      "table:app_private.social_stories",
+      "table:app_private.socialing_benefit_claims",
+      "table:app_private.socialing_benefits",
+      "table:app_private.socialing_credit_offers",
+      "table:app_private.socialing_credit_uses",
+      "table:app_private.socialing_feedback",
+      "table:app_private.socialing_followup_availability",
+      "table:app_private.socialing_matches",
+      "table:app_private.socialing_partner_messages",
+      "table:app_private.socialing_preferences",
+      "table:app_private.socialing_shares",
+      "table:app_private.socialing_team_acceptances",
+      "table:app_private.socialing_units",
+      "table:app_private.socialing_venue_hours",
+      "table:app_private.story_report_evidence",
+      "table:app_private.user_intent_activities",
+      "table:app_private.user_intents",
+      "table:app_private.v12_apple_accounts",
+      "table:app_private.v12_apple_events",
+      "table:app_private.v12_email_preferences",
+      "table:app_private.v12_face_submissions",
+      "table:app_private.v12_face_uploads",
+      "table:app_private.v12_identity_attempts",
+      "table:app_private.v12_manual_deliveries",
+      "table:app_private.v12_payments",
+      "table:app_private.v12_phone_change_windows",
+      "table:app_private.v12_photo_cleanup",
+      "table:app_private.v12_pilot_members",
+      "table:app_private.v12_policy_acceptances",
+      "table:app_private.v12_reminders",
+      "table:app_private.v12_settings",
+      "table:app_private.v15_activity_choices",
+      "table:app_private.v15_album",
+      "table:app_private.v15_cancel_agreements",
+      "table:app_private.v15_candidates",
+      "table:app_private.v15_credit_policy",
+      "table:app_private.v15_escrow",
+      "table:app_private.v15_matching_policy",
+      "table:app_private.v15_memories",
+      "table:app_private.v15_photo_consents",
+      "table:app_private.v15_rematches",
+      "table:app_private.v15_responses",
+      "table:app_private.v15_round_observations",
+      "table:app_private.v15_round_teams",
+      "table:app_private.v15_rounds",
+      "table:app_private.v15_searches",
+      "table:app_private.v15_team_onboarding_invites",
+      "table:app_private.v15_team_onboarding_links",
+      "table:app_private.v16_departure_counts",
+      "table:app_private.v16_group_notification_preferences",
+      "table:app_private.v16_group_push_events",
+      "table:app_private.v16_group_push_jobs",
+      "table:app_private.v16_moment_policy",
+      "table:app_private.v16_moment_reactions",
+      "table:app_private.v16_moments",
+      "table:app_private.v16_signup_sources",
+      "table:app_private.v172_team_setup",
+      "table:app_private.v5_group_composition",
+      "table:app_private.v5_invitation_intensity",
+      "table:app_private.v7_checkin_challenges",
+      "table:app_private.v7_coordination",
+      "table:app_private.v7_group_interest",
+      "table:app_private.v7_group_sources",
+      "table:app_private.v7_market_assignments",
+      "table:app_private.v7_market_campaigns",
+      "table:app_private.v7_market_experiment",
+      "table:app_private.v7_market_supply",
+      "table:app_private.v7_market_visits",
+      "table:app_private.v7_market_wait",
+      "table:app_private.v7_mock_deposits",
+      "table:app_private.v7_participants",
+      "table:app_private.v7_policy",
+      "table:app_private.v7_preferences",
+      "table:app_private.v7_proposals",
+      "table:app_private.v7_repeat_interest",
+      "table:app_private.v7_venues",
+      "table:app_private.v82_partner_audit",
+      "table:app_private.v82_partner_members",
+      "table:app_private.v82_partners",
+      "table:app_private.v82_preferences",
+      "table:app_private.v82_saved_people",
+      "table:app_private.verified_contact_phones",
+      "table:public.app_config",
+      "table:public.audit_logs",
+      "table:public.chat_policy_revisions",
+      "table:public.deposits",
+      "table:public.device_tokens",
+      "table:public.discovery_revisions",
+      "table:public.disputes",
+      "table:public.face_verifications",
+      "table:public.group_invitations",
+      "table:public.group_members",
+      "table:public.groups",
+      "table:public.identity_verifications",
+      "table:public.interests",
+      "table:public.meeting_candidates",
+      "table:public.meeting_checkins",
+      "table:public.meeting_participants",
+      "table:public.meeting_revisions",
+      "table:public.meeting_votes",
+      "table:public.meetings",
+      "table:public.messages",
+      "table:public.notifications",
+      "table:public.payment_transactions",
+      "table:public.private_user_data",
+      "table:public.profiles",
+      "table:public.reports",
+      "table:public.transit_time_cache",
+      "table:public.user_blocks",
+      "table:public.user_interests",
+      "table:public.user_locations"
+    ],
+    "missing": [],
+    "replay_count": 222
+  },
+  "trigger": {
+    "added": [],
+    "audit_count": 80,
+    "difference": 0,
+    "ids": [
+      "trigger:app_private.activity_conversation_posts.push_private_post",
+      "trigger:app_private.activity_introductions.remember_activity_match",
+      "trigger:app_private.activity_introductions.social_engagement_intro_metadata",
+      "trigger:app_private.activity_introductions.socialing_introduction_write",
+      "trigger:app_private.admins.audit_admin_membership",
+      "trigger:app_private.contact_blocks.experience_contact_block",
+      "trigger:app_private.content_operators.audit_content_membership",
+      "trigger:app_private.deposit_consents.recruitment_protect_confirmed",
+      "trigger:app_private.experience_attendance.friend_program_attendance_points",
+      "trigger:app_private.experience_choices.experience_retract_after_choice",
+      "trigger:app_private.experience_cohorts.experience_wish_on_publish",
+      "trigger:app_private.experience_cohorts.notify_activity_cohort_change",
+      "trigger:app_private.experience_finance.notify_activity_finance",
+      "trigger:app_private.experience_members.joint_release",
+      "trigger:app_private.experience_members.program_preview_withdrawal",
+      "trigger:app_private.friend_engagement_agreements.socialing_finalize_agreement",
+      "trigger:app_private.friend_engagement_agreements.v15_cancel_revoked_consent",
+      "trigger:app_private.friend_group_activities.socialing_activity_limits",
+      "trigger:app_private.friend_group_engagement.socialing_engagement_cap",
+      "trigger:app_private.friend_group_engagement.v15_engagement_deadline",
+      "trigger:app_private.friend_group_matches.friend_engagement_track",
+      "trigger:app_private.friend_group_matches.friend_first_activity_on_activation",
+      "trigger:app_private.friend_group_matches.friend_points_welcome",
+      "trigger:app_private.friend_group_matches.socialing_close_hold",
+      "trigger:app_private.joint_experience_requests.friend_program_invite_points",
+      "trigger:app_private.joint_experience_requests.notify_joint_request",
+      "trigger:app_private.joint_experience_requests.social_engagement_joint_metadata",
+      "trigger:app_private.joint_experience_requests.socialing_joint_write",
+      "trigger:app_private.lightning_invitations.v7_no_overlapping_lightning_acceptance",
+      "trigger:app_private.pod_assignment_events.notify_activity_pod",
+      "trigger:app_private.pod_participation.pod_record_assignment",
+      "trigger:app_private.recall_interests.notify_activity_mutual",
+      "trigger:app_private.social_stories.v7_market_story_event",
+      "trigger:app_private.socialing_units.v15_link_accepted_socialing",
+      "trigger:app_private.user_intents.recruitment_invalidate_deleted_intent",
+      "trigger:app_private.user_intents.track_activity_intent_registration",
+      "trigger:app_private.user_intents.v7_market_intent_event",
+      "trigger:app_private.v15_escrow.v15_operator_attendance_reward",
+      "trigger:app_private.v15_team_onboarding_links.v172_mark_team_setup",
+      "trigger:app_private.v16_moment_reactions.v16_group_reaction_push",
+      "trigger:app_private.v7_participants.friend_participant_engagement_changed",
+      "trigger:app_private.v7_participants.v12_withdraw_refund",
+      "trigger:app_private.v7_participants.v15_checkin_reward",
+      "trigger:app_private.v7_participants.v7_market_participant_event",
+      "trigger:app_private.v7_proposals.friend_proposal_engagement_changed",
+      "trigger:app_private.v7_proposals.socialing_direct_proposal",
+      "trigger:app_private.v7_proposals.socialing_return_activity_credit",
+      "trigger:app_private.v7_proposals.v12_proposal_refund",
+      "trigger:app_private.v7_proposals.v12_set_direct_deposit",
+      "trigger:app_private.v7_proposals.v15_settle_revised_plan",
+      "trigger:app_private.v7_proposals.v15_verified_meeting_reward",
+      "trigger:app_private.v7_proposals.v7_market_proposal_event",
+      "trigger:app_private.v7_proposals.v7_release_mock_deposits",
+      "trigger:public.deposits.deposit_revision",
+      "trigger:public.group_invitations.v5_group_invite_intent",
+      "trigger:public.group_members.community_preview_withdrawal",
+      "trigger:public.group_members.recruitment_membership_history",
+      "trigger:public.groups.v5_group_composition",
+      "trigger:public.groups.v7_market_group_event",
+      "trigger:public.meeting_participants.attendance_revision",
+      "trigger:public.meeting_participants.recruitment_later_checkin",
+      "trigger:public.meeting_participants.v7_no_overlapping_regular_attendance",
+      "trigger:public.meeting_votes.vote_revision",
+      "trigger:public.meetings.meeting_revision",
+      "trigger:public.meetings.recruitment_first_verified",
+      "trigger:public.meetings.v7_no_overlapping_regular_confirmation",
+      "trigger:public.messages.friend_points_chat",
+      "trigger:public.messages.v15_first_exchange",
+      "trigger:public.messages.v16_group_message_push",
+      "trigger:public.notifications.friend_chat_notice",
+      "trigger:public.notifications.v16_separate_chat_push",
+      "trigger:public.private_user_data.v16_count_departure",
+      "trigger:public.reports.notify_activity_report_review",
+      "trigger:public.reports.v15_close_room_on_report",
+      "trigger:public.reports.v16_moment_check_report",
+      "trigger:public.reports.v16_moment_report_changed",
+      "trigger:public.user_blocks.block_chat_policy",
+      "trigger:public.user_blocks.block_lightning_participants",
+      "trigger:public.user_blocks.experience_public_block",
+      "trigger:public.user_blocks.v15_close_room_on_block"
+    ],
+    "missing": [],
+    "replay_count": 80
+  },
+  "view": {
+    "audit_count": 3,
+    "difference": 0,
+    "ids": [
+      "view:app_private.monthly_activity_connection_metrics",
+      "view:app_private.monthly_shared_participation",
+      "view:app_private.monthly_voluntary_reunions"
+    ],
+    "replay_count": 3
+  }
+}
+}

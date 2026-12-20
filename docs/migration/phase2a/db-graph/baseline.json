@@ -1,0 +1,8 @@
+{
+  "baseline_sha": "066463895cd2b72727bcda9427504b68e09b0c8c",
+  "phase_1_5_pr": "https://github.com/mindangdang/Reel/pull/50",
+  "phase_1_5_merge_sha": "96614cc582c23dd8819d11a98f8444959a682ba3",
+  "phase_1_5_merged_at": "2026-12-19T17:17:51Z",
+  "phase_1_5_specs": "docs/migration/01_PRODUCT_SPEC.md through docs/migration/05_MIGRATION_PLAN.md",
+  "migration_path": "infrastructure/supabase/migrations"
+}
