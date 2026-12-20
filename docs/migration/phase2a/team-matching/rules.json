@@ -1,0 +1,1354 @@
+[
+  {
+    "rule_id": "TEAM-001",
+    "description": "친구 탐색은 활성·안전한 연결 쌍을 반환한다",
+    "trigger": "status / peers",
+    "preconditions": [
+      "active",
+      "분기에 따른 V15 플래그"
+    ],
+    "effects": [
+      "프로필 이름·ID 목록",
+      "발신 초대 최신 10개",
+      "peers 최대 30개"
+    ],
+    "invariants": [
+      "setupFinished는 연결 해제 후에도 유지"
+    ],
+    "failure_cases": [
+      "인증 오류",
+      "차단·비활성 상대 제외",
+      "V15 OFF에서 status는 비활성이고 peers는 구 탐색 분기로 동작"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:36-47",
+      "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:163-168",
+      "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql:43-46",
+      "infrastructure/supabase/migrations/202612170161_v172_preserve_friend_setup.sql:1-44",
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:182-188"
+    ],
+    "object_ids": [
+      "function:app_private.v15_team_onboarding_view(uuid)",
+      "function:app_private.v15_pair_linked(uuid, uuid)",
+      "table:app_private.v172_team_setup"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/team-onboarding.mjs:26-30",
+      "frontend/tests/integration/team-onboarding.mjs:68-102"
+    ],
+    "requirement_ids": [
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-02"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-002",
+    "description": "발신자당 유효한 대기 링크 하나를 수동 공유한다",
+    "trigger": "invite",
+    "preconditions": [
+      "active",
+      "플래그 ON",
+      "객체 300자 이내",
+      "쓰기 제한"
+    ],
+    "effects": [
+      "7일 링크 발급",
+      "이전 대기는 CANCELLED 또는 EXPIRED",
+      "공유는 Expo에서 수행"
+    ],
+    "invariants": [
+      "발신 PENDING partial unique",
+      "수신자 미지정"
+    ],
+    "failure_cases": [
+      "쓰기 제한",
+      "부적합한 입력",
+      "재실행 시 기존 링크 무효"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:13-28",
+      "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql:43-58"
+    ],
+    "object_ids": [
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "table:app_private.v15_team_onboarding_invites",
+      "index:app_private.v15_team_one_pending_invite"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/team-onboarding.mjs:32-59"
+    ],
+    "requirement_ids": [
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-02"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-003",
+    "description": "링크 조회와 응답은 유효 기간 및 상태를 검사한다",
+    "trigger": "preview / accept / decline",
+    "preconditions": [
+      "V15 ON",
+      "링크 토큰",
+      "응답자는 활성 회원"
+    ],
+    "effects": [
+      "valid/self/consumed/cancelled/expired/unavailable",
+      "만료 표시만 가능"
+    ],
+    "invariants": [
+      "익명 preview 허용",
+      "저장상 만료는 후속 발급 가능"
+    ],
+    "failure_cases": [
+      "잘못된 링크·위험 상대는 unavailable",
+      "기한 경과 응답 오류"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql:11-36",
+      "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql:65-85",
+      "infrastructure/supabase/migrations/202612170161_v172_preserve_friend_setup.sql:36-43"
+    ],
+    "object_ids": [
+      "rpc:public.v15_team_invite_preview(text)",
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "constraint:app_private.v15_team_onboarding_invites.v15_team_onboarding_invites_token_hash_key"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/team-onboarding.mjs:33-59"
+    ],
+    "requirement_ids": [
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-02"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-004",
+    "description": "수락은 정렬 쌍 연결을 생성·복구하고 초대를 소비한다",
+    "trigger": "accept / 기존 accept_link·accept_peer",
+    "preconditions": [
+      "서로 다른 활성 회원",
+      "유효 PENDING",
+      "쌍 안전"
+    ],
+    "effects": [
+      "ACCEPTED 및 respondent 또는 신청 partner",
+      "정렬 쌍 upsert",
+      "V15 ON일 때 환영 크레딧",
+      "첫 연결 완료 기록"
+    ],
+    "invariants": [
+      "동일 응답자의 같은 수락 재생 안전",
+      "한 토큰에 한 수락자"
+    ],
+    "failure_cases": [
+      "expired/consumed/cancelled/self/unavailable",
+      "오류 일괄 롤백"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:236-247",
+      "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:2-11",
+      "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:30-34",
+      "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:49-82",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:293-295",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:381-385",
+      "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql:63-90",
+      "infrastructure/supabase/migrations/202612170161_v172_preserve_friend_setup.sql:13-23",
+      "infrastructure/supabase/migrations/202612150136_v15_credit_ledger.sql:27-65"
+    ],
+    "object_ids": [
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "function:app_private.v15_link_friends(uuid, uuid)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)",
+      "function:app_private.v172_mark_team_setup()",
+      "trigger:app_private.v15_team_onboarding_links.v172_mark_team_setup",
+      "function:app_private.v15_link_accepted_socialing()",
+      "trigger:app_private.socialing_units.v15_link_accepted_socialing"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/team-onboarding.mjs:60-76"
+    ],
+    "requirement_ids": [
+      "D-03",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-02",
+      "OD-04"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-005",
+    "description": "거절과 취소는 초대 수명만 닫는다",
+    "trigger": "decline / cancel",
+    "preconditions": [
+      "유효 PENDING",
+      "취소=발신자",
+      "거절=유효 응답자"
+    ],
+    "effects": [
+      "DECLINED+respondent 또는 CANCELLED"
+    ],
+    "invariants": [
+      "기존 친구 연결 영향 없음",
+      "동일인 거절 재생 가능"
+    ],
+    "failure_cases": [
+      "타인 취소는 무효",
+      "소비된 링크에 반대 응답 실패"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql:59-94"
+    ],
+    "object_ids": [
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "table:app_private.v15_team_onboarding_invites"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/team-onboarding.mjs:39-59"
+    ],
+    "requirement_ids": [
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-02"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-006",
+    "description": "한 명의 연결 친구를 골라 2인 검색 신청을 만든다",
+    "trigger": "start_team",
+    "preconditions": [
+      "둘 다 활성·연결·안전·이용 가능",
+      "열린 신청 없음",
+      "허용 활동·지역·목적",
+      "재신청 제한"
+    ],
+    "effects": [
+      "ACCEPTED unit와 search",
+      "상대 알림",
+      "통상 7일 만료"
+    ],
+    "invariants": [
+      "다른 수락 연결 보존",
+      "owner와 partner 서로 다름"
+    ],
+    "failure_cases": [
+      "활성 신청/큐 점유/기존 재고려/한도/입력 오류",
+      "재생은 새 검색 또는 거절"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:1-17",
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:56-61",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:296-328",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:386-388"
+    ],
+    "object_ids": [
+      "rpc:public.socialing(text, jsonb)",
+      "function:app_private.socialing_open(uuid, uuid)",
+      "table:app_private.socialing_units",
+      "table:app_private.v15_searches",
+      "constraint:app_private.friend_group_queue.friend_group_queue_pkey"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:50-73",
+      "frontend/tests/integration/v15-rounds.mjs:118-131",
+      "frontend/tests/integration/v15-rounds.mjs:222-231"
+    ],
+    "requirement_ids": [
+      "D-03",
+      "D-04"
+    ],
+    "open_decision_ids": [
+      "OD-01",
+      "OD-02",
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-007",
+    "description": "팀 소개는 생성 시 검색 설명에만 저장한다",
+    "trigger": "start_team / status / 후보 조회",
+    "preconditions": [
+      "설명 문자열 trim 후 180자 이하"
+    ],
+    "effects": [
+      "search.description과 후보 intro 표시"
+    ],
+    "invariants": [
+      "영속 팀 이름·독립 프로필 편집 경로 없음"
+    ],
+    "failure_cases": [
+      "길이 위반은 입력 오류"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:24-29",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:527-543",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:322-328"
+    ],
+    "object_ids": [
+      "table:app_private.v15_searches",
+      "function:app_private.v15_round_view(uuid, app_private.socialing_units)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:89-99"
+    ],
+    "requirement_ids": [
+      "D-01",
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-02",
+      "OD-09"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-008",
+    "description": "연결 해제와 검색 취소의 수명은 분리되어 있다",
+    "trigger": "disconnect / 새 링크 수락",
+    "preconditions": [
+      "연결 당사자",
+      "새 수락은 기존 링크를 재활성화 가능"
+    ],
+    "effects": [
+      "disconnected_at 갱신",
+      "이전 신청·완료 이력 보존"
+    ],
+    "invariants": [
+      "쌍 링크 없으면 search_ready 거짓",
+      "삭제·해체 효과 없음"
+    ],
+    "failure_cases": [
+      "미존재/이미 해제는 무효 갱신"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:36-67",
+      "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql:91-97",
+      "infrastructure/supabase/migrations/202612170161_v172_preserve_friend_setup.sql:25-44",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:160-172"
+    ],
+    "object_ids": [
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "function:app_private.v15_team_eligible(uuid)",
+      "function:app_private.v15_search_ready(uuid, timestamp with time zone)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/team-onboarding.mjs:77-102"
+    ],
+    "requirement_ids": [
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-02"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-009",
+    "description": "안전·권한 검사와 매칭 선호는 별도 조건이다",
+    "trigger": "친구 조회·참가·지속 적격 및 후보 평가",
+    "preconditions": [
+      "ACTIVE·약관·성인·신원·얼굴·프로필",
+      "V12 제한",
+      "쌍 차단/연락처 차단/미기각 신고 제외"
+    ],
+    "effects": [
+      "권한 및 안전 조건 위반 시 후보·할당 제외"
+    ],
+    "invariants": [
+      "공통 구성원 간선 제외",
+      "비 mock 환경의 인증 가드"
+    ],
+    "failure_cases": [
+      "필수 조건 부재로 자격 실패"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:15-27",
+      "infrastructure/supabase/migrations/202612050025_discovery_privacy.sql:56-64",
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:68-74",
+      "infrastructure/supabase/migrations/202612100088_friend_group_activation.sql:11-24",
+      "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql:5-10",
+      "infrastructure/supabase/migrations/202612130114_socialing_partner_review.sql:62-68",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:190-195"
+    ],
+    "object_ids": [
+      "function:app_private.active(uuid)",
+      "function:app_private.discovery_blocked(uuid, uuid)",
+      "function:app_private.socialing_safe_pair(uuid, uuid)",
+      "function:app_private.socialing_available(uuid)",
+      "function:app_private.v15_pair_fit(uuid, uuid, timestamp with time zone)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/team-onboarding.mjs:26-32",
+      "frontend/tests/integration/team-onboarding.mjs:77-102",
+      "frontend/tests/integration/v15-rounds.mjs:105-132",
+      "frontend/tests/integration/release-security.sql:1-146"
+    ],
+    "requirement_ids": [
+      "D-01",
+      "D-04"
+    ],
+    "open_decision_ids": [
+      "OD-01",
+      "OD-03",
+      "OD-05"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-010",
+    "description": "개인 조건/레거시 점수를 현행 후보 평가에 사용한다",
+    "trigger": "pair_fit",
+    "preconditions": [
+      "같은 목적·지역 및 일정/활동 조건",
+      "4개 개인 fit 모두 존재"
+    ],
+    "effects": [
+      "거리·지역·나이·occupation·관심사·schedule·예산 등을 합산하고 min/mean/편차 적용"
+    ],
+    "invariants": [
+      "개인 성별·관계 선호·나이 범위·거리 제한은 현행 하드 필터"
+    ],
+    "failure_cases": [
+      "조건 불충족은 null fit"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612090079_friend_group_matching.sql:44-61",
+      "infrastructure/supabase/migrations/202612120110_socialing_matching.sql:1-29",
+      "infrastructure/supabase/migrations/202612130114_socialing_partner_review.sql:27-30",
+      "infrastructure/supabase/migrations/202612130114_socialing_partner_review.sql:62-68",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:184-222"
+    ],
+    "object_ids": [
+      "function:app_private.friend_match_fit(app_private.friend_group_queue, app_private.friend_group_queue, integer, integer, double precision, integer, boolean)",
+      "function:app_private.socialing_fit(app_private.socialing_preferences, app_private.socialing_preferences, text)",
+      "function:app_private.socialing_pair_ok(app_private.socialing_preferences, app_private.socialing_preferences)",
+      "function:app_private.v15_pair_fit(uuid, uuid, timestamp with time zone)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:74-97"
+    ],
+    "requirement_ids": [
+      "D-01"
+    ],
+    "open_decision_ids": [
+      "OD-01"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-011",
+    "description": "버전별 두 사람 확인이 신청을 대기로 진입시킨다",
+    "trigger": "confirm",
+    "preconditions": [
+      "구성원",
+      "최신 버전 및 공개 동의",
+      "활동 1~8",
+      "적격"
+    ],
+    "effects": [
+      "개인 일정·구성·성별·예산·관계와 활동 저장",
+      "공통 일정 확보 시 WAITING"
+    ],
+    "invariants": [
+      "V15 2+2 강제",
+      "일정 최소 활동 길이 +12h",
+      "유효 같은 버전 WAITING 재시도는 조회"
+    ],
+    "failure_cases": [
+      "상대 자격·입력 오류",
+      "일정 불일치는 저장 후 대기 미진입"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:253-269",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:341-359",
+      "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql:31-61"
+    ],
+    "object_ids": [
+      "function:app_private.socialing_v14(text, jsonb)",
+      "function:app_private.socialing_record(uuid, app_private.socialing_units, jsonb)",
+      "table:app_private.v15_activity_choices",
+      "table:app_private.socialing_preferences",
+      "function:app_private.friend_group_job()"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:59-70"
+    ],
+    "requirement_ids": [
+      "D-01",
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-02",
+      "OD-09"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-012",
+    "description": "조건 수정은 기존 제출을 무효화한다",
+    "trigger": "revise",
+    "preconditions": [
+      "구성원",
+      "정상 쌍",
+      "최신 버전",
+      "진행 라운드·재고려 없음"
+    ],
+    "effects": [
+      "팀 공통 필드 갱신",
+      "ACCEPTED 복귀",
+      "버전 증가",
+      "개인 조건과 활동 삭제",
+      "상대 알림"
+    ],
+    "invariants": [
+      "활동·지역·목적 수정",
+      "생성 당시 설명 유지"
+    ],
+    "failure_cases": [
+      "stale version 또는 열린 라운드/재고려에서 거절"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:270-281",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:30-37",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:361-364"
+    ],
+    "object_ids": [
+      "function:app_private.socialing_v14(text, jsonb)",
+      "table:app_private.socialing_preferences",
+      "table:app_private.v15_activity_choices",
+      "table:app_private.v15_round_teams"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "D-01",
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-01",
+      "OD-02",
+      "OD-09"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "TEAM-013",
+    "description": "배치는 준비 팀을 큐 우선순위로 관측하고 후보가 있는 팀만 참가시킨다",
+    "trigger": "cron / open_round",
+    "preconditions": [
+      "ON",
+      "주기",
+      "WAITING·적격·이용 가능 시각",
+      "열린 라운드 없음"
+    ],
+    "effects": [
+      "최대 512 기본 관측",
+      "24h 기한",
+      "열린 참가 및 last_offered 기록",
+      "알림"
+    ],
+    "invariants": [
+      "unit당 열린 라운드 하나",
+      "관측 0이면 라운드 삭제",
+      "후보 0이면 즉시 닫음",
+      "빈 실행에서도 적용된 주기 기록 유지"
+    ],
+    "failure_cases": [
+      "비활성 정책·주기 내 호출은 0"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612090079_friend_group_matching.sql:169-174",
+      "infrastructure/supabase/migrations/202612130121_remove_independent_group_matching.sql:35-57",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:2-19",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:53-61",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:160-172",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:256-348",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:390-409"
+    ],
+    "object_ids": [
+      "cron:dongne-friend-group-match",
+      "function:app_private.socialing_match_batch()",
+      "function:app_private.v15_open_round(timestamp with time zone)",
+      "function:app_private.v15_search_ready(uuid, timestamp with time zone)",
+      "table:app_private.v15_round_teams"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:82-103"
+    ],
+    "requirement_ids": [
+      "D-02",
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-01"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-014",
+    "description": "후보는 중복 구성원 및 재제시 등을 제외한 후 차수와 성분 크기를 제한한다",
+    "trigger": "open_round / pair_fit",
+    "preconditions": [
+      "공유 구성원 없음",
+      "지역·목적 일치",
+      "4인 공통 일정·활동·fit",
+      "24h 내 동일 unit pair 이력 없음"
+    ],
+    "effects": [
+      "점수·대기·희소성 정렬 후 간선 greedy 추가",
+      "동일 간선은 양팀에 속함"
+    ],
+    "invariants": [
+      "기본 팀당 3 후보/성분 12팀",
+      "후보는 활성·유효할 때 노출"
+    ],
+    "failure_cases": [
+      "하드 필터 실패·제한 초과 간선 생략"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:174-230",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:285-328",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:501-549"
+    ],
+    "object_ids": [
+      "function:app_private.v15_open_round(timestamp with time zone)",
+      "function:app_private.v15_pair_fit(uuid, uuid, timestamp with time zone)",
+      "function:app_private.v15_live_windows(app_private.v15_candidates, timestamp with time zone)",
+      "table:app_private.v15_candidates",
+      "function:app_private.v15_day_windows(tstzmultirange, integer, timestamp with time zone)",
+      "function:app_private.socialing_common(tstzmultirange, integer, timestamp with time zone)",
+      "function:app_private.socialing_windows(jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:74-103"
+    ],
+    "requirement_ids": [
+      "D-01",
+      "D-02",
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-01"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-015",
+    "description": "구성원마다 투표 선택 집합을 교체한다",
+    "trigger": "round_choices",
+    "preconditions": [
+      "구성원",
+      "열린 라운드",
+      "마감 전",
+      "상대와 간선 live",
+      "최대 5 UUID"
+    ],
+    "effects": [
+      "중복 제거·정렬 뒤 자기 행 upsert",
+      "빈 배열=모두 미선택",
+      "종료 시도"
+    ],
+    "invariants": [
+      "키 round/unit/uid",
+      "파트너의 제출 및 선택 표시",
+      "제출 전 상태로 되돌리는 액션 없음"
+    ],
+    "failure_cases": [
+      "stale round/후보/기한 오류",
+      "닫히면 편집 불가"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:85-94",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:501-549",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:242-276",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:330-339"
+    ],
+    "object_ids": [
+      "function:app_private.v15_submit_round(uuid, app_private.socialing_units, text, jsonb)",
+      "table:app_private.v15_responses",
+      "function:app_private.v15_round_view(uuid, app_private.socialing_units)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:99-150"
+    ],
+    "requirement_ids": [
+      "D-02",
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-01"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-016",
+    "description": "팀 선택은 두 구성원이 같은 후보에 제출하고 rematch가 아닐 때 성립한다",
+    "trigger": "unanimous / close_round",
+    "preconditions": [
+      "응답 uid가 현재 구성원",
+      "submitted",
+      "NOT rematch",
+      "후보 포함"
+    ],
+    "effects": [
+      "정확히 두 행일 때 팀 선택",
+      "양 팀 모두 true면 상호 선택"
+    ],
+    "invariants": [
+      "상호 선택 ≠ 배정",
+      "모든 준비 팀 응답 시 조기 종료 가능"
+    ],
+    "failure_cases": [
+      "한 사람만 선택 또는 빈 선택이면 불합의"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:350-355",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:105-142"
+    ],
+    "object_ids": [
+      "function:app_private.v15_unanimous(uuid, uuid, uuid)",
+      "function:app_private.v15_close_round(uuid, timestamp with time zone)",
+      "table:app_private.v15_responses",
+      "constraint:app_private.v15_responses.v15_responses_pkey"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:133-155",
+      "frontend/tests/integration/v15-rounds.mjs:294-297"
+    ],
+    "requirement_ids": [
+      "D-02"
+    ],
+    "open_decision_ids": [
+      "OD-01"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-017",
+    "description": "연결 성분마다 겹치지 않는 팀 쌍을 최적화한다",
+    "trigger": "close_round / choose_pairs",
+    "preconditions": [
+      "상호 선택",
+      "끝점이 준비·미해제",
+      "라이브 일정"
+    ],
+    "effects": [
+      "최대 배정 수→quality 합→fairness 합→UUID 배열 오름차순"
+    ],
+    "invariants": [
+      "unit당 한 간선",
+      "생성 null에 재최적화 없음"
+    ],
+    "failure_cases": [
+      "기한 전 준비 팀 미응답 시 닫히지 않음",
+      "이미 닫힘 0"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:233-254",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:105-145"
+    ],
+    "object_ids": [
+      "function:app_private.v15_choose_pairs(uuid[], uuid[], uuid[], uuid[], numeric[], numeric[])",
+      "function:app_private.v15_close_round(uuid, timestamp with time zone)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:138-157",
+      "frontend/tests/integration/v15-rounds.mjs:348-356"
+    ],
+    "requirement_ids": [
+      "D-02",
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-01"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-018",
+    "description": "배정과 4인 그룹 생성은 원자적으로 완료한다",
+    "trigger": "create_match / friend_match_ready",
+    "preconditions": [
+      "두 검색 준비",
+      "라이브 일정",
+      "4인 roster 적격·안전",
+      "팀 수락 2"
+    ],
+    "effects": [
+      "최초 서울 날짜 범위",
+      "2+2 매치",
+      "큐·오퍼·팀 수락",
+      "ACTIVE 룸/멤버",
+      "MATCHED 및 release"
+    ],
+    "invariants": [
+      "권한 있는 참가자에게만 결과",
+      "큐 사용자당 단일 행"
+    ],
+    "failure_cases": [
+      "활성 룸 미생성 시 전체 호출 오류"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:367-408",
+      "infrastructure/supabase/migrations/202612140127_experience_socialing_activation.sql:4-62",
+      "infrastructure/supabase/migrations/202612160146_v17_match_result.sql:3-16"
+    ],
+    "object_ids": [
+      "function:app_private.v15_create_match(app_private.v15_candidates, timestamp with time zone)",
+      "function:app_private.friend_match_ready(uuid)",
+      "table:app_private.friend_group_queue",
+      "table:app_private.friend_group_matches",
+      "table:public.group_members",
+      "constraint:public.group_members.group_members_pkey",
+      "function:app_private.v15_round_view_v16(uuid, app_private.socialing_units)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:138-155"
+    ],
+    "requirement_ids": [
+      "D-02",
+      "D-03",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-01"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-019",
+    "description": "미배정은 준비·응답·재고려 순으로 분류한다",
+    "trigger": "close_round",
+    "preconditions": [
+      "닫을 수 있는 라운드",
+      "미해제 팀"
+    ],
+    "effects": [
+      "UNAVAILABLE / NO_RESPONSE / REVIEW_REQUIRED / UNASSIGNED",
+      "NO_RESPONSE unit 만료"
+    ],
+    "invariants": [
+      "무료 대기에서 원장 쓰기 없음",
+      "미응답과 모두 거절은 다름"
+    ],
+    "failure_cases": [
+      "종료 후 해당 라운드 제출 거절"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:147-175"
+    ],
+    "object_ids": [
+      "function:app_private.v15_close_round(uuid, timestamp with time zone)",
+      "table:app_private.v15_round_teams"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:145-182"
+    ],
+    "requirement_ids": [
+      "D-02"
+    ],
+    "open_decision_ids": [
+      "OD-01"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-020",
+    "description": "재고려는 유효한 상대의 일방 만장일치가 남으면 검색을 일시 정지한다",
+    "trigger": "close_round / maintenance",
+    "preconditions": [
+      "자기 팀에 만장일치 간선 없음",
+      "안전",
+      "상대 준비·만장일치·미배정",
+      "일정 유효"
+    ],
+    "effects": [
+      "REVIEW_REQUIRED 및 available_at=infinity",
+      "근거 만료·철회 등에서 무료 해제"
+    ],
+    "invariants": [
+      "마감은 가능한 일정과 rematch_period에 종속"
+    ],
+    "failure_cases": [
+      "근거 상실 시 UNASSIGNED"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:22-104",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:147-174",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:401-405"
+    ],
+    "object_ids": [
+      "function:app_private.v16_reconsider_edges(uuid, uuid, timestamp with time zone)",
+      "function:app_private.v16_reconsider_live(app_private.v15_round_teams, timestamp with time zone)",
+      "function:app_private.v16_save_reconsideration(uuid, uuid, timestamp with time zone)",
+      "function:app_private.v16_release_reconsideration(uuid, uuid)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:183-220"
+    ],
+    "requirement_ids": [
+      "D-02",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-01",
+      "OD-04"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-021",
+    "description": "재탐색 지출은 두 구성원의 같은 유효 quote 동의에만 성립한다",
+    "trigger": "round_rematch",
+    "preconditions": [
+      "REVIEW_REQUIRED",
+      "활성 링크·만료 전",
+      "agree 시 양쪽 매칭 자격",
+      "같은 비용·대기",
+      "잔액"
+    ],
+    "effects": [
+      "양쪽 각자 차감·이력",
+      "REMATCH, 새 available_at",
+      "한 사람 동의 취소 가능"
+    ],
+    "invariants": [
+      "기본 20/40C 및 24/72h",
+      "7일 인당 2회 기본",
+      "동의 재생은 조기 반환"
+    ],
+    "failure_cases": [
+      "두 사람 잔액 부족·stale quote 오류, 근거 상실은 무료 해제"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:14-18",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:3-6",
+      "infrastructure/supabase/migrations/202612160146_v17_match_result.sql:20-34",
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql:54-108"
+    ],
+    "object_ids": [
+      "function:app_private.v16_consent_to_reconsider(uuid, app_private.socialing_units, jsonb, timestamp with time zone)",
+      "function:app_private.v15_rematch_quote(app_private.socialing_units, timestamp with time zone)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)",
+      "table:app_private.v15_rematches"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:189-271"
+    ],
+    "requirement_ids": [
+      "D-02",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-01",
+      "OD-04"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-022",
+    "description": "검색 철회와 만료는 신청 및 조건을 닫는다",
+    "trigger": "cancel / maintenance",
+    "preconditions": [
+      "구성원 또는 배치",
+      "유효 신청 또는 기간 종료·위험"
+    ],
+    "effects": [
+      "CANCELLED/EXPIRED",
+      "개인 조건 삭제",
+      "열린 라운드 WITHDRAWN/종료 시도",
+      "배치가 신청만 만료해 참가 행이 정산까지 미해제일 수 있음"
+    ],
+    "invariants": [
+      "연결과 그룹 수명 별도",
+      "철회 후에도 유효한 재고려는 당사자의 재신청을 막음"
+    ],
+    "failure_cases": [
+      "MATCHED/기간 경과 취소 거절",
+      "기한 전 반복 취소는 조건부 no-op"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:229-233",
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:280-294",
+      "infrastructure/supabase/migrations/202612150135_v15_round_maintenance.sql:81-99",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:58-76",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:309-313",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:365-375"
+    ],
+    "object_ids": [
+      "function:app_private.socialing_v14(text, jsonb)",
+      "function:app_private.socialing_match_batch_v14()",
+      "function:app_private.v15_close_round(uuid, timestamp with time zone)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:105-132",
+      "frontend/tests/integration/v15-rounds.mjs:168-181",
+      "frontend/tests/integration/v15-rounds.mjs:202-220"
+    ],
+    "requirement_ids": [
+      "D-02",
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-01",
+      "OD-02"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-023",
+    "description": "다시 시작해도 개인별 재신청·유료 대기 제한을 이어받는다",
+    "trigger": "start_team",
+    "preconditions": [
+      "이전 검색/재고려/이력 판단"
+    ],
+    "effects": [
+      "새 unit과 검색 이력 생성",
+      "양쪽 이력에서 가장 늦은 유료 대기 사용"
+    ],
+    "invariants": [
+      "기본 직전 1h당 3회",
+      "대기가 길면 만료 연장"
+    ],
+    "failure_cases": [
+      "활성 이전 재고려 및 요청 상한은 거절"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:3-7",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:309-326"
+    ],
+    "object_ids": [
+      "rpc:public.socialing(text, jsonb)",
+      "table:app_private.v15_rematches",
+      "table:app_private.v15_searches"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:222-231",
+      "frontend/tests/integration/v15-rounds.mjs:260-271"
+    ],
+    "requirement_ids": [
+      "D-03",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-01",
+      "OD-04"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-024",
+    "description": "후보와 결과는 현재 호출자의 구성원 범위에서 반환한다",
+    "trigger": "status / round_status",
+    "preconditions": [
+      "인증 회원",
+      "단수 최근 우선 현재 unit"
+    ],
+    "effects": [
+      "양자 선택 카드는 이름·나이·지역 중심",
+      "ACTIVE 방 배정 정보만 반환"
+    ],
+    "invariants": [
+      "후보 재검증·사진 미포함",
+      "상대 개인 투표 비노출"
+    ],
+    "failure_cases": [
+      "타인이나 라운드 부재는 결과 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:179-184",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:501-549",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:286-292",
+      "infrastructure/supabase/migrations/202612160146_v17_match_result.sql:3-16",
+      "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql:64-84"
+    ],
+    "object_ids": [
+      "rpc:public.socialing(text, jsonb)",
+      "function:app_private.v15_round_view(uuid, app_private.socialing_units)",
+      "function:app_private.socialing_view(uuid, app_private.socialing_units)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:71-73",
+      "frontend/tests/integration/v15-rounds.mjs:89-103",
+      "frontend/tests/integration/v15-rounds.mjs:133-155"
+    ],
+    "requirement_ids": [
+      "D-02",
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-01"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-025",
+    "description": "팀 발급·매칭 쓰기는 비공개 저장소와 트랜잭션 잠금 경계를 통과한다",
+    "trigger": "RPC / 배치",
+    "preconditions": [
+      "서버 auth.uid, 멤버 검사, private grants, 정책 플래그"
+    ],
+    "effects": [
+      "공통 xact lock에서 쓰기 직렬화",
+      "전이와 알림/감사 원자 처리"
+    ],
+    "invariants": [
+      "일반 회원은 helper/table 직접 접근 불가",
+      "preview만 익명 공개"
+    ],
+    "failure_cases": [
+      "권한/입력/SQL 예외에 호출 롤백"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:9-11",
+      "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:26-28",
+      "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:172-178",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:107-118",
+      "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql:43-51",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:330-339"
+    ],
+    "object_ids": [
+      "function:app_private.lock_state()",
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "rpc:public.socialing(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/team-onboarding.mjs:26-32",
+      "frontend/tests/integration/v15-rounds.mjs:53-55",
+      "frontend/tests/integration/v15-rounds.mjs:138-155",
+      "frontend/tests/integration/release-security.sql:1-146"
+    ],
+    "requirement_ids": [
+      "D-02",
+      "D-04"
+    ],
+    "open_decision_ids": [
+      "OD-01",
+      "OD-03"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-026",
+    "description": "공유 구성원 제외는 최종 pair_fit 입력에서 실행된다",
+    "trigger": "pair_fit / live_windows",
+    "preconditions": [
+      "두 unit 조회"
+    ],
+    "effects": [
+      "owner/partner 배열의 겹침으로 inputs 제거"
+    ],
+    "invariants": [
+      "두 팀 쌍의 규칙",
+      "서로 다른 두 매칭 쌍 간 사용자 유일성은 미검증"
+    ],
+    "failure_cases": [
+      "복합 결과에 유효 activity가 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:184-195",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:224-230"
+    ],
+    "object_ids": [
+      "function:app_private.v15_pair_fit(uuid, uuid, timestamp with time zone)",
+      "function:app_private.v15_live_windows(app_private.v15_candidates, timestamp with time zone)"
+    ],
+    "test_refs": [
+      "docs/migration/phase2a/team-matching/test-mapping.md:17-33"
+    ],
+    "requirement_ids": [
+      "D-02",
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-01",
+      "OD-02"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-027",
+    "description": "레거시 실현금 결제 경로는 V15 그룹 배정과 별도로 존재한다",
+    "trigger": "이전 결제·예치 진입 / V15 배정",
+    "preconditions": [
+      "구형 계약 또는 V15 수락과 후속 활동"
+    ],
+    "effects": [
+      "V15 배정은 ACTIVE 방",
+      "레거시 결제 RPC/Edge 및 환불 작업은 공존"
+    ],
+    "invariants": [
+      "원장 보존",
+      "PASS Edge 별도 유지"
+    ],
+    "failure_cases": [
+      "이전 결제 상태 보존/정리는 별도 결정"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612140127_experience_socialing_activation.sql:25-48",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:383-402",
+      "infrastructure/supabase/migrations/202612100094_pilot_payment_activity.sql:384-384",
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql:164-190"
+    ],
+    "object_ids": [
+      "function:app_private.friend_match_ready(uuid)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)",
+      "edge:pilot-payments"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:138-157"
+    ],
+    "requirement_ids": [
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-04",
+      "OD-23"
+    ],
+    "disposition": "RETIRE",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "TEAM-028",
+    "description": "활성 팀 최대 4 및 별도 탈퇴·해체 정책이 필요하다",
+    "trigger": "다중 팀 생성/관리 목표",
+    "preconditions": [
+      "활성 팀의 의미·시점·중복 규칙 결정"
+    ],
+    "effects": [
+      "향후 서버 수준 사용자 상한 및 정확히 2명 유지"
+    ],
+    "invariants": [
+      "현재 검색 가드는 활성 팀 상한 구현 근거가 아님"
+    ],
+    "failure_cases": [
+      "실제 중복 쌍·해체·경합 안전성 UNKNOWN"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:56-61",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:296-328"
+    ],
+    "object_ids": [
+      "function:app_private.socialing_open(uuid, uuid)",
+      "table:app_private.socialing_units",
+      "table:app_private.v15_team_onboarding_links"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "D-03"
+    ],
+    "open_decision_ids": [
+      "OD-01",
+      "OD-02",
+      "OD-09"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "UNKNOWN",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "TEAM-029",
+    "description": "매칭 참여에 두 팀원의 PASS를 서버가 강제해야 한다",
+    "trigger": "참가 게이트 목표",
+    "preconditions": [
+      "두 계정의 PASS 적격 및 팀 멤버십"
+    ],
+    "effects": [
+      "매칭 진입에서 보증 검증",
+      "Formation 인증 시점은 별도"
+    ],
+    "invariants": [
+      "현행 active의 신원과 얼굴 게이트는 가입부터 적용"
+    ],
+    "failure_cases": [
+      "운영 PASS 검사 결과 및 전환 허용 경계 미확인"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:15-27",
+      "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql:43-47",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:283-305",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:160-172"
+    ],
+    "object_ids": [
+      "function:app_private.active(uuid)",
+      "function:app_private.v15_search_ready(uuid, timestamp with time zone)",
+      "edge:pilot-verification"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "D-04"
+    ],
+    "open_decision_ids": [
+      "OD-03",
+      "OD-05"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  }
+]
