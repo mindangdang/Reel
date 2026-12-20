@@ -1,8 +1,8 @@
 # B4(2B-03) 워크스트림 C — 공통 API 규약
 
-- 기준선: main `57ca09b` (PR #70 병합 포함: B9 privacy PARTIAL/REVIEW + B3 security DRAFT). 입력 정본은 [01 제품 명세](../../01_PRODUCT_SPEC.md), [03 목표 아키텍처](../../03_TARGET_ARCHITECTURE.md)(특히 §2 권한 등급, §4 계약 매트릭스, §4.1 횡단 규칙), [B1 도메인 모델](../domain-model/domain-model.md)·[불변식 INV-01~29](../domain-model/invariants.md)·[결정 레지스터](../domain-model/decision-register.md)·[인수인계](../domain-model/handoff.md), [Phase 2A API 계약 인벤토리](../../phase2a/api-contracts/README.md)다.
+- 기준선: main `83f239e` (PR #73 B5 병합; PR #72 B2 통합). 상태 INTEGRATED / CODEX_REVIEW_PENDING. 입력 정본은 [01 제품 명세](../../01_PRODUCT_SPEC.md), [03 목표 아키텍처](../../03_TARGET_ARCHITECTURE.md)(특히 §2 권한 등급, §4 계약 매트릭스, §4.1 횡단 규칙), [B1 도메인 모델](../domain-model/domain-model.md)·[불변식 INV-01~29](../domain-model/invariants.md)·[결정 레지스터](../domain-model/decision-register.md)·[인수인계](../domain-model/handoff.md), [Phase 2A API 계약 인벤토리](../../phase2a/api-contracts/README.md)다.
 - 이 문서는 SwiftUI 앱과 웹 표면이 공유하는 계약 규약의 골격이다. 액션별 요청/응답 상세는 각 Phase 슬라이스 첫 단계에서 확정한다([05 2B-03 인수 기준](../../05_MIGRATION_PLAN.md)).
-- 표기: **[확정]**은 D-01~D-13, Q1~Q10, B1 불변식 등 이미 승인된 결정에서 도출되는 규약, **[제안]**은 기존 아키텍처와 호환되는 이 문서의 제안으로 B4 통합 리뷰에서 확정할 항목, **[의존]**은 B2/B3/B5/B9 또는 OD 결정 없이는 확정할 수 없어 [dependency-register.md](dependency-register.md)에 등록한 항목이다. PR #70 B9/B3 산출물은 PARTIAL/DRAFT·제안 표기를 존중해 증분 반영했고 제안 정책을 확정 기준으로 승격하지 않았다. 미병합 B2/B5/B6/B7 산출물은 확정 기준으로 사용하지 않았다.
+- 표기: **[확정]**은 D-01~D-13, Q1~Q10, B1 불변식 등 이미 승인된 결정에서 도출되는 규약, **[제안]**은 기존 아키텍처와 호환되는 이 문서의 제안으로 B4 통합 리뷰에서 확정할 항목, **[의존]**은 B2/B3/B5/B9 또는 OD 결정 없이는 확정할 수 없어 [dependency-register.md](dependency-register.md)에 등록한 항목이다. PR #70 B9/B3 산출물은 PARTIAL/DRAFT·제안 표기를 존중해 증분 반영했고 제안 정책을 확정 기준으로 승격하지 않았다. B2/B5 병합 설계의 합의된 기술 결정은 §16에 통합했고, 미합의 선택은 [remaining-technical-decisions.md](remaining-technical-decisions.md)로 분리했다.
 - 관련 문서: 오류 코드 체계는 [error-catalog.md](error-catalog.md), 상태 변경 멱등성은 [idempotency-matrix.md](idempotency-matrix.md), 미해결 의존성은 [dependency-register.md](dependency-register.md)를 따른다.
 
 ## 1. 인증 헤더와 JWT Bearer 원칙
@@ -109,10 +109,10 @@
 
 ## 14. 멱등성 요구사항 (공통)
 
-- **[확정]** 부작용 계약(C-07/C-12/C-14/C-20/C-23/C-30/C-55/C-57 등)은 클라이언트 생성 멱등 키(UUID) 필수이며, 서버는 (계정, 액션, 키)로 결과 스냅샷을 보존한다. 크레딧 `(owner, dedupe)` 패턴을 유지·확장한다([03 §4.1](../../03_TARGET_ARCHITECTURE.md)).
+- **[확정]** 부작용 계약(C-07/C-12/C-14/C-20/C-23/C-30/C-55/C-57 등)은 클라이언트 생성 멱등 키(UUID) 필수이며, 요청 scope는 `(principal_id, api_action, target_id, idempotency_key)`이며 요청 receipt와 영속 canonical operation을 분리한다(§16)([03 §4.1](../../03_TARGET_ARCHITECTURE.md)).
 - **[제안]** 멱등 키는 요청 헤더(`Idempotency-Key`) 또는 본문 필드 중 하나로 통일한다. RPC transport에서는 본문 필드(`idempotency_key`)가, Edge HTTP에서는 헤더가 자연스러우므로, 계약 패키지 메타데이터에 액션별 운반 방식을 명시하고 클라이언트 transport가 일괄 주입한다. 최종 운반 방식 확정은 B4 통합 리뷰에서 한다.
 - **[제안]** 동일 키·동일 payload 재시도는 최초 결과를 그대로 반환하고, 동일 키·상이 payload는 `IDEMPOTENCY_KEY_CONFLICT`로 거부한다. 키 보존 기간은 최소 클라이언트 재시도 창보다 길게 잡되 구체 수치는 슬라이스에서 확정한다.
-- 대상별 분류·scope 후보·경합·원자성 요구는 [idempotency-matrix.md](idempotency-matrix.md)가 정본이다. lock 순서·isolation·unique constraint·저장 구조 등 구현은 Codex(B2/B5) 검증 대상으로 이 문서에서 확정하지 않는다.
+- 대상별 분류·scope 후보·경합·원자성 요구는 [idempotency-matrix.md](idempotency-matrix.md)가 정본이다. lock 순서·isolation 등 B2/B5 통합 설계는 §16에 기록했고 Codex 최종 검증이 남아 있다.
 
 ## 15. PR #70 증분 규약 (B9 PARTIAL/REVIEW · B3 DRAFT)
 
@@ -121,3 +121,16 @@
 - **[확정/의존]** 후보 사진 signed URL: 부여는 인가 후보 관계 성립 시점부터 실제 사진만(Q8 확정), 철회 조건(관계 종료·사진 변경·동의 철회·계정 제한/삭제 시 신규 발급 중단)은 제안이며 확정은 B3 최종 설계다. 재발급은 인가 후보 관계가 현재 유효할 때만 허용한다. 만료·관계 재검사·무효화 방식은 PSD-04 `PENDING_DEPENDENCY`라 방식 확정 없이 오류 표면까지만 고정한다.
 - **[제안/의존]** 열거·남용 방어(T-08/T-10): 초대·OTP 응답은 회원 여부를 추론할 수 없게 균일화하고 시도 제한 자리(오류 코드와 재시도 가능 시각)만 둔다. rate-limit 수치는 PSD-07 `PENDING_DECISION`이라 계약에 박지 않는다.
 - **[확정/의존]** Group 종료·계정 삭제(Q10): 종료 Group 채팅·Moment 접근 차단과 계정 삭제 시 식별정보 삭제 기본·필수 보존 분리·접근 차단과 물리 삭제 구분은 확정 경계다. 보존 기간·필수 보존 범위·잔존 처리 수치는 PSD-11 `PENDING_DECISION`이라 계약에 박지 않는다.
+
+## 16. 공통 트랜잭션 계약 (B2/B5 통합)
+
+아래는 B2/B5 병합 설계의 통합이며 Codex 최종 검증 전 확정 결정이 아니다. 세부 잠금 설계는 재작성하지 않고 [B2 transaction-boundaries](../state-concurrency/transaction-boundaries.md), [B2 concurrency-design](../state-concurrency/concurrency-design.md), [B5 transaction-concurrency](../credit-ledger/transaction-concurrency.md)를 정본으로 참조한다. 계약 수준에서 다음을 고정한다.
+
+- **[B2/B5 통합 설계 — Codex 최종 검증 대기]** 상태 변경 쓰기 RPC 1회 = DB 트랜잭션 1개. 도메인 상태, 관계, 성공 결과, 필요한 outbox intent가 함께 commit된다. 내부 DB 함수는 같은 트랜잭션에 참여한다.
+- **[B2/B5 통합 설계 — Codex 최종 검증 대기]** 직렬화는 account guard 행 잠금에서 시작한다. 잠금 순서는 account guard(사용자 오름차순) → 도메인 관계 행(초대/Team/Group/Appointment) → 정렬된 사용자 쌍 → 원장 행(CreditAccount·Hold 오름차순)이며, 역순 획득이 필요하면 전체 트랜잭션을 중단·재시작한다.
+- **[B2/B5 통합 설계 — Codex 최종 검증 대기]** 격리 수준은 READ COMMITTED + 명시 잠금이 기준이다. 잠금 후 최신 상태를 별도 문장으로 재조회하고, 조건부 갱신과 DB constraint로 최종 방어를 둔다. constraint 위반은 constraint 이름으로 분기해 도메인 오류로 변환하고 DB 내부 정보를 노출하지 않는다.
+- **[B2/B5 통합 설계 — Codex 최종 검증 대기]** 기한 판정은 DB UTC 시각 기준이며, 잠금 획득 후 전이 직전에 평가한다. 약속 확정은 원장 작업 후 최종 재검사 시각을 확정 시각으로 삼는다. 경계 구간(기한 미만 허용/기한 이상 만료)은 B2 제안으로 Owner 승인 전 확정하지 않는다.
+- **[B2/B5 통합 설계 — Codex 최종 검증 대기]** 외부 네트워크 호출(PASS·파일·푸시·AI)은 DB 잠금 밖에서 수행하고, 결과 반영은 attempt·revision·account epoch가 일치할 때만 한다. 늦은 공급자 응답이 최신 상태를 덮지 못한다.
+- **[B2/B5 통합 설계 — Codex 최종 검증 대기]** worker claim/lease 트랜잭션은 업무 트랜잭션과 분리하고, queue ack는 업무 commit 후에만 한다. 중복 전달과 stale intent는 성공 no-op으로 수렴한다. lease·backoff 수치는 B6 의존이다.
+- **[B2/B5 통합 설계 — Codex 최종 검증 대기]** 일시 장애(직렬화 실패·교착·잠금 시간 초과·결과 불명 단절)는 같은 멱등 키로 전체 트랜잭션을 제한 내에서 재시도한다. 업무 실패 후 조건이 바뀌면 새 의도·새 키를 쓴다.
+- **[의존]** B3/B6 writer·worker의 guard 참여와 잠금 순서 준수 의무는 [dependency-register.md](dependency-register.md)에 등록했다. 실패 receipt 저장, TTL, 오류 우선순위 세부, HTTP status, 정수 직렬화는 RTD-01~04로 미확정 유지한다.

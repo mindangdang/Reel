@@ -1,8 +1,8 @@
 # Phase 2B B4(2B-03) 워크스트림 B — TO-BE API 계약 설계 근거
 
-- 기준선: main `57ca09b` (PR #70 병합 포함: B9 privacy PARTIAL/REVIEW + B3 security DRAFT, Q1~Q10 반영 정본). 집계 재계산 확인: Feature 63(REQUIRED 44/UNDECIDED 9/RETIRED 10), Contract 71(변경 35/무변경 6/폐기·보류 8/신규 22, 유지 63) — `phase2b/domain-model/traceability.json` meta 및 01/03 정본과 일치.
+- 기준선: main `83f239e` (PR #73 B5 병합; PR #72 B2, PR #71 B4 초안, PR #70 B9 privacy PARTIAL/REVIEW + B3 security DRAFT, Q1~Q10 반영). B2/B5 통합 내역은 [integration-patch-register.md](integration-patch-register.md), 잔여 기술 결정은 [remaining-technical-decisions.md](remaining-technical-decisions.md). 집계 재계산 확인: Feature 63(REQUIRED 44/UNDECIDED 9/RETIRED 10), Contract 71(변경 35/무변경 6/폐기·보류 8/신규 22, 유지 63) — `phase2b/domain-model/traceability.json` meta 및 01/03 정본과 일치.
 - 기계 판독 정본은 같은 디렉터리의 `api-catalog.json`이다. 이 문서는 도메인별 설계 근거와 흐름만 설명하고 카탈로그를 중복 나열하지 않는다. API별 전 필드(호출 주체, transport/endpoint 후보, 요청/응답 스키마, 인증, 관계 인가, 선행/후행 상태, 부작용, 오류 코드, 멱등성, Feature/Contract/Rule/INV/OD 참조, 구현 Task, 확정 수준, 기존 API 관계)는 JSON에 있다.
-- 상태: **초안**. PR #70 B9(개인정보, PARTIAL/REVIEW)·B3(보안, DRAFT) 산출물을 증분 반영하되 제안 정책을 확정 계약으로 승격하지 않았고, 미병합 B2(상태머신·동시성)/B5(원장)/B6/B7 산출물은 확정 기준으로 사용하지 않았다. 그 설계에 의존하는 API는 JSON에서 `PENDING_DEPENDENCY`, OD 정책 미결정이 스키마·전이를 좌우하는 API는 `PENDING_DECISION`으로 표시했다. endpoint/RPC 명칭은 전부 후보이며, 확정 수준 `CONFIRMED`도 정책·계약 의미의 확정일 뿐 명칭 확정이 아니다.
+- 상태: **INTEGRATED / CODEX_REVIEW_PENDING**. B2(상태·동시성)·B5(원장, PARTIAL) 병합 설계의 합의된 기술 결정을 통합했고, PR #70 B9/B3 제안 정책은 확정 계약으로 승격하지 않았다. 타 패키지 설계가 차단이면 `PENDING_DEPENDENCY`, Owner 정책이 스키마·전이를 좌우하면 `PENDING_DECISION`, B2/B5 통합 후 Codex 최종 검증만 남으면 `PROPOSED`로 표시했다. 공식 B4 COMPLETE가 아니다. endpoint/RPC 명칭은 전부 후보이며, 확정 수준 `CONFIRMED`도 정책·계약 의미의 확정일 뿐 명칭 확정이 아니다.
 - 오류 코드는 `error-catalog.md`가 정본이다. 동의어 7종 41건을 정본 명칭으로 정규화했고 도메인 특화 43종은 확장 코드 표(PROPOSED/DEP-B4-01)에 등록했다. 사용 코드 전 목록(73종, 독립 검토 P1 반영 후)은 JSON `error_codes_used`에 있으며 전건이 오류 카탈로그에 존재함을 기계 검증했다(§6).
 
 ## 1. 횡단 설계 원칙 (03 확정 아키텍처 우선)
@@ -26,7 +26,7 @@
 | PASS 이전 Formation 허용(가입·프로필·초대·수락·팀 생성·조건 작성/승인) | IDN-07, TEAM-01/02/04/07, COND-01/03 (전부 `user` 등급) |
 | 매칭 전 양쪽 PASS+얼굴 확인 | COND-04(진입 시점 검사), IDN-08/09/12 |
 | 복수 Team 동시 매칭, 사용자/팀 제한 구분 | COND-04, MATCH-01/02, TEAM-09, IDN-22 |
-| 동일 사용자 약속 시간 중복 방지 | APPT-01/02 (`SCHEDULE_CONFLICT`; 판정 범위·직렬화는 B2 의존) |
+| 동일 사용자 약속 시간 중복 방지 | APPT-01/02 (`SCHEDULE_CONFLICT`; 판정 범위는 PD-05, 직렬화는 B2 설계 통합) |
 | 동일 사용자 포함 두 팀 간 매칭 금지(공유 구성원·차단·지인 차단 제외) | MATCH-02, SAFETY-02/04 |
 | Team 자동 만료 없음, 한쪽 탈퇴 시 해체+Group/약속/예치 생명주기 분리 | TEAM-12, GROUP-01/07, OPS-09(만료 워커 대상에서 Team 제외) |
 | 조건 작성자 자동 승인+상대 명시 승인+동일 버전+명시적 매칭 시작+진행 라운드 버전 불변 | COND-01/02/03/04 |
@@ -52,7 +52,7 @@
 
 ### 3.2 Invitation/Team/Membership (TEAM-01~14)
 
-Formation 흐름은 초대 발송(TEAM-01/02) → 미리보기(TEAM-03, anon) → 명시 수락(TEAM-04) → 선택 대기(TEAM-06/08) → 선택·팀 확정(TEAM-07)이다. 상한 검사는 확정 지점 한 곳의 양쪽 원자 검사로 단일화하고 발송·수락 검사는 점유 없는 사전 안내로 구분했다(경합 직렬화 자체는 B2 의존). 동일 배치 순차 선택으로 복수 팀을 만들 수 있게 배치 관리(TEAM-05)와 수락자 목록을 배치 스코프로 분리했다. 팀 목록·상세·팀 프로필(TEAM-09/10/11)은 `team_id` 스코프이며, 탈퇴·해체(TEAM-12)는 성립 Group/약속/예치를 무효화하지 않는 전제로 응답에 보존 대상을 포함시켰다. 기존 친구 팀 구성(TEAM-13)은 Friendship과 독립된 경로로 자리만 확정하고 UX는 미결정으로 남겼다. 연락처 회원 검색은 RETIRE 자리(TEAM-14)다.
+Formation 흐름은 초대 발송(TEAM-01/02) → 미리보기(TEAM-03, anon) → 명시 수락(TEAM-04) → 선택 대기(TEAM-06/08) → 선택·팀 확정(TEAM-07)이다. 상한 검사는 확정 지점 한 곳의 양쪽 원자 검사로 단일화하고 발송·수락 검사는 점유 없는 사전 안내로 구분했다(경합 직렬화는 B2 설계 통합, Codex 검증 대기). 동일 배치 순차 선택으로 복수 팀을 만들 수 있게 배치 관리(TEAM-05)와 수락자 목록을 배치 스코프로 분리했다. 팀 목록·상세·팀 프로필(TEAM-09/10/11)은 `team_id` 스코프이며, 탈퇴·해체(TEAM-12)는 성립 Group/약속/예치를 무효화하지 않는 전제로 응답에 보존 대상을 포함시켰다. 기존 친구 팀 구성(TEAM-13)은 Friendship과 독립된 경로로 자리만 확정하고 UX는 미결정으로 남겼다. 연락처 회원 검색은 RETIRE 자리(TEAM-14)다.
 
 ### 3.3 Team Condition/Approval (COND-01~06)
 
@@ -68,7 +68,7 @@ Formation 흐름은 초대 발송(TEAM-01/02) → 미리보기(TEAM-03, anon) �
 
 ### 3.6 Appointment/Attendance (APPT-01~07)
 
-약속 제안은 버전 단위(APPT-01)이고 변경 시 기존 동의가 무효화된다. 성립은 최신 버전 4인 동의와 예치 완료의 결합(APPT-02+CREDIT-02)이며, 72시간은 성립 기한일 뿐 만남 일시와 분리된다(APPT-03). 동일 사용자 시간 중복은 성립 단계에서 `SCHEDULE_CONFLICT`로 거부하되 판정 범위·동시 확정 직렬화는 B2 의존으로 표시했다. 체크인(APPT-04)은 정확 위치를 검증에만 쓰고 원본을 영구 보존하지 않으며 결과와 분리한다. 취소·재약속·이의(APPT-06)와 교통(APPT-07)은 정책/존폐 미결정 자리다.
+약속 제안은 버전 단위(APPT-01)이고 변경 시 기존 동의가 무효화된다. 성립은 최신 버전 4인 동의와 예치 완료의 결합(APPT-02+CREDIT-02)이며, 72시간은 성립 기한일 뿐 만남 일시와 분리된다(APPT-03). 동일 사용자 시간 중복은 성립 단계에서 `SCHEDULE_CONFLICT`로 거부하되 판정 범위는 PD-05 잔여, 동시 확정 직렬화는 B2/B5 설계로 통합했다. 체크인(APPT-04)은 정확 위치를 검증에만 쓰고 원본을 영구 보존하지 않으며 결과와 분리한다. 취소·재약속·이의(APPT-06)와 교통(APPT-07)은 정책/존폐 미결정 자리다.
 
 ### 3.7 Credit/Ledger/Escrow (CREDIT-01~07)
 
@@ -103,7 +103,7 @@ Formation 흐름은 초대 발송(TEAM-01/02) → 미리보기(TEAM-03, anon) �
 
 ## 5. 남은 의존·미결정 (통합 시 처리)
 
-- B2 의존: 전이표·동시성 직렬화(팀 확정 경합, 조건 수정·매칭 시작 경합, 해체 파급, 72시간 만료·마지막 예치 경합, 투표 마감·배정 경합, 일정 충돌 판정).
+- B2 설계 통합 완료: 전이표·동시성 직렬화. 잔여는 PD 정책과 Codex 최종 검증이다.
 - B3 의존: PR #70 B3 DRAFT(위협 T-01~T-18, 권한 매트릭스 초안, PSD-01~12) 증분 반영 완료. RLS·RPC 보안 경계 최종 확정(PSD-01), 서명 URL 수명·철회 방식(PSD-04), 안전 전파 의도(PSD-09), 운영 권한 모델(OD-22/PSD-05)은 최종 설계·Owner 결정 대기다.
 - B5 의존: 원장 구조·dedupe·부분 예치 방지·잔액 도출, 크레딧 독립 폐쇄 입증(Gate 1 이관).
 - B6 의존: APNs 큐·재시도·소실 방지, 알림 종류별 필수 컨텍스트 표. B7 의존: 웹 구현 기술·웹 투표·체험 범위.
@@ -134,3 +134,14 @@ PR #70 병합 산출물 `phase2b/privacy/`(8파일, B9 PARTIAL/REVIEW)와 `phase
 - 초대 열거(T-08)·OTP/초대 남용(T-10): IDN-02/03, TEAM-01~05, SAFETY-04에 응답 균일성·시도 제한 자리·오류 계약을 반영하고 rate-limit 수치는 PSD-07 `PENDING_DECISION`으로 남겼다.
 - Group 종료·계정 삭제(Q10): GROUP-01~07, PRIV-01/02/04, OPS-10에 접근 제한을 명시하고 보존 기간 수치는 PSD-11 `PENDING_DECISION`이라 박지 않았다.
 - 의존성: `dependency-register.md`에 DEP-PSD-01~12 연결 행을 추가했다(총 43건). B9 PARTIAL/REVIEW·B3 DRAFT 상태와 제안 비승격 원칙을 명시했다.
+
+## B2/B5 통합 요약 (PR #72/#73)
+
+- 패치 처리: 91건 중 APPLIED 75, ALREADY_SATISFIED 1, CONFLICT 3, PENDING_DEPENDENCY 4, PENDING_DECISION 5, OUT_OF_SCOPE 3. API 수는 105건 유지, 확정 수준은 CONFIRMED 7/PROPOSED 32/PENDING_DEPENDENCY 28/PENDING_DECISION 38로 재배치했다. 상세는 [integration-patch-register.md](integration-patch-register.md).
+- 트랜잭션 경계: 상태 변경 쓰기 RPC 1회 = DB 트랜잭션 1개가 원칙이다. TEAM-07(수락 소비·양쪽 슬롯·Team 생성), OPS-09 배정(슬롯·Group·구성원·알림 intent), APPT-02 확정(마지막 동의 → 일정 충돌 검사·예약 → 4인 일괄 예치 → 기한 재검사 → 확정)이 대표적 단일 트랜잭션이다. 실패 시 해당 호출 효과 전체가 rollback되고 이전에 commit된 동의·수락은 유지된다.
+- CREDIT-02/03/05/06은 클라이언트 mutation이 아닌 내부 batch/소비 계약이다. 클라이언트 멱등 키는 APPT-02·MATCH-07 등 진입 API가 소유하고, 내부 계약은 canonical operation(`hold_batch:{appointment_version_id}`, `settle:{hold_id}`, `rematch:{round_id}:{team_id}:{accepted_quote_id}`, grant identity)으로 dedupe한다.
+- 원장: append-only `LedgerEntry`가 정본, Available/Held signed delta, `CreditAccount`는 같은 트랜잭션 동기 projection이다. 금액·source·actor·정책 버전은 서버가 도출하고 클라이언트가 주장할 수 없다. 반환·몰수는 Hold 최초 정산으로 상호 배타이며 정산과 보상 지급은 분리한다.
+- 정책 자리 격리: APPT-02 decline(PD-06), COND-03 reject(PD-04), TEAM-05 close_unselected(PD-01), GROUP-06 자동 종료(PD-07), APPT-06/CREDIT-04 취소·이의(B5-PD-03~06)는 승인 전 전이로 활성화하지 않고 `POLICY_NOT_DECIDED`로 닫았다.
+- 개인정보: 타인 잔액·예치 상세·일정·상대 팀 상한 상태는 응답과 오류 details에 노출하지 않는다. 초대 응답의 채널·회원 여부 단서를 제거하고, 초대 미리보기는 유효/만료만 구분한다.
+- 규칙 연결: TEAM 29/29, CREDIT 001~017 중 16/17 연결(CREDIT-009 조건부 제외). 규칙 참조 빈 API 35→13건. 연결은 목표 계약 참조이며 증거 수준을 승격하지 않는다.
+- 미합의 유지: 실패 receipt 저장·TTL·키 운반, 오류 우선순위 세부·HTTP status, 정수 직렬화, transport·worker 수치, signed URL 방식은 [remaining-technical-decisions.md](remaining-technical-decisions.md) RTD-01~10으로 Codex에 넘긴다. R-04/GAP-027/DEP-G1-01과 운영 UNKNOWN 5건 이관은 유지한다.

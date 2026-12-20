@@ -82,3 +82,9 @@
 - B1~B9 완료 후 Gate 2를 판정한다: 공통 데이터 모델·보안 계약 확정, 도메인 간 불변식·트랜잭션 경계 확정, Baseline 구성·검증 방법 확정, Phase 2C 차단 미결정 해소(OD-12, OD-22 포함), 스키마·계약 영향 OD 잔여가 각 설계 시작 전에 해결됐는지 확인.
 - B9가 PARTIAL/REVIEW이거나 B3가 DRAFT인 상태에서는 Gate 2 GO를 선언하지 않는다.
 - 검증 기준: 전 산출물 리뷰 통과 기록 존재([05](../../05_MIGRATION_PLAN.md) 2B-10 인수 기준).
+
+## B2/B5 통합 후 연결 (2026-12-20, main `83f239e`)
+
+- B2 전이표 TR-01~51([state-concurrency/transitions.json](../state-concurrency/transitions.json))과 B5 원장 불변식 BL-01~09([credit-ledger](../credit-ledger/README.md))가 B4 계약에 통합됐다. INV-01~29 ID는 변경하지 않았고, B4 카탈로그·traceability가 전이·규칙·INV 참조를 기계 판독 형태로 연결한다.
+- R-24 부분 진전: `segment_overapprox` 448행 중 위치 확정 405/미확정 43, 응답 UNKNOWN 잔여 157행이다. 동결 조건(잔존 해소)은 아직 충족되지 않았으며 슬라이스별 증거 연결이 남아 있다.
+- B4 상태는 INTEGRATED / CODEX_REVIEW_PENDING이며 B5는 PARTIAL, B3는 DRAFT, B9는 PARTIAL/REVIEW다. Gate 2 GO를 선언하지 않는다.
