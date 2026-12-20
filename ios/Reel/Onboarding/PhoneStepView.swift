@@ -2,7 +2,7 @@ import SwiftUI
 
 // 전화번호 → 문자 인증번호. 가입의 첫 단계다 (2026-12-18 사용자 결정).
 // 배치는 사용자가 준 참고 화면을 따랐다: 가운데 큰 숫자, 그 아래 설명, 알약 버튼, 자판 바로 위 진행 막대.
-// 문자 발송과 확인은 model.service가 맡는다. 시연 서비스에서는 0000만 틀린 번호로 다룬다.
+// 문자 발송과 확인은 model.service가 맡는다. 시연 서비스에서는 000000만 틀린 번호로 다룬다.
 
 struct PhoneCountry: Identifiable, Hashable {
     let id: String
@@ -160,45 +160,46 @@ struct PhoneStepView: View {
 struct CodeStepView: View {
     @Environment(OnboardingModel.self) private var model
     @State private var code = ""
-    /// 받아들인 숫자. 네 자리를 넘긴 글자는 여기에 들어오지 않는다.
+    /// 받아들인 숫자. 여섯 자리를 넘긴 글자는 여기에 들어오지 않는다.
     @State private var accepted = ""
     @State private var isChecking = false
     @State private var message: String?
     @State private var hasResent = false
     @FocusState private var isFocused: Bool
 
-    private let length = 4
+    /// 인증번호 자릿수. 서버가 보내는 문자와 같아야 한다 (여섯 자리로 확정, 2026-12-20 민준님 명세 D-05에 맞춤).
+    private let length = 6
 
     var body: some View {
         OnboardingPage(
-            title: tr("문자로 온 숫자 4개를 적어요"),
+            title: tr("문자로 온 숫자 6개를 적어요"),
             subtitle: message ?? (hasResent ? tr("문자를 다시 보냈어요!") + "\n" : "") + tr("\(model.country.format(model.phone)) 번호로 보냈어요"),
             isWarning: message != nil,
             progress: model.progress(.code)
         ) {
             VStack(spacing: 22) {
                 resendButton
-                OnboardingInput(placeholder: "0000", text: $code, tracking: 1, isFocused: $isFocused)
+                OnboardingInput(placeholder: "000000", text: $code, tracking: 1, isFocused: $isFocused)
                 .onChange(of: code) { _, new in
-                    // 네 자리를 넘기거나 확인하는 동안 친 글자는 바로 지운다.
+                    // 여섯 자리를 넘기거나 확인하는 동안 친 글자는 바로 지운다.
                     let next = isChecking ? accepted : String(new.plainDigits.prefix(length))
                     if next != new { code = next }
                     guard next != accepted else { return }
                     accepted = next
                     if !next.isEmpty { message = nil }
-                    // 네 자리가 차면 버튼을 누르지 않아도 확인한다.
+                    // 여섯 자리가 차면 버튼을 누르지 않아도 확인한다.
                     if next.count == length { check() }
                 }
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
-                .accessibilityLabel(tr("인증번호 네 자리"))
+                .accessibilityLabel(tr("인증번호 여섯 자리"))
             }
         } footer: {
             OnboardingPrimaryButton(
                 title: tr("확인하기"),
                 isBusy: isChecking,
                 isReady: accepted.count == length,
-                onNotReady: { message = tr("숫자 네 개가 다 있어야 해요") }
+                onNotReady: { message = tr("숫자 여섯 개가 다 있어야 해요") }
             ) { check() }
         }
         .onboardingBackHidden(isChecking)

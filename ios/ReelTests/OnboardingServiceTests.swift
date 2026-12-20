@@ -76,10 +76,10 @@ final class OnboardingServiceTests: XCTestCase {
     func testDemoCode() async throws {
         let demo = makeDemo()
         try await demo.sendCode(to: "+82 10-1234-5678")
-        try await demo.checkCode("1234", for: "+82 10-1234-5678")
+        try await demo.checkCode("123456", for: "+82 10-1234-5678")
         do {
-            try await demo.checkCode("0000", for: "+82 10-1234-5678")
-            XCTFail("0000은 틀린 번호로 다룬다")
+            try await demo.checkCode("000000", for: "+82 10-1234-5678")
+            XCTFail("000000은 틀린 번호로 다룬다")
         } catch {
             XCTAssertEqual(error as? OnboardingFailure, .wrongCode)
         }

@@ -36,6 +36,22 @@ struct ProfileCardInfo: Equatable {
     var teammate: String?
     /// "Instagram @아이디" 같은 연결한 소셜 미디어
     var socials: [String] = []
+    /// 앞면 오른쪽 위에 작게 적는 한 줄 (예: 후보 팀 카드의 "사진은 두 팀이 서로 고르면 보여요.")
+    var badge: String?
+    /// 뒷면에 적을 것을 직접 정한다(이름표와 내용). 비어 있으면 관심사·나·생활·소셜을 적는다. 후보 팀 카드가 쓴다.
+    var notes: [CardNote] = []
+    /// 뒷면의 큰 글. 없으면 한 줄 소개(없으면 이름)를 적는다.
+    var backLine: String?
+    /// 참이면 밝은 종이 카드다: 글자와 로고가 검정이고, 사진을 어둡게 누르는 그늘이 없다. 후보 팀 카드가 쓴다.
+    var isPaper = false
+    /// 사진 위에 띄울 그림(300×420 비율, 바탕은 투명). 있으면 사람을 오려 내지 않고 이 그림을 사람 자리에 띄운다. 후보 팀 카드가 쓴다.
+    var floating: UIImage?
+}
+
+/// 카드 뒷면의 한 칸: 작은 이름표와 그 내용.
+struct CardNote: Equatable {
+    var label: String
+    var text: String
 }
 
 struct ProfileCard: View {
@@ -47,6 +63,18 @@ struct ProfileCard: View {
     var onLand: (() -> Void)?
     /// 참인 동안에는 돌아서지 않고 처음 자세로 기다린다(그 자리에서 천천히 흔들리기만 한다).
     var isHeld = false
+    /// 손가락으로 끌어서 돌릴 수 있는지. 옆으로 넘기는 목록 안에서는 끄고, 눌러서 뒤집기만 한다.
+    var allowsTurning = true
+    /// 카드를 세로축으로 더 돌려 둔 각도(라디안). 옆으로 넘기는 목록에서 가운데를 바라보게 할 때 쓴다.
+    var yaw = 0.0
+    /// 참이면 그리기를 멈춘다(마지막 모습 그대로 서 있다). 화면 가장자리에 걸친 카드가 쉬게 한다.
+    var isPaused = false
+    /// 참이면 돌면서 커지는 등장 없이 처음부터 제자리에 서 있다.
+    var skipsEntrance = false
+    /// 참이면 카드에 "골랐어요" 도장이 찍혀 있다(앞면은 오른쪽 위, 뒷면은 오른쪽 아래).
+    var isMarked = false
+    /// 카드를 꾹 눌러 끝까지 채웠을 때 부른다. 없으면 꾹 누르기를 받지 않는다.
+    var onHold: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var flips = 0
 
@@ -63,7 +91,9 @@ struct ProfileCard: View {
     }
 
     var body: some View {
-        ProfileCardScene(info: info, isStill: reduceMotion, startsFaceDown: startsFaceDown, isHeld: isHeld, flips: flips, onLand: onLand)
+        ProfileCardScene(info: info, isStill: reduceMotion, startsFaceDown: startsFaceDown, isHeld: isHeld, flips: flips, onLand: onLand,
+                         allowsTurning: allowsTurning, yaw: yaw, isPaused: isPaused, skipsEntrance: skipsEntrance,
+                         isMarked: isMarked, onHold: onHold)
             .background(alignment: .bottom) {
                 // 카드 아래에 깔리는 그림자
                 Ellipse()
@@ -88,6 +118,12 @@ private struct ProfileCardScene: UIViewRepresentable {
     let isHeld: Bool
     let flips: Int
     var onLand: (() -> Void)?
+    var allowsTurning = true
+    var yaw = 0.0
+    var isPaused = false
+    var skipsEntrance = false
+    var isMarked = false
+    var onHold: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -101,7 +137,12 @@ private struct ProfileCardScene: UIViewRepresentable {
         context.coordinator.startsFaceDown = startsFaceDown
         context.coordinator.isHeld = isHeld
         context.coordinator.onLand = onLand
+        context.coordinator.allowsTurning = allowsTurning
+        context.coordinator.skipsEntrance = skipsEntrance
+        context.coordinator.onHold = onHold
         context.coordinator.start(in: view, isStill: isStill)
+        context.coordinator.pose(yaw: yaw, isPaused: isPaused, in: view)
+        context.coordinator.mark(isMarked, isInstant: true)
         return view
     }
 
@@ -110,6 +151,10 @@ private struct ProfileCardScene: UIViewRepresentable {
         context.coordinator.isStill = isStill
         context.coordinator.isHeld = isHeld
         context.coordinator.onLand = onLand
+        context.coordinator.allowsTurning = allowsTurning
+        context.coordinator.onHold = onHold
+        context.coordinator.pose(yaw: yaw, isPaused: isPaused, in: view)
+        context.coordinator.mark(isMarked, isInstant: false)
         context.coordinator.flip(to: flips)
     }
 
@@ -121,6 +166,12 @@ private struct ProfileCardScene: UIViewRepresentable {
         var startsFaceDown = false
         var isHeld = false
         var onLand: (() -> Void)?
+        var allowsTurning = true
+        var skipsEntrance = false
+        /// 밖에서 더 돌려 둔 각도. wantedYaw가 목표이고 shownYaw가 지금 보이는 값이다(부드럽게 따라간다).
+        private var wantedYaw = 0.0
+        private var shownYaw = 0.0
+        private var isPaused = false
         /// 나타나는 움직임이 끝나 앞면으로 섰는지
         private var hasLanded = false
         /// 엎어 두었던 카드를 돌려세우기 시작했는지
@@ -160,6 +211,24 @@ private struct ProfileCardScene: UIViewRepresentable {
         private var seenFlips = 0
         /// 확인용으로 고정한 각도
         private var held = 0.0
+
+        // 꾹 누르기: 누르는 동안 카드가 살짝 눌려 들어가고, 끝까지 채우면 톡 튀어나오며 도장이 찍힌다.
+        var onHold: (() -> Void)?
+        /// 다 채우는 데 걸리는 시간(초). 손을 댄 뒤 알아채는 시간은 따로 더해진다.
+        private static let holdTime = 0.4
+        private var isPressing = false
+        private var pressedFor = 0.0
+        private var pressStart = CGPoint.zero
+        /// 눌려 들어간 정도 (0…1)
+        private var press = 0.0
+        /// 채운 순간 튀어나오는 움직임(스프링)
+        private var bump = 0.0
+        private var bumpSpeed = 0.0
+        // 도장
+        private let stamps = [SCNNode(), SCNNode()]
+        private var isMarked = false
+        /// 도장이 찍힌 정도 (0…1)
+        private var stamped = 0.0
 
         func makeScene() -> SCNScene {
             let scene = SCNScene()
@@ -242,6 +311,29 @@ private struct ProfileCardScene: UIViewRepresentable {
             backNode.eulerAngles.y = .pi
             card.addChildNode(backNode)
 
+            // "골랐어요" 도장: 앞면 오른쪽 위와 뒷면 오른쪽 아래. 찍히기 전에는 보이지 않는다.
+            let seal = SCNMaterial()
+            seal.lightingModel = .constant
+            seal.blendMode = .alpha
+            seal.writesToDepthBuffer = false
+            seal.diffuse.contents = CardArt.render(CardStamp())
+            for (index, node) in stamps.enumerated() {
+                let plane = SCNPlane(width: CardLayout.stamp, height: CardLayout.stamp)
+                plane.materials = [seal]
+                node.geometry = plane
+                let inset = CardLayout.stamp / 2 + 0.03
+                if index == 0 {
+                    node.position = SCNVector3(Float(size.width / 2 - inset), Float(size.height / 2 - inset), Float(depth / 2 + 0.006))
+                } else {
+                    // 뒷면은 카드가 돌아서 있으므로 좌우가 뒤바뀐다.
+                    node.position = SCNVector3(-Float(size.width / 2 - inset), -Float(size.height / 2 - inset), -Float(depth / 2 + 0.006))
+                    node.eulerAngles.y = .pi
+                }
+                node.renderingOrder = 10
+                node.opacity = 0
+                card.addChildNode(node)
+            }
+
             scene.rootNode.addChildNode(card)
             return scene
         }
@@ -249,17 +341,28 @@ private struct ProfileCardScene: UIViewRepresentable {
         /// 카드에 적힌 내용이 바뀌면 면 그림을 다시 만든다.
         func apply(_ new: ProfileCardInfo) {
             guard new != info else { return }
-            let isFirst = info == nil, oldPhoto = info?.photo
+            let isFirst = info == nil, oldPhoto = info?.photo, oldFloating = info?.floating, oldBack = info.map { CardBack.Key(info: $0) }
+            let oldPaper = info?.isPaper
             info = new
             print.diffuse.contents = CardArt.render(CardPrint(info: new))
-            realBack = CardArt.render(CardBack(info: new))
-            if !showsCover { back.diffuse.contents = realBack }
-            if isFirst { shade.diffuse.contents = CardArt.render(CardShade(), scale: 2) }
-            if isFirst || oldPhoto != new.photo {
-                photo.diffuse.contents = CardArt.render(CardPhoto(image: new.photo), scale: 2)
+            // 뒷면은 적힌 것이 바뀌었을 때만 다시 굽는다(앞면의 작은 글만 바뀌는 일이 잦다).
+            if oldBack != CardBack.Key(info: new) {
+                realBack = CardArt.render(CardBack(info: new))
+                if !showsCover { back.diffuse.contents = realBack }
+            }
+            if isFirst || oldPaper != new.isPaper {
+                shade.diffuse.contents = new.isPaper ? UIColor.clear : CardArt.render(CardShade(), scale: 2)
+            }
+            if isFirst || oldPhoto != new.photo || oldFloating != new.floating {
+                photo.diffuse.contents = CardArt.render(CardPhoto(image: new.photo, isPlain: new.floating != nil), scale: 2)
                 person.diffuse.contents = UIColor.clear
-                // 사람을 오려 내는 데 잠깐 걸린다. 끝나면 사람을 배경보다 앞에 띄운다.
                 cutting?.cancel()
+                if let floating = new.floating {
+                    // 띄울 그림이 따로 있으면 오려 내지 않는다.
+                    person.diffuse.contents = floating
+                    return
+                }
+                // 사람을 오려 내는 데 잠깐 걸린다. 끝나면 사람을 배경보다 앞에 띄운다.
                 cutting = Task { [weak self] in
                     guard let original = new.photo, let layers = await CardCutout.layers(of: original), !Task.isCancelled,
                           let self, self.info?.photo == original else { return }
@@ -271,7 +374,7 @@ private struct ProfileCardScene: UIViewRepresentable {
 
         func start(in view: SCNView, isStill: Bool) {
             self.isStill = isStill
-            if isStill {
+            if isStill || skipsEntrance {
                 angle = 0
             } else if startsFaceDown {
                 // 엎어 둔 채로 시작한다. 뒷면에는 로고만 있는 표지를 보여 준다.
@@ -289,6 +392,10 @@ private struct ProfileCardScene: UIViewRepresentable {
             pan.delegate = self
             view.addGestureRecognizer(pan)
             view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap)))
+            let hold = UILongPressGestureRecognizer(target: self, action: #selector(hold(_:)))
+            hold.minimumPressDuration = 0.14
+            hold.delegate = self
+            view.addGestureRecognizer(hold)
             let link = CADisplayLink(target: self, selector: #selector(step(_:)))
             link.add(to: .main, forMode: .common)
             self.link = link
@@ -312,11 +419,51 @@ private struct ProfileCardScene: UIViewRepresentable {
             lean = CGSize(width: lean.width + (x - lean.width) * 0.2, height: lean.height + (y - lean.height) * 0.2)
         }
 
+        /// 밖에서 정한 각도와 쉬는지를 받는다. 쉬는 동안에는 장면이 돌지 않으므로 각도를 바로 맞춰 한 번만 그린다.
+        func pose(yaw: Double, isPaused: Bool, in view: SCNView) {
+            wantedYaw = yaw
+            if isPaused != self.isPaused {
+                self.isPaused = isPaused
+                link?.isPaused = isPaused
+                view.isPlaying = !isPaused
+            }
+            if isPaused, shownYaw != yaw {
+                shownYaw = yaw
+                turn()
+            }
+        }
+
         func stop() {
             cutting?.cancel()
             link?.invalidate()
             link = nil
             motion.stopDeviceMotionUpdates()
+        }
+
+        /// 도장을 찍거나 지운다. 쉬는 중이거나 처음 만들 때는 움직임 없이 바로 맞춘다.
+        func mark(_ isOn: Bool, isInstant: Bool) {
+            guard isOn != isMarked || isInstant else { return }
+            isMarked = isOn
+            if isInstant || isPaused || isStill {
+                stamped = isOn ? 1 : 0
+                turn()
+            }
+        }
+
+        @objc private func hold(_ recognizer: UILongPressGestureRecognizer) {
+            let spot = recognizer.location(in: recognizer.view)
+            switch recognizer.state {
+            case .began:
+                isPressing = true
+                pressedFor = 0
+                pressStart = spot
+                UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.5)
+            case .changed:
+                // 누른 채 옆으로 끌면 고르지 않는다.
+                if hypot(spot.x - pressStart.x, spot.y - pressStart.y) > 18 { isPressing = false }
+            default:
+                isPressing = false
+            }
         }
 
         func flip(to count: Int) {
@@ -338,7 +485,9 @@ private struct ProfileCardScene: UIViewRepresentable {
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             // 돌아서기 전에는 손으로 돌릴 수 없다.
             guard !startsFaceDown || hasLanded || isStill else { return false }
+            if recognizer is UILongPressGestureRecognizer { return onHold != nil }
             guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            guard allowsTurning else { return false }
             let speed = pan.velocity(in: pan.view)
             return abs(speed.x) > abs(speed.y)
         }
@@ -366,6 +515,21 @@ private struct ProfileCardScene: UIViewRepresentable {
         @objc private func step(_ link: CADisplayLink) {
             let delta = min(max(link.targetTimestamp - link.timestamp, 0), 1.0 / 30)
             time += delta
+            shownYaw += (wantedYaw - shownYaw) * min(1, delta * 14)
+            // 꾹 누르기: 다 채우면 한 번 알리고, 눌렸던 카드가 톡 튀어나온다.
+            if isPressing {
+                pressedFor += delta
+                if pressedFor >= Self.holdTime {
+                    isPressing = false
+                    bumpSpeed = 1.15
+                    glint = 1
+                    onHold?()
+                }
+            }
+            press += ((isPressing ? 1 : 0) - press) * min(1, delta * (isPressing ? 7 : 16))
+            bumpSpeed += (-bump * 210 - bumpSpeed * 17) * delta
+            bump += bumpSpeed * delta
+            stamped += ((isMarked ? 1 : 0) - stamped) * min(1, delta * (isMarked ? 15 : 20))
             // 엎어 둔 채 기다리는 동안에는 그 자리에서 천천히 흔들리기만 한다.
             if isHeld {
                 swayWeight += ((isStill ? 0 : 0.6) - swayWeight) * min(1, delta * 3)
@@ -380,7 +544,7 @@ private struct ProfileCardScene: UIViewRepresentable {
             if !isDragging {
                 // 스프링으로 목표 면에 돌아간다. 처음 돌아설 때는 조금 부드럽게(그래도 톡 하고 서게), 그 뒤 손으로 뒤집을 때는 탄탄하게.
                 let isRevealing = startsFaceDown && !hasLanded
-                let pull = isRevealing ? 19.0 : 26.0, drag = isRevealing ? 6.2 : 7.0
+                let pull = isRevealing ? 15.0 : 26.0, drag = isRevealing ? 6.4 : 7.0
                 velocity += ((target - angle) * pull - velocity * drag) * delta
                 angle += velocity * delta
                 pitch += (0 - pitch) * min(1, delta * 7)
@@ -420,7 +584,7 @@ private struct ProfileCardScene: UIViewRepresentable {
             let tip = isRevealing ? -0.1 * sin(.pi * turned) : 0
             card.eulerAngles = SCNVector3(
                 Float(pitch + nod + tip + Double(lean.height) * 0.22),
-                Float(angle + sway + Double(lean.width) * 0.3),
+                Float(angle + sway + shownYaw + Double(lean.width) * 0.3),
                 0
             )
             // 카드가 돌면 위에 뜬 층일수록 도는 쪽으로 더 밀려서, 사람과 글자가 사진 위에 층층이 떠 보인다.
@@ -430,7 +594,7 @@ private struct ProfileCardScene: UIViewRepresentable {
                 node.position.y = Float(-slideY * lift)
             }
             let scale: Double
-            if isStill {
+            if isStill || skipsEntrance {
                 scale = 1
             } else if startsFaceDown {
                 // 엎어 둔 동안은 조금 작게 있다가, 돌아서면서 이쪽으로 다가와 제 크기가 된다(중간에 살짝 더 다가왔다가 물러난다).
@@ -441,7 +605,14 @@ private struct ProfileCardScene: UIViewRepresentable {
                 let grow = min(1, time / 0.7)
                 scale = 0.55 + 0.45 * (1 - pow(1 - grow, 3))
             }
-            card.scale = SCNVector3(Float(scale), Float(scale), Float(scale))
+            let shown = scale * (1 - 0.055 * press + bump)
+            card.scale = SCNVector3(Float(shown), Float(shown), Float(shown))
+            // 도장은 크게 떠 있다가 내려앉으며 또렷해진다.
+            let size = 1 + (1 - stamped) * 0.75
+            for stamp in stamps {
+                stamp.opacity = CGFloat(min(1, stamped * 2.2))
+                stamp.scale = SCNVector3(Float(size), Float(size), 1)
+            }
         }
     }
 }
@@ -466,6 +637,8 @@ private enum CardLayout {
     static let printLift: CGFloat = 0.036
     /// 글자와 로고의 좌우 여백
     static let margin: CGFloat = 19
+    /// "골랐어요" 도장의 지름(카드 너비가 1)
+    static let stamp: CGFloat = 0.15
 
     static func outline(in rect: CGRect, radius: CGFloat) -> Path {
         RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect)
@@ -546,23 +719,35 @@ private enum CardArt {
 
 // MARK: - 카드 면 그림
 
-/// 아래로 갈수록 서서히 흐려지게 한다 (점진 흐림). 흐림 정도가 다른 그림 석 장을 아래쪽부터 차례로 겹친다.
+/// 아래로 갈수록 서서히 흐려지게 한다 (점진 흐림). 또렷한 그림 위에 조금씩 더 흐린 그림을 다섯 겹, 길게 겹치며 쌓는다.
+/// 겹마다 조금씩만 더 흐려지고 겹치는 구간이 길어서 경계가 보이지 않는다. 가장 흐린 곳도 모양을 알아볼 만큼만 흐리다
+/// (2026-12-20 사용자 지적: 이름 자리의 흐림이 매우 어색하다. 그 전에는 석 장을 맞바꿔 가며 겹쳐서 사이로 회색 바탕이 비쳤고,
+/// 아래쪽이 뭉개진 덩어리처럼 보였다).
+/// isOpaque: 사진처럼 빈 곳이 없는 그림이면 참. 가장자리가 투명하게 번지지 않는다.
 private struct FadingBlur<Content: View>: View {
     let content: Content
+    var isOpaque = false
 
     private func band(_ radius: CGFloat, from start: CGFloat, to end: CGFloat) -> some View {
         content
-            .blur(radius: radius)
+            .blur(radius: radius, opaque: isOpaque)
             .mask { LinearGradient(stops: [.init(color: .clear, location: start), .init(color: .black, location: end)], startPoint: .top, endPoint: .bottom) }
     }
 
     var body: some View {
         ZStack {
-            content
-                .mask { LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 0.74)], startPoint: .top, endPoint: .bottom) }
-            band(2.5, from: 0.58, to: 0.7)
-            band(7, from: 0.68, to: 0.82)
-            band(14, from: 0.8, to: 0.96)
+            if isOpaque {
+                content
+            } else {
+                // 오려 낸 그림은 또렷한 윤곽이 흐린 겹 아래로 비치지 않게 아래쪽에서 걷어 낸다.
+                content
+                    .mask { LinearGradient(stops: [.init(color: .black, location: 0.62), .init(color: .clear, location: 0.8)], startPoint: .top, endPoint: .bottom) }
+            }
+            band(1.2, from: 0.5, to: 0.66)
+            band(2.6, from: 0.58, to: 0.76)
+            band(4.5, from: 0.66, to: 0.86)
+            band(7, from: 0.75, to: 0.95)
+            band(10, from: 0.84, to: 1)
         }
     }
 }
@@ -572,11 +757,13 @@ private struct FadingBlur<Content: View>: View {
 private struct CardPhoto: View {
     let image: UIImage?
     var isBehind = false
+    /// 사진이 아니라 꾸민 그림이면 아래쪽을 흐리지 않고 그대로 깐다.
+    var isPlain = false
 
     var body: some View {
         ZStack {
             Color(white: 0.82)
-            FadingBlur(content: picture)
+            if isPlain { picture } else { FadingBlur(content: picture, isOpaque: true) }
         }
         .frame(width: CardLayout.face.width, height: CardLayout.face.height)
         .clipShape(CardLayout.printShape)
@@ -617,9 +804,11 @@ private struct CardShade: View {
         LinearGradient(stops: [
             .init(color: .black.opacity(0.24), location: 0),
             .init(color: .black.opacity(0), location: 0.2),
-            .init(color: .black.opacity(0), location: 0.52),
-            .init(color: .black.opacity(0.36), location: 0.76),
-            .init(color: .black.opacity(0.62), location: 1)
+            .init(color: .black.opacity(0), location: 0.46),
+            .init(color: .black.opacity(0.1), location: 0.58),
+            .init(color: .black.opacity(0.3), location: 0.72),
+            .init(color: .black.opacity(0.5), location: 0.86),
+            .init(color: .black.opacity(0.66), location: 1)
         ], startPoint: .top, endPoint: .bottom)
         .frame(width: CardLayout.face.width, height: CardLayout.face.height)
         .clipShape(CardLayout.printShape)
@@ -633,10 +822,12 @@ private struct CardPrint: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Image("ReelLogoWhite").resizable().scaledToFit().frame(height: 27)
+                Image(info.isPaper ? "ReelLogoBlack" : "ReelLogoWhite").resizable().scaledToFit().frame(height: 27)
                 Spacer(minLength: 8)
                 if info.photoIsAI {
                     Text(tr("AI로 생성된 프로필")).font(.system(size: 10.5, weight: .semibold)).opacity(0.9)
+                } else if let badge = info.badge {
+                    Text(badge).font(.system(size: 10.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7).opacity(info.isPaper ? 0.5 : 0.78)
                 }
             }
             .padding(.top, 15)
@@ -657,26 +848,39 @@ private struct CardPrint: View {
                 .minimumScaleFactor(0.25)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, -6)
-                .padding(.bottom, -8)
+                .padding(.bottom, -2)
                 .padding(.leading, -3)
-            HStack(spacing: 5) {
+            // 이름 아래에는 한 줄만 둔다 (나이·동네). 전에는 왼쪽 구석에 나이·동네, 오른쪽 구석에 관심사를 작게 나눠 적었는데,
+            // 이름에 붙어 답답하고 기계가 만든 것 같다는 지적을 받았다 (2026-12-20 밤 사용자). 관심사는 뒷면에 있다.
+            if !info.detail.isEmpty {
                 Text(info.detail)
+                    .font(.system(size: 14, weight: .semibold))
+                    .tracking(-0.2)
                     .lineLimit(1)
-                    .layoutPriority(2)
-                Spacer(minLength: 10)
-                Text(info.tags.prefix(3).joined(separator: " · "))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.system(size: 12.5, weight: .semibold))
-            .opacity(0.9)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(info.isPaper ? Color(white: 0.06) : .white)
         .compositingGroup()
-        .shadow(color: .black.opacity(0.2), radius: 7, y: 1)
+        .shadow(color: .black.opacity(info.isPaper ? 0 : 0.2), radius: 7, y: 1)
         .padding(.horizontal, CardLayout.margin)
-        .padding(.bottom, 19)
+        .padding(.bottom, 22)
         .frame(width: CardLayout.face.width, height: CardLayout.face.height)
+    }
+}
+
+/// "골랐어요" 도장: 강조색 원에 흰 체크.
+private struct CardStamp: View {
+    var body: some View {
+        Image(systemName: "checkmark")
+            .font(.system(size: 20, weight: .heavy))
+            .foregroundStyle(.white)
+            .frame(width: 44, height: 44)
+            .background(ReelBrand.accent, in: Circle())
+            .overlay { Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1) }
+            .padding(3)
+            .environment(\.colorScheme, .dark)
     }
 }
 
@@ -684,8 +888,23 @@ private struct CardPrint: View {
 private struct CardBack: View {
     let info: ProfileCardInfo
 
+    /// 뒷면에 적히는 것만 모은 것. 이것이 같으면 뒷면을 다시 굽지 않는다.
+    struct Key: Equatable {
+        var name, detail, bio: String
+        var tags, facts, about, socials: [String]
+        var teammate, backLine: String?
+        var notes: [CardNote]
+
+        init(info: ProfileCardInfo) {
+            name = info.name; detail = info.detail; bio = info.bio
+            tags = info.tags; facts = info.facts; about = info.about; socials = info.socials
+            teammate = info.teammate; backLine = info.backLine; notes = info.notes
+        }
+    }
+
     /// (이름표, 내용)
     private var notes: [(String, String)] {
+        if !info.notes.isEmpty { return info.notes.map { ($0.label, $0.text) } }
         var list: [(String, String)] = []
         if !info.tags.isEmpty { list.append((tr("관심사"), info.tags.prefix(6).joined(separator: " · "))) }
         if !info.about.isEmpty { list.append((tr("나"), info.about.joined(separator: " · "))) }
@@ -708,11 +927,12 @@ private struct CardBack: View {
                         .opacity(0.6)
                 }
 
-                Text(info.bio.isEmpty ? info.name : info.bio)
+                Text(info.backLine ?? (info.bio.isEmpty ? info.name : info.bio))
                     .font(.system(size: 28, weight: .heavy))
                     .tracking(-0.7)
                     .lineSpacing(1)
-                    .lineLimit(4)
+                    // 칸을 직접 정한 카드(후보 팀)는 칸이 많아서 큰 글을 두 줄로 줄인다.
+                    .lineLimit(info.notes.isEmpty ? 4 : 2)
                     .minimumScaleFactor(0.5)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 28)
@@ -727,7 +947,7 @@ private struct CardBack: View {
                                 .opacity(0.5)
                             Text(note.1)
                                 .font(.system(size: 13, weight: .semibold))
-                                .lineLimit(3)
+                                .lineLimit(info.notes.isEmpty ? 3 : 2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

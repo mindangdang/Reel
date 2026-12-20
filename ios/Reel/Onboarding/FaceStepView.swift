@@ -76,7 +76,8 @@ struct FaceStepView: View {
     private var viewfinder: some View {
         ZStack {
             TickRing().stroke(.primary.opacity(0.18), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-            TickRing(amount: ring).stroke(ReelBrand.ring, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            // 눈금은 색 없이 바탕과 반대되는 밝기 하나로 찬다 (2026-12-20 사용자 요청: 무지개색 대신 무채색).
+            TickRing(amount: ring).stroke(.primary, style: StrokeStyle(lineWidth: 3, lineCap: .round))
 
             Group {
                 if let candidate {

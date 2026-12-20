@@ -63,12 +63,14 @@ final class OnboardingModel {
     /// 그래서 PASS에서 걸린 사람이 생일을 직접 적는 길로 돌아 들어올 수 없다.
     /// 기기에만 남는 기록이라 앱을 지우면 사라진다. 서버가 PASS 결과로 같은 사람을 막아야 완전하다.
     static let underageKey = "reel.onboarding.passUnderage"
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     private(set) var isUnderageByPass = false
 
     func recordUnderage() {
         isUnderageByPass = true
         defaults.set(true, forKey: Self.underageKey)
+        // 가입할 수 없으니 이어하기용으로 남겨 둔 전화번호·사진도 지운다.
+        clearDraft()
     }
 
     /// 시연과 시험에서만 쓴다.
@@ -77,7 +79,10 @@ final class OnboardingModel {
         defaults.removeObject(forKey: Self.underageKey)
     }
 
-    var path: [OnboardingStep] = []
+    /// 지나온 단계. 바뀔 때마다 적던 내용을 이 기기에 남겨서, 앱을 껐다 켜도 이어서 할 수 있게 한다(OnboardingDraft.swift).
+    var path: [OnboardingStep] = [] {
+        didSet { if path != oldValue { saveDraft() } }
+    }
     var provider: AuthProvider = .apple
     /// 필수 약관에 동의했는지. 동의하기 전에는 어떤 개인정보 단계로도 넘어가지 않는다.
     var hasConsented = false
@@ -254,6 +259,8 @@ final class OnboardingModel {
         acceptsMarketing = false
         clearExtras()
         didAskNotification = false
+        // 처음부터 다시 시작하면 이어하기용으로 남겨 둔 것도 지운다.
+        clearDraft()
     }
 
     /// 선택 정보를 모두 비운다 (건너뛰기).
@@ -377,13 +384,18 @@ final class OnboardingModel {
             store.acceptedInvite = inviter
         }
         // 이미 수락한 친구는 수락한 채로 둔다("친구 초대하기"로 돌아왔다가 다시 끝낸 경우).
-        let accepted = Set(store.invited.filter(\.hasAccepted).map(\.id))
-        store.invited = invited.map {
-            let phone = invitePhone(of: $0)
-            return InvitedFriend(id: phone, name: $0.shownName, photo: $0.member?.photo ?? $0.photo, isMember: $0.member != nil, hasAccepted: accepted.contains(phone))
+        // 이 팀에 이미 초대해 둔 친구는 수락·거절 표시까지 그대로 두고, 새로 초대한 친구만 뒤에 붙인다.
+        var merged = store.invited
+        for friend in invited {
+            let phone = invitePhone(of: friend)
+            guard !merged.contains(where: { $0.id == phone }) else { continue }
+            merged.append(InvitedFriend(id: phone, name: friend.shownName, photo: friend.member?.photo ?? friend.photo, isMember: friend.member != nil))
         }
+        store.invited = merged
         store.createTeam(tagline: user.bio)
         store.phase = .main
+        // 가입이 끝났으니 이어하기용으로 남겨 둔 것은 지운다.
+        clearDraft()
         // 초대 링크는 한 번 쓰면 끝이다. 로그아웃한 뒤 시작 화면에 예전 초대가 다시 보이지 않게 지운다.
         inviter = nil
     }

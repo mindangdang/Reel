@@ -6,27 +6,48 @@ import UserNotifications
 // MARK: - 약속 올리기
 
 /// "약속 올리기"를 누르면 화면을 덮는다. 약속 내용(날짜·하고 싶은 것·장소)이 하나씩 우리 팀 속으로 빨려 들어가고,
-/// 저장이 끝나면 팀이 위로 날아오른다. 그 팀이 다음 화면(찾는 중) 한가운데로 내려앉는다.
-/// 진동: 내용이 들어갈 때마다 톡, 날아오를 때 성공 진동(TeamFlowView.savePlan).
+/// 저장이 끝나면 팀이 다음 화면(찾는 중)에서 놓일 자리로 그대로 옮겨 가며 커진다. 그동안 이 화면의 바탕이 걷혀 다음 화면이 드러난다.
+/// 화면 밖으로 날아갔다가 다시 내려오지 않는다: 같은 팀이 끊기지 않고 한 번에 제자리를 찾는다 (2026-12-20 사용자 지적: 내려오는 게 부자연스럽다).
+/// 진동: 내용이 들어갈 때마다 톡, 옮겨 갈 때 성공 진동(TeamFlowView.savePlan).
 struct PlanLaunchView: View {
     enum Phase { case gathering, lifting }
-    /// 내용이 다 모일 때까지 걸리는 시간과 날아오르는 시간
+    /// 내용이 다 모일 때까지 걸리는 시간과 제자리로 옮겨 가는 시간
     static let gatherTime = 1.65
-    static let liftTime = 0.5
+    static let liftTime = 0.85
+    private static let pairSize: CGFloat = 92
 
     let phase: Phase
     let items: [String]
     let me: UIImage?
     let mate: UIImage?
+    /// 찾는 화면에서 우리 팀이 놓일 자리(화면 전체 좌표). 아직 모르면 그 자리에서 사라진다.
+    var spot: CGRect?
+    /// 이 화면에서 팀이 서 있는 자리의 한가운데(화면 전체 좌표)
+    @State private var home: CGPoint?
     @State private var isShown = false
     @State private var arrived = 0
     @State private var pop = 0
     @State private var isHolding = false
 
+    /// 옮겨 갈 때의 크기와 거리. 두 얼굴 묶음의 너비는 얼굴 크기의 2.1배다(TeamPair).
+    private var move: (scale: CGFloat, offset: CGSize) {
+        guard phase == .lifting, let spot, let home, spot.width > 0 else { return (1, .zero) }
+        return (spot.width / (Self.pairSize * 2.1), CGSize(width: spot.midX - home.x, height: spot.midY - home.y))
+    }
+
     var body: some View {
         ZStack {
             ReelBrand.background.ignoresSafeArea()
+                // 팀이 옮겨 가는 동안 바탕이 걷힌다. 앞 화면이 사라질 틈을 조금 준 뒤에 걷기 시작한다.
+                .opacity(phase == .lifting ? 0 : 1)
+                .animation(.easeInOut(duration: 0.42).delay(0.26), value: phase)
             ZStack {
+                // 팀이 서 있는 자리를 재는 표시
+                Color.clear.frame(width: 1, height: 1)
+                    .onGeometryChange(for: CGPoint.self) { proxy in
+                        let frame = proxy.frame(in: .global)
+                        return CGPoint(x: frame.midX, y: frame.midY)
+                    } action: { home = $0 }
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                     let isIn = index < arrived
                     Text(item)
@@ -39,7 +60,7 @@ struct PlanLaunchView: View {
                         .opacity(isIn ? 0 : isShown ? 1 : 0)
                         .offset(y: isIn ? 0 : 108 + CGFloat(index) * 60)
                 }
-                TeamPair(me: me, mate: mate, size: 92)
+                TeamPair(me: me, mate: mate, size: Self.pairSize)
                     .keyframeAnimator(initialValue: CGFloat(1), trigger: pop) { content, scale in
                         content.scaleEffect(scale)
                     } keyframes: { _ in
@@ -48,13 +69,14 @@ struct PlanLaunchView: View {
                     }
                     // 저장을 기다리는 동안에는 천천히 숨 쉰다.
                     .scaleEffect(isHolding && phase == .gathering ? 1.05 : 1)
-                    // 날아오른다: 위아래로 길쭉해지며 화면 위로 빠져나간다.
-                    .scaleEffect(x: phase == .lifting ? 0.78 : 1, y: phase == .lifting ? 1.22 : 1)
-                    .offset(y: phase == .lifting ? -820 : 0)
+                    // 찾는 화면의 제자리로 옮겨 가며 그 크기가 된다.
+                    .scaleEffect(move.scale)
+                    .offset(move.offset)
             }
             .offset(y: -40)
         }
-        .animation(.easeIn(duration: Self.liftTime), value: phase)
+        .animation(.spring(duration: Self.liftTime, bounce: 0.1), value: phase)
+        .animation(.spring(duration: 0.4, bounce: 0), value: spot)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("약속을 올리고 있어요"))
         .accessibilityAddTraits(.isModal)
@@ -76,13 +98,25 @@ struct PlanLaunchView: View {
 
 // MARK: - 맞는 팀을 찾는 중
 
-/// 약속을 올린 뒤의 화면. 우리 팀이 한가운데 떠 있고, 뒤에서 파란 빛이 천천히 돌며 흐른다.
+/// 약속을 올린 뒤의 화면. 우리 팀이 한가운데 떠 있고, 뒤에서 색 없는 빛이 천천히 돌며 흐른다.
 /// 그 아래에서 "AI가 살펴보는 중"이라는 말이 몇 초마다 바뀌고, 글자 위로 빛이 지나간다.
 /// 찾으면 알림으로 알려 주니 앱을 나가도 된다고 말하고, 알림이 꺼져 있으면 켜는 버튼을 보여 준다.
 /// 팀원 얼굴을 누르면 팀원 프로필이 열리고, "수정하기"로 올린 약속을 고칠 수 있다.
 /// (2026-12-19 사용자 요청: 둘레를 돌던 다른 팀 방울들은 없애고 다른 움직임으로 바꿨다.)
 struct TeamSearchView: View {
+    /// 찾는 중에 알릴 일. 막다른 화면을 따로 두지 않고, 이 화면에 머문 채 말과 할 수 있는 일만 바뀐다
+    /// (2026-12-20 사용자 지적: 아이콘 하나만 있는 "찾지 못했어요" 화면은 별로다). 그동안에도 계속 찾는다.
+    enum Pause {
+        /// 지난 후보와 이어지지 않았다.
+        case missed
+        /// 이번에는 맞는 팀이 없었다.
+        case empty
+    }
+
     let team: TeamProfile
+    var pause: Pause?
+    /// 장소부터 고치러 간다. 없으면 그 줄을 보이지 않는다.
+    var onEditPlace: (() -> Void)?
     /// 올린 약속을 줄인 말들 (날짜, 하고 싶은 것, 장소)
     let summary: [String]
     let me: UIImage?
@@ -91,11 +125,16 @@ struct TeamSearchView: View {
     let wait: TimeInterval?
     let onEdit: () -> Void
     let onMate: () -> Void
-    @Environment(AppStore.self) private var store
+    /// 약속 올리는 화면의 팀이 이 화면의 제자리로 옮겨 오는 중. 그동안 이 화면의 팀은 감춰 두고, 다 오면 그 자리에서 바로 이어받는다.
+    var isArriving = false
+    /// 우리 팀이 놓인 자리(화면 전체 좌표)를 알려 준다. 옮겨 오는 팀이 이 자리를 향한다.
+    var onPairFrame: ((CGRect) -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
-    @State private var hasLanded = false
+    /// 팀이 자리를 잡았다. 그 뒤에 빛이 번지고 팀이 천천히 떠 있기 시작한다.
+    @State private var isSettled = false
+    @State private var wasArriving = false
     @State private var floats = false
     @State private var start = Date.now
     @State private var alerts: UNAuthorizationStatus?
@@ -107,25 +146,25 @@ struct TeamSearchView: View {
     private var faceSize: CGFloat { isCompact ? 84 : 116 }
 
     var body: some View {
-        TeamPage(title: tr("우리 팀과 맞는 팀을\n찾고 있어요"), subtitle: tr("찾으면 알림으로 알려 드릴게요.\n앱을 나가도 괜찮아요.")) {
+        TeamPage(title: title, subtitle: subtitle) {
             VStack(spacing: isCompact ? 10 : 18) {
                 ZStack {
+                    // 팀이 자리를 잡으면 그 뒤에서 빛이 천천히 번져 나온다.
                     SearchHalo(start: start)
-                        .scaleEffect(isCompact ? 0.72 : 1)
-                        .opacity(hasLanded ? 1 : 0)
+                        .scaleEffect((isCompact ? 0.72 : 1) * (isSettled ? 1 : 0.8))
+                        .opacity(isSettled ? 1 : 0)
                     pair
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if isArriving { onPairFrame?($0) } }
                         // 제자리에서 천천히 떠 있다.
                         .offset(y: floats ? -5 : 5)
-                        // 위로 날아올랐던 팀이 조금 위에서 작고 흐릿하게 나타나 천천히 내려앉는다. 멀리서 뚝 떨어지거나 튕기지 않는다.
-                        .scaleEffect(hasLanded ? 1 : 0.7)
-                        .opacity(hasLanded ? 1 : 0)
-                        .offset(y: hasLanded ? 0 : -96)
+                        // 옮겨 오는 팀이 다 올 때까지는 감춰 두었다가, 온 순간 그대로 이어받는다(움직임 없이 바로).
+                        .opacity(isArriving ? 0 : 1)
+                        .animation(nil, value: isArriving)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: isCompact ? 168 : 250)
 
                 SearchNote(start: start)
-                    .opacity(hasLanded ? 1 : 0)
 
                 VStack(spacing: 10) {
                     VStack(spacing: 6) {
@@ -137,24 +176,25 @@ struct TeamSearchView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .accessibilityElement(children: .combine)
-                    Button(action: onEdit) {
-                        // 아이콘 없이 글자만 둔다 (2026-12-19 사용자 요청: 연필 아이콘 넣지 말 것).
-                        Text(tr("수정하기"))
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 44)
-                            .contentShape(Capsule())
-                            .onboardingGlass(in: Capsule())
-                    }
-                    .buttonStyle(TapStyle())
-                    .accessibilityHint(tr("올린 약속을 고쳐요"))
+                    if pause == .empty {
+                        // 맞는 팀이 없었을 때는 더 빨리 만나는 길 두 가지를 바로 누를 수 있게 둔다.
+                        ChipFlowLayout(spacing: 6) {
+                            WaitAction(symbol: "calendar.badge.plus", title: tr("되는 날 더 고르기"), action: onEdit)
+                            if let onEditPlace { WaitAction(symbol: "map", title: tr("만날 곳 넓히기"), action: onEditPlace) }
+                        }
+                        .frame(maxWidth: 330)
+                        .padding(.top, 8)
+                    } else {
+                    // 글자형 버튼 (2026-12-20 밤 사용자 지적: 알약 버튼 말고 가볍게 텍스트형으로).
+                    WaitAction(symbol: "", title: tr("수정하기"), action: onEdit)
+                        .accessibilityHint(tr("올린 약속을 고쳐요"))
                     // 서버가 알려 주면 보인다. 늦게 와도 다른 것들이 밀리지 않게 자리는 늘 잡아 둔다.
                     Text(waitText.map { tr("예상 대기 시간 \($0)") } ?? "\u{00A0}")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.secondary)
                         .opacity(waitText == nil ? 0 : 1)
                         .accessibilityHidden(waitText == nil)
+                    }
                 }
             }
         } footer: {
@@ -172,38 +212,41 @@ struct TeamSearchView: View {
                 } label: { OnboardingSecondaryLabel(title: tr("설정에서 알림 켜기")) }
                     .onboardingSecondaryButton()
             }
-            #if DEBUG || REEL_DEMO
-            // 홈 화면이 붙기 전이라, 시연 빌드에서는 여기서 처음으로 돌아갈 수 있게 둔다.
-            Button {
-                store.inviter = nil
-                store.invited = []
-                store.acceptedInvite = nil
-                store.team = nil
-                store.plan = nil
-                store.phase = .welcome
-            } label: { OnboardingSecondaryLabel(title: tr("처음으로")) }
-                .onboardingSecondaryButton()
-            #endif
         }
         // 이 화면은 위쪽 막대가 없어서 화면 높이가 그대로 잡힌다(iPhone SE는 647, 그다음으로 낮은 기기는 760 이상).
         .onGeometryChange(for: Bool.self) { $0.size.height < 700 } action: { isCompact = $0 }
-        .task {
-            await readAlerts()
-            guard !hasLanded else { return }
-            if reduceMotion { hasLanded = true; return }
-            // 위로 날아오른 팀이 내려앉는다. 다 내려앉을 즈음 부드럽게 한 번 울린다.
-            try? await Task.sleep(for: .milliseconds(120))
-            hasLanded = true
-            guard (try? await Task.sleep(for: .milliseconds(620))) != nil else { return }
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7)
-            guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+        .task { await readAlerts() }
+        .task(id: isArriving) {
+            if isArriving { wasArriving = true; return }
+            guard !isSettled else { return }
+            // 같은 자리에서 말만 바뀐 것이면(이어지지 않았을 때 등) 빛이 다시 번지지 않는다.
+            if reduceMotion || pause != nil { isSettled = true; return }
+            // 옮겨 온 팀이 자리를 잡는 순간 부드럽게 한 번 울린다.
+            if wasArriving { UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7) }
+            withAnimation(.easeOut(duration: 1.4)) { isSettled = true }
+            guard (try? await Task.sleep(for: .milliseconds(450))) != nil else { return }
             withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) { floats = true }
         }
         // 설정에서 알림을 켜고 돌아오면 버튼을 지운다.
         .onChange(of: scenePhase) { if scenePhase == .active { Task { await readAlerts() } } }
-        .animation(.spring(duration: 1.0, bounce: 0.1), value: hasLanded)
         .animation(.rState, value: alerts)
         .animation(.rState, value: wait)
+    }
+
+    private var title: String {
+        switch pause {
+        case .missed: tr("이번엔 이어지지 않았어요\n다음 팀을 찾고 있어요")
+        case .empty: tr("아직 딱 맞는 팀이 없어요\n계속 찾고 있어요")
+        case nil: tr("우리 팀과 맞는 팀을\n찾고 있어요")
+        }
+    }
+
+    private var subtitle: String {
+        switch pause {
+        case .missed: tr("크레딧은 줄지 않았어요.\n찾으면 알림으로 알려 드릴게요.")
+        case .empty: tr("되는 날이나 만날 곳을 넓히면\n더 빨리 만날 수 있어요.")
+        case nil: tr("찾으면 알림으로 알려 드릴게요.\n앱을 나가도 괜찮아요.")
+        }
     }
 
     /// 나와 팀원. 팀원 얼굴은 눌러서 프로필을 볼 수 있다.
@@ -236,15 +279,14 @@ struct TeamSearchView: View {
     }
 }
 
-/// 우리 팀 뒤에서 흐르는 빛. 파란 계열의 빛 덩어리들이 서로 반대 방향으로 천천히 돌면서 밝아졌다 어두워진다.
-/// 무언가를 계속 살펴보고 있다는 느낌을 준다. 고리나 선 없이 흐릿한 빛만 쓴다.
+/// 우리 팀 뒤에서 흐르는 빛. 색 없는 빛 덩어리들이 서로 반대 방향으로 천천히 돌면서 밝아졌다 어두워진다
+/// (2026-12-20 사용자 요청: 파란 불빛을 무채색으로). 무언가를 계속 살펴보고 있다는 느낌을 준다. 고리나 선 없이 흐릿한 빛만 쓴다.
 struct SearchHalo: View {
     let start: Date
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
-    private static let sky = Color(red: 0.55, green: 0.82, blue: 1)
-    private static let deep = Color(red: 0.22, green: 0.38, blue: 1)
+    private static func light(_ amount: Double) -> Color { ReelBrand.glow.opacity(amount) }
 
     var body: some View {
         // 앱이 앞에 있을 때만 움직인다.
@@ -253,17 +295,17 @@ struct SearchHalo: View {
             let wave = sin(time * 1.1)
             ZStack {
                 Ellipse()
-                    .fill(AngularGradient(colors: [ReelBrand.accent, Self.sky.opacity(0.12), Self.deep, ReelBrand.accent.opacity(0.08), Self.sky, ReelBrand.accent],
+                    .fill(AngularGradient(colors: [Self.light(1), Self.light(0.1), Self.light(0.62), Self.light(0.06), Self.light(0.85), Self.light(1)],
                                           center: .center, angle: .radians(time * 0.75)))
                     .frame(width: 340, height: 230)
                     .blur(radius: 46)
-                    .opacity(0.46 + 0.08 * wave)
+                    .opacity(0.17 + 0.03 * wave)
                 Ellipse()
-                    .fill(AngularGradient(colors: [Self.sky, ReelBrand.accent.opacity(0.08), ReelBrand.accent, Self.sky.opacity(0.08), Self.sky],
+                    .fill(AngularGradient(colors: [Self.light(0.9), Self.light(0.06), Self.light(1), Self.light(0.06), Self.light(0.9)],
                                           center: .center, angle: .radians(1 - time * 1.2)))
                     .frame(width: 260, height: 176)
                     .blur(radius: 30)
-                    .opacity(0.5 + 0.1 * wave)
+                    .opacity(0.16 + 0.04 * wave)
             }
             .scaleEffect(1 + 0.05 * wave)
         }
@@ -272,7 +314,7 @@ struct SearchHalo: View {
     }
 }
 
-/// "AI가 살펴보고 있어요"라는 말. 몇 초마다 다음 말로 바뀌고, 글자 위로 파란 빛이 왼쪽에서 오른쪽으로 지나간다.
+/// "AI가 살펴보고 있어요"라는 말. 몇 초마다 다음 말로 바뀌고, 글자 위로 색 없는 밝은 빛이 왼쪽에서 오른쪽으로 지나간다.
 /// (2026-12-19 사용자 요청: AI가 계속 살펴보는 중이라는 말을 여러 개 번갈아 띄운다.)
 private struct SearchNote: View {
     let start: Date
@@ -313,7 +355,7 @@ private struct SearchNote: View {
                 if let sweep {
                     let spot = -0.3 + 1.6 * sweep
                     words
-                        .foregroundStyle(ReelBrand.accent)
+                        .foregroundStyle(.primary)
                         .mask {
                             LinearGradient(stops: [
                                 .init(color: .clear, location: min(max(spot - 0.28, 0), 1)),

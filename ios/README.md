@@ -1,6 +1,6 @@
 # Reel iOS (SwiftUI)
 
-Reel의 정식 iOS 앱을 SwiftUI로 만드는 출발점입니다. 지금은 가입(온보딩) 화면과 가입 직후의 팀 만들기 흐름까지만 있고, **아직 서버에 연결되지 않았습니다.** 모든 값은 기기 안에서만 움직이며, 서버(Supabase)와 기존 React Native 앱은 바꾸지 않았습니다.
+Reel의 정식 iOS 앱을 SwiftUI로 만드는 출발점입니다. 지금은 가입(온보딩)부터 팀 만들기, 후보 팀 고르기, 매칭, 두 팀의 방, 홈(내 팀 목록·나)까지 화면이 있고, **아직 서버에 연결되지 않았습니다.** 모든 값은 기기 안에서만 움직이며, 서버(Supabase)와 기존 React Native 앱은 바꾸지 않았습니다.
 
 - 지원 OS: iOS 17 이상. iOS 26에서는 리퀴드 글래스를 쓰고, 그 아래 버전에서는 시스템 재질(material)로 대신합니다.
 - 개발 도구: Xcode 26 (아래 결과는 Xcode 26.0.1, iOS 26.0 시뮬레이터에서 확인)
@@ -22,7 +22,10 @@ Xcode 26에서 `ios/Reel.xcodeproj`를 열고 `Reel` 스킴을 iPhone 시뮬레�
 
 | 인자 | 하는 일 |
 | --- | --- |
-| `-teamstage waiting\|asked\|pending\|created\|profile\|days\|activity\|place\|ready` | 가입 뒤 팀 흐름의 그 화면부터 엽니다. 예시 친구와 이름(하늘)을 채워 둡니다. |
+| `-teamstage waiting\|asked\|pending\|created\|profile\|days\|hosted\|activity\|place\|ready\|candidates\|voted\|matched\|missed\|empty\|room` | 가입 뒤 팀 흐름의 그 화면부터 엽니다. 예시 친구와 이름(하늘)을 채워 둡니다. `candidates`부터는 후보 팀·매칭·방 화면입니다. |
+| `-teamguest YES` | `-teamstage`와 함께 쓰면 초대받은 쪽(호스트가 아닌 팀원)의 화면을 봅니다. |
+| `-home YES` `-teams <수>` | 홈(내 팀 목록)부터 엽니다. 팀을 그 수만큼 채워 둡니다. |
+| `-plainedges YES` | 화면 위아래 가장자리의 점점 흐려지는 효과를 끄고 예전 방식으로 봅니다(비교용). |
 | `-teamfriends 0…5` | `-teamstage`와 함께 쓰면 초대한 친구 수를 바꿉니다(기본 2명). |
 | `-teamcurtain YES` | `-teamstage`와 함께 쓰면 시작 애니메이션(로고가 그려지고 그 속으로 들어감)부터 보여 줍니다. 없으면 건너뜁니다. |
 | `-noaccept YES` | 시연 서비스에서 아무도 초대를 수락하지 않습니다(답장 기다리는 화면을 오래 볼 때). |
@@ -32,13 +35,30 @@ Xcode 26에서 `ios/Reel.xcodeproj`를 열고 `Reel` 스킴을 iPhone 시뮬레�
 | `-cardturn <라디안>` | 완성 카드를 그 각도만큼 돌린 채로 세워 둡니다(예: `0.5`). `-cardback YES`는 뒷면부터 보여 줍니다. |
 | `-cutout <사람 png> -cutoutbg <배경 png>` | 미리 나눠 둔 사람·배경 그림으로 카드의 사람 오려 내기를 흉내 냅니다(시뮬레이터에서는 오려 내기가 동작하지 않기 때문). |
 
+## 실기기(아이폰)에서 실행
+
+서버가 없어도 Debug·Demo 빌드는 시연 자료로 처음부터 끝까지 눌러 볼 수 있습니다. 아이폰을 맥에 연결하고 다음을 실행합니다.
+
+```
+cd ios
+./run-on-device.sh <애플 개발자 팀 ID>
+```
+
+- 팀 ID는 Xcode > Settings > Accounts에서 로그인한 계정의 팀 ID(영문·숫자 10자)입니다. 무료 계정(Personal Team)도 됩니다. 팀 ID와 번들 ID는 명령줄로만 넘기고 프로젝트 파일에는 적지 않습니다.
+- 서명에서 "번들 ID를 쓸 수 없다"는 오류가 나면 그 ID가 다른 팀에 이미 등록된 것입니다. 두 번째 인자로 나만 쓰는 값을 넣습니다: `./run-on-device.sh <팀 ID> app.reel.onboarding.<내이름>`
+- 세 번째 인자는 `Debug`(기본) 또는 `Demo`, 네 번째 인자는 기기 ID(여러 대가 연결돼 있을 때)입니다.
+- 처음이면 아이폰에서 "이 컴퓨터를 신뢰"를 누르고 설정 > 개인정보 보호 및 보안 > 개발자 모드를 켭니다. 무료 계정으로 처음 깔았다면 설정 > 일반 > VPN 및 기기 관리에서 개발자를 신뢰해야 앱이 열립니다.
+- Xcode에서 직접 하려면 `Reel.xcodeproj`를 열고 Reel 타깃의 Signing & Capabilities에서 Team을 고른 뒤 아이폰을 골라 실행합니다(그 변경은 커밋하지 않습니다).
+
+Release 빌드는 서버가 없으면 로그인에서 막히므로 실기기 확인에는 Debug나 Demo를 씁니다.
+
 ## 빌드 종류: Debug, Demo, Release
 
 서버가 아직 없어서, 서버와 닿는 일은 모두 `OnboardingService`라는 약속을 거칩니다. 빌드 종류에 따라 그 자리에 들어가는 것이 다릅니다.
 
 | 빌드 | 들어가는 서비스 | 동작 |
 | --- | --- | --- |
-| Debug (개발) | `DemoOnboardingService` | 문자·PASS·얼굴 확인·초대·가입 저장이 잠깐 기다린 뒤 가짜로 성공합니다. 파란 버튼을 길게 누르면 실패 상황을 고를 수 있습니다. (꺼 둔 문자 인증 화면을 켜면 인증번호는 네 자리면 통과하고 `0000`만 틀린 번호로 다룹니다.) |
+| Debug (개발) | `DemoOnboardingService` | 문자·PASS·얼굴 확인·초대·가입 저장이 잠깐 기다린 뒤 가짜로 성공합니다. 파란 버튼을 길게 누르면 실패 상황을 고를 수 있습니다. (꺼 둔 문자 인증 화면을 켜면 인증번호는 여섯 자리면 통과하고 `000000`만 틀린 번호로 다룹니다.) |
 | Demo (시연용) | `DemoOnboardingService` | Release와 같은 최적화에 `REEL_DEMO` 조건만 더한 빌드입니다. 다른 사람에게 흐름을 보여 줄 때 씁니다. 앱 이름이 "Reel Demo"로 보입니다. |
 | Release (출시) | `UnconnectedOnboardingService` | 가짜로 성공하는 일이 없습니다. 로그인·가입을 누르면 "아직 서버에 연결되지 않은 빌드예요."로 막히고 그 뒤로 갈 수 없습니다. |
 
@@ -56,7 +76,7 @@ Xcode 26에서 `ios/Reel.xcodeproj`를 열고 `Reel` 스킴을 iPhone 시뮬레�
 | 6 | 닉네임, 자기소개 | `OnboardingFlowView` | `nickname` `bio` |
 | 7 | 관심사 | `InterestsStepView` `InterestCatalog` `InterestSearch` | `interests` |
 | 8 | 선택 정보(건너뛰기 가능) | `FinishStepViews`의 `ExtrasStepView` | `height` `mbti` `school` `major` `job` `traits` `friendsSay` `socials` `drinking` `smoking` `exercise` |
-| 9 | 카드 만드는 중(Reel 로고가 그려짐) → 카드가 튀어나오며 돌아서서 완성 카드 | `FinishStepViews`의 `DoneStepView`, `ProfileCard.swift` | 프로필 저장(`saveProfile`) |
+| 9 | 카드 만드는 중(Reel 로고가 그려짐) → 로고가 카드 뒷면의 로고가 되고 카드가 한 번 돌아서며 완성 카드 | `FinishStepViews`의 `DoneStepView`, `ProfileCard.swift` | 프로필 저장(`saveProfile`) |
 | 10 | 친구 초대(마지막) | `FriendStepView` | `invited`, 가입 저장 |
 | 11 | 가입 뒤 팀 흐름(화면만) | `Team/` 아래 네 파일 | `AppStore`의 `invited` `pendingInvite` `acceptedInvite` `inviter` `team` `plan` |
 
@@ -64,7 +84,7 @@ Xcode 26에서 `ios/Reel.xcodeproj`를 열고 `Reel` 스킴을 iPhone 시뮬레�
 
 **동의가 먼저입니다.** PASS(전화번호·성별·나이)·얼굴 사진·위치·연락처를 받는 화면은 필수 항목에 동의한 뒤에만 열립니다(`OnboardingModel.advance`가 동의 전에는 움직이지 않습니다). iOS의 위치 권한 창은 서비스 동의와 별개로, 지역 화면에 왔을 때 묻습니다. 주소록은 시스템 선택 창을 써서 권한을 묻지 않고, 고른 사람의 정보만 앱에 옵니다. 동의 기록을 서버에 남기는 일과 약관 전문은 아직 없습니다.
 
-**친구 초대는 완성 카드를 본 뒤 가장 마지막에 합니다.** 초대를 보낸 직후에 알림 허용을 묻고, 마지막 버튼("시작하기" 또는 "나중에")에서 가입을 저장하고 앱으로 들어갑니다. 초대 링크로 들어온 사람은 이미 팀이 있어서 친구 초대가 없고, 완성 카드의 "시작하기"에서 가입이 끝납니다. 그래서 완성 카드의 "○○ 님과 한 팀"은 초대 링크로 들어온 사람에게만 보입니다.
+**친구 초대는 완성 카드를 본 뒤 가장 마지막에 합니다.** 초대를 보낸 직후에 알림 허용을 묻고, 마지막 버튼("시작하기")에서 가입을 저장하고 앱으로 들어갑니다. **친구 초대는 건너뛸 수 없습니다**(2026-12-20: "나중에" 버튼을 없앴습니다). 초대 링크로 들어온 사람은 이미 팀이 있어서 친구 초대가 없고, 완성 카드의 "시작하기"에서 가입이 끝납니다. 그래서 완성 카드의 "○○ 님과 한 팀"은 초대 링크로 들어온 사람에게만 보입니다.
 
 **초대는 받는 사람에 따라 다른 길로 갑니다**(`sendInvites`). 아직 Reel에 없는 번호에는 서버가 문자를 보냅니다. 예: "○○ 님이 Reel 팀원으로 초대했어요. 아래 링크를 눌러 함께해요. <초대 링크>". 이미 가입한 번호에는 앱 푸시 알림을 보내고, 알림을 누르면 앱이 `AppStore.pendingInvite`에 그 초대를 넣어 "○○ 님이 팀원으로 초대했어요" 화면(수락하기·다음에)을 엽니다. 친구 초대 화면의 안내 문구도 어느 길로 보냈는지(문자, Reel 알림, 둘 다) 알려 줍니다. 친구 얼굴 사진이 없으면 색 동그라미에 첫 글자 대신 앱 기본 프로필 그림(`DefaultProfile`)을 씁니다.
 
@@ -87,6 +107,29 @@ Xcode 26에서 `ios/Reel.xcodeproj`를 열고 `Reel` 스킴을 iPhone 시뮬레�
 5. 푸시로 초대를 받은 기존 회원에게는 `pendingInvite`가 있으면 "팀원으로 초대했어요" 화면부터 열리고, 답은 `answerInvite(token:accept:)`로 보냅니다. 수락한 뒤에는(초대 링크로 가입한 사람도 같음) "○○ 님이 팀을 정하면 알림으로 알려 드릴게요" 화면(`TeamPendingView`)에서 `waitForInviterChoice`를 기다립니다.
 
 시연 서비스의 `register`는 늘 팀원 없이(nil) 가입을 끝냅니다. 답장 기다리기 화면에서는 약 3.5초 뒤부터 초대한 친구가 한 명씩 수락한 것으로 보고, 초대 링크로 들어온 사람은 약 3.5초 뒤 초대한 친구가 골라 준 것으로 봅니다.
+
+### 2026-12-20에 더해진 화면 (화면만, 시연 자료로 동작)
+
+서버와 닿는 일은 `MeetService`(`Match/MeetService.swift`)라는 약속을 거치고, Debug·Demo에서는 `DemoMeetService`가 가짜로 답합니다. Release에는 연결된 구현이 없습니다.
+
+| 화면 | 파일 | 메모 |
+| --- | --- | --- |
+| 호스트 규칙 | `Team/TeamFlowView.swift` `Team/TeamWaitingViews.swift` | 초대를 보낸 사람이 호스트이고 첫 약속(팀 이름·하고 싶은 것·장소)을 정합니다. 되는 날은 각자 고릅니다. 팀원은 `saveMyDays`로 되는 날만 올리고 `waitForHostPlan`으로 호스트의 약속을 기다립니다. 첫 약속이 올라온 뒤에는 팀원도 고칠 수 있습니다(나중에 저장한 값이 남음). |
+| 후보 팀 고르기 | `Match/CandidateViews.swift`의 `CandidatesView` | 팀마다 카드 한 장. 앞면에는 **두 사람의 프로필 사진**이 가득 깔리고 그 위에 팀 이름, 뒷면에는 겹치는 날·하고 싶은 것·동네·두 사람 소개. 꾹 눌러 고릅니다. |
+| 답 기다리기 | `VoteStatusView` | 후보 카드를 부채꼴로 펼쳐, 누가 어떤 팀을 골랐는지 보여 줍니다. |
+| 매칭됨 | `MatchedView` `MeetMembersView` | 엎어진 카드 두 장이 만나 뒤집힙니다. 버튼은 "○○ 팀 알아보기"이고, **상대 팀 두 사람의 프로필 카드를 한 명씩 다 봐야** "채팅 시작하기"로 방에 들어갑니다. |
+| 방 | `Room/RoomView.swift` `Room/RoomPlanViews.swift` | 대화, 오늘의 질문, 약속 제안 → 네 명 동의 → 만나는 날 체크인. |
+| 홈 | `Home/HomeView.swift` `Home/MeView.swift` | 내 팀 목록, 새 팀 만들기, 다녀온 모임, 나. |
+
+서버를 붙일 때 필요한 것:
+
+- 후보 팀과 매칭 결과에는 팀원마다 이름·나이·한 줄 소개·관심사·**프로필 사진**이 함께 와야 합니다(`MatchPerson`). 후보 카드와 매칭 뒤 팀원 카드가 사진을 바탕으로 씁니다. 시연 자료에는 사진이 없어서 그림으로 그린 얼굴(`DemoFace`)을 넣었습니다.
+- "상대 팀원 카드를 다 봤다"는 지금 화면 안에서만 기억합니다. 앱을 다시 켰을 때 또 보여 줄지(서버에 기록할지)는 정하지 않았습니다.
+- 호스트 규칙에서 두 사람이 동시에 약속을 고칠 때 어느 쪽을 남길지(지금 화면은 나중 저장이 남는다고 가정)는 서버에서 정해야 합니다.
+
+**주의: 가장자리 흐림은 공개되지 않은 시스템 기능을 씁니다.** 화면 위아래에서 내용이 점점 흐려지며 사라지는 효과(`Onboarding/ProgressiveBlur.swift`)는 자리마다 흐림 세기를 다르게 해야 하는데 공개된 방법이 없어서, 시스템 안쪽 필터(`variableBlur`)를 이름으로 불러 씁니다. 앱 심사에서 문제가 될 수 있습니다. `ProgressiveBlur.isEnabled`를 `false`로 바꾸면 공개 기능만 쓰는 예전 방식으로 돌아갑니다. 출시 전에 결정이 필요합니다.
+
+이 화면들은 2026-12-20에 시뮬레이터(어두운 화면)에서 눌러 확인했고, 화면 시험(`ReelUITests`)에는 아직 들어 있지 않습니다. 밝은 화면·작은 화면·움직임 줄이기는 이번에 다시 보지 않았습니다.
 
 ### 전화번호 인증으로 가입하는 길
 
@@ -153,7 +196,7 @@ xcodebuild test -project Reel.xcodeproj -scheme Reel -destination 'platform=iOS 
 ```
 
 - `ReelTests` (단위 시험): 단계 이동, 뒤로가기, 입력 검증, 지역 이름과 GPS의 독립성, 시연 격리(연결 전 서비스는 새 함수까지 전부 막는지, 시연 서비스가 약속대로 움직이는지), 초대를 보낸 사람의 가입(팀원 없음 → 수락한 친구가 한 명씩 알려짐 → 고르기), 다시 보내도 친구가 겹치지 않는지, 초대 링크로 들어온 사람의 기다림, 활동 추천의 id, 가입 뒤 앱에 넘기는 초대 친구 목록, 팀원이 고른 날이 14일 안인지.
-- `ReelUITests` (화면 시험): ① 시작 → 가입 → 동의 → PASS 실패에서 다시 인증 → 얼굴 확인 → 지역 ② 선택 정보 건너뛰기 → 로고가 그려진 뒤 카드가 튀어나오며 완성 카드 → 친구 초대 "나중에" → 팀 흐름("아직 팀원이 없어요") ③ `-teamstage created`에서 팀 이름 → 되는 날 → 하고 싶은 것(추천 고르기) → 장소 → 약속 올림 → 상대 팀 찾는 화면 → 수정하기 → 취소 ④ `-teamstage waiting`에서 친구가 수락하면 그 친구를 골라 팀 만들기.
+- `ReelUITests` (화면 시험): ① 시작 → 가입 → 동의 → PASS 실패에서 다시 인증 → 얼굴 확인 → 지역 ② 선택 정보 건너뛰기 → 로고가 그려진 뒤 카드가 튀어나오며 완성 카드 → 친구 초대("나중에"가 없는지 확인) → `-teamstage waiting -teamfriends 0`으로 팀 흐름("아직 팀원이 없어요") ③ `-teamstage created`에서 팀 이름 → 되는 날 → 하고 싶은 것(추천 고르기) → 장소 → 약속 올림 → 상대 팀 찾는 화면 → 수정하기 → 취소 ④ `-teamstage waiting`에서 친구가 수락하면 그 친구를 골라 팀 만들기.
 
 ### CI
 

@@ -121,9 +121,13 @@ struct FriendStepView: View {
             }
         } footer: {
             OnboardingButtonPair {
-                Button(action: secondaryAction) { OnboardingSecondaryLabel(title: secondaryTitle) }
-                    .onboardingSecondaryButton()
-                    .disabled(isSending)
+                // 친구를 고르기 전에는 단추가 하나뿐이다. 건너뛸 수 없다: Reel은 친구를 초대해야 시작된다
+                // (2026-12-20 사용자 결정: "나중에" 단추 제거).
+                if model.hasInvited || !model.friends.isEmpty {
+                    Button(action: secondaryAction) { OnboardingSecondaryLabel(title: secondaryTitle) }
+                        .onboardingSecondaryButton()
+                        .disabled(isSending)
+                }
                 OnboardingPrimaryButton(
                     title: model.hasInvited ? tr("시작하기") : model.friends.isEmpty ? tr("주소록 열기") : tr("초대 보내기"),
                     showsArrow: model.hasInvited,
@@ -189,12 +193,10 @@ struct FriendStepView: View {
 
     private var secondaryTitle: String {
         if model.hasInvited { return tr("더 초대하기") }
-        if model.friends.isEmpty { return tr("나중에") }
         return model.friends.count < limit ? tr("더 고르기") : tr("다시 고르기")
     }
 
     private func secondaryAction() {
-        if model.friends.isEmpty, !model.hasInvited { complete(); return }
         choose(replacing: model.friends.count == limit)
     }
 

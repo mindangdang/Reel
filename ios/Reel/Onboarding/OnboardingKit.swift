@@ -8,13 +8,6 @@ import SwiftUI
 // MARK: 색
 
 enum ReelBrand {
-    /// 로고 그림에서 뽑은 네 색. 얼굴 확인 고리에 쓴다.
-    static let colors = [
-        Color(red: 0.20, green: 0.31, blue: 0.96),
-        Color(red: 0.94, green: 0.52, blue: 0.96),
-        Color(red: 0.96, green: 0.14, blue: 0.35),
-        Color(red: 0.96, green: 0.35, blue: 0.12)
-    ]
     /// 온보딩 바탕. 단색 하나다 (2026-12-18 사용자 결정).
     static let background = dynamic(light: UIColor.white, dark: UIColor(white: 0.067, alpha: 1))
     /// 주 버튼·선택·커서의 색 (2026-12-18 사용자 결정: 분홍으로 바꿨다가 파랑으로 되돌림).
@@ -24,9 +17,9 @@ enum ReelBrand {
     private static func dynamic(light: UIColor, dark: UIColor) -> Color {
         Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
     }
-    static var ring: AngularGradient {
-        AngularGradient(colors: colors + [colors[0]], center: .center, angle: .degrees(-90))
-    }
+    /// 화면 뒤에 번지는 빛. 색 없이 밝기만 쓴다 (2026-12-20 사용자 요청: 파란 불빛을 전부 무채색으로).
+    /// 어두운 화면에서는 흰빛, 밝은 화면에서는 옅은 회색 그늘이다.
+    static let glow = dynamic(light: UIColor(white: 0.5, alpha: 1), dark: UIColor.white)
 }
 
 // MARK: 화면 틀
@@ -192,8 +185,8 @@ extension View {
             .padding(.top, 10)
             .padding(.bottom, 16)
             .frame(maxWidth: .infinity)
-            // 버튼이 있는 자리는 덮고, 그 위 22pt부터 옅어지기 시작한다.
-            .background { EdgeFade(edge: .bottom).padding(.top, -22).ignoresSafeArea(.container, edges: .bottom) }
+            // 버튼 위 72pt부터 서서히 녹아들기 시작한다.
+            .background { EdgeFade(edge: .bottom).padding(.top, -72).ignoresSafeArea(.container, edges: .bottom) }
             .modifier(LargeTextBacking())
         if #available(iOS 26.0, *) {
             safeAreaInset(edge: .bottom, spacing: 0) { content }.scrollEdgeEffectHidden(true, for: .bottom)
@@ -206,8 +199,8 @@ extension View {
     func onboardingTopFade() -> some View { modifier(TopFade()) }
 
     @ViewBuilder
-    func onboardingGlass<S: Shape>(in shape: S, selected: Bool = false, isFaded: Bool = false) -> some View {
-        let accent = ReelBrand.accent.opacity(isFaded ? 0.42 : 1)
+    func onboardingGlass<S: Shape>(in shape: S, selected: Bool = false, isFaded: Bool = false, tint: Color = ReelBrand.accent) -> some View {
+        let accent = tint.opacity(isFaded ? 0.42 : 1)
         if #available(iOS 26.0, *) {
             glassEffect(selected ? .regular.tint(accent).interactive() : .regular.interactive(), in: shape)
         } else {
@@ -216,27 +209,75 @@ extension View {
     }
 }
 
-/// 화면 위·아래 가장자리. 그 뒤로 지나가는 내용이 바탕색으로 스르륵 잦아든다.
-/// 가장자리 쪽은 바탕색으로 덮고, 화면 안쪽 끝 `feather`만큼만 흐려지며 옅어져서 경계선이 보이지 않는다.
-/// 버튼이나 제목 뒤에 뭉개진 내용이 비치지 않는다 (2026-12-19 사용자 지적: 시스템 흐림은 버튼 뒤로 내용이 그대로 보인다).
+/// 화면 위·아래 가장자리. 그 뒤로 지나가는 내용이 뒤 배경 흐림으로 부드럽게 흐려지며 사라지고 나타난다.
+/// 두 겹이다: (1) 흐림 — 화면 끝으로 갈수록 점점 더 흐려진다(`ProgressiveBlur`). 흐린 곳과 또렷한 곳 사이에 경계가 없다.
+/// (2) 바탕색 — 화면 맨 끝에서만 옅게 깔려 내용이 끝에서 잦아든다.
+/// 그래서 제목·버튼이 있는 자리에서도 지나가는 내용이 흐릿하게 그대로 비친다
+/// (2026-12-20 밤 사용자 지적: "아직도 답답하다, 더 투명하게, 백그라운드 블러로 부드럽게". 그 전에는 흐림 위에 바탕색을 34%+곱하기로 덮어
+/// 내용이 거의 보이지 않았다).
 struct EdgeFade: View {
     let edge: VerticalEdge
     /// 옅어지는 구간의 높이
-    var feather: CGFloat = 32
+    var feather: CGFloat = 96
     /// 옅어지는 구간의 진하기 (0이면 그 구간은 아무것도 덮지 않는다)
     var strength: CGFloat = 1
+    @Environment(\.colorScheme) private var scheme
+    /// 어두운 화면에서 재질이 바탕을 띄우는 만큼(0…1). 재서 맞춘 값이라, 바탕색이나 재질을 바꾸면 다시 재야 한다.
+    private static let lift = 21.0 / 255
 
     var body: some View {
+        GeometryReader { proxy in
+            let height = max(proxy.size.height, 1)
+            // 옅어지는 구간이 전체에서 차지하는 비율
+            let part = min(feather / height, 1)
+            // 맨 위에 있을 때(strength 0)는 옅어지는 구간을 건드리지 않는다: 그 자리에 있는 제목이 흐려지거나 옅어지지 않게.
+            let start = part * (1 - strength)
+            ZStack {
+                if ProgressiveBlur.isAvailable {
+                    // 안쪽 끝에서는 전혀 흐리지 않고, 화면 끝까지 아주 천천히 조금씩만 더 흐려진다. 세기는 약하게 둔다:
+                    // 세게 흐리면 지나가는 내용이 뭉개진 덩어리로 남아서 오히려 눈에 띈다 (2026-12-20 밤 사용자 지적: 더 연하고 더 자연스럽게 녹여내라).
+                    ProgressiveBlur(edge: edge, start: start, ramp: 1 - start, radius: 6)
+                } else {
+                    plain
+                }
+                // 내용은 흐려지는 것과 함께 바탕색 속으로 천천히 녹아든다. 처음과 끝이 모두 완만한 곡선이라 시작하는 자리가 보이지 않는다.
+                LinearGradient(
+                    stops: (0...12).map { step in
+                        // 안쪽 끝에서 잰 거리 (0…1)
+                        let inward = CGFloat(step) / 12
+                        // 구간의 3분의 2 지점에서 이미 다 녹는다: 흐려진 덩어리가 보이기 전에 바탕색이 먼저 덮는다.
+                        let part = min(max((inward - start) / max(1 - start, 0.01) * 1.5, 0), 1)
+                        let eased = part * part * (3 - 2 * part)
+                        return .init(color: ReelBrand.background.opacity(0.9 * eased), location: inward)
+                    },
+                    startPoint: edge == .top ? .bottom : .top, endPoint: edge == .top ? .top : .bottom
+                )
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// 예전 방식: 같은 세기의 재질 흐림을 옅게 겹친다. 점점 흐려지는 흐림(`ProgressiveBlur`)을 쓸 수 없을 때만 쓴다.
+    private var plain: some View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial)
-            ReelBrand.background.opacity(0.96)
+            if scheme == .dark {
+                // 재질은 어두운 바탕을 밝게 띄워서(밝기 17 → 38) 그 자리가 띠처럼 보인다. 띄운 만큼만 빼서 바탕 밝기로 되돌린다.
+                Color(white: 1 - Self.lift).blendMode(.plusDarker)
+            } else {
+                // 밝은 바탕에서는 반대로 재질이 살짝 어둡게 한다(255 → 245). 그만큼 더해서 되돌린다.
+                Color(white: 10.0 / 255).blendMode(.plusLighter)
+            }
         }
+        .compositingGroup()
         .mask {
             VStack(spacing: 0) {
                 if edge == .top { Color.black }
                 LinearGradient(
-                    stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.9), location: 0.2), .init(color: .black.opacity(0.62), location: 0.45),
-                            .init(color: .black.opacity(0.28), location: 0.72), .init(color: .black.opacity(0.08), location: 0.9), .init(color: .clear, location: 1)],
+                    stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.94), location: 0.12), .init(color: .black.opacity(0.8), location: 0.26),
+                            .init(color: .black.opacity(0.58), location: 0.42), .init(color: .black.opacity(0.36), location: 0.58), .init(color: .black.opacity(0.17), location: 0.74),
+                            .init(color: .black.opacity(0.05), location: 0.88), .init(color: .clear, location: 1)],
                     startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top
                 )
                 .frame(height: feather)
@@ -244,8 +285,6 @@ struct EdgeFade: View {
                 if edge == .bottom { Color.black }
             }
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
@@ -269,7 +308,7 @@ private struct TopFade: ViewModifier {
     }
 
     @ViewBuilder
-    private func fade(_ content: Content, strength: CGFloat, feather: CGFloat = 34) -> some View {
+    private func fade(_ content: Content, strength: CGFloat, feather: CGFloat = 72) -> some View {
         let faded = content
             .overlay(alignment: .top) {
                 GeometryReader { proxy in
@@ -322,6 +361,8 @@ struct TapStyle: ButtonStyle {
     var scale: CGFloat = 0.95
     /// 스크롤 안의 작은 칩은 끄고, 고른 순간에만 울린다.
     var hasHaptic = true
+    /// 손을 뗐을 때 튕기는 정도
+    var bounce: Double = 0.5
 
     func makeBody(configuration: Configuration) -> some View { Pressed(configuration: configuration, style: self) }
 
@@ -335,7 +376,7 @@ struct TapStyle: ButtonStyle {
             configuration.label
                 .scaleEffect(isPressed && !reduceMotion ? style.scale : 1)
                 .opacity(isPressed ? 0.82 : 1)
-                .animation(isPressed ? .easeOut(duration: 0.10) : .spring(duration: 0.38, bounce: 0.5), value: isPressed)
+                .animation(isPressed ? .easeOut(duration: 0.10) : .spring(duration: 0.38, bounce: style.bounce), value: isPressed)
                 .onChange(of: isPressed) { _, pressed in
                     if pressed, style.hasHaptic { UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.8) }
                 }
