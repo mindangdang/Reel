@@ -1,6 +1,6 @@
 # Reel 개발 지침
 
-작업 전에 [프로젝트 개발 기준](docs/DEVELOPMENT.md)을 읽습니다. 정본 체계: 제품 요구사항은 [docs/migration/01_PRODUCT_SPEC.md](docs/migration/01_PRODUCT_SPEC.md)(확정 결정 D-01~D-13은 §5.1), 기술 아키텍처는 [docs/migration/03_TARGET_ARCHITECTURE.md](docs/migration/03_TARGET_ARCHITECTURE.md), UI/UX 디자인은 `ios/` 내부 SwiftUI 디자인 체계([ios/README.md](ios/README.md)와 `ios/Reel/` 구현)가 정본이며 기존 문서보다 우선합니다. `ios/` 외부의 기존 디자인 지침은 폐기되었고 신규 SwiftUI·웹 디자인의 참조 기준으로 사용하지 않습니다(OD-17 확정). 신규 팀 수락, 버전별 약속 동의, 공동 참석 기반 개인 요청의 기준은 [사용자 흐름](docs/USER_WORKFLOW.md)과 [소셜링 설계](docs/SOCIAL_ENGAGEMENT_DESIGN.md)를 따르되, D-01~D-13과 충돌하는 서술은 확정 결정을 따릅니다.
+작업 전에 [프로젝트 개발 기준](docs/DEVELOPMENT.md)을 읽습니다. 정본 체계: 제품 요구사항은 [docs/migration/01_PRODUCT_SPEC.md](docs/migration/01_PRODUCT_SPEC.md)(확정 결정 D-01~D-13은 §5.1), 기술 아키텍처는 [docs/migration/03_TARGET_ARCHITECTURE.md](docs/migration/03_TARGET_ARCHITECTURE.md), UI/UX 디자인은 `ios/` 내부 SwiftUI 디자인 체계([ios/README.md](ios/README.md)와 `ios/Reel/` 구현)가 정본이며 기존 문서보다 우선합니다. `ios/` 외부의 기존 디자인 지침은 폐기되었고 신규 SwiftUI·웹 디자인의 참조 기준으로 사용하지 않습니다(OD-17 확정). 신규 팀 수락, 버전별 약속 동의, 공동 참석 기반 개인 요청의 기준은 [사용자 흐름](docs/USER_WORKFLOW.md)과 [소셜링 설계](docs/SOCIAL_ENGAGEMENT_DESIGN.md)를 따르되, D-01~D-13 및 2026-12-20 Owner Decision(OD-02 팀 형성, OD-03 인증·얼굴 게이트, OD-07 후보 사진 공개·연락처 조회 폐기, OD-09 조건 승인, OD-10 그룹 수명·Friendship)과 충돌하는 서술은 확정 결정을 따릅니다. 공통 도메인 모델은 [docs/migration/phase2b/domain-model/](docs/migration/phase2b/domain-model/README.md)를 참조합니다.
 
 ## 개발 중 검증 순서
 

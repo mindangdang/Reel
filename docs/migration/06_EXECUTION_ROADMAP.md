@@ -1,6 +1,6 @@
 # 06. Execution Roadmap — Wave 기반 실행 계획·진행 상태
 
-> 기준선: `origin/main` `a1ce9035f6865fa999189f4b929ad9a0303aaac4` (2026-12-20 KST 조회, PR #66 병합 커밋). A12(2A-11) 통합 검증에서 갱신했으며, 상태는 §10 유지보수 규칙대로 갱신한다.
+> 기준선: `origin/main` `08c033bd349bd6e0ee6f77d1c36933d49d2317b3` (2026-12-20 KST 조회, PR #67 병합 커밋). B1(2B-01)에서 갱신했으며, 상태는 §10 유지보수 규칙대로 갱신한다.
 > 이 문서는 [01](01_PRODUCT_SPEC.md)~[05](05_MIGRATION_PLAN.md)의 **하위 실행 계획**이다. 제품 정책, 기술 계약, Phase 완료 조건을 재정의하지 않는다. 정본과 충돌하면 정본이 우선한다.
 > UI/UX 디자인 정본은 `ios/` 내부 SwiftUI 디자인 체계다(OD-17 RESOLVED). 제품·보안 정책은 01·03 정본을 따른다.
 
@@ -37,15 +37,15 @@
 
 ## 2. 최신 기준선 및 진행 현황
 
-- 기준선 main: `a1ce903` (PR #66 병합, 2026-12-20). 직전 병합: #62 → #63 → #64(`7663400`) → #65 → #66(`a1ce903`).
-- **완료된 Wave: Wave 1, Wave 2, Wave 3.** PR #51~#66이 전부 병합됐다(§2.1). A10(2A-08)·A11(2A-09)이 MERGED이고, A12(2A-11) 통합 검증에서 **Gate 1 GO**를 판정했다. 근거: [phase2a/integration/gate-1-closure.md](phase2a/integration/gate-1-closure.md). A12 PR 병합 후 Phase 2A 종료 상태가 main에 확정된다.
-- **다음 작업: B1(2B-01) READY (A12 PR 병합 후).** Wave 4 착수가 가능하나, B3 최종 확정은 B4 이후이며 패키지별 차단 조건은 Gate 1 인수인계 표를 따른다.
+- 기준선 main: `08c033b` (PR #67 병합, 2026-12-20). 직전 병합: #62 → #63 → #64(`7663400`) → #65 → #66(`a1ce903`) → #67(`08c033b`).
+- **완료된 Wave: Wave 1, Wave 2, Wave 3 (Phase 2A COMPLETE).** PR #51~#67이 전부 병합됐다(§2.1). A10(2A-08)·A11(2A-09)·A12(2A-11)가 MERGED이고, A12 통합 검증의 **Gate 1 GO**(조건부 — 2A-04 부분 충족과 1.5-1 운영 UNKNOWN 5항목의 후속 이관을 Owner가 PR #67 병합으로 수용)가 main에 확정됐다. 근거: [phase2a/integration/gate-1-closure.md](phase2a/integration/gate-1-closure.md).
+- **현재 작업: B1(2B-01) REVIEW (Muse 수행, Owner 병합 대기).** 신규 Owner Decision(OD-02/03/07/09/10)을 정본에 반영하고 공통 도메인 모델·ERD 골격과 B2~B9 인수인계를 작성했다. B1 PR 병합 후 B2/B4/B5/B9 병렬 착수가 가능하고, B3는 초안 병렬·최종 확정은 B4 이후, B6/B7은 B4 이후 확정한다. 패키지별 차단 조건은 [phase2b/domain-model/handoff.md](phase2b/domain-model/handoff.md)를 따른다.
 - 횡단 CI PR #62·#64가 병합돼 §8.1 정책에 반영됐다(§8.3).
 - Phase 1.5는 동결 완료(FROZEN, Phase 2A 진입 GO)다. 근거: [phase2a/preflight/freeze-gate-closure.md](phase2a/preflight/freeze-gate-closure.md) (PR #55).
-- OD 상태는 05 §9가 정본이다: 총 23개, RESOLVED 2(OD-17/23) / PARTIALLY_RESOLVED 15 / OPEN 5(OD-07/10/11/13/22) / DEFERRED 1(OD-15). **OD-23 Strategy B(Clean Baseline) 채택은 승인·확정**됐고, 신규 Supabase 프로비저닝과 기존 환경 종료·삭제는 별도 승인 대상이며 미승인 상태다.
+- OD 상태는 05 §9가 정본이다: 총 23개, RESOLVED 2(OD-17/23) / PARTIALLY_RESOLVED 17 / OPEN 3(OD-11/13/22) / DEFERRED 1(OD-15). 2026-12-20 Owner Decision으로 OD-02/03/07/09/10의 핵심 정책이 확정됐으나 잔여 질문이 남아 PARTIALLY_RESOLVED를 유지한다. Feature는 REQUIRED 44(F-23 폐기), 유지 계약 63, RM 39건이다. **OD-23 Strategy B(Clean Baseline) 채택은 승인·확정**됐고, 신규 Supabase 프로비저닝과 기존 환경 종료·삭제는 별도 승인 대상이며 미승인 상태다.
 - main push CI의 최신 실행 결과는 이 문서 작성 시 조회 수단으로 확인하지 못했다: `UNKNOWN`. (PR 단위 체크 결과는 §2.1에 기록한다.)
 
-### 2.1 PR #51~#66 실제 상태 (2026-12-20 조회)
+### 2.1 PR #51~#67 실제 상태 (2026-12-20 조회)
 
 체크 결과는 각 PR head의 check-run 스냅샷이다. 집계 게이트(`app-checks`/`ios-app`) 실패는 상당 부분 "CI 실행 중 base 전진" 게이트 때문이며, 병합 자체는 사용자가 수행했다. 실패를 성공으로 기록하지 않는다.
 
@@ -67,6 +67,7 @@
 | #64 | planner 전용 PR 브라우저 E2E 생략 (CI PR C) | MERGED | CI 분류 | 14 success, ios-build 계획상 skipped |
 | #65 | 테스트 자산 매핑 (A10, 2A-08) | MERGED | 7파일, `phase2a/test-assets/` | docs-only 경량 CI success, 계획상 skip |
 | #66 | 의존성 폐쇄·객체 분류 (A11, 2A-09) | MERGED | `phase2a/dependency-closure/` | 조회 시점 12 success, app-checks failure(원인 UNKNOWN, 하위 잡 전부 success), ios-build in_progress |
+| #67 | Phase 2A A12 통합 검증·OD-23 기록·Gate 1 판정 (2A-11) | MERGED | 13파일 +25,501/-59, `phase2a/integration/` + 정본 | docs-only 경량 CI: success 6(app-checks·ios-app·database·quality·db-plan·ios-plan), 계획상 skip 6 |
 
 ## 3. 전체 Phase 로드맵
 
@@ -77,8 +78,8 @@ Phase 명칭·범위·게이트의 정본은 05 §1이다. 아래는 실행 관�
 | 0 | CI 및 개발 환경 안정화 | — (T-001 COMPLETE) | 완료 |
 | 1 | 코드베이스 감사 | — (PR #48) | 완료 |
 | 1.5 | 제품·기술 명세 정합성 및 기준선 확정 | 1.5-5 | 완료·동결 (PR #50, #51, #55) |
-| 2A | 기존 규칙·계약·의존성 추출 | 2A-11 (= A12, Gate 1) | 완료 — Gate 1 GO (A12 PR 병합 후 main 확정) |
-| 2B | 공통 데이터 모델·아키텍처 설계 | 2B-10 (= B10, Gate 2) | 착수 가능 — B1 READY (A12 병합 후, 패키지별 차단 조건은 Gate 1 인수인계 참조) |
+| 2A | 기존 규칙·계약·의존성 추출 | 2A-11 (= A12, Gate 1) | 완료 — Gate 1 GO, PR #67 병합으로 main 확정 |
+| 2B | 공통 데이터 모델·아키텍처 설계 | 2B-10 (= B10, Gate 2) | 진행 중 — B1 REVIEW (Muse, Owner 병합 대기). 병합 후 B2/B4/B5/B9 병렬, B3 최종 확정은 B4 이후 |
 | 2C | 공통 백엔드 기반 구현 | 2C-11 (= C11, Gate 3) | NOT_STARTED |
 | 3 | 인증·가입·프로필 Swift Vertical Slice | 3-12 | NOT_STARTED |
 | 4 | Team Formation 및 다중 팀 | 4-12 | NOT_STARTED |
@@ -129,17 +130,17 @@ A5~A9는 동일 기준선(`77a5fef`)에서 병렬 수행됐고 전부 병합됐�
 |---|---|---|---|---|---|---|---|---|---|
 | A10 | Muse | 2A-08 | 기존 테스트 자산 매핑·검증 공백 정리 (이식/대체/폐기 판정) | A5~A9 | A11과 병렬 | REQUIRED 규칙마다 검증 수단 지정 | MERGED | #65, `phase2a/test-assets/` (7파일) | GAP 30건은 후속 Phase 이관 |
 | A11 | Codex | 2A-09 | 의존성 폐쇄 분석·baseline-EXCLUDE 목록 확정안, 제거 가능성 판정 | A1~A9 | A10과 병렬 | 제외 객체가 유지 경로에서 도달 불가임을 그래프로 증명 | MERGED | #66, `phase2a/dependency-closure/` | UNDECIDED 1,539·UNKNOWN 46 보수 보호, 분리 미완 6건은 B 단계 이관 |
-| A12 | Muse | 2A-11 | Phase 2A 통합 검증·마이그레이션 전략 비교·OD-23 결정 기록 | A10, A11, 2A-10 | 없음 (순차) | OD-23 결정 기록 없이는 Phase 2B 진입 불가 | REVIEW | `phase2a/integration/` (6파일), Gate 1 GO 판정 | 프로비저닝·종료 별도 승인, 2A-04 부분 충족·운영 UNKNOWN 5항목 이관 |
+| A12 | Muse | 2A-11 | Phase 2A 통합 검증·마이그레이션 전략 비교·OD-23 결정 기록 | A10, A11, 2A-10 | 없음 (순차) | OD-23 결정 기록 없이는 Phase 2B 진입 불가 | MERGED | #67, `phase2a/integration/` (6파일), Gate 1 GO 판정 | 프로비저닝·종료 별도 승인, 2A-04 부분 충족·운영 UNKNOWN 5항목 이관 |
 
 ### Wave 4 — 공통 아키텍처 핵심 설계 (Phase 2B 전반)
 
-전 패키지가 Gate 1(OD-23 결정) 이후에만 착수한다(05 §5). Gate 1 GO로 B1 착수가 가능하다. 2B 범위는 횡단 규칙+계약 골격이며, 도메인 상세는 Phase 3~6 슬라이스 첫 단계에서 확정한다. B3 최종 확정은 B4 이후로 유지한다.
+전 패키지가 Gate 1(OD-23 결정) 이후에만 착수한다(05 §5). Gate 1 GO와 PR #67 병합으로 B1을 수행했고 현재 REVIEW다. 2B 범위는 횡단 규칙+계약 골격이며, 도메인 상세는 Phase 3~6 슬라이스 첫 단계에서 확정한다. B3 최종 확정은 B4 이후로 유지한다.
 
 | ID | Agent | 공식 Task | 목표·핵심 산출물 | 선행 | 병렬 | 완료 조건 | 상태 | PR·산출물 경로 | 차단·미결정 |
 |---|---|---|---|---|---|---|---|---|---|
-| B1 | Codex | 2B-01 | 공통 데이터 모델·ERD 골격 (도메인 경계·식별자·소유권·공통 불변식) | Gate 1 (2A-02~2A-05, 2A-11) | 없음 | 전 REQUIRED 규칙이 모델에 자리 있음, 상세는 슬라이스로 이관 명시 | READY | — | OD-02/03/07/09 해당 부분은 B1 확정 전 결정 필요 |
-| B2 | Codex | 2B-02 | 상태 전이·불변식·동시성 횡단 규칙 | B1 | B3와 병렬 계획 (아래 조정 메모) | 불법 전이가 제약/함수로 차단 가능하게 설계 | NOT_STARTED | — | OD-01/02 해당 부분 |
-| B3 | Codex | 2B-04 | 인증·권한·RLS·RPC 보안 경계, 권한 등급 모델 | B1 + B4(2B-03) | B2와 병렬 계획 (아래 조정 메모) | anon/authenticated/service_role 경계가 객체별로 명시 | NOT_STARTED | — | OD-03, OD-22 해당 부분 |
+| B1 | Muse | 2B-01 | 공통 데이터 모델·ERD 골격 (도메인 경계·식별자·소유권·공통 불변식) + 신규 Owner Decision(OD-02/03/07/09/10) 정본 반영 | Gate 1 (2A-02~2A-05, 2A-11) | 없음 | 전 REQUIRED 규칙이 모델에 자리 있음, 상세는 슬라이스로 이관 명시 | REVIEW | `phase2b/domain-model/` (7파일), 브랜치 `phase2b/domain-model` | OD-02/03/07/09/10 핵심 확정 반영 완료. 잔여 정책은 B2~B9 차단 조건으로 이관 |
+| B2 | Codex | 2B-02 | 상태 전이·불변식·동시성 횡단 규칙 | B1 | B3와 병렬 계획 (아래 조정 메모) | 불법 전이가 제약/함수로 차단 가능하게 설계 | NOT_STARTED (B1 병합 후 READY) | — | OD-01, OD-02/09/10 잔여 해당 부분 |
+| B3 | Codex | 2B-04 | 인증·권한·RLS·RPC 보안 경계, 자격 상태 분리 권한 모델 | B1 + B4(2B-03) | B2와 병렬 계획 (아래 조정 메모) | anon/authenticated/service_role 경계가 객체별로 명시 | NOT_STARTED (B1 병합 후 초안 READY, 최종 확정은 B4 이후) | — | OD-03 잔여, OD-22 해당 부분 |
 
 조정 메모: 실행 계획상 B2·B3는 B1 완료 후 병렬이지만, 공식 의존성은 2B-04(B3)가 2B-03(B4)에 의존한다. 공식 계획을 우선하므로 B3의 확정 산출물은 B4 계약 골격 이후에 닫고, B1 이후 병렬로 진행할 수 있는 것은 위협 모델·권한 매트릭스 초안까지다. 착수 시점에 이 경계를 작업 지시에 명시한다.
 
@@ -147,12 +148,12 @@ A5~A9는 동일 기준선(`77a5fef`)에서 병렬 수행됐고 전부 병합됐�
 
 | ID | Agent | 공식 Task | 목표·핵심 산출물 | 선행 | 병렬 | 완료 조건 | 상태 | PR·산출물 경로 | 차단·미결정 |
 |---|---|---|---|---|---|---|---|---|---|
-| B4 | Codex | 2B-03 | 공통 API 계약 골격·오류·멱등성, anon 표면 최소화 | B1 | B5·B6·B9와 병렬 | 전 액션에 계약 자리와 오류 체계 존재 | NOT_STARTED | — | A2 과대근사 확정 필요 |
-| B5 | Codex | 2B-05 | 크레딧 원장·정산 아키텍처 (횡단 설계) | B1, A7 | B4·B6·B9와 병렬 | 중복 차감·음수 잔액이 구조적으로 불가 | NOT_STARTED | — | OD-04 수치 해당 부분 |
+| B4 | Codex | 2B-03 | 공통 API 계약 골격·오류·멱등성, anon 표면 최소화 | B1 | B5·B6·B9와 병렬 | 전 액션에 계약 자리와 오류 체계 존재 | NOT_STARTED (B1 병합 후 READY) | — | A2 과대근사 448행·응답 UNKNOWN 170행 확정 필요 |
+| B5 | Codex | 2B-05 | 크레딧 원장·정산 아키텍처 (횡단 설계) | B1, A7 | B4·B6·B9와 병렬 | 중복 차감·음수 잔액이 구조적으로 불가 | NOT_STARTED (B1 병합 후 READY) | — | 크레딧 독립 폐쇄(R-04), OD-04 수치 해당 부분 |
 | B6 | Codex | 2B-06 | APNs·Queue·Worker·장애 복구 설계 | A9, B4 | B4·B5·B9와 병렬 (공식 의존성은 2B-03) | Expo 토큰 전제 0건 | NOT_STARTED | — | OD-16/21 자격 해당 부분 |
 | B7 | Muse | 2B-07 | Web 아키텍처 및 참여 범위 비교·결정 (OD-19, 웹 투표 여부 포함) | A3, A12, B4 | 의존성 충족 후 | 방식 1개와 웹 투표 여부 확정 | NOT_STARTED | — | OD-19 결정 필요 |
 | B8 | Codex | 2B-08 | Baseline 구성·마이그레이션 순서 (Clean Baseline 명세) | A11, B3, B5, B6, B9 | 의존성 충족 후 | 포함/제외가 객체 단위로 확정, PASS 공유분 삭제 대상 0 | NOT_STARTED | — | OD-12, OD-06/11/22 해당 부분 |
-| B9 | Codex | 2B-09 | 개인정보·보존·삭제·익명화 설계 | A5, A8, B1 | B4~B6와 병렬 | 전 개인정보 항목에 수집·공개·보존·삭제 규칙 존재 | NOT_STARTED | — | OD-07/08/13/14 해당 부분 |
+| B9 | Codex | 2B-09 | 개인정보·보존·삭제·익명화 설계 (후보 사진 인가·Friendship 포함) | A5, A8, B1 | B4~B6와 병렬 | 전 개인정보 항목에 수집·공개·보존·삭제 규칙 존재 | NOT_STARTED (B1 병합 후 READY) | — | OD-07 잔여/08/13/14 해당 부분 |
 | B10 | Codex | 2B-10 | Phase 2B 통합 검증 (Gate 2) | B1~B9 | 없음 (순차) | 전 산출물 리뷰 통과 기록 존재 | NOT_STARTED | — | — |
 
 조정 메모: 환경·공급자 설정 명세는 별도 패키지가 아니라 관련 인증(B3)·Push(B6)·Web(B7)·Baseline(B8) 설계에 포함한다. 스키마·계약에 영향을 주는 OD는 Gate 2까지 일괄 유예하지 않고 해당 설계 작업 시작 전에 해결한다(05 §9의 결정 작업 열 참조).
@@ -237,7 +238,7 @@ flowchart TD
 
 핵심 경계:
 
-- Wave 3 완료(A10·A11 MERGED, A12 Gate 1 GO) → Wave 4 시작 가능. B1이 READY(A12 병합 후)이며, 나머지 B 패키지는 각 선행 조건과 OD 차단 조건을 따른다.
+- Wave 3 완료(A10·A11·A12 MERGED, Gate 1 GO) → Wave 4 진행 중. B1은 REVIEW(Owner 병합 대기)이며, 나머지 B 패키지는 B1 병합과 각 선행 조건·OD 잔여 차단 조건을 따른다.
 - B1 완료 → B2/B4/B5/B9 병렬. B3·B6·B7은 B4 계약 골격 이후에 확정한다(공식 의존성 우선, §4 Wave 4 조정 메모).
 - Wave 5 통합 검증(B10) → Gate 2 → Wave 6.
 - C1 → C2 → Wave 7. C3는 Gate 2 이후 독립 진행, C5는 공식 의존성상 C1 이후 착수 가능하다.
@@ -263,7 +264,7 @@ flowchart TD
 - 도메인 간 불변식 및 트랜잭션 경계 확정.
 - Baseline 구성 및 검증 방법 확정.
 - Phase 2C 구현을 차단하는 미결정 사항 해소 (OD-12, OD-22 포함).
-- 스키마·계약에 영향을 주는 OD(OD-01/02/03/07/08/09/19 등 해당 부분)는 각 설계 작업 시작 전에 해결한다.
+- 스키마·계약에 영향을 주는 OD 잔여(OD-01/02/03/07/08/09/19 등 해당 부분)는 각 설계 작업 시작 전에 해결한다. OD-02/03/07/09/10의 핵심 정책은 2026-12-20 결정으로 확정돼 B1에 반영됐다.
 
 ### Gate 3 — Phase 2C 종료 (C11 / 2C-11)
 
@@ -290,7 +291,7 @@ Codex 담당:
 - 데이터 모델·보안·아키텍처.
 - 백엔드 구현 및 통합 검증.
 
-배분 변경은 이 문서에 기록한다. A12는 당초 Codex 배정이었으나 실제 수행은 Muse가 담당했다. 향후 단순 문서 작업(상태 갱신·정합성 기록·인덱스 정리 등 기술 검증 요구사항이 낮은 작업)은 Muse 우선 배정을 원칙으로 하되, 기존 작업 범위와 기술 검증 요구사항은 유지한다. 병렬 작업은 동일 기준선·독립 브랜치·분리된 파일 소유권을 전제로 하며, 같은 파일을 두 패키지가 동시에 수정하지 않는다.
+배분 변경은 이 문서에 기록한다. A12는 당초 Codex 배정이었으나 실제 수행은 Muse가 담당했다. **B1도 당초 Codex 배정이었으나 Owner 작업 지시로 Muse가 수행했다.** 근거: B1 범위가 개념적·논리적 도메인 모델, Owner Decision 정본 반영, 문서 정합과 인수인계로 한정되고, 상세 DB·트랜잭션·보안 아키텍처는 B2~B9의 Codex 작업으로 이관되기 때문이다. **문서·분석·통합 검토는 Muse 우선, 코딩·핵심 기술 설계는 Codex 우선 배정을 원칙으로 한다.** 단순 문서 작업(상태 갱신·정합성 기록·인덱스 정리 등 기술 검증 요구사항이 낮은 작업)도 Muse 우선이며, 기존 작업 범위와 기술 검증 요구사항은 유지한다. 병렬 작업은 동일 기준선·독립 브랜치·분리된 파일 소유권을 전제로 하며, 같은 파일을 두 패키지가 동시에 수정하지 않는다.
 
 ## 8. CI 및 PR 검수 정책
 
@@ -316,11 +317,11 @@ Codex 담당:
 
 ## 9. 다음 실행 가능 작업
 
-기준선 `a1ce903` 시점:
+기준선 `08c033b` 시점:
 
-1. **A12 PR 병합** — Gate 1 GO 판정과 OD-23 기록을 main에 확정한다 (Owner 병합).
-2. **B1 (Codex, 2B-01)** — 공통 데이터 모델·ERD 골격. READY. 입력은 [phase2a/integration/gate-1-closure.md](phase2a/integration/gate-1-closure.md) 인수인계와 unresolved-register를 따른다.
-3. B1 완료 후 B2/B4/B5/B9 병렬, B3 최종 확정은 B4 이후, B6/B7은 B4 이후 확정한다.
+1. **B1 PR 병합** — 공통 도메인 모델·ERD 골격과 신규 Owner Decision 정본 반영을 main에 확정한다 (Owner 병합, 브랜치 `phase2b/domain-model`).
+2. B1 병합 후 **B2/B4/B5/B9 병렬 착수**, B3는 위협 모델·권한 매트릭스 초안까지 병렬하고 최종 확정은 B4 이후, B6/B7은 B4 이후 확정한다. 입력은 [phase2b/domain-model/handoff.md](phase2b/domain-model/handoff.md)를 따른다.
+3. B8은 B3/B5/B6/B9 이후, B10(Gate 2)은 B1~B9 이후다.
 
 C1 프로비저닝은 별도 Owner 승인 전까지 착수하지 않는다. C 패키지는 Gate 2 이후다.
 
