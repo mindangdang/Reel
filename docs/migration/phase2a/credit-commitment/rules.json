@@ -1,0 +1,839 @@
+[
+  {
+    "rule_id": "CREDIT-001",
+    "description": "사용자별 단일 원장과 가용 잔액",
+    "trigger": "원장 조회 및 기록",
+    "preconditions": [
+      "private 테이블, 직접 사용자 읽기·쓰기 권한 없음"
+    ],
+    "effects": [
+      "owner별 delta 합계, 지갑은 max(0,sum) 및 max(0,-sum) 부채",
+      "최근 원장 20건은 표시 범위"
+    ],
+    "invariants": [
+      "(owner,dedupe) UNIQUE, reversed UNIQUE",
+      "가용 잔액을 따로 저장하지 않음"
+    ],
+    "failure_cases": [
+      "보상 취소로 원시 합계가 음수가 될 수 있음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612090080_friend_group_points.sql",
+      "infrastructure/supabase/migrations/202612150136_v15_credit_ledger.sql",
+      "infrastructure/supabase/migrations/202612110103_v122_social_workflow.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql"
+    ],
+    "object_ids": [
+      "table:app_private.friend_points",
+      "function:app_private.friend_points_balance(uuid)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:185-224"
+    ],
+    "requirement_ids": [
+      "C-30",
+      "C-41",
+      "C-68",
+      "D-08"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-002",
+    "description": "친구 연결 환영 보상",
+    "trigger": "v15_team_onboarding 수락과 유효 링크 연결",
+    "preconditions": [
+      "친구 확인 조건, 두 계정의 유효 연결, V15/함수 사용 가능"
+    ],
+    "effects": [
+      "각 연결 당사자에게 +100C, reference=link ID, key=v15_welcome (owner 단위 생애 1회)"
+    ],
+    "invariants": [
+      "연결·두 원장 기록은 같은 트랜잭션"
+    ],
+    "failure_cases": [
+      "중복/상한 false, 예외 시 전체 롤백"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql",
+      "infrastructure/supabase/migrations/202612150136_v15_credit_ledger.sql"
+    ],
+    "object_ids": [
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/team-onboarding.mjs:75-102",
+      "frontend/tests/integration/v15-commitments.sql:49-51"
+    ],
+    "requirement_ids": [
+      "C-68",
+      "D-04",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-04"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-003",
+    "description": "레거시 첫 그룹 및 활동 보상",
+    "trigger": "그룹 활성, 유효 채팅, 제안·투표·확정·참석·미션 도메인 이벤트",
+    "preconditions": [
+      "레거시 경로. V15 방은 milestone wrapper에서 기존 보상 억제 및 mission 변환"
+    ],
+    "effects": [
+      "welcome +10, first +5, restart +3, reply +1, exchange +2, proposal +3, vote +1, confirmed +5, attended +5, mission +2 (일일 상한으로 축소 가능)"
+    ],
+    "invariants": [
+      "일반 적립 KST 20C 일일 합산, reply 5회/exchange 2회, welcome 예외",
+      "owner별 이벤트 키와 동일 트랜잭션"
+    ],
+    "failure_cases": [
+      "금액 0/중복/한도는 false. 일부 attended/confirmed의 발생 경로는 현금 분기 포함"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612090080_friend_group_points.sql",
+      "infrastructure/supabase/migrations/202612090081_friend_group_activities.sql",
+      "infrastructure/supabase/migrations/202612090084_friend_group_point_policy.sql",
+      "infrastructure/supabase/migrations/202612090085_friend_group_activity_engagement.sql",
+      "infrastructure/supabase/migrations/202612100090_friend_group_first_activity.sql",
+      "infrastructure/supabase/migrations/202612100094_pilot_payment_activity.sql",
+      "infrastructure/supabase/migrations/202612130117_socialing_missions.sql",
+      "infrastructure/supabase/migrations/202612140130_experience_relationships.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql"
+    ],
+    "object_ids": [
+      "function:app_private.friend_points_record(uuid, text, text, uuid, uuid, uuid)",
+      "function:app_private.friend_points_welcome()",
+      "function:app_private.friend_points_chat()"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:819-921"
+    ],
+    "requirement_ids": [
+      "C-68",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-04"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-004",
+    "description": "V15 첫 상호 대화 보상",
+    "trigger": "메시지 insert 트리거",
+    "preconditions": [
+      "V15 방, 안전한 두 구성원, TEXT 답장의 답장, 직전 유효 메시지 7일"
+    ],
+    "effects": [
+      "양쪽 +5C, key=v15_chat:<room>, ref=message"
+    ],
+    "invariants": [
+      "owner/room 한 번, KST 2회/일, 메시지와 동일 트랜잭션"
+    ],
+    "failure_cases": [
+      "자격 실패는 메시지 유지, 원장 skip"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150136_v15_credit_ledger.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql"
+    ],
+    "object_ids": [
+      "function:app_private.v15_first_exchange()",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:54-67"
+    ],
+    "requirement_ids": [
+      "C-68",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-04"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-005",
+    "description": "미션 이행 보상",
+    "trigger": "사회적 소개 미션 완료 또는 V16 승인된 미션 사진 발행",
+    "preconditions": [
+      "인증된 구성원과 유효 미션, V15 텍스트 중복 확인 또는 검증된 업로드 발행"
+    ],
+    "effects": [
+      "V15 +5C, 텍스트 mission:<mission id> 및 사진 mission:<mission id>, KST 2회/일, ref=메시지 등"
+    ],
+    "invariants": [
+      "미션 단위 소유자 중복 방지, 기록은 완료 트랜잭션 내"
+    ],
+    "failure_cases": [
+      "중복 내용은 오류, 중복 키나 한도는 지급 생략"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130117_socialing_missions.sql",
+      "infrastructure/supabase/migrations/202612150136_v15_credit_ledger.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql",
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql"
+    ],
+    "object_ids": [
+      "rpc:public.socialing_missions(text, jsonb)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:227-237",
+      "frontend/tests/integration/v16-moments.mjs:245-254"
+    ],
+    "requirement_ids": [
+      "C-68",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-04"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-006",
+    "description": "참석 및 재만남 보상",
+    "trigger": "checked_at/verified_at/운영자 확인 상태 전이",
+    "preconditions": [
+      "현재 버전 JOINED 및 active, GPS 검증 창 또는 CONFIRMED_ATTENDANCE",
+      "재만남은 현재와 이전에 동일 안전 상대와 검증 참석"
+    ],
+    "effects": [
+      "참석 +30C 최대 2회/일, 재만남 +20C 최대 1회/일. 대상은 검증된 각 참가자"
+    ],
+    "invariants": [
+      "v15_attended:<pid>, v15_repeat:<pid> owner별, 체크인·심사 트랜잭션 내"
+    ],
+    "failure_cases": [
+      "정족수 미달 GPS 개인 예치는 돌아가도 참석 지급은 보류"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150136_v15_credit_ledger.sql",
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql"
+    ],
+    "object_ids": [
+      "function:app_private.v15_attendance_milestones(uuid)",
+      "function:app_private.v7_checkin(uuid, app_private.v7_proposals, text, jsonb)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:175-215"
+    ],
+    "requirement_ids": [
+      "C-31",
+      "C-68",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-04",
+      "OD-10"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-007",
+    "description": "공동 추억 보상",
+    "trigger": "확인된 참석자의 활동 메모 저장 또는 동의된 앨범 공개",
+    "preconditions": [
+      "검증 참석 및 메모/사진 권한, 앨범 발행은 service_role"
+    ],
+    "effects": [
+      "기록자 +10C, v15_memory:<pid>, 2회/일"
+    ],
+    "invariants": [
+      "같은 사람의 사진·메모 간 단일 보상, 저장/발행과 원자적으로 처리"
+    ],
+    "failure_cases": [
+      "중복/상한은 저장을 막지 않음. 메모 삭제에 따른 회수 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150136_v15_credit_ledger.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql",
+      "infrastructure/supabase/migrations/202612160147_v17_legacy_shares_read_only.sql"
+    ],
+    "object_ids": [
+      "function:app_private.v15_memory(uuid, text, jsonb)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:216-258"
+    ],
+    "requirement_ids": [
+      "C-68",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-04"
+    ],
+    "disposition": "KEEP",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-008",
+    "description": "자발적 재탐색 차감",
+    "trigger": "두 팀원이 최신 서버 견적에 동의",
+    "preconditions": [
+      "현재 라운드 REVIEW_REQUIRED, WAITING, 매칭 자격과 위치, 양쪽 충분한 잔액, 유효한 제시 기간"
+    ],
+    "effects": [
+      "각각 -cost; v15:rematch:<round>:<team>, search source, 팀·개인 매칭 대기 갱신"
+    ],
+    "invariants": [
+      "팀원의 두 차감·기록 및 라운드 전이 한 트랜잭션, lock, owner/dedupe"
+    ],
+    "failure_cases": [
+      "견적 불일치·부족·stale 거절, 완료된 REMATCH 재요청은 no-op"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql",
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql"
+    ],
+    "object_ids": [
+      "function:app_private.v16_consent_to_reconsider(uuid, app_private.socialing_units, jsonb, timestamp with time zone)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:226-257"
+    ],
+    "requirement_ids": [
+      "C-68",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-04"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "VERIFIED",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-009",
+    "description": "모의 활동 크레딧과 무료 후속 제안",
+    "trigger": "socialing_activity_credit use 또는 유효한 레거시 관심/제안",
+    "preconditions": [
+      "할인은 mock·fixture 혜택·최신 약속·동의·잔액·수용량. 레거시 관심·recall·pair·program은 현행 정책 0C"
+    ],
+    "effects": [
+      "사용자 -2C activity_credit:<pid>:<version>, 사용 row; 버전 변경/취소·무효 시 return:<debit id> 보정",
+      "0C 후속 제안은 원장 행 없음"
+    ],
+    "invariants": [
+      "lock, 사용 PK와 원장 dedupe/reversed, 차감·사용 또는 반환 동일 트랜잭션"
+    ],
+    "failure_cases": [
+      "잔액 부족/구버전 거부, 중복 사용은 기존 상태 반환"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612090084_friend_group_point_policy.sql",
+      "infrastructure/supabase/migrations/202612110103_v122_social_workflow.sql",
+      "infrastructure/supabase/migrations/202612110108_v123_engagement_metrics.sql",
+      "infrastructure/supabase/migrations/202612140130_experience_relationships.sql",
+      "infrastructure/supabase/migrations/202612140131_experience_credits.sql"
+    ],
+    "object_ids": [
+      "rpc:public.socialing_activity_credit(text, jsonb)",
+      "rpc:public.friend_points(text, jsonb)",
+      "table:app_private.friend_points"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:284-297",
+      "frontend/tests/integration/friend-groups.mjs:821-894"
+    ],
+    "requirement_ids": [
+      "D-08",
+      "C-68"
+    ],
+    "open_decision_ids": [
+      "OD-04"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-010",
+    "description": "버전별 약속 제안·변경 및 사전 동의",
+    "trigger": "socialing_plan 제안/변경·그룹 참가자의 동의",
+    "preconditions": [
+      "활성/유효한 방과 4명 roster, 후보 장소·시간·예산, 후속은 이전 공동 활동자 조건"
+    ],
+    "effects": [
+      "VOTING activity와 CONSENT_PENDING proposal, INVITED 참가자. 변경 시 version 증가 및 이전 HELD 반환; 새 버전 동의 필요"
+    ],
+    "invariants": [
+      "상태와 version, 동의·예치 범위 일치; 선택 작업 lock"
+    ],
+    "failure_cases": [
+      "동일 제안은 기존 ID, 기한 만료 취소, 낡은 version/활성 레거시 자금 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612110105_group_engagement.sql",
+      "infrastructure/supabase/migrations/202612140128_experience_socialing_plans.sql",
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql",
+      "infrastructure/supabase/migrations/202612150142_v16_direct_appointment.sql"
+    ],
+    "object_ids": [
+      "rpc:public.socialing_plan(text, jsonb)",
+      "function:app_private.socialing_select_plan(uuid, app_private.socialing_matches, uuid, jsonb)",
+      "function:app_private.v15_escrow_return(uuid, uuid, integer, text)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:98-141"
+    ],
+    "requirement_ids": [
+      "C-29",
+      "C-30",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-10"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-011",
+    "description": "개인 예치와 전원 확정",
+    "trigger": "friend_commitment deposit agreed=true",
+    "preconditions": [
+      "active, 현재 버전, INVITED, 안전한 최신 전원 동의 및 roster, 기한 내·잔액 충분"
+    ],
+    "effects": [
+      "호출자 -20C (policy), v15_deposit:<pid>:<version> + HELD. 전원 HELD이면 JOINED·CONFIRMED 갱신 및 알림"
+    ],
+    "invariants": [
+      "원장·escrow·확정 한 트랜잭션, 공통 lock, PK/UNIQUE"
+    ],
+    "failure_cases": [
+      "동일 HELD no-op, 부족/미동의/stale 거부, insert 실패는 debit 롤백"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150136_v15_credit_ledger.sql",
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql"
+    ],
+    "object_ids": [
+      "rpc:public.friend_commitment(text, jsonb)",
+      "function:app_private.v15_credit_deposit(uuid, app_private.v7_proposals, app_private.friend_group_activities)",
+      "table:app_private.v15_escrow"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:98-172"
+    ],
+    "requirement_ids": [
+      "C-29",
+      "C-30",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-04",
+      "OD-10"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-012",
+    "description": "취소·철회·만료 및 안전 정산",
+    "trigger": "전원 취소 동의, 개인 철회, 기한 cron, 동의 철회/안전 트리거",
+    "preconditions": [
+      "현재 버전 참가자, 시작 전, 취소는 체크인 전. 그룹 안전 처리는 별도 조건"
+    ],
+    "effects": [
+      "약속·활동 CANCELLED, challenge 제거, HELD → RETURNED로 원래 예치액 보정. 만료는 조회에서 EXPIRED로 투영"
+    ],
+    "invariants": [
+      "lock 하에 상태 재검사, 행 상태 제한 + v15_release:<pid>:<version>"
+    ],
+    "failure_cases": [
+      "stale/이미 참석/상태 부적합 거절 또는 no-op. 공통 결제 트리거 분리 필요"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100089_friend_group_commitment.sql",
+      "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql",
+      "infrastructure/supabase/migrations/202612100094_pilot_payment_activity.sql",
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql"
+    ],
+    "object_ids": [
+      "function:app_private.friend_commitment_cancel(uuid)",
+      "function:app_private.v15_escrow_return(uuid, uuid, integer, text)",
+      "cron:dongne-friend-group-commitments"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:116-157",
+      "frontend/tests/integration/friend-groups.mjs:769-814"
+    ],
+    "requirement_ids": [
+      "C-29",
+      "C-30",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-10"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-013",
+    "description": "GPS 체크인과 참석 검증",
+    "trigger": "challenge 후 checkin",
+    "preconditions": [
+      "active·안전·현재 버전·CONFIRMED·참가자·HELD·장소 활성, 시간 및 위치 기준"
+    ],
+    "effects": [
+      "참가자 checked_at, 개인 예치 반환 GPS; 겹치는 정족수 도달 시 proposal verified_at 및 검증 참석 보상"
+    ],
+    "invariants": [
+      "nonce 키 및 소모, lock; 중복 성공은 기존 CHECKED_IN"
+    ],
+    "failure_cases": [
+      "실패 RETRY, challenge 재발급. 앱 구성 기본 -30/+60분, 100m/50m"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020001_schema.sql",
+      "infrastructure/supabase/migrations/202612080051_direct_proposals.sql",
+      "infrastructure/supabase/migrations/202612100094_pilot_payment_activity.sql",
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql"
+    ],
+    "object_ids": [
+      "rpc:public.friend_commitment(text, jsonb)",
+      "function:app_private.v7_checkin(uuid, app_private.v7_proposals, text, jsonb)",
+      "function:app_private.v15_escrow_return(uuid, uuid, integer, text)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:174-185"
+    ],
+    "requirement_ids": [
+      "C-30",
+      "C-31",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-10"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-014",
+    "description": "무단 불참 심사와 몰수",
+    "trigger": "관리자가 제출된 이의에 NO_SHOW 결정",
+    "preconditions": [
+      "종료 창 이후 현재 확정 버전, 본인 심사 금지, 안전 roster, 다른 두 명 GPS, 당사자 설명 및 12~500자 근거"
+    ],
+    "effects": [
+      "HELD/FORFEITED → FORFEITED, review metadata. 두 번째 차감 없음"
+    ],
+    "invariants": [
+      "review 분기 조건, 거래 lock; 조회 reliability에서 열려 있는 이의 제외"
+    ],
+    "failure_cases": [
+      "증거 부족 오류, 처리 완료 및 미재신청이면 false"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql"
+    ],
+    "object_ids": [
+      "rpc:public.friend_commitment(text, jsonb)",
+      "function:app_private.v15_review_attendance(uuid, app_private.v7_proposals, jsonb)",
+      "table:app_private.v15_escrow"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:190-209"
+    ],
+    "requirement_ids": [
+      "C-30",
+      "C-31",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-10"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-015",
+    "description": "이의 및 운영자 정정·불확실 반환",
+    "trigger": "참가자 dispute, 운영자 REFUND/CONFIRMED_ATTENDANCE, 매분 유지보수",
+    "preconditions": [
+      "확정 버전 본인 HELD/FORFEITED. 최초 종료 창 이후 또는 unsafe, NO_SHOW 재이의는 심사 후 7일. 사유 1~500자"
+    ],
+    "effects": [
+      "열린 requested_at 기록, 운영 결론에 따라 원액 +C; 확인 참석은 별도 milestone 가능",
+      "미심사 HELD가 unsafe 또는 미신청 +72시간 경과면 UNCERTAIN_ATTENDANCE 반환"
+    ],
+    "invariants": [
+      "HELD/FORFEITED→RETURNED 조건과 단일 release key; 관리자 권한/lock"
+    ],
+    "failure_cases": [
+      "권한·기한·현재 상태 실패, 선행 반환은 no-op 또는 심사 false"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql"
+    ],
+    "object_ids": [
+      "rpc:public.friend_commitment(text, jsonb)",
+      "function:app_private.v15_review_attendance(uuid, app_private.v7_proposals, jsonb)",
+      "function:app_private.v15_escrow_return(uuid, uuid, integer, text)",
+      "cron:dongne-v15-commitments"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:196-215"
+    ],
+    "requirement_ids": [
+      "C-30",
+      "C-31",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-10"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-016",
+    "description": "관리자 원장 보정",
+    "trigger": "friend_points revoke_reward/return",
+    "preconditions": [
+      "active 앱 관리자, reward 취소에는 RESOLVED 신고·근거 및 메모 5~240자; 레거시 무효 요청만 return"
+    ],
+    "effects": [
+      "대상 소유자의 원장에 반대 부호 및 reversed 연결, revoke:<id>/return:<id>, 감사 필드"
+    ],
+    "invariants": [
+      "reversed UNIQUE 및 owner/dedupe UNIQUE, lock. 원래 row 유지"
+    ],
+    "failure_cases": [
+      "V15 escrow/search 수동 취소 거부, 기처리 재호출 no-op. 보상 취소 후 부채 가능"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612090080_friend_group_points.sql",
+      "infrastructure/supabase/migrations/202612110103_v122_social_workflow.sql",
+      "infrastructure/supabase/migrations/202612110108_v123_engagement_metrics.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql"
+    ],
+    "object_ids": [
+      "rpc:public.friend_points(text, jsonb)",
+      "table:app_private.friend_points"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:856-865"
+    ],
+    "requirement_ids": [
+      "C-30",
+      "C-41",
+      "D-08"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-017",
+    "description": "크레딧 시간 만료 및 임의 조정 관측 부재",
+    "trigger": "만료나 일반 관리자 충전 진입점 없음",
+    "preconditions": [
+      "조사한 공개·내부 원장 경로 범위"
+    ],
+    "effects": [
+      "원장 차감 없는 약속 만료와 읽기 20건/180일 표시 제한은 별개"
+    ],
+    "invariants": [
+      "권한/회계상 보존은 FK cascade·계정 삭제 정책 별도 확인"
+    ],
+    "failure_cases": [
+      "범용 크레딧 만료·충전·임의 금액 조정 제품 기능 확인 안 됨"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612090080_friend_group_points.sql",
+      "infrastructure/supabase/migrations/202612110103_v122_social_workflow.sql",
+      "infrastructure/supabase/migrations/202612150136_v15_credit_ledger.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql"
+    ],
+    "object_ids": [
+      "rpc:public.friend_points(text, jsonb)",
+      "table:app_private.friend_points"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "C-41",
+      "C-68",
+      "D-08"
+    ],
+    "open_decision_ids": [
+      "OD-04",
+      "OD-23"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "CREDIT-018",
+    "description": "웹 지갑 소유자 조회",
+    "trigger": "/friend-points 직접 진입 또는 프로필 링크",
+    "preconditions": [
+      "UI는 uid+화면 focus로 요청, RPC는 authenticated+active (PASS/얼굴 포함)"
+    ],
+    "effects": [
+      "본인 잔액·부채·최근 거래·검증 이행 이력. 앱 화면 읽기 전용"
+    ],
+    "invariants": [
+      "auth.uid 범위, private 원장에 직접 접근 불가"
+    ],
+    "failure_cases": [
+      "비로그인 요청 생략, 미활성 RPC 거절, 화면 자체 리다이렉트 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql",
+      "infrastructure/supabase/migrations/202612110103_v122_social_workflow.sql",
+      "infrastructure/supabase/migrations/202612110108_v123_engagement_metrics.sql",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql",
+      "frontend/src/app/_layout.tsx",
+      "frontend/src/app/friend-points.tsx",
+      "frontend/src/features/friend-groups/api.ts",
+      "frontend/src/features/friend-groups/PointWallet.tsx",
+      "frontend/src/features/social-profile/ProfileScreen.tsx"
+    ],
+    "object_ids": [
+      "rpc:public.friend_points(text, jsonb)",
+      "function:app_private.active(uuid)",
+      "table:app_private.friend_points"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:203-224"
+    ],
+    "requirement_ids": [
+      "F-43",
+      "C-41",
+      "T-007",
+      "D-04",
+      "D-08",
+      "D-09"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "CREDIT-019",
+    "description": "Swift 지갑·가드·백엔드 연결 신규 필요",
+    "trigger": "기준선 Swift 앱 화면 및 전송 경로 조사",
+    "preconditions": [
+      "NOT_IMPLEMENTED"
+    ],
+    "effects": [
+      "대상 F-43/C-41. AS-IS 지갑 상태 전이와 RPC 소비 없음"
+    ],
+    "invariants": [
+      "목표 인증·소유자 범위는 서버와 일치"
+    ],
+    "failure_cases": [
+      "모든 사용자 상태에서 지갑 진입점 부재"
+    ],
+    "source_refs": [
+      "ios/Reel/ReelApp.swift",
+      "ios/Reel/OnboardingHost.swift",
+      "ios/Reel/Onboarding/OnboardingService.swift"
+    ],
+    "object_ids": [
+      "rpc:public.friend_points(text, jsonb)"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-43",
+      "C-41",
+      "T-007",
+      "D-04",
+      "D-08"
+    ],
+    "open_decision_ids": [],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "CREDIT-020",
+    "description": "PortOne 기반 현금 결제·환불 경로",
+    "trigger": "legacy status/review/checkout 및 cash cron/Edge",
+    "preconditions": [
+      "레거시 proposal에 한함, V15 credit plan은 v12_payment_eligible 거부"
+    ],
+    "effects": [
+      "결제/환불 큐, 결제 웹훅/워커. 현금 정산과 예전 보상/공통 상태 결합"
+    ],
+    "invariants": [
+      "콜백 및 재시도는 v12 결제 원장과 별도 ID 및 상태 조건"
+    ],
+    "failure_cases": [
+      "실제 공급자 운영 등록과 미결 건은 미확인"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql",
+      "infrastructure/supabase/migrations/202612100094_pilot_payment_activity.sql",
+      "infrastructure/supabase/migrations/202612100099_v121_payment_integrity.sql",
+      "infrastructure/supabase/migrations/202612100100_v121_observability.sql",
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql",
+      "infrastructure/supabase/functions/pilot-payments/index.ts"
+    ],
+    "object_ids": [
+      "edge:pilot-payments",
+      "table:app_private.v12_payments",
+      "cron:dongne-pilot-payments"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:669-670"
+    ],
+    "requirement_ids": [
+      "F-41",
+      "D-08",
+      "RM-29",
+      "RM-30",
+      "RM-31",
+      "RM-32"
+    ],
+    "open_decision_ids": [
+      "OD-23"
+    ],
+    "disposition": "RETIRE",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  }
+]

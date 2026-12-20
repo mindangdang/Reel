@@ -1,0 +1,202 @@
+[
+  {
+    "rule_id": "CREDIT-001",
+    "root_ids": [
+      "table:app_private.friend_points",
+      "function:app_private.friend_points_balance(uuid)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "reason": "사용자별 단일 원장과 가용 잔액",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-002",
+    "root_ids": [
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "reason": "친구 연결 환영 보상",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-003",
+    "root_ids": [
+      "function:app_private.friend_points_record(uuid, text, text, uuid, uuid, uuid)",
+      "function:app_private.friend_points_welcome()",
+      "function:app_private.friend_points_chat()"
+    ],
+    "reason": "레거시 첫 그룹 및 활동 보상",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-004",
+    "root_ids": [
+      "function:app_private.v15_first_exchange()",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "reason": "V15 첫 상호 대화 보상",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-005",
+    "root_ids": [
+      "rpc:public.socialing_missions(text, jsonb)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "reason": "미션 이행 보상",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-006",
+    "root_ids": [
+      "function:app_private.v15_attendance_milestones(uuid)",
+      "function:app_private.v7_checkin(uuid, app_private.v7_proposals, text, jsonb)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "reason": "참석 및 재만남 보상",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-007",
+    "root_ids": [
+      "function:app_private.v15_memory(uuid, text, jsonb)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "reason": "공동 추억 보상",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-008",
+    "root_ids": [
+      "function:app_private.v16_consent_to_reconsider(uuid, app_private.socialing_units, jsonb, timestamp with time zone)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)"
+    ],
+    "reason": "자발적 재탐색 차감",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-009",
+    "root_ids": [
+      "rpc:public.socialing_activity_credit(text, jsonb)",
+      "rpc:public.friend_points(text, jsonb)",
+      "table:app_private.friend_points"
+    ],
+    "reason": "모의 활동 크레딧과 무료 후속 제안",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-010",
+    "root_ids": [
+      "rpc:public.socialing_plan(text, jsonb)",
+      "function:app_private.socialing_select_plan(uuid, app_private.socialing_matches, uuid, jsonb)",
+      "function:app_private.v15_escrow_return(uuid, uuid, integer, text)"
+    ],
+    "reason": "버전별 약속 제안·변경 및 사전 동의",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-011",
+    "root_ids": [
+      "rpc:public.friend_commitment(text, jsonb)",
+      "function:app_private.v15_credit_deposit(uuid, app_private.v7_proposals, app_private.friend_group_activities)",
+      "table:app_private.v15_escrow"
+    ],
+    "reason": "개인 예치와 전원 확정",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-012",
+    "root_ids": [
+      "function:app_private.friend_commitment_cancel(uuid)",
+      "function:app_private.v15_escrow_return(uuid, uuid, integer, text)",
+      "cron:dongne-friend-group-commitments"
+    ],
+    "reason": "취소·철회·만료 및 안전 정산",
+    "unresolved_refs": [
+      "unknown:6eeb56ffa3396a262741"
+    ]
+  },
+  {
+    "rule_id": "CREDIT-013",
+    "root_ids": [
+      "rpc:public.friend_commitment(text, jsonb)",
+      "function:app_private.v7_checkin(uuid, app_private.v7_proposals, text, jsonb)",
+      "function:app_private.v15_escrow_return(uuid, uuid, integer, text)"
+    ],
+    "reason": "GPS 체크인과 참석 검증",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-014",
+    "root_ids": [
+      "rpc:public.friend_commitment(text, jsonb)",
+      "function:app_private.v15_review_attendance(uuid, app_private.v7_proposals, jsonb)",
+      "table:app_private.v15_escrow"
+    ],
+    "reason": "무단 불참 심사와 몰수",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-015",
+    "root_ids": [
+      "rpc:public.friend_commitment(text, jsonb)",
+      "function:app_private.v15_review_attendance(uuid, app_private.v7_proposals, jsonb)",
+      "function:app_private.v15_escrow_return(uuid, uuid, integer, text)",
+      "cron:dongne-v15-commitments"
+    ],
+    "reason": "이의 및 운영자 정정·불확실 반환",
+    "unresolved_refs": [
+      "unknown:1d8803bff0c1a96288a7"
+    ]
+  },
+  {
+    "rule_id": "CREDIT-016",
+    "root_ids": [
+      "rpc:public.friend_points(text, jsonb)",
+      "table:app_private.friend_points"
+    ],
+    "reason": "관리자 원장 보정",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-017",
+    "root_ids": [
+      "rpc:public.friend_points(text, jsonb)",
+      "table:app_private.friend_points"
+    ],
+    "reason": "크레딧 시간 만료 및 임의 조정 관측 부재",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-018",
+    "root_ids": [
+      "rpc:public.friend_points(text, jsonb)",
+      "function:app_private.active(uuid)",
+      "table:app_private.friend_points"
+    ],
+    "reason": "웹 지갑 소유자 조회",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-019",
+    "root_ids": [
+      "rpc:public.friend_points(text, jsonb)"
+    ],
+    "reason": "Swift 지갑·가드·백엔드 연결 신규 필요",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "CREDIT-020",
+    "root_ids": [
+      "edge:pilot-payments",
+      "table:app_private.v12_payments",
+      "cron:dongne-pilot-payments"
+    ],
+    "reason": "PortOne 기반 현금 결제·환불 경로",
+    "unresolved_refs": [
+      "unknown:36260ed5e2fd8f8f6724",
+      "unknown:57f93de419a71a2a8186",
+      "unknown:63d386c05444aa9edea6"
+    ]
+  }
+]
