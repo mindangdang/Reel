@@ -1,5 +1,7 @@
 # 05. Migration Plan (Phase 1.5 재수립본, FIX 반영)
 
+> **Gate 2a — Owner 승인 (PR #76 병합 `050f561`, 2026-12-20):** Gate 2/B10 이전에도 격리된 로컬 Clean Baseline, 공통 schema/migration, 인증·인가/API/worker 골격, Swift API Client 및 실행 테스트를 허용한다. 기존 2C-01 원격 프로비저닝, 운영 데이터 사용·기존 환경 수정/삭제, 미승인 정책/제품 기능 활성화 및 배포는 금지한다. Gate 2/3 GO, B4 COMPLETE, R-04/GAP-027 폐쇄 또는 DEP-G1-01/02 완료를 의미하지 않는다. B3 DRAFT, B4 FREEZE_PENDING, B5 PARTIAL 유지. 기존 공식 인수 기준은 그대로 유지하고 이후 기능별 설계·구현·검증은 Vertical Slice 단위로 수행한다. [실행 및 회원가입 인수 조건](../../infrastructure/foundation/README.md).
+
 > **Q11~Q13 Delta (기준선 #75):** #75 merge c0690ab 이후 B2/B5 공동 경계 및 B4 핵심 기술 계약 설계 수정안. [잔여 blocker](phase2b/matching-policy-delta/pending-decisions.md)와 [실행 검증 명세](phase2b/state-concurrency/concurrency-test-matrix.md) 참조. 기존 공식 인수 조건/의존/Gate 변경 없음.
 
 > 기준선: main `8d119cf` (PR #47·#48 병합, main CI green). 확정 결정 D-01~D-13이 기존 계획을 override한다. Phase 1.5 동결 게이트 재검증 기준선은 main `9d7534d` (PR #50~#53 병합)이며, 판정 근거는 [phase2a/preflight/freeze-gate-closure.md](phase2a/preflight/freeze-gate-closure.md)에 있다.

@@ -1,0 +1,38 @@
+name: Backend foundation
+on:
+  pull_request:
+    paths:
+      - 'infrastructure/foundation/**'
+      - '.github/workflows/backend-foundation.yml'
+permissions:
+  contents: read
+jobs:
+  foundation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Prepare pinned local CLI
+        run: npm exec --yes --package=supabase@3.5.0 -- supabase --version
+      - name: Shared contract tests
+        run: node --test infrastructure/foundation/tests/shared.test.ts
+      - name: Start isolated baseline
+        run: |
+          if ! bash infrastructure/foundation/local.sh start > /tmp/reel-foundation-start.log 2>&1; then
+            node --input-type=module -e "import {readFileSync} from 'node:fs'; import {failureDiagnostic} from './scripts/local-db.mjs'; console.error(failureDiagnostic({stderr:readFileSync('/tmp/reel-foundation-start.log','utf8')}))"
+            exit 1
+          fi
+      - name: Reset and test twice
+        run: |
+          bash infrastructure/foundation/local.sh reset
+          bash infrastructure/foundation/local.sh test
+          bash infrastructure/foundation/local.sh reset
+          bash infrastructure/foundation/local.sh test
+      - name: Stop isolated baseline
+        if: always()
+        run: bash infrastructure/foundation/local.sh stop
