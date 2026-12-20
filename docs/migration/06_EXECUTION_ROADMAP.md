@@ -4,7 +4,9 @@
 
 > **Q11~Q13 Delta (기준선 #75):** #75 merge c0690ab 기준 B2/B5 공동 경계 및 B4 Delta 설계 제출; 공식 B4 COMPLETE 아님. [RTD](phase2b/api-contracts/remaining-technical-decisions.md), [준비 분류](phase2b/matching-policy-delta/pending-decisions.md); 기존 표의 Delta 필요 상태는 이 변경 제출로 갱신되며 Gate 2 GO 및 실제 검증은 아님.
 
-> 기준선: `origin/main` `c0690ab310b809a3c63a8da7bf1650c6e2a2d4b8` (PR #75 병합 커밋). B1(2B-01) MERGED/COMPLETE, B2 상태·동시성 설계 병합(PR #72), B4 계약 초안(PR #71)·B2/B5 통합본 병합(PR #74, INTEGRATED / CODEX_REVIEW_PENDING), B5 원장 설계 병합·PARTIAL(PR #73), B9 개인정보 정책 PARTIAL/REVIEW, B3 보안 분석 초안 DRAFT(PR #70). 같은 날 Q11~Q13 Owner Decision으로 B2/B5 공동 계약과 B4 Delta 설계 수정안을 제출했으며 공식 B4 동결 판정은 보류한다([phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)). 상태는 §10 유지보수 규칙대로 갱신한다.
+> **R0~R11 Vertical Slice 실행 재편 (Owner 결정, 2026-12-20):** 기존 A/B/C 패키지와 공식 Phase·Task·Gate ID는 유지한다. R1~R7은 내부 서비스와 공급자 독립 인터페이스를 격리 로컬에서 먼저 닫고, 실제 외부 공급자 연동은 R8, 스테이징·실기기·공식 Gate 인수는 R9에서 수행한다. 로컬 완료와 공식 완료를 분리하며 Gate 2/3 기준은 완화하지 않는다. 상세는 §4.9, 공급자 코드 근거는 [provider-integration-inventory.md](provider-integration-inventory.md)를 따른다.
+>
+> 기준선: `origin/main` `71a6466da06f7c5073b746c12ca6863bdb4817df` (PR #79 병합 커밋). B1(2B-01) MERGED/COMPLETE, B2 상태·동시성 설계 병합(PR #72), B4 계약 초안(PR #71)·B2/B5 통합본 병합(PR #74, INTEGRATED / CODEX_REVIEW_PENDING), B5 원장 설계 병합·PARTIAL(PR #73), B9 개인정보 정책 PARTIAL/REVIEW, B3 보안 분석 초안 DRAFT(PR #70), Q11~Q13 B2/B5/B4 Delta 병합(PR #76), Gate 2a 격리 로컬 foundation 병합(PR #78). 공식 B4 동결 판정은 보류한다([phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)). 상태는 §10 유지보수 규칙대로 갱신한다.
 > 이 문서는 [01](01_PRODUCT_SPEC.md)~[05](05_MIGRATION_PLAN.md)의 **하위 실행 계획**이다. 제품 정책, 기술 계약, Phase 완료 조건을 재정의하지 않는다. 정본과 충돌하면 정본이 우선한다.
 > UI/UX 디자인 정본은 `ios/` 내부 SwiftUI 디자인 체계다(OD-17 RESOLVED). 제품·보안 정책은 01·03 정본을 따른다.
 
@@ -23,8 +25,9 @@
 
 관리 원칙:
 
-- Wave ID(A1~C11)와 공식 Task ID(2A-01 등)는 별개 식별자다. 번호가 같다고 가정하지 않는다. 매핑이 어긋나면 공식 계획(05)을 우선하고 §4 각 Wave의 조정 메모에 근거를 남긴다.
+- Wave ID(A1~C11), 실행 Wave ID(R0~R11), 공식 Task ID(2A-01 등)는 별개 식별자다. 번호가 같다고 가정하지 않는다. 매핑이 어긋나면 공식 계획(05)을 우선하고 §4 각 Wave의 조정 메모에 근거를 남긴다.
 - 분석 완료, PR 병합, 실행 테스트 검증은 구분한다. `MERGED`는 산출물이 main에 반영됐다는 뜻일 뿐, 해당 도메인의 구현·운영 검증 완료를 의미하지 않는다.
+- R1~R7의 로컬 검증과 R8~R9의 실제 공급자·스테이징·실기기 검증은 별도 상태로 관리한다. `LOCAL_COMPLETE`는 공급자 연결이나 공식 Phase/Gate 완료가 아니며, fake·mock·계약 테스트 성공을 실제 공급자 검증으로 승격하지 않는다.
 - 확인 근거가 없는 상태는 `UNKNOWN`으로 표시하고 완료 처리하지 않는다.
 - 사용자 결정은 01~05 정본에 먼저 반영하고, 실행 순서·담당 변경만 이 문서에 반영한다.
 
@@ -38,18 +41,21 @@
 | REVIEW | 산출물 작성 완료, 검수·병합 대기. B9처럼 미결정 정책·기술 설계로 공식 인수 기준을 충족하지 못하면 PARTIAL/REVIEW로 유지하고, B3 초안은 DRAFT로 표기한다 |
 | MERGED | PR 병합 및 산출물 반영 확인 |
 | BLOCKED | 의존성·검증·사용자 결정으로 차단 |
+| LOCAL_COMPLETE | 격리 로컬 내부 Slice와 공급자 독립 계약 테스트 완료. 실제 공급자·공식 Gate 미완료 |
+| PROVIDER_INTEGRATED | 승인된 환경에서 실제 공급자 어댑터 연결 완료. 스테이징·실기기 공식 인수와 구분 |
+| OFFICIAL_GATE_PASS | 05의 공식 Phase/Gate 인수 기준을 실제 환경 증거로 충족 |
 
 ## 2. 최신 기준선 및 진행 현황
 
-- 기준선 main: `a1253a0` (PR #74 병합, 2026-12-20 저녁). 직전 병합: #68(`198a572`) → #69(`46483d8`) → #70(B9/B3) → #71(B4 초안) → #72(B2) → #73(B5, `83f239e`) → #74(B4 통합, `a1253a0`).
+- 기준선 main: `71a6466` (PR #79 병합, 2026-12-20 밤). 직전 병합: #74(B4 통합) → #75(Q11~Q13 정본·Delta) → #76(B2/B5/B4 Delta) → #77(SwiftUI 후보·매칭·방·홈) → #78(Gate 2a foundation) → #79(iOS 권한 테스트 격리).
 - **완료된 Wave: Wave 1, Wave 2, Wave 3 (Phase 2A COMPLETE).** PR #51~#67이 전부 병합됐다(§2.1). A10(2A-08)·A11(2A-09)·A12(2A-11)가 MERGED이고, A12 통합 검증의 **Gate 1 GO**(조건부 — 2A-04 부분 충족과 1.5-1 운영 UNKNOWN 5항목의 후속 이관을 Owner가 PR #67 병합으로 수용)가 main에 확정됐다. 근거: [phase2a/integration/gate-1-closure.md](phase2a/integration/gate-1-closure.md).
-- **현재 작업: Phase 2B 진행 중.** #75 병합 후 Q11~Q13 B2/B5 공동 TX 및 B4 Delta 검토안을 제출. 잔여 RTD/REV, R-24 동결 증거, B3/B6/B9와 B8 의존 및 Gate 1 이관 유지. B4 COMPLETE/Gate 2 GO 아님.
+- **현재 실행: R0/R1 착수 가능.** Gate 2a 격리 로컬 foundation(PR #78)이 병합됐고 Owner 지시로 Codex가 R0-1 Foundation 안정화와 R1-A 내부 계정·Auth·RLS·capability·Keychain·세션을 병렬 수행한다. B3 DRAFT, B4 FREEZE_PENDING, B5 PARTIAL, B9 PARTIAL/REVIEW, B6/B7/B8 잔여, R-04/GAP-027, R-24, Gate 1 이관은 유지한다. B4 COMPLETE/Gate 2 GO 아님.
 - 횡단 CI PR #62·#64가 병합돼 §8.1 정책에 반영됐다(§8.3).
 - Phase 1.5는 동결 완료(FROZEN, Phase 2A 진입 GO)다. 근거: [phase2a/preflight/freeze-gate-closure.md](phase2a/preflight/freeze-gate-closure.md) (PR #55).
 - OD 상태는 05 §9가 정본이다: 총 23개, RESOLVED 2(OD-17/23) / PARTIALLY_RESOLVED 18 / OPEN 2(OD-11/22) / DEFERRED 1(OD-15). Q8/Q10으로 OD-13이 OPEN에서 PARTIALLY_RESOLVED로 이동했으나 관련 OD 모두 잔여 질문이 남아 RESOLVED로 올리지 않았다. Feature는 REQUIRED 44, 유지 계약 63, RM 39건으로 Q1~Q13 재분류 변화가 없고, 불변식은 INV-01~33이다(INV-13/14 SUPERSEDED, INV-30~33 신설). **OD-23 Strategy B(Clean Baseline) 채택은 승인·확정**됐고, 신규 Supabase 프로비저닝과 기존 환경 종료·삭제는 별도 승인 대상이며 미승인 상태다.
 - main push CI의 최신 실행 결과는 이 문서 작성 시 조회 수단으로 확인하지 못했다: `UNKNOWN`. (PR 단위 체크 결과는 §2.1에 기록한다.)
 
-### 2.1 PR #51~#69 실제 상태 (2026-12-20 조회)
+### 2.1 PR #51~#79 실제 상태 (2026-12-20 조회)
 
 체크 결과는 각 PR head의 check-run 스냅샷이다. 집계 게이트(`app-checks`/`ios-app`) 실패는 상당 부분 "CI 실행 중 base 전진" 게이트 때문이며, 병합 자체는 사용자가 수행했다. 실패를 성공으로 기록하지 않는다.
 
@@ -78,6 +84,12 @@
 | #71 | B4 API 계약 골격 초안(DRAFT_COMPLETE) | MERGED | `phase2b/api-contracts/` 11파일 | UNKNOWN (이 문서 갱신 시점 재조회하지 않음) |
 | #72 | B2 상태머신·동시성 설계 | MERGED | `phase2b/state-concurrency/` | UNKNOWN (이 문서 갱신 시점 재조회하지 않음) |
 | #73 | B5 크레딧 원장 설계(PARTIAL) | MERGED | `phase2b/credit-ledger/`, 병합 커밋 `83f239e` | UNKNOWN (이 문서 갱신 시점 재조회하지 않음) |
+| #74 | B4 API 계약 B2/B5 통합 | MERGED | `phase2b/api-contracts/`, 병합 커밋 `a1253a0` | UNKNOWN (이 문서 갱신 시점 재조회하지 않음) |
+| #75 | Q11~Q13 정책 정본·Delta 인수인계 | MERGED | 정본 + `phase2b/matching-policy-delta/`, 병합 커밋 `c0690ab` | UNKNOWN (이 문서 갱신 시점 재조회하지 않음) |
+| #76 | Q11~Q13 B2/B5/B4 matching contract final delta | MERGED | `phase2b/` 설계, 병합 커밋 `050f561` | UNKNOWN (이 문서 갱신 시점 재조회하지 않음) |
+| #77 | SwiftUI 후보·매칭·방·홈 화면 | MERGED | `ios/`, 병합 커밋 `f0c59c4` | UNKNOWN (이 문서 갱신 시점 재조회하지 않음) |
+| #78 | Gate 2a 격리 로컬 backend foundation·Swift API client | MERGED | `infrastructure/foundation/`, `ios/Reel/Networking/`, 병합 커밋 `b5d7aaf` | UNKNOWN (이 문서 갱신 시점 재조회하지 않음) |
+| #79 | iOS 위치 권한 테스트 격리·Release blur 차단 | MERGED | `ios/`, 병합 커밋 `71a6466` | UNKNOWN (이 문서 갱신 시점 재조회하지 않음) |
 
 ## 3. 전체 Phase 로드맵
 
@@ -89,21 +101,21 @@ Phase 명칭·범위·게이트의 정본은 05 §1이다. 아래는 실행 관�
 | 1 | 코드베이스 감사 | — (PR #48) | 완료 |
 | 1.5 | 제품·기술 명세 정합성 및 기준선 확정 | 1.5-5 | 완료·동결 (PR #50, #51, #55) |
 | 2A | 기존 규칙·계약·의존성 추출 | 2A-11 (= A12, Gate 1) | 완료 — Gate 1 GO, PR #67 병합으로 main 확정 |
-| 2B | 공통 데이터 모델·아키텍처 설계 | 2B-10 (= B10, Gate 2) | 진행 중 — B1 MERGED/COMPLETE(PR #68), B9 PARTIAL/REVIEW·B3 DRAFT(PR #70), B4 초안(PR #71), B2 설계(PR #72), B5 PARTIAL(PR #73), B4 통합본(PR #74) 병합. Q11~Q13으로 B2/B5 공동 TX·B4 Delta 설계 제출, 공식 동결 보류 |
-| 2C | 공통 백엔드 기반 구현 | 2C-11 (= C11, Gate 3) | NOT_STARTED |
-| 3 | 인증·가입·프로필 Swift Vertical Slice | 3-12 | NOT_STARTED |
-| 4 | Team Formation 및 다중 팀 | 4-12 | NOT_STARTED |
-| 5 | Team Matching·투표·그룹 생성 | 5-8 | NOT_STARTED |
-| 6 | 채팅·크레딧·약속 등 후속 기능 | 6-11 | NOT_STARTED |
-| 7 | Web 경험 및 접근성 | 7-3 | NOT_STARTED (2B-07 결정 + 4-1 이후 Phase 4~6과 병행 가능) |
-| 8 | Expo Mobile 및 레거시 제거 | 8-1 게이트 → 8-3c | NOT_STARTED (유지 기능의 Swift 구현·검증 이후) |
-| 9 | 최종 CI·품질·릴리스 안정화 | 9-3 | NOT_STARTED |
+| 2B | 공통 데이터 모델·아키텍처 설계 | 2B-10 (= B10, Gate 2) | 진행 중 — B1 MERGED/COMPLETE, B3 DRAFT, B4 FREEZE_PENDING, B5 PARTIAL, B9 PARTIAL/REVIEW, B6/B7/B8 잔여. Q11~Q13 Delta는 PR #76 병합, 공식 동결 보류 |
+| 2C | 공통 백엔드 기반 구현 | 2C-11 (= C11, Gate 3) | R0 로컬 foundation 착수 가능(PR #78 병합). 원격·공급자·Gate 3는 R8/R9 |
+| 3 | 인증·가입·프로필 Swift Vertical Slice | 3-12 | R1 내부 Slice 착수 가능. 공식 완료는 R8/R9 실제 공급자·실서버 증거 필요 |
+| 4 | Team Formation 및 다중 팀 | 4-12 | R2 내부 Slice 예정. 공식 완료는 R8/R9 SMS·APNs 증거 필요 |
+| 5 | Team Matching·투표·그룹 생성 | 5-8 | R3 Credit Ledger → R4 Matching Engine 예정 |
+| 6 | 채팅·크레딧·약속 등 후속 기능 | 6-11 | R5 그룹·채팅·약속 → R6 참석·정산·Friendship 예정 |
+| 7 | Web 경험 및 접근성 | 7-3 | R7 웹·내부 E2E 예정(B7/2B-07 결정 선행) |
+| 8 | Expo Mobile 및 레거시 제거 | 8-1 게이트 → 8-3c | R10 예정(R9 공식 인수 후) |
+| 9 | 최종 CI·품질·릴리스 안정화 | 9-3 | R11 예정 |
 
-Phase 3~9의 상세 Wave는 Phase 2C 종료 전 별도 계획으로 확정한다. 확정되지 않은 작업 패키지를 이 문서에서 임의 생성하지 않는다. 공식 Task는 05 §7·§8에 이미 정의돼 있다(3: 12개, 4: 12개, 5: 8개, 6: 11개, 7: 3개, 8: 6개, 9: 3개).
+공식 Task는 05 §7·§8에 이미 정의돼 있다(3: 12개, 4: 12개, 5: 8개, 6: 11개, 7: 3개, 8: 6개, 9: 3개). R0~R11은 이 Task들의 실행 순서와 증거 분리만 관리하며 새 공식 Task를 만들지 않는다.
 
 ## 4. Wave 1~8 작업 패키지
 
-총 33개 패키지(A1~A12, B1~B10, C1~C11). 완료 조건은 05의 해당 Task 인수 기준을 요약한 것이며, 판정은 05를 따른다.
+총 33개 패키지(A1~A12, B1~B10, C1~C11). 완료 조건은 05의 해당 Task 인수 기준을 요약한 것이며, 판정은 05를 따른다. A/B/C 표는 패키지 정의와 공식 의존성을 보존하고, 실제 실행 시점과 로컬/공급자/공식 증거 분리는 §4.9 R0~R11이 우선한다. 예를 들어 B6의 R0 산출물은 Slice 입력용 outbox 계약 초안이며, B4 이후 공식 B6 완료 판정을 대체하지 않는다. C1/C5/C6의 실제 원격·공급자 부분은 R8, C11 Gate 3 판정은 R9에서 수행한다.
 
 ### Wave 1 — 구조 및 계약 인벤토리 (Phase 2A 전반)
 
@@ -202,7 +214,59 @@ Strategy B 채택이 확정됐으므로 C1은 신규 환경 프로비저닝(별�
 
 조정 메모: C8~C10은 공식 2C-11 게이트 판정의 입력 증거를 만드는 실행 분해이며, 공식 Task를 새로 만들지 않는다. 게이트 판정 자체는 C11(2C-11)이 수행한다.
 
+### 4.9 R0~R11 Vertical Slice 실행 Wave
+
+R Wave는 A/B/C 분석·설계 패키지를 대체하지 않는다. B3~B9 잔여는 아래 매핑대로 관련 Slice 직전·구현 중에 닫고, 공식 완료 판정은 05 인수 기준을 따른다. Muse는 문서·조사·정책 추적·테스트 시나리오·기계적 정합화를, Codex는 코드·DB·RLS·트랜잭션·알고리즘·보안·실행 검증을 담당한다. 같은 파일을 두 Agent가 동시에 수정하지 않으며, 병렬 작업은 파일 소유권과 계약 경계를 분리한다.
+
+| Wave | 목표·공식 Task | 선행 조건 | 병렬 가능 작업 | 담당 | 완료 기준 |
+|---|---|---|---|---|---|
+| **R0 / Phase 2C Foundation 안정화** | 격리 로컬 Clean Baseline, 공통 schema/migration, guard/receipt/outbox, 인증·인가/API/worker 골격, Swift API Client, CI·seed·관측 골격. 2C-02~2C-05, 2C-08~2C-10 로컬 부분 | Gate 2a, PR #78 foundation | **R0-1과 R1-A 병렬(Codex)**. R0-1은 PR #78 foundation 안정화(local reset·CI·seed·guard/receipt/outbox 골격·Swift client 계약)로 `infrastructure/foundation/`과 CI/seed를 소유하고, R1-A는 PR #78에 병합된 로컬 config·진단 RPC·Swift API client 계약만 전제로 계정/Auth schema·API·Swift 세션을 소유한다. 공유 migration 순서는 R0-1이 조정한다. Muse는 B3/B6/B8 Slice 입력·테스트 시나리오 정합화 | Codex 주도, Muse 문서·시나리오 | 로컬 reset 반복·클린 설치·RLS/grants·receipt/outbox·Swift client 실행 테스트 증거. 원격 프로비저닝·공급자 호출 없음. Gate 3 아님 |
+| **R1 / Phase 3 내부 계정·인증·프로필** | 계정·Auth·RLS·capability·Keychain·세션, 동의·프로필·지역·관심사·사진 저장, SwiftUI 온보딩 로컬 API 연결. 3-1~3-11 내부 부분(3-9는 인터페이스·폴백만) | R0 공통 경계, B3/B4/B9 R1 입력 | R1-A는 R0-1과 병렬. R1-B 계약·시나리오는 R1-A 후반과 병렬 가능 | Codex 구현·검증, Muse 정책 추적·시나리오·정합화 | §4.9.1 R1-A~R1-E 로컬 인수 충족. 실제 Google/Apple·SMS·PASS·얼굴·AI와 3-12는 R8/R9 |
+| **R2 / Phase 4 초대·팀 구성** | 초대 링크·명시 수락·선택·복수 팀(≤4)·팀 프로필/조건 초안·안전·딥링크·알림 인박스 내부 여정. 4-1~4-4, 4-6, 4-7, 4-9~4-11 내부 부분 | R1 `LOCAL_COMPLETE`, B6 outbox·토큰 계약, OD-02/09 Slice 잔여 | B7 웹 결정 조사, R3 원장 계약 준비와 병렬 가능 | Codex 구현·동시성, Muse 정책·시나리오 | 초대→수락 대기→선택→복수 팀 로컬 E2E, 상한·중복 쌍·해체·차단·열거 방지 검증. SMS/APNs 실제 발송과 4-12는 R8/R9 |
+| **R3 / Phase 5 Credit Ledger** | append-only 원장, Available/Held, 예치 승인≠실행, 라운드별 hold, 반환·몰수 intent, dedupe·projection. 2C-04, 5-1·5-5·6-4 원장 부분 | R1 계정 경계, B5 Delta, OD-04 수치 또는 비활성 정책 분기 | R2 후반·R4 후보/투표 계약 준비와 병렬 가능하나 예치 결합은 R3 계약 후 | Codex 주도, Muse 정책·정합화 | 중복·음수·부분 예치 불가, 잔액=분개 합, 실패 receipt/replay, 독립 폐쇄 그래프 증거 축적. R-04/GAP-027 최종 폐쇄는 실제 증거 종합 후 |
+| **R4 / Phase 5 Matching Engine** | 조건 승인, 후보, Q11 팀 찬성, Q12 매칭 시작 예치, Q13 배정·Group·Appointment 자동 성립, 운영 골격. 5-1~5-7 내부 부분(5-6은 인터페이스·폴백만) | R2 팀, R3 원장, PD-Q11/Q12/Q13 Slice 결정, PASS·얼굴 상태 모델 | B7 웹, R5 채팅 계약 준비와 병렬 가능 | Codex 알고리즘·TX·검증, Muse 정책·시나리오 | 후보→투표→팀 찬성→배정→자동 성립 로컬 E2E, 일정 충돌·공유 구성원·차단 제외·미배정 반환 검증. 실제 PASS·얼굴·AI와 5-8은 R8/R9 |
+| **R5 / Phase 6 그룹·채팅·약속** | 그룹 수명, 채팅·Moment·미디어 내부 저장, 약속 세부 조율·추천 인터페이스, 홈·설정. 6-1~6-3, 6-6, 6-7, 6-9 내부 부분 | R4 Group/Appointment, B9 보존·공개 범위 Slice 입력, PD-Q13-2 또는 비활성 분기 | R6 정산 계약, R7 웹 표면 준비와 병렬 가능 | Codex 구현·보안, Muse 정책·시나리오 | 비구성원·차단·Group 종료 접근 차단, 채팅/Moment·약속 조율 로컬 E2E. MapKit 표시는 내부 구현, 외부 장소·교통 공급자와 운영 미디어 검증은 R8/R9 |
+| **R6 / Phase 6 참석·정산·Friendship** | 참석 판정 입력, 취소·노쇼 정산, 지갑, 호감·Friendship, 계정 삭제·보존 연쇄. 6-4, 6-5, 6-8, 6-10의 Friendship·삭제 부분(6-10 AI 부분은 OD-11 결정 후 R8) | R3 원장, R5 약속, PD-Q12-5/6·PD-Q13-4 또는 비활성 분기 | R7 웹·통합 시나리오와 병렬 가능 | Codex TX·검증, Muse 정책·정합화 | 참석/취소/노쇼 정산 멱등성, 지갑=원장, 상호 호감 Friendship, 삭제 후 접근 차단 로컬 검증. 실기기 GPS·정책 수치·6-11은 R8/R9 |
+| **R7 / Phase 7 웹·내부 E2E** | 웹 가입·초대·체험·소개·접근성·법적 표면 내부 구현, R1~R6 전 여정 통합·회귀, B3~B9 증거 종합. 7-1~7-3 내부 부분 | B7/2B-07 결정, R2 초대 계약, R1~R6 로컬 Slice | 공급자별 R8 준비 조사와 병렬 가능하나 실제 연결·배포 금지 | Muse 문서·웹 범위·시나리오, Codex 코드·보안·E2E | 웹 내부 여정과 전 Slice 로컬 E2E, 접근성·실데이터 비노출·회귀 증거. 실제 도메인·콜백·독립 가동과 7-3 공식 완료는 R8/R9 |
+| **Gate 2 판정 지점 (2B-10)** | B3~B9 설계·계약 동결과 R1~R7 로컬 Slice 증거 종합 판정. R8 구현 증거는 판정 입력이 아니다 | B3/B4/B6/B7/B8/B9 공식 완료 경계 충족, C-69/OD-12 결정, DEP-G1-01 증거 종합 | 없음(순차 판정) | Muse 증거 정합화, Codex 기술 검증 | 05 Gate 2 기준 PASS/FAIL 명시. FAIL이면 R8 활성화 금지 |
+| **R8 / Phase 3~7 실제 외부 공급자 연동** | 승인된 환경 프로비저닝과 Supabase Auth·SMS·Google/Apple·PortOne PASS·얼굴 판정·APNs·장소/교통·AI 어댑터 연결. 2C-01, 2C-05~2C-07, 3-9, 4-5, 4-8, 5-6, 6-10 AI 부분 | **Gate 2(B10) 공식 판정**, 운영 UNKNOWN 5항목(DEP-G1-02) 조회 완료, 프로비저닝·공급자별 계약/자격/비용/개인정보 승인, OD-11 결정 | 공급자별 어댑터는 계약·파일 소유권 분리 시 병렬 가능 | Codex 연동·보안·실행 검증, Muse 정책·운영 문서·정합화 | 공급자별 sandbox/TEST→승인 환경 연결, 콜백·서명·재인가·실패/재시도 증거. `PROVIDER_INTEGRATED`까지만 표시 |
+| **R9 / 스테이징·실기기·Gate 인수 검증** | 스테이징·실기기·실번호·실계정 여정으로 Gate 3와 Phase 3~7 종료 기준 판정. 2C-11, 3-12, 4-12, 5-8, 6-11, 7-3 | R8 완료, DEP-G1-01/02 최종 증거(R8 전 조회 결과 포함) | Gate별 증거 수집은 병렬 가능, 판정은 의존 순서대로 | Codex 실행 검증, Muse 증거 정합화·Gate 문서 | 05 공식 인수 기준별 PASS/FAIL 증거. 미충족 Gate는 GO로 표시하지 않음 |
+| **R10 / Phase 8 레거시 제거** | RM-28 게이트 후 Expo 모바일·결제/Kakao/이메일·Expo Push 등 잔여 레거시 제거. 8-1, 8-2, 8-3a~8-3c, 선택 8-4 | R9 공식 인수, 8-1 전 항목 증거 | 제거 단계는 8-3a→8-3b→8-3c 순차 | Codex 코드·CI, Muse 제거 근거·문서 정합화 | Full CI·웹 회귀·PASS 무손상·삭제 참조 0. 구 환경 종료·삭제는 8-4 별도 승인 |
+| **R11 / Phase 9 출시 검증** | 루트 도구 체인·CI·문서 정리, 스토어 빌드·운영 체크리스트·릴리스 검증. 9-1~9-3 | R10 완료, 출시·스토어 별도 승인 | 문서 정리와 릴리스 증거 수집 병렬 가능 | Codex 검증, Muse 문서·정책 추적 | 9-3 출시 게이트 PASS 또는 명시 연기, 잔여 UNKNOWN/OD 소유자·기한 기록 |
+
+#### 4.9.1 R1 세부 인수 조건
+
+| 단계 | 범위 | 로컬 완료 기준 |
+|---|---|---|
+| R1-A | 내부 계정·Auth·RLS·capability·Keychain·세션 | 가입/PASS/얼굴/자격 상태 분리, capability 단일 출처, anon/authenticated/service 경계, 세션 저장·복원·만료·계정 전환 격리, fake OAuth/OTP 경계 테스트. R0-1과 병렬 가능 |
+| R1-B | 동의·프로필·지역·관심사·사진 저장 | 동의 버전·공개 범위, 프로필/지역/관심사 저장·복원, 인증 원본과 공개 프로필 사진의 저장·접근 분리, 사진 형식·메타데이터 검증, 삭제·접근 철회 상태 |
+| R1-C | SwiftUI 온보딩 실제 로컬 API 연결 | Release가 fake 성공으로 진행하지 않고, 로컬 내부 API의 성공·pending·실패·재시도 상태를 화면에 반영. PASS·얼굴은 비동기 pending 상태 표현 가능 |
+| R1-D | 내부 E2E·보안·회귀 검증 | 가입 시작→동의→프로필→사진→가입 확정 로컬 여정, 타 계정·비인가 접근 거부, 멱등·중복 확정, 계정 전환 오염, Demo/Release 경계 회귀 |
+| R1-E | 구현 결과 정본 정합화 | 실제 계약·상태·테스트 증거를 05/06과 B3/B4/B9 입력에 반영하고, R8로 남은 공급자 항목과 공식 3-12 미완료를 명시 |
+
+R1 입력은 B1 도메인 모델, B2 가입 상태 전이, B4 IDN 계약·RTD, B3 권한 매트릭스 초안, B9 공개·보존 정책, Gate 2a foundation, Swift `OnboardingService` 프로토콜이다. 실제 공급자 SDK·자격·실번호·PASS 채널은 R1 입력이 아니며 R1을 차단하지 않는다. PSD-02/PSD-07 등 수치·세부 계약은 R1 구현 직전에 확정하되, 확정 전에는 응답 균일성·시도 제한·rate-limit의 자리만 고정하고 임의 수치를 제품 정책으로 승격하지 않는다.
+
+#### 4.9.2 B3~B9 잔여 설계 매핑
+
+| 패키지 | 현재 상태 | Slice별 처리 시점 | 공식 완료 경계 |
+|---|---|---|---|
+| B3 보안(2B-04) | DRAFT | R0 공통 grants/RLS/writer guard, R1 Auth/capability/session, R2~R7 관계 인가, 공급자 콜백·worker 인증 설계 | 설계는 Gate 2 전 최종 확정, R8 콜백·worker 구현 증거와 분리 |
+| B4 API 계약(2B-03) | FREEZE_PENDING | R1부터 Slice별 계약 상세 확정, RTD/R-24 관련 증거를 해당 Slice에서 닫음 | 전 Slice 계약·증거 종합 후 Gate 2 전 동결 판정 |
+| B5 크레딧 원장(2B-05) | PARTIAL | R3 원장 구현·증거 축적, R4 예치 결합, R6 정산, R7 증거 종합 | R-04/GAP-027(DEP-G1-01)은 Gate 2 판정 입력으로 종합하고 실제 독립 폐쇄 증거로만 종료. 미폐쇄 시 관련 R8 크레딧 활성화 차단 |
+| B6 Push/Worker(2B-06) | NOT_STARTED | R0 outbox·lease·fence·worker 인증 설계, R2 토큰·인박스·생산자, R4/R5 알림 종류, R8 APNs 어댑터 | 실제 APNs·실기기 증거는 R8/R9, 설계 완료와 구분 |
+| B7 웹(2B-07) | NOT_STARTED | R2~R6과 병렬 조사·결정, R7 구현 직전 확정 | OD-19 웹 방식·웹 투표 범위 결정 없이는 R7 공식 범위 확정 금지 |
+| B8 Baseline(2B-08) | NOT_STARTED | R0 잠정 로컬 baseline·포함/제외·seed·secret 분리, Slice별 객체 추가, R7 최종 인벤토리 | 최종 명세는 Gate 2 전 확정(R0 산출물은 그 전 잠정본), R8 프로비저닝 입력. PASS 공유분 보호 유지 |
+| B9 개인정보(2B-09) | PARTIAL/REVIEW | R1 동의·사진·삭제, R2 초대·연락처·안전, R4 후보 사진·투표 공개, R5 채팅·Moment·GPS, R6 보존·정산, R7 종합 | 미결정 기간·범위는 PENDING_DECISION으로 운반하고 Gate 2 전 기술 검토 종합 |
+
+승인 경계:
+
+- 승인은 네 층으로 분리한다. ① Gate 2a 격리 로컬 foundation. ② Owner R Wave 지시에 따른 R0-1/R1-A 병렬 착수와 R1~R7 로컬 내부 구현 유예(공식 Phase/Gate 진입 의존성보다 먼저, 격리 로컬·비활성·미배포 한정). ③ R8 프로비저닝·공급자 승인. ④ R10 삭제·R11 제출 승인. ②는 Gate 2/3 GO, 공식 Phase 진입·완료, 원격·공급자·배포 승인이 아니다.
+- R1~R7 로컬 구현 중 미결정 정책 분기는 비활성으로 남긴다. OD-11은 R8 진입 전까지 결정해야 하며 결정 전 AI는 기존 Swift 프로토콜·비활성 폴백 유지까지만 허용한다. 미결정이면 3-9/5-6/6-10 AI 부분과 관련 Gate가 차단되고, F-17/F-51 폐기·연기는 별도 OD 변경이 필요하다. C-69(Kakao 교통)/OD-12 존폐는 공식 기준대로 Gate 2 전에 결정하며, 미채택 기본값은 승인된 기본값이 아니다.
+- R8 전에는 Gate 2(B10) 판정, 운영 UNKNOWN 5항목(DEP-G1-02) 조회, 신규 환경 프로비저닝, 공급자별 계약·자격·비용·개인정보 처리를 각각 확인·승인받는다. 공급자별 상태는 개별 관리하되, 필수 공급자가 막힌 Gate는 R9에서 GO로 판정하지 않는다. R10 구 환경 종료·삭제와 R11 스토어 제출도 별도 승인이다.
+
 ## 5. 의존성 DAG 및 병렬 실행 계획
+
+아래 DAG는 A/B/C 패키지의 공식 의존성이다. R0~R11 로컬 실행 순서와 Gate 2 판정 지점은 §4.9가 우선하며, DAG의 Gate 순서는 공식 완료 판정 순서로 유지한다.
 
 ```mermaid
 flowchart TD
@@ -254,13 +318,11 @@ flowchart TD
 
 핵심 경계:
 
-- Wave 3 완료(A10·A11·A12 MERGED, Gate 1 GO 유지) → Wave 4/5 진행 중. B1 MERGED/COMPLETE(PR #68), B9 PARTIAL/REVIEW·B3 DRAFT(PR #70), B4 초안(PR #71), B2 설계(PR #72), B5 PARTIAL(PR #73), B4 통합본(PR #74)이 병합됐고 기준선은 main `a1253a0`이다.
-- Q11~Q13 Delta 순서: B1 Delta·OD 정본 반영(Muse, [phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)) → B2 Delta(Codex)와 B5 Delta(Codex) 병렬 → B2/B5 공동 경계 검증 → B4 Delta 재통합(Muse) → B4 최종 기술 검증(Codex) → B3/B6/B7 후속 설계. B4 통합본(PR #74)은 INTEGRATED / CODEX_REVIEW_PENDING이며 최종 검증은 Delta·재통합 뒤로 보류한다. 개인정보·보안 제약과 후속 검토 항목은 [phase2b/privacy/handoff.md](phase2b/privacy/handoff.md)·[phase2b/security/handoff.md](phase2b/security/handoff.md)에 있다.
-- Wave 5 통합 검증(B10) → Gate 2 → Wave 6.
-- C1 → C2 → Wave 7. C3는 Gate 2 이후 독립 진행, C5는 공식 의존성상 C1 이후 착수 가능하다.
-- Wave 8 통합 검증(C11) → Gate 3 → Phase 3.
-- Phase 7 Web 작업은 Web 아키텍처(B7/2B-07)와 관련 계약(4-1 초대 계약) 확정 후 Phase 4~6과 병렬 진행 가능하다.
-- Phase 8 Expo Mobile 제거는 유지 대상 기능의 Swift 구현·검증(6-11 게이트, 7-3 웹 독립 가동) 이후 8-1 RM-28 게이트 점검을 거쳐 진행한다.
+- Wave 3 완료(A10·A11·A12 MERGED, Gate 1 GO 유지) → Wave 4/5 진행 중. 기준선은 main `71a6466`이며 B3 DRAFT, B4 FREEZE_PENDING, B5 PARTIAL, B9 PARTIAL/REVIEW를 유지한다.
+- Q11~Q13 Delta는 PR #75·#76으로 병합됐으나 공식 B4 동결은 보류한다. 개인정보·보안 제약과 후속 검토 항목은 [phase2b/privacy/handoff.md](phase2b/privacy/handoff.md)·[phase2b/security/handoff.md](phase2b/security/handoff.md)에 있다.
+- 실행 순서는 R0/R1 병렬 착수 → R2 → R3 → R4 → R5 → R6 → R7 → Gate 2(B10) 공식 판정 → R8 실제 공급자 연동 → R9 스테이징·실기기·Gate 인수 → R10 레거시 제거 → R11 출시 검증이다. B7 웹 결정과 공급자 준비 조사는 관련 Slice와 병렬 가능하나 실제 연결은 R8 전 금지한다.
+- C1 원격 프로비저닝과 C5/C6 실제 공급자 부분은 R8로 이관한다. C2/C4/C7의 로컬 골격 증거는 R0/R3/R7에서 축적하되 C11 Gate 3는 R9에서 판정한다.
+- Phase 8 Expo Mobile 제거는 R9 공식 인수(6-11 게이트, 7-3 웹 독립 가동 포함) 이후 8-1 RM-28 게이트 점검을 거쳐 진행한다.
 
 병렬 실행 규칙: 동일 기준선에서 독립 브랜치로 시작하고, 파일 소유권과 변경 범위를 분리한다. Wave 전환 시 최신 main을 다시 확인하고 기준선 SHA를 이 문서에 갱신한다.
 
@@ -280,7 +342,8 @@ flowchart TD
 - 도메인 간 불변식 및 트랜잭션 경계 확정.
 - Baseline 구성 및 검증 방법 확정.
 - Phase 2C 구현을 차단하는 미결정 사항 해소 (OD-12, OD-22 포함).
-- 스키마·계약에 영향을 주는 OD 잔여(OD-01/02/03/04/07/08/09/10/13/14/19 등 해당 부분)는 각 설계 작업 시작 전에 해결한다. B1 핵심 정책과 Q1~Q13은 2026-12-20 결정으로 확정돼 정본에 반영됐으나, B2/B5 Delta·B4 재통합, B9 미결정 기간·범위와 B3 최종 설계가 남아 Gate 2 GO를 선언하지 않는다.
+- 스키마·계약에 영향을 주는 OD 잔여(OD-01/02/03/04/07/08/09/10/13/14/19 등 해당 부분)는 각 설계 작업 시작 전에 해결한다. B1 핵심 정책과 Q1~Q13은 2026-12-20 결정으로 확정돼 정본에 반영됐으나, B3/B4/B5/B6/B7/B8/B9 잔여가 남아 Gate 2 GO를 선언하지 않는다.
+- Gate 2a와 R0~R7 로컬 구현은 Gate 2를 대체하지 않는다. B10 공식 판정은 R8 원격·공급자 활성화 전에 수행하며, 로컬 Slice 증거는 판정 입력일 뿐 기준 완화가 아니다.
 
 ### Gate 3 — Phase 2C 종료 (C11 / 2C-11)
 
@@ -288,6 +351,7 @@ flowchart TD
 - 공통 인증·권한·원장·비동기 기반 검증.
 - 필수 보안 및 회귀 테스트 통과, 제외 객체(RM-29~RM-36) 부재 증거.
 - Phase 3 Swift Vertical Slice 구현 준비 완료.
+- R0 로컬 foundation 증거만으로 Gate 3를 판정하지 않는다. 2C-01 원격 환경과 2C-06/2C-07 공급자 골격의 실제 증거를 포함한 공식 판정은 R9에서 수행한다.
 
 사용자 결정 사항의 전체 목록과 차단 관계는 01 §5.2와 05 §9가 정본이다. 이 문서는 결정 내용을 복제하지 않고, 각 패키지의 차단 열에서 관련 OD를 가리킨다.
 
@@ -295,17 +359,17 @@ flowchart TD
 
 Muse 담당:
 
-- 문서·인벤토리·계약 추출.
+- 문서·조사·인벤토리·계약 추출.
+- 정책 추적·테스트 시나리오·기계적 정합화.
 - 기존 코드 및 테스트 매핑.
-- 제한된 범위의 정형 분석.
 - 운영·환경 문서 작성.
 
 Codex 담당:
 
+- 코드·DB·RLS·트랜잭션·동시성.
+- 매칭 알고리즘·보안·아키텍처.
+- 백엔드·Swift 구현 및 실행·통합 검증.
 - 복잡한 DB 의존성 및 폐쇄 분석.
-- 매칭 알고리즘·트랜잭션·동시성.
-- 데이터 모델·보안·아키텍처.
-- 백엔드 구현 및 통합 검증.
 
 배분 변경은 이 문서에 기록한다. A12와 B1은 Owner 작업 지시로 Muse가 수행했다. **2026-12-20 재배분: B2 Codex, B3 분석 초안 Muse·최종 기술 설계 Codex, B4 Codex, B5 Codex, B6 Codex, B7 Muse, B8 Codex, B9 정책·분석 Muse·핵심 기술 설계 검토 Codex, B10 통합 검증 Muse(필요시 Codex 기술 검증).** 근거는 문서·분석·통합 검토는 Muse 우선, 코딩·핵심 기술 설계는 Codex 우선이라는 원칙이며, 담당 변경으로 공식 Task 인수 기준이나 기술적 의존성을 완화하지 않는다. 병렬 작업은 동일 기준선·독립 브랜치·분리된 파일 소유권을 전제로 하며, 같은 정본 파일을 두 패키지가 동시에 수정하지 않는다.
 
@@ -333,13 +397,12 @@ Codex 담당:
 
 ## 9. 다음 실행 가능 작업
 
-기준선 `a1253a0` 시점 (PR #74 병합, Q11~Q13 정본 반영 기준):
+기준선 `71a6466` 시점 (PR #79 병합, Gate 2a foundation 병합 기준):
 
-1. **B2/B5 공동 TX 및 B4 Delta 설계 제출 검토**: [RTD](phase2b/api-contracts/remaining-technical-decisions.md), [PD 분류](phase2b/matching-policy-delta/pending-decisions.md).
-2. **공식 B4 인수 조건 판정**: R-24 남은 근거와 공통 receipt/권한/worker 의존을 처리. 공통 기반 선행 허용은 Gate 변경 Owner 승인 없이는 실행하지 않는다.
-3. 이후 B3 최종 확정, B6/B7 후속 설계를 진행한다(공식 의존성 우선). B9 미결정 정책(투표 공개 범위, 보존 기간·필수 범위, AI 사진 공개, GPS 세부)과 B5 잔여 정책·독립 폐쇄 증거(R-04/GAP-027, B8/C4)가 남아 있다. B8은 B3/B5/B6/B9 이후, B10(Gate 2)은 B1~B9 이후이며 Gate 2 GO는 아직 선언하지 않는다.
-
-C1 프로비저닝은 별도 Owner 승인 전까지 착수하지 않는다. C 패키지는 Gate 2 이후다.
+1. **Codex R0-1 + R1-A 병렬 착수**: R0-1은 foundation 안정화, R1-A는 내부 계정·Auth·RLS·capability·Keychain·세션이다. 파일 소유권을 분리하고 실제 공급자·원격 환경은 건드리지 않는다.
+2. **Muse R1 입력 정합화**: B3/B4/B9 Slice 입력, 테스트 시나리오, PSD-02/PSD-07 등 R1 직전 확정 항목과 비활성 정책 분기를 추적한다.
+3. R1-B~R1-E를 닫은 뒤 R2로 진행한다. B6 outbox 계약은 R2 생산자보다 먼저 확정하고, B7 웹 결정은 R2~R6과 병렬로 진행한다.
+4. Gate 2(B10)는 B3~B9 잔여와 Slice 증거를 종합해 R8 전에 판정한다. C1 프로비저닝과 실제 공급자 연결은 별도 Owner 승인 전까지 착수하지 않는다.
 
 ## 10. 유지보수 규칙
 
@@ -349,4 +412,5 @@ C1 프로비저닝은 별도 Owner 승인 전까지 착수하지 않는다. C �
 - 실행 순서·담당 Agent 변경은 이 문서에 반영하고, 조정 근거를 남긴다.
 - 정본과 이 문서가 충돌하면 정본이 우선한다. 충돌을 발견하면 이 문서를 정본에 맞게 고친다.
 - UNKNOWN 및 미결정 사항은 확인 근거 없이 완료 처리하지 않는다.
-- Phase 3~9 상세 Wave는 Phase 2C 종료 전 별도 계획으로 확정해 이 문서에 추가한다. 그 전까지 임의 패키지를 만들지 않는다.
+- R Wave 상태는 `LOCAL_COMPLETE` / `PROVIDER_INTEGRATED` / `OFFICIAL_GATE_PASS`를 분리해 기록한다. 로컬 완료를 공식 Task·Phase·Gate 완료로 소급 변경하지 않는다.
+- 공급자 운영 상태는 [provider-integration-inventory.md](provider-integration-inventory.md)의 코드 근거와 R8/R9 실제 증거로만 갱신한다. env 이름·SDK import·fake 성공은 운영 설정 증거가 아니다.

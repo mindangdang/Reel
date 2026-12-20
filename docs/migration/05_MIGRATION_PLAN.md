@@ -1,6 +1,8 @@
 # 05. Migration Plan (Phase 1.5 재수립본, FIX 반영)
 
 > **Gate 2a — Owner 승인 (PR #76 병합 `050f561`, 2026-12-20):** Gate 2/B10 이전에도 격리된 로컬 Clean Baseline, 공통 schema/migration, 인증·인가/API/worker 골격, Swift API Client 및 실행 테스트를 허용한다. 기존 2C-01 원격 프로비저닝, 운영 데이터 사용·기존 환경 수정/삭제, 미승인 정책/제품 기능 활성화 및 배포는 금지한다. Gate 2/3 GO, B4 COMPLETE, R-04/GAP-027 폐쇄 또는 DEP-G1-01/02 완료를 의미하지 않는다. B3 DRAFT, B4 FREEZE_PENDING, B5 PARTIAL 유지. 기존 공식 인수 기준은 그대로 유지하고 이후 기능별 설계·구현·검증은 Vertical Slice 단위로 수행한다. [실행 및 회원가입 인수 조건](../../infrastructure/foundation/README.md).
+>
+> **Vertical Slice 실행 재편 (Owner 결정, 2026-12-20):** 기존 Phase·Task ID와 Gate 2/3 및 Phase 종료 인수 기준은 변경하지 않는다. 실행 순서는 R0~R11로 관리하며, R1~R7은 공급자 독립 인터페이스와 격리된 로컬 내부 서비스를 먼저 구현·검증한다. PASS·간편 로그인·SMS·APNs 등 실제 외부 공급자 연결은 R8, 스테이징·실기기·공식 Gate 인수 검증은 R9로 이관한다. 로컬 Slice 완료는 공식 Phase/Gate 완료가 아니며, 원격 프로비저닝·공급자 호출·제품 활성화·레거시 삭제는 각각 별도 승인이 필요하다. 상세 실행표는 [06 §4.9](06_EXECUTION_ROADMAP.md), 공급자 근거는 [provider-integration-inventory.md](provider-integration-inventory.md)를 따른다.
 
 > **Q11~Q13 Delta (기준선 #75):** #75 merge c0690ab 이후 B2/B5 공동 경계 및 B4 핵심 기술 계약 설계 수정안. [잔여 blocker](phase2b/matching-policy-delta/pending-decisions.md)와 [실행 검증 명세](phase2b/state-concurrency/concurrency-test-matrix.md) 참조. 기존 공식 인수 조건/의존/Gate 변경 없음.
 
@@ -18,6 +20,9 @@
 - **Clean Baseline(Strategy B) 채택은 OD-23으로 승인·확정됐다**(2026-12-20 Owner 결정, A12 Gate 1에서 기록: [phase2a/integration/strategy-comparison.md](phase2a/integration/strategy-comparison.md)). 아래 2B/2C를 Strategy B 전제로 수행한다. 단 신규 Supabase 프로비저닝 실행(2C-01 착수 전)과 기존 환경 종료·데이터 삭제(8-4 전)는 별도 Owner 승인 대상이며 아직 승인되지 않았다. §1.1 Strategy A 대체 경로는 채택되지 않은 대안의 역사 기록으로 유지한다.
 - Phase 2C는 공통 백엔드 기반 골격과 검증된 재사용 로직 구축에 집중한다. 모든 신규 기능의 백엔드를 선행 구현하지 않으며, 2C-03/2C-04의 인수 기준은 골격(테이블+불변식 테스트)까지로 한정하고 액션 구현은 해당 슬라이스에서 한다.
 - Phase 3~6은 Vertical Slice 단위다. 각 슬라이스 첫 단계에서 그 도메인의 계약 상세를 확정한다(§4의 2B 정의 참조): Contract(슬라이스 계약 확정) → Backend → Swift Service → UI Integration → Integration/Regression Test.
+- R0~R11은 공식 Phase를 대체하는 새 Phase가 아니라 실행 Wave다. 공식 Task는 원래 Phase에 남고, 한 Task의 내부 구현·공급자 연결·공식 인수 증거가 서로 다른 R Wave에서 닫힐 수 있다. 이 경우 Task를 조기에 COMPLETE로 표시하지 않고 `LOCAL_COMPLETE` / `PROVIDER_INTEGRATED` / `OFFICIAL_GATE_PASS`를 분리한다.
+- R1~R7에서는 실제 공급자를 호출하지 않는다. 공급자 경계는 서버 소유 상태·명령·결과·오류·멱등성·재인가를 가진 내부 포트와 결정적 fake/contract test로 먼저 닫고, 실제 SDK·자격·콜백·실번호·실기기 검증은 R8/R9에서 수행한다. fake 성공을 공급자 검증으로 기록하지 않는다.
+- B3~B9 잔여 설계는 별도 대규모 선행 패키지로 다시 열지 않고 관련 Slice의 구현 직전 또는 구현 과정에서 닫는다. 다만 Gate 2(B10)는 R8의 원격·공급자 활성화 전에 공식 기준대로 판정하며, Gate 3(2C-11)와 Phase 3~7 종료 Gate는 R8/R9 증거까지 포함해 판정한다. Gate 2a와 R Wave 재편은 이 기준을 완화하지 않는다.
 - Branch Protection은 선택 사항이며 어떤 Phase 게이트·의존성·인수 기준에도 넣지 않는다(D-13). CI 추가 성능 최적화는 아키텍처 전환 완료까지 보류한다.
 - 미결정 사항([01 §6](01_PRODUCT_SPEC.md))의 결정 게이트를 통과하지 못한 작업은 시작하지 않는다. Phase 표의 OD 열은 "이 Phase에서 결정"과 "진입 차단"으로 분리했고, 차단 표기는 [01 §5.2](01_PRODUCT_SPEC.md)와 §9가 동일하게 유지하며(Phase 번호=진입 차단, `작업:` Task ID=작업 차단, 결정 시점과 분리), 2026-12-20 동결 게이트 재검증에서 기존 11건 불일치를 실제 Task 의존성 기준으로 통일했다.
 - Phase 경계는 게이트 task로 강제한다: 각 Phase의 마지막 게이트 task(1.5-5, 2A-11, 2B-10, 2C-11, 3-12, 4-12, 5-8, 6-11)가 그 Phase 전 task에 의존하고, 다음 Phase 진입 task가 게이트 task에 의존한다. 웹 트랙(Phase 7)만 Phase 4 이후 병행 착수할 수 있다.
@@ -52,6 +57,30 @@ OD-23이 기각되면 2B/2C task는 아래로 치환되며, task 수·Phase 3 �
 | 8 | Expo 모바일 및 잔여 레거시 제거 | [04](04_REMOVAL_MANIFEST.md) Expo 모바일 제거 게이트(RM-28) 전부 충족(8-1) | Expo 모바일 제거 PR Full CI green, 웹 독립 가동. **구 환경 종료는 종료 조건에 포함하지 않는다**(8-4는 owner 승인 시 수행하는 선택 task이며 Phase 9 진입과 무관) | OD-14(보존 정책) | OD-06, OD-12, OD-14, OD-19 | 없음(8-3a→8-3b→8-3c 순차) |
 | 9 | 최종 CI·테스트·개발 환경·문서 정리 | 8-3c 완료(8-4와 무관) | 릴리스 게이트 PASS, 잔여 UNKNOWN/OD 소유자·기한 기록 | OD-15, OD-16(전부) | OD-15, OD-16, OD-18(작업: 9-3) | 9-2는 9-1 후, 9-3은 9-1/9-2 후 |
 
+
+### 1.2 R0~R11 실행 Wave와 공식 Task 착지
+
+아래 표는 실행 순서만 정한다. 공식 Task의 Goal·Dependencies·Acceptance Criteria는 §5~§8 원문을 유지하며, R Wave 완료가 공식 Task 완료를 자동 의미하지 않는다. 담당·병렬화·완료 증거의 상세는 [06 §4.9](06_EXECUTION_ROADMAP.md)가 관리한다.
+
+| 실행 Wave | 공식 Phase/Task 착지 | 이 Wave에서 닫는 범위 | 뒤로 이관되는 공식 증거 |
+|---|---|---|---|
+| R0 Foundation 안정화 | Phase 2C: 2C-02~2C-05, 2C-08~2C-10의 로컬 부분, 2C-07 로컬 골격 | 격리 로컬 baseline(잠정, B8 최종 명세 전), 공통 guard/receipt/outbox, 인증·인가/API/worker 골격, CI·seed·관측 골격 | 2C-01 원격 프로비저닝, 2C-06/2C-07 실제 공급자, 2C-11 Gate 3 |
+| R1 내부 계정·인증·프로필 | Phase 3: 3-1~3-11의 내부 부분(3-9는 기존 프로토콜·비활성 폴백만), 2C-06 PASS 로컬 골격 | 계정·세션·capability·동의·프로필·지역·관심사·사진 저장, SwiftUI 로컬 API 연결, 내부 E2E | Google/Apple·SMS·PASS·얼굴·AI(3-9) 실제 연동, Apple revoke, 3-12 공식 Gate |
+| R2 초대·팀 구성 | Phase 4: 4-1~4-4, 4-6, 4-7, 4-9~4-11의 내부 부분 | 초대·명시 수락·선택·복수 팀·안전·딥링크·인박스 내부 여정 | 초대 SMS·APNs 실기기, 4-5/4-8 실제 검증, 4-12 공식 Gate |
+| R3 Credit Ledger | Phase 2C/5/6: 2C-04, 5-1·5-5·6-4의 원장 부분 | append-only 원장, 예치 승인/실행 분리, 반환·몰수 intent, 독립 폐쇄 증거 축적 | 실제 정책 수치 확정, R-04/GAP-027 최종 폐쇄 판정 |
+| R4 Matching Engine | Phase 5: 5-1~5-7의 내부 부분(5-6은 인터페이스·폴백만) | 조건 승인, 후보, Q11 투표, Q12 예치 결합, Q13 자동 성립, 운영 골격 | PASS·얼굴 실제 게이트, AI 추천 공급자, 5-8 공식 Gate |
+| R5 그룹·채팅·약속 | Phase 6: 6-1~6-3, 6-6, 6-7, 6-9의 내부 부분 | 그룹 수명, 채팅·Moment, 약속 세부 조율, 홈·설정 | 지도·장소 실제 공급자, 미디어 운영 검증 |
+| R6 참석·정산·Friendship | Phase 6: 6-4, 6-5, 6-8, 6-10의 내부 부분 | 참석 판정 입력, 정산, 지갑, 호감·Friendship, 삭제·보존 연쇄 | 실기기 GPS, 정책 수치·예외 최종 판정, 6-11 공식 Gate |
+| R7 웹·내부 E2E | Phase 7: 7-1~7-3의 내부 부분 + 전 Slice 회귀 | 웹 가입·초대·체험·소개·접근성 내부 표면, R1~R6 통합 E2E, B3~B9 잔여 증거 종합 | 실제 도메인·공급자 콜백·배포, 7-3 독립 가동 공식 증거 |
+| R8 실제 외부 공급자 연동 | Phase 3~7 잔여분(3-9 AI 사진, 4-5 APNs 실기기, 4-8 SMS 실발송, 5-6 AI 추천, 6-10 AI 부분), 2C-01/2C-05~2C-07 | Gate 2(2B-10) 판정 후 승인된 환경에 Supabase Auth·SMS·Google/Apple·PASS·얼굴·APNs·장소/교통·AI 어댑터 연결 | 스테이징·실기기 최종 인수와 공식 Gate 판정 |
+| R9 스테이징·실기기·Gate 인수 | 2C-11, 3-12, 4-12, 5-8, 6-11, 7-3 | 스테이징·실기기·공급자 증거로 Gate 3와 Phase 3~7 종료 기준 판정 | Gate 2는 R8 활성화 전에 이미 판정돼 있어야 하며 R9에서 재확인만 한다 |
+| R10 레거시 제거 | Phase 8: 8-1, 8-2(Expo 조건부 전환), 8-3a~8-3c, 선택 8-4 | RM-28 게이트 후 Expo 모바일·잔여 레거시 제거 | 구 환경 종료·삭제는 8-4 별도 승인 없이는 수행하지 않는다 |
+| R11 출시 검증 | Phase 9: 9-1~9-3 | 도구 체인·문서·스토어·릴리스 검증 | 잔여 UNKNOWN/OD는 소유자와 기한을 기록한다 |
+
+승인 경계:
+
+- 승인은 네 층으로 분리한다. ① Gate 2a: 격리 로컬 foundation과 실행 테스트. ② R Wave 로컬 구현: Owner의 2026-12-20 지시에 따라 R0-1/R1-A 병렬 착수와 R1~R7 내부 Slice를 공식 Phase/Gate 진입 의존성보다 먼저, 격리 로컬·비활성·미배포 범위에 한해 구현하는 유예. ③ R8: Gate 2(B10) 판정 후 신규 환경 프로비저닝과 공급자별 계약·자격·비용·개인정보 처리 승인. ④ R10 구 환경 종료·삭제와 R11 스토어 제출 승인. ②는 Gate 2/3 GO, 공식 Phase 진입·완료, 원격 프로비저닝, 공급자 호출, 제품 활성화 또는 배포 승인이 아니다.
+- R1-B~R7의 로컬 내부 구현은 각 Slice 계약·정책 blocker가 닫힌 범위에서 진행한다. 미결정 정책 분기는 비활성으로 남기고 임의 확정하지 않는다. OD-11은 R8 진입 전까지 결정해야 하며, 결정 전 AI는 기존 Swift 프로토콜·비활성 폴백 유지까지만 허용한다. 미결정 상태로 R8에 들어가면 3-9/5-6/6-10 AI 부분과 관련 Gate가 차단되며, F-17/F-51 폐기·연기는 별도 OD 변경 없이는 처리하지 않는다. C-69/OD-12 존폐는 공식 기준대로 Gate 2 전에 결정한다.
 
 ## 2. 기존 64개 Task disposition
 
@@ -158,7 +187,7 @@ Phase 1.5에도 실행 단위 task 표를 둔다. T-003/T-004/T-005/T-006/T-008�
 
 **2B의 범위는 횡단 규칙 + 계약 골격이다.** 전 도메인 ERD·전 액션 계약·전 상태머신을 2B에서 확정하지 않는다. 도메인 상세(스키마·계약·전이)는 각 Phase 3~6 슬라이스의 첫 단계(Contract)에서 2B 횡단 규칙을 전제로 확정한다. 2B 산출물이 실행 그래프에서 고립되지 않도록 후속 슬라이스가 2B-02/2B-05/2B-06/2B-09에 명시 의존한다(2B-02→5-1/5-3/6-3, 2B-05→2C-04/6-4, 2B-06→2C-07, 2B-09→2C-03/3-6/3-7). 전 task는 OD-23 결정(2A-11) 후에만 착수한다.
 
-진행 상태(#75 병합 `c0690ab` 기준): Q11~Q13 B2/B5 공동 TX 및 B4 Delta 설계 수정안을 제출했다. B4 COMPLETE/Gate 2 GO 아님. [검증 명세](phase2b/state-concurrency/concurrency-test-matrix.md), [RTD](phase2b/api-contracts/remaining-technical-decisions.md), [PD/blocker](phase2b/matching-policy-delta/pending-decisions.md). B3/B6 writer 및 worker guard, B8/C4 R-04/GAP-027 실제 폐쇄 증거, R-24 동결 조건, 운영 UNKNOWN 5건 이관은 유지.
+진행 상태(main `71a6466`, PR #79 병합 기준): Q11~Q13 B2/B5 공동 TX 및 B4 Delta 설계 수정안은 PR #76으로 병합됐고, Gate 2a 격리 로컬 foundation은 PR #78로 병합됐다. B4 COMPLETE/Gate 2 GO 아님. [검증 명세](phase2b/state-concurrency/concurrency-test-matrix.md), [RTD](phase2b/api-contracts/remaining-technical-decisions.md), [PD/blocker](phase2b/matching-policy-delta/pending-decisions.md). B3 DRAFT, B4 FREEZE_PENDING, B5 PARTIAL, B9 PARTIAL/REVIEW를 유지하며 B6/B7/B8 잔여 설계, R-04/GAP-027 실제 폐쇄 증거, R-24 동결 조건, 운영 UNKNOWN 5건 이관은 관련 R Slice에서 닫는다.
 
 | Task ID | Phase | Goal | Target Files/Symbols | Implementation Method | Dependencies | Tests | Acceptance Criteria | Rollback | Priority |
 |---|---|---|---|---|---|---|---|---|---|
@@ -175,7 +204,7 @@ Phase 1.5에도 실행 단위 task 표를 둔다. T-003/T-004/T-005/T-006/T-008�
 
 ## 6. Phase 2C 작업 — 공통 기반 구축·검증
 
-범위 제한: 공통 기반 골격 + 검증된 재사용 로직만. 기능별 백엔드(팀/매칭/채팅/약속)는 Phase 3~6 슬라이스에서 계약과 함께 구현한다. 2C-03/2C-04는 테이블+불변식 테스트까지가 인수 기준이며 액션 구현은 슬라이스 몫이다. OD-23 기각 시 §1.1 Strategy A로 치환한다.
+범위 제한: 공통 기반 골격 + 검증된 재사용 로직만. 기능별 백엔드(팀/매칭/채팅/약속)는 Phase 3~6 슬라이스에서 계약과 함께 구현한다. 2C-03/2C-04는 테이블+불변식 테스트까지가 인수 기준이며 액션 구현은 슬라이스 몫이다. OD-23 기각 시 §1.1 Strategy A로 치환한다. 실행 순서상 로컬 골격은 R0, 실제 원격 환경·PASS/APNs 공급자 연결은 R8, 2C-11 공식 Gate 3 판정은 R9에서 수행한다. R0 로컬 증거만으로 2C Task나 Gate 3를 완료 처리하지 않는다.
 
 | Task ID | Phase | Goal | Target Files/Symbols | Implementation Method | Dependencies | Tests | Acceptance Criteria | Rollback | Priority |
 |---|---|---|---|---|---|---|---|---|---|
@@ -193,7 +222,7 @@ Phase 1.5에도 실행 단위 task 표를 둔다. T-003/T-004/T-005/T-006/T-008�
 
 ## 7. Phase 3~6 Vertical Slice 작업
 
-각 슬라이스는 Contract(슬라이스 계약 상세 확정, 2B 횡단 규칙 전제) → Backend → Swift Service → UI Integration → Integration/Regression Test 순서로 완결한다. 슬라이스가 끝나면 그 여정이 새 환경(기각 시 기존 환경 전진 마이그레이션)에서 실제로 동작해야 한다.
+각 슬라이스는 Contract(슬라이스 계약 상세 확정, 2B 횡단 규칙 전제) → Backend → Swift Service → UI Integration → Integration/Regression Test 순서로 완결한다. R1~R7에서는 이 순서를 격리 로컬 내부 서비스와 공급자 독립 포트로 먼저 닫고, 실제 공급자·스테이징·실기기 증거는 R8/R9에서 같은 공식 Task에 추가한다. 공식 Phase 종료 Gate는 로컬 여정만으로 통과하지 않으며, 새 환경(기각 시 기존 환경 전진 마이그레이션)에서 실제 여정이 동작한 증거가 필요하다.
 
 ### Phase 3
 
@@ -392,6 +421,8 @@ REQUIRED 44개(F-62 복수 팀 관리, F-63 웹 표면 포함, F-23은 폐기) �
 ```
 
 병렬 가능: 1.5-1/1.5-3과 1.5-2/1.5-4는 병행, 2A-02~2A-07은 2A-01 후, 2A-10은 언제든, 2B-05/2B-06/2B-09는 2B-01 후, 2B-07은 2A-07 후, 2C-03/2C-04/2C-08/2C-09는 2C-02 후, 3-2/3-3/3-4/3-7은 3-1 후, 4-5/4-6/4-8은 3-12 후, 4-7/4-10/4-11은 4-3 후, 5-6은 5-1 후, 5-7은 5-2 후, 6-6은 5-8 후, 6-7은 3-12 후, 6-9는 5-4 후, 웹 트랙은 7-1이 4-1 후 Phase 6까지 병행 가능하다. 임계경로 최대 변수는 2A-11의 OD-23 결정, 2A-03(매칭 규칙 추출 정확도), 2B-02(투표·상호 선택 횡단 규칙)이다. Branch Protection과 CI 최적화는 임계경로에 없다(D-13).
+
+위 그래프는 공식 완료 의존성이다. §1.2 R0~R11은 Gate 2a와 Owner 실행 지시에 따라 격리 로컬 내부 Slice를 공식 Gate보다 먼저 구현할 수 있게 하는 실행 오버레이이며, 공식 Task·Phase·Gate 완료 순서와 OD 차단 표기를 바꾸지 않는다. OD-11의 Phase 4 진입 차단은 공식 진입·완료에 그대로 적용되고, R2 로컬 구현은 AI 실제 기능이나 Phase 4 공식 진입을 의미하지 않는다. 이 구분을 받아들이지 않으면 R2 전에 OD-11을 결정해야 한다.
 
 ## 13. 종료 조건
 
