@@ -1,0 +1,64 @@
+# Gate 2a — isolated local foundation
+
+Owner approved Gate 2a after PR #76 (`050f561`). This is a separate workdir,
+not the legacy `infrastructure/supabase` project. No remote CLI commands,
+production data, product feature activation or provider integration.
+
+## Run
+Requires Node >=24, pinned Supabase CLI 3.5.0, Docker/local runtime and psql.
+From repository root:
+```sh
+npm exec --yes --package=supabase@3.5.0 -- supabase --version
+bash infrastructure/foundation/local.sh start
+bash infrastructure/foundation/local.sh reset
+bash infrastructure/foundation/local.sh test
+bash infrastructure/foundation/local.sh reset
+bash infrastructure/foundation/local.sh test
+bash infrastructure/foundation/local.sh stop
+```
+Only local ports 55321/55322; no linked project allowed. Reset destroys only
+this disposable foundation. Tests create synthetic auth users via local
+Auth admin and fixture SQL within a rollback transaction. Do not run against
+another stack or set remote Docker context. Never copy local keys into git.
+`pgcrypto` is the sole added extension; verify its installed version with
+`select extversion from pg_extension where extname='pgcrypto';` on the local DB.
+
+## Boundaries
+- PostgREST verifies Bearer token signature/expiry; actor uses auth.uid/role,
+  rejects anonymous/privileged users. Diagnostic RPC returns only boolean.
+  No product registration endpoint. Shared TS actor requires a trusted verifier.
+- Private schema, no client DML or internal RPC execution including service_role.
+  No RLS allow policies. Slice writers must lock the complete sorted account
+  guard set (SHARE versus UPDATE) before domain locks and current authorization
+  before receipt lookup. Account epoch and revoke flag are distinct from purge.
+- Trusted typed writers call receipt lookup then store in the same transaction;
+  hash canonical UTF-8 input (TS NFC helper; SQL fixture uses fixed compact typed
+  fields). No generic public write. Receipt scoped by actor/action/target/key;
+  operation identity and outbox unique identity are independent of receipt.
+  Business rejection rolls back effects in a subtransaction and commits safe
+  rejection receipt; auth/validation/transient failures are not persisted.
+  No TTL, purge, dispatch, lease or queue provider is enabled.
+- Swift client is additive and not wired to demo/onboarding. Inject environment
+  URL/public key and validated user token; no logs, no redirects, no automatic
+  retries. For unknown write outcomes caller keeps original UUID.
+- A11 KEEP/MODIFY/UNKNOWN and PASS shared protection remain intact in legacy.
+  No copied legacy migration or deleted object. B8 final inventory and R-04 /
+  GAP-027 real closure evidence remain open.
+
+## Verification / next slice
+Local Node shared tests and Swift typecheck passed. Local CLI cache missing;
+sandbox rejects loopback listens and PostgreSQL shared memory, and simulator
+service is unavailable. DB reset, verified JWT HTTP smoke and iOS XCTest
+require CI or unrestricted local runtime; not yet PASS. Existing Expo source
+was not edited (local older #73 checkout: unit 92 passed; aggregate npm test
+blocked by loopback test). CI baseline workflow resets twice and tests.
+
+GLOBAL_BLOCKER (before production/Gate 2): B3 final role grants and writer
+review; B9 retention/TTL/tombstones, B6 queue/lease/fence/auth, B8 full baseline
+inventory, DEP-G1-01/02, R-04/GAP-027 and separate provisioning approval.
+SLICE_BLOCKER: OTP/session, approved PASS sandbox provider integration, face
+verification, profile/photo storage split, action RLS and disclosure rules,
+onboarding service wiring and actual iPhone test; no live provider without approval.
+DEFERRED: APNs/provider queue, matching Q11–Q13 unresolved branches,
+credit ledger, physical deletion and remote environment shutdown; no policy
+numbers chosen. Gate 2/3 not GO; B3 DRAFT, B4 FREEZE_PENDING, B5 PARTIAL remain.

@@ -1,5 +1,7 @@
 # 06. Execution Roadmap — Wave 기반 실행 계획·진행 상태
 
+> **Gate 2a — Owner 승인 (PR #76 병합 `050f561`, 2026-12-20):** Gate 2/B10 이전에도 격리된 로컬 Clean Baseline, 공통 schema/migration, 인증·인가/API/worker 골격, Swift API Client 및 실행 테스트를 허용한다. 기존 2C-01 원격 프로비저닝, 운영 데이터 사용·기존 환경 수정/삭제, 미승인 정책/제품 기능 활성화 및 배포는 금지한다. Gate 2/3 GO, B4 COMPLETE, R-04/GAP-027 폐쇄 또는 DEP-G1-01/02 완료를 의미하지 않는다. B3 DRAFT, B4 FREEZE_PENDING, B5 PARTIAL 유지. 기존 공식 인수 기준은 그대로 유지하고 이후 기능별 설계·구현·검증은 Vertical Slice 단위로 수행한다. [실행 및 회원가입 인수 조건](../../infrastructure/foundation/README.md).
+
 > **Q11~Q13 Delta (기준선 #75):** #75 merge c0690ab 기준 B2/B5 공동 경계 및 B4 Delta 설계 제출; 공식 B4 COMPLETE 아님. [RTD](phase2b/api-contracts/remaining-technical-decisions.md), [준비 분류](phase2b/matching-policy-delta/pending-decisions.md); 기존 표의 Delta 필요 상태는 이 변경 제출로 갱신되며 Gate 2 GO 및 실제 검증은 아님.
 
 > 기준선: `origin/main` `c0690ab310b809a3c63a8da7bf1650c6e2a2d4b8` (PR #75 병합 커밋). B1(2B-01) MERGED/COMPLETE, B2 상태·동시성 설계 병합(PR #72), B4 계약 초안(PR #71)·B2/B5 통합본 병합(PR #74, INTEGRATED / CODEX_REVIEW_PENDING), B5 원장 설계 병합·PARTIAL(PR #73), B9 개인정보 정책 PARTIAL/REVIEW, B3 보안 분석 초안 DRAFT(PR #70). 같은 날 Q11~Q13 Owner Decision으로 B2/B5 공동 계약과 B4 Delta 설계 수정안을 제출했으며 공식 B4 동결 판정은 보류한다([phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)). 상태는 §10 유지보수 규칙대로 갱신한다.
