@@ -29,8 +29,9 @@ select json_build_object(
    union all select 'cron_jobs',count(*) from cron.job) counts)
 );`;
 const catalog = JSON.parse(execFileSync('psql', ['-XqAt', '-v', 'ON_ERROR_STOP=1', '-c', sql], { maxBuffer: 24 * 1024 * 1024 }));
-const paths = execFileSync('git', ['ls-files', 'frontend/src', 'infrastructure/supabase/functions', 'scripts'], { encoding: 'utf8' }).trim().split('\n');
-const runtime = paths.filter((path) => !path.endsWith('database.types.ts') && !path.endsWith('audit-db-functions.mjs'))
+const paths = execFileSync('git', ['ls-files', 'frontend/src', 'infrastructure/supabase/functions', 'scripts', 'ios'], { encoding: 'utf8' }).trim().split('\n');
+const runtime = paths.filter((path) => !path.endsWith('database.types.ts') && !path.endsWith('audit-db-functions.mjs')
+    && (!path.startsWith('ios/') || path.endsWith('.swift')))
   .map((path) => readFileSync(path, 'utf8')).join('\n');
 const functions = Object.groupBy(catalog.functions, (entry) => `${entry.schema}.${entry.name}`);
 const dependencies = Object.groupBy(catalog.dependencies ?? [], (edge) => edge.from);

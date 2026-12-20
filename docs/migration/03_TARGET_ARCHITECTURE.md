@@ -203,6 +203,6 @@ Expo Zod에 종속된 계약을 클라이언트 독립 계약으로 분리하는
 | 구분 | 항목 |
 |---|---|
 | 재사용 (REUSE/ADAPT) | (Baseline B 채택 시) 선별 객체([02 §12.2](02_CODEBASE_AUDIT.md) **잠정 분류**: 테이블 REUSE 59+ADAPT 49, RPC REUSE 36+ADAPT 27 — app_private 함수 565개 미분류라 재사용률은 Phase 2A 의존성 폐쇄 추출 후 확정되며, 팀 프로필/팀 조건 저장소 같은 신설 객체가 ADAPT에 섞여 있어 신설분은 REUSE/ADAPT가 아니다), 라운드 투표·상호 선택 로직, 크레딧 원장 규칙, 통신 알림 Swift 확장, Demo 격리, CI planner/gate, integration 테스트 유효 시나리오, cleanup-legacy, app-links 생성 |
-| 이전 (MIGRATE) | Expo feature 계약(zod→Codable), 계정 격리 캐시 규칙, 세션 저장 규칙, 푸시 fence 규칙, unit 규칙 테스트, e2e 여정, 디자인 토큰, 예시 자산 |
+| 이전 (MIGRATE) | Expo feature 계약(zod→Codable), 계정 격리 캐시 규칙, 세션 저장 규칙, 푸시 fence 규칙, unit 규칙 테스트, e2e 여정, 예시 자산 (Expo 디자인 토큰·컴포넌트는 OD-17 확정으로 폐기되어 이전 대상이 아니며, UI/UX 정본은 `ios/` 내부 SwiftUI 디자인 체계다) |
 | 재설계 (REBUILD/REDESIGN) | 디스패처 계약 2종, Swift 서비스 프로토콜→도메인 서비스, 네이티브 인증 경계, APNs 푸시, 웹앱 표면(유입·가입·체험), 복수 팀 상태 모델, 루트 도구 체인(제거 Phase) |
 | 결정 후 판단 | Baseline 전략 채택·프로비저닝(OD-23, Phase 2A 종료 결정·2B/2C 차단), 보조면 기능(OD-06), AI 공급자·구현 위치(OD-11 — AI 기능 자체는 확정), UNKNOWN 객체 처분(OD-12 — AI 포함 단일 원칙: 동결 전 결정하거나 미포함+후속 추가 가능을 명시), 웹 구현 기술·웹 투표 허용(OD-19, 2B-07 비교·Phase 2B 결정), 교통/Kakao Map 존폐(C-69, OD-06/OD-12) |

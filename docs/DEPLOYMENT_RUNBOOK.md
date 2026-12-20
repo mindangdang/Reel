@@ -1,5 +1,7 @@
 # Reel 배포
 
+> **AS-IS 고지 (2026-12-20):** 이 문서는 현재 배포 절차의 서술이다. 확정 결정 D-01~D-13([migration/01_PRODUCT_SPEC.md](migration/01_PRODUCT_SPEC.md) §5.1)과 충돌하는 서술(실현금 결제·환불 운영 D-08, EAS 모바일 제출 D-10)은 TO-BE 기준이 아니며, 웹 표면 기술은 OD-19, AI 공급자는 OD-11 미결정이다. Clean Baseline 채택 여부(OD-23) 결정 전까지 기존 환경은 전진 마이그레이션 경로(Strategy A)를 전제한다.
+
 | 환경 | 데이터 | 연결 |
 | --- | --- | --- |
 | Local | 로컬 Supabase와 재현용 데이터 | `npm run dev`, `npm run demo -- --ai` |

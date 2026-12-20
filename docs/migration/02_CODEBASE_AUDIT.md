@@ -342,8 +342,8 @@ Swift 함의: `profile-photos`만 서명 URL 패턴을 그대로 가져갈 수 �
 | TD-029 | mock fixture 인가 행 운영 반입 위험 | 운영 안전 | demo fixture | KEEP(체크) | `fixtures/demo/socialing.sql:11`, 마이그레이션 009:1-9 | P2 | 운영 체크리스트 쿼리 (T-011a) | mock=false 확인 |
 | TD-030 | public 스키마에 grant 없는 함수 4개 잔류 | 스키마 위생 | pre-pilot 본문 3+claim_routes | MIGRATE | [02 §5.2](#52-supabase-최종-유효-스키마-정적-재구성) | P3 | 전진 마이그레이션으로 app_private 이동 | DB 테스트 |
 | TD-031 | 레거시 명칭 (dongne-*, scheme, 프로젝트명) | 명명/계약 | config/secrets/딥링크 | MIGRATE | config.toml, `.env.example` | P3 | secret 회전·딥링크와 함께 개명 계획 | 링크 호환 테스트 |
-| TD-032 | 문서-현실 괴리·인덱스 낡음·디자인 정본 불명 | 개발 지침 | 전 구현자 | REDESIGN | X-09/X-10/X-12 | P2 | 정본 갱신 (T-006) | 링크/인덱스 검사 |
-| TD-033 | `check-legacy.mjs` ios/ 미스캔, audit-db-functions ios 미스캔 | 레거시 게이트 | Swift 재유입 | KEEP(확장) | `scripts/check-legacy.mjs:24` | P2 | 스캔 경로 추가 (T-005) | 폐기 식별자 주입 테스트 |
+| TD-032 | 문서-현실 괴리·인덱스 낡음·디자인 정본 불명 | 개발 지침 | 전 구현자 | REDESIGN | X-09/X-10/X-12 | P2 | 정본 갱신 (T-006) — **후속 판정 (2026-12-20): OD-17 확정으로 디자인 정본 단일화, 인덱스 재편, 레거시 디자인 전용 문서 삭제 완료. AS-IS 문서 고지와 미결정 OD 연결은 phase2a/preflight/freeze-gate-closure.md 참조** | 링크/인덱스 검사 |
+| TD-033 | `check-legacy.mjs` ios/ 미스캔, audit-db-functions ios 미스캔 | 레거시 게이트 | Swift 재유입 | KEEP(확장) | `scripts/check-legacy.mjs:24` | P2 | 스캔 경로 추가 (T-005) — **후속 판정 (2026-12-20): 해결. `check-legacy.mjs`에 ios 경로와 Swift·텍스트 설정 확장자를 추가하고 폐기 식별자 주입 fixture로 FAIL/PASS를 검증했으며, `audit-db-functions.mjs` 소비자 탐색에도 ios Swift를 포함했다(실행은 로컬 DB 필요로 NOT_RUN)** | 폐기 식별자 주입 테스트 |
 | TD-034 | 웹 표면 전환 설계 부재, 법적 페이지 미발견 | Expo 모바일 제거와 독립 트랙 | 유입/가입/체험/콜백/초대/약관 | REDESIGN | app-links 9경로, D-09, OD-19 | P1 | 웹 유지·전환 설계 (2B-07, Phase 7) | 웹 가입/체험/초대/association 검증 |
 | TD-035 | 루트 `test` 스크립트 Expo 결합, package.json workspace 단일 | 도구 체인 | 제거 Phase | REDESIGN | `package.json` scripts | P2 | 제거 Phase 재구성 (T-041) | CI static green |
 | TD-036 | `.gitignore` Xcode 항목 부재, .vscode Expo 확장만 | 개발 환경 | Swift 개발자 | MIGRATE | root config | P3 | 제거 Phase 정리 | — |
@@ -352,7 +352,7 @@ Swift 함의: `profile-photos`만 서명 URL 패턴을 그대로 가져갈 수 �
 | TD-039 | 계정 삭제 cascade 완전성 미검증 | 개인정보/원장 | 스토리지·원장 | UNKNOWN | 정적 분석 한계 | P1 | 스테이징 삭제 테스트 (T-019) | 삭제 후 잔존물 조회 |
 | TD-040 | 운영 상태 전반 확인 불가 (배포 마이그레이션, Vault, 웹훅 등록, 공급자) | 운영 | 전 백엔드 | UNKNOWN | 레포만으로 확인 불가 | P1 | 환경별 확인 체크리스트 (T-003) | 체크리스트 완료 기록 |
 
-조치 연결: TD-003→T-015~T-018c, TD-011/TD-012→T-015(연동 작업과 함께), TD-013→T-018c/OD-07, TD-023→T-037, TD-024→T-038, TD-025/TD-026→T-039, TD-028→OD-22/T-038, TD-030→T-038, TD-031→T-040, TD-034→T-034, TD-037→T-016/RM-05, TD-038→T-043/OD-15. 결정 대기 항목은 OD 게이트([05 §3](05_MIGRATION_PLAN.md))를 따른다.
+조치 연결: TD-003→T-015~T-018c, TD-011/TD-012→T-015(연동 작업과 함께), TD-013→T-018c/OD-07, TD-023→T-037, TD-024→T-038, TD-025/TD-026→T-039, TD-028→OD-22/T-038, TD-030→T-038, TD-031→T-040, TD-034→T-034, TD-037→T-016/RM-05, TD-038→T-043/OD-15. 결정 대기 항목은 OD 게이트([05 §9](05_MIGRATION_PLAN.md))를 따른다.
 
 P0는 TD-003~TD-005, TD-008, TD-014, TD-016, TD-022 (7건; TD-006은 D-10으로 P1 강등). 정적 분석으로 확정된 백엔드 보안 P0는 없으며, P0는 전부 Swift 미연결·계약 부재·이관 시 깨뜨리면 사고가 되는 규칙이다.
 

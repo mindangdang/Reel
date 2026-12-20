@@ -31,7 +31,7 @@
 - 제공된 문서에는 `media-generation-find-friend-profile-glass-subt-0-c2c822c6-8d0e-4e69-a1ef-40408300febe.webp`, `media-generation-find-friend-chat-glass-subtle-0-2aad8afc-0724-414c-ba12-5c970862a235.webp` 경로가 적혀 있다. 작업 환경에서 두 원본 파일을 찾을 수 없어 원본 나란히 비교는 보류했다. 명세의 텍스트·색상·조작부 규격을 적용했다.
 - iOS와 Android의 번들 생성을 확인했다. 실제 기기의 키보드·사진 선택·GPS·스크린 리더와 접근성 설정은 별도 시험이 필요하다. 긴 이름·큰 글자·극단 휘도 사진의 화면 비교와 동작 줄이기·투명도 설정의 런타임 조합 검증은 미완료다.
 
-[디자인 명세](VISUAL_DESIGN_SPEC.md) · [개발 및 검증 보고](V17.0_REPORT.md)
+디자인 명세(삭제된 레거시 디자인 문서) · [개발 및 검증 보고](V17.0_REPORT.md)
 
 ## 최종 수정의 시각 인수
 

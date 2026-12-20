@@ -1,5 +1,7 @@
 # Push notifications
 
+> **AS-IS notice (2026-12-20):** This document describes the current Expo Push delivery path. The TO-BE architecture is direct APNs integration (D-12, [migration/03_TARGET_ARCHITECTURE.md](migration/03_TARGET_ARCHITECTURE.md)); Expo ticket/receipt handling and `EXPO_ACCESS_TOKEN` registration below are AS-IS operations for the frozen reference implementation, not the target design.
+
 Reel stores the in-app inbox independently of device push. Eligible direct messages, single group messages, and Moment replies can become Apple Communication Notifications. Digests, reactions, Moment posts, invitations, matching, appointments, and financial or system notices use the ordinary notification format. Optional group preferences and quiet hours apply to social delivery. Required notices stay in the inbox and use the recipient's device-push consent.
 
 ## Installation and account changes

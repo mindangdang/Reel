@@ -1,6 +1,6 @@
 # Reel 개발 지침
 
-작업 전에 [프로젝트 개발 기준](docs/DEVELOPMENT.md)을 읽습니다. SwiftUI 전환의 확정 결정 D-01~D-13은 [docs/migration/01_PRODUCT_SPEC.md](docs/migration/01_PRODUCT_SPEC.md) §5.1이 정본이며 기존 문서보다 우선합니다. 신규 팀 수락, 버전별 약속 동의, 공동 참석 기반 개인 요청의 기준은 [사용자 흐름](docs/USER_WORKFLOW.md)과 [소셜링 설계](docs/SOCIAL_ENGAGEMENT_DESIGN.md)를 따르되, D-01~D-13과 충돌하는 서술은 확정 결정을 따릅니다.
+작업 전에 [프로젝트 개발 기준](docs/DEVELOPMENT.md)을 읽습니다. 정본 체계: 제품 요구사항은 [docs/migration/01_PRODUCT_SPEC.md](docs/migration/01_PRODUCT_SPEC.md)(확정 결정 D-01~D-13은 §5.1), 기술 아키텍처는 [docs/migration/03_TARGET_ARCHITECTURE.md](docs/migration/03_TARGET_ARCHITECTURE.md), UI/UX 디자인은 `ios/` 내부 SwiftUI 디자인 체계([ios/README.md](ios/README.md)와 `ios/Reel/` 구현)가 정본이며 기존 문서보다 우선합니다. `ios/` 외부의 기존 디자인 지침은 폐기되었고 신규 SwiftUI·웹 디자인의 참조 기준으로 사용하지 않습니다(OD-17 확정). 신규 팀 수락, 버전별 약속 동의, 공동 참석 기반 개인 요청의 기준은 [사용자 흐름](docs/USER_WORKFLOW.md)과 [소셜링 설계](docs/SOCIAL_ENGAGEMENT_DESIGN.md)를 따르되, D-01~D-13과 충돌하는 서술은 확정 결정을 따릅니다.
 
 ## 개발 중 검증 순서
 
@@ -12,7 +12,7 @@
 
 DB 변경은 새 마이그레이션으로 적용하고 클린 설치와 업그레이드를 검증합니다. 실현금 결제는 제외하고 크레딧 원장은 유지합니다(D-08). Clean Baseline 채택은 OD-23 미결정이므로, 결정 전까지 기존 환경은 전진 마이그레이션 경로(Strategy A)를 전제로 관계·예정 약속·크레딧 원장의 보존과 개인정보 접근 권한을 확인합니다. 개발·회귀·체험 스택을 분리합니다. 기존 개발 데이터를 정리할 때는 합성 데이터의 출처와 실제 데이터와의 연결을 검사합니다.
 
-## 코드 품질 경계 (V16.1)
+## 코드 품질 경계 (V16.1, `frontend/` Expo 참조 구현·웹 표면에 적용)
 
 - 제품 소스는 앱 진입점에서 도달 가능해야 하고, 미사용 export를 남기지 않는다. `npm run test:structure`가 검사한다.
 - 타 피처는 `api`/`contract` 또는 `scripts/check-imports.mjs` allowlist 공개 모듈만 참조한다. allowlist에는 실제 소비자가 있어야 한다.
