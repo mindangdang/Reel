@@ -22,7 +22,11 @@ jobs:
       - name: Shared contract tests
         run: node --test infrastructure/foundation/tests/shared.test.ts
       - name: Start isolated baseline
-        run: bash infrastructure/foundation/local.sh start > /tmp/reel-foundation-start.log 2>&1
+        run: |
+          if ! bash infrastructure/foundation/local.sh start > /tmp/reel-foundation-start.log 2>&1; then
+            node --input-type=module -e "import {readFileSync} from 'node:fs'; import {failureDiagnostic} from './scripts/local-db.mjs'; console.error(failureDiagnostic({stderr:readFileSync('/tmp/reel-foundation-start.log','utf8')}))"
+            exit 1
+          fi
       - name: Reset and test twice
         run: |
           bash infrastructure/foundation/local.sh reset
