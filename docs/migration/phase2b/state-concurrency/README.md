@@ -1,5 +1,7 @@
 # B2 상태 전이와 동시성 설계
 
+> **상태 갱신(2026-12-20 저녁)**: Q11~Q13 Owner Decision으로 투표·예치·자동 성립 전이의 Delta 재설계가 필요하다(REQUIRES_UPDATE). 인수인계는 [../matching-policy-delta/b2-handoff.md](../matching-policy-delta/b2-handoff.md)를 따른다. 아래 설계 중 Q11~Q13과 충돌하는 전이·경합 부분은 현재 목표 계약으로 사용하지 않으며, 잠금 순서·account guard 등 재사용 범위는 인수인계에 명시했다.
+
 기준선은 `origin/main` `d8bda4bceffea06e0ac3f444374df80979aab39f` (PR #71 병합)이다. Gate 1 GO의 이관 조건과 OD-23 Strategy B 채택을 전제로 한다. B1 COMPLETE(#68), Q1~Q10 반영(#69), B9 PARTIAL/REVIEW·B3 DRAFT(#70), B4 DRAFT_COMPLETE(#71)다. 작업 시작 시 원격 `phase2b/*` 브랜치와 열린 PR에서 B5 제출을 확인하지 못했다. B5 병렬 가능 상태이며 작업 진행 자체는 공개 근거가 없다.
 
 범위는 [05 공식 2B-02](../../05_MIGRATION_PLAN.md)와 [06 B2](../../06_EXECUTION_ROADMAP.md)의 횡단 규칙이다. 제품 우선순위는 [01](../../01_PRODUCT_SPEC.md) §5.1 및 [Q1~Q10](../domain-model/decision-register.md), 기술 기준은 [03](../../03_TARGET_ARCHITECTURE.md)이다. 전이표 상태명과 구현 전략은 기술 설계 제안이며 미승인 제품 정책은 PD로 남긴다.

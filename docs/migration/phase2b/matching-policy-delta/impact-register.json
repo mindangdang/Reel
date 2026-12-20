@@ -1,0 +1,629 @@
+{
+  "meta": {
+    "package": "matching-policy-delta",
+    "baseline_sha": "a1253a0e93ef0bf8f7afc834096703f197554233",
+    "baseline_note": "origin/main, PR #74 B4 통합본 병합. PR #68~#74 전부 병합 확인",
+    "branch": "phase2b/owner-decisions-matching-escrow",
+    "decisions": [
+      "Q11",
+      "Q12",
+      "Q13"
+    ],
+    "status_legend": {
+      "UNAFFECTED": "신규 결정과 충돌 없음, 그대로 사용 가능",
+      "REQUIRES_UPDATE": "부분 수정·재설계 필요",
+      "SUPERSEDED": "전제가 폐기됨, 현재 목표 계약으로 사용 불가",
+      "PENDING_DECISION": "정책 결정 대기, 임의 확정 금지",
+      "PENDING_TECHNICAL_DESIGN": "기술 설계 확정 대기 (B2/B5 Delta, B4 재통합)"
+    },
+    "verdict_boundary": "B4 COMPLETE 아님, Gate 2 GO 아님, R-04/GAP-027 폐쇄 아님. Gate 1 조건부 이관 유지"
+  },
+  "counts": {
+    "features": {
+      "total": 63,
+      "required": 44,
+      "undecided": 9,
+      "retired": 10,
+      "redefined": [
+        "F-31",
+        "F-34",
+        "F-38",
+        "F-39",
+        "F-40"
+      ],
+      "classification_change": "none"
+    },
+    "contracts": {
+      "total": 71,
+      "retained": 63,
+      "retired_or_held": 8,
+      "classification": {
+        "changed": 35,
+        "unchanged": 6,
+        "retired_or_held": 8,
+        "new": 22
+      },
+      "redefined": [
+        "C-17",
+        "C-20",
+        "C-21",
+        "C-27",
+        "C-28",
+        "C-29",
+        "C-30",
+        "C-31",
+        "C-41",
+        "C-53",
+        "C-54",
+        "C-55",
+        "C-56",
+        "C-57",
+        "C-58",
+        "C-59"
+      ],
+      "classification_change": "none"
+    },
+    "rules": {
+      "total": 278,
+      "by_domain": {
+        "AUTH": 80,
+        "TEAM": 29,
+        "CREDIT": 20,
+        "SAFETY": 79,
+        "PUSH": 70
+      }
+    },
+    "invariants": {
+      "before": 29,
+      "after": 33,
+      "superseded": [
+        "INV-13",
+        "INV-14"
+      ],
+      "new": [
+        "INV-30",
+        "INV-31",
+        "INV-32",
+        "INV-33"
+      ],
+      "requires_update": [
+        "INV-05",
+        "INV-07",
+        "INV-08",
+        "INV-12",
+        "INV-15",
+        "INV-18",
+        "INV-20",
+        "INV-21",
+        "INV-22",
+        "INV-25",
+        "INV-26",
+        "INV-29"
+      ],
+      "unaffected": [
+        "INV-01",
+        "INV-02",
+        "INV-03",
+        "INV-04",
+        "INV-06",
+        "INV-09",
+        "INV-10",
+        "INV-11",
+        "INV-16",
+        "INV-17",
+        "INV-19",
+        "INV-23",
+        "INV-24",
+        "INV-27",
+        "INV-28"
+      ]
+    },
+    "od": {
+      "total": 23,
+      "resolved": 2,
+      "partially_resolved": 18,
+      "open": 2,
+      "deferred": 1,
+      "change": "none"
+    },
+    "rm_total": 39
+  },
+  "packages": {
+    "B1": {
+      "status": "MERGED/COMPLETE + Delta 기록",
+      "overall": "REQUIRES_UPDATE",
+      "note": "모델 변경 요구사항은 domain-model-delta.md. TeamVoteResolution/EscrowApproval/ScheduleReservation 개념 부재",
+      "superseded_parts": [
+        "INV-13",
+        "INV-14",
+        "Ballot 교집합 전제",
+        "EscrowHold 약속 단위 전제",
+        "Group appointment_deadline",
+        "AppointmentVersion/AppointmentConsent 4인 동의 전제"
+      ]
+    },
+    "B2": {
+      "status": "MERGED + REQUIRES_UPDATE (Delta, Codex)",
+      "overall": "REQUIRES_UPDATE",
+      "transitions": {
+        "total": 51,
+        "superseded": [
+          "TR-34",
+          "TR-35",
+          "TR-40",
+          "TR-41",
+          "TR-42",
+          "TR-43"
+        ],
+        "full_redefine": [
+          "TR-25"
+        ],
+        "requires_update": [
+          "TR-17",
+          "TR-18",
+          "TR-20",
+          "TR-21",
+          "TR-22",
+          "TR-24",
+          "TR-26",
+          "TR-27",
+          "TR-29",
+          "TR-30",
+          "TR-31",
+          "TR-32",
+          "TR-33",
+          "TR-36",
+          "TR-38",
+          "TR-39",
+          "TR-44",
+          "TR-45",
+          "TR-46",
+          "TR-47",
+          "TR-48"
+        ],
+        "unaffected_count": 23,
+        "new_needed": [
+          "escrow_approval",
+          "escrow_execution_balance_wait",
+          "candidate_objection_withdrawal",
+          "team_vote_resolution",
+          "hold_refund_on_round_failure",
+          "schedule_reservation_auto_appointment",
+          "detail_recommendation_confirmation",
+          "post_match_cancellation"
+        ]
+      },
+      "concurrency_cases": {
+        "reusable": [
+          "C01",
+          "C02",
+          "C03",
+          "C05",
+          "C06",
+          "C13",
+          "C15",
+          "C18"
+        ],
+        "modify": [
+          "C04",
+          "C07",
+          "C08",
+          "C09",
+          "C10",
+          "C14",
+          "C16",
+          "C17"
+        ],
+        "superseded": [
+          "C11",
+          "C12"
+        ]
+      },
+      "not_current_target_contract": "투표 집계·예치 시점·72시간/4인 동의 전이 전체"
+    },
+    "B3": {
+      "status": "DRAFT 유지",
+      "overall": "REQUIRES_UPDATE",
+      "items": [
+        "T-11 공격 표면 교체",
+        "T-12 예치 승인 없는 차감·대행 승인·잔액 대기 악용 확장",
+        "반대 기회 무력화 위협 후보",
+        "미응답=찬성 악용 위협 후보",
+        "추천 조작 위협 후보",
+        "인가 매트릭스 예치 승인·취소 추가와 약속 동의 삭제",
+        "PSD-01/03/06/09/11 범위 확장"
+      ],
+      "unaffected": [
+        "PSD-02",
+        "PSD-04",
+        "PSD-05",
+        "PSD-07",
+        "PSD-08",
+        "PSD-10",
+        "PSD-12"
+      ],
+      "note": "최종 확정은 B4 재통합 이후"
+    },
+    "B4": {
+      "status": "INTEGRATED / CODEX_REVIEW_PENDING, 최종 검증 보류",
+      "overall": "REQUIRES_UPDATE",
+      "api": {
+        "total": 105,
+        "confirmed": 7,
+        "proposed": 32,
+        "pending_dependency": 28,
+        "pending_decision": 38,
+        "affected_core": [
+          "MATCH-04",
+          "MATCH-01",
+          "MATCH-05",
+          "COND-04",
+          "CREDIT-02",
+          "CREDIT-03",
+          "MATCH-06",
+          "APPT-02",
+          "APPT-01",
+          "APPT-03",
+          "GROUP-01",
+          "GROUP-07",
+          "APPT-06",
+          "OPS-09",
+          "COND-05"
+        ],
+        "affected_cascade": [
+          "MATCH-02",
+          "MATCH-03",
+          "PUSH-02",
+          "OPS-08",
+          "IDN-22",
+          "TEAM-09",
+          "CREDIT-01",
+          "MATCH-07",
+          "TEAM-12",
+          "PRIV-01",
+          "CREDIT-04",
+          "OPS-06",
+          "APPT-04",
+          "APPT-05",
+          "GROUP-06",
+          "OPS-03",
+          "COND-01"
+        ],
+        "affected_total": 32,
+        "unaffected_total": 73,
+        "confirmed_unaffected": 7,
+        "new_contract_places": [
+          "escrow_approval_submit_withdraw_status",
+          "appointment_recommendation_detail_coordination"
+        ]
+      },
+      "errors": {
+        "retire": [
+          "APPOINTMENT_DEADLINE_EXCEEDED"
+        ],
+        "redefine": [
+          "APPROVAL_INCOMPLETE",
+          "INSUFFICIENT_CREDITS",
+          "ESCROW_FAILED",
+          "SCHEDULE_CONFLICT",
+          "APPOINTMENT_VERSION_MISMATCH",
+          "ROUND_CLOSED"
+        ]
+      },
+      "idem": {
+        "rewrite": [
+          "IDEM-06",
+          "IDEM-07",
+          "IDEM-08",
+          "IDEM-11"
+        ],
+        "retire": [
+          "IDEM-09"
+        ],
+        "replace": [
+          "IDEM-10"
+        ],
+        "expand": [
+          "IDEM-03",
+          "IDEM-12",
+          "IDEM-13",
+          "IDEM-14",
+          "IDEM-17"
+        ],
+        "unaffected": [
+          "IDEM-01",
+          "IDEM-02",
+          "IDEM-04",
+          "IDEM-05",
+          "IDEM-15",
+          "IDEM-16"
+        ]
+      },
+      "dependencies": {
+        "superseded": [
+          "DEP-B2-04"
+        ],
+        "requires_update": [
+          "DEP-B2-01",
+          "DEP-B2-02",
+          "DEP-B2-03",
+          "DEP-B2-05",
+          "DEP-B2-07",
+          "DEP-B2-08",
+          "DEP-B5-02",
+          "DEP-B5-03",
+          "DEP-B5-04",
+          "DEP-B9-01",
+          "DEP-B9-02",
+          "DEP-B9-03",
+          "DEP-B3-01",
+          "DEP-B3-03",
+          "DEP-B3-07",
+          "DEP-B3-08",
+          "DEP-B4-01",
+          "DEP-PSD-01",
+          "DEP-PSD-03",
+          "DEP-PSD-06",
+          "DEP-PSD-09",
+          "DEP-PSD-11"
+        ],
+        "gate1_transfers_unchanged": [
+          "DEP-G1-01",
+          "DEP-G1-02"
+        ]
+      },
+      "rtd": {
+        "re_review": [
+          "RTD-01",
+          "RTD-03",
+          "RTD-06",
+          "RTD-08",
+          "RTD-09"
+        ],
+        "expand_valid": [
+          "RTD-02",
+          "RTD-05",
+          "RTD-07"
+        ],
+        "unaffected": [
+          "RTD-04",
+          "RTD-10"
+        ]
+      },
+      "rev": {
+        "partially_invalidated": [
+          "REV-01",
+          "REV-03",
+          "REV-04",
+          "REV-05"
+        ],
+        "needs_codex_scope_expand": [
+          "REV-02",
+          "REV-06",
+          "REV-08"
+        ],
+        "mostly_valid": [
+          "REV-07"
+        ]
+      },
+      "not_current_target_contract": "핵심 15건 계약과 연쇄 17건의 충돌 부분"
+    },
+    "B5": {
+      "status": "PARTIAL + REQUIRES_UPDATE (Delta, Codex)",
+      "overall": "REQUIRES_UPDATE",
+      "bl": {
+        "superseded": [
+          "BL-06"
+        ],
+        "requires_update": [
+          "BL-04"
+        ],
+        "reusable": [
+          "BL-01",
+          "BL-02",
+          "BL-03",
+          "BL-05",
+          "BL-07",
+          "BL-08",
+          "BL-09"
+        ]
+      },
+      "tx": {
+        "superseded": [
+          "TX-06",
+          "TX-07"
+        ],
+        "core_update": [
+          "TX-04"
+        ],
+        "update": [
+          "TX-05",
+          "TX-08"
+        ],
+        "minor": [
+          "TX-09",
+          "TX-13",
+          "TX-14",
+          "TX-16"
+        ],
+        "reusable": [
+          "TX-01",
+          "TX-02",
+          "TX-03",
+          "TX-10",
+          "TX-11",
+          "TX-12",
+          "TX-15"
+        ]
+      },
+      "v": {
+        "superseded": [
+          "V-06",
+          "V-07"
+        ],
+        "update": [
+          "V-04",
+          "V-05"
+        ],
+        "minor": [
+          "V-11",
+          "V-12",
+          "V-14",
+          "V-17",
+          "V-19"
+        ],
+        "state": "all NOT_RUN"
+      },
+      "r04_gap027": "미폐쇄 유지. 독립 폐쇄 입증 대상 흐름이 새 예치 경로로 교체됨",
+      "not_current_target_contract": "약속 확정 시점 예치 트리거와 4인 hold batch 전제"
+    },
+    "B6": {
+      "status": "NOT_STARTED",
+      "overall": "PENDING_TECHNICAL_DESIGN",
+      "inputs": [
+        "후보 확인·반대 기한 알림",
+        "예치 승인 요청 알림",
+        "잔액 대기 알림",
+        "자동 성립 알림",
+        "6시간 기한 기산 발송 기록"
+      ]
+    },
+    "B7": {
+      "status": "NOT_STARTED",
+      "overall": "PENDING_DECISION",
+      "inputs": [
+        "웹 찬성·반대·철회 허용 범위",
+        "웹 예치 승인 허용 여부 (OD-19)"
+      ]
+    },
+    "B8": {
+      "status": "NOT_STARTED",
+      "overall": "PENDING_TECHNICAL_DESIGN",
+      "inputs": [
+        "B2/B5 Delta·B4 재통합 완료 선행",
+        "새 예치 경로 기준 크레딧 독립 폐쇄 객체 선별"
+      ]
+    },
+    "B9": {
+      "status": "PARTIAL/REVIEW 유지",
+      "overall": "REQUIRES_UPDATE",
+      "items": [
+        "투표·반대 공개 범위 행 신설",
+        "예치 승인 기록 데이터 유형",
+        "일정 예약 데이터 유형",
+        "추천 입력·결과 데이터 유형",
+        "반대·예치 승인 기록 보존",
+        "배정 전 반환 Hold 보존",
+        "held 예치 계정 삭제 경계"
+      ],
+      "unaffected": [
+        "후보 사진 인가·철회",
+        "GPS/Q9",
+        "연락처 해시",
+        "초대 열거",
+        "Push payload 원칙"
+      ]
+    },
+    "B10": {
+      "status": "NOT_STARTED",
+      "overall": "PENDING_TECHNICAL_DESIGN",
+      "note": "B2/B5 Delta·B4 재통합 미완도 Gate 2 차단 사유. Gate 2 GO 금지 유지"
+    }
+  },
+  "rules_impact": {
+    "TEAM": {
+      "total": 29,
+      "direct": [
+        "TEAM-015",
+        "TEAM-016",
+        "TEAM-017",
+        "TEAM-018",
+        "TEAM-019",
+        "TEAM-020"
+      ],
+      "update": [
+        "TEAM-008",
+        "TEAM-009",
+        "TEAM-010",
+        "TEAM-011",
+        "TEAM-012",
+        "TEAM-013",
+        "TEAM-014",
+        "TEAM-021",
+        "TEAM-022",
+        "TEAM-023",
+        "TEAM-024",
+        "TEAM-025",
+        "TEAM-026"
+      ],
+      "unaffected": [
+        "TEAM-001",
+        "TEAM-002",
+        "TEAM-003",
+        "TEAM-004",
+        "TEAM-005",
+        "TEAM-006",
+        "TEAM-007",
+        "TEAM-027",
+        "TEAM-028",
+        "TEAM-029"
+      ]
+    },
+    "CREDIT": {
+      "total": 20,
+      "direct": [
+        "CREDIT-010",
+        "CREDIT-011",
+        "CREDIT-012"
+      ],
+      "minor": [
+        "CREDIT-001",
+        "CREDIT-008",
+        "CREDIT-013",
+        "CREDIT-014"
+      ],
+      "unaffected": [
+        "CREDIT-002",
+        "CREDIT-003",
+        "CREDIT-004",
+        "CREDIT-005",
+        "CREDIT-006",
+        "CREDIT-007",
+        "CREDIT-009",
+        "CREDIT-015",
+        "CREDIT-016",
+        "CREDIT-017",
+        "CREDIT-018",
+        "CREDIT-019",
+        "CREDIT-020"
+      ]
+    },
+    "note": "규칙 착지점은 도메인 단위(domain_only)이며 규칙 단위 정밀 추적은 B2/B5 문서 매핑 기준이다"
+  },
+  "reusable_design": [
+    "account guard",
+    "정렬된 잠금 순서",
+    "DB transaction 원자성",
+    "READ COMMITTED + 명시적 잠금 + 잠금 후 재조회",
+    "durable operation 및 request receipt 분리",
+    "append-only ledger",
+    "Available/Held balance signed delta",
+    "Hold별 terminal settlement 유일성 (RETURN/FORFEIT 상호 배타)",
+    "retry 및 dedupe 구조",
+    "기한 판정 방식 (DB clock)",
+    "outbox 동시 커밋",
+    "외부 호출 잠금 밖 수행",
+    "개인정보 최소화",
+    "Gate 1 이관 의무",
+    "매칭 최적화 및 배정 구조 (충돌 없는 범위)"
+  ],
+  "pending_decisions_ref": "pending-decisions.md (PD-Q11-1~5, PD-Q12-1~7, PD-Q13-1~4, 총 16건)",
+  "execution_order": [
+    "1. OD 정본 및 B1 Delta 반영 (Muse, 이 패키지)",
+    "2. B2 Delta 설계 (Codex) / B5 Delta 설계 (Codex) 병렬",
+    "3. B2/B5 공동 경계 검증",
+    "4. B4 Delta 통합 (Muse)",
+    "5. B4 최종 기술 검증 (Codex)",
+    "6. B3/B6/B7 후속 설계"
+  ]
+}

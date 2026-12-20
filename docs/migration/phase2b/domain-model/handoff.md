@@ -1,5 +1,7 @@
 # B2~B10 설계 인수인계 (B1 / 2B-01, Q1~Q10 반영)
 
+> **2026-12-20 저녁 Q11~Q13 갱신**: B2/B5 Delta와 B4 재통합 인수인계는 [../matching-policy-delta/](../matching-policy-delta/README.md)가 최신 정본이다. 아래 B2~B10 인수인계 중 투표·예치·약속 성립 전제는 Q11~Q13으로 supersede됐으며, 충돌 부분은 현재 목표 계약으로 사용하지 않는다.
+
 - 기준선: `origin/main` `198a572796970db12662b72066396153894f68a6` (PR #68 병합, B1 MERGED/COMPLETE, 2026-12-20 확인)
 - 입력: [domain-model.md](domain-model.md), [erd.md](erd.md), [invariants.md](invariants.md) INV-01~29, [traceability.json](traceability.json), [decision-register.md](decision-register.md) §6(Q1~Q10 기록)
 - 공식 Task·의존성·인수 기준 정본은 [05 §5](../../05_MIGRATION_PLAN.md), Wave 배분·상태는 [06](../../06_EXECUTION_ROADMAP.md)다. 번호 주의: **B3=2B-04, B4=2B-03**으로 순서가 바뀐다.
