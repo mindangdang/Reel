@@ -1,6 +1,6 @@
 # B4(2B-03) 워크스트림 C — 오류 카탈로그
 
-- 기준선: main `57ca09b` (PR #70 병합 포함: B9 privacy PARTIAL/REVIEW + B3 security DRAFT). PR #70 산출물의 제안 정책을 확정 계약으로 승격하지 않는다. 공통 규약은 [common-conventions.md](common-conventions.md), 멱등성은 [idempotency-matrix.md](idempotency-matrix.md), 의존성은 [dependency-register.md](dependency-register.md)를 따른다.
+- 기준선: main `83f239e` (PR #73 B5 병합; PR #72 B2 통합). 상태 INTEGRATED / CODEX_REVIEW_PENDING. PR #70 산출물의 제안 정책을 확정 계약으로 승격하지 않는다. 공통 규약은 [common-conventions.md](common-conventions.md), 멱등성은 [idempotency-matrix.md](idempotency-matrix.md), 의존성은 [dependency-register.md](dependency-register.md)를 따른다.
 - 이 카탈로그는 B4 워크스트림 B(API 카탈로그)가 액션별 오류를 참조할 때 쓰는 코드 명칭의 정본이다. 액션별 적용 코드는 워크스트림 B가 이 목록에서 선택하며, 새 코드가 필요하면 이 문서에 먼저 추가한다.
 
 ## 1. 코드 명칭 체계
@@ -109,7 +109,7 @@
 | `CHECKIN_ACCURACY_INSUFFICIENT` | 422 | 조건부 | 체크인 위치 정확도가 판정 기준에 미달(APPT-04). 정확도 기준 수치는 PSD-08 미결정 | PROPOSED / DEP-B4-01 |
 | `CHECKIN_OUT_OF_RANGE` | 422 | 조건부 | 체크인 위치가 약속 장소 허용 범위 밖(APPT-04). 원본 GPS는 응답·로그에 넣지 않음 | PROPOSED / DEP-B4-01 |
 | `CHECKIN_WINDOW_CLOSED` | 409 | 불가 | 체크인 허용 시간 창 밖 제출(APPT-04) | PROPOSED / DEP-B4-01 |
-| `CONDITION_NOT_BOTH_APPROVED` | 409 | 조건부 | 동일 버전 양쪽 승인이 완료되지 않은 조건으로 매칭 시작 시도(COND-04). 정본 `APPROVAL_INCOMPLETE`와 병기하며 통합 시 단일화 검토 대상 | PROPOSED / DEP-B4-01 |
+| `CONDITION_NOT_BOTH_APPROVED` | 409 | 조건부 | 동일 버전 양쪽 승인이 완료되지 않은 조건으로 매칭 시작 시도(COND-04). deprecated alias — 사용 금지, 정본은 `APPROVAL_INCOMPLETE` (§8) | PROPOSED / DEP-B4-01 |
 | `CONDITION_VERSION_MISMATCH` | 409 | 조건부 | 승인·시작 대상 조건 버전이 현재 버전과 다름(COND-03/04). `VERSION_CONFLICT`의 도메인 특화형 | PROPOSED / DEP-B4-01 |
 | `CONSENT_VERSION_STALE` | 409 | 조건부 | 동의 대상 정책 버전이 현재 버전과 다름(IDN-06/07/19). 최신 버전 재동의 유도 | PROPOSED / DEP-B4-01 |
 | `DEEPLINK_INVALID` | 400 | 불가 | 딥링크 형식·컨텍스트 ID가 유효하지 않음(IDN-27). 존재 비노출 대상은 `RESOURCE_NOT_FOUND` 병기 | PROPOSED / DEP-B4-01 |
@@ -163,3 +163,15 @@
 - 멱등성 `REQUIRED` API 56건 전건에 `DUPLICATE_REQUEST`·`IDEMPOTENCY_KEY_CONFLICT` 참조를 추가했다(112건).
 - 조건 승인·매칭 시작 관련 API(COND-03, COND-04, APPT-02, MATCH-07, CREDIT-05)에 `APPROVAL_INCOMPLETE` 참조를 추가했다.
 - 정규화 후 카탈로그 사용 코드는 73종(독립 검토 P1 반영 후 재계산)이며, 전건이 본 문서 §4·§6에 존재함을 기계 검증했다.
+
+## 8. B2/B5 통합 검토 결과
+
+- 정의 76종(정본 33 + 확장 43), 카탈로그 사용 73종으로 통합 전후 총수는 같다. 다만 내부 원장 계약(CREDIT-02/03/05/06)에서 클라이언트용 인증·rate-limit·키 충돌 코드를 제거하고, APPT-02/GROUP-06/COND-03 등에 `POLICY_NOT_DECIDED`·`ACCESS_REVOKED`·`INVALID_STATE` 적용을 추가했으므로 구성은 바뀌었다.
+- 동의어 정리: `CONDITION_NOT_BOTH_APPROVED`는 `APPROVAL_INCOMPLETE`의, `VOTE_DEADLINE_PASSED`는 `ROUND_CLOSED`의 alias다. 코드 제거·의미 변경은 breaking이므로 정의는 유지하되 **사용 금지(deprecated alias)** 로 표시하고 신규 계약에서 쓰지 않는다. 활성 정의는 74종이다.
+- `FORBIDDEN`은 정본 정의만 있고 카탈로그 미사용이다. 관계 특화 코드(`NOT_TEAM_MEMBER`, `NOT_GROUP_MEMBER`, `ACCESS_REVOKED`, `RESOURCE_NOT_FOUND`) 중 무엇을 외부에 투영할지는 B3 존재 비노출 정책(RTD-03) 결정 전 확정하지 않는다.
+- 다자 원자 실패의 오류 투영: 호출자 본인의 잔액 부족·일정 충돌만 특화 코드(`INSUFFICIENT_CREDITS`/`SCHEDULE_CONFLICT`)로 알리고, 타 참여자 사유로 실패하면 대상자를 식별할 수 없는 generic `ESCROW_FAILED`로 투영한다(B5 공통 제안). 본인이 부족하지 않은데 `INSUFFICIENT_CREDITS`를 반환해 타인 부족을 드러내지 않는다. TEAM-07도 본인 상한만 `TEAM_LIMIT_REACHED`, 상대 상한은 generic `INVALID_STATE`로 투영한다. details에 타 참여자 잔액·일정·상한을 담지 않는다.
+- `DUPLICATE_REQUEST`는 진행 중 중복 또는 저장된 결과 없는 도메인 dedupe에만 쓴다. 성공 replay는 오류가 아니라 원래 결과를 반환한다. 진행 중 중복의 대기/즉시 오류 선택은 RTD-02다.
+- 버전 코드는 도메인 특화를 유지한다: 조건 `CONDITION_VERSION_MISMATCH`, 약속 `APPOINTMENT_VERSION_MISMATCH`, 그 외 CAS(투표·조건 편집·약속 제안)는 `VERSION_CONFLICT`.
+- 우선순위 대분류는 형식·인증 → 현재 인가 → replay/hash → 시간/종료 → 버전 → 상태·정책 → 업무 제약으로 B2/B5가 합의했다. 동순위 세부와 HTTP status·SQLSTATE 매핑은 RTD-03으로 미확정이다.
+- 개인정보: `INSUFFICIENT_CREDITS` details는 본인의 필요량·가용량만 담고, 타 참여자 부족 시 누구인지 특정하지 않는다. `SCHEDULE_CONFLICT`는 본인 일정 충돌 여부만 알리고 타 Group·시간을 노출하지 않는다. `TEAM_LIMIT_REACHED`는 본인 상한 안내만 담는다.
+- retryable 분류는 transient(직렬화 실패·교착·잠금 시간 초과·공급자 일시 장애)와 definitive(인가·상태·정책·잔액)를 구분한다. definitive 오류의 receipt 저장 여부는 RTD-01 미합의다.

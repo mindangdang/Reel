@@ -154,6 +154,8 @@ Phase 1.5에도 실행 단위 task 표를 둔다. T-003/T-004/T-005/T-006/T-008�
 
 **2B의 범위는 횡단 규칙 + 계약 골격이다.** 전 도메인 ERD·전 액션 계약·전 상태머신을 2B에서 확정하지 않는다. 도메인 상세(스키마·계약·전이)는 각 Phase 3~6 슬라이스의 첫 단계(Contract)에서 2B 횡단 규칙을 전제로 확정한다. 2B 산출물이 실행 그래프에서 고립되지 않도록 후속 슬라이스가 2B-02/2B-05/2B-06/2B-09에 명시 의존한다(2B-02→5-1/5-3/6-3, 2B-05→2C-04/6-4, 2B-06→2C-07, 2B-09→2C-03/3-6/3-7). 전 task는 OD-23 결정(2A-11) 후에만 착수한다.
 
+진행 상태(2026-12-20, main `83f239e`): B2(2B-02) 상태·동시성 설계와 B5(2B-05) 원장 설계(PARTIAL)가 병합됐고, B4(2B-03) 계약은 두 설계를 통합해 Codex 최종 검증 대기(INTEGRATED / CODEX_REVIEW_PENDING)다. 이는 B4 COMPLETE나 Gate 2 GO가 아니다. 후속 의무: B3/B6 writer·worker의 account guard·잠금 순서 준수, C4/6-4 원장·경합 실행 테스트, B8/C4 크레딧 독립 폐쇄 증거(R-04/GAP-027), 슬라이스별 R-24 증거 연결, C1 프로비저닝 전·8-4 종료 전 운영 UNKNOWN 5건 조회.
+
 | Task ID | Phase | Goal | Target Files/Symbols | Implementation Method | Dependencies | Tests | Acceptance Criteria | Rollback | Priority |
 |---|---|---|---|---|---|---|---|---|---|
 | 2B-01 | 2B | 횡단 도메인 모델·ERD 골격 | 사용자/동의/프로필/팀(≤4)/매칭 라운드/그룹/채팅/약속/크레딧 원장/호감·Friendship/푸시/안전의 경계와 식별자 규칙 | 도메인 경계·식별자·소유권·공통 불변식만 확정한다. 신규 Owner Decision(OD-02/03/07/09/10)을 정본에 반영한다. **B1은 PR #68 병합으로 MERGED/COMPLETE(main `198a572`)이며, 이후 Q1~Q10 정본 반영·B1 모델 정합화는 Phase 2B 진행 중 후속 문서 작업으로 같은 산출물을 갱신한다.** 도메인별 상세 스키마는 각 슬라이스 첫 단계에서 확정한다(big-bang 금지). 산출물은 [phase2b/domain-model/](phase2b/domain-model/README.md) | 2A-02, 2A-03, 2A-04, 2A-05, 2A-11 | 설계 리뷰, 상태 전이표 대조 | 전 REQUIRED 규칙이 모델에 자리 있음, 도메인 상세는 슬라이스로 명시 이관 | 문서 PR revert | P0 |
