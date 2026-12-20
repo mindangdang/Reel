@@ -34,7 +34,22 @@ const fullChecks = ['static', 'edge', 'audit', 'export_native', 'export_web', 'l
   'ai_gateway', 'native_extension', 'e2e', 'web_security', 'ios_app', 'ios_ui', 'ios_release'];
 const highRisk = /auth|payment|deposit|credit|privacy|private|session|identity|role|policy|privilege|bypass|billing|refund|ledger|encrypt|access|secret|permission|security|webhook|rls|grant|consent|verification|wallet|retention|pass|onboarding|token|login|signup|account|admin|moderation|otp|jwt|oauth|apple-events/i;
 const sharedPaths = /^(?:\.github\/|scripts\/|\.env|frontend\/src\/(?:infrastructure|lib|features\/ai)\/|package(?:-lock)?\.json$)|\/(?:[^/]*[-.]api|api|[^/]*Api|[^/]*contracts?|types)\.tsx?$|\/types\/|\/database\.types\.|\/(?:package(?:-lock)?\.json|uv\.lock|pyproject\.toml)$/;
-const documentation = /^(?:docs\/.*\.(?:md|png|svg)|(?:frontend|ios|backend)\/docs\/.*\.(?:md|png|jpe?g|svg)|(?:[^/]+\/)?README\.md|AGENTS\.md|LICENSE)$/;
+// Documentation-only paths skip product checks, so this stays an allowlist:
+// Markdown anywhere except workflow-adjacent .github/, plus inert document
+// assets (catalogs, notes, images) under a top-level or one-level-deep docs/
+// directory. Executable files under docs/ (tools/*.py, *.mjs, *.sql) and
+// JSON outside docs/ (app/eas/asset-catalog config) are not documentation
+// and keep their existing selective or Full classification.
+const documentation = /^(?:(?!\.github\/).*\.(?:md|markdown)|LICENSE|(?!\.github\/|scripts\/)(?:[^/]+\/)?docs\/.*\.(?:md|markdown|txt|json|csv|png|jpe?g|svg|webp|gif))$/i;
+
+export function isDocumentationPath(path) {
+  return typeof path === 'string' && documentation.test(path);
+}
+
+export function isDocumentationOnly(paths) {
+  return Boolean(paths?.length) && paths.every(isDocumentationPath);
+}
+
 const migrations = 'infrastructure/supabase/migrations/';
 
 // Opt in only straightforward additive DDL. Syntax outside these two shapes
@@ -303,6 +318,18 @@ export async function assertBaseCurrent({
   }
 }
 
+// A base that advanced after branching normally forces Full CI, because the
+// selective plan was derived against an older tree. A documentation-only diff
+// is the one exception: the light checks still run on the current test-merge
+// tree, and assertBaseCurrent fails the aggregate gate if the base moves again
+// while CI runs, so no merge lands on an untested tree. Any non-documentation
+// path, a risky migration, an empty diff or an unusable diff keeps Full CI.
+export function scopeForPullRequest(diff, baseAdvanced) {
+  if (!diff || diff.riskyMigration) return scopeFor(null);
+  if (baseAdvanced && !isDocumentationOnly(diff.paths)) return scopeFor(null);
+  return scopeFor(diff.paths);
+}
+
 function writePlan() {
   const { GITHUB_EVENT_NAME, GITHUB_SHA, GITHUB_RUN_ID, CI_BASE_SHA, CI_HEAD_SHA } = process.env;
   const tested = checkoutSha();
@@ -315,8 +342,8 @@ function writePlan() {
     }
   }
   const diff = isPr ? pullRequestDiff(CI_BASE_SHA, CI_HEAD_SHA) : null;
-  const baseAdvanced = diff && diff.ancestor !== CI_BASE_SHA;
-  const scope = scopeFor(diff?.riskyMigration || baseAdvanced ? null : diff?.paths);
+  const baseAdvanced = Boolean(diff && diff.ancestor !== CI_BASE_SHA);
+  const scope = scopeForPullRequest(diff, baseAdvanced);
   const base = isPr && diff ? CI_BASE_SHA : '';
   const outputs = Object.fromEntries(Object.entries({ ...scope, base })
     .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]));
@@ -333,7 +360,8 @@ function writePlan() {
     `Run ${GITHUB_RUN_ID ?? 'local'} · Checkout ${markdownCode(tested)}`,
     ...(isPr ? [`PR head ${markdownCode(CI_HEAD_SHA ?? '')} · base ${markdownCode(CI_BASE_SHA ?? '')}`] : []),
     scope.full ? `Full checks (${baseAdvanced ? 'base advanced' : 'full event, unclassified/high-risk changes, or no usable diff'}).` :
-      `Selective checks for ${diff.paths.length} changed paths. Unselected jobs have no matching changes.`,
+      `Selective checks for ${diff.paths.length} changed paths. Unselected jobs have no matching changes.`
+      + (baseAdvanced ? ' Base advanced after branching, but the diff is documentation-only, so light checks run on this test merge.' : ''),
     'Selected: ' + (fullChecks.filter((check) => scope[check]).join(', ') || 'documentation and structure')
       + (scope.database_needed ? ', database' : '') + (scope.upgrade_needed ? ', upgrade' : ''),
   ];

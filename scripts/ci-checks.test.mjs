@@ -9,9 +9,12 @@ import {
   expectedJobsForGate,
   fastPlan,
   isAdditiveMigration,
+  isDocumentationOnly,
+  isDocumentationPath,
   plannedJobsPassed,
   runCommands,
   scopeFor,
+  scopeForPullRequest,
   validatePlanOutputs,
 } from './ci-checks.mjs';
 import { availableNames, databaseMatrices, partition, shardNames } from './test-suite-catalog.mjs';
@@ -146,6 +149,102 @@ test('PR job plans are additive and unclassified inputs run Full CI', () => {
   assert.equal(scopeFor(null).full, true);
 });
 
+test('Documentation catalogs and Markdown stay light; config and executable docs do not', () => {
+  const scopeKeys = ['full', 'static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
+    'ai_gateway', 'native_extension', 'e2e', 'web_security', 'ios_app', 'ios_ui', 'ios_release',
+    'database_needed', 'upgrade_needed'];
+  const selected = (paths) => scopeKeys.filter((key) => scopeFor(paths)[key]);
+  // Document catalogs under docs/, Markdown anywhere, inert docs assets.
+  for (const path of [
+    'docs/migration/phase2a/auth/rules.json',
+    'docs/migration/phase2a/push/rules.csv',
+    'docs/notes.txt',
+    'docs/diagram.webp',
+    'docs/diagram.gif',
+    'docs/screenshot.jpg',
+    'docs/screenshot.jpeg',
+    'DEVELOPMENT.md',
+    'frontend/NOTES.markdown',
+    'ios/docs/catalog.json',
+    'backend/docs/notes.txt',
+    'infrastructure/docs/guide.json',
+  ]) {
+    assert.equal(isDocumentationPath(path), true, path);
+    assert.deepEqual(selected([path]), [], path);
+  }
+  assert.deepEqual(selected([
+    'docs/migration/phase2a/auth/rules.json',
+    'docs/migration/phase2a/auth/README.md',
+    'DEVELOPMENT.md',
+  ]), []);
+  // Executable or query files under docs/ are code, not documentation.
+  for (const path of [
+    'docs/migration/phase2a/db-graph/tools/replay.mjs',
+    'docs/migration/phase2a/db-graph/tools/build.py',
+    'docs/migration/phase2a/db-graph/tools/catalog.sql',
+    'docs/tool.sh',
+    'docs/tool.ts',
+  ]) {
+    assert.equal(isDocumentationPath(path), false, path);
+    assert.equal(scopeFor([path]).full, true, path);
+  }
+  // JSON outside docs/ is configuration or an asset catalog, never a document.
+  for (const path of [
+    'frontend/app.json',
+    'frontend/eas.json',
+    'scripts/quality-baseline.json',
+    '.vscode/settings.json',
+  ]) {
+    assert.equal(isDocumentationPath(path), false, path);
+    assert.equal(scopeFor([path]).full, true, path);
+  }
+  assert.deepEqual(
+    selected(['ios/Reel/Assets.xcassets/AppIcon.appiconset/Contents.json']),
+    ['ios_app', 'ios_ui', 'ios_release'],
+  );
+  // Workflow-adjacent Markdown keeps the shared-path Full classification.
+  for (const path of ['.github/PULL_REQUEST_TEMPLATE.md', '.github/workflows/README.md']) {
+    assert.equal(isDocumentationPath(path), false, path);
+    assert.equal(scopeFor([path]).full, true, path);
+  }
+  // Mixing documentation with code keeps the code classification exactly.
+  assert.deepEqual(selected(['docs/rules.json', 'backend/app/llm/service.py']), ['ai_gateway']);
+  assert.deepEqual(selected(['DEVELOPMENT.md', 'frontend/src/features/socialing/MatchForm.tsx']),
+    ['static', 'export_native', 'e2e', 'web_security']);
+  assert.equal(scopeFor(['docs/rules.json', 'unknown.txt']).full, true);
+  assert.equal(isDocumentationOnly([]), false);
+  assert.equal(isDocumentationOnly(null), false);
+  assert.equal(isDocumentationOnly(['docs/rules.json', 'frontend/app.json']), false);
+});
+
+test('An advanced base forces Full CI except for documentation-only diffs', () => {
+  const docs = { paths: ['docs/migration/phase2a/auth/rules.json', 'DEVELOPMENT.md'], riskyMigration: false };
+  const light = scopeForPullRequest(docs, true);
+  assert.equal(light.full, false);
+  assert.equal(light.static, false);
+  assert.equal(light.ios_app, false);
+  assert.equal(light.database_needed, false);
+  assert.equal(scopeForPullRequest(docs, false).full, false);
+  // Any non-documentation path, however small, keeps the Full fallback.
+  for (const paths of [
+    ['backend/app/llm/service.py'],
+    ['docs/rules.json', 'backend/app/llm/service.py'],
+    ['docs/tool.mjs'],
+    ['frontend/app.json'],
+    ['unknown.txt'],
+    [],
+  ]) {
+    assert.equal(scopeForPullRequest({ paths, riskyMigration: false }, true).full, true, paths.join(','));
+  }
+  // A current base keeps ordinary selective planning for code.
+  assert.equal(scopeForPullRequest({ paths: ['backend/app/llm/service.py'], riskyMigration: false }, false).full, false);
+  // Risky migrations and unusable diffs are Full regardless of the base.
+  assert.equal(scopeForPullRequest({ ...docs, riskyMigration: true }, false).full, true);
+  assert.equal(scopeForPullRequest({ ...docs, riskyMigration: true }, true).full, true);
+  assert.equal(scopeForPullRequest(null, false).full, true);
+  assert.equal(scopeForPullRequest(null, true).full, true);
+});
+
 test('Only plain additive DDL receives the single-cutoff upgrade plan', () => {
   for (const sql of [
     'create index if not exists test on public.items (id);',
@@ -206,6 +305,18 @@ test('PR planning includes moved paths, widens for active DB changes, and valida
   assert.equal(plan(ancestor, head).full, 'false');
   assert.equal(plan(base, head).base, base);
   assert.equal(plan(base, head).full, 'true');
+  // The same advanced base stays light when the whole diff is documentation:
+  // the plan is derived from the current test merge, not the stale branch.
+  git('checkout', '-qb', 'docs-only', ancestor);
+  mkdirSync(join(cwd, 'docs/migration'), { recursive: true });
+  writeFileSync(join(cwd, 'docs/migration/rules.json'), '{}');
+  writeFileSync(join(cwd, 'DEVELOPMENT.md'), 'fixture');
+  const docsHead = commit('documentation only');
+  assert.equal(plan(base, docsHead).full, 'false');
+  assert.equal(plan(base, docsHead).static, 'false');
+  assert.equal(plan(base, docsHead).ios_app, 'false');
+  assert.equal(plan(base, docsHead).database_needed, 'false');
+  git('checkout', '-q', 'pr');
   assert.equal(plan('a'.repeat(40), head).full, 'true');
   assert.equal(plan('not-a-sha', head).full, 'true');
   assert.equal(plan(head, head).full, 'true');
