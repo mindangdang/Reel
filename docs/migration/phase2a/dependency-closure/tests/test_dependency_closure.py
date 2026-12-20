@@ -22,7 +22,9 @@ def _data():
     objects = {o["id"]: o for o in
                load(PHASE2A / "db-graph" / "objects.json")["objects"]}
     edges = load(PHASE2A / "db-graph" / "edges.json")["edges"]
-    records = load(OUT / "object-disposition.json")["objects"]
+    index = load(OUT / "object-disposition.json")
+    records = [r for shard in index["shards"]
+               for r in load(OUT / shard)["objects"]]
     roots = [r["object_id"]
              for r in load(OUT / "retained-roots.json")["roots"]]
     adj = defaultdict(set)

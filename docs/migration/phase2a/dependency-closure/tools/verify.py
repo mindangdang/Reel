@@ -34,6 +34,8 @@ def main():
     edges = load(PHASE2A / "db-graph" / "edges.json")["edges"]
     roots_doc = load(OUT / "retained-roots.json")
     disp_doc = load(OUT / "object-disposition.json")
+    disp_doc["objects"] = [r for shard in disp_doc["shards"]
+                           for r in load(OUT / shard)["objects"]]
     excl_doc = load(OUT / "baseline-exclude.json")
     evid = load(OUT / "closure-evidence.json")
 

@@ -675,13 +675,21 @@ def main():
             for r in sorted(rules.values(), key=lambda x: x["rule_id"])
             if r["disposition"] == "NEW_REQUIRED"],
     })
+    # Sharded so each file stays pushable through the GitHub MCP size
+    # limit; object-disposition.json is the index.
+    shard_size = 1500
+    shards = []
+    for i in range(0, len(records), shard_size):
+        name = f"object-disposition-{i // shard_size + 1:02d}.json"
+        dump(name, {"objects": records[i:i + shard_size]}, compact=True)
+        shards.append(name)
     dump("object-disposition.json", {
         "baseline_sha": BASELINE_SHA,
         "graph_baseline_sha": GRAPH_BASELINE_SHA,
         "object_count": len(objects),
         "disposition_counts": dict(sorted(counts.items())),
-        "objects": records,
-    }, compact=True)
+        "shards": shards,
+    })
     exclude_records = [r for r in records if r["disposition"] == "EXCLUDE"]
     dump("baseline-exclude.json", {
         "baseline_sha": BASELINE_SHA,

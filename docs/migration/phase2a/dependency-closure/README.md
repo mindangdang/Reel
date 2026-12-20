@@ -85,7 +85,8 @@ RM-14 lightning 클라이언트 2, RETIRED 기능(F-02/F-03) mock 계정 클라�
 `cron:dongne-pilot-payments`, `external:portone-payments`, `external:verification-relay`,
 `pilot_payment_*` RPC 6종, 지표 RPC 6종, `claim_routes`, `group_experience_write`,
 지표 뷰 3종, `legacy_group_invites`, 무참조 함수 2종.
-전체 목록과 객체별 근거는 `baseline-exclude.json`, 전 객체 분류는 `object-disposition.json`에 있다.
+전체 목록과 객체별 근거는 `baseline-exclude.json`, 전 객체 분류는 `object-disposition.json`(인덱스)과
+`object-disposition-NN.json` 샤드에 있다.
 
 ## 핵심 결론
 
