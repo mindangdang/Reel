@@ -33,25 +33,33 @@ struct TeamWaitingView: View {
     @State private var appeared = Date.now
 
     private var accepted: [InvitedFriend] { friends.filter(\.hasAccepted) }
+    /// 아직 답하지 않은 친구들
+    private var pending: [InvitedFriend] { friends.filter { !$0.hasAccepted && !$0.hasDeclined } }
+    /// 초대한 친구가 모두 거절해서 더 기다릴 사람이 없다.
+    private var allDeclined: Bool { !friends.isEmpty && accepted.isEmpty && pending.isEmpty }
     private var pick: InvitedFriend? { accepted.first { $0.id == chosen } }
 
     private var title: String {
         guard let first = friends.first else { return tr("아직 팀원이 없어요") }
         if let pick { return tr("\(pick.name) 님이랑 팀 할까요?") }
         if !accepted.isEmpty { return tr("누구랑 팀 할까요?") }
+        if allDeclined { return tr("다른 친구를 초대해 볼까요?") }
+        if pending.count == 1, let only = pending.first { return tr("\(only.name) 님 답장을 기다려요!") }
         return friends.count > 1 ? tr("친구들 답장을 기다려요!") : tr("\(first.name) 님 답장을 기다려요!")
     }
 
     private var subtitle: String {
+        let first = friends.first
         guard !friends.isEmpty else { return tr("친구 한 명만 초대하면 바로 시작돼요.") }
         // 기다리는 동안 앱을 켜 둘 필요가 없다는 것을 알려 준다 (2026-12-19 사용자 요청).
+        if allDeclined { return friends.count > 1 ? tr("초대한 친구들이 이번엔 함께하기 어렵대요.") : tr("\(first?.name ?? "") 님이 이번엔 함께하기 어렵대요.") }
         guard !accepted.isEmpty else {
             return (didResend ? tr("초대를 다시 보냈어요.") : tr("수락하면 알림으로 알려 드릴게요.")) + "\n" + tr("앱을 나가도 괜찮아요.")
         }
         let rest: String
         if accepted.count > 1 {
             rest = tr("수락한 친구 중에서 한 명을 골라 주세요.")
-        } else if accepted.count < friends.count {
+        } else if !pending.isEmpty {
             rest = tr("다른 친구 답장을 더 기다려도 돼요.")
         } else {
             rest = tr("이제 팀을 만들 수 있어요.")
@@ -74,7 +82,7 @@ struct TeamWaitingView: View {
                     // 그동안 볼 것과 할 것을 둔다. 누가 수락하면 팀원을 고르는 데 집중하도록 물러난다.
                     // 따로 애니메이션을 걸지 않는다. 수락을 반영하는 쪽(watchAnswers)이 이미 애니메이션 안에서 값을 바꾸므로,
                     // 이 묶음이 물러나는 것과 위 내용이 자리를 옮기는 것이 친구 자리가 켜지는 것과 같은 박자로 움직인다.
-                    if accepted.isEmpty {
+                    if accepted.isEmpty, !allDeclined {
                         meanwhile.transition(.opacity)
                     }
                 }
@@ -83,9 +91,9 @@ struct TeamWaitingView: View {
             if let pick {
                 OnboardingPrimaryButton(title: tr("\(pick.name) 님이랑 팀 하기"), showsArrow: false, isBusy: isBusy, action: onConfirm)
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
-            } else if friends.isEmpty, let onInvite {
+            } else if friends.isEmpty || allDeclined, let onInvite {
                 OnboardingPrimaryButton(title: tr("친구 초대하기"), action: onInvite)
-            } else if accepted.count < friends.count, let onResend {
+            } else if !pending.isEmpty, let onResend {
                 ResendButton(availableAt: resendAt, isBusy: isResending, action: onResend)
             }
         }
@@ -95,7 +103,7 @@ struct TeamWaitingView: View {
     /// 친구가 한 명뿐이면 그 친구가 처음부터 자리에 있고, 수락하기 전에는 흐리게 숨 쉰다.
     private var seats: some View {
         let seated = pick ?? (friends.count == 1 ? friends.first : nil)
-        return TimelineView(.animation(paused: reduceMotion || seated?.hasAccepted != false)) { context in
+        return TimelineView(.animation(paused: reduceMotion || seated?.hasAccepted != false || seated?.hasDeclined == true)) { context in
             let breath = reduceMotion ? 1 : 0.5 + 0.5 * sin(context.date.timeIntervalSinceReferenceDate * 2.2)
             GlassGroup(spacing: 24) {
                 HStack(spacing: -14) {
@@ -123,8 +131,8 @@ struct TeamWaitingView: View {
         // 답장을 기다리는 동안에는 뒤에서 빛이 천천히 흐른다(가만히 멈춰 있는 화면이 되지 않게). 수락하면 가라앉는다.
         .background {
             SearchHalo(start: appeared)
-                .opacity(accepted.isEmpty ? 0.7 : 0)
-                .animation(.easeOut(duration: 0.8), value: accepted.isEmpty)
+                .opacity(accepted.isEmpty && !allDeclined ? 0.7 : 0)
+                .animation(.easeOut(duration: 0.8), value: accepted.isEmpty && !allDeclined)
         }
         .accessibilityHidden(true)
     }
@@ -132,11 +140,9 @@ struct TeamWaitingView: View {
     /// 기다리는 동안 볼 것과 할 것: 내 프로필 카드 보기, 친구 더 초대하기, 그리고 앞으로의 순서.
     private var meanwhile: some View {
         VStack(spacing: 22) {
-            GlassGroup(spacing: 10) {
-                VStack(spacing: 10) {
-                    if let onCard { WaitAction(symbol: "person.crop.rectangle", title: tr("내 프로필 카드 보기"), action: onCard) }
-                    if let onInvite { WaitAction(symbol: "person.badge.plus", title: tr("친구 더 초대하기"), action: onInvite) }
-                }
+            ChipFlowLayout(spacing: 6) {
+                if let onCard { WaitAction(symbol: "person.crop.rectangle", title: tr("내 프로필 카드 보기"), action: onCard) }
+                if let onInvite { WaitAction(symbol: "person.badge.plus", title: tr("친구 더 초대하기"), action: onInvite) }
             }
             VStack(spacing: 14) {
                 Text(tr("이렇게 진행돼요"))
@@ -162,7 +168,7 @@ struct TeamWaitingView: View {
     }
 
     private func status(of friend: InvitedFriend) -> some View {
-        Text(friend.hasAccepted ? tr("수락했어요") : friend.isMember ? tr("Reel 알림으로 보냄") : tr("문자로 보냄"))
+        Text(friend.hasAccepted ? tr("수락했어요") : friend.hasDeclined ? tr("이번엔 어렵대요") : friend.isMember ? tr("Reel 알림으로 보냄") : tr("문자로 보냄"))
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(friend.hasAccepted ? AnyShapeStyle(ReelBrand.accent) : AnyShapeStyle(.secondary))
             .contentTransition(.opacity)
@@ -213,7 +219,7 @@ private struct FriendChoice: View {
             VStack(spacing: 6) {
                 TeamFace(photo: friend.photo, size: 54)
                     .saturation(friend.hasAccepted ? 1 : 0)
-                    .opacity(friend.hasAccepted ? 1 : 0.4)
+                    .opacity(friend.hasAccepted ? 1 : friend.hasDeclined ? 0.2 : 0.4)
                     .padding(5)
                     .onboardingGlass(in: Circle(), selected: isChosen)
                     .overlay(alignment: .bottomTrailing) {
@@ -235,7 +241,7 @@ private struct FriendChoice: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(friend.hasAccepted ? .primary : .secondary)
                     .lineLimit(1)
-                Text(friend.hasAccepted ? tr("수락") : tr("기다리는 중"))
+                Text(friend.hasAccepted ? tr("수락") : friend.hasDeclined ? tr("어렵대요") : tr("기다리는 중"))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(friend.hasAccepted ? AnyShapeStyle(ReelBrand.accent) : AnyShapeStyle(.tertiary))
                     .lineLimit(1)
@@ -246,36 +252,32 @@ private struct FriendChoice: View {
         }
         .buttonStyle(TapStyle(scale: 0.92))
         .disabled(!friend.hasAccepted)
-        .accessibilityLabel(friend.name + ", " + (friend.hasAccepted ? tr("수락") : tr("기다리는 중")))
+        .accessibilityLabel(friend.name + ", " + (friend.hasAccepted ? tr("수락") : friend.hasDeclined ? tr("어렵대요") : tr("기다리는 중")))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
 
 /// 기다리는 동안 할 수 있는 일 한 줄.
-private struct WaitAction: View {
+struct WaitAction: View {
     let symbol: String
     let title: String
     let action: () -> Void
 
+    // 글자만 있는 가벼운 버튼이다. 알약 모양도 그림도 없이, 글자 옆에 작은 화살표 하나만 둔다
+    // (2026-12-20 밤 사용자 지적: 알약 버튼이 디자인적으로 별로다, 가볍게 텍스트형으로). 누르는 자리는 44pt다.
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(ReelBrand.accent)
-                    .frame(width: 28)
-                    .accessibilityHidden(true)
-                Text(title).font(.headline).foregroundStyle(.primary)
-                Spacer(minLength: 8)
+            HStack(spacing: 4) {
+                Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.primary)
                 Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 20)
-            .frame(minHeight: 56)
-            .contentShape(Capsule())
-            .onboardingGlass(in: Capsule())
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(TapStyle())
     }
@@ -385,6 +387,45 @@ struct TeamPendingView: View {
     }
 }
 
+// MARK: - 호스트가 약속을 정하는 중
+
+/// 초대받은 팀원이 되는 날을 고른 뒤 보는 화면. 호스트(초대한 친구)가 팀 이름·할 것·장소를 정해 올리면 찾는 화면으로 넘어간다.
+/// 규칙(2026-12-20 사용자 결정): 초대를 보낸 사람이 호스트이고 첫 결정권을 가진다. 올린 뒤에는 팀원도 고칠 수 있다.
+struct HostPlanningView: View {
+    let me: UIImage?
+    let mate: User?
+    /// 내가 고른 되는 날 수
+    let days: Int
+    let warning: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let name = mate?.name ?? ""
+        TeamPage(title: tr("\(name) 님이 약속을 정하고 있어요"),
+                 subtitle: tr("첫 약속은 초대한 \(name) 님이 정해요.\n올라오면 같이 고칠 수 있어요."), warning: warning) {
+            VStack(spacing: 22) {
+                TimelineView(.animation(paused: reduceMotion)) { context in
+                    let breath = reduceMotion ? 1 : 0.5 + 0.5 * sin(context.date.timeIntervalSinceReferenceDate * 2.2)
+                    GlassGroup(spacing: 24) {
+                        HStack(spacing: -14) {
+                            TeamFace(photo: mate?.photo, size: 104).padding(7).onboardingGlass(in: Circle()).zIndex(1)
+                            TeamFace(photo: me, size: 104).opacity(0.45 + 0.4 * breath).padding(7).onboardingGlass(in: Circle())
+                        }
+                    }
+                }
+                .accessibilityHidden(true)
+                if days > 0 {
+                    Text(tr("내가 되는 날 \(days)일을 보냈어요."))
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } footer: {
+            EmptyView()
+        }
+    }
+}
+
 // MARK: - 우리 팀이 생겼어요
 
 /// "우리 팀이 생겼어요!" 화면. 떨어져 있던 두 얼굴이 서로를 끌어당기듯 한 바퀴 돌며 가까워지고,
@@ -393,6 +434,8 @@ struct TeamPendingView: View {
 struct TeamCreatedView: View {
     let me: UIImage?
     let mate: User?
+    /// 내가 호스트(초대를 보낸 쪽)인지. 첫 약속을 누가 정하는지 이 화면에서 한 번 알려 준다.
+    var isHost = true
     let onNext: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 돌기 시작한 때. nil이면 아직 보이지 않는다.
@@ -408,15 +451,19 @@ struct TeamCreatedView: View {
     private static let orbitTime = 1.4
 
     var body: some View {
-        TeamPage(title: tr("우리 팀이 생겼어요!"), subtitle: tr("\(mate?.name ?? "") 님과 한 팀이 됐어요."), showsText: showsText) {
+        let name = mate?.name ?? ""
+        TeamPage(title: tr("우리 팀이 생겼어요!"),
+                 subtitle: isHost ? tr("\(name) 님과 한 팀이 됐어요.\n첫 약속은 초대한 내가 정해요.")
+                                  : tr("\(name) 님과 한 팀이 됐어요.\n첫 약속은 초대한 \(name) 님이 정해요."),
+                 showsText: showsText) {
             ZStack {
                 // 하나가 된 자리에서 번지는 빛
                 Circle()
-                    .fill(ReelBrand.accent)
+                    .fill(ReelBrand.glow)
                     .frame(width: 190, height: 190)
                     .blur(radius: 54)
                     .scaleEffect(isTogether ? (glows ? 1.12 : 0.92) : 0.3)
-                    .opacity(isTogether ? (glows ? 0.5 : 0.34) : 0)
+                    .opacity(isTogether ? (glows ? 0.24 : 0.15) : 0)
                 // 도는 동안에만 매 장면 다시 그린다.
                 TimelineView(.animation(paused: start == nil || isTogether)) { context in
                     pair(at: progress(at: context.date))

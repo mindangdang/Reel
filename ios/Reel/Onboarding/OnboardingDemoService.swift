@@ -37,10 +37,10 @@ final class DemoOnboardingService: OnboardingService {
         try await wait(0.9)
     }
 
-    /// 네 자리면 통과하고 0000만 틀린 번호로 다룬다.
+    /// 여섯 자리면 통과하고 000000만 틀린 번호로 다룬다.
     func checkCode(_ code: String, for phone: String) async throws {
         try await wait(0.9)
-        if code == "0000" { throw OnboardingFailure.wrongCode }
+        if code == "000000" { throw OnboardingFailure.wrongCode }
     }
 
     func verifyIdentity() async throws -> PassIdentity {
@@ -119,6 +119,18 @@ final class DemoOnboardingService: OnboardingService {
         return next
     }
 
+    /// 확인용: `-decline YES`로 실행하면 초대한 친구들이 4초마다 한 명씩 거절한다(`-noaccept YES`와 함께 쓴다).
+    func nextDecline(excluding known: Set<String>) async throws -> String {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "decline"), let next = invitedPhones.first(where: { !known.contains($0) }) {
+            try await Task.sleep(for: .seconds(4 * pace))
+            return next
+        }
+        #endif
+        try await Task.sleep(for: .seconds(86_400))
+        throw OnboardingFailure.failed
+    }
+
     func chooseTeammate(phone: String) async throws -> OnboardingTeammate {
         try await wait(0.9)
         return OnboardingTeammate(name: "")
@@ -161,6 +173,20 @@ final class DemoOnboardingService: OnboardingService {
     func savePlan(_ plan: TeamPlan) async throws {
         try await wait(1.0)
     }
+
+    func saveMyDays(_ days: Set<Date>) async throws {
+        try await wait(0.6)
+        myDays = days
+    }
+
+    /// 시연: 호스트가 몇 초 뒤에 약속을 올린 것으로 본다. 되는 날은 내가 고른 날을 그대로 쓴다.
+    func waitForHostPlan() async throws -> HostPlan {
+        try await wait(5)
+        try Task.checkCancellation()
+        return HostPlan(team: TeamProfile(name: "지우네", intro: "맛있는 거 먹으러 가요"),
+                        plan: TeamPlan(days: myDays, activities: [TeamActivity(ideaID: "demo-cafe", title: "성수 카페 투어")], place: .nearHome))
+    }
+    private var myDays: Set<Date> = []
 
     /// 시연: 이틀쯤 걸린다고 본다.
     func expectedMatchWait() async throws -> TimeInterval? {

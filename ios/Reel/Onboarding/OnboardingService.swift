@@ -76,6 +76,9 @@ protocol OnboardingService: AnyObject {
     /// 수락한 친구들이 화면에서 켜지고, 초대한 사람이 그중 한 명을 고른다(chooseTeammate).
     /// 오래 기다리는 호출이다. 화면을 떠나면 앱이 작업을 취소하니, 취소되면 바로 멈춰야 한다(waitForInviterChoice도 같다).
     func nextAcceptance(excluding known: Set<String>) async throws -> String
+    /// 내 초대를 거절한 친구가 새로 생길 때까지 기다렸다가 그 친구의 번호를 돌려준다 (2026-12-20). known은 앱이 이미 답을 아는 번호들이다.
+    /// 오래 기다리는 호출이고, 취소되면 바로 멈춰야 한다. 거절을 알리지 않는 서버라면 끝없이 기다리면 된다(기본 동작).
+    func nextDecline(excluding known: Set<String>) async throws -> String
     /// 수락한 친구 가운데 한 명을 골라 팀을 만든다. 고르지 않은 친구들에게는 서버가 "다른 친구와 팀이 됐어요"라고 알린다.
     /// 그 사이 그 친구가 다른 팀이 됐으면 taken.
     func chooseTeammate(phone: String) async throws -> OnboardingTeammate
@@ -93,6 +96,10 @@ protocol OnboardingService: AnyObject {
     /// (2026-12-19 사용자 요청, 서버에서 구현). 비어 있거나 실패하면 앱은 기본 보기(TeamPlan.basicIdeas)를 보여 준다.
     /// 첫 번째 추천은 입력칸의 예시("예: ○○")로도 쓰이니, 가장 잘 맞는 것을 맨 앞에 둔다.
     func activityIdeas() async throws -> [TeamActivity]
+    /// 초대받아 들어온 팀원이 자기 되는 날만 먼저 올린다. 첫 약속은 호스트(초대한 사람)가 정하므로, 팀원은 이것만 보낸다.
+    func saveMyDays(_ days: Set<Date>) async throws
+    /// 호스트가 첫 약속을 올릴 때까지 기다렸다가, 올린 팀 이름과 약속을 돌려준다. 이때부터 팀원도 "수정하기"로 고칠 수 있다.
+    func waitForHostPlan() async throws -> HostPlan
     /// 약속(되는 날·하고 싶은 것·대략적인 장소)을 올린다. 이때부터 상대 팀 찾기가 시작되고, 찾으면 서버가 푸시 알림을 보낸다.
     /// plan.days도 기기 시간대의 그날 0시다. 보낼 때는 날짜만(yyyy-MM-dd) 보내는 것이 안전하다.
     /// 이미 올린 팀이 다시 부르면("수정하기") 올린 약속을 새 것으로 바꾸고, 그 약속으로 다시 찾는다.
@@ -105,6 +112,14 @@ protocol OnboardingService: AnyObject {
     func teammateProfile() async throws -> ProfileCardInfo
     /// 계정을 지운다.
     func deleteAccount()
+}
+
+extension OnboardingService {
+    /// 거절을 따로 알리지 않는 서비스의 기본 동작: 답이 오지 않는다.
+    func nextDecline(excluding known: Set<String>) async throws -> String {
+        try await Task.sleep(for: .seconds(86_400))
+        throw OnboardingFailure.failed
+    }
 }
 
 /// 서버 연결 전의 출시 빌드용. 가짜로 성공하는 일이 없도록 전부 막는다.
@@ -123,12 +138,15 @@ final class UnconnectedOnboardingService: OnboardingService {
     func saveProfile(_ model: OnboardingModel) async throws { throw OnboardingFailure.notConnected }
     func register(_ model: OnboardingModel) async throws -> OnboardingTeammate? { throw OnboardingFailure.notConnected }
     func nextAcceptance(excluding known: Set<String>) async throws -> String { throw OnboardingFailure.notConnected }
+    func nextDecline(excluding known: Set<String>) async throws -> String { throw OnboardingFailure.notConnected }
     func chooseTeammate(phone: String) async throws -> OnboardingTeammate { throw OnboardingFailure.notConnected }
     func answerInvite(token: String, accept: Bool) async throws { throw OnboardingFailure.notConnected }
     func waitForInviterChoice(token: String) async throws -> OnboardingTeammate { throw OnboardingFailure.notConnected }
     func saveTeam(_ team: TeamProfile) async throws { throw OnboardingFailure.notConnected }
     func teammateDays() async throws -> Set<Date> { throw OnboardingFailure.notConnected }
     func activityIdeas() async throws -> [TeamActivity] { throw OnboardingFailure.notConnected }
+    func saveMyDays(_ days: Set<Date>) async throws { throw OnboardingFailure.notConnected }
+    func waitForHostPlan() async throws -> HostPlan { throw OnboardingFailure.notConnected }
     func savePlan(_ plan: TeamPlan) async throws { throw OnboardingFailure.notConnected }
     func expectedMatchWait() async throws -> TimeInterval? { throw OnboardingFailure.notConnected }
     func teammateProfile() async throws -> ProfileCardInfo { throw OnboardingFailure.notConnected }

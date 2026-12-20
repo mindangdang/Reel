@@ -92,13 +92,23 @@ struct ReelLogoStroke: View, Animatable {
     ]
     /// 토막끼리 살짝 겹치는 길이(전체 줄에 대한 비율). 이음매에 실금이 생기지 않게 한다.
     private static let overlap: CGFloat = 0.002
+    /// 줄 전체의 길이 (canvas 기준, 점 사이 거리의 합)
+    private static let length: CGFloat = 7355
+    /// 빛 쪽으로 민 겹(`push`만큼, canvas 기준)이 앞 토막과 겹치는 길이. 민 만큼 더 뒤에서 시작한다.
+    /// 그러지 않으면 덜 민 굵은 겹의 잘린 면이 더 민 가는 겹보다 앞에 놓여서, 이음매마다 어두운 실금이 보인다.
+    private static func overlap(push: CGFloat) -> CGFloat { overlap + push / length * 1.2 }
 
     /// 튜브의 명암: (굵기, 밝기). 로고 그림을 가로질러 잰 값이다. 굵은 것부터 칠한다.
     private var shades: [(CGFloat, Double)] {
         scheme == .dark
             ? [(147, 0.875), (139, 0.9), (129, 0.92), (117, 0.935), (103, 0.947)]
-            : [(147, 0.02), (139, 0.04), (129, 0.058), (117, 0.075), (103, 0.092)]
+            : [(147, 0.02), (137, 0.031), (125, 0.047), (113, 0.064), (101, 0.08), (89, 0.097), (75, 0.115), (61, 0.131), (47, 0.145)]
     }
+    /// 검은 로고(무광, 2026-12-20 교체)는 왼쪽 위에서 빛을 받는다: 빛 쪽 가장자리까지 밝고 반대쪽 가장자리가 가장 어둡다.
+    /// 그래서 가는 겹일수록 빛 쪽으로 밀어서, 모든 겹이 빛 쪽 가장자리에서 맞닿게 칠한다. 방향과 밝기는 그림에서 잰 값이다
+    /// (15곳을 가로질러 재서 맞춤, 밝기 차이 평균 3.5/255). 이 값이 그림과 다르면 다 그린 뒤 그림으로 바뀔 때 로고가 달라져 보인다.
+    /// 흰 로고는 가운데가 밝은 대칭이라 밀지 않는다.
+    private var light: CGSize { scheme == .dark ? .zero : CGSize(width: -0.643, height: -0.766) }
     /// 위에 놓이는 줄이 아래 줄에 드리우는 옅은 그림자: (굵기, 진하기)
     private static let shadows: [(CGFloat, Double)] = [(181, 0.02), (169, 0.03), (157, 0.045)]
 
@@ -107,31 +117,37 @@ struct ReelLogoStroke: View, Animatable {
         let line: Path
         /// 그림자용 (겹치지 않는 토막)
         let shade: [Path]
-        /// 몸통용 (앞 토막과 조금 겹치는 토막)
-        let body: [Path]
+        /// 몸통용 (앞 토막과 조금 겹치는 토막). 겹마다 한 벌이다.
+        let body: [[Path]]
     }
-    private static var cache: [CGFloat: Pieces] = [:]
+    private static var cache: [String: Pieces] = [:]
 
-    private static func pieces(width: CGFloat) -> Pieces {
-        if let made = cache[width] { return made }
+    /// pushes: 겹마다 빛 쪽으로 미는 거리 (canvas 기준, 밀지 않으면 0)
+    private static func pieces(width: CGFloat, pushes: [CGFloat]) -> Pieces {
+        let key = "\(width)|\(pushes)"
+        if let made = cache[key] { return made }
         let size = CGSize(width: width, height: width * ReelLogoLine.canvas.height / ReelLogoLine.canvas.width)
         let line = ReelLogoLine().path(in: CGRect(origin: .zero, size: size))
         var shade: [Path] = []
-        var body: [Path] = []
         for index in 0..<(breaks.count - 1) {
             shade.append(line.trimmedPath(from: breaks[index], to: breaks[index + 1]))
-            body.append(line.trimmedPath(from: max(breaks[index] - overlap, 0), to: breaks[index + 1]))
+        }
+        let body = pushes.map { push in
+            (0..<(breaks.count - 1)).map { line.trimmedPath(from: max(breaks[$0] - overlap(push: push), 0), to: breaks[$0 + 1]) }
         }
         if cache.count > 8 { cache.removeAll() }
         let made = Pieces(line: line, shade: shade, body: body)
-        cache[width] = made
+        cache[key] = made
         return made
     }
 
     var body: some View {
         let shades = shades
+        let light = light
         let drawn = min(max(drawn, 0), 1)
-        let made = Self.pieces(width: width)
+        // 겹마다 빛 쪽으로 미는 거리: 가장 굵은 겹과 빛 쪽 가장자리에서 맞닿는 만큼. 빛이 없으면(흰 로고) 밀지 않는다.
+        let pushes = shades.map { light == .zero ? 0 : (ReelLogoLine.tube - $0.0) / 2 }
+        let made = Self.pieces(width: width, pushes: pushes)
         return Canvas { context, size in
             guard drawn > 0 else { return }
             let scale = size.width / ReelLogoLine.canvas.width
@@ -186,11 +202,15 @@ struct ReelLogoStroke: View, Animatable {
                     }
                 }
                 context.blendMode = .normal
-                let piece = isWhole ? made.body[index] : line.trimmedPath(from: max(from - Self.overlap, 0), to: to)
                 // 명암을 굵은 것부터 한 겹씩, **몸통과 머리를 같은 겹에서 함께** 칠한다.
                 // 따로 칠하면 심하게 굽은 자리에서 한쪽의 어두운 가장자리가 다른 쪽의 밝은 가운데를 가로질러 실금이 보인다.
-                for (thick, white) in shades {
+                for (layer, (thick, white)) in shades.enumerated() {
                     let color = GraphicsContext.Shading.color(Color(white: white))
+                    // 가는 겹은 빛 쪽으로 민다.
+                    let push = pushes[layer]
+                    let piece = isWhole ? made.body[layer][index] : line.trimmedPath(from: max(from - Self.overlap(push: push), 0), to: to)
+                    var context = context
+                    context.translateBy(x: light.width * push * scale, y: light.height * push * scale)
                     context.stroke(piece, with: color, style: StrokeStyle(lineWidth: thick * scale, lineCap: .butt, lineJoin: .round))
                     let radius = thick * scale / 2
                     for head in heads {

@@ -87,7 +87,8 @@ final class OnboardingSmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["이 동네로 할게요"].waitForExistence(timeout: 10), "위치를 거절해도 지역 화면에 있어야 한다")
     }
 
-    /// 선택 정보를 건너뛰고 → 엎어 둔 카드가 돌아서며 완성 카드 → 친구 초대는 나중에 → 가입 뒤 팀 흐름(팀원 없음).
+    /// 선택 정보를 건너뛰고 → 엎어 둔 카드가 돌아서며 완성 카드 → 친구 초대(건너뛸 수 없음).
+    /// 그 뒤 팀 흐름의 "팀원 없음" 화면은 확인용 인자로 따로 열어 본다.
     func testSkipExtrasAndFinish() {
         app.launchArguments += ["-onboarding", "-step", "extras"]
         app.launch()
@@ -97,14 +98,20 @@ final class OnboardingSmokeTests: XCTestCase {
         // 친구 초대는 완성 카드 다음, 가입의 마지막 단계다.
         tap("다음")
         see("같이 나갈 친구를 골라요")
-        tap("나중에")
-        // 가입이 끝나면 팀 흐름으로 간다. 초대를 보내지 않았으니 기다릴 친구가 없다.
+        // 친구를 초대해야만 넘어갈 수 있다. "나중에"로 건너뛰는 길은 없다.
+        XCTAssertFalse(app.buttons["나중에"].exists, "친구 초대는 건너뛸 수 없어야 한다")
+        app.terminate()
+
+        // 초대한 친구가 없는 상태의 팀 화면.
+        app.launchArguments.removeLast(3)
+        app.launchArguments += ["-teamstage", "waiting", "-teamfriends", "0"]
+        app.launch()
         see("아직 팀원이 없어요")
         see("친구 한 명만 초대하면 바로 시작돼요.")
         // 무엇이 어떻게 진행되는지 세 단계로 알려 준다.
         see("상대 팀 만나기")
         shot("10-team-empty")
-        // 초대를 건너뛴 사람은 친구 고르기로 돌아갈 수 있다.
+        // 친구 고르기로 돌아갈 수 있다.
         tap("친구 초대하기")
         see("같이 나갈 친구를 골라요")
     }

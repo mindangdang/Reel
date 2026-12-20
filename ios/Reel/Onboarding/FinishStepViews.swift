@@ -310,6 +310,8 @@ struct DoneStepView: View {
     // 카드는 한 장이다. 사진만 먼저 보였다가 글자가 얹히는 일이 없다 (2026-12-19 사용자 지적).
     /// 카드가 튀어나왔다. 그 전에는 카드를 감춰 두고 로고만 보여 준다.
     @State private var pops = false
+    /// 카드가 보이기 시작했다. 떠오르는 움직임(pops)보다 조금 빨리 또렷해져서, 반투명한 채로 오래 겹쳐 보이지 않는다.
+    @State private var shows = false
     /// 다시 시도할 때마다 로고를 처음부터 다시 그린다.
     @State private var attempt = 0
     /// 3D 카드를 화면에 올렸다. 카드 준비는 무거워서 로고를 그리는 동안 하면 로고가 뚝 끊긴다. 로고를 다 그린 뒤에 올린다.
@@ -322,14 +324,21 @@ struct DoneStepView: View {
     @State private var hasLanded = false
     /// 제목이 자리 잡은 뒤에 버튼이 나타난다. 한꺼번에 나오면 급해 보인다 (2026-12-19 사용자 지적).
     @State private var showsButton = false
+    /// 카드를 돌려세우기 시작했다. 그 전에는 엎어 둔 채(로고만 있는 뒷면) 서 있다.
+    @State private var isReleased = false
+    /// 줄어든 로고가 카드의 로고와 겹쳐진 뒤 사라졌다.
+    @State private var logoGone = false
 
     /// 프로필을 저장한다. 끝나면 카드를 보여 주고, 실패하면 다시 시도할 수 있게 한다.
     private func build() async {
         isTurning = false
+        isReleased = false
+        logoGone = false
         blooms = false
         hasLanded = false
         showsButton = false
         pops = false
+        shows = false
         withAnimation(.rState) { phase = .building }
         warning = nil
         let began = ContinuousClock.now
@@ -339,7 +348,10 @@ struct DoneStepView: View {
             if reduceMotion {
                 showsCard = true
                 phase = .ready
+                isReleased = true
+                logoGone = true
                 blooms = true
+                shows = true
                 pops = true
                 landed()
                 return
@@ -349,18 +361,23 @@ struct DoneStepView: View {
             let waited = ContinuousClock.now - began
             if waited < least { try? await Task.sleep(for: least - waited) }
             guard model.path.last == .done else { return }
-            // 1. 만드는 중이라는 글이 물러나고, 로고가 이쪽으로 살짝 다가오며 사라진다.
-            //    (카드는 로고를 다 그렸을 때 이미 올라와 있다. 혹시 아니면 튀어나오기 전에 여기서 올린다.)
+            // 새 순서 (2026-12-20 밤 사용자 지적: 로고 뒤에 카드가 나오는 애니메이션이 별로다):
+            // "방금 그린 로고가 카드에 찍힌 로고가 되고, 그 카드가 돌아선다."
+            // 1. 만드는 중이라는 글이 물러나고, 로고가 제자리에서 카드 뒷면의 로고 크기로 줄어든다.
+            //    같은 자리에 카드 뒷면(로고만 있는 까만 표지)이 로고를 감싸며 나타난다. 카드는 아래에서 올라오지 않는다.
             showsCard = true
-            withAnimation(.easeIn(duration: 0.26)) { isTurning = true }
-            try? await Task.sleep(for: .milliseconds(200))
+            withAnimation(.easeInOut(duration: 0.55)) { isTurning = true }
+            withAnimation(.easeOut(duration: 0.4).delay(0.18)) { shows = true }
+            withAnimation(.smooth(duration: 0.6).delay(0.1)) { pops = true }
+            // 줄어든 로고는 카드의 로고와 겹쳐진 뒤에 사라진다. 그래서 로고가 끊기지 않고 카드로 옮겨 간 것처럼 보인다.
+            withAnimation(.easeOut(duration: 0.22).delay(0.5)) { logoGone = true }
+            try? await Task.sleep(for: .milliseconds(950))
             guard model.path.last == .done else { return }
-            // 2. 그 자리에서 카드가 톡 튀어나오며(조금 넘쳤다가 제 크기로) 돌아서고, 뒤에서 빛이 확 번진다.
-            showsCard = true
+            // 2. 잠깐 서 있던 카드가 한 호흡으로 돌아서서 앞면을 보여 준다. 뒤에서는 색 없는 빛이 천천히 번진다.
             UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.9)
             phase = .ready
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.58)) { pops = true }
-            withAnimation(.easeOut(duration: 0.8)) { blooms = true }
+            isReleased = true
+            withAnimation(.easeOut(duration: 1.1)) { blooms = true }
             // 3. 앞면으로 서면 landed()가 불린다. 혹시 불리지 않아도 버튼은 나오게 한다.
             try? await Task.sleep(for: .milliseconds(3_000))
             if model.path.last == .done { landed() }
@@ -429,13 +446,14 @@ struct DoneStepView: View {
             progress: model.progress(.done)
         ) {
             ZStack {
-                // 완성되는 순간 카드 뒤에서 파란 빛이 번졌다가, 은은하게 남는다.
+                // 완성되는 순간 카드 뒤에서 색 없는 빛이 번졌다가, 은은하게 남는다. 흐림 효과 없이 그러데이션만 써서 커지는 동안 끊기지 않는다.
                 Ellipse()
-                    .fill(RadialGradient(colors: [ReelBrand.accent.opacity(0.7), ReelBrand.accent.opacity(0.28), .clear],
-                                         center: .center, startRadius: 20, endRadius: 210))
+                    .fill(RadialGradient(stops: [.init(color: ReelBrand.glow.opacity(0.3), location: 0), .init(color: ReelBrand.glow.opacity(0.17), location: 0.35),
+                                                 .init(color: ReelBrand.glow.opacity(0.06), location: 0.7), .init(color: .clear, location: 1)],
+                                         center: .center, startRadius: 0, endRadius: 210))
+                    // 이 크기가 카드가 놓이는 자리의 크기도 정한다(가장 큰 것에 맞춰진다). 바꾸면 카드 크기가 같이 바뀐다.
                     .frame(width: 420, height: 520)
-                    .blur(radius: 28)
-                    .scaleEffect((blooms ? (hasLanded ? 1 : 1.14) : 0.62) * (isCompact ? 0.76 : 1))
+                    .scaleEffect((blooms ? (hasLanded ? 1 : 1.1) : 0.7) * (isCompact ? 0.76 : 1))
                     .opacity(blooms ? (hasLanded ? 0.6 : 0.95) : 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -443,16 +461,18 @@ struct DoneStepView: View {
                 if !hasLanded {
                     ReelLogoWriting(width: isCompact ? 150 : 190, onDrawn: { showsCard = true })
                         .id(attempt)
-                        .scaleEffect(isTurning ? 1.22 : 1)
-                        .blur(radius: isTurning ? 6 : 0)
-                        .opacity(isTurning ? 0 : phase == .failed ? 0.4 : 1)
+                        // 제자리에서 카드 뒷면의 로고 크기(132pt × 엎어 둔 카드의 크기 0.9)로 줄어든다. 카드의 로고와 딱 겹친 뒤에 사라진다.
+                        .scaleEffect(isTurning ? 132 * 0.9 * (isCompact ? 0.76 : 1) / (isCompact ? 150 : 190) : 1)
+                        .opacity(logoGone ? 0 : phase == .failed ? 0.4 : 1)
+                        .zIndex(1)
                 }
                 // 만드는 동안에는 엎어 둔 채 감춰 두고, 다 되면(phase == .ready) 튀어나오며 돌아선다.
                 if showsCard {
-                    ProfileCard(info: model.cardInfo(teammate: teammate.map { tr("\($0) 님의 초대") }), startsFaceDown: true, onLand: landed, isHeld: phase != .ready)
-                        .opacity(pops ? 1 : 0)
+                    ProfileCard(info: model.cardInfo(teammate: teammate.map { tr("\($0) 님의 초대") }), startsFaceDown: true, onLand: landed, isHeld: !isReleased)
+                        .opacity(shows ? 1 : 0)
                         // 작은 화면에서는 카드도 같이 줄인다. 자리만 줄이면 카드가 제목과 안내 글을 가린다.
-                        .scaleEffect((isCompact ? 0.76 : 1) * (pops ? 1 : 0.3))
+                        // 나타날 때는 아주 조금 큰 데서 제자리로 내려앉는다(로고 둘레에 카드가 생기는 느낌).
+                        .scaleEffect((isCompact ? 0.76 : 1) * (pops ? 1 : 1.06))
                         .allowsHitTesting(hasLanded)
                         .accessibilityHidden(!hasLanded)
                 }

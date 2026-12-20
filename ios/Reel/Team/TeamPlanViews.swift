@@ -92,6 +92,11 @@ struct TeamDaysView: View {
 
     var body: some View {
         TeamPage(title: tr("언제 만날까요?"), subtitle: subtitle) {
+          VStack(spacing: 18) {
+            // 오늘이 며칠인지 글로 적어 둔다 (2026-12-20 밤 사용자 요청). 달력의 첫 칸이 오늘이다.
+            Text(tr("오늘은 \(Date.now.formatted(.dateTime.month().day().weekday(.wide)))"))
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.secondary)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 14) {
                 ForEach(Self.choices(), id: \.self) { day in
                     let isOn = days.contains(day), mateCan = mateDays.contains(day)
@@ -107,11 +112,14 @@ struct TeamDaysView: View {
                             Text(verbatim: "\(Calendar.current.component(.day, from: day))")
                                 .font(.body.weight(.semibold))
                                 .monospacedDigit()
-                                .foregroundStyle(isOn ? .white : .primary)
+                                .foregroundStyle(isOn ? Color(uiColor: .systemBackground) : .primary)
                                 .frame(width: 42, height: 42)
                                 .contentShape(Circle())
-                                .onboardingGlass(in: Circle(), selected: isOn)
-                            Circle().fill(mateCan ? ReelBrand.accent : .clear).frame(width: 5, height: 5)
+                                // 고른 날의 원은 무채색으로 찬다(글자색 원에 바탕색 숫자). 빨강은 아래의 점에만 쓴다
+                                // (2026-12-20 사용자 결정: "점은 빨강 유지, 원은 무채색으로").
+                                .onboardingGlass(in: Circle(), selected: isOn, tint: .primary)
+                            // 팀원이 되는 날 표시: 아이폰 캘린더의 빨간 점처럼 (2026-12-20 사용자 요청)
+                            Circle().fill(mateCan ? Color.red : .clear).frame(width: 5, height: 5)
                         }
                     }
                     .buttonStyle(TapStyle(scale: 0.9))
@@ -122,6 +130,7 @@ struct TeamDaysView: View {
             .frame(maxWidth: 360)
             // 칸 크기가 정해져 있어서, 글자를 아주 크게 쓰는 설정에서는 숫자가 잘리지 않을 만큼만 커진다.
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+          }
         } footer: {
             OnboardingPrimaryButton(title: tr("다음"), isReady: !days.isEmpty, onNotReady: { hint = tr("하루 이상 골라 주세요.") }, action: onNext)
         }

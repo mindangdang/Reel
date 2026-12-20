@@ -19,7 +19,7 @@ struct GlassCheck: View {
             .frame(width: size, height: size)
             .background(ReelBrand.accent, in: Circle())
             .overlay { Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1) }
-            .shadow(color: ReelBrand.accent.opacity(0.35), radius: 10, y: 4)
+            .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
             .scaleEffect(isShown ? 1 : 0.8)
             .opacity(isShown ? 1 : 0)
             .onAppear {
