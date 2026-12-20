@@ -1,5 +1,7 @@
 # Phase 2B B1(2B-01) — 공통 도메인 모델·ERD 골격
 
+> **2026-12-20 저녁 Q11~Q13 Delta**: 팀 찬성 투표(Q11), 매칭 시작 예치(Q12), 배정 시 자동 약속 성립(Q13)이 Q5와 기존 투표·예치 규칙 중 충돌하는 부분을 supersede한다. B1 모델 변경 요구사항은 [../matching-policy-delta/domain-model-delta.md](../matching-policy-delta/domain-model-delta.md), 결정 기록은 [decision-register.md](decision-register.md) §7, 불변식은 INV-13/14 SUPERSEDED·INV-30~33 신설을 따른다. 아래 본문은 B1/Q1~Q10 시점의 설계 스냅샷이며 충돌 부분은 현재 목표 모델이 아니다.
+
 - 기준선: `origin/main` `198a572796970db12662b72066396153894f68a6` (PR #68 병합 커밋, head `625e34f`, 2026-12-20 확인). **B1(2B-01) MERGED/COMPLETE**, Phase 2B 진행 중.
 - 이 갱신 브랜치: `phase2b/owner-decisions-q1-q10` — Q1~Q10 Owner Decision 정본 반영과 B1 모델·불변식·인수인계 정합화. B9/B3 산출물은 이 PR 범위가 아니며 PR 1 병합 후 최신 main 기준 후속 PR로 제출한다.
 - 전제: Gate 1 GO(조건부 — 2A-04 부분 충족과 1.5-1 운영 UNKNOWN 5항목의 후속 이관 유지), OD-23 Strategy B(Clean Baseline) 채택 확정. 신규 Supabase 프로비저닝과 기존 환경 종료·삭제는 별도 승인 대상이며 미승인이다.

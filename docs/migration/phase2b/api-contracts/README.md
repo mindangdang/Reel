@@ -1,5 +1,7 @@
 # Phase 2B B4(2B-03) API 계약 — B2/B5 통합본
 
+> **상태 갱신(2026-12-20 저녁)**: 통합본은 PR #74로 병합됐으나 Q11~Q13 Owner Decision으로 B2/B5 Delta 후 재통합이 필요하고 최종 기술 검증은 그 뒤로 보류한다(INTEGRATED / CODEX_REVIEW_PENDING 유지, B4 COMPLETE 아님). 인수인계는 [../matching-policy-delta/b4-handoff.md](../matching-policy-delta/b4-handoff.md)를 따른다. 아래 계약 중 Q11~Q13과 충돌하는 부분은 현재 목표 계약으로 사용하지 않는다.
+
 - 기준선: `origin/main` `83f239e` (PR #73 B5 병합; PR #72 B2, PR #71 B4 초안, PR #70 B9 PARTIAL/REVIEW + B3 DRAFT, PR #69 Q1~Q10, PR #68 B1 MERGED/COMPLETE, Gate 1 GO 조건부 이관 유지, OD-23 Strategy B 확정)
 - 상태: **INTEGRATED / CODEX_REVIEW_PENDING**. B2 상태·동시성 설계와 B5 원장 설계(PARTIAL)를 통합했으나 공식 B4 COMPLETE가 아니다. 최종 기술 검증은 Codex 담당이다([codex-review.md](codex-review.md), [remaining-technical-decisions.md](remaining-technical-decisions.md)).
 - 공식 인수 기준(05 2B-03, 06 로드맵 B4): 전 액션에 계약 자리와 오류 체계 존재, 상세 확정 시점이 슬라이스로 명시됨. 액션별 계약 상세는 각 슬라이스 첫 단계에서 확정한다.

@@ -1,6 +1,6 @@
 # 06. Execution Roadmap — Wave 기반 실행 계획·진행 상태
 
-> 기준선: `origin/main` `83f239e13935ee7e1f35c47f7fff6e8676a90cb5` (2026-12-20 KST 확인, PR #73 B5 병합 커밋). B1(2B-01) MERGED/COMPLETE, B2 상태·동시성 설계 병합(PR #72), B4 계약 초안 병합(PR #71) 후 B2/B5 통합본 제출(INTEGRATED / CODEX_REVIEW_PENDING), B5 원장 설계 병합·PARTIAL(PR #73), B9 개인정보 정책 PARTIAL/REVIEW, B3 보안 분석 초안 DRAFT(PR #70). 상태는 §10 유지보수 규칙대로 갱신한다.
+> 기준선: `origin/main` `a1253a0e93ef0bf8f7afc834096703f197554233` (2026-12-20 저녁 KST 확인, PR #74 B4 통합본 병합 커밋). B1(2B-01) MERGED/COMPLETE, B2 상태·동시성 설계 병합(PR #72), B4 계약 초안(PR #71)·B2/B5 통합본 병합(PR #74, INTEGRATED / CODEX_REVIEW_PENDING), B5 원장 설계 병합·PARTIAL(PR #73), B9 개인정보 정책 PARTIAL/REVIEW, B3 보안 분석 초안 DRAFT(PR #70). 같은 날 Q11~Q13 Owner Decision으로 B2/B5 Delta와 B4 재통합이 필요하며 B4 최종 기술 검증은 그 뒤로 보류한다([phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)). 상태는 §10 유지보수 규칙대로 갱신한다.
 > 이 문서는 [01](01_PRODUCT_SPEC.md)~[05](05_MIGRATION_PLAN.md)의 **하위 실행 계획**이다. 제품 정책, 기술 계약, Phase 완료 조건을 재정의하지 않는다. 정본과 충돌하면 정본이 우선한다.
 > UI/UX 디자인 정본은 `ios/` 내부 SwiftUI 디자인 체계다(OD-17 RESOLVED). 제품·보안 정책은 01·03 정본을 따른다.
 
@@ -37,12 +37,12 @@
 
 ## 2. 최신 기준선 및 진행 현황
 
-- 기준선 main: `83f239e` (PR #73 병합, 2026-12-20). 직전 병합: #68(`198a572`) → #69(`46483d8`) → #70(B9/B3) → #71(B4 초안) → #72(B2) → #73(B5, `83f239e`).
+- 기준선 main: `a1253a0` (PR #74 병합, 2026-12-20 저녁). 직전 병합: #68(`198a572`) → #69(`46483d8`) → #70(B9/B3) → #71(B4 초안) → #72(B2) → #73(B5, `83f239e`) → #74(B4 통합, `a1253a0`).
 - **완료된 Wave: Wave 1, Wave 2, Wave 3 (Phase 2A COMPLETE).** PR #51~#67이 전부 병합됐다(§2.1). A10(2A-08)·A11(2A-09)·A12(2A-11)가 MERGED이고, A12 통합 검증의 **Gate 1 GO**(조건부 — 2A-04 부분 충족과 1.5-1 운영 UNKNOWN 5항목의 후속 이관을 Owner가 PR #67 병합으로 수용)가 main에 확정됐다. 근거: [phase2a/integration/gate-1-closure.md](phase2a/integration/gate-1-closure.md).
-- **현재 작업: Phase 2B 진행 중.** B1 MERGED/COMPLETE(PR #68), B9 PARTIAL/REVIEW·B3 DRAFT(PR #70), B4 계약 초안(PR #71), B2 상태·동시성 설계(PR #72), B5 원장 설계 PARTIAL(PR #73)이 병합됐고, B4 B2/B5 통합본이 Codex 최종 검증 대기로 제출됐다(INTEGRATED / CODEX_REVIEW_PENDING, 병합 전). B4 COMPLETE와 Gate 2 GO는 선언하지 않는다. B3 최종 기술 설계는 B4 이후, B6/B7 확정은 B4 이후다. 패키지별 차단 조건은 [phase2b/domain-model/handoff.md](phase2b/domain-model/handoff.md), 개인정보·보안 제약은 [phase2b/privacy/handoff.md](phase2b/privacy/handoff.md)와 [phase2b/security/handoff.md](phase2b/security/handoff.md)를 따른다.
+- **현재 작업: Phase 2B 진행 중.** B1 MERGED/COMPLETE(PR #68), B9 PARTIAL/REVIEW·B3 DRAFT(PR #70), B4 계약 초안(PR #71), B2 상태·동시성 설계(PR #72), B5 원장 설계 PARTIAL(PR #73)이 병합됐고, B4 B2/B5 통합본이 병합됐다(PR #74, INTEGRATED / CODEX_REVIEW_PENDING). 2026-12-20 저녁 Q11(팀 찬성)·Q12(매칭 시작 예치)·Q13(자동 약속 성립)으로 B2/B5 투표·예치·약속 부분은 Delta 재설계가, B4는 Delta 후 재통합이 필요하고 최종 기술 검증은 그 뒤로 보류한다. Q11~Q13과 충돌하는 기존 설계 부분은 현재 목표 계약으로 사용하지 않는다. B4 COMPLETE와 Gate 2 GO는 선언하지 않는다. 실행 순서는 B2/B5 Delta 병렬 → 공동 경계 검증 → B4 Delta 재통합(Muse) → B4 최종 기술 검증(Codex) → B3/B6/B7 후속 설계다. 패키지별 차단 조건은 [phase2b/domain-model/handoff.md](phase2b/domain-model/handoff.md), 개인정보·보안 제약은 [phase2b/privacy/handoff.md](phase2b/privacy/handoff.md)와 [phase2b/security/handoff.md](phase2b/security/handoff.md)를 따른다.
 - 횡단 CI PR #62·#64가 병합돼 §8.1 정책에 반영됐다(§8.3).
 - Phase 1.5는 동결 완료(FROZEN, Phase 2A 진입 GO)다. 근거: [phase2a/preflight/freeze-gate-closure.md](phase2a/preflight/freeze-gate-closure.md) (PR #55).
-- OD 상태는 05 §9가 정본이다: 총 23개, RESOLVED 2(OD-17/23) / PARTIALLY_RESOLVED 18 / OPEN 2(OD-11/22) / DEFERRED 1(OD-15). Q8/Q10으로 OD-13이 OPEN에서 PARTIALLY_RESOLVED로 이동했으나 관련 OD 모두 잔여 질문이 남아 RESOLVED로 올리지 않았다. Feature는 REQUIRED 44, 유지 계약 63, RM 39건으로 Q1~Q10 재분류 변화가 없고, 불변식은 INV-01~29다. **OD-23 Strategy B(Clean Baseline) 채택은 승인·확정**됐고, 신규 Supabase 프로비저닝과 기존 환경 종료·삭제는 별도 승인 대상이며 미승인 상태다.
+- OD 상태는 05 §9가 정본이다: 총 23개, RESOLVED 2(OD-17/23) / PARTIALLY_RESOLVED 18 / OPEN 2(OD-11/22) / DEFERRED 1(OD-15). Q8/Q10으로 OD-13이 OPEN에서 PARTIALLY_RESOLVED로 이동했으나 관련 OD 모두 잔여 질문이 남아 RESOLVED로 올리지 않았다. Feature는 REQUIRED 44, 유지 계약 63, RM 39건으로 Q1~Q13 재분류 변화가 없고, 불변식은 INV-01~33이다(INV-13/14 SUPERSEDED, INV-30~33 신설). **OD-23 Strategy B(Clean Baseline) 채택은 승인·확정**됐고, 신규 Supabase 프로비저닝과 기존 환경 종료·삭제는 별도 승인 대상이며 미승인 상태다.
 - main push CI의 최신 실행 결과는 이 문서 작성 시 조회 수단으로 확인하지 못했다: `UNKNOWN`. (PR 단위 체크 결과는 §2.1에 기록한다.)
 
 ### 2.1 PR #51~#69 실제 상태 (2026-12-20 조회)
@@ -85,7 +85,7 @@ Phase 명칭·범위·게이트의 정본은 05 §1이다. 아래는 실행 관�
 | 1 | 코드베이스 감사 | — (PR #48) | 완료 |
 | 1.5 | 제품·기술 명세 정합성 및 기준선 확정 | 1.5-5 | 완료·동결 (PR #50, #51, #55) |
 | 2A | 기존 규칙·계약·의존성 추출 | 2A-11 (= A12, Gate 1) | 완료 — Gate 1 GO, PR #67 병합으로 main 확정 |
-| 2B | 공통 데이터 모델·아키텍처 설계 | 2B-10 (= B10, Gate 2) | 진행 중 — B1 MERGED/COMPLETE(PR #68), B9 PARTIAL/REVIEW·B3 DRAFT(PR #70), B4 초안(PR #71), B2 설계(PR #72), B5 PARTIAL(PR #73) 병합, B4 통합본 Codex 검증 대기 제출. B3 최종 확정은 B4 이후 |
+| 2B | 공통 데이터 모델·아키텍처 설계 | 2B-10 (= B10, Gate 2) | 진행 중 — B1 MERGED/COMPLETE(PR #68), B9 PARTIAL/REVIEW·B3 DRAFT(PR #70), B4 초안(PR #71), B2 설계(PR #72), B5 PARTIAL(PR #73), B4 통합본(PR #74) 병합. Q11~Q13으로 B2/B5 Delta·B4 재통합 필요, B4 최종 검증 보류 |
 | 2C | 공통 백엔드 기반 구현 | 2C-11 (= C11, Gate 3) | NOT_STARTED |
 | 3 | 인증·가입·프로필 Swift Vertical Slice | 3-12 | NOT_STARTED |
 | 4 | Team Formation 및 다중 팀 | 4-12 | NOT_STARTED |
@@ -140,13 +140,13 @@ A5~A9는 동일 기준선(`77a5fef`)에서 병렬 수행됐고 전부 병합됐�
 
 ### Wave 4 — 공통 아키텍처 핵심 설계 (Phase 2B 전반)
 
-전 패키지가 Gate 1(OD-23 결정) 이후에만 착수한다(05 §5). Gate 1 GO 유지, B1은 PR #68 병합으로 MERGED/COMPLETE이며 Q1~Q10 반영(PR #69 병합) 후 Phase 2B가 진행 중이다. B9는 PARTIAL/REVIEW, B3 초안은 DRAFT이며(PR #70 병합), B2 설계는 병합됐다(PR #72). 2B 범위는 횡단 규칙+계약 골격이며, 도메인 상세는 Phase 3~6 슬라이스 첫 단계에서 확정한다. B3 최종 확정은 B4 이후로 유지하고 초안은 DRAFT다.
+전 패키지가 Gate 1(OD-23 결정) 이후에만 착수한다(05 §5). Gate 1 GO 유지, B1은 PR #68 병합으로 MERGED/COMPLETE이며 Q1~Q10 반영(PR #69 병합) 후 Phase 2B가 진행 중이다. B9는 PARTIAL/REVIEW, B3 초안은 DRAFT이며(PR #70 병합), B2 설계는 병합됐다(PR #72). 2026-12-20 저녁 Q11~Q13으로 B1 Delta가 [phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)에 기록됐고 B2/B5 Delta가 후속이다. 2B 범위는 횡단 규칙+계약 골격이며, 도메인 상세는 Phase 3~6 슬라이스 첫 단계에서 확정한다. B3 최종 확정은 B4 이후로 유지하고 초안은 DRAFT다.
 
 | ID | Agent | 공식 Task | 목표·핵심 산출물 | 선행 | 병렬 | 완료 조건 | 상태 | PR·산출물 경로 | 차단·미결정 |
 |---|---|---|---|---|---|---|---|---|---|
-| B1 | Muse | 2B-01 | 공통 데이터 모델·ERD 골격 (도메인 경계·식별자·소유권·공통 불변식) + 신규 Owner Decision(OD-02/03/07/09/10, Q1~Q10 정합화) 정본 반영 | Gate 1 (2A-02~2A-05, 2A-11) | 없음 | 전 REQUIRED 규칙이 모델에 자리 있음, 상세는 슬라이스로 이관 명시 | MERGED/COMPLETE | PR #68, `phase2b/domain-model/` (7파일). Q1~Q10 후속 갱신 PR #69 병합(main `46483d8`) | 잔여 정책은 B2~B9 차단 조건으로 이관. Gate 1 조건부 이관 유지 |
-| B2 | Codex | 2B-02 | 상태 전이·불변식·동시성 횡단 규칙 (Q1 동시 매칭·일정 충돌, Q2 명시 수락, Q3 Team 해체, Q4 조건 승인, Q5 기한·성립, Q6 만남 후 유지) | B1, Q1~Q10 반영 | B3 초안·B4·B5·B9와 병렬 | 불법 전이가 제약/함수로 차단 가능하게 설계 | MERGED (설계 제출·병합, B5 경계 합의) | PR #72, `phase2b/state-concurrency/` | 일정 충돌 세부, 해체 파급 전이, 취소·부분 참석 정책안 등 잔여. 개인정보·보안 제약은 privacy/security handoff 참조 |
-| B3 | Muse(분석 초안) / Codex(최종 기술 설계) | 2B-04 | 위협 모델·권한 매트릭스 초안, 이후 인증·권한·RLS·RPC 보안 경계 최종 확정 | B1 + B4(2B-03, 최종 확정) | 초안은 B2/B4/B5/B9와 병렬 | anon/authenticated/service_role 경계가 객체별로 명시(최종 판정은 B4 이후) | DRAFT (최종 NOT_STARTED) | PR #70 병합, [phase2b/security/](phase2b/security/README.md) 5파일 | OD-03 잔여, OD-22 OPEN. B3 COMPLETE 선언 금지 |
+| B1 | Muse | 2B-01 | 공통 데이터 모델·ERD 골격 (도메인 경계·식별자·소유권·공통 불변식) + 신규 Owner Decision(OD-02/03/07/09/10, Q1~Q10 정합화) 정본 반영 | Gate 1 (2A-02~2A-05, 2A-11) | 없음 | 전 REQUIRED 규칙이 모델에 자리 있음, 상세는 슬라이스로 이관 명시 | MERGED/COMPLETE | PR #68, `phase2b/domain-model/` (7파일). Q1~Q10 후속 갱신 PR #69 병합(main `46483d8`), Q11~Q13 B1 Delta는 `phase2b/matching-policy-delta/` | 잔여 정책은 B2~B9 차단 조건으로 이관. Gate 1 조건부 이관 유지 |
+| B2 | Codex | 2B-02 | 상태 전이·불변식·동시성 횡단 규칙 (Q1 동시 매칭·일정 충돌, Q2 명시 수락, Q3 Team 해체, Q4 조건 승인, Q6 만남 후 유지, Q11 팀 찬성, Q12 예치 승인·대기, Q13 자동 성립) | B1, Q1~Q13 반영 | B3 초안·B4·B5·B9와 병렬 | 불법 전이가 제약/함수로 차단 가능하게 설계 | MERGED + REQUIRES_UPDATE (Q11~Q13 Delta 필요, Codex) | PR #72, `phase2b/state-concurrency/`, 인수인계 `phase2b/matching-policy-delta/b2-handoff.md` | 투표·예치·자동 성립 전이 재설계, 일정 충돌 세부, 해체 파급 전이, 취소·부분 참석 정책안 등 잔여. 충돌 부분은 현재 목표 계약 아님. 개인정보·보안 제약은 privacy/security handoff 참조 |
+| B3 | Muse(분석 초안) / Codex(최종 기술 설계) | 2B-04 | 위협 모델·권한 매트릭스 초안, 이후 인증·권한·RLS·RPC 보안 경계 최종 확정 | B1 + B4 재통합·최종 검증(2B-03) | 초안은 B2/B4/B5/B9와 병렬 | anon/authenticated/service_role 경계가 객체별로 명시(최종 판정은 B4 이후) | DRAFT (최종 NOT_STARTED) | PR #70 병합, [phase2b/security/](phase2b/security/README.md) 5파일 | OD-03 잔여, OD-22 OPEN. 최종 확정은 B4 재통합 이후, 반대·예치 승인 인가 표면 입력 추가(Q11/Q12). B3 COMPLETE 선언 금지 |
 
 조정 메모: 실행 계획상 B2·B3는 B1 완료 후 병렬이지만, 공식 의존성은 2B-04(B3)가 2B-03(B4)에 의존한다. 공식 계획을 우선하므로 B3의 확정 산출물은 B4 계약 골격 이후에 닫고, B1 이후 병렬로 진행할 수 있는 것은 위협 모델·권한 매트릭스 초안까지다. 착수 시점에 이 경계를 작업 지시에 명시한다.
 
@@ -154,13 +154,13 @@ A5~A9는 동일 기준선(`77a5fef`)에서 병렬 수행됐고 전부 병합됐�
 
 | ID | Agent | 공식 Task | 목표·핵심 산출물 | 선행 | 병렬 | 완료 조건 | 상태 | PR·산출물 경로 | 차단·미결정 |
 |---|---|---|---|---|---|---|---|---|---|
-| B4 | Codex | 2B-03 | 공통 API 계약 골격·오류·멱등성, anon 표면 최소화, 관계별 접근·명시 수락·조건 버전·약속 확정·일정 충돌 오류·후보 사진 인가·접근 철회 | B1, Q1~Q10 반영 | B2·B5·B9·B3 초안과 병렬 | 전 액션에 계약 자리와 오류 체계 존재 | INTEGRATED / CODEX_REVIEW_PENDING (통합본 제출, 병합 전) | PR #71 초안 병합 + B2/B5 통합본, `phase2b/api-contracts/` | A2 과대근사 448행(위치 확정 405/미확정 43)·응답 UNKNOWN 잔여 157행 확정 필요(R-24), RTD-01~10 Codex 결정과 PD 정책 잔여. 개인정보·보안 제약은 privacy/security handoff 참조 |
-| B5 | Codex | 2B-05 | 크레딧 원장·정산 아키텍처 (약속 확정·예치 원자성, 잔액 부족, 반환·노쇼 몰수, 독립 폐쇄 입증) | B1, A7, Q5/Q7 반영 | B2·B4·B9와 병렬 | 중복 차감·음수 잔액이 구조적으로 불가 | PARTIAL (설계 병합, 실제 독립 폐쇄 미입증) | PR #73, `phase2b/credit-ledger/` | 크레딧 독립 폐쇄(R-04), OD-04 수치, 취소·부분 참석 정책안. 원장 보존·계정 삭제 경계는 privacy handoff 참조 |
-| B6 | Codex | 2B-06 | APNs·Queue·Worker·장애 복구 설계 | A9, B4 | B4·B5·B9와 병렬 (공식 의존성은 2B-03) | Expo 토큰 전제 0건 | NOT_STARTED | — | OD-16/21 자격 해당 부분 |
-| B7 | Muse | 2B-07 | Web 아키텍처 및 참여 범위 비교·결정 (OD-19, 웹 투표 여부 포함) | A3, A12, B4 | 의존성 충족 후 | 방식 1개와 웹 투표 여부 확정 | NOT_STARTED | — | OD-19 결정 필요 |
-| B8 | Codex | 2B-08 | Baseline 구성·마이그레이션 순서 (Clean Baseline 명세) | A11, B3, B5, B6, B9 | 의존성 충족 후 | 포함/제외가 객체 단위로 확정, PASS 공유분 삭제 대상 0 | NOT_STARTED | — | OD-12, OD-06/11/22 해당 부분 |
-| B9 | Muse(정책·분석) / Codex(핵심 기술 설계 검토) | 2B-09 | 개인정보 인벤토리·관계 기반 접근·생명주기·보존·삭제·익명화 정책 (Q8/Q9/Q10 포함) | A5, A8, B1, Q1~Q10 반영 | B2·B4·B5·B3 초안과 병렬 | 전 개인정보 항목에 수집·공개·보존·삭제 규칙 존재 | PARTIAL/REVIEW | PR #70 병합, [phase2b/privacy/](phase2b/privacy/README.md) 8파일 | 보존 기간·필수 범위, AI 사진 공개, GPS 세부 등 미결정 |
-| B10 | Muse(통합 검증, 필요시 Codex 기술 검증) | 2B-10 | Phase 2B 통합 검증 (Gate 2) | B1~B9 | 없음 (순차) | 전 산출물 리뷰 통과 기록 존재 | NOT_STARTED | — | B9 PARTIAL/REVIEW 또는 B3 DRAFT 상태에서는 Gate 2 GO 금지 |
+| B4 | Codex | 2B-03 | 공통 API 계약 골격·오류·멱등성, anon 표면 최소화, 관계별 접근·명시 수락·조건 버전·예치 승인·팀 찬성/배정/자동 성립·일정 충돌 오류·후보 사진 인가·접근 철회 | B1, Q1~Q13 반영, B2/B5 Delta | B2·B5·B9·B3 초안과 병렬 | 전 액션에 계약 자리와 오류 체계 존재 | INTEGRATED / CODEX_REVIEW_PENDING (통합본 병합, 최종 검증 보류) | PR #71 초안 + PR #74 통합본 병합, `phase2b/api-contracts/`, 인수인계 `phase2b/matching-policy-delta/b4-handoff.md` | B2/B5 Delta 후 재통합 필요(Q11~Q13 충돌 계약은 현재 목표 계약 아님). A2 과대근사 448행(위치 확정 405/미확정 43)·응답 UNKNOWN 잔여 157행 확정 필요(R-24), RTD-01~10 재검토와 PD 정책 잔여. 개인정보·보안 제약은 privacy/security handoff 참조 |
+| B5 | Codex | 2B-05 | 크레딧 원장·정산 아키텍처 (매칭 시작 예치 원자성, 잔액 부족 대기, 배정 전 반환·승계, 반환·노쇼 몰수, 독립 폐쇄 입증) | B1, A7, Q7/Q12 반영 | B2·B4·B9와 병렬 | 중복 차감·음수 잔액이 구조적으로 불가 | PARTIAL + REQUIRES_UPDATE (Q12 Delta 필요, Codex) | PR #73, `phase2b/credit-ledger/`, 인수인계 `phase2b/matching-policy-delta/b5-handoff.md` | 크레딧 독립 폐쇄(R-04/GAP-027), OD-04 수치, 취소 기한·부분 참석 정책안. 충돌 부분은 현재 목표 계약 아님. 원장 보존·계정 삭제 경계는 privacy handoff 참조 |
+| B6 | Codex | 2B-06 | APNs·Queue·Worker·장애 복구 설계 | A9, B4 재통합·최종 검증 | B4·B5·B9와 병렬 (공식 의존성은 2B-03) | Expo 토큰 전제 0건 | NOT_STARTED | — | OD-16/21 자격 해당 부분. 후보 확인·반대 기한·예치 승인·잔액 대기 알림 종류 입력(Q11/Q12) |
+| B7 | Muse | 2B-07 | Web 아키텍처 및 참여 범위 비교·결정 (OD-19, 웹 투표 여부 포함) | A3, A12, B4 재통합·최종 검증 | 의존성 충족 후 | 방식 1개와 웹 투표 여부 확정 | NOT_STARTED | — | OD-19 결정 필요(웹 찬성·반대·철회·예치 승인 범위 포함) |
+| B8 | Codex | 2B-08 | Baseline 구성·마이그레이션 순서 (Clean Baseline 명세) | A11, B3, B5, B6, B9 | 의존성 충족 후 | 포함/제외가 객체 단위로 확정, PASS 공유분 삭제 대상 0 | NOT_STARTED | — | OD-12, OD-06/11/22 해당 부분. B2/B5 Delta·B4 재통합 완료가 선행에 추가 |
+| B9 | Muse(정책·분석) / Codex(핵심 기술 설계 검토) | 2B-09 | 개인정보 인벤토리·관계 기반 접근·생명주기·보존·삭제·익명화 정책 (Q8/Q9/Q10 포함) | A5, A8, B1, Q1~Q13 반영 | B2·B4·B5·B3 초안과 병렬 | 전 개인정보 항목에 수집·공개·보존·삭제 규칙 존재 | PARTIAL/REVIEW + REQUIRES_UPDATE (Q11~Q13 입력) | PR #70 병합, [phase2b/privacy/](phase2b/privacy/README.md) 8파일 | 투표 공개 범위, 예치 승인·일정 예약·추천 데이터, 보존 기간·필수 범위, AI 사진 공개, GPS 세부 등 미결정 |
+| B10 | Muse(통합 검증, 필요시 Codex 기술 검증) | 2B-10 | Phase 2B 통합 검증 (Gate 2) | B1~B9 | 없음 (순차) | 전 산출물 리뷰 통과 기록 존재 | NOT_STARTED | — | B2/B5 Delta·B4 재통합 미완, B9 PARTIAL/REVIEW 또는 B3 DRAFT 상태에서는 Gate 2 GO 금지 |
 
 조정 메모: 환경·공급자 설정 명세는 별도 패키지가 아니라 관련 인증(B3)·Push(B6)·Web(B7)·Baseline(B8) 설계에 포함한다. 스키마·계약에 영향을 주는 OD는 Gate 2까지 일괄 유예하지 않고 해당 설계 작업 시작 전에 해결한다(05 §9의 결정 작업 열 참조).
 
@@ -213,9 +213,15 @@ flowchart TD
   B1 --> B4["B4 API 계약 골격"]
   B1 --> B5["B5 원장 설계"]
   B1 --> B9["B9 개인정보 설계"]
-  B4 --> B3["B3 보안 경계"]
-  B4 --> B6["B6 APNs 설계"]
-  B4 --> B7["B7 Web 아키텍처"]
+  B2 --> BD["Q11~Q13 Delta: B2/B5 병렬 설계"]
+  B5 --> BD
+  BD --> BC["B2/B5 공동 경계 검증"]
+  BC --> B4R["B4 Delta 재통합 (Muse)"]
+  B4 --> B4R
+  B4R --> B4V["B4 최종 기술 검증 (Codex)"]
+  B4V --> B3["B3 보안 경계"]
+  B4V --> B6["B6 APNs 설계"]
+  B4V --> B7["B7 Web 아키텍처"]
   B3 --> B8["B8 Baseline 명세"]
   B5 --> B8
   B6 --> B8
@@ -244,8 +250,8 @@ flowchart TD
 
 핵심 경계:
 
-- Wave 3 완료(A10·A11·A12 MERGED, Gate 1 GO 유지) → Wave 4/5 진행 중. B1 MERGED/COMPLETE(PR #68), B9 PARTIAL/REVIEW·B3 DRAFT(PR #70), B4 초안(PR #71), B2 설계(PR #72), B5 PARTIAL(PR #73)이 병합됐고 기준선은 main `83f239e`다.
-- B4 B2/B5 통합본이 Codex 최종 검증 대기로 제출됐다(INTEGRATED / CODEX_REVIEW_PENDING). 개인정보·보안 제약과 후속 검토 항목은 [phase2b/privacy/handoff.md](phase2b/privacy/handoff.md)·[phase2b/security/handoff.md](phase2b/security/handoff.md)에 있다. B3 최종·B6·B7은 B4 계약 골격 이후에 확정한다(공식 의존성 우선, §4 Wave 4 조정 메모).
+- Wave 3 완료(A10·A11·A12 MERGED, Gate 1 GO 유지) → Wave 4/5 진행 중. B1 MERGED/COMPLETE(PR #68), B9 PARTIAL/REVIEW·B3 DRAFT(PR #70), B4 초안(PR #71), B2 설계(PR #72), B5 PARTIAL(PR #73), B4 통합본(PR #74)이 병합됐고 기준선은 main `a1253a0`이다.
+- Q11~Q13 Delta 순서: B1 Delta·OD 정본 반영(Muse, [phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)) → B2 Delta(Codex)와 B5 Delta(Codex) 병렬 → B2/B5 공동 경계 검증 → B4 Delta 재통합(Muse) → B4 최종 기술 검증(Codex) → B3/B6/B7 후속 설계. B4 통합본(PR #74)은 INTEGRATED / CODEX_REVIEW_PENDING이며 최종 검증은 Delta·재통합 뒤로 보류한다. 개인정보·보안 제약과 후속 검토 항목은 [phase2b/privacy/handoff.md](phase2b/privacy/handoff.md)·[phase2b/security/handoff.md](phase2b/security/handoff.md)에 있다.
 - Wave 5 통합 검증(B10) → Gate 2 → Wave 6.
 - C1 → C2 → Wave 7. C3는 Gate 2 이후 독립 진행, C5는 공식 의존성상 C1 이후 착수 가능하다.
 - Wave 8 통합 검증(C11) → Gate 3 → Phase 3.
@@ -270,7 +276,7 @@ flowchart TD
 - 도메인 간 불변식 및 트랜잭션 경계 확정.
 - Baseline 구성 및 검증 방법 확정.
 - Phase 2C 구현을 차단하는 미결정 사항 해소 (OD-12, OD-22 포함).
-- 스키마·계약에 영향을 주는 OD 잔여(OD-01/02/03/04/07/08/09/10/13/14/19 등 해당 부분)는 각 설계 작업 시작 전에 해결한다. B1 핵심 정책과 Q1~Q10은 2026-12-20 결정으로 확정돼 정본에 반영됐으나, B9 미결정 기간·범위와 B3 최종 설계가 남아 Gate 2 GO를 선언하지 않는다.
+- 스키마·계약에 영향을 주는 OD 잔여(OD-01/02/03/04/07/08/09/10/13/14/19 등 해당 부분)는 각 설계 작업 시작 전에 해결한다. B1 핵심 정책과 Q1~Q13은 2026-12-20 결정으로 확정돼 정본에 반영됐으나, B2/B5 Delta·B4 재통합, B9 미결정 기간·범위와 B3 최종 설계가 남아 Gate 2 GO를 선언하지 않는다.
 
 ### Gate 3 — Phase 2C 종료 (C11 / 2C-11)
 
@@ -323,11 +329,11 @@ Codex 담당:
 
 ## 9. 다음 실행 가능 작업
 
-기준선 `83f239e` 시점 (B4 통합본 제출 기준):
+기준선 `a1253a0` 시점 (PR #74 병합, Q11~Q13 정본 반영 기준):
 
-1. **B4 통합본 PR 검토·병합** — Owner가 직접 병합한다(자동 병합 금지). 병합만으로 B4 COMPLETE가 되지 않으며 Codex 최종 기술 검증(REV-02/06/07/08, RTD-01~10)이 남아 있다.
-2. **Codex B4 최종 검증** 후 B3 최종 확정, B6/B7 확정을 진행한다(공식 의존성 우선).
-3. B9 미결정 정책(보존 기간·필수 범위, AI 사진 공개, GPS 세부)과 B5 잔여 정책·독립 폐쇄 증거(B8/C4)가 남아 있다. B8은 B3/B5/B6/B9 이후, B10(Gate 2)은 B1~B9 이후이며 Gate 2 GO는 아직 선언하지 않는다.
+1. **B2 Delta 설계(Codex)와 B5 Delta 설계(Codex)를 병렬 진행**한다. 공통 변경 요구사항과 변경 대상 ID는 [phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)의 b2-handoff/b5-handoff를 따른다. 기존 B2/B5 설계 중 Q11~Q13과 충돌하는 부분은 현재 목표 계약으로 사용하지 않는다.
+2. **B2/B5 공동 경계 검증** 후 **B4 Delta 재통합(Muse)**, 이어서 **Codex B4 최종 기술 검증**(REV/RTD 재검토 포함)을 진행한다. B4 COMPLETE와 Gate 2 GO는 선언하지 않는다.
+3. 이후 B3 최종 확정, B6/B7 후속 설계를 진행한다(공식 의존성 우선). B9 미결정 정책(투표 공개 범위, 보존 기간·필수 범위, AI 사진 공개, GPS 세부)과 B5 잔여 정책·독립 폐쇄 증거(R-04/GAP-027, B8/C4)가 남아 있다. B8은 B3/B5/B6/B9 이후, B10(Gate 2)은 B1~B9 이후이며 Gate 2 GO는 아직 선언하지 않는다.
 
 C1 프로비저닝은 별도 Owner 승인 전까지 착수하지 않는다. C 패키지는 Gate 2 이후다.
 
