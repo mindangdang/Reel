@@ -1,0 +1,21 @@
+{
+ "baseline_sha": "76634000f9487d924f5858693ce30cbfd9a3e724",
+ "graph_baseline_sha": "066463895cd2b72727bcda9427504b68e09b0c8c",
+ "object_count": 10454,
+ "disposition_counts": {
+  "EXCLUDE": 116,
+  "KEEP": 7099,
+  "MODIFY": 1654,
+  "UNDECIDED": 1539,
+  "UNKNOWN": 46
+ },
+ "shards": [
+  "object-disposition-01.json",
+  "object-disposition-02.json",
+  "object-disposition-03.json",
+  "object-disposition-04.json",
+  "object-disposition-05.json",
+  "object-disposition-06.json",
+  "object-disposition-07.json"
+ ]
+}
