@@ -4,6 +4,7 @@
 > ID 체계: `F-` `C-` `TD-` `RM-` `T-`(기존 작업) `OD-` `D-` `MT-`, 신규 작업은 Phase 접두 ID(1.5-1, 2A-01, 3-1 등)를 쓴다.
 > 규모 선언: Feature 63개(REQUIRED 45), 계약 71개(C-01~C-71, 폐기·보류 7개(C-18·C-35 조건부·C-45~C-49) 제외 유지 64개, 조건부 C-35/C-69는 결정 시 착지), OD 23개(RESOLVED 1 / PARTIALLY_RESOLVED 15 / OPEN 6 / DEFERRED 1), 기존 Task 64개 disposition, **신규 task 총 92개**(1.5: 5 / 2A: 11 / 2B: 10 / 2C: 11 / 3: 12 / 4: 12 / 5: 8 / 6: 11 / 7: 3 / 8: 6 / 9: 3). 감사 인벤토리 919개 파일은 감사 기준선 `b28752f` 값이며 현재 main 추적 파일 수와 다르다.
 > Phase 재번호 정본: **Phase 7 = 웹앱 정비, Phase 8 = Expo 모바일 제거**. 구 번호(7=Expo 제거)로 적힌 표는 이 문서에서 전부 8로 정정했다(04의 RM Target Phase 정정은 04 담당).
+> Wave 기반 실행 계획·작업 배분·진행 상태는 하위 실행 문서인 [06_EXECUTION_ROADMAP.md](06_EXECUTION_ROADMAP.md)가 관리한다. 제품 정책·기술 계약·Phase 완료 조건은 이 문서군이 정본이다.
 
 ## 1. 원칙과 Phase 구성
 
