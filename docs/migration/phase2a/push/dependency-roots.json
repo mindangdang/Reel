@@ -1,0 +1,648 @@
+[
+  {
+    "rule_id": "PUSH-001",
+    "root_ids": [
+      "client:expo:lib/push.ts"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): client:expo:lib/push.ts. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-002",
+    "root_ids": [
+      "rpc:public.claim_push()"
+    ],
+    "reason": "MODIFY 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.claim_push(). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-003",
+    "root_ids": [
+      "function:app_private.claim_push_before_v16_social()"
+    ],
+    "reason": "UNDECIDED 규칙의 실행 주체/저장 객체(A1 verbatim): function:app_private.claim_push_before_v16_social(). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": [
+      "unresolved.md#unknown",
+      "unresolved.md#undecided-규칙"
+    ]
+  },
+  {
+    "rule_id": "PUSH-004",
+    "root_ids": [
+      "table:public.notifications",
+      "table:app_private.v16_group_push_jobs",
+      "table:app_private.v16_group_push_events"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.notifications, table:app_private.v16_group_push_jobs, table:app_private.v16_group_push_events. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-005",
+    "root_ids": [
+      "rpc:public.push_authorize_deliveries(jsonb)",
+      "function:app_private.push_live_message(uuid, boolean, uuid, text, timestamp with time zone)"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.push_authorize_deliveries(jsonb), function:app_private.push_live_message(uuid, boolean, uuid, text, timestamp with time zone). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-006",
+    "root_ids": [
+      "table:app_private.v16_group_push_jobs",
+      "table:app_private.v16_group_push_events",
+      "function:app_private.v16_enqueue_group_push(uuid, uuid, uuid, uuid, text)"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.v16_group_push_jobs, table:app_private.v16_group_push_events, function:app_private.v16_enqueue_group_push(uuid, uuid, uuid, uuid, text). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-007",
+    "root_ids": [
+      "table:public.notifications",
+      "table:app_private.push_deliveries",
+      "function:app_private.notice(uuid, text, text, text)"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.notifications, table:app_private.push_deliveries, function:app_private.notice(uuid, text, text, text). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-008",
+    "root_ids": [
+      "table:public.notifications",
+      "table:app_private.v16_group_push_jobs"
+    ],
+    "reason": "MODIFY 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.notifications, table:app_private.v16_group_push_jobs. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-009",
+    "root_ids": [
+      "table:app_private.push_installations",
+      "client:expo:lib/push.ts"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_installations, client:expo:lib/push.ts. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-010",
+    "root_ids": [
+      "rpc:public.reconcile_push_installation(text, bigint, uuid, text, text, text)"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.reconcile_push_installation(text, bigint, uuid, text, text, text). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-011",
+    "root_ids": [
+      "table:app_private.push_installations"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_installations. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-012",
+    "root_ids": [
+      "table:public.device_tokens"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.device_tokens. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-013",
+    "root_ids": [
+      "table:public.device_tokens"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.device_tokens. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-014",
+    "root_ids": [
+      "table:public.device_tokens",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.device_tokens, table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-015",
+    "root_ids": [
+      "table:public.device_tokens",
+      "table:app_private.push_installations"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.device_tokens, table:app_private.push_installations. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-016",
+    "root_ids": [
+      "table:public.device_tokens",
+      "client:expo:features/notifications/usePushRuntime.ts"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.device_tokens, client:expo:features/notifications/usePushRuntime.ts. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-017",
+    "root_ids": [
+      "table:app_private.push_preferences",
+      "table:public.device_tokens",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_preferences, table:public.device_tokens, table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-018",
+    "root_ids": [
+      "table:public.device_tokens",
+      "table:public.notifications",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.device_tokens, table:public.notifications, table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-019",
+    "root_ids": [
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "MODIFY 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-020",
+    "root_ids": [
+      "table:public.notifications",
+      "table:app_private.v16_group_push_jobs"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.notifications, table:app_private.v16_group_push_jobs. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-021",
+    "root_ids": [
+      "rpc:public.push_materialize_deliveries(jsonb)",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.push_materialize_deliveries(jsonb), table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-022",
+    "root_ids": [
+      "rpc:public.finish_push(jsonb)"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.finish_push(jsonb). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-023",
+    "root_ids": [
+      "rpc:public.push_claim_retries(integer)",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.push_claim_retries(integer), table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-024",
+    "root_ids": [
+      "rpc:public.push_authorize_deliveries(jsonb)",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.push_authorize_deliveries(jsonb), table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-025",
+    "root_ids": [
+      "function:app_private.push_delivery_cleanup()",
+      "cron:dongne-v173-push-delivery-retention"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): function:app_private.push_delivery_cleanup(), cron:dongne-v173-push-delivery-retention. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-026",
+    "root_ids": [
+      "rpc:public.guard_v16_group_push(jsonb)"
+    ],
+    "reason": "UNDECIDED 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.guard_v16_group_push(jsonb). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": [
+      "unresolved.md#unknown",
+      "unresolved.md#undecided-규칙"
+    ]
+  },
+  {
+    "rule_id": "PUSH-027",
+    "root_ids": [
+      "table:app_private.push_deliveries",
+      "table:public.device_tokens"
+    ],
+    "reason": "UNDECIDED 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_deliveries, table:public.device_tokens. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": [
+      "unresolved.md#unknown",
+      "unresolved.md#undecided-규칙"
+    ]
+  },
+  {
+    "rule_id": "PUSH-028",
+    "root_ids": [
+      "table:app_private.push_deliveries",
+      "external:expo-push"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_deliveries, external:expo-push. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-029",
+    "root_ids": [
+      "rpc:public.claim_push()",
+      "function:app_private.claim_push_before_v173()",
+      "function:app_private.claim_push_before_v16_social()"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.claim_push(), function:app_private.claim_push_before_v173(), function:app_private.claim_push_before_v16_social(). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-030",
+    "root_ids": [
+      "rpc:public.push_claim_retries(integer)",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.push_claim_retries(integer), table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-031",
+    "root_ids": [
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-032",
+    "root_ids": [
+      "rpc:public.push_record_tickets(jsonb)",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.push_record_tickets(jsonb), table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-033",
+    "root_ids": [
+      "rpc:public.push_record_receipts(jsonb)",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "RETIRE 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.push_record_receipts(jsonb), table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-034",
+    "root_ids": [
+      "table:app_private.push_deliveries",
+      "table:app_private.push_installations",
+      "table:public.device_tokens"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_deliveries, table:app_private.push_installations, table:public.device_tokens. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-035",
+    "root_ids": [
+      "table:app_private.push_deliveries",
+      "external:expo-push"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_deliveries, external:expo-push. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": [
+      "unresolved.md#unknown"
+    ]
+  },
+  {
+    "rule_id": "PUSH-036",
+    "root_ids": [
+      "table:app_private.push_deliveries",
+      "table:app_private.v16_group_push_jobs"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_deliveries, table:app_private.v16_group_push_jobs. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-037",
+    "root_ids": [
+      "function:app_private.push_backoff(integer)"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): function:app_private.push_backoff(integer). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-038",
+    "root_ids": [
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-039",
+    "root_ids": [
+      "external:expo-push",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "MODIFY 규칙의 실행 주체/저장 객체(A1 verbatim): external:expo-push, table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-040",
+    "root_ids": [
+      "external:expo-push",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "RETIRE 규칙의 실행 주체/저장 객체(A1 verbatim): external:expo-push, table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-041",
+    "root_ids": [
+      "table:app_private.push_deliveries",
+      "edge:push-dispatch"
+    ],
+    "reason": "MODIFY 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_deliveries, edge:push-dispatch. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-042",
+    "root_ids": [
+      "edge:push-dispatch",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): edge:push-dispatch, table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-043",
+    "root_ids": [
+      "table:public.device_tokens",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.device_tokens, table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-044",
+    "root_ids": [
+      "table:public.notifications",
+      "table:app_private.v16_group_push_jobs",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "MODIFY 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.notifications, table:app_private.v16_group_push_jobs, table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-045",
+    "root_ids": [
+      "edge:push-dispatch",
+      "external:expo-push"
+    ],
+    "reason": "RETIRE 규칙의 실행 주체/저장 객체(A1 verbatim): edge:push-dispatch, external:expo-push. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": [
+      "unresolved.md#unknown"
+    ]
+  },
+  {
+    "rule_id": "PUSH-046",
+    "root_ids": [
+      "external:expo-push"
+    ],
+    "reason": "MODIFY 규칙의 실행 주체/저장 객체(A1 verbatim): external:expo-push. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-047",
+    "root_ids": [
+      "external:expo-push"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): external:expo-push. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-048",
+    "root_ids": [
+      "edge:push-dispatch"
+    ],
+    "reason": "MODIFY 규칙의 실행 주체/저장 객체(A1 verbatim): edge:push-dispatch. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": [
+      "unresolved.md#unknown"
+    ]
+  },
+  {
+    "rule_id": "PUSH-049",
+    "root_ids": [
+      "table:app_private.push_deliveries",
+      "external:expo-push"
+    ],
+    "reason": "RETIRE 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_deliveries, external:expo-push. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-050",
+    "root_ids": [
+      "rpc:public.push_claim_receipts(integer)",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "RETIRE 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.push_claim_receipts(integer), table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-051",
+    "root_ids": [
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "RETIRE 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-052",
+    "root_ids": [
+      "external:expo-push"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): external:expo-push. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": [
+      "unresolved.md#unknown"
+    ]
+  },
+  {
+    "rule_id": "PUSH-053",
+    "root_ids": [
+      "rpc:public.push_destination(uuid)",
+      "client:expo:features/notifications/usePushRuntime.ts"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.push_destination(uuid), client:expo:features/notifications/usePushRuntime.ts. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-054",
+    "root_ids": [
+      "client:expo:lib/push.ts"
+    ],
+    "reason": "MODIFY 규칙의 실행 주체/저장 객체(A1 verbatim): client:expo:lib/push.ts. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-055",
+    "root_ids": [
+      "edge:push-dispatch"
+    ],
+    "reason": "MODIFY 규칙의 실행 주체/저장 객체(A1 verbatim): edge:push-dispatch. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-056",
+    "root_ids": [
+      "rpc:public.push_destination(uuid)",
+      "function:app_private.push_live_message(uuid, boolean, uuid, text, timestamp with time zone)"
+    ],
+    "reason": "MODIFY 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.push_destination(uuid), function:app_private.push_live_message(uuid, boolean, uuid, text, timestamp with time zone). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-057",
+    "root_ids": [
+      "rpc:public.push_destination(uuid)"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.push_destination(uuid). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-058",
+    "root_ids": [
+      "table:public.notifications"
+    ],
+    "reason": "MODIFY 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.notifications. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-059",
+    "root_ids": [
+      "cron:dongne-push-dispatch",
+      "function:app_private.push_dispatch_tick()"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): cron:dongne-push-dispatch, function:app_private.push_dispatch_tick(). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": [
+      "unresolved.md#unknown"
+    ]
+  },
+  {
+    "rule_id": "PUSH-060",
+    "root_ids": [
+      "edge:push-dispatch",
+      "rpc:public.pilot_health(text, text)",
+      "table:app_private.pilot_worker_health"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): edge:push-dispatch, rpc:public.pilot_health(text, text), table:app_private.pilot_worker_health. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-061",
+    "root_ids": [
+      "rpc:public.claim_push()",
+      "rpc:public.push_record_tickets(jsonb)"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.claim_push(), rpc:public.push_record_tickets(jsonb). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-062",
+    "root_ids": [
+      "rpc:public.push_delivery_metrics()",
+      "rpc:public.pilot_health(text, text)"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): rpc:public.push_delivery_metrics(), rpc:public.pilot_health(text, text). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": [
+      "unresolved.md#unknown"
+    ]
+  },
+  {
+    "rule_id": "PUSH-063",
+    "root_ids": [
+      "table:app_private.push_deliveries",
+      "cron:dongne-push-dispatch"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_deliveries, cron:dongne-push-dispatch. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-064",
+    "root_ids": [
+      "table:app_private.v16_group_notification_preferences",
+      "rpc:public.group_notification_preferences(text, jsonb)"
+    ],
+    "reason": "KEEP 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.v16_group_notification_preferences, rpc:public.group_notification_preferences(text, jsonb). 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": [
+      "unresolved.md#unknown"
+    ]
+  },
+  {
+    "rule_id": "PUSH-065",
+    "root_ids": [
+      "table:public.device_tokens",
+      "client:expo:lib/push.ts"
+    ],
+    "reason": "NEW_REQUIRED 규칙의 실행 주체/저장 객체(A1 verbatim): table:public.device_tokens, client:expo:lib/push.ts. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-066",
+    "root_ids": [
+      "external:expo-push",
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "NEW_REQUIRED 규칙의 실행 주체/저장 객체(A1 verbatim): external:expo-push, table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-067",
+    "root_ids": [
+      "edge:push-dispatch"
+    ],
+    "reason": "NEW_REQUIRED 규칙의 실행 주체/저장 객체(A1 verbatim): edge:push-dispatch. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": [
+      "unresolved.md#unknown"
+    ]
+  },
+  {
+    "rule_id": "PUSH-068",
+    "root_ids": [
+      "table:app_private.push_deliveries"
+    ],
+    "reason": "NEW_REQUIRED 규칙의 실행 주체/저장 객체(A1 verbatim): table:app_private.push_deliveries. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "PUSH-069",
+    "root_ids": [
+      "external:expo-push",
+      "client:expo:lib/push.ts"
+    ],
+    "reason": "UNDECIDED 규칙의 실행 주체/저장 객체(A1 verbatim): external:expo-push, client:expo:lib/push.ts. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": [
+      "unresolved.md#unknown",
+      "unresolved.md#undecided-규칙"
+    ]
+  },
+  {
+    "rule_id": "PUSH-070",
+    "root_ids": [
+      "cron:dongne-push-dispatch",
+      "edge:push-dispatch"
+    ],
+    "reason": "UNDECIDED 규칙의 실행 주체/저장 객체(A1 verbatim): cron:dongne-push-dispatch, edge:push-dispatch. 전체 연결은 rules.json object_ids 참조.",
+    "unresolved_refs": [
+      "unresolved.md#unknown",
+      "unresolved.md#undecided-규칙"
+    ]
+  }
+]
