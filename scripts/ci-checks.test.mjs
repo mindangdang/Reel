@@ -89,12 +89,17 @@ test('PR job plans are additive and unclassified inputs run Full CI', () => {
     ['ios/ReelTests/OnboardingModelTests.swift', ['ios_app'], ['full', 'static', 'ios_ui', 'ios_release']],
     ['ios/ReelUITests/OnboardingSmokeTests.swift', ['ios_app', 'ios_ui'], ['full', 'static', 'ios_release']],
     ['ios/docs/screenshots/example.jpg', [], ['static', 'ios_app']],
-    ['ios/Reel/Onboarding/FaceStepView.swift', ['full', 'ios_app', 'ios_ui', 'ios_release'], []],
     ['frontend/plugins/reel-communication-notifications/ios/AvatarReference.swift', ['native_extension', 'database_needed'], ['full', 'ios_app']],
+    // High-risk iOS product code selects the iOS jobs only: the Swift client
+    // makes no server calls, so App checks cannot verify its contracts.
+    ...['ios/Reel/Onboarding/FaceStepView.swift', 'ios/Reel/Shared/Gateway.swift',
+      'ios/Reel/Auth/AuthService.swift', 'ios/Reel/PaymentView.swift',
+      'ios/Reel/Onboarding/ConsentStepView.swift', 'ios/Reel/Onboarding/OnboardingService.swift']
+      .map((path) => [path, ['ios_app', 'ios_ui', 'ios_release'],
+        ['full', 'static', 'native_extension', 'database_needed']]),
+    // App-Full paths no longer drag the macOS jobs along.
     ...['infrastructure/supabase/migrations/202612190175_fix_rls.sql',
-      'backend/app/core/settings.py', 'backend/app/intents/schemas.py', 'backend/Dockerfile',
-      'ios/Reel/Shared/Gateway.swift', 'ios/Reel/Auth/AuthService.swift', 'ios/Reel/PaymentView.swift',
-      'ios/Reel/Onboarding/ConsentStepView.swift', 'ios/Reel/Onboarding/OnboardingService.swift',
+      'backend/app/core/settings.py', 'backend/app/intents/schemas.py',
       'infrastructure/supabase/functions/memory-photos/jpeg.ts', 'infrastructure/supabase/functions/_shared/http.ts',
       'infrastructure/supabase/functions/pilot-apple-events/claims.ts',
       'frontend/src/features/ai/config.ts', 'frontend/src/features/example/route-contract.ts',
@@ -102,10 +107,19 @@ test('PR job plans are additive and unclassified inputs run Full CI', () => {
       'frontend/src/features/content-operations/catalogApi.ts', 'frontend/src/features/example/types.ts',
       'frontend/src/features/example/api.tsx', 'frontend/src/app/login.tsx',
       'frontend/src/app/friend-team-invite/[token].tsx', 'frontend/src/app/content-admin.tsx',
-      'frontend/src/app/moderation.tsx', 'frontend/src/lib/pilot-payment.ts', 'frontend/app.json',
-      'infrastructure/supabase/config.toml',
-      'package-lock.json', 'scripts/test-suites.mjs', '.github/workflows/checks.yml', 'unknown.txt']
-      .map((path) => [path, ['full', 'audit', 'database_needed', 'upgrade_needed', 'ios_release'], []]),
+      'frontend/src/app/moderation.tsx', 'frontend/src/lib/pilot-payment.ts',
+      'scripts/test-suites.mjs', 'scripts/ci-checks.mjs', 'scripts/ci-checks.test.mjs']
+      .map((path) => [path, ['full', 'audit', 'database_needed', 'upgrade_needed'],
+        ['ios_app', 'ios_ui', 'ios_release', 'native_extension']]),
+    // Native build inputs are App-Full plus native-extension, never iOS.
+    ...['frontend/app.json', 'frontend/app.config.ts', 'package.json', 'package-lock.json',
+      'frontend/package.json', 'frontend/package-lock.json', '.github/workflows/checks.yml']
+      .map((path) => [path, ['full', 'native_extension', 'database_needed'], ['ios_app', 'ios_release']]),
+    // Unclassified paths still select everything, macOS included.
+    ...['backend/Dockerfile', 'infrastructure/supabase/config.toml', 'unknown.txt',
+      '.github/workflows/new-workflow.yml', 'frontend/eas.json']
+      .map((path) => [path, ['full', 'audit', 'database_needed', 'upgrade_needed',
+        'native_extension', 'ios_app', 'ios_ui', 'ios_release'], []]),
   ];
   for (const [path, enabled, disabled] of scenarios) {
     const scope = scopeFor([path]);
@@ -189,23 +203,25 @@ test('Documentation catalogs and Markdown stay light; config and executable docs
     assert.equal(scopeFor([path]).full, true, path);
   }
   // JSON outside docs/ is configuration or an asset catalog, never a document.
-  for (const path of [
-    'frontend/app.json',
-    'frontend/eas.json',
-    'scripts/quality-baseline.json',
-    '.vscode/settings.json',
-  ]) {
+  for (const path of ['frontend/app.json', 'frontend/eas.json', 'scripts/quality-baseline.json']) {
     assert.equal(isDocumentationPath(path), false, path);
-    assert.equal(scopeFor([path]).full, true, path);
   }
+  assert.equal(scopeFor(['frontend/app.json']).full, true);
+  assert.equal(scopeFor(['frontend/eas.json']).full, true);
+  // The quality ratchet baseline is consumed by the static suite only.
+  assert.deepEqual(selected(['scripts/quality-baseline.json']), ['static']);
+  // Editor settings are inert even though they are not documentation.
+  assert.equal(isDocumentationPath('.vscode/settings.json'), false);
+  assert.deepEqual(selected(['.vscode/settings.json']), []);
   assert.deepEqual(
     selected(['ios/Reel/Assets.xcassets/AppIcon.appiconset/Contents.json']),
     ['ios_app', 'ios_ui', 'ios_release'],
   );
-  // Workflow-adjacent Markdown keeps the shared-path Full classification.
+  // .github meta Markdown is not documentation, but it executes nothing, so
+  // it is inert. Workflow YAML is never inert (covered by the plan tests).
   for (const path of ['.github/PULL_REQUEST_TEMPLATE.md', '.github/workflows/README.md']) {
     assert.equal(isDocumentationPath(path), false, path);
-    assert.equal(scopeFor([path]).full, true, path);
+    assert.deepEqual(selected([path]), [], path);
   }
   // Mixing documentation with code keeps the code classification exactly.
   assert.deepEqual(selected(['docs/rules.json', 'backend/app/llm/service.py']), ['ai_gateway']);
@@ -215,6 +231,79 @@ test('Documentation catalogs and Markdown stay light; config and executable docs
   assert.equal(isDocumentationOnly([]), false);
   assert.equal(isDocumentationOnly(null), false);
   assert.equal(isDocumentationOnly(['docs/rules.json', 'frontend/app.json']), false);
+});
+
+test('macOS jobs, scripts allowlist, .github split, inert and test-only paths stay narrow', () => {
+  const scopeKeys = ['full', 'static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
+    'ai_gateway', 'native_extension', 'e2e', 'web_security', 'ios_app', 'ios_ui', 'ios_release',
+    'database_needed', 'upgrade_needed'];
+  const selected = (paths) => scopeKeys.filter((key) => scopeFor(paths)[key]);
+  const appFull = ['full', 'static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
+    'ai_gateway', 'e2e', 'web_security', 'database_needed', 'upgrade_needed'];
+  // S1: App-Full without macOS; iOS workflow selects iOS only.
+  assert.deepEqual(selected(['scripts/ci-checks.mjs']), appFull);
+  assert.deepEqual(selected(['.github/workflows/ios-app.yml']), ['ios_app', 'ios_ui', 'ios_release']);
+  assert.deepEqual(selected(['.github/workflows/checks.yml']),
+    ['full', 'static', 'edge', 'audit', 'export_native', 'export_web', 'legacy', 'ai_gateway',
+      'native_extension', 'e2e', 'web_security', 'database_needed', 'upgrade_needed']);
+  assert.deepEqual(selected(['.github/workflows/fast-checks.yml']), ['static']);
+  // Non-PR / unusable diff selects everything including macOS.
+  assert.deepEqual(selected(null),
+    ['full', 'static', 'edge', 'audit', 'export_native', 'export_web', 'legacy', 'ai_gateway',
+      'native_extension', 'e2e', 'web_security', 'ios_app', 'ios_ui', 'ios_release',
+      'database_needed', 'upgrade_needed']);
+  assert.deepEqual(selected([]), selected(null));
+  // S2: scripts allowlist by verified consumer.
+  for (const path of ['scripts/check-legacy.mjs', 'scripts/check-imports.mjs', 'scripts/check-quality.mjs',
+    'scripts/check-design.mjs', 'scripts/check-native-text.mjs', 'scripts/demo-lock.mjs',
+    'scripts/demo-lock.test.mjs', 'scripts/app-links.test.mjs', 'scripts/build-pilot-web.test.mjs',
+    'scripts/check-quality.test.mjs']) {
+    assert.deepEqual(selected([path]), ['static'], path);
+  }
+  assert.deepEqual(selected(['scripts/cleanup-legacy.mjs']), ['static', 'legacy']);
+  assert.deepEqual(selected(['scripts/legacy-fixture-plan.sql']), ['static', 'legacy']);
+  assert.deepEqual(selected(['scripts/build-pilot-web.mjs']), ['static', 'web_security']);
+  assert.deepEqual(selected(['scripts/app-links.mjs']), ['static', 'web_security']);
+  for (const path of ['scripts/demo.mjs', 'scripts/dev.mjs', 'scripts/test-preflight.mjs',
+    'scripts/audit-db-functions.mjs', 'scripts/inventory-local-fixtures.mjs',
+    'scripts/simulate-v16-credit.mjs']) {
+    assert.deepEqual(selected([path]), [], path);
+  }
+  // Unregistered scripts, including future check-*.mjs not yet wired into
+  // the static suite, keep the App-Full fallback without macOS.
+  assert.deepEqual(selected(['scripts/new-tool.mjs']), appFull);
+  assert.deepEqual(selected(['scripts/check-new-thing.mjs']), appFull);
+  assert.deepEqual(selected(['scripts/nested/tool.mjs']), appFull);
+  // S3: inert meta paths; real env files stay App-Full.
+  for (const path of ['.github/CODEOWNERS', '.github/ISSUE_TEMPLATE/bug.md', '.gitignore',
+    'frontend/.gitignore', '.vscode/extensions.json', '.env.example', 'frontend/.env.example']) {
+    assert.deepEqual(selected([path]), [], path);
+  }
+  assert.equal(scopeFor(['.github/actions/setup/action.yml']).ios_app, true);
+  assert.equal(scopeFor(['.github/actions/setup/action.yml']).full, true);
+  assert.deepEqual(selected(['.env']), appFull);
+  assert.deepEqual(selected(['.env.local']), appFull);
+  assert.equal(scopeFor(['frontend/.env.production']).full, true);
+  assert.equal(scopeFor(['frontend/.env.production']).ios_app, true);
+  // S4: high-risk words in test-only files select their one suite.
+  assert.deepEqual(selected(['frontend/tests/unit/auth-config.test.ts']), ['static']);
+  assert.deepEqual(selected(['frontend/tests/component/payment-form.test.tsx']), ['static']);
+  assert.deepEqual(selected(['backend/tests/test_privacy.py']), ['ai_gateway']);
+  assert.deepEqual(selected(['infrastructure/supabase/functions/pilot-payments/webhook.test.ts']),
+    ['static', 'edge', 'database_needed']);
+  assert.deepEqual(selected(['infrastructure/supabase/functions/_shared/push-delivery.test.ts']),
+    ['static', 'edge', 'database_needed']);
+  assert.deepEqual(selected(['infrastructure/supabase/functions/push-dispatch/token.test.ts']),
+    ['static', 'edge', 'database_needed']);
+  // Integration tests, fixtures and product code keep existing selection.
+  assert.equal(scopeFor(['frontend/tests/integration/webhook.test.mjs']).full, true);
+  assert.equal(scopeFor(['frontend/tests/integration/auth-fixture.json']).full, true);
+  assert.equal(scopeFor(['frontend/src/app/login.tsx']).full, true);
+  assert.equal(scopeFor(['backend/app/privacy.py']).full, true);
+  assert.equal(scopeFor(['infrastructure/supabase/functions/pilot-payments/index.ts']).full, true);
+  // Additive mixing: iOS-only plus App-selective stays selective.
+  assert.deepEqual(selected(['ios/Reel/Auth/AuthService.swift', 'backend/app/llm/service.py']),
+    ['ai_gateway', 'ios_app', 'ios_ui', 'ios_release']);
 });
 
 test('An advanced base forces Full CI except for documentation-only diffs', () => {
@@ -321,7 +410,10 @@ test('PR planning includes moved paths, widens for active DB changes, and valida
   assert.equal(plan('not-a-sha', head).full, 'true');
   assert.equal(plan(head, head).full, 'true');
   for (const event of ['push', 'merge_group', 'workflow_dispatch', 'schedule']) {
-    assert.equal(plan(ancestor, head, '', event).full, 'true', event);
+    const eventPlan = plan(ancestor, head, '', event);
+    assert.equal(eventPlan.full, 'true', event);
+    assert.equal(eventPlan.ios_app, 'true', event);
+    assert.equal(eventPlan.native_extension, 'true', event);
   }
   const directory = join(cwd, 'infrastructure/supabase/migrations');
   mkdirSync(directory, { recursive: true });
@@ -438,6 +530,23 @@ test('Planner output contract rejects missing, malformed and inconsistent output
   });
   const ios = { ios_app: 'true', ios_ui: 'true', ios_release: 'false' };
   assert.deepEqual(expectedJobsForGate('ios', ios), { 'ios-plan': true, 'ios-build': true });
+  assert.deepEqual(expectedJobsForGate('ios', { ios_app: 'false', ios_ui: 'false', ios_release: 'false' }),
+    { 'ios-plan': true, 'ios-build': false });
+  // `full` constrains the App checks only; native-extension is independent.
+  const appFullNoNative = outputsFor(['scripts/ci-checks.mjs']);
+  assert.equal(appFullNoNative.full, 'true');
+  assert.equal(appFullNoNative.native_extension, 'false');
+  assert.equal(validatePlanOutputs(appFullNoNative, 'app'), appFullNoNative);
+  assert.deepEqual(expectedJobsForGate('app', appFullNoNative), {
+    'db-plan': true,
+    quality: true,
+    database: true,
+    'ai-gateway': true,
+    'native-extension': false,
+    e2e: true,
+  });
+  assert.throws(() => validatePlanOutputs({ ...appFullNoNative, web_security: 'false' }, 'app'), /every App check/);
+  assert.throws(() => validatePlanOutputs({ ...appFullNoNative, database_needed: 'false' }, 'app'), /every App check/);
   for (const invalid of [
     {},
     { ...docs, static: undefined },
