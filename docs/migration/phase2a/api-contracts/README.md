@@ -21,7 +21,7 @@ Reel의 기존 클라이언트 및 백엔드 API 계약 전수 인벤토리다. 
 | `mismatches.md` | 불일치 1103항목(계약+유형 그룹, 확인된 추출 아티팩트 3건 제외). 근거 양쪽, 영향, 후속 Task 제안 |
 | `target-mapping.md` | 기존 API → F-ID → C-ID 매핑 전수 + 목표 Contract 역방향 요약 |
 
-JSON 2종은 용량 때문에 압축(minified) 형태로 저장했다. 읽을 때는 `jq . contracts.json`처럼 포맷팅해서 본다.
+JSON 2종은 용량 때문에 압축(minified) 형태로 저장했다. 읽을 때는 `jq . contracts.json`처럼 포맷팅해서 본다. contracts.json의 근거(evidence)는 `파일경로:라인` 문자열로 표기하고, 값이 null·빈 문자열·빈 배열인 선택 필드는 생략했다(필수 필드 13종은 전 행 존재). auth checks는 같은 검사명을 행 단위로 합치고 `occurrences`에 등장 횟수를 적었으며, tests는 행당 최대 5건 + `tests_total`로 표기했다.
 
 ## 추출 방법
 
