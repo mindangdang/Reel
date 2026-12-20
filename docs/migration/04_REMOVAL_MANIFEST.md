@@ -6,7 +6,7 @@
 ## 원칙
 
 - **삭제 방식은 두 갈래다.** (a) *baseline-EXCLUDE*: 객체를 신규 Clean Baseline에 넣지 않는 것. 구 환경 객체를 지우는 게 아니며 전진 마이그레이션·행 수 대조·운영 사용 확인이 대부분 불필요하다(D-06). 전제는 유지 도메인이 그 객체에 의존하지 않음의 Phase 2A 의존성 분석이다. (b) *repo 파일 삭제*: 코드·의존성·라우트 제거로, 소비자 확인과 검증이 여전히 필요하다. 표의 **유형 열**(`EXCLUDE`/`repo`/`양쪽`)에 각 항목이 어느 쪽인지 명시한다.
-- **baseline-EXCLUDE는 Baseline B 채택 확정(OD-23 RESOLVED, 2026-12-20)을 전제한다.** 단 신규 환경 프로비저닝 실행과 기존 환경 종료·삭제는 별도 승인 대상이며 미승인 상태다. EXCLUDE 확정 목록은 A11 의존성 폐쇄 분석(116건, 유지 경로 도달 불가 증명)이며 B8(2B-08)에서 객체 단위로 확정한다. 재사용 규모 수치는 [02 §12](02_CODEBASE_AUDIT.md)의 잠정 분류이며 app_private 565개 미분류 상태다([03 §9](03_TARGET_ARCHITECTURE.md)).
+- **baseline-EXCLUDE는 Baseline B 채택 확정(OD-23 RESOLVED, 2026-12-20)을 전제한다.** 단 신규 환경 프로비저닝 실행과 기존 환경 종료·삭제는 별도 승인 대상이며 미승인 상태다. EXCLUDE 확정 목록은 A11 의존성 폐쇄 분석(116건, 유지 경로 도달 불가 증명)이며 B8(2B-08)에서 객체 단위로 확정한다. F-23 폐기(2026-12-20 OD-07 결정) 관련 객체가 116건 안에 있는지는 이 문서만으로 확정할 수 없으므로 B8 재확인 대상이며, 116을 임의로 바꾸지 않는다(RM-39). 재사용 규모 수치는 [02 §12](02_CODEBASE_AUDIT.md)의 잠정 분류이며 app_private 565개 미분류 상태다([03 §9](03_TARGET_ARCHITECTURE.md)).
 - **데이터 보존 의무가 없더라도** 보안·권한·외부 공급자·동적 호출 의존성은 확인한다. 직접 참조가 없다는 사실만으로 삭제 가능하다고 판단하지 않는다.
 - **기존 환경 종료·삭제는 별도 owner 승인 사항이다.** D-06은 신규 Baseline·신규 환경 구축 허용이며 현재 원격 DB 삭제·초기화 승인이 아니다. 배포된 마이그레이션 파일 169개는 아카이브로 보존한다.
 - **Expo 모바일 제거와 웹 유지·전환은 별도 트랙이다**(D-07/D-09). 모바일 제거 PR이 웹 빌드를 깨면 안 되며 두 트랙의 게이트는 독립이다.
@@ -14,7 +14,7 @@
 - Demo 서비스와 테스트 fixture는 유효한 개발·검증 수단이므로 유지한다.
 - 상태: `READY`=의존성·대체·검증 확인, `BLOCKED`=대체 구현/선행 작업 필요, `OWNER_APPROVAL`=제품·운영 결정 필요, `UNKNOWN`=안전한 삭제 여부 확인 불가, `DONE`=삭제 완료. 디자인 지침 폐기(OD-17)와 물리적 파일 삭제는 구분해 기록한다: 지침 폐기는 즉시 효력이 있고, 런타임 의존 자산의 물리 삭제만 Phase 8로 이관한다.
 
-**RM-01은 PR #51에서 삭제 완료됐다.** RM-01~RM-28 재평가 집계(삭제 전 기준): READY 1(RM-01, 삭제 완료) / BLOCKED 22 / OWNER_APPROVAL 4 (RM-09, RM-19, RM-23, RM-26) / UNKNOWN 1 (RM-15의 구 환경 외부 등록 부분 — baseline 관점에서는 EXCLUDE 확정). RM-29~RM-36은 전부 BLOCKED이며, OD-17 디자인 자산 RM-37(삭제 완료)과 RM-38(Phase 8 BLOCKED)을 추가해 총 38건이다. **36건은 독립 작업 수가 아니다**: RM-36은 RM-14의 실행 분리이며 RM-10~RM-13·RM-24(EXCLUDE분)는 RM-36의 부분집합, RM-16은 RM-33의 부분집합, RM-07의 `@portone/browser-sdk`는 RM-32에 흡수된다. 집계는 항목 수이지 작업량이 아니다.
+**RM-01은 PR #51에서 삭제 완료됐다.** RM-01~RM-28 재평가 집계(삭제 전 기준): READY 1(RM-01, 삭제 완료) / BLOCKED 22 / OWNER_APPROVAL 4 (RM-09, RM-19, RM-23, RM-26) / UNKNOWN 1 (RM-15의 구 환경 외부 등록 부분 — baseline 관점에서는 EXCLUDE 확정). RM-29~RM-36은 전부 BLOCKED이며, OD-17 디자인 자산 RM-37(삭제 완료)과 RM-38(Phase 8 BLOCKED), 연락처 회원 조회 폐기 RM-39(2026-12-20 OD-07 결정, BLOCKED)를 추가해 총 39건이다. **36건은 독립 작업 수가 아니다**: RM-36은 RM-14의 실행 분리이며 RM-10~RM-13·RM-24(EXCLUDE분)는 RM-36의 부분집합, RM-16은 RM-33의 부분집합, RM-07의 `@portone/browser-sdk`는 RM-32에 흡수된다. 집계는 항목 수이지 작업량이 아니다.
 
 | Removal ID | 유형 | Path/Object | Reason | Current Consumers | Replacement | Preconditions | Data Impact | Risk | Verification | Target Phase | Status |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -57,14 +57,15 @@
 
 | RM-37 | repo | `docs/REEL_DESIGN_SPEC.md`, `docs/VISUAL_DESIGN_SPEC.md` (레거시 디자인 전용 문서) | OD-17 확정: `ios/` 내부 SwiftUI 디자인 체계가 유일한 UI/UX 정본, `ios/` 외부 디자인 지침 폐기 | 문서 링크만 (활성: `docs/README.md`, `docs/DESIGN_SYSTEM.md`; 역사: V17.0 계열 3건). 코드·CI 참조 0 | `ios/README.md`와 `ios/Reel/` SwiftUI 구현 | 비디자인 사실(스토어용 고해상도 로고 원본 확인 TODO, slug/scheme/bundle ID 호환성 서술)을 design-cleanup.md에 이관하고 활성·역사 문서 링크를 정리한 뒤 삭제 | 없음 | P3 | 레포 전체 참조 grep 0(마이그레이션·closure 기록 제외) + 링크 검사 | Phase 1.5 (동결 게이트 PR) | DONE |
 | RM-38 | repo | Expo 디자인 런타임 자산: `frontend/src/design/*`(토큰·테마·CSS), `frontend/src/components/{ui.tsx,ui/*,glass.tsx,photos.tsx}`, `frontend/assets/generated/*` 유지분 | OD-17 확정으로 디자인 정본 지위 폐기. 단 현행 Expo·웹 실행과 CI(`scripts/check-design.mjs`)가 직접 참조 | `@/design` import, 컴포넌트 참조 다수, `check-design.mjs` 토큰 검사 | `ios/` SwiftUI 디자인 체계 (신규 디자인은 여기서만 판단) | Expo 모바일 제거 게이트(RM-28) 충족과 같은 PR에서 물리 삭제. RM-28의 부분집합이며, 그 전까지 신규 SwiftUI·웹 디자인의 참조 기준으로 사용하지 않음 | 없음 | P2 | 참조 grep 0 + Full CI green | Phase 8 | BLOCKED |
+| RM-39 | 양쪽 | 연락처 회원 조회 잔재: Swift 연락처 회원 조회 UI·mock(`FriendStepView.swift` 가입한 친구 프로필 표시, `OnboardingService.member`), 연락처 조회 opt-in 설정·객체, C-06 계약 표면 | F-23/C-06 폐기 (2026-12-20 OD-07 결정). baseline-EXCLUDE + repo 삭제 | Swift 온보딩 친구 단계, 공개 범위 설정 | 전화번호 직접 입력 초대(F-22/C-07)와 지인 차단(F-24/C-39) 유지. 대체 검색 경로는 신설하지 않음 | B8에서 F-23 관련 객체의 baseline 포함 여부와 A11 EXCLUDE 116건 포함 여부를 객체 단위로 재확인. **지인 차단의 `contact_privacy`/`contact_blocks` 해시 비교 공유분은 보호 목록으로 분리해 삭제하지 않는다.** 기존 backend가 ABSENT이고 Swift mock 중심이므로 DB 객체 삭제로 과장하지 않는다 | 없음 (신규 환경에 조회 데이터 없음) | P2 | baseline 인벤토리에 연락처 조회 액션·opt-in 객체 부재, 지인 차단 해시 객체 보호 분리 확인, Swift 조회 UI·mock 참조 grep 0 | Phase 2B 결정(B8 확정) → Phase 4 repo 정리 | BLOCKED |
 
 ## Expo 모바일 제거 게이트 (RM-28 선행 조건, D-07/D-09)
 
 전부 충족되기 전에는 Expo 모바일을 제거하지 않는다. 웹 트랙(RM-27)은 독립 게이트로 병행한다.
 
-- [ ] REQUIRED 기능이 Swift에서 구현·검증됨 (D-02 매칭 흐름 포함; 미구현은 OD 폐기/연기 기록)
-- [ ] Swift가 새 환경에서 가입→초대→팀(≤4)→후보·투표·상호 선택→그룹→채팅→동의→크레딧 예치→체크인 여정을 실기기/스테이징 검증
-- [ ] PASS 게이트(D-04)가 매칭 진입에서 서버 강제됨이 검증됨
+- [ ] REQUIRED 44개 기능이 Swift에서 구현·검증됨 (D-02 매칭 흐름, 후보 단계 사진 공개, 72시간 약속 기한, 만남 후 호감·Friendship 포함; 미구현은 OD 폐기/연기 기록)
+- [ ] Swift가 새 환경에서 가입→초대→팀(≤4)→조건 승인·명시적 매칭 시작→후보(사진 공개)·투표·상호 선택→그룹(72시간 약속 기한)→채팅→약속 동의·크레딧 예치→체크인→호감·Friendship 여정을 실기기/스테이징 검증
+- [ ] PASS·얼굴 확인 게이트(D-04, OD-03 결정)가 매칭 진입에서 서버 강제됨이 검증됨
 - [ ] 유효한 비즈니스 규칙·테스트·에셋 이전 완료 (아래 대체 조건)
 - [ ] 계약 정본이 Phase 2B 계약으로 이전되고 액션 전수 대조 완료 (zod는 정본이 아님)
 - [ ] 웹 트랙이 독립 가동 중 (유입/가입/체험/초대/콜백/association/법적 페이지) — 모바일 제거가 웹을 깨지 않음
@@ -73,7 +74,7 @@
 
 ## 대체 조건 (삭제 전 이전해야 하는 것)
 
-- **비즈니스 규칙**: 크레딧 원장 규칙(D-08 재사용), 팀매칭 투표·상호 선택·차단 제외(D-02), PASS 게이트(D-04), 동의 버전·공개 범위, 체크인 판정, 푸시 fence·목적지 허용목록. Phase 2A 규칙 카탈로그로 추출하고 출처를 붙인다.
+- **비즈니스 규칙**: 크레딧 원장 규칙(D-08 재사용), 팀매칭 투표·상호 선택·차단 제외(D-02), PASS·얼굴 확인 게이트(D-04, OD-03 결정), 후보 사진 인가(OD-07 결정), Team/Group/Friendship 독립과 72시간 약속 기한(OD-10 결정), 조건 버전 승인(OD-09 결정), 동의 버전·공개 범위, 체크인 판정, 푸시 fence·목적지 허용목록. Phase 2A 규칙 카탈로그로 추출하고 출처를 붙인다.
 - **테스트**: unit 규칙·e2e 여정은 Swift/백엔드 테스트로 이식하거나 DB/계약 테스트로 대체한다. integration 유효 시나리오는 [02 §12.3](02_CODEBASE_AUDIT.md) 포팅 계획을 따른다. 결제 테스트는 RM-32와 함께 폐기하되 PASS 테스트는 유지한다.
 - **에셋**: 아이콘/로고 원본, 예시 사진, 통신 알림 확장은 Xcode 타깃과 웹(OG/파비콘) 양쪽 이전 확인 후에만 원본을 삭제한다.
 - **웹 기능**: 초대 랜딩, auth-callback, association 파일, 약관/개인정보/지원 URL, PASS 웹 흐름, 가입/체험 표면(D-09)이 전환 트랙에서 동작 검증된 뒤에만 Expo 웹 빌드 경로를 제거한다.
@@ -84,5 +85,6 @@
 - 마이그레이션 파일 169개: 적용 이력으로 아카이브 보존. baseline-EXCLUDE는 미포함이지 파일 삭제가 아니다.
 - 버전 보고서 99개 + docs 이미지 38개: 링크 안정성 정책상 제자리 보존.
 - `ios/` 내부 디자인 파일과 SwiftUI 구현: OD-17 UI/UX 정본으로 보호하며, 레거시 디자인 정리 과정에서 수정·삭제하지 않는다. `docs/DESIGN_SYSTEM.md`의 역사 섹션과 서울 지도 경계 데이터 출처 표기(geoBoundaries KOR ADM2, City Population, CC BY 3.0)는 폐기 배너와 함께 보존한다.
+- **지인 차단 공유분**: `contact_privacy` RPC와 `contact_blocks` 해시 비교 객체는 F-24 유지 확정(2026-12-20 OD-07 결정)으로 보호한다. RM-39 실행 시 연락처 조회 opt-in 객체와 분리해 삭제하지 않는다.
 - Demo 서비스/fixture, 유효한 integration 시나리오: 검증 수단으로 유지.
 - 크레딧 원장 규칙과 출시 후 원장 기록: 보존 정책은 OD-14로 확정한다. 기존 환경 데이터는 D-06으로 보존 의무가 없으나, 환경 종료·삭제는 별도 승인이다.
