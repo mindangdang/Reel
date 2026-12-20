@@ -22,9 +22,9 @@ B1 CreditAccount/LedgerEntry/EscrowHold 그대로 유지; CreditOperation(업무
 | BL-01 | A,H >=0, 정수 C; lock 후 조건부 projection 승인 및 CHECK. 음수 숨기기 금지 | INV-16 |
 | BL-02 | A=sum(delta_available), H=sum(delta_held), T=sum(delta_available+delta_held); 생성 0/0 또는 승인된 opening operation. 원장/투영 동시 커밋 | INV-16 |
 | BL-03 | 같은 canonical operation 한 번만 효과, 동일 payload 재생, 다른 payload conflict, 판정/dedupe 영속 | INV-15/16 |
-| BL-04 | H=sum(amount of HELD holds), 각 hold 정확히 하나의 HOLD entry; 버전/참가자 고유 | INV-14/15 |
+| BL-04 | Hold 고유성 (entry_id,account_id), Held=live Hold 합; 배정 승계는 금액/원본 불변, 새 차감 아님 | INV-15/16/31/32 |
 | BL-05 | hold당 최초 종결 하나(RETURN/FORFEIT 상호 배타); 몰수는 H에서만 제거, A 재차감 없음. 승인된 정정은 별개 revision/linked entry | INV-15 |
-| BL-06 | 약속 성립과 전원 hold/동의/예약 동일 transaction, 부분 상태 커밋 없음. 최신 버전 및 기한 검사 | INV-13/14/15/25 |
+| BL-06 | START에서 2인 승인 후 2 Hold/분개/entry 원자 commit; 부족 대기에는 0 Hold. ASSIGN 승계와 END 전액 반환 상호 배타; 일정 예약·자동 성립 원자 | INV-25/31/32/33 |
 | BL-07 | 보존된 원장에는 actor kind, source event stable ref, policy version, 시간, operation/reversal 연결. 읽기/쓰기 최소 권한 | INV-16/24/29 |
 | BL-08 | 현금 객체로의 유지 의존성 없음, PASS 공유 보호 | INV-17 |
 | BL-09 | Team/Group 종료나 계정 삭제가 기존 미정산 의무/타인 원장 삭제하지 않음 | INV-12/26/29 |

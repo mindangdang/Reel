@@ -1,5 +1,7 @@
 # Decision Register — 신규 Owner Decision 반영 기록 (B1 / 2B-01)
 
+> **Q11~Q13 Delta (기준선 #75):** 이전 통합/제안의 충돌 항목은 역사 기록이며 현재 목표 계약은 [공동 경계](../state-concurrency/transaction-boundaries.md) 및 [RTD](../api-contracts/remaining-technical-decisions.md) 우선. 정책 미결정·실행 NOT_RUN·공식 Gate 유지.
+
 2026-12-20 Owner가 확정한 OD-02/03/07/09/10 핵심 정책(B1, PR #68 병합)과 Q1~Q10 Owner Decision(§6), 같은 날 저녁 Q11~Q13 Owner Decision(§7)을 정본에 반영한 기록이다. §6 기준선은 main `198a572`(PR #68 병합, B1 MERGED/COMPLETE), §7 기준선은 main `a1253a0`(PR #74 병합)이다. Q11~Q13은 기존 결정 기록을 삭제하지 않고 충돌 부분만 supersede하며, 관계는 §7 대조표가 정본이다. 기존 정본과 충돌하는 경우 아래 명시적 결정이 우선한다. 다섯 건 모두 잔여 질문이 남아 `PARTIALLY_RESOLVED`를 유지하며, 어느 것도 `RESOLVED`로 올리지 않았다. 미결정 항목은 `PENDING_DECISION`으로 표기하고 해결 조건과 담당 Task를 연결한다.
 
 ## 1. 신규 결정과 반영 위치
@@ -322,3 +324,6 @@ Q1~Q10 변경 파일은 §6 대조표와 PR 본문을 따른다.
 | Q13 | 01 §2.3·F-34/F-38/F-39·OD-10, 03 C-28/C-29/C-54/C-56/C-58·§6, 04 RM-28 게이트, 05 2B-02/5-4/6-3/6-9, INV-33, matching-policy-delta | Q5 전면 supersede, Q1 검사 시점 이동 | OD-01/OD-10 PARTIALLY_RESOLVED 유지 |
 
 집계 재계산(실제 변경 행 기준): Feature 총 63(REQUIRED 44/UNDECIDED 9/RETIRED 10, 재정의만 있고 분류 변화 없음), Contract 총 71(변경 35/무변경 6/폐기·보류 8/신규 22, 유지 63, 재정의만 있고 집계 변화 없음), RM 총 39 변화 없음. OD는 RESOLVED 2/PARTIALLY_RESOLVED 18/OPEN 2/DEFERRED 1로 변화 없음. 불변식은 INV-01~29에서 INV-01~33으로 확장됐다(INV-13/14 SUPERSEDED, INV-30~33 신설, 근거는 [invariants.md](invariants.md)). 규칙 278건 집계는 변화 없고 영향 ID는 matching-policy-delta 영향 등록부가 정본이다.
+
+## 8. Q11~Q13 기술 계약 Delta 기록
+신규 Owner 정책 확정 없음. 공동 transaction 및 RTD 설계 선택은 [경계](../state-concurrency/transaction-boundaries.md), [RTD](../api-contracts/remaining-technical-decisions.md), 잔여 정책·blocker [PD](../matching-policy-delta/pending-decisions.md). 정책 파라미터 미설정 분기는 비활성. Gate 1 이관 유지; B4 COMPLETE, R-04 폐쇄, Gate 2 GO 아님.

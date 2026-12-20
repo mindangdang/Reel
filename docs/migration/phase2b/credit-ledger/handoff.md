@@ -1,5 +1,7 @@
 # 인수인계 / 개인정보 기술 경계
 
+> **Q11~Q13 Delta (기준선 #75):** 이전 통합/제안의 충돌 항목은 역사 기록이며 현재 목표 계약은 [공동 경계](../state-concurrency/transaction-boundaries.md) 및 [RTD](../api-contracts/remaining-technical-decisions.md) 우선. 정책 미결정·실행 NOT_RUN·공식 Gate 유지.
+
 ## 개인정보·삭제 (B9 기술 검토 제안)
 
 [B9 retention](../privacy/retention-policy.md), [account deletion](../privacy/account-deletion-policy.md), [B3 threat model](../security/threat-model.md): Q10 식별정보 삭제 기본/법적·회계적·안전상 필수 보존 별도; 범위·기간 미확정. 원장은 opaque credit_subject_id, account/operation/entry/hold IDs, version, amount, reason_code, timestamp, minimal outcome 및 policy ref만; user_id/phone/auth id/name/GPS/photo/채팅/이의 원문을 원장/로그/metric/error/idempotency snapshot에 저장하지 않음. 원천 event stable ref는 필요한 범위의 비식별 참조, Group/APPT/Attendance의 공유 감사 ref와 콘텐츠·개인 식별 매핑 분리. Pseudonym은 재식별 가능성이 있으므로 익명화 완료로 단정 금지. 이의 원문은 별 접근제한 저장소, 참조만 남김. access/retention 승인 전 기간 지정 금지.
@@ -28,3 +30,6 @@
 - 03 C-29/C-30/C-41/C-57/C-68 & §4.1: available/held vector, append-only+sync projection, in-transaction batch, version/intent key, read DTO, no cash.
 - 05 2B-05/2C-04/6-4 및 06 B5: B2 merged, B5 PARTIAL 설계 제출; C4 skeleton vs Phase6 actual closure 증거; R-04/GAP-027 open. B1 INV-14~17/29는 유지, BL 구현 사양 연결 제안. B4 patch 별도 적용.
 - Phase 2A A7/A11/A12는 역사적 증거로 보존, 수정 없음. No automatic merge, infra/provider call/CI or product implementation 없음.
+
+## 현재 인수인계 (#75 이후 Delta)
+B2/B5 공동 경계와 B4 RTD 설계 반영; B5 PARTIAL, B4 REVIEW_PENDING(공식 COMPLETE 아님). B3: 모든 writer/guard·grants, 투표/예치 승인 인가, 현재 auth replay·worker 인증. B6: durable candidate notice/dispatch basis·lease/fence/ACK; B9: vote audience/approval/hold/예약 데이터 보존·PII 없는 tombstone. B8/C4: 새 entry Hold 및 END/ASSIGN/settlement roots 포함/제외·현금 경로 독립 폐쇄 실제 근거. [PD 준비 분류](../matching-policy-delta/pending-decisions.md), [QV](../state-concurrency/concurrency-test-matrix.md); Gate 1 DEP-G1-01/02, R-24 및 Gate 2 유지.

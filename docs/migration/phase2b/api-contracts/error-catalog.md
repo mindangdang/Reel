@@ -1,5 +1,7 @@
 # B4(2B-03) 워크스트림 C — 오류 카탈로그
 
+> **Q11~Q13 Delta (기준선 #75):** 이전 통합/제안의 충돌 항목은 역사 기록이며 현재 목표 계약은 [공동 경계](../state-concurrency/transaction-boundaries.md) 및 [RTD](../api-contracts/remaining-technical-decisions.md) 우선. 정책 미결정·실행 NOT_RUN·공식 Gate 유지.
+
 - 기준선: main `83f239e` (PR #73 B5 병합; PR #72 B2 통합). 상태 INTEGRATED / CODEX_REVIEW_PENDING. PR #70 산출물의 제안 정책을 확정 계약으로 승격하지 않는다. 공통 규약은 [common-conventions.md](common-conventions.md), 멱등성은 [idempotency-matrix.md](idempotency-matrix.md), 의존성은 [dependency-register.md](dependency-register.md)를 따른다.
 - 이 카탈로그는 B4 워크스트림 B(API 카탈로그)가 액션별 오류를 참조할 때 쓰는 코드 명칭의 정본이다. 액션별 적용 코드는 워크스트림 B가 이 목록에서 선택하며, 새 코드가 필요하면 이 문서에 먼저 추가한다.
 
@@ -175,3 +177,6 @@
 - 우선순위 대분류는 형식·인증 → 현재 인가 → replay/hash → 시간/종료 → 버전 → 상태·정책 → 업무 제약으로 B2/B5가 합의했다. 동순위 세부와 HTTP status·SQLSTATE 매핑은 RTD-03으로 미확정이다.
 - 개인정보: `INSUFFICIENT_CREDITS` details는 본인의 필요량·가용량만 담고, 타 참여자 부족 시 누구인지 특정하지 않는다. `SCHEDULE_CONFLICT`는 본인 일정 충돌 여부만 알리고 타 Group·시간을 노출하지 않는다. `TEAM_LIMIT_REACHED`는 본인 상한 안내만 담는다.
 - retryable 분류는 transient(직렬화 실패·교착·잠금 시간 초과·공급자 일시 장애)와 definitive(인가·상태·정책·잔액)를 구분한다. definitive 오류의 receipt 저장 여부는 RTD-01 미합의다.
+
+## Q11~Q13 현재 오류 계약
+APPOINTMENT_DEADLINE_EXCEEDED RETIRED(역사 코드만). APPROVAL_INCOMPLETE: 조건/예치 승인; INSUFFICIENT_CREDITS: 시작에서는 balance_wait 성공 및 own reason만; ESCROW_FAILED: 원자 START/END 내부 실패; SCHEDULE_CONFLICT 내부 ASSIGN 또는 본인 조율 충돌; APPOINTMENT_VERSION_MISMATCH는 detail/attempt revision 입력에 한정; ROUND_CLOSED는 후보/entry 종료 또는 확정 후 수정. RTD-03 우선순위·비노출·status 적용. Persisted business error는 outer receipt commit 가능한 envelope, transient는 전체 rollback. POLICY_NOT_DECIDED 미승인 분기; 타인 사유는 generic INVALID_STATE 또는 RESOURCE_NOT_FOUND(인가 부재).

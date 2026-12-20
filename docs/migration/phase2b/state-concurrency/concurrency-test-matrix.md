@@ -24,3 +24,27 @@ Phase 3~6의 실제 writer/RPC가 생긴 뒤 실행한다. 두 독립 DB 연결 
 | C18 | 같은 키 동시 요청, 다른 의미 payload, 다른 대상·actor, 성공 replay 전 인가 철회; `40001/40P01` 주입 | 결과 재생 1세트, 422 충돌, scope 격리, 이전 페이로드 비노출. transient 전체 재시도에서 중복 효과 0 | 각 쓰기 Task |
 
 현재 증거 범위는 설계 문서와 참조 검증이다. PostgreSQL/RPC 경쟁 결과는 구현 인수 증거로 별도 제출한다.
+
+## Q11~Q13 executable acceptance specification (NOT_RUN)
+
+기존 C04/07/08/09/10/14/16/17의 충돌 부분 및 C11/12(폐기)는 아래로 대체한다. 실제 구현 시 isolated PostgreSQL 두 connection, deterministic barrier(락 획득 전/후/commit 전), DB test clock/deadline fixture, 순서 양방향 및 반복, 별도 reader로 commit 후 상태·분개·projection·outbox 확인. 테스트 전 고정 synthetic policy version(실제품 정책 아님), four distinct users A/B/C/D, teams AB/CD, 동일 조건/candidate generation, 각 A=100,H=0, Hold 60 가정. 실패 주입은 test-only transaction exception, 외부 provider fake; 실서비스 DB 금지.
+
+| ID/invariant | 입력/경합 | 기대 결과 및 assertion | slice |
+|---|---|---|---|
+| QV01 INV-30 | A yes; notice intent 존재, dispatch 없음→clock+6h; qualifying fact 후 deadline-1ms B no 경합 및 deadline worker; 역순, exact deadline | intent만으로 승인 0; t < deadline B no 먼저면 blocked; t >= deadline predicate 충족이면 worker 지연/요청 순서와 무관하게 immutable approved 및 변경 거부, 무단 단축 없음. stale generation/round seal rejected | 5-3/B6 |
+| QV02 INV-30 | A/B yes 동시에 동일 후보, duplicate worker/keys; A withdraw vs B yes | 두 yes 먼저 approved 1, 이후 철회 거부; withdraw 먼저면 두 yes 확정 금지. 팀 승인 outbox dedupe 1, Group 0 | 5-3 |
+| QV03 INV-31 | 두 escrow approvals, A withdraw vs START | 철회 먼저면 0 Hold, START 먼저면 2 Hold(철회는 END 별도); approval만으로 분개 0 | 5-1 |
+| QV04 INV-31/BL-06 | A=100 B=59; start; B grant→100, 승인된 retry new key | balance_wait 0 hold/ledger, 같은 key 대기 replay; new key 2 holds, A/B=40,H=60; fail between legs rollback | 5-1/C4 |
+| QV05 INV-31/BL-02 | A in AB, AC; both hold 60, A=100; reverse participant order | 1 queued/1 wait, A=40/H=60, other losing partner unchanged; no deadlock unhandled/negative. A=120 variant both succeed different entry | 5-1/C4 |
+| QV06 INV-32 | two held entries, mutual approvals; ASSIGN vs END AB simultaneous | END first AB two RETURN and no assignment; ASSIGN first four holds inherited, END zero; hold amounts/settlement unique | 5-4/5-5 |
+| QV07 INV-25/33 | two four-person assignments sharing A only (7 distinct users) across separate Round; A>=120, all 4 entries each 2 Holds already committed (8 Hold rows); intersecting ranges, reverse locks; adjacent range case | max one overlapping reservation, loser no group/appointment, existing Hold remain until actual END; adjacent allowed for fixture policy | 5-4 |
+| QV08 INV-32/33 | ASSIGN inject failures after slots, after 2 reservations, after group/appointment, after hold transfer, after outbox | before commit no assignment/slot/reservations/group/appointment/outbox; 4 original holds unchanged; retry succeeds once | 5-4 |
+| QV09 BL-03/INV-31/33 | disconnect after START/ASSIGN/END commit; same key and same payload; different key same canonical, changed payload | same authorized result; no duplicate effects even different key/TTL; hash conflict 422; revoked actor no replay. definitive error new key after recovery vs transient same key | C2/C4/5-1/5-4 |
+| QV10 INV-32/BL-05 | same Hold cancel vs attendance 서로 다른 source id/revision의 RETURN/FORFEIT workers, stale obligation pointer/revision, duplicate delivery, ack loss; re-run after terminal | only authorized latest direction, 1 terminal settlement/ledger, H=0; A delta exactly original if return; no-op duplicate, correction separate | 6-4/C4 |
+| QV11 INV-29/32 | Group close or deleted account before pending settlement worker, also Team disband before ASSIGN | closed media denied, pending obligation retained and system settles; preassignment END refund; no new posting after revoke | 6-4/B3/B9 |
+| QV12 INV-05/18/29 | nonmember guesses ID, revoked candidate/photo relation, altered JWT, partner insufficient/schedule collision, stale receipt after revoke | indistinguishable missing/unauthorized; no raw balance/schedule/vote/photo/receipt leak; new URL denied; logs/outbox no PII; existing URL policy test | B3/B9/5-2/5-4 |
+| QV13 INV-33 | assignment details pending, advance 72h, check-in/no-show request, detail change collides | formed persists, no auto forfeiture; only policy-authorized eligibility; conflict keeps old reservations & details | 6-3/6-5 |
+| QV14 BL-01/02 | 2^53±1, Int64 bounds / overflow, negative A, malformed decimal incl leading zero; Swift/Web roundtrip | decimal-string exact, malformed/range errors, ledger/projection rollback, no float truncation | C4 |
+| QV15 INV-22/30 | outbox duplicate claim, expired lease/fence, provider unknown send/ack loss, relation revoke | business event 1; provider duplicates possible but dedupe recipient event, stale completion no dispatch fact, unresolved basis cannot start silence clock | B6/5-3 |
+
+모든 시나리오 NOT_RUN. 기존 unaffected 행은 유지. 실제 DDL/fixture/CI는 해당 slice 구현에서 연결한다.

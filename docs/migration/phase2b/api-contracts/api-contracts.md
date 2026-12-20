@@ -1,5 +1,7 @@
 # Phase 2B B4(2B-03) 워크스트림 B — TO-BE API 계약 설계 근거
 
+> **Q11~Q13 Delta (기준선 #75):** 이전 통합/제안의 충돌 항목은 역사 기록이며 현재 목표 계약은 [공동 경계](../state-concurrency/transaction-boundaries.md) 및 [RTD](../api-contracts/remaining-technical-decisions.md) 우선. 정책 미결정·실행 NOT_RUN·공식 Gate 유지.
+
 - 기준선: main `83f239e` (PR #73 B5 병합; PR #72 B2, PR #71 B4 초안, PR #70 B9 privacy PARTIAL/REVIEW + B3 security DRAFT, Q1~Q10 반영). B2/B5 통합 내역은 [integration-patch-register.md](integration-patch-register.md), 잔여 기술 결정은 [remaining-technical-decisions.md](remaining-technical-decisions.md). 집계 재계산 확인: Feature 63(REQUIRED 44/UNDECIDED 9/RETIRED 10), Contract 71(변경 35/무변경 6/폐기·보류 8/신규 22, 유지 63) — `phase2b/domain-model/traceability.json` meta 및 01/03 정본과 일치.
 - 기계 판독 정본은 같은 디렉터리의 `api-catalog.json`이다. 이 문서는 도메인별 설계 근거와 흐름만 설명하고 카탈로그를 중복 나열하지 않는다. API별 전 필드(호출 주체, transport/endpoint 후보, 요청/응답 스키마, 인증, 관계 인가, 선행/후행 상태, 부작용, 오류 코드, 멱등성, Feature/Contract/Rule/INV/OD 참조, 구현 Task, 확정 수준, 기존 API 관계)는 JSON에 있다.
 - 상태: **INTEGRATED / CODEX_REVIEW_PENDING**. B2(상태·동시성)·B5(원장, PARTIAL) 병합 설계의 합의된 기술 결정을 통합했고, PR #70 B9/B3 제안 정책은 확정 계약으로 승격하지 않았다. 타 패키지 설계가 차단이면 `PENDING_DEPENDENCY`, Owner 정책이 스키마·전이를 좌우하면 `PENDING_DECISION`, B2/B5 통합 후 Codex 최종 검증만 남으면 `PROPOSED`로 표시했다. 공식 B4 COMPLETE가 아니다. endpoint/RPC 명칭은 전부 후보이며, 확정 수준 `CONFIRMED`도 정책·계약 의미의 확정일 뿐 명칭 확정이 아니다.
@@ -145,3 +147,6 @@ PR #70 병합 산출물 `phase2b/privacy/`(8파일, B9 PARTIAL/REVIEW)와 `phase
 - 개인정보: 타인 잔액·예치 상세·일정·상대 팀 상한 상태는 응답과 오류 details에 노출하지 않는다. 초대 응답의 채널·회원 여부 단서를 제거하고, 초대 미리보기는 유효/만료만 구분한다.
 - 규칙 연결: TEAM 29/29, CREDIT 001~017 중 16/17 연결(CREDIT-009 조건부 제외). 규칙 참조 빈 API 35→13건. 연결은 목표 계약 참조이며 증거 수준을 승격하지 않는다.
 - 미합의 유지: 실패 receipt 저장·TTL·키 운반, 오류 우선순위 세부·HTTP status, 정수 직렬화, transport·worker 수치, signed URL 방식은 [remaining-technical-decisions.md](remaining-technical-decisions.md) RTD-01~10으로 Codex에 넘긴다. R-04/GAP-027/DEP-G1-01과 운영 UNKNOWN 5건 이관은 유지한다.
+
+## Q11~Q13 현재 계약
+카탈로그의 COND-07 본인 승인/철회/상태 및 COND-04 START/대기, MATCH-04 후보별 vote, MATCH-01/05 read 및 OPS-09 resolve/ASSIGN/END, CREDIT-02 2인 private batch, CREDIT-03 typed settlement, APPT-01 detail 조율 전용, APPT-02 RETIRED(호출 금지)가 정본이다. 이전 4인 동의와 72h, appointment-version hold key는 모두 superseded. APPT-03/GROUP-01/07 formed 및 detail/판정/몰수 가능 상태를 분리한다. 신규 계약의 정책 분기는 승인 전 비활성.

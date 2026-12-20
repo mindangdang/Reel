@@ -1,5 +1,7 @@
 # 05. Migration Plan (Phase 1.5 재수립본, FIX 반영)
 
+> **Q11~Q13 Delta (기준선 #75):** #75 merge c0690ab 이후 B2/B5 공동 경계 및 B4 핵심 기술 계약 설계 수정안. [잔여 blocker](phase2b/matching-policy-delta/pending-decisions.md)와 [실행 검증 명세](phase2b/state-concurrency/concurrency-test-matrix.md) 참조. 기존 공식 인수 조건/의존/Gate 변경 없음.
+
 > 기준선: main `8d119cf` (PR #47·#48 병합, main CI green). 확정 결정 D-01~D-13이 기존 계획을 override한다. Phase 1.5 동결 게이트 재검증 기준선은 main `9d7534d` (PR #50~#53 병합)이며, 판정 근거는 [phase2a/preflight/freeze-gate-closure.md](phase2a/preflight/freeze-gate-closure.md)에 있다.
 > ID 체계: `F-` `C-` `TD-` `RM-` `T-`(기존 작업) `OD-` `D-` `MT-`, 신규 작업은 Phase 접두 ID(1.5-1, 2A-01, 3-1 등)를 쓴다.
 > 규모 선언: Feature 63개(REQUIRED 44, F-23 폐기), 계약 71개(C-01~C-71, 폐기·보류 8개(C-06·C-18·C-35 조건부·C-45~C-49) 제외 유지 63개, 조건부 C-35/C-69는 결정 시 착지), OD 23개(RESOLVED 2 / PARTIALLY_RESOLVED 18 / OPEN 2 / DEFERRED 1, OD-13은 Q8/Q10으로 OPEN에서 이동), RM 39개(RM-39 연락처 회원 조회 폐기 신설), 기존 Task 64개 disposition, **신규 task 총 92개**(1.5: 5 / 2A: 11 / 2B: 10 / 2C: 11 / 3: 12 / 4: 12 / 5: 8 / 6: 11 / 7: 3 / 8: 6 / 9: 3). 감사 인벤토리 919개 파일은 감사 기준선 `b28752f` 값이며 현재 main 추적 파일 수와 다르다.
@@ -154,7 +156,7 @@ Phase 1.5에도 실행 단위 task 표를 둔다. T-003/T-004/T-005/T-006/T-008�
 
 **2B의 범위는 횡단 규칙 + 계약 골격이다.** 전 도메인 ERD·전 액션 계약·전 상태머신을 2B에서 확정하지 않는다. 도메인 상세(스키마·계약·전이)는 각 Phase 3~6 슬라이스의 첫 단계(Contract)에서 2B 횡단 규칙을 전제로 확정한다. 2B 산출물이 실행 그래프에서 고립되지 않도록 후속 슬라이스가 2B-02/2B-05/2B-06/2B-09에 명시 의존한다(2B-02→5-1/5-3/6-3, 2B-05→2C-04/6-4, 2B-06→2C-07, 2B-09→2C-03/3-6/3-7). 전 task는 OD-23 결정(2A-11) 후에만 착수한다.
 
-진행 상태(2026-12-20 저녁, main `a1253a0`, PR #74 병합): B2(2B-02) 상태·동시성 설계와 B5(2B-05) 원장 설계(PARTIAL), B4(2B-03) B2/B5 통합본이 병합됐다. 같은 날 Q11~Q13 Owner Decision으로 B2/B5의 투표·예치·약속 부분은 Delta 설계가, B4는 Delta 후 재통합과 Codex 최종 검증이 필요하다(INTEGRATED / CODEX_REVIEW_PENDING, 최종 검증 보류). 이는 B4 COMPLETE나 Gate 2 GO가 아니며, Q11~Q13과 충돌하는 기존 설계 부분은 현재 목표 계약으로 사용하지 않는다([phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)). 후속 의무: B2/B5 Delta 병렬 설계와 공동 경계 검증, B4 Delta 재통합, B3/B6 writer·worker의 account guard·잠금 순서 준수, C4/5-1/6-4 원장·경합 실행 테스트, B8/C4 크레딧 독립 폐쇄 증거(R-04/GAP-027), 슬라이스별 R-24 증거 연결, C1 프로비저닝 전·8-4 종료 전 운영 UNKNOWN 5건 조회.
+진행 상태(#75 병합 `c0690ab` 기준): Q11~Q13 B2/B5 공동 TX 및 B4 Delta 설계 수정안을 제출했다. B4 COMPLETE/Gate 2 GO 아님. [검증 명세](phase2b/state-concurrency/concurrency-test-matrix.md), [RTD](phase2b/api-contracts/remaining-technical-decisions.md), [PD/blocker](phase2b/matching-policy-delta/pending-decisions.md). B3/B6 writer 및 worker guard, B8/C4 R-04/GAP-027 실제 폐쇄 증거, R-24 동결 조건, 운영 UNKNOWN 5건 이관은 유지.
 
 | Task ID | Phase | Goal | Target Files/Symbols | Implementation Method | Dependencies | Tests | Acceptance Criteria | Rollback | Priority |
 |---|---|---|---|---|---|---|---|---|---|

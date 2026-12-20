@@ -1,5 +1,7 @@
 # Phase 2B B4(2B-03) API 계약 — B2/B5 통합본
 
+> **Q11~Q13 Delta (기준선 #75):** 공동 TX 및 RTD 수정안은 [B2 공동 경계](../state-concurrency/transaction-boundaries.md), [RTD](../api-contracts/remaining-technical-decisions.md), [검증 QV](../state-concurrency/concurrency-test-matrix.md). 충돌 이전 규칙/기계 집계는 역사 기록; B4 COMPLETE/B5 폐쇄/Gate 2 GO 아님.
+
 > **상태 갱신(2026-12-20 저녁)**: 통합본은 PR #74로 병합됐으나 Q11~Q13 Owner Decision으로 B2/B5 Delta 후 재통합이 필요하고 최종 기술 검증은 그 뒤로 보류한다(INTEGRATED / CODEX_REVIEW_PENDING 유지, B4 COMPLETE 아님). 인수인계는 [../matching-policy-delta/b4-handoff.md](../matching-policy-delta/b4-handoff.md)를 따른다. 아래 계약 중 Q11~Q13과 충돌하는 부분은 현재 목표 계약으로 사용하지 않는다.
 
 - 기준선: `origin/main` `83f239e` (PR #73 B5 병합; PR #72 B2, PR #71 B4 초안, PR #70 B9 PARTIAL/REVIEW + B3 DRAFT, PR #69 Q1~Q10, PR #68 B1 MERGED/COMPLETE, Gate 1 GO 조건부 이관 유지, OD-23 Strategy B 확정)

@@ -1,5 +1,7 @@
 # B4(2B-03) 인수인계 — B2/B5 통합 후
 
+> **Q11~Q13 Delta (기준선 #75):** 이전 통합/제안의 충돌 항목은 역사 기록이며 현재 목표 계약은 [공동 경계](../state-concurrency/transaction-boundaries.md) 및 [RTD](../api-contracts/remaining-technical-decisions.md) 우선. 정책 미결정·실행 NOT_RUN·공식 Gate 유지.
+
 - 기준선: `origin/main` `83f239e` (PR #73 B5 병합). 브랜치 `phase2b/api-contracts-integration`.
 - 상태: **INTEGRATED / CODEX_REVIEW_PENDING**. 공식 B4 COMPLETE 선언이 아니며 Gate 2 GO를 선언하지 않는다. 병합은 Owner가 직접 수행한다.
 - 패치 처리: 91건 중 APPLIED 75, ALREADY_SATISFIED 1, CONFLICT 3, PENDING_DEPENDENCY 4, PENDING_DECISION 5, OUT_OF_SCOPE 3. 상세는 [integration-patch-register.md](integration-patch-register.md).
@@ -35,3 +37,6 @@
 - 실제 provider/staging/실기기 검증과 DB 경합·실패 주입 테스트는 수행하지 않았다(NOT_RUN). 설계 검증(B2 C01~C18, B5 TX-01~16/V-01~20)을 구현 검증으로 대체하지 않는다.
 - 수치 미결정(rate-limit, 보존 기간, 체크인 정확도, 크레딧 금액·상한)은 계약에 박지 않았다.
 - B5 PARTIAL, B3 DRAFT, B9 PARTIAL/REVIEW 상태를 유지한다.
+
+## 현재 인수인계 (#75 이후 Delta)
+B2/B5 공동 경계와 B4 RTD 설계 반영; B5 PARTIAL, B4 REVIEW_PENDING(공식 COMPLETE 아님). B3: 모든 writer/guard·grants, 투표/예치 승인 인가, 현재 auth replay·worker 인증. B6: durable candidate notice/dispatch basis·lease/fence/ACK; B9: vote audience/approval/hold/예약 데이터 보존·PII 없는 tombstone. B8/C4: 새 entry Hold 및 END/ASSIGN/settlement roots 포함/제외·현금 경로 독립 폐쇄 실제 근거. [PD 준비 분류](../matching-policy-delta/pending-decisions.md), [QV](../state-concurrency/concurrency-test-matrix.md); Gate 1 DEP-G1-01/02, R-24 및 Gate 2 유지.

@@ -1,5 +1,7 @@
 # B4(2B-03) 워크스트림 C — 공통 API 규약
 
+> **Q11~Q13 Delta (기준선 #75):** 이전 통합/제안의 충돌 항목은 역사 기록이며 현재 목표 계약은 [공동 경계](../state-concurrency/transaction-boundaries.md) 및 [RTD](../api-contracts/remaining-technical-decisions.md) 우선. 정책 미결정·실행 NOT_RUN·공식 Gate 유지.
+
 - 기준선: main `83f239e` (PR #73 B5 병합; PR #72 B2 통합). 상태 INTEGRATED / CODEX_REVIEW_PENDING. 입력 정본은 [01 제품 명세](../../01_PRODUCT_SPEC.md), [03 목표 아키텍처](../../03_TARGET_ARCHITECTURE.md)(특히 §2 권한 등급, §4 계약 매트릭스, §4.1 횡단 규칙), [B1 도메인 모델](../domain-model/domain-model.md)·[불변식 INV-01~29](../domain-model/invariants.md)·[결정 레지스터](../domain-model/decision-register.md)·[인수인계](../domain-model/handoff.md), [Phase 2A API 계약 인벤토리](../../phase2a/api-contracts/README.md)다.
 - 이 문서는 SwiftUI 앱과 웹 표면이 공유하는 계약 규약의 골격이다. 액션별 요청/응답 상세는 각 Phase 슬라이스 첫 단계에서 확정한다([05 2B-03 인수 기준](../../05_MIGRATION_PLAN.md)).
 - 표기: **[확정]**은 D-01~D-13, Q1~Q10, B1 불변식 등 이미 승인된 결정에서 도출되는 규약, **[제안]**은 기존 아키텍처와 호환되는 이 문서의 제안으로 B4 통합 리뷰에서 확정할 항목, **[의존]**은 B2/B3/B5/B9 또는 OD 결정 없이는 확정할 수 없어 [dependency-register.md](dependency-register.md)에 등록한 항목이다. PR #70 B9/B3 산출물은 PARTIAL/DRAFT·제안 표기를 존중해 증분 반영했고 제안 정책을 확정 기준으로 승격하지 않았다. B2/B5 병합 설계의 합의된 기술 결정은 §16에 통합했고, 미합의 선택은 [remaining-technical-decisions.md](remaining-technical-decisions.md)로 분리했다.
@@ -134,3 +136,6 @@
 - **[B2/B5 통합 설계 — Codex 최종 검증 대기]** worker claim/lease 트랜잭션은 업무 트랜잭션과 분리하고, queue ack는 업무 commit 후에만 한다. 중복 전달과 stale intent는 성공 no-op으로 수렴한다. lease·backoff 수치는 B6 의존이다.
 - **[B2/B5 통합 설계 — Codex 최종 검증 대기]** 일시 장애(직렬화 실패·교착·잠금 시간 초과·결과 불명 단절)는 같은 멱등 키로 전체 트랜잭션을 제한 내에서 재시도한다. 업무 실패 후 조건이 바뀌면 새 의도·새 키를 쓴다.
 - **[의존]** B3/B6 writer·worker의 guard 참여와 잠금 순서 준수 의무는 [dependency-register.md](dependency-register.md)에 등록했다. 실패 receipt 저장, TTL, 오류 우선순위 세부, HTTP status, 정수 직렬화는 RTD-01~04로 미확정 유지한다.
+
+## Q11~Q13 공통 규약
+RTD-01~07 결정 우선: UUID key 본문, canonical hash, authorized success/business error receipt envelope, transient same key retry, current auth before replay; credit bigint decimal string Swift Int64/Web BigInt; no direct table writes, worker/internal only; outbox intent와 dispatch 결과 분리. TTL·grants·worker 수치의 글로벌 선행 조건은 RTD 및 PD register에 둔다.

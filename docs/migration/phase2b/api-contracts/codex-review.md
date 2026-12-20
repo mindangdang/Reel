@@ -1,5 +1,7 @@
 # B4(2B-03) Codex 최종 기술 검증 패키지 — B2/B5 통합 후
 
+> **Q11~Q13 Delta (기준선 #75):** 이전 통합/제안의 충돌 항목은 역사 기록이며 현재 목표 계약은 [공동 경계](../state-concurrency/transaction-boundaries.md) 및 [RTD](../api-contracts/remaining-technical-decisions.md) 우선. 정책 미결정·실행 NOT_RUN·공식 Gate 유지.
+
 - 기준선: `origin/main` `83f239e` (PR #73 B5 병합; PR #72 B2, PR #71 B4 초안, PR #70 B9 PARTIAL/REVIEW + B3 DRAFT, PR #69 Q1~Q10, PR #68 B1 병합)
 - 상태: **INTEGRATED / CODEX_REVIEW_PENDING**. B2/B5 설계 검토와 패치 반영을 마쳤으나 공식 B4 COMPLETE가 아니며 Gate 2 GO를 선언하지 않는다.
 - 목적: 이미 해결된 문제를 재등록하지 않고, Codex가 결정해야 할 잔여 기술 쟁점만 압축한다. 패치 전수 기록은 [integration-patch-register.md](integration-patch-register.md), 잔여 결정 목록은 [remaining-technical-decisions.md](remaining-technical-decisions.md) RTD-01~10이다.
@@ -94,3 +96,16 @@
 - 필요한 결정: B6 설계에서 확정.
 - 근거·검증 기준: 중복 전달·ack 유실·lease 만료에서 효과 1회.
 - 후속 Task: B6(2B-06), 2C-07.
+
+## Q11~Q13 재검토 판정
+| REV | 계약 설계 판정 / 잔여 |
+|---|---|
+|01|REVIEWED: START/ASSIGN/END/DETAIL 단일 TX 및 private ledger function; RTD-05 grants 잔여|
+|02|REVIEWED: canonical key/receipt/retry; RTD-02 TTL/retention 잔여|
+|03|REVIEWED: sorted guard/lock, DB clock, QV01~10; RTD-08 range 정책 및 실행 잔여|
+|04|REVIEWED: TR-25/20/27 교체 및 TR-34/35/40~43 retired; R-24 freeze OPEN|
+|05|REVIEWED: 2 Hold/entry, typed settlement, terminal unique, RTD-04; R-04 실제 검증 미완|
+|06|PARTIAL: 현재 auth 전 replay/own-only, B3/B9 grants/retention/URL 잔여|
+|07|PARTIAL: RPC/Edge/internal boundary, B3/B7 객체 권한·웹 결정 잔여|
+|08|PARTIAL: durable outbox/worker CAS, B6 운영 수치·auth 및 실제 dispatch basis 잔여|
+실행 테스트·provider/staging 검증 없음; B4 COMPLETE 아님.

@@ -1,5 +1,7 @@
 # B2~B10 설계 인수인계 (B1 / 2B-01, Q1~Q10 반영)
 
+> **Q11~Q13 Delta (기준선 #75):** 이전 통합/제안의 충돌 항목은 역사 기록이며 현재 목표 계약은 [공동 경계](../state-concurrency/transaction-boundaries.md) 및 [RTD](../api-contracts/remaining-technical-decisions.md) 우선. 정책 미결정·실행 NOT_RUN·공식 Gate 유지.
+
 > **2026-12-20 저녁 Q11~Q13 갱신**: B2/B5 Delta와 B4 재통합 인수인계는 [../matching-policy-delta/](../matching-policy-delta/README.md)가 최신 정본이다. 아래 B2~B10 인수인계 중 투표·예치·약속 성립 전제는 Q11~Q13으로 supersede됐으며, 충돌 부분은 현재 목표 계약으로 사용하지 않는다.
 
 - 기준선: `origin/main` `198a572796970db12662b72066396153894f68a6` (PR #68 병합, B1 MERGED/COMPLETE, 2026-12-20 확인)
@@ -90,3 +92,6 @@
 - B2 전이표 TR-01~51([state-concurrency/transitions.json](../state-concurrency/transitions.json))과 B5 원장 불변식 BL-01~09([credit-ledger](../credit-ledger/README.md))가 B4 계약에 통합됐다. INV-01~29 ID는 변경하지 않았고, B4 카탈로그·traceability가 전이·규칙·INV 참조를 기계 판독 형태로 연결한다.
 - R-24 부분 진전: `segment_overapprox` 448행 중 위치 확정 405/미확정 43, 응답 UNKNOWN 잔여 157행이다. 동결 조건(잔존 해소)은 아직 충족되지 않았으며 슬라이스별 증거 연결이 남아 있다.
 - B4 상태는 INTEGRATED / CODEX_REVIEW_PENDING이며 B5는 PARTIAL, B3는 DRAFT, B9는 PARTIAL/REVIEW다. Gate 2 GO를 선언하지 않는다.
+
+## 현재 인수인계 (#75 이후 Delta)
+B2/B5 공동 경계와 B4 RTD 설계 반영; B5 PARTIAL, B4 REVIEW_PENDING(공식 COMPLETE 아님). B3: 모든 writer/guard·grants, 투표/예치 승인 인가, 현재 auth replay·worker 인증. B6: durable candidate notice/dispatch basis·lease/fence/ACK; B9: vote audience/approval/hold/예약 데이터 보존·PII 없는 tombstone. B8/C4: 새 entry Hold 및 END/ASSIGN/settlement roots 포함/제외·현금 경로 독립 폐쇄 실제 근거. [PD 준비 분류](../matching-policy-delta/pending-decisions.md), [QV](../state-concurrency/concurrency-test-matrix.md); Gate 1 DEP-G1-01/02, R-24 및 Gate 2 유지.

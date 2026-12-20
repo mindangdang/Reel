@@ -22,3 +22,12 @@
 | PD-Q12-7 | 예치 금액 및 보상 수치 | Q12, OD-04 | Owner 결정 (OD-04) | 원장 정책 수치, 지갑 표시 | Phase 5 전 (수치), Phase 6 전 (수익화) |
 
 기존 PD 체계와의 관계: PD-10-3은 Q13으로 supersede돼 재개 상태이고, PD-10-1은 취소 기한 원칙 확정으로 부분 해소 범위가 갱신됐다. 위 PD-Q11/Q12/Q13 항목은 decision-register §5 표와 함께 읽는다.
+
+## 구현 준비 분류 (공식 Gate 변경 아님)
+
+- GLOBAL_BLOCKER: C2 공통 receipt/guard retention 및 금액 정수 계약 집행, B3 권한/모든 writer guard, B6 공통 outbox/worker 인증·lease 정책, B9 tombstone·권한 철회/보존 경계, B8 객체 포함/제외·seed/secret 환경 분리, B7 웹 결정, 공식 R-24 동결 조건 및 B10 Gate 2. DEP-G1-01/02 유지. 신규 Supabase 프로비저닝·기존 종료는 별도 승인.
+- SLICE_BLOCKER: PD-Q11-1~5 (5-3/B6/B9: 알림 근거, 마감, 재찬성, 공개 범위, 재고려); PD-Q12-1~4/7 (5-1: 승인 validity/quote, retry, wait, amount; 재탐색 별도), PD-Q13-1/3 (5-1/5-4: 일정 입력·예약), PD-Q13-2 (6-3), PD-Q12-5/6 및 PD-Q13-4 (6-4/6-5: 취소·참석·몰수). 해당 정책 분기 disabled, 공통 기반 구조를 수치 없이 설계할 수 있다. 기존 OD/PSD의 공식 Gate 조건은 그대로.
+- DEFERRED: 추천 알고리즘 상세(정책 및 예약 representation 승인 후 5-1/6-3), API DTO 최종 명칭·worker 성능 튜닝·fixture 구현(각 slice); RLS 상세는 B3에서 먼저 확정해야 할 객체 경계와 slice별 predicate 상세를 구분. R-24 비핵심 증거 후속 처리 제안은 현행 동결 요건을 대체하지 않는다.
+- RESOLVED: 공동 transaction 경계, lock order, canonical dedupe, receipt·wire·privacy 원칙, 승인/예치 분리, 자동 성립, terminal settlement. 실행 증거는 NOT_RUN.
+
+현행 05/06의 B4 완료→B3/B6/B7 최종, B8 종합, B10 Gate 2 의존을 그대로 유지. 정책 slice blocker를 이유로 공통 설계까지 반복하지 않는 방향은 권고이며, B4 COMPLETE 전 B3/B6/B7 확정 및 B10 전 C1~C11 착수 허용은 Owner의 명시 변경 승인 필요. 제안: 공통 guard/receipt/ledger/outbox의 격리된 skeleton만 별도 승인된 Gate 2a로 선행하고 제품 writer 활성화·프로비저닝·공식 freeze는 기존 Gate 2 유지. 승인 전 시행하지 않는다.

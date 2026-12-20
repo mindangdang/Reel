@@ -1,5 +1,7 @@
 # B4(2B-03) 워크스트림 C — 멱등성 매트릭스
 
+> **Q11~Q13 Delta (기준선 #75):** 이전 통합/제안의 충돌 항목은 역사 기록이며 현재 목표 계약은 [공동 경계](../state-concurrency/transaction-boundaries.md) 및 [RTD](../api-contracts/remaining-technical-decisions.md) 우선. 정책 미결정·실행 NOT_RUN·공식 Gate 유지.
+
 - 기준선: main `83f239e` (PR #73 B5 병합; PR #72 B2 통합). 상태 INTEGRATED / CODEX_REVIEW_PENDING. 공통 규약은 [common-conventions.md](common-conventions.md) §11·§14, 오류 코드는 [error-catalog.md](error-catalog.md), 의존성은 [dependency-register.md](dependency-register.md)를 따른다.
 - **[확정]** 부작용 계약은 클라이언트 생성 멱등 키(UUID) 필수이며 요청 scope는 `(principal_id, api_action, target_id, idempotency_key)`다. 생성 API는 부모 컨텍스트를 target으로 삼고 새 ID와 응답을 저장한다. 크레딧 `(owner, dedupe)` 패턴을 유지·확장한다([03 §4.1](../../03_TARGET_ARCHITECTURE.md)). 멱등성이 필요한 부작용은 클라이언트 멱등 키와 도메인 dedupe 키를 함께 가진다(B1 도메인 모델 §0).
 - 잠금 순서·격리 수준·canonical operation은 B2/B5 병합 설계를 통합했다([common-conventions.md](common-conventions.md) §16). receipt 저장 구조의 미합의 부분(실패 receipt, TTL, 키 운반)은 RTD-01/02로 분리한다.
@@ -76,3 +78,15 @@
 - **IDEM-12/13 정정**: 반환·몰수는 이유별 키가 아니라 `settle:{hold_id}` 공통 업무 ID와 Hold 최초 정산 상호 배타로 dedupe한다.
 - **worker**: claim/lease와 업무 CAS를 분리하고 commit 후 ack한다. 중복 전달은 원래 결과를 재생하고 stale intent는 canonical operation을 선점하지 않는 no-op이다(IDEM-17, lease 수치는 B6 의존).
 - **미합의**: 실패 receipt 저장 정책(B2 영구 캐시 금지 vs B5 definitive 제한 저장), TTL, payload hash 정규화, 키 운반 방식, 진행 중 중복 응답은 RTD-01/02로 확정하지 않았다.
+
+## 현재 Q11~Q13 경계 (충돌 IDEM 행 대체)
+| IDEM | scope target / canonical operation |
+|---|---|
+|06|entry generation / hold_batch:entry; 대기 receipt 성공, batch 미소비|
+|07|candidate pair+entry+generation / actor vote revision; resolution 승인 CAS|
+|08|round+sorted team pair / assignment slots 양쪽 unique, group/appointment unique|
+|09|RETIRED (4인 동의)|
+|10|ASSIGN 자동 성립만, DETAIL expected revision 별도|
+|11|entry/account Hold unique; settle:hold_id 방향 공통|
+|03/12/13/14/17|typed source/revision, entry generation 및 권한 철회 fence; 기존 scope 유지|
+신규 COND-07 target=entry generation+actor, 승인 revision/quote hash. RTD-01/02의 receipt/retry 규칙 전 API 공통.

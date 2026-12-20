@@ -1,5 +1,7 @@
 # 횡단 불변식 (B1 / 2B-01)
 
+> **Q11~Q13 Delta (기준선 #75):** 이전 통합/제안의 충돌 항목은 역사 기록이며 현재 목표 계약은 [공동 경계](../state-concurrency/transaction-boundaries.md) 및 [RTD](../api-contracts/remaining-technical-decisions.md) 우선. 정책 미결정·실행 NOT_RUN·공식 Gate 유지.
+
 요구사항 수준의 불변식이다. "강제 계층 후보"는 후속 설계(B2 상태머신·동시성, B3 보안 경계, B4 계약, B5 원장, B6 Push)가 확정할 후보이며, 이 문서가 SQL constraint, lock, isolation, RLS policy, worker 구현을 확정하지 않는다. 검증 기준은 각 담당 Task의 설계 리뷰와 이후 슬라이스 테스트가 충족해야 할 조건이다. 2026-12-20 저녁 Q11~Q13으로 INV-13/14는 SUPERSEDED(역사 기록 보존), INV-30~33이 신설됐고 관련 행이 수정됐다. 결정 기록은 [decision-register.md](decision-register.md) §7, 영향 분석은 [../matching-policy-delta/](../matching-policy-delta/README.md)를 따른다.
 
 | ID | 불변식 | 요구사항 | 강제 계층 후보 | 위반 사례 | 검증 기준 | 근거·담당 |
@@ -56,3 +58,6 @@
 - 매칭 후 취소 반환 기한 수치, 부분 참석·이의·예외 정산, 노쇼 판정·몰수금 귀속·보상 수치, 탈퇴 후 잔여 최소 인원·최종 종료 조건 (OD-10/OD-04)
 - 호감 철회·차단 상호작용, 공동 참여·직접 제안 존폐 (OD-10)
 - 크레딧 수치 정책 (OD-04), 매칭 정책 세부·일정 충돌 판정 세부 (OD-01), GPS 일시 보존·정확도·이의 증빙 (OD-08), 보존 기간·필수 보존 범위 (OD-13/OD-14)
+
+### INV-30~33 기술 집행 연결
+INV-30: resolution lock + qualifying dispatch fact/DB clock + episode fence; INV-31: explicit approval bound terms + two-account atomic START; INV-32: same entry/hold lock END vs ASSIGN + terminal unique; INV-33: four reservations + automatic Group/Appointment in ASSIGN, detail/attendance/forfeit predicates independent. [공동 경계](../state-concurrency/transaction-boundaries.md) 및 QV01~15 NOT_RUN.
