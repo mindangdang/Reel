@@ -38,7 +38,9 @@
       "function:app_private.v15_link_friends(uuid, uuid)",
       "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)",
       "function:app_private.v172_mark_team_setup()",
-      "trigger:app_private.v15_team_onboarding_links.v172_mark_team_setup"
+      "trigger:app_private.v15_team_onboarding_links.v172_mark_team_setup",
+      "function:app_private.v15_link_accepted_socialing()",
+      "trigger:app_private.socialing_units.v15_link_accepted_socialing"
     ],
     "reason": "수락은 정렬 쌍 연결을 생성·복구하고 초대를 소비한다",
     "unresolved_refs": []

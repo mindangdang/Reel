@@ -5,7 +5,7 @@
     "trigger": "status / peers",
     "preconditions": [
       "active",
-      "V15 플래그"
+      "분기에 따른 V15 플래그"
     ],
     "effects": [
       "프로필 이름·ID 목록",
@@ -17,10 +17,13 @@
     ],
     "failure_cases": [
       "인증 오류",
-      "차단·비활성 상대 제외"
+      "차단·비활성 상대 제외",
+      "V15 OFF에서 status는 비활성이고 peers는 구 탐색 분기로 동작"
     ],
     "source_refs": [
       "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:36-47",
+      "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:163-168",
+      "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql:43-46",
       "infrastructure/supabase/migrations/202612170161_v172_preserve_friend_setup.sql:1-44",
       "infrastructure/supabase/migrations/202612120109_socialing.sql:182-188"
     ],
@@ -136,16 +139,16 @@
   {
     "rule_id": "TEAM-004",
     "description": "수락은 정렬 쌍 연결을 생성·복구하고 초대를 소비한다",
-    "trigger": "accept",
+    "trigger": "accept / 기존 accept_link·accept_peer",
     "preconditions": [
       "서로 다른 활성 회원",
       "유효 PENDING",
       "쌍 안전"
     ],
     "effects": [
-      "ACCEPTED 및 respondent",
+      "ACCEPTED 및 respondent 또는 신청 partner",
       "정렬 쌍 upsert",
-      "환영 크레딧",
+      "V15 ON일 때 환영 크레딧",
       "첫 연결 완료 기록"
     ],
     "invariants": [
@@ -157,8 +160,12 @@
       "오류 일괄 롤백"
     ],
     "source_refs": [
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:236-247",
       "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:2-11",
+      "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:30-34",
       "infrastructure/supabase/migrations/202612150133_v15_team_onboarding.sql:49-82",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:293-295",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:381-385",
       "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql:63-90",
       "infrastructure/supabase/migrations/202612170161_v172_preserve_friend_setup.sql:13-23",
       "infrastructure/supabase/migrations/202612150136_v15_credit_ledger.sql:27-65"
@@ -168,7 +175,9 @@
       "function:app_private.v15_link_friends(uuid, uuid)",
       "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)",
       "function:app_private.v172_mark_team_setup()",
-      "trigger:app_private.v15_team_onboarding_links.v172_mark_team_setup"
+      "trigger:app_private.v15_team_onboarding_links.v172_mark_team_setup",
+      "function:app_private.v15_link_accepted_socialing()",
+      "trigger:app_private.socialing_units.v15_link_accepted_socialing"
     ],
     "test_refs": [
       "frontend/tests/integration/team-onboarding.mjs:60-76"
@@ -483,7 +492,7 @@
       "일정 불일치는 저장 후 대기 미진입"
     ],
     "source_refs": [
-      "infrastructure/supabase/migrations/202612120109_socialing.sql:247-264",
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:253-269",
       "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:341-359",
       "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql:31-61"
     ],
@@ -534,7 +543,7 @@
       "stale version 또는 열린 라운드/재고려에서 거절"
     ],
     "source_refs": [
-      "infrastructure/supabase/migrations/202612120109_socialing.sql:265-279",
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:270-281",
       "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:30-37",
       "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:361-364"
     ],
@@ -577,7 +586,8 @@
     "invariants": [
       "unit당 열린 라운드 하나",
       "관측 0이면 라운드 삭제",
-      "후보 0이면 즉시 닫음"
+      "후보 0이면 즉시 닫음",
+      "빈 실행에서도 적용된 주기 기록 유지"
     ],
     "failure_cases": [
       "비활성 정책·주기 내 호출은 0"
@@ -1000,10 +1010,12 @@
     "effects": [
       "CANCELLED/EXPIRED",
       "개인 조건 삭제",
-      "열린 라운드 WITHDRAWN/종료 시도"
+      "열린 라운드 WITHDRAWN/종료 시도",
+      "배치가 신청만 만료해 참가 행이 정산까지 미해제일 수 있음"
     ],
     "invariants": [
-      "연결과 그룹 수명 별도"
+      "연결과 그룹 수명 별도",
+      "철회 후에도 유효한 재고려는 당사자의 재신청을 막음"
     ],
     "failure_cases": [
       "MATCHED/기간 경과 취소 거절",
@@ -1013,6 +1025,8 @@
       "infrastructure/supabase/migrations/202612120109_socialing.sql:229-233",
       "infrastructure/supabase/migrations/202612120109_socialing.sql:280-294",
       "infrastructure/supabase/migrations/202612150135_v15_round_maintenance.sql:81-99",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:58-76",
+      "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:309-313",
       "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:365-375"
     ],
     "object_ids": [
