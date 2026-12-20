@@ -9,6 +9,8 @@ test('authenticated actor comes only from verifier', async () => {
   await assert.rejects(actor('Bearer forged', async () => null), /UNAUTHENTICATED/);
   await assert.rejects(actor('Bearer invalid', async () => ({ id: 'invalid', role: 'authenticated', isAnonymous: false })), /UNAUTHENTICATED/);
   assert.throws(() => uuid('not uuid'), /VALIDATION_FAILED/);
+  await assert.rejects(actor('Bearer anonymous', async () => ({ id, role: 'authenticated', isAnonymous: true } as never)), /UNAUTHENTICATED/);
+  await assert.rejects(actor('Bearer data', async () => { throw new Error('sensitive token'); }), /PROVIDER_UNAVAILABLE/);
 });
 test('canonical deterministic typed fields, null distinct from absent', () => {
   assert.equal(canonical({ b: 'e\u0301', a: 1 }), canonical({ a: 1, b: 'é' }));
@@ -21,5 +23,6 @@ test('fixed error and log contain no request body or token', () => {
   const result = JSON.stringify(failure('INTERNAL'));
   assert.equal(result, '{"error":{"code":"INTERNAL","message":"Internal error"}}');
   assert.equal(safeLog('request_failed', 503), '{"event":"request_failed","status":503}');
+  assert.deepEqual(failure('secret' as never), failure('INTERNAL'));
   assert.equal(safeLog('secret' as never, NaN), '{"event":"request_failed","status":500}');
 });

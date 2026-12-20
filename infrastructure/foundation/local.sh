@@ -2,17 +2,25 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 # Refuse linked project and never forward arbitrary CLI arguments.
-if [[ -e supabase/.temp/project-ref || -n "${SUPABASE_WORKDIR:-}" || -n "${DOCKER_HOST:-}" || -n "${DOCKER_CONTEXT:-}" ]]; then
+if [[ -e supabase/.temp/project-ref || -n "${SUPABASE_WORKDIR:-}" || -n "${DOCKER_HOST:-}" || -n "${DOCKER_CONTEXT:-}" || -n "${SUPABASE_STACK:-}" || -n "${SUPABASE_EXPERIMENTAL_STACK:-}" ]]; then
   echo "Refusing linked project" >&2; exit 1
 fi
-cli=(npm exec --offline --package=supabase@3.5.0 -- supabase)
+# Inspect context metadata locally; never operate on a TCP/SSH Docker host.
+docker_endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+if [[ "$docker_endpoint" != unix:///* ]]; then
+  echo "Refusing non-local Docker endpoint" >&2; exit 1
+fi
+cli=(npm exec --offline --package=supabase@3.5.0 -- supabase --workdir "$PWD")
 case "${1:-}" in
   start) "${cli[@]}" start ;;
   reset) "${cli[@]}" db reset --local ;;
   stop) "${cli[@]}" stop ;;
   test)
     # Fixed local host/port; no URL or remote credentials accepted.
-    PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55322 -U postgres -d postgres -f tests/foundation.sql
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    # A local port alone is not authorization to write to an unrelated stack.
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.receipt') is not null")" == t ]] || { echo "Foundation marker missing" >&2; exit 1; }
+    "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/foundation.sql
     node --test tests/shared.test.ts
     node tests/http-smoke.mjs
     ;;

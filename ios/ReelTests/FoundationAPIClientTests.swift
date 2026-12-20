@@ -44,6 +44,13 @@ final class FoundationAPIClientTests: XCTestCase {
         } catch is CancellationError {}
     }
 
+    func testRetryRequiresReadOrOriginalWriteKey() {
+        XCTAssertFalse(FoundationAPIError.transientTransport.mayRetrySameRequest(isRead: false, idempotencyKey: nil))
+        XCTAssertTrue(FoundationAPIError.transientTransport.mayRetrySameRequest(isRead: false, idempotencyKey: UUID()))
+        XCTAssertFalse(FoundationAPIError.transport.mayRetrySameRequest(isRead: true, idempotencyKey: nil))
+        XCTAssertFalse(FoundationAPIError.server(code: "INVALID_STATE", status: 409).mayRetrySameRequest(isRead: true, idempotencyKey: nil))
+    }
+
     func testHTTPSRequiredOutsideLoopback() throws {
         XCTAssertThrowsError(try FoundationAPIEnvironment(baseURL: XCTUnwrap(URL(string: "http://example.com")), publicKey: "synthetic"))
     }

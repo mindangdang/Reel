@@ -5,7 +5,7 @@ not the legacy `infrastructure/supabase` project. No remote CLI commands,
 production data, product feature activation or provider integration.
 
 ## Run
-Requires Node >=24, pinned Supabase CLI 3.5.0, Docker/local runtime and psql.
+Requires Node >=24, pinned Supabase CLI 3.5.0, local Docker context and psql.
 From repository root:
 ```sh
 npm exec --yes --package=supabase@3.5.0 -- supabase --version
@@ -46,7 +46,7 @@ another stack or set remote Docker context. Never copy local keys into git.
   GAP-027 real closure evidence remain open.
 
 ## Verification / next slice
-Local Node shared tests and Swift typecheck passed. Local CLI cache missing;
+Local Node shared tests, Swift typecheck and standalone mocked Swift RPC smoke passed. Local CLI cache missing;
 sandbox rejects loopback listens and PostgreSQL shared memory, and simulator
 service is unavailable. DB reset, verified JWT HTTP smoke and iOS XCTest
 require CI or unrestricted local runtime; not yet PASS. Existing Expo source
