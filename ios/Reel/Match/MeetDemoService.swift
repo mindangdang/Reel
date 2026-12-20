@@ -44,7 +44,10 @@ final class DemoMeetService: MeetService {
     // MARK: 후보와 투표
 
     /// 시연: 4.5초 뒤 후보 세 팀이 온다. `-nocandidates YES`로 실행하면 맞는 팀이 없는 경우를 본다.
+    /// `-holdround YES`면 후보가 오지 않고 찾는 화면에 머문다. 찾는 화면을 다루는 화면 시험용이다:
+    /// 느린 CI에서는 4.5초 안에 "수정하기"까지 누르지 못해, 그사이 후보 화면으로 넘어가 시험이 멈췄다(2026-12-21).
     func nextRound(team: String) async throws -> CandidateRound {
+        if Self.flag("holdround") { return try await never() }
         try await wait(4.5)
         let made = Self.flag("nocandidates") ? CandidateRound(teams: [], deadline: .now) : Self.sampleRound()
         round = made

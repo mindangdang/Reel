@@ -28,9 +28,9 @@ final class OnboardingSmokeTests: XCTestCase {
         button.tap()
     }
 
-    private func see(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+    private func see(_ text: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
         let found = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        XCTAssertTrue(found.waitForExistence(timeout: 10), "글이 보이지 않는다: \(text)", file: file, line: line)
+        XCTAssertTrue(found.waitForExistence(timeout: timeout), "글이 보이지 않는다: \(text)", file: file, line: line)
     }
 
     // iOS 권한 창은 Reel의 SwiftUI alert가 아니라 SpringBoard 소유다.
@@ -102,7 +102,9 @@ final class OnboardingSmokeTests: XCTestCase {
         see("조금 더 알려 주세요")
         XCTAssertFalse(systemAlert.exists, "지역 화면이 아닌 곳에서 시스템 권한 창이 뜨면 안 된다")
         tap("건너뛰기")
-        see("프로필이 완성됐어요!")
+        // 저장 → 로고 그리기 → 카드가 돌아서기까지 이어지는 연출이라 빠른 맥에서도 7초 남짓 걸린다.
+        // CI에서는 13초를 넘기기도 해서(2026-12-21 기록: 10초 제한 중 9.3초 사용, 다른 실행은 초과) 넉넉히 기다린다.
+        see("프로필이 완성됐어요!", timeout: 30)
         XCTAssertFalse(systemAlert.exists, "완성 카드 위에 시스템 권한 창이 뜨면 안 된다")
         // 친구 초대는 완성 카드 다음, 가입의 마지막 단계다.
         tap("다음")
@@ -128,7 +130,9 @@ final class OnboardingSmokeTests: XCTestCase {
     /// 가입 뒤 팀 흐름: 우리 팀이 생겼어요 → 팀 이름 → 되는 날 → 하고 싶은 것 → 장소 → 약속 올림 → 상대 팀 찾는 중 → 수정하기.
     /// `-teamstage created`는 친구가 이미 수락한 상태에서 시작한다.
     func testTeamFlowFromCreatedToSearching() {
-        app.launchArguments += ["-teamstage", "created"]
+        // 찾는 화면에서 "수정하기"를 누르는 데까지 시간이 걸린다. 시연 후보가 4.5초 뒤에 오면 느린 CI에서는
+        // 그사이 후보 화면으로 넘어가 버려서, 이 시험에서는 후보가 오지 않게 한다(`-holdround`).
+        app.launchArguments += ["-teamstage", "created", "-holdround", "YES"]
         app.launch()
         see("우리 팀이 생겼어요!")
         shot("11-team-created")
