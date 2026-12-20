@@ -90,7 +90,7 @@ jobs:
         if: ${{ needs.db-plan.outputs.audit == 'true' }}
       - name: Scan credentials in the PR range or full history
         env:
-          PR_BASE: ${{ needs.db-plan.outputs.full != 'true' && needs.db-plan.outputs.base || '' }}
+          PR_BASE: ${{ needs.db-plan.outputs.base }}
         run: |
           cd "$RUNNER_TEMP"
           gitleaks_release=https://github.com/gitleaks/gitleaks/releases/download/v8.30.1

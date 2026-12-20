@@ -30,10 +30,55 @@ export function fastPlan(kind, text = '') {
   return { names: [], commands: localCommands[kind] };
 }
 
-const fullChecks = ['static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
-  'ai_gateway', 'native_extension', 'e2e', 'web_security', 'ios_app', 'ios_ui', 'ios_release'];
+// `full` means every App check below plus the database and upgrade matrices.
+// The macOS jobs are selected independently: the iOS build only consumes the
+// ios/ tree (the Swift client makes no server calls yet, so App checks cannot
+// verify an iOS contract change and vice versa), and native-extension only
+// consumes the communication-notifications plugin and Expo app config.
+// Coupling them to `full` made every scripts/, migration or high-risk App
+// change pay for a 15+ minute macOS build that cannot observe the change.
+// Non-PR events and unclassified paths still select everything.
+const appFullChecks = ['static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
+  'ai_gateway', 'e2e', 'web_security'];
+const iosChecks = ['ios_app', 'ios_ui', 'ios_release'];
+const allChecks = [...appFullChecks, 'native_extension', ...iosChecks];
 const highRisk = /auth|payment|deposit|credit|privacy|private|session|identity|role|policy|privilege|bypass|billing|refund|ledger|encrypt|access|secret|permission|security|webhook|rls|grant|consent|verification|wallet|retention|pass|onboarding|token|login|signup|account|admin|moderation|otp|jwt|oauth|apple-events/i;
-const sharedPaths = /^(?:\.github\/|scripts\/|\.env|frontend\/src\/(?:infrastructure|lib|features\/ai)\/|package(?:-lock)?\.json$)|\/(?:[^/]*[-.]api|api|[^/]*Api|[^/]*contracts?|types)\.tsx?$|\/types\/|\/database\.types\.|\/(?:package(?:-lock)?\.json|uv\.lock|pyproject\.toml)$/;
+// .github/ and scripts/ are classified by the exact allowlists below, so
+// they are not shared paths here. .env.example is inert (see below); every
+// other .env* file stays shared.
+const sharedPaths = /^(?:\.env|frontend\/src\/(?:infrastructure|lib|features\/ai)\/|package(?:-lock)?\.json$)|\/(?:[^/]*[-.]api|api|[^/]*Api|[^/]*contracts?|types)\.tsx?$|\/types\/|\/database\.types\.|\/(?:package(?:-lock)?\.json|uv\.lock|pyproject\.toml)$/;
+// Paths no CI job executes or consumes. They keep the always-on quality
+// docs suite (structure, legacy text scan, credential scan) and nothing
+// else. Exact names only: an unlisted neighbour falls back to Full.
+const inertPaths = /^(?:(?:[^/]+\/)*\.gitignore|(?:[^/]+\/)*\.env\.example|\.vscode\/[^/]+\.json)$/;
+// scripts/ allowlist, verified against the workflow and package.json
+// consumers. Core selection/execution infrastructure stays App-Full; files
+// executed only inside the quality static suite select static only; files
+// no CI job executes are inert. Exact enumeration on purpose: a new
+// check-*.mjs or *.test.mjs that is not yet wired into the static suite
+// must fall back to App-Full instead of being silently under-selected.
+const scriptCore = new Set([
+  'scripts/ci-checks.mjs', 'scripts/ci-checks.test.mjs', 'scripts/test-suite-catalog.mjs',
+  'scripts/test-suite-report.mjs', 'scripts/test-suites.mjs', 'scripts/test-stack.mjs',
+  'scripts/local-db.mjs', 'scripts/local-env.mjs',
+]);
+const scriptStaticOnly = new Set([
+  'scripts/check-design.mjs', 'scripts/check-imports.mjs', 'scripts/check-legacy.mjs',
+  'scripts/check-native-text.mjs', 'scripts/check-quality.mjs',
+  'scripts/app-links.test.mjs', 'scripts/build-pilot-web.test.mjs',
+  'scripts/check-quality.test.mjs', 'scripts/demo-lock.test.mjs',
+  'scripts/quality-baseline.json', 'scripts/demo-lock.mjs',
+]);
+const scriptInert = new Set([
+  'scripts/demo.mjs', 'scripts/dev.mjs', 'scripts/test-preflight.mjs',
+  'scripts/audit-db-functions.mjs', 'scripts/inventory-local-fixtures.mjs',
+  'scripts/simulate-v16-credit.mjs',
+]);
+// Exact paths whose change can alter the native-extension build.
+const nativeConfigPaths = new Set([
+  'frontend/app.config.ts', 'frontend/app.json',
+  'package.json', 'package-lock.json', 'frontend/package.json', 'frontend/package-lock.json',
+]);
 // Documentation-only paths skip product checks, so this stays an allowlist:
 // Markdown anywhere except workflow-adjacent .github/, plus inert document
 // assets (catalogs, notes, images) under a top-level or one-level-deep docs/
@@ -69,23 +114,72 @@ export function scopeFor(paths) {
   const checks = new Set();
   const database = new Set();
   let upgrade = false;
+  // No usable diff (non-PR event, risky migration, advanced base with code,
+  // empty diff): select everything, macOS jobs included, as the backstop.
   let full = !paths?.length;
+  if (full) for (const check of ['native_extension', ...iosChecks]) checks.add(check);
+  const selectEverything = () => {
+    full = true;
+    for (const check of ['native_extension', ...iosChecks]) checks.add(check);
+  };
   for (const path of paths ?? []) {
-    if (documentation.test(path)) continue;
-    if (sharedPaths.test(path)) {
+    if (documentation.test(path) || inertPaths.test(path) || scriptInert.has(path)) continue;
+    if (path === '.github/workflows/checks.yml') {
+      // Defines every App job including native-extension; the iOS workflow
+      // is a separate file the macOS build does not read.
+      full = true;
+      checks.add('native_extension');
+    } else if (path === '.github/workflows/ios-app.yml') {
+      for (const check of iosChecks) checks.add(check);
+    } else if (path === '.github/workflows/fast-checks.yml') {
+      // Manual-dispatch only; no PR job executes it. Static keeps the
+      // planner tests and structure checks on the change.
+      checks.add('static');
+    } else if (path.startsWith('.github/workflows/')) {
+      if (!/\.(?:md|markdown)$/i.test(path)) selectEverything();
+      // Markdown beside the workflows is inert; a new workflow file is
+      // unclassified, so everything runs until it is classified above.
+    } else if (path.startsWith('.github/actions/')) {
+      selectEverything(); // A local composite action can serve any workflow.
+    } else if (path.startsWith('.github/')) {
+      continue; // CODEOWNERS, templates and other meta files run nothing.
+    } else if (scriptCore.has(path)) {
+      full = true;
+    } else if (scriptStaticOnly.has(path)) {
+      checks.add('static');
+    } else if (path === 'scripts/cleanup-legacy.mjs' || path === 'scripts/legacy-fixture-plan.sql') {
+      checks.add('static');
+      checks.add('legacy');
+    } else if (path === 'scripts/build-pilot-web.mjs' || path === 'scripts/app-links.mjs') {
+      checks.add('static');
+      checks.add('web_security');
+    } else if (path.startsWith('scripts/')) {
+      full = true; // Unregistered script: consumer unknown, App-Full fallback.
+    } else if (/^frontend\/tests\/(?:unit|component)\//.test(path)
+      || /^backend\/tests\/.*\.py$/.test(path)) {
+      // Test-only changes run in exactly one suite even when the filename
+      // carries a high-risk word. Integration tests and fixtures are not
+      // covered by this exception and keep their existing classification.
+      checks.add(path.startsWith('backend/') ? 'ai_gateway' : 'static');
+    } else if (/^infrastructure\/supabase\/functions\/.*\.test\.ts$/.test(path)) {
+      checks.add('static');
+      checks.add('edge');
+      database.add('test-stack-isolation');
+      database.add('pilot-readiness');
+      database.add('release-security');
+      if (/\/push-dispatch\/|\/group-moments\//.test(path)) {
+        database.add('push-lifecycle');
+        database.add('v16-notifications');
+      }
+    } else if (nativeConfigPaths.has(path)) {
+      full = true;
+      checks.add('native_extension');
+    } else if (sharedPaths.test(path)) {
       full = true;
     } else if (path.startsWith('ios/')) {
       checks.add('ios_app');
       const isUnitTest = /^ios\/ReelTests\/[^/]+\.swift$/.test(path);
       const isUITest = /^ios\/ReelUITests\/[^/]+\.swift$/.test(path);
-      // Product auth, consent, identity and other high-risk Swift code can
-      // change the contract with the server and Expo client, so it is Full.
-      // Test-only changes keep the narrower iOS scope below.
-      if (!isUnitTest && !isUITest
-        && (highRisk.test(path)
-          || /^ios\/Reel\/.*(?:API|Supabase|Gateway|Endpoint|Network|Contract|Service|Model).*\.swift$/.test(path))) {
-        full = true;
-      }
       if (!isUnitTest) {
         checks.add('ios_ui');
         // Any product, project or entitlement change can break only the
@@ -127,18 +221,19 @@ export function scopeFor(paths) {
       if (!path.startsWith('frontend/assets/')) checks.add('e2e');
       checks.add('export_native');
       checks.add('web_security');
-    } else if (/^frontend\/tests\/(?:unit|component)\//.test(path)) {
-      checks.add('static');
     } else if (path.startsWith('frontend/tests/e2e/')) {
       checks.add('static');
       checks.add('e2e');
     } else {
-      full = true;
+      selectEverything();
     }
   }
   const matrices = databaseMatrices();
   return {
-    ...Object.fromEntries(fullChecks.map((check) => [check, full || checks.has(check)])),
+    ...Object.fromEntries(allChecks.map((check) => [
+      check,
+      (full && appFullChecks.includes(check)) || checks.has(check),
+    ])),
     full,
     database_needed: full || database.size > 0,
     upgrade_needed: full || upgrade,
@@ -177,8 +272,10 @@ export function plannedJobsPassed(needs, expected) {
       && needs[job]?.result === (shouldRun ? 'success' : 'skipped'));
 }
 
-const iosPlanKeys = ['ios_app', 'ios_ui', 'ios_release'];
-const appChecks = fullChecks.filter((check) => !iosPlanKeys.includes(check));
+const iosPlanKeys = iosChecks;
+// The App workflow plan carries the App checks plus native_extension, which
+// is selected independently of `full`; iOS selection is planned separately.
+const appChecks = [...appFullChecks, 'native_extension'];
 const planBooleanKeys = [...appChecks, ...iosPlanKeys, 'full', 'database_needed', 'upgrade_needed'];
 const appPlanKeys = ['base', ...appChecks, 'full', 'database_needed', 'upgrade_needed', 'database', 'upgrade'];
 
@@ -237,8 +334,8 @@ export function validatePlanOutputs(outputs, kind = 'app') {
     throw new Error('CI plan output base is not a commit SHA.');
   }
   if (outputs.full === 'true'
-    && [...appChecks, 'database_needed', 'upgrade_needed'].some((key) => outputs[key] !== 'true')) {
-    throw new Error('CI plan is marked full but does not select every check.');
+    && [...appFullChecks, 'database_needed', 'upgrade_needed'].some((key) => outputs[key] !== 'true')) {
+    throw new Error('CI plan is marked full but does not select every App check.');
   }
   const database = parseMatrix(outputs.database, 'database');
   const upgrade = parseMatrix(outputs.upgrade, 'upgrade');
@@ -359,10 +456,10 @@ function writePlan() {
     '### CI selection',
     `Run ${GITHUB_RUN_ID ?? 'local'} · Checkout ${markdownCode(tested)}`,
     ...(isPr ? [`PR head ${markdownCode(CI_HEAD_SHA ?? '')} · base ${markdownCode(CI_BASE_SHA ?? '')}`] : []),
-    scope.full ? `Full checks (${baseAdvanced ? 'base advanced' : 'full event, unclassified/high-risk changes, or no usable diff'}).` :
+    scope.full ? `Full App checks (${baseAdvanced ? 'base advanced' : 'full event, unclassified/high-risk changes, or no usable diff'}). iOS and native-extension run only when their own inputs changed, or on full events and unclassified paths.` :
       `Selective checks for ${diff.paths.length} changed paths. Unselected jobs have no matching changes.`
       + (baseAdvanced ? ' Base advanced after branching, but the diff is documentation-only, so light checks run on this test merge.' : ''),
-    'Selected: ' + (fullChecks.filter((check) => scope[check]).join(', ') || 'documentation and structure')
+    'Selected: ' + (allChecks.filter((check) => scope[check]).join(', ') || 'documentation and structure')
       + (scope.database_needed ? ', database' : '') + (scope.upgrade_needed ? ', upgrade' : ''),
   ];
   if (process.env.GITHUB_OUTPUT) console.log(details.slice(1).join('\n'));
