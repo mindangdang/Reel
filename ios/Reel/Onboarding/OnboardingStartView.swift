@@ -31,9 +31,14 @@ struct OnboardingStartView: View {
             Spacer(minLength: 0)
 
             VStack(spacing: 10) {
-                ForEach(AuthProvider.allCases) { provider in
-                    ProviderButton(provider: provider, title: provider.loginTitle, isBusy: busy == provider) {
-                        login(provider)
+                // 유리 버튼 둘은 한 묶음에서 그린다. 서로 녹아 붙지 않을 만큼만 묶는다.
+                GlassGroup(spacing: 2) {
+                    VStack(spacing: 10) {
+                        ForEach(AuthProvider.allCases) { provider in
+                            ProviderButton(provider: provider, title: provider.loginTitle, isBusy: busy == provider) {
+                                login(provider)
+                            }
+                        }
                     }
                 }
                 .disabled(busy != nil)
@@ -59,7 +64,8 @@ struct OnboardingStartView: View {
                 }
                 #endif
 
-                LegalNotice()
+                // 약관 문구는 버튼 묶음에서 살짝 떨어뜨려 아래에 둔다 (2026-12-20 밤 사용자 요청).
+                LegalNotice().padding(.top, 8)
             }
             .frame(maxWidth: 480)
             .padding(.horizontal, 20)
@@ -144,7 +150,7 @@ private struct SignupSheet: View {
                 }
             }
             .disabled(busy != nil)
-            LegalNotice().padding(.top, 14)
+            LegalNotice().padding(.top, 22)
         }
     }
 }
@@ -159,7 +165,7 @@ private struct NoAccountSheet: View {
             OnboardingPrimaryButton(title: provider.signupTitle, isWide: true, action: onSignup)
             Button { dismiss() } label: { OnboardingSecondaryLabel(title: tr("다른 방법으로 로그인"), isWide: true) }
                 .onboardingSecondaryButton()
-            LegalNotice().padding(.top, 14)
+            LegalNotice().padding(.top, 22)
         }
     }
 }
@@ -239,14 +245,23 @@ struct LegalNotice: View {
     /// 홈 표시줄 바로 위까지 내린다. 홈 버튼이 있는 아이폰은 아래 여백이 없으므로 조금 띄운다.
     @MainActor static var bottomPadding: CGFloat {
         let inset = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 0
-        return inset > 0 ? -12 : 14
+        return inset > 0 ? -20 : 6
     }
 
     private var sentences: some View {
         VStack(spacing: 3) {
-            Text(AttributedString(localized: "회원가입 또는 로그인을 진행하면 Reel [이용약관](reel-legal://terms)에 동의하게 됩니다.", table: "Onboarding"))
-            Text(AttributedString(localized: "회원 정보 처리 방식은 [개인정보 처리방침](reel-legal://privacy)을 확인해 주세요.", table: "Onboarding"))
+            Text(Self.bold(AttributedString(localized: "회원가입 또는 로그인을 진행하면 Reel [이용약관](reel-legal://terms)에 동의하게 됩니다.", table: "Onboarding")))
+            Text(Self.bold(AttributedString(localized: "회원 정보 처리 방식은 [개인정보 처리방침](reel-legal://privacy)을 확인해 주세요.", table: "Onboarding")))
         }
+    }
+
+    /// 링크(이용약관, 개인정보 처리방침)만 굵게. 색은 아래 `tint`의 iOS 파란색이다 (2026-12-20 밤 사용자 요청).
+    private static func bold(_ text: AttributedString) -> AttributedString {
+        var text = text
+        for run in text.runs where run.link != nil {
+            text[run.range].font = .caption2.weight(.bold)
+        }
+        return text
     }
 
     var body: some View {
@@ -257,7 +272,7 @@ struct LegalNotice: View {
         }
         .font(.caption2)
         .foregroundStyle(.secondary)
-        .tint(.primary)
+        .tint(ReelBrand.accent)
         .multilineTextAlignment(.center)
         .environment(\.openURL, OpenURLAction { url in
             reading = url.host().flatMap(LegalDocument.init(rawValue:))

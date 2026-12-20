@@ -29,10 +29,10 @@ struct PlanLaunchView: View {
     @State private var pop = 0
     @State private var isHolding = false
 
-    /// 옮겨 갈 때의 크기와 거리. 두 얼굴 묶음의 너비는 얼굴 크기의 2.1배다(TeamPair).
+    /// 옮겨 갈 때의 크기와 거리. 두 얼굴 묶음의 너비는 얼굴 크기의 2.26배다(TeamPair).
     private var move: (scale: CGFloat, offset: CGSize) {
         guard phase == .lifting, let spot, let home, spot.width > 0 else { return (1, .zero) }
-        return (spot.width / (Self.pairSize * 2.1), CGSize(width: spot.midX - home.x, height: spot.midY - home.y))
+        return (spot.width / (Self.pairSize * 2.26), CGSize(width: spot.midX - home.x, height: spot.midY - home.y))
     }
 
     var body: some View {

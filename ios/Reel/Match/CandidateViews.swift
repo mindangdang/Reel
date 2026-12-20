@@ -40,8 +40,8 @@ struct CandidatesView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            // 카드는 남는 높이만큼 크게. 3D 카드의 틀은 320×430 비율이다.
-            let cardHeight = min(430, max(250, proxy.size.height - 184))
+            // 카드는 남는 높이만큼 크게. 3D 카드의 틀은 320×430 비율이다. 카드 아래 안내 두 줄 자리를 뺀다.
+            let cardHeight = min(430, max(250, proxy.size.height - 204))
             let cardWidth = (cardHeight * 320 / 430).rounded()
             ScrollView {
                 VStack(spacing: 0) {
@@ -71,12 +71,18 @@ struct CandidatesView: View {
 
                     VStack(spacing: 12) {
                         if round.teams.count > 1 { dots }
-                        Text(tr("톡 누르면 뒷면 · \(round.deadline.formatted(.dateTime.month().day().weekday(.abbreviated).hour().minute()))까지"))
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .padding(.horizontal, 24)
+                        // 고르는 법을 먼저, 진하게 (2026-12-20 밤 사용자: 꾹 눌러 고르는 과정을 잘 모르겠다).
+                        // 누르는 동안에는 카드 둘레에 파란 테두리가 돌아가며 채워진다(ProfileCard).
+                        VStack(spacing: 4) {
+                            (Text(tr("꾹 누르면 고르기")).foregroundStyle(.primary).fontWeight(.semibold)
+                             + Text(verbatim: " · ") + Text(tr("톡 누르면 뒷면")))
+                            Text(tr("\(round.deadline.formatted(.dateTime.month().day().weekday(.abbreviated).hour().minute()))까지"))
+                        }
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 24)
                     }
                 }
                 .padding(.vertical, 12)
@@ -619,44 +625,127 @@ struct MatchedView: View {
 
 // MARK: - 상대 팀 만나 보기
 
-/// 매칭된 뒤, 방에 들어가기 전에 상대 팀의 두 사람을 한 명씩 만나 본다. 한 사람에 프로필 카드 한 장.
-/// 마지막 사람의 카드까지 봐야 방으로 가는 버튼이 나온다 (2026-12-20 밤 사용자 결정: 무조건 카드를 본 다음에 채팅으로).
+/// 매칭된 뒤, 방에 들어가기 전에 상대 팀의 두 사람을 만나 본다. 한 사람에 프로필 카드 한 장.
+/// 카드는 옆으로 밀어 자유롭게 오가며 본다(후보 카드와 같은 넘기기). 두 사람을 모두 봐야 "채팅 시작하기"가 나오고,
+/// 그 전에는 아직 안 본 사람에게 데려다주는 "다음 사람 보기"가 있다 (2026-12-20 밤 사용자 결정: 무조건 카드를 본 다음에 채팅으로,
+/// 같은 날: "스와이프로 그냥 자유롭게 두 프로필 왔다 갔다 하면서 볼 수 있게").
 struct MeetMembersView: View {
     let team: CandidateTeam
     let onDone: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var index = 0
+    /// 지금 가운데 있는 사람
+    @State private var shown: String?
+    /// 옆으로 넘긴 정도 (0: 첫 사람, 1: 둘째 사람). 넘기는 중에는 소수다.
+    @State private var page: CGFloat = 0
+    /// 한 번이라도 가운데에 와서 본 사람
+    @State private var seen: Set<String> = []
+    /// "다음 사람 보기"로 카드가 옮겨 가는 중. 그동안 단추를 한 번 더 눌러도 채팅으로 넘어가지 않는다.
+    @State private var isMoving = false
+
+    /// 카드끼리 겹치는 폭 (후보 카드와 같다)
+    private static let overlap: CGFloat = 46
+
+    private var current: MatchPerson? { team.members.first { $0.id == shown } ?? team.members.first }
+    /// 아직 못 본 사람. 지금 가운데 있는 사람은 본 것으로 친다.
+    private var unseen: MatchPerson? { team.members.first { !seen.contains($0.id) && $0.id != current?.id } }
 
     var body: some View {
-        let people = team.members
-        let person = people[min(index, max(people.count - 1, 0))]
-        let isLast = index >= people.count - 1
-        TeamPage(title: tr("\(person.name) 님이에요"),
-                 subtitle: "\(team.name) · \(index + 1)/\(people.count)\n" + tr("카드를 눌러 뒷면도 볼 수 있어요.")) {
-            GeometryReader { proxy in
-                ProfileCard(info: CandidateArt.info(for: person, in: team))
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-            }
-            .frame(height: 400)
-            .id(person.id)
-            .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
-                                                              removal: .move(edge: .leading).combined(with: .opacity)))
-        } footer: {
-            // 사람 수만큼의 점: 몇 번째 사람을 보고 있는지
-            HStack(spacing: 6) {
-                ForEach(people.indices, id: \.self) { spot in
-                    Capsule().fill(spot == index ? Color.primary : Color.primary.opacity(0.22)).frame(width: spot == index ? 16 : 6, height: 6)
+        GeometryReader { proxy in
+            let cardHeight = min(430, max(250, proxy.size.height - 184))
+            let cardWidth = (cardHeight * 320 / 430).rounded()
+            ScrollView {
+                VStack(spacing: 0) {
+                    VStack(spacing: 10) {
+                        OnboardingTitle(text: tr("\(current?.name ?? "") 님이에요"))
+                            .contentTransition(.opacity)
+                            .animation(.smooth(duration: 0.25), value: shown)
+                        if team.members.count > 1 {
+                            OnboardingCaption(text: tr("옆으로 넘겨 두 사람을 모두 보면\n채팅이 열려요."))
+                        }
+                    }
+                    .padding(.horizontal, 24)
+
+                    ScrollView(.horizontal) {
+                        HStack(spacing: -Self.overlap) {
+                            ForEach(Array(team.members.enumerated()), id: \.element.id) { index, person in
+                                card(person, away: CGFloat(index) - page, isFirst: index == 0)
+                                    .frame(width: cardWidth, height: cardHeight)
+                                    .id(person.id)
+                            }
+                        }
+                        .scrollTargetLayout()
+                    }
+                    .scrollTargetBehavior(.viewAligned)
+                    .scrollPosition(id: $shown)
+                    .contentMargins(.horizontal, max(0, (proxy.size.width - cardWidth) / 2), for: .scrollContent)
+                    .scrollIndicators(.hidden)
+                    .scrollClipDisabled()
+                    .modifier(PageReader(page: $page, step: cardWidth - Self.overlap))
+
+                    VStack(spacing: 12) {
+                        if team.members.count > 1 { dots }
+                        Text(tr("톡 누르면 뒷면"))
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
-            .accessibilityHidden(true)
-            OnboardingPrimaryButton(title: isLast ? tr("채팅 시작하기") : tr("다음 사람 보기")) {
-                if isLast {
-                    onDone()
-                } else {
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
+        }
+        .onboardingTopFade()
+        .onboardingBottomBar {
+            OnboardingPrimaryButton(title: unseen == nil ? tr("채팅 시작하기") : tr("다음 사람 보기")) {
+                guard !isMoving else { return }
+                if let unseen {
                     Haptic.light()
-                    withAnimation(.smooth(duration: 0.45)) { index += 1 }
+                    isMoving = true
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { shown = unseen.id }
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(0.5))
+                        isMoving = false
+                    }
+                } else {
+                    onDone()
                 }
+            }
+            .animation(.smooth(duration: 0.3), value: unseen == nil)
+        }
+        .onAppear { if shown == nil { shown = team.members.first?.id } }
+        .onChange(of: shown, initial: true) { _, id in
+            if let id { seen.insert(id) }
+            // 넘긴 정도를 읽지 못하는 iOS 17에서는 멈춘 자리만 안다.
+            if #unavailable(iOS 18.0), let index = team.members.firstIndex(where: { $0.id == id }) {
+                withAnimation(.smooth(duration: 0.3)) { page = CGFloat(index) }
             }
         }
+    }
+
+    /// 한 사람의 카드. 가운데에서 멀어질수록 가운데 쪽으로 돌아서고, 조금 작고 어두워진다.
+    private func card(_ person: MatchPerson, away: CGFloat, isFirst: Bool) -> some View {
+        let far = min(1, abs(away))
+        let turn: Double = reduceMotion ? 0 : Double(max(-1.3, min(1.3, away))) * -0.62
+        return ProfileCard(info: CandidateArt.info(for: person, in: team), allowsTurning: false, yaw: turn,
+                           isPaused: abs(away) > 0.97, skipsEntrance: !isFirst)
+            .scaleEffect(1 - far * 0.1)
+            .opacity(Double(1 - far * 0.42))
+            // 옆에 걸친 카드는 손을 받지 않는다. 그 자리를 끌면 그대로 넘어간다.
+            .allowsHitTesting(abs(away) < 0.5)
+            .accessibilityHint(tr("카드를 눌러 뒷면도 볼 수 있어요."))
+    }
+
+    /// 지금 보고 있는 사람이 몇 번째인지
+    private var dots: some View {
+        HStack(spacing: 7) {
+            ForEach(team.members) { person in
+                Capsule()
+                    .fill(Color.primary.opacity(person.id == shown ? 0.55 : 0.18))
+                    .frame(width: person.id == shown ? 18 : 7, height: 7)
+            }
+        }
+        .animation(.rState, value: shown)
+        .accessibilityHidden(true)
     }
 }

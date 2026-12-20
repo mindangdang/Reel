@@ -159,13 +159,18 @@ struct TeamFlowView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .transition(.opacity)
             }
-            if showsHomeButton {
-                HomeButton(photo: store.me.photo) { store.showsHome = true }
-                .padding(.leading, 16)
-                .padding(.top, 8)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .transition(.opacity)
+            // 왼쪽 위 내 얼굴 단추는 툭 생기지 않고 서서히 나타나고 사라진다 (2026-12-20 밤 사용자 지적).
+            // 이 묶음 안에서만 움직임을 걸어서, 다른 화면 바뀜에는 영향을 주지 않는다.
+            ZStack(alignment: .topLeading) {
+                if showsHomeButton {
+                    HomeButton(photo: store.me.photo) { store.showsHome = true }
+                        .transition(.opacity)
+                }
             }
+            .animation(.smooth(duration: 0.5), value: showsHomeButton)
+            .padding(.leading, 16)
+            .padding(.top, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if let launch {
                 PlanLaunchView(phase: launch, items: planSummary, me: store.me.photo, mate: store.inviter?.photo, spot: pairSpot)
                     .transition(.opacity)
@@ -959,8 +964,10 @@ struct TeamPair: View {
     var size: CGFloat = 68
 
     var body: some View {
-        GlassGroup(spacing: size * 0.2) {
-            HStack(spacing: -size * 0.14) {
+        // 두 얼굴은 겹치지 않는다: 왼쪽 사진이 오른쪽 유리 테두리를 덮던 것을 고쳤다 (2026-12-20 밤 사용자: "프로필 이미지가 살짝 겹침").
+        // 유리 둘은 바짝 붙어 있어서 하나로 이어져 보인다. 묶음 너비는 얼굴 크기의 2.26배다.
+        GlassGroup(spacing: size * 0.3) {
+            HStack(spacing: size * 0.02) {
                 TeamFace(photo: me, size: size).padding(size * 0.06).onboardingGlass(in: Circle())
                 TeamFace(photo: mate, size: size).padding(size * 0.06).onboardingGlass(in: Circle())
             }

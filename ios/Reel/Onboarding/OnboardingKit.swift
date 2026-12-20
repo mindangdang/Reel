@@ -490,34 +490,31 @@ extension View {
     func onboardingSecondaryButton() -> some View { buttonStyle(TapStyle()) }
 }
 
-/// 로그인 버튼. 색과 마크는 각 회사 규칙을 따르므로 유리로 바꾸지 않는다. 두 버튼의 크기는 같다.
-/// 애플은 어두운 화면에서 흰색, 밝은 화면에서 검은색. 구글은 늘 흰색이고 밝은 화면에서는 테두리를 둔다.
+/// 로그인 버튼. 리퀴드 글래스 캡슐에 회사 마크와 글자를 얹는다 (2026-12-20 밤 사용자: "애플 구글 로그인 리퀴드로 한번 해볼랴").
+/// 전에는 회사 규칙대로 흰색·검은색 버튼이었다. 마크는 그대로 둔다: 애플 로고는 글자색, 구글 G는 원래 네 가지 색.
+/// 두 버튼의 크기는 같다.
 struct ProviderButton: View {
     let provider: AuthProvider
     let title: String
     var isBusy = false
     let action: () -> Void
-    @Environment(\.colorScheme) private var scheme
-
-    private var isInverted: Bool { provider == .apple && scheme == .light }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if isBusy {
-                    ProgressView().tint(isInverted ? .white : .black)
+                    ProgressView()
                 } else {
                     mark.frame(width: 20, height: 20)
                 }
                 Text(title).lineLimit(1).minimumScaleFactor(0.6)
             }
             .font(.headline)
-            .foregroundStyle(isInverted ? .white : .black)
+            .foregroundStyle(.primary)
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(isInverted ? .black : .white, in: Capsule())
-            .overlay { if scheme == .light, provider == .google { Capsule().strokeBorder(.black.opacity(0.16)) } }
             .contentShape(Capsule())
+            .onboardingGlass(in: Capsule())
         }
         .buttonStyle(TapStyle(scale: 0.97))
     }
