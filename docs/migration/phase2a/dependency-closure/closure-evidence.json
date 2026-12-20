@@ -1,0 +1,835 @@
+{
+ "baseline_sha": "76634000f9487d924f5858693ce30cbfd9a3e724",
+ "graph_baseline_sha": "066463895cd2b72727bcda9427504b68e09b0c8c",
+ "graph": {
+  "objects": 10454,
+  "edges": 22311,
+  "edge_direction": "consumer -> dependency",
+  "confidence_counts": {
+   "STATIC": 8044,
+   "VERIFIED": 14200,
+   "UNKNOWN": 44,
+   "INFERRED": 23
+  },
+  "unknown_edges_traversed": false,
+  "scc_sizes": [
+   463,
+   7,
+   5,
+   1
+  ],
+  "scc_members_in_K": [
+   463,
+   7,
+   1,
+   5
+  ]
+ },
+ "sets": {
+  "V": 10454,
+  "R": 251,
+  "K": 6201,
+  "K_verified_only": 2879,
+  "U": 1293,
+  "P": 2156,
+  "U_roots": [
+   "cron:dongne-ai-budget-retention",
+   "cron:dongne-experience-maintenance",
+   "cron:dongne-experience-wishes",
+   "cron:dongne-kakao-transit",
+   "cron:dongne-recruitment-maintenance",
+   "cron:dongne-social-pods",
+   "cron:social-story-retention",
+   "edge:transit-refresh",
+   "endpoint:GET /api/v1/ai/status",
+   "endpoint:GET /health",
+   "endpoint:POST /api/v1/ai/chat",
+   "endpoint:POST /api/v1/ai/intents/interpret",
+   "endpoint:POST /api/v1/ai/participants/interpret",
+   "endpoint:POST /api/v1/ai/programs/draft",
+   "external:configured-remote-inference",
+   "external:kakao-mobility",
+   "external:local-llm-runtime",
+   "function:app_private.universal_intent(text, jsonb)",
+   "rpc:public.activity_card_facts(uuid[])",
+   "rpc:public.activity_connections(text, jsonb)",
+   "rpc:public.activity_demand(text, jsonb)",
+   "rpc:public.activity_list_context(uuid[], uuid[])",
+   "rpc:public.can_draft_experience()",
+   "rpc:public.claim_content_jobs()",
+   "rpc:public.claim_kakao_routes(uuid)",
+   "rpc:public.community_activity_summary(uuid)",
+   "rpc:public.community_quality(uuid[])",
+   "rpc:public.content_operation(text, jsonb)",
+   "rpc:public.content_operation_item(uuid)",
+   "rpc:public.content_operation_write(text, jsonb)",
+   "rpc:public.discovery_preferences(text, jsonb)",
+   "rpc:public.discovery_preview(text, jsonb)",
+   "rpc:public.experience_catalog(text, jsonb)",
+   "rpc:public.experience_catalog_write(text, jsonb)",
+   "rpc:public.experience_command(text, jsonb)",
+   "rpc:public.experience_connections(text, jsonb)",
+   "rpc:public.experience_follow(text, jsonb)",
+   "rpc:public.experience_partner(text, jsonb)",
+   "rpc:public.experience_query(text, jsonb)",
+   "rpc:public.experience_summary(uuid)",
+   "rpc:public.finish_content_job(uuid, integer, jsonb, text)",
+   "rpc:public.friend_activity(text, jsonb)",
+   "rpc:public.friend_program(text, jsonb)",
+   "rpc:public.group_experience_read(text, jsonb)",
+   "rpc:public.group_journey_lightning(uuid, boolean)",
+   "rpc:public.group_recruitment(text, jsonb)",
+   "rpc:public.group_recruitment_before_pilot(text, jsonb)",
+   "rpc:public.intent_catalog(text, jsonb)",
+   "rpc:public.joint_experience(text, jsonb)",
+   "rpc:public.kakao_route_current(uuid, uuid, uuid, uuid, uuid)",
+   "rpc:public.lightning_read(text, jsonb)",
+   "rpc:public.lightning_write(text, jsonb)",
+   "rpc:public.my_activity_facts(text, jsonb)",
+   "rpc:public.partner_business(text, jsonb)",
+   "rpc:public.pilot_ai_reserve(integer, integer, integer, integer)",
+   "rpc:public.product_observation(text, jsonb)",
+   "rpc:public.program_exchange(text, jsonb)",
+   "rpc:public.situation_home(text, jsonb)",
+   "rpc:public.social_pods(text, jsonb)",
+   "rpc:public.social_story(text, jsonb)",
+   "rpc:public.socialing_benefits(text, jsonb)",
+   "rpc:public.socialing_feedback(text, jsonb)",
+   "rpc:public.store_kakao_route(uuid, uuid, uuid, uuid, integer, text, uuid)",
+   "rpc:public.universal_intent(text, jsonb)",
+   "rpc:public.v7_discovery(text, jsonb)",
+   "rpc:public.v7_market(text, jsonb)",
+   "rpc:public.v7_relationship(text, jsonb)",
+   "rpc:public.v82_people(text, jsonb)"
+  ],
+  "P_roots": [
+   "bucket:group-memories",
+   "bucket:group-moments",
+   "bucket:profile-photos",
+   "edge:pilot-verification",
+   "external:apple-jwks",
+   "external:apple-notifications",
+   "external:monitoring-dsn",
+   "external:portone-api",
+   "external:supabase-auth",
+   "function:app_private.active(uuid)",
+   "function:app_private.mock()",
+   "publication:supabase_realtime",
+   "schema:cron"
+  ],
+  "platform_objects": 2702,
+  "exclude": 116,
+  "candidate_V_minus_KUP": 804
+ },
+ "disposition_counts": {
+  "EXCLUDE": 116,
+  "KEEP": 7099,
+  "MODIFY": 1654,
+  "UNDECIDED": 1539,
+  "UNKNOWN": 46
+ },
+ "disposition_by_kind": {
+  "action": {
+   "EXCLUDE": 6,
+   "KEEP": 10,
+   "MODIFY": 321,
+   "UNDECIDED": 255
+  },
+  "bucket": {
+   "MODIFY": 3
+  },
+  "client": {
+   "EXCLUDE": 4,
+   "MODIFY": 72,
+   "UNDECIDED": 33
+  },
+  "column": {
+   "EXCLUDE": 17,
+   "KEEP": 1455,
+   "MODIFY": 253,
+   "UNDECIDED": 200
+  },
+  "constraint": {
+   "EXCLUDE": 3,
+   "KEEP": 866,
+   "MODIFY": 195,
+   "UNDECIDED": 164
+  },
+  "cron": {
+   "EXCLUDE": 1,
+   "KEEP": 8,
+   "MODIFY": 2,
+   "UNDECIDED": 7
+  },
+  "default_grant": {
+   "KEEP": 337
+  },
+  "edge": {
+   "EXCLUDE": 3,
+   "KEEP": 1,
+   "MODIFY": 4,
+   "UNDECIDED": 1
+  },
+  "endpoint": {
+   "UNDECIDED": 6
+  },
+  "enum": {
+   "KEEP": 12
+  },
+  "extension": {
+   "KEEP": 7
+  },
+  "external": {
+   "EXCLUDE": 2,
+   "KEEP": 4,
+   "MODIFY": 3,
+   "UNDECIDED": 2
+  },
+  "function": {
+   "EXCLUDE": 5,
+   "KEEP": 343,
+   "MODIFY": 157,
+   "UNDECIDED": 115,
+   "UNKNOWN": 1
+  },
+  "grant": {
+   "EXCLUDE": 56,
+   "KEEP": 3335,
+   "MODIFY": 416,
+   "UNDECIDED": 609,
+   "UNKNOWN": 1
+  },
+  "index": {
+   "EXCLUDE": 1,
+   "KEEP": 438,
+   "MODIFY": 80,
+   "UNDECIDED": 53
+  },
+  "publication": {
+   "KEEP": 1
+  },
+  "publication_member": {
+   "KEEP": 4
+  },
+  "rls_policy": {
+   "KEEP": 6
+  },
+  "rpc": {
+   "EXCLUDE": 14,
+   "KEEP": 33,
+   "MODIFY": 32,
+   "UNDECIDED": 50
+  },
+  "schema": {
+   "KEEP": 13
+  },
+  "sequence": {
+   "KEEP": 7,
+   "MODIFY": 2,
+   "UNDECIDED": 4
+  },
+  "storage_policy": {
+   "KEEP": 2,
+   "MODIFY": 1
+  },
+  "table": {
+   "EXCLUDE": 1,
+   "KEEP": 160,
+   "MODIFY": 74,
+   "UNDECIDED": 40
+  },
+  "trigger": {
+   "KEEP": 53,
+   "MODIFY": 39
+  },
+  "type": {
+   "KEEP": 4
+  },
+  "unknown": {
+   "UNKNOWN": 44
+  },
+  "view": {
+   "EXCLUDE": 3
+  }
+ },
+ "retained_to_exclude_edges": 0,
+ "exclude_intersections": {
+  "K": 0,
+  "U": 0,
+  "P": 0
+ },
+ "unresolved": [
+  {
+   "candidates": [],
+   "category": "routine_not_resolved",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    101,
+    101
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612100100_v121_observability.sql",
+   "id": "unknown:12433b64c51d31047002",
+   "source_id": "function:app_private.v12_photo_maintenance()",
+   "symbol": "net.http_post/4"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    191,
+    191
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612160152_v171_retire_legacy_product_writes.sql",
+   "id": "unknown:17cdbd37296e97786a18",
+   "source_id": "rpc:public.group_journey_lightning(uuid, boolean)",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    76,
+    76
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612100096_v12_pilot_operations.sql",
+   "id": "unknown:1985c386fa7b85c08862",
+   "source_id": "cron:dongne-pilot-reminders",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    361,
+    361
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612150137_v15_commitments.sql",
+   "id": "unknown:1d8803bff0c1a96288a7",
+   "source_id": "cron:dongne-v15-commitments",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    34,
+    34
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612090076_activity_start_reminders.sql",
+   "id": "unknown:1e942c1b0b48da403d29",
+   "source_id": "cron:dongne-activity-start-reminders",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    352,
+    352
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612170170_v173_push_delivery.sql",
+   "id": "unknown:27f9e511646f8483a41b",
+   "source_id": "cron:dongne-v173-push-delivery-retention",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    222,
+    222
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612020004_meetings.sql",
+   "id": "unknown:32eaad1e761e44bd86b3",
+   "source_id": "cron:dongne-maintenance",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    62,
+    62
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612080061_product_acquisition.sql",
+   "id": "unknown:34fb0a84e8a44c93d3b4",
+   "source_id": "view:app_private.monthly_shared_participation",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    384,
+    384
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612100094_pilot_payment_activity.sql",
+   "id": "unknown:36260ed5e2fd8f8f6724",
+   "source_id": "cron:dongne-pilot-payments",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    82,
+    82
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612020014_experience_maintenance.sql",
+   "id": "unknown:37871ae62022cc9fe81b",
+   "source_id": "cron:dongne-experience-maintenance",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    67,
+    67
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612170174_v173_push_operations.sql",
+   "id": "unknown:38ed115391bdac50d717",
+   "source_id": "cron:dongne-push-dispatch",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    190,
+    190
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612040018_kakao_transit.sql",
+   "id": "unknown:3bd159a2afb91fc0d5f4",
+   "source_id": "rpc:public.claim_routes(uuid)",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "deployment_configuration",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    9,
+    9
+   ],
+   "evidence_path": "infrastructure/supabase/functions/pilot-apple-events/index.ts",
+   "id": "unknown:43df521afa4ad67b2fa9",
+   "source_id": "external:apple-notifications",
+   "symbol": "registration of pilot-apple-events"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    198,
+    198
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612150143_v16_pilot_funnel.sql",
+   "id": "unknown:447580c3256022ff0299",
+   "source_id": "rpc:public.v16_departure_summary(date, date)",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    212,
+    212
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612100096_v12_pilot_operations.sql",
+   "id": "unknown:500f73de68458e4195f0",
+   "source_id": "cron:dongne-pilot-photo-cleanup",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    53,
+    54
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612100102_v121_ai_budget.sql",
+   "id": "unknown:50dc9e7dce29a3001096",
+   "source_id": "cron:dongne-ai-budget-retention",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "deployment_configuration",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    2,
+    2
+   ],
+   "evidence_path": "infrastructure/supabase/functions/pilot-payments/index.ts",
+   "id": "unknown:57f93de419a71a2a8186",
+   "source_id": "external:portone-payments",
+   "symbol": "registration of pilot-payments"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    45,
+    45
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612080060_wish_alerts_and_repeat.sql",
+   "id": "unknown:5aa75718c4fb82775f12",
+   "source_id": "cron:dongne-experience-wishes",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    113,
+    113
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612050027_social_stories.sql",
+   "id": "unknown:62fd8c400c3dddab8da6",
+   "source_id": "cron:social-story-retention",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "routine_not_resolved",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    83,
+    83
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612100100_v121_observability.sql",
+   "id": "unknown:63d386c05444aa9edea6",
+   "source_id": "function:app_private.v12_payment_maintenance()",
+   "symbol": "net.http_post/4"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    38,
+    41
+   ],
+   "evidence_path": "backend/app/api/routes.py",
+   "id": "unknown:677deb0ca575de1da9e2",
+   "source_id": "endpoint:GET /api/v1/ai/status",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    82,
+    105
+   ],
+   "evidence_path": "backend/app/api/routes.py",
+   "id": "unknown:693218f6eea15d27bc55",
+   "source_id": "endpoint:POST /api/v1/ai/chat",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    416,
+    416
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612100089_friend_group_commitment.sql",
+   "id": "unknown:6eeb56ffa3396a262741",
+   "source_id": "cron:dongne-friend-group-commitments",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    280,
+    280
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612150144_v16_group_notifications.sql",
+   "id": "unknown:7275ef8fdae2d977bd60",
+   "source_id": "rpc:public.guard_v16_group_push(jsonb)",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    266,
+    266
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612150144_v16_group_notifications.sql",
+   "id": "unknown:767e6bfaa0f7b53e7cb2",
+   "source_id": "cron:dongne-v16-group-social-retention",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    1,
+    50
+   ],
+   "evidence_path": "infrastructure/supabase/functions/content-ingest/index.ts",
+   "id": "unknown:9236c3bf3db6ca36da0b",
+   "source_id": "edge:content-ingest",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "deployment_configuration",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    6,
+    6
+   ],
+   "evidence_path": "infrastructure/supabase/functions/verification-webhook/index.ts",
+   "id": "unknown:a06dee8f156108c6cfb5",
+   "source_id": "external:verification-relay",
+   "symbol": "registration of verification-webhook"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    70,
+    120
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612130126_retire_discovery_exposures.sql",
+   "id": "unknown:a11ef60ca2bfb0d1a11f",
+   "source_id": "rpc:public.v5_product_metrics(date)",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    44,
+    44
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql",
+   "id": "unknown:a467c461bbe051ae4d53",
+   "source_id": "view:app_private.monthly_activity_connection_metrics",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    260,
+    260
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612140132_experience_pilot_metrics.sql",
+   "id": "unknown:a79dfa2336a5268245f4",
+   "source_id": "rpc:public.socialing_pilot_metrics(jsonb)",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    53,
+    56
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql",
+   "id": "unknown:a7a526ca35144881bca4",
+   "source_id": "function:app_private.v15_rematch_is_voluntary(uuid, uuid, timestamp with time zone)",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    132,
+    132
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612040022_transit_worker.sql",
+   "id": "unknown:a8934a81f39df9222556",
+   "source_id": "cron:dongne-kakao-transit",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    588,
+    588
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612050036_group_recruitment.sql",
+   "id": "unknown:aaa675e8bcf8b9cad022",
+   "source_id": "cron:dongne-recruitment-maintenance",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "routine_not_resolved",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    24,
+    24
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612040019_kakao_runtime.sql",
+   "id": "unknown:aab0a37cf08a770622ef",
+   "source_id": "function:app_private.enqueue_kakao_refresh()",
+   "symbol": "net.http_post/4"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    2,
+    319
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql",
+   "id": "unknown:b4e5f97798f83285eb1e",
+   "source_id": "view:app_private.monthly_voluntary_reunions",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    402,
+    402
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612070045_v7_market.sql",
+   "id": "unknown:b6ee4213bddcba855df7",
+   "source_id": "rpc:public.v7_market_metrics(date)",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    484,
+    484
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612090066_social_pods.sql",
+   "id": "unknown:b94fad39e57c7a0e9c17",
+   "source_id": "cron:dongne-social-pods",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    80,
+    97
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612040018_kakao_transit.sql",
+   "id": "unknown:bc9c062ea474e79e7d35",
+   "source_id": "table:app_private.legacy_group_invites",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    183,
+    183
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612150143_v16_pilot_funnel.sql",
+   "id": "unknown:bca37f6fb98fb0150b6d",
+   "source_id": "rpc:public.v16_pilot_metrics(jsonb)",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "routine_not_resolved",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    62,
+    62
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612170174_v173_push_operations.sql",
+   "id": "unknown:c0aeb0e6aa7cb1b16055",
+   "source_id": "function:app_private.push_dispatch_tick()",
+   "symbol": "net.http_post/4"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    250,
+    250
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612110108_v123_engagement_metrics.sql",
+   "id": "unknown:c65f4cea316aded11dfb",
+   "source_id": "function:app_private.v123_engagement_pilot(uuid[], timestamp with time zone, timestamp with time zone)",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    27,
+    35
+   ],
+   "evidence_path": "backend/app/api/routes.py",
+   "id": "unknown:d1e8ab523378f00cd63b",
+   "source_id": "endpoint:GET /health",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    174,
+    174
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612090079_friend_group_matching.sql",
+   "id": "unknown:e6890cb113048e2e076a",
+   "source_id": "cron:dongne-friend-group-match",
+   "symbol": "upstream consumer absent in scanned sources"
+  },
+  {
+   "candidates": [],
+   "category": "consumer_not_observed",
+   "confidence": "UNKNOWN",
+   "evidence_lines": [
+    144,
+    319
+   ],
+   "evidence_path": "infrastructure/supabase/migrations/202612070044_v7_stories.sql",
+   "id": "unknown:ec45b6f4e7032d1399ee",
+   "source_id": "function:app_private.story_jpeg(bytea)",
+   "symbol": "upstream consumer absent in scanned sources"
+  }
+ ]
+}

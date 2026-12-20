@@ -1,0 +1,6240 @@
+{
+ "baseline_sha": "76634000f9487d924f5858693ce30cbfd9a3e724",
+ "graph_baseline_sha": "066463895cd2b72727bcda9427504b68e09b0c8c",
+ "root_count": 251,
+ "boundary_marker_roots_excluded": {
+  "external:portone-payments": "AUTH-056 shared-env boundary marker, not a retained entrypoint; PORTONE_API_SECRET/PORTONE_STORE_ID protection is recorded in P"
+ },
+ "roots": [
+  {
+   "object_id": "action:function:app_private.app_command_v62(text, jsonb)#delete_request",
+   "kind": "action",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-030"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-07"
+   ],
+   "contract_ids": [
+    "C-23"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "action:function:app_private.app_query_v60(text, jsonb)#self",
+   "kind": "action",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-023"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-06"
+   ],
+   "contract_ids": [
+    "C-12",
+    "C-50"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "action:function:app_private.onboarding(uuid, text, jsonb)#mock_face",
+   "kind": "action",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-028"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-10"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "action:function:app_private.onboarding(uuid, text, jsonb)#mock_identity",
+   "kind": "action",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-028"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-10"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "action:function:app_private.onboarding(uuid, text, jsonb)#save_profile",
+   "kind": "action",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-025",
+    "AUTH-026",
+    "AUTH-066"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-06",
+    "F-08",
+    "F-11"
+   ],
+   "contract_ids": [
+    "C-12",
+    "C-66"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-07"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "action:function:app_private.onboarding(uuid, text, jsonb)#set_location",
+   "kind": "action",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-025"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08"
+   ],
+   "contract_ids": [
+    "C-12"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "action:function:app_private.onboarding(uuid, text, jsonb)#terms",
+   "kind": "action",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-014",
+    "AUTH-024"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-01",
+    "F-11"
+   ],
+   "contract_ids": [
+    "C-01",
+    "C-12",
+    "C-50",
+    "C-66"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-23"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "action:rpc:public.pilot_access(text, jsonb)#consent",
+   "kind": "action",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-064"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-11"
+   ],
+   "contract_ids": [
+    "C-12",
+    "C-66"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "action:rpc:public.transit_consent(text, jsonb)#allow",
+   "kind": "action",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-076"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-69"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "action:rpc:public.transit_consent(text, jsonb)#revoke",
+   "kind": "action",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-076"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-69"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "bucket:group-memories",
+   "kind": "bucket",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-019",
+    "SAFETY-033",
+    "SAFETY-035",
+    "SAFETY-070"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-16",
+    "F-36"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12",
+    "OD-13",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "bucket:group-moments",
+   "kind": "bucket",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-019",
+    "SAFETY-024",
+    "SAFETY-026",
+    "SAFETY-070"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-16",
+    "F-36"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-13",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "bucket:profile-photos",
+   "kind": "bucket",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-019",
+    "SAFETY-036",
+    "SAFETY-038",
+    "SAFETY-066"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-07",
+    "F-16",
+    "F-36"
+   ],
+   "contract_ids": [
+    "C-37"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-07",
+    "OD-13",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "client:expo:features/notifications/usePushRuntime.ts",
+   "kind": "client",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-016",
+    "PUSH-053"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48",
+    "F-49"
+   ],
+   "contract_ids": [
+    "C-25",
+    "C-26",
+    "C-59"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "client:expo:lib/push.ts",
+   "kind": "client",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-001",
+    "PUSH-009",
+    "PUSH-054",
+    "PUSH-069"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-48",
+    "F-49"
+   ],
+   "contract_ids": [
+    "C-25",
+    "C-26",
+    "C-59",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-21"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "client:swift:OnboardingService",
+   "kind": "client",
+   "source": "supplementary-entrypoint",
+   "rule_ids": [],
+   "rule_dispositions": [],
+   "requirement_ids": [
+    "F-01",
+    "F-04"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "SwiftUI is the sole official mobile client (D-07); currently unconnected, server wiring is NEW_REQUIRED"
+  },
+  {
+   "object_id": "column:app_private.friend_group_queue.disclosure_at",
+   "kind": "column",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-071"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-12"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "column:app_private.friend_group_queue.share_basics",
+   "kind": "column",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-071"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-12"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "column:app_private.friend_group_queue.share_photo",
+   "kind": "column",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-071"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-12"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "column:app_private.v12_face_submissions.consented_at",
+   "kind": "column",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-077"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-10"
+   ],
+   "contract_ids": [
+    "C-05"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "column:app_private.v12_settings.policy_version",
+   "kind": "column",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-063"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-11"
+   ],
+   "contract_ids": [
+    "C-66"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "column:public.private_user_data.accepting_invites",
+   "kind": "column",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-073"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-11"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "column:public.private_user_data.status",
+   "kind": "column",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-066",
+    "AUTH-075"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-11"
+   ],
+   "contract_ids": [
+    "C-12",
+    "C-50",
+    "C-66",
+    "C-71"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "column:public.private_user_data.terms_at",
+   "kind": "column",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-064"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-11"
+   ],
+   "contract_ids": [
+    "C-12",
+    "C-66"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "constraint:app_private.friend_group_queue.friend_group_queue_pkey",
+   "kind": "constraint",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-006"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "constraint:app_private.v15_responses.v15_responses_pkey",
+   "kind": "constraint",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-016"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "constraint:app_private.v15_team_onboarding_invites.v15_team_onboarding_invites_token_hash_key",
+   "kind": "constraint",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-003"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "constraint:public.group_members.group_members_pkey",
+   "kind": "constraint",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-018"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "cron:dongne-activity-start-reminders",
+   "kind": "cron",
+   "source": "supplementary-entrypoint",
+   "rule_ids": [],
+   "rule_dispositions": [],
+   "requirement_ids": [
+    "F-39",
+    "F-48"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "F-39/F-48 activity start reminders"
+  },
+  {
+   "object_id": "cron:dongne-friend-group-commitments",
+   "kind": "cron",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-012"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-29",
+    "C-30"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "cron:dongne-friend-group-match",
+   "kind": "cron",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-016",
+    "TEAM-013"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-38"
+   ],
+   "contract_ids": [
+    "C-58"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "cron:dongne-maintenance",
+   "kind": "cron",
+   "source": "supplementary-entrypoint",
+   "rule_ids": [],
+   "rule_dispositions": [],
+   "requirement_ids": [
+    "F-38",
+    "F-39",
+    "F-40"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "F-38/F-39/F-40 group/meeting expiry and deposit review; legacy model redesign"
+  },
+  {
+   "object_id": "cron:dongne-pilot-photo-cleanup",
+   "kind": "cron",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-071"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-16"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "cron:dongne-pilot-reminders",
+   "kind": "cron",
+   "source": "supplementary-entrypoint",
+   "rule_ids": [],
+   "rule_dispositions": [],
+   "requirement_ids": [
+    "F-39",
+    "F-42",
+    "F-48"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "F-39/F-42/F-48 appointment/check-in reminders; deposit_due payment branch must be cut (RM-31)"
+  },
+  {
+   "object_id": "cron:dongne-push-dispatch",
+   "kind": "cron",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-059",
+    "PUSH-063",
+    "PUSH-070"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-26",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-16",
+    "OD-21"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "cron:dongne-v15-commitments",
+   "kind": "cron",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-015"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-30",
+    "C-31"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "cron:dongne-v16-group-social-retention",
+   "kind": "cron",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-032",
+    "SAFETY-064"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-36"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-13",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "cron:dongne-v173-push-delivery-retention",
+   "kind": "cron",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-025"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "edge:group-moments",
+   "kind": "edge",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-020",
+    "SAFETY-022",
+    "SAFETY-026",
+    "SAFETY-029",
+    "SAFETY-031",
+    "SAFETY-032",
+    "SAFETY-039",
+    "SAFETY-070"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-16",
+    "F-36"
+   ],
+   "contract_ids": [
+    "C-28",
+    "C-32"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-13",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "edge:memory-photos",
+   "kind": "edge",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-020",
+    "SAFETY-033",
+    "SAFETY-039",
+    "SAFETY-070"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-16",
+    "F-36"
+   ],
+   "contract_ids": [
+    "C-32"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12",
+    "OD-13",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "edge:pilot-apple-events",
+   "kind": "edge",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-031"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-01",
+    "F-07"
+   ],
+   "contract_ids": [
+    "C-23"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "edge:pilot-verification",
+   "kind": "edge",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-020",
+    "AUTH-035",
+    "AUTH-040",
+    "AUTH-041",
+    "AUTH-046",
+    "AUTH-051",
+    "AUTH-053",
+    "AUTH-055",
+    "AUTH-056",
+    "AUTH-077",
+    "SAFETY-036",
+    "SAFETY-038",
+    "SAFETY-039"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-10",
+    "F-16",
+    "F-36",
+    "F-41"
+   ],
+   "contract_ids": [
+    "C-04",
+    "C-05",
+    "C-32",
+    "C-37",
+    "C-70"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-07",
+    "OD-13",
+    "OD-19"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "edge:push-dispatch",
+   "kind": "edge",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-041",
+    "PUSH-042",
+    "PUSH-048",
+    "PUSH-055",
+    "PUSH-060",
+    "PUSH-070",
+    "SAFETY-052",
+    "SAFETY-075"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-24",
+    "F-48",
+    "F-52"
+   ],
+   "contract_ids": [
+    "C-26",
+    "C-34",
+    "C-39",
+    "C-59",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-12",
+    "OD-16",
+    "OD-21"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "external:apple-jwks",
+   "kind": "external",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-031"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-01",
+    "F-07"
+   ],
+   "contract_ids": [
+    "C-23"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "external:apple-notifications",
+   "kind": "external",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-031"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-01",
+    "F-07"
+   ],
+   "contract_ids": [
+    "C-23"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "external:expo-push",
+   "kind": "external",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-028",
+    "PUSH-035",
+    "PUSH-039",
+    "PUSH-046",
+    "PUSH-047",
+    "PUSH-052",
+    "PUSH-069"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-59",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-21"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "external:kakao-mobility",
+   "kind": "external",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-076"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-69"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "external:portone-api",
+   "kind": "external",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-040",
+    "AUTH-041",
+    "AUTH-052",
+    "AUTH-056"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-41"
+   ],
+   "contract_ids": [
+    "C-04",
+    "C-70"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-19"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "external:supabase-auth",
+   "kind": "external",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-005",
+    "AUTH-006",
+    "AUTH-007",
+    "AUTH-008",
+    "AUTH-009",
+    "AUTH-010",
+    "AUTH-016",
+    "AUTH-017",
+    "AUTH-029"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-01",
+    "F-02",
+    "F-05",
+    "F-06"
+   ],
+   "contract_ids": [
+    "C-01",
+    "C-24",
+    "C-32"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-18",
+    "OD-19",
+    "OD-23"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.active(uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-027",
+    "AUTH-057",
+    "AUTH-061",
+    "AUTH-066",
+    "CREDIT-018",
+    "TEAM-009"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-09",
+    "F-10",
+    "F-11",
+    "F-43"
+   ],
+   "contract_ids": [
+    "C-04",
+    "C-12",
+    "C-20",
+    "C-41",
+    "C-50",
+    "C-66"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-03",
+    "OD-05"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.app_command_v62(text, jsonb)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-019",
+    "AUTH-034"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-32",
+    "C-50"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.app_query_v60(text, jsonb)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-019"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-32",
+    "C-50"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.claim_push_before_v16_social()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-003",
+    "PUSH-029"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-59",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.claim_push_before_v173()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-029"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.contact_digest(text)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-045"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-08"
+   ],
+   "contract_ids": [
+    "C-04"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-05"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.discovery_blocked(uuid, uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-009"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-03",
+    "OD-05"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.friend_commitment_cancel(uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-012"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-29",
+    "C-30"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.friend_group_job()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-011"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02",
+    "OD-09"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.friend_match_eligible(app_private.friend_group_queue)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-058",
+    "AUTH-072"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-12"
+   ],
+   "contract_ids": [
+    "C-20",
+    "C-50"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.friend_match_fit(app_private.friend_group_queue, app_private.friend_group_queue, integer, integer, double precision, integer, boolean)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-010"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.friend_match_ready(uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-018"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.friend_points_balance(uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-001"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-30",
+    "C-41",
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.friend_points_chat()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-003"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.friend_points_record(uuid, text, text, uuid, uuid, uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-003"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.friend_points_welcome()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-003"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.lock_state()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-025"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.mock()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-037"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08"
+   ],
+   "contract_ids": [
+    "C-04"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.normalize_contact_phone(text)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-046"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-08"
+   ],
+   "contract_ids": [
+    "C-04"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.notice(uuid, text, text, text)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-007"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-59"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.onboarding(uuid, text, jsonb)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-025",
+    "AUTH-059"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08"
+   ],
+   "contract_ids": [
+    "C-12",
+    "C-50"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.push_backoff(integer)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-037"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.push_delivery_cleanup()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-025"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.push_dispatch_tick()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-059"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-16",
+    "OD-21"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.push_live_message(uuid, boolean, uuid, text, timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-005",
+    "PUSH-056"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-59",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.self(uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-014",
+    "AUTH-023",
+    "AUTH-057"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-01",
+    "F-06",
+    "F-08",
+    "F-10"
+   ],
+   "contract_ids": [
+    "C-01",
+    "C-12",
+    "C-50"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-23"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.socialing_available(uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-058",
+    "TEAM-009"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08"
+   ],
+   "contract_ids": [
+    "C-20",
+    "C-50"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-03",
+    "OD-05"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.socialing_common(tstzmultirange, integer, timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-014"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.socialing_fit(app_private.socialing_preferences, app_private.socialing_preferences, text)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-010"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.socialing_match_batch()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-013"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.socialing_match_batch_v14()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-022"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.socialing_open(uuid, uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-006"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.socialing_pair_ok(app_private.socialing_preferences, app_private.socialing_preferences)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-010"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.socialing_record(uuid, app_private.socialing_units, jsonb)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-011"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02",
+    "OD-09"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.socialing_safe_pair(uuid, uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-009"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-03",
+    "OD-05"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.socialing_select_plan(uuid, app_private.socialing_matches, uuid, jsonb)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-010"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-29",
+    "C-30"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.socialing_v14(text, jsonb)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-011",
+    "TEAM-012",
+    "TEAM-022"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-09"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.socialing_view(uuid, app_private.socialing_units)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-024"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.socialing_windows(jsonb)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-014"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.transit_consented(uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-076"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-69"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v12_allowed(uuid, text)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-058",
+    "AUTH-068"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-11"
+   ],
+   "contract_ids": [
+    "C-20",
+    "C-50",
+    "C-66"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v12_enabled(text)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-037"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08"
+   ],
+   "contract_ids": [
+    "C-04"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v12_member(uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-039",
+    "AUTH-058",
+    "AUTH-061"
+   ],
+   "rule_dispositions": [
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-05",
+    "F-08"
+   ],
+   "contract_ids": [
+    "C-04",
+    "C-20",
+    "C-50",
+    "C-64"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-05"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_attendance_milestones(uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-006"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-31",
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04",
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_choose_pairs(uuid[], uuid[], uuid[], uuid[], numeric[], numeric[])",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-017"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_close_round(uuid, timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-016",
+    "TEAM-017",
+    "TEAM-019",
+    "TEAM-022"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_create_match(app_private.v15_candidates, timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-018"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_credit_deposit(uuid, app_private.v7_proposals, app_private.friend_group_activities)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-011"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-29",
+    "C-30"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04",
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-001",
+    "CREDIT-002",
+    "CREDIT-004",
+    "CREDIT-005",
+    "CREDIT-006",
+    "CREDIT-007",
+    "CREDIT-008",
+    "TEAM-004",
+    "TEAM-021"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-30",
+    "C-31",
+    "C-41",
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-04",
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_day_windows(tstzmultirange, integer, timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-014"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_escrow_return(uuid, uuid, integer, text)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-010",
+    "CREDIT-012",
+    "CREDIT-013",
+    "CREDIT-015"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-29",
+    "C-30",
+    "C-31"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_first_exchange()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-004"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_link_accepted_socialing()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-004"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_link_friends(uuid, uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-004"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_live_windows(app_private.v15_candidates, timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-014",
+    "TEAM-026"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_memory(uuid, text, jsonb)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-007"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_open_round(timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-013",
+    "TEAM-014"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_pair_fit(uuid, uuid, timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-009",
+    "TEAM-010",
+    "TEAM-014",
+    "TEAM-026"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-03",
+    "OD-05"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_pair_linked(uuid, uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-001"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_rematch_quote(app_private.socialing_units, timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-021"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_review_attendance(uuid, app_private.v7_proposals, jsonb)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-014",
+    "CREDIT-015"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-30",
+    "C-31"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_round_view(uuid, app_private.socialing_units)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-015",
+    "TEAM-024"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_round_view_v16(uuid, app_private.socialing_units)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-018"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_search_ready(uuid, timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-008",
+    "TEAM-013"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_submit_round(uuid, app_private.socialing_units, text, jsonb)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-015"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_team_eligible(uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-008"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_team_onboarding_view(uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-001"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v15_unanimous(uuid, uuid, uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-016"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v16_consent_to_reconsider(uuid, app_private.socialing_units, jsonb, timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-008",
+    "TEAM-021"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v16_enqueue_group_push(uuid, uuid, uuid, uuid, text)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-006"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-59"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v16_reconsider_edges(uuid, uuid, timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-020"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v16_reconsider_live(app_private.v15_round_teams, timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-020"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v16_release_reconsideration(uuid, uuid)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-020"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v16_save_reconsideration(uuid, uuid, timestamp with time zone)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-020"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v172_mark_team_setup()",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-004"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "function:app_private.v7_checkin(uuid, app_private.v7_proposals, text, jsonb)",
+   "kind": "function",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-006",
+    "CREDIT-013"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-30",
+    "C-31",
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04",
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "index:app_private.v15_team_one_pending_invite",
+   "kind": "index",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-002"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "publication:supabase_realtime",
+   "kind": "publication",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-012"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-35"
+   ],
+   "contract_ids": [
+    "C-28"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "publication_member:public.supabase_realtime.chat_policy_revisions",
+   "kind": "publication_member",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-013"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-35",
+    "F-52"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "publication_member:public.supabase_realtime.messages",
+   "kind": "publication_member",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-012"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-35"
+   ],
+   "contract_ids": [
+    "C-28"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rls_policy:public.messages.chat_read",
+   "kind": "rls_policy",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-012"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-35"
+   ],
+   "contract_ids": [
+    "C-28"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rls_policy:public.messages.v16_moment_chat_read",
+   "kind": "rls_policy",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-012",
+    "SAFETY-025"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-35",
+    "F-36",
+    "F-52"
+   ],
+   "contract_ids": [
+    "C-28"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rls_policy:public.profiles.profile_read",
+   "kind": "rls_policy",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-022"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-32"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.app_command(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-019",
+    "SAFETY-004",
+    "SAFETY-006",
+    "SAFETY-010",
+    "SAFETY-017",
+    "SAFETY-041",
+    "SAFETY-047",
+    "SAFETY-048",
+    "SAFETY-056"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-24",
+    "F-35",
+    "F-52",
+    "F-53"
+   ],
+   "contract_ids": [
+    "C-28",
+    "C-32",
+    "C-34",
+    "C-36",
+    "C-50",
+    "C-71"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02",
+    "OD-03",
+    "OD-06",
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.app_query(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-019",
+    "SAFETY-009",
+    "SAFETY-011",
+    "SAFETY-047"
+   ],
+   "rule_dispositions": [
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-35",
+    "F-52",
+    "F-53",
+    "F-59"
+   ],
+   "contract_ids": [
+    "C-28",
+    "C-32",
+    "C-36",
+    "C-50",
+    "C-71"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-06",
+    "OD-10",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.can_read_experience_photo(text)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-037"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-12",
+    "F-16"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-07"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.can_read_friend_group_photo(text)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-037",
+    "SAFETY-076"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-12",
+    "F-16"
+   ],
+   "contract_ids": [
+    "C-28",
+    "C-34",
+    "C-39",
+    "C-58"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-07"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.can_read_group_chat(uuid)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-003",
+    "SAFETY-009",
+    "SAFETY-076"
+   ],
+   "rule_dispositions": [
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-35"
+   ],
+   "contract_ids": [
+    "C-28",
+    "C-34",
+    "C-39",
+    "C-58"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-10",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.can_read_profile(uuid)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-022",
+    "SAFETY-053"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-12",
+    "F-13"
+   ],
+   "contract_ids": [
+    "C-32",
+    "C-67"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-07"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.can_read_v16_moment_message(uuid)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-025",
+    "SAFETY-076"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-36",
+    "F-52"
+   ],
+   "contract_ids": [
+    "C-28",
+    "C-34",
+    "C-39",
+    "C-58"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.claim_push()",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-002",
+    "PUSH-029",
+    "PUSH-061"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-59",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.contact_privacy(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-050",
+    "SAFETY-056"
+   ],
+   "rule_dispositions": [
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-24",
+    "F-52"
+   ],
+   "contract_ids": [
+    "C-39"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-07"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.finish_push(jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-022"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.friend_commitment(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-011",
+    "CREDIT-013",
+    "CREDIT-014",
+    "CREDIT-015"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-29",
+    "C-30",
+    "C-31"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04",
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.friend_group(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-001",
+    "SAFETY-003",
+    "SAFETY-015",
+    "SAFETY-054",
+    "SAFETY-074"
+   ],
+   "rule_dispositions": [
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-12",
+    "F-34",
+    "F-35",
+    "F-38",
+    "F-62"
+   ],
+   "contract_ids": [
+    "C-28",
+    "C-51",
+    "C-56",
+    "C-58",
+    "C-66",
+    "C-67"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02",
+    "OD-06",
+    "OD-07",
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.friend_group_conversation(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-018",
+    "SAFETY-077"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-37",
+    "F-53",
+    "F-56"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.friend_points(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-009",
+    "CREDIT-016",
+    "CREDIT-017",
+    "CREDIT-018"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-43"
+   ],
+   "contract_ids": [
+    "C-30",
+    "C-41",
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04",
+    "OD-23"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.group_moments(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-021",
+    "SAFETY-027",
+    "SAFETY-030"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-36"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.group_notification_preferences(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-064"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48",
+    "F-60"
+   ],
+   "contract_ids": [
+    "C-44",
+    "C-59"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.group_preflight(jsonb)",
+   "kind": "rpc",
+   "source": "supplementary-entrypoint",
+   "rule_ids": [],
+   "rule_dispositions": [],
+   "requirement_ids": [
+    "F-34"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "F-34 group preflight"
+  },
+  {
+   "object_id": "rpc:public.guard_v16_group_push(jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-026"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-12"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.invite_readiness(text, jsonb)",
+   "kind": "rpc",
+   "source": "supplementary-entrypoint",
+   "rule_ids": [],
+   "rule_dispositions": [],
+   "requirement_ids": [
+    "F-20"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "F-20 invite readiness"
+  },
+  {
+   "object_id": "rpc:public.manage_memory_photo(uuid, uuid, uuid, text, boolean)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-034"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-36"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12",
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.pilot_access(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-063"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-11"
+   ],
+   "contract_ids": [
+    "C-66"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.pilot_apple_event(text, text, text, timestamp with time zone)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-031"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-01",
+    "F-07"
+   ],
+   "contract_ids": [
+    "C-23"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.pilot_face_review(text, uuid, text)",
+   "kind": "rpc",
+   "source": "supplementary-entrypoint",
+   "rule_ids": [],
+   "rule_dispositions": [],
+   "requirement_ids": [
+    "F-10"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "F-10 operator face review (C-05/C-36)"
+  },
+  {
+   "object_id": "rpc:public.pilot_health(text, text)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-060",
+    "PUSH-062"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-21",
+    "OD-22"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.pilot_identity(uuid, text, uuid, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-035",
+    "AUTH-038",
+    "AUTH-040",
+    "AUTH-042",
+    "AUTH-048",
+    "AUTH-053"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-04",
+    "F-08"
+   ],
+   "contract_ids": [
+    "C-04",
+    "C-12",
+    "C-64",
+    "C-70"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-05"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.pilot_operations(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-039"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-05",
+    "F-08"
+   ],
+   "contract_ids": [
+    "C-64"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-05"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.pilot_photo_retention()",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-071"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-16"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.pilot_profile_photo(uuid, text, text)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-050",
+    "SAFETY-036"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-10",
+    "F-16"
+   ],
+   "contract_ids": [
+    "C-05",
+    "C-37"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.pilot_profile_photo_readable(text)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-037"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-12",
+    "F-16"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-07"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.push_authorize_deliveries(jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-005",
+    "PUSH-024"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-59",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.push_claim_retries(integer)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-023",
+    "PUSH-030"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.push_delivery_metrics()",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-062"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-22"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.push_destination(uuid)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-053",
+    "PUSH-056",
+    "PUSH-057"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-48",
+    "F-49"
+   ],
+   "contract_ids": [
+    "C-25",
+    "C-59"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.push_materialize_deliveries(jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-021"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.push_preview_preference()",
+   "kind": "rpc",
+   "source": "supplementary-entrypoint",
+   "rule_ids": [],
+   "rule_dispositions": [],
+   "requirement_ids": [
+    "F-48",
+    "F-60"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "F-48/F-60 push preview preference (C-44)"
+  },
+  {
+   "object_id": "rpc:public.push_record_tickets(jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-032",
+    "PUSH-061"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.reconcile_push_installation(text, bigint, uuid, text, text, text)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-010"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-26"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-21"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.record_face(uuid, text, text, text)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-028",
+    "AUTH-050"
+   ],
+   "rule_dispositions": [
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-10"
+   ],
+   "contract_ids": [
+    "C-05"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.record_identity(uuid, text, text, date)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-028",
+    "AUTH-044"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-09",
+    "F-10"
+   ],
+   "contract_ids": [
+    "C-04"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.social_profile(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-053"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-12",
+    "F-13"
+   ],
+   "contract_ids": [
+    "C-67"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-07"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.socialing(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-006",
+    "TEAM-023",
+    "TEAM-024",
+    "TEAM-025"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-03",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.socialing_activity_credit(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-009"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.socialing_hold(text, jsonb)",
+   "kind": "rpc",
+   "source": "supplementary-entrypoint",
+   "rule_ids": [],
+   "rule_dispositions": [],
+   "requirement_ids": [
+    "F-40"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "F-40 credit hold (C-57)"
+  },
+  {
+   "object_id": "rpc:public.socialing_invite_preview(text)",
+   "kind": "rpc",
+   "source": "supplementary-entrypoint",
+   "rule_ids": [],
+   "rule_dispositions": [],
+   "requirement_ids": [
+    "F-20",
+    "F-63"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "F-20/F-63 web invite landing preview (C-08)"
+  },
+  {
+   "object_id": "rpc:public.socialing_missions(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-005"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.socialing_partner_chat(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-078"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-35"
+   ],
+   "contract_ids": [
+    "C-28"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.socialing_photo(uuid, uuid, uuid, text, boolean)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-033"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-36"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12",
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.socialing_plan(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-010"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-29",
+    "C-30"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.v15_album_photo(uuid, uuid, uuid, uuid, text, boolean)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-035"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-36"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.v15_team_invite_preview(text)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-003"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.v15_team_onboarding(text, jsonb)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-002",
+    "TEAM-002",
+    "TEAM-003",
+    "TEAM-004",
+    "TEAM-005",
+    "TEAM-008",
+    "TEAM-025"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-03",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "rpc:public.v16_moment_media(uuid, uuid, uuid, text, text, text, text)",
+   "kind": "rpc",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-022",
+    "SAFETY-023",
+    "SAFETY-032"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-36"
+   ],
+   "contract_ids": [
+    "C-28"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-13",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "storage_policy:storage.objects.experience_photo_read",
+   "kind": "storage_policy",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-020"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-16",
+    "F-36"
+   ],
+   "contract_ids": [
+    "C-37"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "storage_policy:storage.objects.friend_group_photo_read",
+   "kind": "storage_policy",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-020"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-16",
+    "F-36"
+   ],
+   "contract_ids": [
+    "C-37"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "storage_policy:storage.objects.verified_photo_read",
+   "kind": "storage_policy",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-022",
+    "SAFETY-020"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-16",
+    "F-36"
+   ],
+   "contract_ids": [
+    "C-32",
+    "C-37"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.activity_conversation_posts",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-079"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-45",
+    "F-46"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.activity_report_evidence",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-042",
+    "SAFETY-043"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-45",
+    "F-46",
+    "F-52"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.contact_blocks",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-040",
+    "SAFETY-050",
+    "SAFETY-052"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-24",
+    "F-52"
+   ],
+   "contract_ids": [
+    "C-34",
+    "C-39"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-07",
+    "OD-12"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.contact_secret",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-045",
+    "SAFETY-050"
+   ],
+   "rule_dispositions": [
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-24"
+   ],
+   "contract_ids": [
+    "C-04",
+    "C-39"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-05",
+    "OD-07"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.content_reports",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-044",
+    "SAFETY-077"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-37",
+    "F-46",
+    "F-53",
+    "F-56"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.friend_engagement_policy",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-014"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-38"
+   ],
+   "contract_ids": [
+    "C-58"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.friend_group_engagement",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-005",
+    "SAFETY-014",
+    "SAFETY-015",
+    "SAFETY-016"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-35",
+    "F-38"
+   ],
+   "contract_ids": [
+    "C-58"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.friend_group_matches",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-001",
+    "SAFETY-014",
+    "SAFETY-074",
+    "TEAM-018"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-34",
+    "F-35",
+    "F-38",
+    "F-62"
+   ],
+   "contract_ids": [
+    "C-28",
+    "C-51",
+    "C-56",
+    "C-58"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.friend_group_queue",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-072",
+    "TEAM-018"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-12"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.friend_points",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-001",
+    "CREDIT-009",
+    "CREDIT-016",
+    "CREDIT-017",
+    "CREDIT-018"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-43"
+   ],
+   "contract_ids": [
+    "C-30",
+    "C-41",
+    "C-68"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04",
+    "OD-23"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.kakao_transit_consent",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-076"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-69"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.memory_photo_reports",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-034",
+    "SAFETY-046"
+   ],
+   "rule_dispositions": [
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-36",
+    "F-52"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12",
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.memory_photos",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-034",
+    "SAFETY-064"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-36"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12",
+    "OD-13",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.pilot_worker_health",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-060"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-21"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.push_deliveries",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-007",
+    "PUSH-014",
+    "PUSH-017",
+    "PUSH-018",
+    "PUSH-019",
+    "PUSH-021",
+    "PUSH-023",
+    "PUSH-024",
+    "PUSH-027",
+    "PUSH-028",
+    "PUSH-030",
+    "PUSH-031",
+    "PUSH-032",
+    "PUSH-034",
+    "PUSH-035",
+    "PUSH-036",
+    "PUSH-038",
+    "PUSH-039",
+    "PUSH-041",
+    "PUSH-042",
+    "PUSH-043",
+    "PUSH-044",
+    "PUSH-063"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-48",
+    "F-60"
+   ],
+   "contract_ids": [
+    "C-23",
+    "C-26",
+    "C-44",
+    "C-59",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-16",
+    "OD-21"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.push_installations",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-009",
+    "PUSH-011",
+    "PUSH-015",
+    "PUSH-034"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-26",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.push_preferences",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-017"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48",
+    "F-60"
+   ],
+   "contract_ids": [
+    "C-26",
+    "C-44"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.socialing_partner_messages",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-078"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-35"
+   ],
+   "contract_ids": [
+    "C-28"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.socialing_preferences",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-071",
+    "TEAM-011",
+    "TEAM-012"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-12"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-09",
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.socialing_units",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-006"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.story_report_evidence",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-077"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-37",
+    "F-53",
+    "F-56"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v12_apple_accounts",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-031",
+    "AUTH-075"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-01",
+    "F-07"
+   ],
+   "contract_ids": [
+    "C-23",
+    "C-50",
+    "C-71"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v12_apple_events",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-031"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-01",
+    "F-07"
+   ],
+   "contract_ids": [
+    "C-23"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v12_email_preferences",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-069"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-11"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v12_identity_attempts",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-035",
+    "AUTH-036",
+    "AUTH-043",
+    "AUTH-067"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-11"
+   ],
+   "contract_ids": [
+    "C-04",
+    "C-66",
+    "C-70"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v12_phone_change_windows",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-039",
+    "AUTH-047"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-05",
+    "F-08"
+   ],
+   "contract_ids": [
+    "C-64"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-05"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v12_photo_cleanup",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-071"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-16"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v12_policy_acceptances",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-064",
+    "AUTH-067",
+    "AUTH-068",
+    "AUTH-073"
+   ],
+   "rule_dispositions": [
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-11"
+   ],
+   "contract_ids": [
+    "C-04",
+    "C-12",
+    "C-50",
+    "C-66"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v12_settings",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-037",
+    "AUTH-063"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-11"
+   ],
+   "contract_ids": [
+    "C-04",
+    "C-66"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v15_activity_choices",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-011",
+    "TEAM-012"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-09"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v15_candidates",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-014"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v15_escrow",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "CREDIT-011",
+    "CREDIT-014"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [
+    "C-29",
+    "C-30",
+    "C-31"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-04",
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v15_photo_consents",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-035"
+   ],
+   "rule_dispositions": [
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-36"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v15_rematches",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-021",
+    "TEAM-023"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v15_responses",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-015",
+    "TEAM-016"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v15_round_teams",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-012",
+    "TEAM-013",
+    "TEAM-019"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-09"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v15_searches",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-006",
+    "TEAM-023"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-03",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v15_team_onboarding_invites",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-002",
+    "TEAM-005"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v16_group_notification_preferences",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-064"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48",
+    "F-60"
+   ],
+   "contract_ids": [
+    "C-44",
+    "C-59"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v16_group_push_events",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-004",
+    "PUSH-006"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-59",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v16_group_push_jobs",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-004",
+    "PUSH-006",
+    "PUSH-008",
+    "PUSH-020",
+    "PUSH-036",
+    "PUSH-044"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-59",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v16_moment_policy",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-021"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-36"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-13"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v16_moment_reactions",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-027"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-36"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v16_moments",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-023",
+    "SAFETY-024",
+    "SAFETY-025",
+    "SAFETY-028",
+    "SAFETY-029",
+    "SAFETY-030",
+    "SAFETY-059",
+    "SAFETY-060",
+    "SAFETY-064",
+    "SAFETY-066"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-07",
+    "F-35",
+    "F-36",
+    "F-38",
+    "F-52"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02",
+    "OD-10",
+    "OD-13",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.v172_team_setup",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-001"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:app_private.verified_contact_phones",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-045",
+    "AUTH-047",
+    "SAFETY-050"
+   ],
+   "rule_dispositions": [
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-05",
+    "F-08",
+    "F-24"
+   ],
+   "contract_ids": [
+    "C-04",
+    "C-39",
+    "C-64"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-05",
+    "OD-07"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:public.app_config",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-044"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-09"
+   ],
+   "contract_ids": [
+    "C-04"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:public.chat_policy_revisions",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-013",
+    "SAFETY-072"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-35",
+    "F-52"
+   ],
+   "contract_ids": [
+    "C-32"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:public.device_tokens",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-012",
+    "PUSH-013",
+    "PUSH-014",
+    "PUSH-015",
+    "PUSH-016",
+    "PUSH-017",
+    "PUSH-018",
+    "PUSH-027",
+    "PUSH-034",
+    "PUSH-043"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-48",
+    "F-60"
+   ],
+   "contract_ids": [
+    "C-23",
+    "C-26",
+    "C-44",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:public.group_members",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-001",
+    "SAFETY-005",
+    "SAFETY-010",
+    "SAFETY-017",
+    "SAFETY-060",
+    "TEAM-018"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-34",
+    "F-35",
+    "F-38"
+   ],
+   "contract_ids": [
+    "C-56"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-10",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:public.groups",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-001",
+    "SAFETY-011",
+    "SAFETY-016",
+    "SAFETY-059"
+   ],
+   "rule_dispositions": [
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-34",
+    "F-35",
+    "F-38",
+    "F-59"
+   ],
+   "contract_ids": [
+    "C-28",
+    "C-56",
+    "C-58"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-10",
+    "OD-13",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:public.identity_verifications",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-043",
+    "AUTH-047",
+    "AUTH-049"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-05",
+    "F-08"
+   ],
+   "contract_ids": [
+    "C-04",
+    "C-50",
+    "C-64"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-05",
+    "OD-23"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:public.messages",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-004",
+    "SAFETY-005",
+    "SAFETY-006",
+    "SAFETY-007",
+    "SAFETY-008",
+    "SAFETY-009",
+    "SAFETY-024",
+    "SAFETY-028",
+    "SAFETY-059",
+    "SAFETY-060",
+    "SAFETY-066",
+    "SAFETY-072"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-07",
+    "F-35",
+    "F-36",
+    "F-38",
+    "F-52"
+   ],
+   "contract_ids": [
+    "C-28",
+    "C-32"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02",
+    "OD-06",
+    "OD-10",
+    "OD-13",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:public.notifications",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "PUSH-004",
+    "PUSH-007",
+    "PUSH-008",
+    "PUSH-018",
+    "PUSH-020",
+    "PUSH-044",
+    "PUSH-058"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "contract_ids": [
+    "C-23",
+    "C-26",
+    "C-59",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:public.private_user_data",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-014",
+    "AUTH-024",
+    "AUTH-026",
+    "AUTH-030",
+    "AUTH-038",
+    "AUTH-044",
+    "AUTH-049",
+    "AUTH-059"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-01",
+    "F-06",
+    "F-07",
+    "F-08",
+    "F-09",
+    "F-11"
+   ],
+   "contract_ids": [
+    "C-01",
+    "C-04",
+    "C-12",
+    "C-23",
+    "C-50",
+    "C-64",
+    "C-66"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-07",
+    "OD-23"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:public.profiles",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "AUTH-022",
+    "AUTH-026",
+    "SAFETY-053",
+    "SAFETY-054",
+    "SAFETY-056"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-06",
+    "F-12",
+    "F-13",
+    "F-24",
+    "F-52"
+   ],
+   "contract_ids": [
+    "C-12",
+    "C-32",
+    "C-66",
+    "C-67"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-07"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:public.reports",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-040",
+    "SAFETY-041",
+    "SAFETY-042",
+    "SAFETY-043",
+    "SAFETY-046",
+    "SAFETY-047",
+    "SAFETY-057",
+    "SAFETY-066",
+    "SAFETY-069",
+    "SAFETY-072",
+    "SAFETY-079"
+   ],
+   "rule_dispositions": [
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-07",
+    "F-24",
+    "F-35",
+    "F-36",
+    "F-45",
+    "F-46",
+    "F-52",
+    "F-53"
+   ],
+   "contract_ids": [
+    "C-32",
+    "C-34",
+    "C-36",
+    "C-71"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-14",
+    "OD-22"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "table:public.user_blocks",
+   "kind": "table",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-040",
+    "SAFETY-043",
+    "SAFETY-048",
+    "SAFETY-049",
+    "SAFETY-052",
+    "SAFETY-062",
+    "SAFETY-072",
+    "SAFETY-075"
+   ],
+   "rule_dispositions": [
+    "KEEP",
+    "MODIFY",
+    "UNDECIDED"
+   ],
+   "requirement_ids": [
+    "F-24",
+    "F-35",
+    "F-45",
+    "F-46",
+    "F-48",
+    "F-52"
+   ],
+   "contract_ids": [
+    "C-32",
+    "C-34",
+    "C-39",
+    "C-59",
+    "C-60"
+   ],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-12"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "trigger:app_private.socialing_units.v15_link_accepted_socialing",
+   "kind": "trigger",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-004"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "trigger:app_private.v15_team_onboarding_links.v172_mark_team_setup",
+   "kind": "trigger",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "TEAM-004"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-02",
+    "OD-04"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "trigger:public.reports.v15_close_room_on_report",
+   "kind": "trigger",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-051",
+    "SAFETY-068"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-52"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-10",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "trigger:public.reports.v16_moment_check_report",
+   "kind": "trigger",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-046"
+   ],
+   "rule_dispositions": [
+    "MODIFY"
+   ],
+   "requirement_ids": [
+    "F-36",
+    "F-52"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-06"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "trigger:public.user_blocks.block_chat_policy",
+   "kind": "trigger",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-013",
+    "SAFETY-051",
+    "SAFETY-068"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-35",
+    "F-52"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-10",
+    "OD-14"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  },
+  {
+   "object_id": "trigger:public.user_blocks.v15_close_room_on_block",
+   "kind": "trigger",
+   "source": "wave2-rule",
+   "rule_ids": [
+    "SAFETY-051",
+    "SAFETY-062"
+   ],
+   "rule_dispositions": [
+    "KEEP"
+   ],
+   "requirement_ids": [
+    "F-52"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "open_decision_ids": [
+    "OD-10"
+   ],
+   "reason": "root of KEEP/MODIFY/UNDECIDED Wave 2 rule(s)"
+  }
+ ],
+ "new_required_rules": [
+  {
+   "rule_id": "AUTH-013",
+   "domain": "auth",
+   "description": "전화번호 SMS OTP 현행 구현은 없다. Expo/Edge/FastAPI/config.toml 어디에도 phone OTP 발송·검증, SMS 공급자 설정이 없고, Swift는 4자리 코드 UI+Demo 서비스(0000만 오답)뿐이며 Release는 notConnected로 차단된다. D-04/D-05 목표(전화 가입 허용, 6자리 Supabase Auth SMS OTP, 매칭 전 PASS 서버 강제)와 전면 차이: 가입 경로 신설, Swift UI 4→6자리, SMS 공급자 계약·rate-limit·E.164 정규화, 전화 계정과 OAuth 계정 연결(C-63) 전부 신규다.",
+   "existing_object_ids": [
+    "external:supabase-auth"
+   ],
+   "requirement_ids": [
+    "F-04",
+    "C-02",
+    "C-03",
+    "D-04",
+    "D-05"
+   ],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-05"
+   ]
+  },
+  {
+   "rule_id": "AUTH-015",
+   "domain": "auth",
+   "description": "수동 계정 연결은 금지·미구현이다. 로컬 config enable_manual_linking=false, 클라이언트에 linkIdentity/unlinkIdentity 호출이 없고, 설정 화면은 getUserIdentities로 연결된 공급자 목록을 읽기 전용 표시만 한다. 검증된 이메일 일치 시 Supabase 자동 연결 정책은 스테이징 검증 대상으로 문서화돼 있을 뿐 운영 동작은 UNKNOWN이다. 목표 C-63(전화↔OAuth 연결 3시나리오)은 신규 계약이다.",
+   "existing_object_ids": [
+    "external:supabase-auth"
+   ],
+   "requirement_ids": [
+    "F-01",
+    "C-63"
+   ],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-05"
+   ]
+  },
+  {
+   "rule_id": "AUTH-032",
+   "domain": "auth",
+   "description": "Apple 계정 삭제 시 토큰 폐기(revoke)는 미구현이다. authorization code/refresh token 보관, Apple revoke 엔드포인트 호출, .p8 키 운용 코드가 없고 문서가 운영자 결정 대기 상태로 명시한다. Apple 로그인 유지(F-01 REQUIRED, AUTH-009)와 분리해, 탈퇴 흐름(C-23)에 outbound revoke를 신설해야 하며 이는 App Store 계정 삭제 요건의 게이트다.",
+   "existing_object_ids": [],
+   "requirement_ids": [
+    "F-01",
+    "F-07",
+    "C-23"
+   ],
+   "open_decision_ids": []
+  },
+  {
+   "rule_id": "AUTH-033",
+   "domain": "auth",
+   "description": "Swift 소비자 전수: OnboardingService 23메서드 중 실제 서버 호출은 0이다. Release는 UnconnectedOnboardingService가 signIn/sendCode/checkCode/saveProfile/register 등을 전부 notConnected로 막고 deleteAccount는 동기 no-op이며, DEBUG/REEL_DEMO의 Demo 서비스는 지연 후 가짜 성공+UserDefaults 공급자 레지스트리뿐이다. 세션 저장(Keychain), 로그아웃, 가입 의도 바인딩, 계정 전환 격리가 전부 부재하고 온보딩 단계 재개는 메모리 상태뿐이다. OD-17상 UI 정본은 ios/ 내부이나 인증 동작 정본은 아직 Expo 구현이다.",
+   "existing_object_ids": [],
+   "requirement_ids": [
+    "F-01",
+    "F-04",
+    "F-05",
+    "F-06",
+    "F-07",
+    "C-01",
+    "C-23",
+    "C-24"
+   ],
+   "open_decision_ids": [
+    "OD-17"
+   ]
+  },
+  {
+   "rule_id": "AUTH-060",
+   "domain": "auth",
+   "description": "PASS 상태 조회 표면 부재 (시도 상태·자격 사유) — 클라이언트가 조회할 수 있는 PASS 관련 상태는 pilot_access status의 `identity` 불리언(스위치 on/off)과 self()의 identity/face/active 불리언, identity-change-status의 available뿐이다. 진행 중 시도 상태(pending/failed/expired), 거부 사유, 부족 항목 목록을 주는 계약이 없다. C-50/C-70이 신설을 요구하는 지점.",
+   "existing_object_ids": [
+    "function:app_private.self(uuid)",
+    "rpc:public.pilot_identity(uuid, text, uuid, jsonb)"
+   ],
+   "requirement_ids": [
+    "C-50",
+    "C-70"
+   ],
+   "open_decision_ids": [
+    "OD-03"
+   ]
+  },
+  {
+   "rule_id": "AUTH-062",
+   "domain": "auth",
+   "description": "인증 정보 폐기·만료·재검증 부재 — PASS 인증의 폐기(철회), 유효기간, 주기적 재검증, 등급 강등/복원 규칙이 없다. identity_at은 번호 변경으로만 갱신되고, 다이제스트는 계정 삭제 cascade로만 사라진다. 얼굴은 재제출 시 face_at null로 자격이 즉시 떨어지는 반면 PASS는 동등한 무효화 경로가 없다.",
+   "existing_object_ids": [
+    "table:public.identity_verifications",
+    "table:app_private.verified_contact_phones"
+   ],
+   "requirement_ids": [
+    "C-64"
+   ],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-05"
+   ]
+  },
+  {
+   "rule_id": "AUTH-070",
+   "domain": "auth",
+   "description": "Swift 동의 (게이트만, 기록 저장 없음) — Swift ConsentStep은 첫 화면 게이트다. 필수=이용약관·개인정보 수집이용·위치 정보 이용, 선택=새 소식/혜택 알림(마케팅). 필수 전부 동의해야 진행; 결과는 메모리 상태(hasConsented, acceptsMarketing)에만 보관되고 서버 기록·약관 전문이 없음(코드 주석 명시). 요약문은 시연용.",
+   "existing_object_ids": [],
+   "requirement_ids": [
+    "F-11",
+    "C-66"
+   ],
+   "open_decision_ids": [
+    "OD-17"
+   ]
+  },
+  {
+   "rule_id": "AUTH-074",
+   "domain": "auth",
+   "description": "탈퇴 시 동의 기록 보존·삭제 — 탈퇴 요청(delete_request)은 status=DELETION_REQUESTED 전이+device_tokens 삭제+이벤트 기록뿐이다. 실제 삭제 실행 워커, 유예 기간, 취소 경로는 코드에서 발견되지 않음. auth.users 행이 삭제되면 private_user_data→policy_acceptances/email_preferences 등이 FK cascade로 삭제되고 audit_logs.actor는 set null로 이벤트만 잔존하는 구조이나, 그 삭제를 수행하는 주체가 없음.",
+   "existing_object_ids": [
+    "column:public.private_user_data.status",
+    "table:app_private.v12_policy_acceptances"
+   ],
+   "requirement_ids": [
+    "F-07",
+    "C-23",
+    "C-50",
+    "C-71"
+   ],
+   "open_decision_ids": [
+    "OD-14",
+    "OD-23"
+   ]
+  },
+  {
+   "rule_id": "CREDIT-019",
+   "domain": "credit-commitment",
+   "description": "Swift 지갑·가드·백엔드 연결 신규 필요",
+   "existing_object_ids": [
+    "rpc:public.friend_points(text, jsonb)"
+   ],
+   "requirement_ids": [
+    "F-43",
+    "C-41",
+    "T-007",
+    "D-04",
+    "D-08"
+   ],
+   "open_decision_ids": []
+  },
+  {
+   "rule_id": "PUSH-065",
+   "domain": "push",
+   "description": "APNs 디바이스 토큰 계약이 신규로 필요하다: Expo 토큰 정규식·getExpoPushTokenAsync·projectId 전제를 폐기하고 hex 토큰+환경(sandbox/production)+topic(bundle id) 바인딩으로 교체한다. 기존 토큰 이관은 불필요하다(신규 등록).",
+   "existing_object_ids": [
+    "table:public.device_tokens",
+    "client:expo:lib/push.ts"
+   ],
+   "requirement_ids": [
+    "F-48",
+    "C-26"
+   ],
+   "open_decision_ids": [
+    "OD-16",
+    "OD-18",
+    "OD-21"
+   ]
+  },
+  {
+   "rule_id": "PUSH-066",
+   "domain": "push",
+   "description": "APNs 동기 응답 기반 오류→상태 매핑이 신규로 필요하다: 4분류 구조(invalid/retry/failed/config)는 유지하되 판정 시점이 send 응답으로 합쳐지고, 410 Unregistered 시 토큰 즉시 폐기, BadDeviceToken(환경 불일치) 처리를 정의한다. Expo receipt ok와 APNs 200은 의미가 달라 상태명을 그대로 승계하지 않는다.",
+   "existing_object_ids": [
+    "external:expo-push",
+    "table:app_private.push_deliveries"
+   ],
+   "requirement_ids": [
+    "F-48",
+    "C-60"
+   ],
+   "open_decision_ids": [
+    "OD-16",
+    "OD-21"
+   ]
+  },
+  {
+   "rule_id": "PUSH-067",
+   "domain": "push",
+   "description": "APNs provider token(.p8) 발급·회전·보관과 topic 바인딩, sandbox/production endpoint 선택 규칙이 신규로 필요하다. 자격 상태는 UNKNOWN이며 본 작업에서 설정하지 않는다.",
+   "existing_object_ids": [
+    "edge:push-dispatch"
+   ],
+   "requirement_ids": [
+    "F-48",
+    "C-60"
+   ],
+   "open_decision_ids": [
+    "OD-16",
+    "OD-21"
+   ]
+  },
+  {
+   "rule_id": "PUSH-068",
+   "domain": "push",
+   "description": "APNs 배칭 재설계가 필요하다: 요청당 1기기 HTTP/2 전제에서 claim 배치 크기·동시성·연결 재사용·429 backoff를 새로 정하고 receipt claim 1000건 경로는 삭제한다. collapse-id/thread-id는 team_id 기반으로 재정의한다(D-03).",
+   "existing_object_ids": [
+    "table:app_private.push_deliveries"
+   ],
+   "requirement_ids": [
+    "F-48",
+    "C-60"
+   ],
+   "open_decision_ids": [
+    "OD-21"
+   ]
+  },
+  {
+   "rule_id": "SAFETY-055",
+   "domain": "chat-safety",
+   "description": "연락처 공개 경로는 자체가 없다: 전화번호를 타인에게 반환하는 RPC가 없고 digest는 서버 내부 비교 전용이다",
+   "existing_object_ids": [
+    "rpc:public.contact_privacy(text, jsonb)",
+    "table:app_private.verified_contact_phones"
+   ],
+   "requirement_ids": [
+    "F-23",
+    "F-24",
+    "C-06",
+    "C-67"
+   ],
+   "open_decision_ids": [
+    "OD-02",
+    "OD-07"
+   ]
+  },
+  {
+   "rule_id": "SAFETY-058",
+   "domain": "chat-safety",
+   "description": "계정 탈퇴는 요청 기록에서 끝난다: 상태 전이+device_tokens 삭제+감사 이벤트뿐이며 확정 삭제 경로가 없다",
+   "existing_object_ids": [
+    "table:public.profiles",
+    "rpc:public.app_command(text, jsonb)"
+   ],
+   "requirement_ids": [
+    "F-07",
+    "C-23"
+   ],
+   "open_decision_ids": [
+    "OD-14"
+   ]
+  },
+  {
+   "rule_id": "SAFETY-061",
+   "domain": "chat-safety",
+   "description": "팀 해체 액션 자체가 없고 disconnect/cancel은 그룹 형성 후 이탈 경로가 되지 못한다",
+   "existing_object_ids": [
+    "table:app_private.friend_group_matches"
+   ],
+   "requirement_ids": [
+    "F-62",
+    "C-52"
+   ],
+   "open_decision_ids": [
+    "OD-02"
+   ]
+  },
+  {
+   "rule_id": "SAFETY-063",
+   "domain": "chat-safety",
+   "description": "관리자 조치는 신고 상태 전이/RESTRICT와 얼굴 retake뿐이며 콘텐츠 삭제 수단이 없다",
+   "existing_object_ids": [
+    "table:public.reports",
+    "table:app_private.v12_photo_cleanup"
+   ],
+   "requirement_ids": [
+    "F-52",
+    "F-53",
+    "C-36",
+    "C-71"
+   ],
+   "open_decision_ids": [
+    "OD-06",
+    "OD-14"
+   ]
+  },
+  {
+   "rule_id": "SAFETY-065",
+   "domain": "chat-safety",
+   "description": "cleanup Edge 2종은 레포 내 스케줄러가 없어 파일·행 회수 실행이 보장되지 않는다",
+   "existing_object_ids": [
+    "edge:group-moments",
+    "edge:memory-photos",
+    "cron:dongne-pilot-photo-cleanup"
+   ],
+   "requirement_ids": [
+    "F-36"
+   ],
+   "open_decision_ids": [
+    "OD-13",
+    "OD-14"
+   ]
+  },
+  {
+   "rule_id": "SAFETY-067",
+   "domain": "chat-safety",
+   "description": "논리 삭제 컬럼은 deleted_at 1개뿐이며 익명화 메커니즘이 없다",
+   "existing_object_ids": [
+    "table:app_private.v16_moments",
+    "table:public.group_members"
+   ],
+   "requirement_ids": [
+    "F-07"
+   ],
+   "open_decision_ids": [
+    "OD-14"
+   ]
+  },
+  {
+   "rule_id": "SAFETY-073",
+   "domain": "chat-safety",
+   "description": "Swift에는 채팅·Moment·신고·차단·contact_privacy 구현이 없어 전부 신설이 필요하다",
+   "existing_object_ids": [
+    "edge:group-moments",
+    "rpc:public.contact_privacy(text, jsonb)"
+   ],
+   "requirement_ids": [
+    "F-35",
+    "F-36",
+    "F-52",
+    "C-28",
+    "C-34"
+   ],
+   "open_decision_ids": []
+  },
+  {
+   "rule_id": "TEAM-007",
+   "domain": "team-matching",
+   "description": "팀 소개는 생성 시 검색 설명에만 저장한다",
+   "existing_object_ids": [
+    "table:app_private.v15_searches",
+    "function:app_private.v15_round_view(uuid, app_private.socialing_units)"
+   ],
+   "requirement_ids": [
+    "D-01",
+    "D-03"
+   ],
+   "open_decision_ids": [
+    "OD-02",
+    "OD-09"
+   ]
+  },
+  {
+   "rule_id": "TEAM-028",
+   "domain": "team-matching",
+   "description": "활성 팀 최대 4 및 별도 탈퇴·해체 정책이 필요하다",
+   "existing_object_ids": [
+    "function:app_private.socialing_open(uuid, uuid)",
+    "table:app_private.socialing_units",
+    "table:app_private.v15_team_onboarding_links"
+   ],
+   "requirement_ids": [
+    "D-03"
+   ],
+   "open_decision_ids": [
+    "OD-01",
+    "OD-02",
+    "OD-09"
+   ]
+  },
+  {
+   "rule_id": "TEAM-029",
+   "domain": "team-matching",
+   "description": "매칭 참여에 두 팀원의 PASS를 서버가 강제해야 한다",
+   "existing_object_ids": [
+    "function:app_private.active(uuid)",
+    "function:app_private.v15_search_ready(uuid, timestamp with time zone)",
+    "edge:pilot-verification"
+   ],
+   "requirement_ids": [
+    "D-04"
+   ],
+   "open_decision_ids": [
+    "OD-03",
+    "OD-05"
+   ]
+  }
+ ]
+}

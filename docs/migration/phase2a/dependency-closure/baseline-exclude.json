@@ -1,0 +1,3107 @@
+{
+ "baseline_sha": "76634000f9487d924f5858693ce30cbfd9a3e724",
+ "note": "EXCLUDE means omit from the new Clean Baseline; it is not approval to delete objects in the existing environment.",
+ "exclude_count": 116,
+ "exclude": [
+  {
+   "object_id": "action:function:app_private.group_experience_write(text, jsonb)#availability_clear",
+   "kind": "action",
+   "scope": null,
+   "domains": [
+    "Legacy",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612160153_v171_remove_retired_product_bodies.sql:242-242"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of function:app_private.group_experience_write(text, jsonb) (EXCLUDE)"
+  },
+  {
+   "object_id": "action:function:app_private.group_experience_write(text, jsonb)#followup",
+   "kind": "action",
+   "scope": null,
+   "domains": [
+    "Legacy",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612160153_v171_remove_retired_product_bodies.sql:246-246"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of function:app_private.group_experience_write(text, jsonb) (EXCLUDE)"
+  },
+  {
+   "object_id": "action:function:app_private.group_experience_write(text, jsonb)#memory_delete",
+   "kind": "action",
+   "scope": null,
+   "domains": [
+    "Legacy",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612160153_v171_remove_retired_product_bodies.sql:256-256"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of function:app_private.group_experience_write(text, jsonb) (EXCLUDE)"
+  },
+  {
+   "object_id": "action:rpc:public.group_experience_write(text, jsonb)#availability_set",
+   "kind": "action",
+   "scope": null,
+   "domains": [
+    "Legacy",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612160152_v171_retire_legacy_product_writes.sql:148-148"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.group_experience_write(text, jsonb) (EXCLUDE)"
+  },
+  {
+   "object_id": "action:rpc:public.group_experience_write(text, jsonb)#quest_start",
+   "kind": "action",
+   "scope": null,
+   "domains": [
+    "Legacy",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612160152_v171_retire_legacy_product_writes.sql:151-151"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.group_experience_write(text, jsonb) (EXCLUDE)"
+  },
+  {
+   "object_id": "action:rpc:public.group_experience_write(text, jsonb)#role_claim",
+   "kind": "action",
+   "scope": null,
+   "domains": [
+    "Legacy",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612160152_v171_retire_legacy_product_writes.sql:154-154"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.group_experience_write(text, jsonb) (EXCLUDE)"
+  },
+  {
+   "object_id": "client:expo:features/lightning-meetings/LightningDetail.tsx",
+   "kind": "client",
+   "scope": null,
+   "domains": [
+    "Legacy"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-57"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "frontend/src/features/lightning-meetings/LightningDetail.tsx:6-6"
+   ],
+   "unresolved_refs": [],
+   "reason": "lightning meeting surface, retired writes"
+  },
+  {
+   "object_id": "client:expo:features/lightning-meetings/api.ts",
+   "kind": "client",
+   "scope": null,
+   "domains": [
+    "Legacy"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-57"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "frontend/src/features/lightning-meetings/api.ts:4-4"
+   ],
+   "unresolved_refs": [],
+   "reason": "lightning meeting surface, retired writes"
+  },
+  {
+   "object_id": "client:expo:features/social-profile/mock-accounts.ts",
+   "kind": "client",
+   "scope": null,
+   "domains": [
+    "Auth / Identity / Consent",
+    "Profile / Privacy"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-02",
+    "F-03"
+   ],
+   "contract_ids": [],
+   "removal_ids": [],
+   "protection_reasons": [],
+   "source_refs": [
+    "frontend/src/features/social-profile/mock-accounts.ts:3-3"
+   ],
+   "unresolved_refs": [],
+   "reason": "mock email/password accounts (AUTH-080 RETIRE)"
+  },
+  {
+   "object_id": "client:expo:lib/pilot-payment.ts",
+   "kind": "client",
+   "scope": null,
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-29"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "frontend/src/lib/pilot-payment.ts:37-37"
+   ],
+   "unresolved_refs": [],
+   "reason": "payment frontend (D-08)"
+  },
+  {
+   "object_id": "column:app_private.legacy_group_invites.group_id",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612040018_kakao_transit.sql:80-97"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.legacy_group_invites.invitee",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612040018_kakao_transit.sql:80-97"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.legacy_group_invites.issued_at",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612040018_kakao_transit.sql:80-97"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_activity_connection_metrics.accepted_at_query",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:2-42"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_activity_connection_metrics.introductions",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:2-42"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_activity_connection_metrics.month_start",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:2-42"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_activity_connection_metrics.program_introductions",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:2-42"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_activity_connection_metrics.recipients",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Notification",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:2-42"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_activity_connection_metrics.senders",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:2-42"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_activity_connection_metrics.senders_applied_within_30_days",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:2-42"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_activity_connection_metrics.senders_attended_within_30_days",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:2-42"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_activity_connection_metrics.top_decile_receipt_share",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:2-42"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_shared_participation.enrollments",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "AI"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080061_product_acquisition.sql:53-61"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_shared_participation (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_shared_participation.month_start",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080061_product_acquisition.sql:53-61"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_shared_participation (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_shared_participation.participants",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080061_product_acquisition.sql:53-61"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_shared_participation (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_voluntary_reunions.month_start",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080060_wish_alerts_and_repeat.sql:49-68"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_voluntary_reunions (EXCLUDE)"
+  },
+  {
+   "object_id": "column:app_private.monthly_voluntary_reunions.users",
+   "kind": "column",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080060_wish_alerts_and_repeat.sql:49-68"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_voluntary_reunions (EXCLUDE)"
+  },
+  {
+   "object_id": "constraint:app_private.legacy_group_invites.legacy_group_invites_group_id_fkey",
+   "kind": "constraint",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612040018_kakao_transit.sql:1-196"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "constraint:app_private.legacy_group_invites.legacy_group_invites_invitee_fkey",
+   "kind": "constraint",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612040018_kakao_transit.sql:1-196"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "constraint:app_private.legacy_group_invites.legacy_group_invites_pkey",
+   "kind": "constraint",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612040018_kakao_transit.sql:1-196"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "cron:dongne-pilot-payments",
+   "kind": "cron",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [
+    "CREDIT-020"
+   ],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-29",
+    "RM-30",
+    "RM-31",
+    "RM-32"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100094_pilot_payment_activity.sql:384-384"
+   ],
+   "unresolved_refs": [
+    "unknown:36260ed5e2fd8f8f6724"
+   ],
+   "reason": "real-money payment Edge/cron/webhook (D-08); shared PASS env protected in P"
+  },
+  {
+   "object_id": "edge:content-ingest",
+   "kind": "edge",
+   "scope": null,
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-15"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/functions/content-ingest/index.ts:1-50"
+   ],
+   "unresolved_refs": [
+    "unknown:9236c3bf3db6ca36da0b"
+   ],
+   "reason": "baseline EXCLUDE confirmed in RM-15; old-environment external registration remains UNKNOWN (separate approval)"
+  },
+  {
+   "object_id": "edge:pilot-payments",
+   "kind": "edge",
+   "scope": null,
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [
+    "CREDIT-020",
+    "TEAM-027"
+   ],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-29",
+    "RM-30",
+    "RM-31",
+    "RM-32"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/functions/pilot-payments/index.ts:1-157"
+   ],
+   "unresolved_refs": [],
+   "reason": "real-money payment Edge/cron/webhook (D-08); shared PASS env protected in P"
+  },
+  {
+   "object_id": "edge:verification-webhook",
+   "kind": "edge",
+   "scope": null,
+   "domains": [
+    "Auth / Identity / Consent",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [
+    "AUTH-079"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-15"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/functions/verification-webhook/index.ts:1-40"
+   ],
+   "unresolved_refs": [],
+   "reason": "baseline EXCLUDE confirmed in RM-15; old-environment external registration remains UNKNOWN (separate approval)"
+  },
+  {
+   "object_id": "external:portone-payments",
+   "kind": "external",
+   "scope": null,
+   "domains": [
+    "Credit / Commitment / Check-in"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [
+    "AUTH-056"
+   ],
+   "requirement_ids": [
+    "F-08",
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-30"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/functions/pilot-payments/index.ts:2-2"
+   ],
+   "unresolved_refs": [
+    "unknown:57f93de419a71a2a8186"
+   ],
+   "reason": "real-money payment Edge/cron/webhook (D-08); shared PASS env protected in P"
+  },
+  {
+   "object_id": "external:verification-relay",
+   "kind": "external",
+   "scope": null,
+   "domains": [
+    "Auth / Identity / Consent"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [
+    "AUTH-079"
+   ],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-15"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/functions/verification-webhook/index.ts:6-6"
+   ],
+   "unresolved_refs": [
+    "unknown:a06dee8f156108c6cfb5"
+   ],
+   "reason": "baseline EXCLUDE confirmed in RM-15; old-environment external registration remains UNKNOWN (separate approval)"
+  },
+  {
+   "object_id": "function:app_private.group_experience_write(text, jsonb)",
+   "kind": "function",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612160153_v171_remove_retired_product_bodies.sql:293-293"
+   ],
+   "unresolved_refs": [],
+   "reason": "legacy-generation object unreachable from retained, undecided and shared roots (RM-14/RM-36)"
+  },
+  {
+   "object_id": "function:app_private.v123_engagement_pilot(uuid[], timestamp with time zone, timestamp with time zone)",
+   "kind": "function",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-11"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612110108_v123_engagement_metrics.sql:250-250"
+   ],
+   "unresolved_refs": [
+    "unknown:c65f4cea316aded11dfb"
+   ],
+   "reason": "unreferenced app_private function"
+  },
+  {
+   "object_id": "function:app_private.v12_admit_payment(app_private.v12_payments)",
+   "kind": "function",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:324-327"
+   ],
+   "unresolved_refs": [],
+   "reason": "payment-only function family (D-08)"
+  },
+  {
+   "object_id": "function:app_private.v12_payment_maintenance()",
+   "kind": "function",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100100_v121_observability.sql:56-86"
+   ],
+   "unresolved_refs": [
+    "unknown:63d386c05444aa9edea6"
+   ],
+   "reason": "payment-only function family (D-08)"
+  },
+  {
+   "object_id": "function:app_private.v15_rematch_is_voluntary(uuid, uuid, timestamp with time zone)",
+   "kind": "function",
+   "scope": "migration",
+   "domains": [
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-11"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612150140_v16_reconsideration.sql:53-56"
+   ],
+   "unresolved_refs": [
+    "unknown:a7a526ca35144881bca4"
+   ],
+   "reason": "unreferenced app_private function"
+  },
+  {
+   "object_id": "grant:app_private.group_experience_write(text, jsonb,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612160152_v171_retire_legacy_product_writes.sql:160-160"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of function:app_private.group_experience_write(text, jsonb) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.legacy_group_invites(,pg_class,postgres,postgres,DELETE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:2-124"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.legacy_group_invites(,pg_class,postgres,postgres,INSERT)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:2-124"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.legacy_group_invites(,pg_class,postgres,postgres,MAINTAIN)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:2-124"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.legacy_group_invites(,pg_class,postgres,postgres,REFERENCES)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:2-124"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.legacy_group_invites(,pg_class,postgres,postgres,SELECT)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:2-124"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.legacy_group_invites(,pg_class,postgres,postgres,TRIGGER)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:2-124"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.legacy_group_invites(,pg_class,postgres,postgres,TRUNCATE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:2-124"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.legacy_group_invites(,pg_class,postgres,postgres,UPDATE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:2-124"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_activity_connection_metrics(,pg_class,postgres,postgres,DELETE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:44-44"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_activity_connection_metrics(,pg_class,postgres,postgres,INSERT)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:44-44"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_activity_connection_metrics(,pg_class,postgres,postgres,MAINTAIN)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:44-44"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_activity_connection_metrics(,pg_class,postgres,postgres,REFERENCES)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:44-44"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_activity_connection_metrics(,pg_class,postgres,postgres,SELECT)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:44-44"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_activity_connection_metrics(,pg_class,postgres,postgres,TRIGGER)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:44-44"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_activity_connection_metrics(,pg_class,postgres,postgres,TRUNCATE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:44-44"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_activity_connection_metrics(,pg_class,postgres,postgres,UPDATE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:44-44"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_activity_connection_metrics (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_shared_participation(,pg_class,postgres,postgres,DELETE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080061_product_acquisition.sql:62-62"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_shared_participation (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_shared_participation(,pg_class,postgres,postgres,INSERT)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080061_product_acquisition.sql:62-62"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_shared_participation (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_shared_participation(,pg_class,postgres,postgres,MAINTAIN)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080061_product_acquisition.sql:62-62"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_shared_participation (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_shared_participation(,pg_class,postgres,postgres,REFERENCES)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080061_product_acquisition.sql:62-62"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_shared_participation (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_shared_participation(,pg_class,postgres,postgres,SELECT)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080061_product_acquisition.sql:62-62"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_shared_participation (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_shared_participation(,pg_class,postgres,postgres,TRIGGER)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080061_product_acquisition.sql:62-62"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_shared_participation (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_shared_participation(,pg_class,postgres,postgres,TRUNCATE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080061_product_acquisition.sql:62-62"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_shared_participation (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_shared_participation(,pg_class,postgres,postgres,UPDATE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080061_product_acquisition.sql:62-62"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_shared_participation (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_voluntary_reunions(,pg_class,postgres,postgres,DELETE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080060_wish_alerts_and_repeat.sql:69-69"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_voluntary_reunions (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_voluntary_reunions(,pg_class,postgres,postgres,INSERT)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080060_wish_alerts_and_repeat.sql:69-69"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_voluntary_reunions (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_voluntary_reunions(,pg_class,postgres,postgres,MAINTAIN)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080060_wish_alerts_and_repeat.sql:69-69"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_voluntary_reunions (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_voluntary_reunions(,pg_class,postgres,postgres,REFERENCES)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080060_wish_alerts_and_repeat.sql:69-69"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_voluntary_reunions (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_voluntary_reunions(,pg_class,postgres,postgres,SELECT)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080060_wish_alerts_and_repeat.sql:69-69"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_voluntary_reunions (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_voluntary_reunions(,pg_class,postgres,postgres,TRIGGER)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080060_wish_alerts_and_repeat.sql:69-69"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_voluntary_reunions (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_voluntary_reunions(,pg_class,postgres,postgres,TRUNCATE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080060_wish_alerts_and_repeat.sql:69-69"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_voluntary_reunions (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.monthly_voluntary_reunions(,pg_class,postgres,postgres,UPDATE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080060_wish_alerts_and_repeat.sql:69-69"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of view:app_private.monthly_voluntary_reunions (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.v123_engagement_pilot(uuid[], timestamp with time zone, timestamp with time zone,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-11"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612110108_v123_engagement_metrics.sql:250-250"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of function:app_private.v123_engagement_pilot(uuid[], timestamp with time zone, timestamp with time zone) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.v12_admit_payment(app_private.v12_payments,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:324-327"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of function:app_private.v12_admit_payment(app_private.v12_payments) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.v12_payment_maintenance(,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100094_pilot_payment_activity.sql:386-390"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of function:app_private.v12_payment_maintenance() (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:app_private.v15_rematch_is_voluntary(uuid, uuid, timestamp with time zone,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-11"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:551-598"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of function:app_private.v15_rematch_is_voluntary(uuid, uuid, timestamp with time zone) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.claim_routes(uuid,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-10",
+    "RM-24"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:213-242"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.claim_routes(uuid) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.group_experience_write(text, jsonb,pg_proc,authenticated,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612160152_v171_retire_legacy_product_writes.sql:160-160"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.group_experience_write(text, jsonb) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.group_experience_write(text, jsonb,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612160152_v171_retire_legacy_product_writes.sql:160-160"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.group_experience_write(text, jsonb) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.group_experience_write(text, jsonb,pg_proc,service_role,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612160152_v171_retire_legacy_product_writes.sql:160-160"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.group_experience_write(text, jsonb) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.pilot_payment_begin(uuid, uuid, integer, text, text, text,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:331-333"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.pilot_payment_begin(uuid, uuid, integer, text, text, text) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.pilot_payment_begin(uuid, uuid, integer, text, text, text,pg_proc,service_role,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:331-333"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.pilot_payment_begin(uuid, uuid, integer, text, text, text) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.pilot_payment_cancel_ready(uuid, uuid,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:331-333"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.pilot_payment_cancel_ready(uuid, uuid) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.pilot_payment_cancel_ready(uuid, uuid,pg_proc,service_role,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:331-333"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.pilot_payment_cancel_ready(uuid, uuid) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.pilot_payment_claim(,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:331-333"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.pilot_payment_claim() (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.pilot_payment_claim(,pg_proc,service_role,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:331-333"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.pilot_payment_claim() (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.pilot_payment_finish(uuid, uuid,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:331-333"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.pilot_payment_finish(uuid, uuid) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.pilot_payment_finish(uuid, uuid,pg_proc,service_role,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:331-333"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.pilot_payment_finish(uuid, uuid) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.pilot_payment_lookup(uuid, uuid,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:331-333"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.pilot_payment_lookup(uuid, uuid) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.pilot_payment_lookup(uuid, uuid,pg_proc,service_role,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:331-333"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.pilot_payment_lookup(uuid, uuid) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.pilot_payment_observe(uuid, text, text, timestamp with time zone, timestamp with time zone,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:331-333"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.pilot_payment_observe(uuid, text, text, timestamp with time zone, timestamp with time zone) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.pilot_payment_observe(uuid, text, text, timestamp with time zone, timestamp with time zone,pg_proc,service_role,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:331-333"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.pilot_payment_observe(uuid, text, text, timestamp with time zone, timestamp with time zone) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.v16_departure_summary(date, date,pg_proc,authenticated,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-10"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612150143_v16_pilot_funnel.sql:198-198"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.v16_departure_summary(date, date) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.v16_departure_summary(date, date,pg_proc,postgres,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-10"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612150143_v16_pilot_funnel.sql:198-198"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.v16_departure_summary(date, date) (EXCLUDE)"
+  },
+  {
+   "object_id": "grant:public.v16_departure_summary(date, date,pg_proc,service_role,postgres,EXECUTE)",
+   "kind": "grant",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-10"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612150143_v16_pilot_funnel.sql:198-198"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of rpc:public.v16_departure_summary(date, date) (EXCLUDE)"
+  },
+  {
+   "object_id": "index:app_private.legacy_group_invites_pkey",
+   "kind": "index",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612040018_kakao_transit.sql:1-196"
+   ],
+   "unresolved_refs": [],
+   "reason": "component of table:app_private.legacy_group_invites (EXCLUDE)"
+  },
+  {
+   "object_id": "rpc:public.claim_routes(uuid)",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-10",
+    "RM-24"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612040018_kakao_transit.sql:190-190"
+   ],
+   "unresolved_refs": [
+    "unknown:3bd159a2afb91fc0d5f4"
+   ],
+   "reason": "consumer not observed; superseded by claim_kakao_routes"
+  },
+  {
+   "object_id": "rpc:public.group_experience_write(text, jsonb)",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-57"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-14",
+    "RM-36"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612160152_v171_retire_legacy_product_writes.sql:160-160"
+   ],
+   "unresolved_refs": [],
+   "reason": "retired group-experience writes blocked by migrations 152-155"
+  },
+  {
+   "object_id": "rpc:public.pilot_payment_begin(uuid, uuid, integer, text, text, text)",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100093_pilot_payment_ledger.sql:331-333"
+   ],
+   "unresolved_refs": [],
+   "reason": "payment schema RPC (D-08)"
+  },
+  {
+   "object_id": "rpc:public.pilot_payment_cancel_ready(uuid, uuid)",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100099_v121_payment_integrity.sql:113-124"
+   ],
+   "unresolved_refs": [],
+   "reason": "payment schema RPC (D-08)"
+  },
+  {
+   "object_id": "rpc:public.pilot_payment_claim()",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100099_v121_payment_integrity.sql:100-111"
+   ],
+   "unresolved_refs": [],
+   "reason": "payment schema RPC (D-08)"
+  },
+  {
+   "object_id": "rpc:public.pilot_payment_finish(uuid, uuid)",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100099_v121_payment_integrity.sql:126-153"
+   ],
+   "unresolved_refs": [],
+   "reason": "payment schema RPC (D-08)"
+  },
+  {
+   "object_id": "rpc:public.pilot_payment_lookup(uuid, uuid)",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100099_v121_payment_integrity.sql:9-23"
+   ],
+   "unresolved_refs": [],
+   "reason": "payment schema RPC (D-08)"
+  },
+  {
+   "object_id": "rpc:public.pilot_payment_observe(uuid, text, text, timestamp with time zone, timestamp with time zone)",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Credit / Commitment / Check-in",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-31"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612100099_v121_payment_integrity.sql:25-98"
+   ],
+   "unresolved_refs": [],
+   "reason": "payment schema RPC (D-08)"
+  },
+  {
+   "object_id": "rpc:public.socialing_pilot_metrics(jsonb)",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [
+    "rpc:public.socialing_pilot_metrics(jsonb)"
+   ],
+   "dependency_path": [
+    "rpc:public.socialing_pilot_metrics(jsonb)"
+   ],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-10"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612140132_experience_pilot_metrics.sql:260-260"
+   ],
+   "unresolved_refs": [
+    "unknown:a79dfa2336a5268245f4"
+   ],
+   "reason": "operator metrics RPC, consumer not observed; replacement is a 2B/OD-22 design decision, definition extraction only if needed"
+  },
+  {
+   "object_id": "rpc:public.v15_pilot_metrics(jsonb)",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [
+    "rpc:public.v15_pilot_metrics(jsonb)"
+   ],
+   "dependency_path": [
+    "rpc:public.v15_pilot_metrics(jsonb)"
+   ],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-10"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612150139_v15_pilot_metrics.sql:132-132"
+   ],
+   "unresolved_refs": [],
+   "reason": "operator metrics RPC, consumer not observed; replacement is a 2B/OD-22 design decision, definition extraction only if needed"
+  },
+  {
+   "object_id": "rpc:public.v16_departure_summary(date, date)",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-10"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612150143_v16_pilot_funnel.sql:198-198"
+   ],
+   "unresolved_refs": [
+    "unknown:447580c3256022ff0299"
+   ],
+   "reason": "operator metrics RPC, consumer not observed; replacement is a 2B/OD-22 design decision, definition extraction only if needed"
+  },
+  {
+   "object_id": "rpc:public.v16_pilot_metrics(jsonb)",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [
+    "rpc:public.v16_pilot_metrics(jsonb)"
+   ],
+   "dependency_path": [
+    "rpc:public.v16_pilot_metrics(jsonb)"
+   ],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-10"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612150143_v16_pilot_funnel.sql:183-183"
+   ],
+   "unresolved_refs": [
+    "unknown:bca37f6fb98fb0150b6d"
+   ],
+   "reason": "operator metrics RPC, consumer not observed; replacement is a 2B/OD-22 design decision, definition extraction only if needed"
+  },
+  {
+   "object_id": "rpc:public.v5_product_metrics(date)",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [
+    "rpc:public.v5_product_metrics(date)"
+   ],
+   "dependency_path": [
+    "rpc:public.v5_product_metrics(date)"
+   ],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-10"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612130126_retire_discovery_exposures.sql:70-120"
+   ],
+   "unresolved_refs": [
+    "unknown:a11ef60ca2bfb0d1a11f"
+   ],
+   "reason": "operator metrics RPC, consumer not observed; replacement is a 2B/OD-22 design decision, definition extraction only if needed"
+  },
+  {
+   "object_id": "rpc:public.v7_market_metrics(date)",
+   "kind": "rpc",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [
+    "rpc:public.v7_market_metrics(date)"
+   ],
+   "dependency_path": [
+    "rpc:public.v7_market_metrics(date)"
+   ],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-10"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612070045_v7_market.sql:402-402"
+   ],
+   "unresolved_refs": [
+    "unknown:b6ee4213bddcba855df7"
+   ],
+   "reason": "operator metrics RPC, consumer not observed; replacement is a 2B/OD-22 design decision, definition extraction only if needed"
+  },
+  {
+   "object_id": "table:app_private.legacy_group_invites",
+   "kind": "table",
+   "scope": "migration",
+   "domains": [
+    "Legacy",
+    "Team Formation / Invitation",
+    "Team Matching / Group"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [
+    "F-57"
+   ],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-12"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612040018_kakao_transit.sql:80-97"
+   ],
+   "unresolved_refs": [
+    "unknown:bc9c062ea474e79e7d35"
+   ],
+   "reason": "unreferenced table"
+  },
+  {
+   "object_id": "view:app_private.monthly_activity_connection_metrics",
+   "kind": "view",
+   "scope": "migration",
+   "domains": [
+    "Web / Operations"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080064_activity_connection_observation.sql:44-44"
+   ],
+   "unresolved_refs": [
+    "unknown:a467c461bbe051ae4d53"
+   ],
+   "reason": "operator metrics view, consumer not observed"
+  },
+  {
+   "object_id": "view:app_private.monthly_shared_participation",
+   "kind": "view",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612080061_product_acquisition.sql:62-62"
+   ],
+   "unresolved_refs": [
+    "unknown:34fb0a84e8a44c93d3b4"
+   ],
+   "reason": "operator metrics view, consumer not observed"
+  },
+  {
+   "object_id": "view:app_private.monthly_voluntary_reunions",
+   "kind": "view",
+   "scope": "migration",
+   "domains": [
+    "Unclassified"
+   ],
+   "disposition": "EXCLUDE",
+   "reachable_from_retained_root": false,
+   "root_ids": [],
+   "dependency_path": [],
+   "rule_ids": [],
+   "requirement_ids": [],
+   "contract_ids": [],
+   "removal_ids": [
+    "RM-13"
+   ],
+   "protection_reasons": [],
+   "source_refs": [
+    "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql:2-319"
+   ],
+   "unresolved_refs": [
+    "unknown:b4e5f97798f83285eb1e"
+   ],
+   "reason": "operator metrics view, consumer not observed"
+  }
+ ],
+ "exclude_after_decoupling": [
+  {
+   "object_id": "function:app_private.mock_identity_verification(uuid)",
+   "removal_ids": [],
+   "requirement_ids": [
+    "F-08"
+   ],
+   "blocker": "mock PASS reached from onboarding dispatcher mock_identity branch (AUTH-054 RETIRE); branch removal required",
+   "incoming_from_retained": [
+    "function:app_private.onboarding(uuid, text, jsonb)"
+   ]
+  },
+  {
+   "object_id": "rpc:public.guard_v16_group_push(jsonb)",
+   "removal_ids": [
+    "RM-10"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "blocker": "RM-10 exclude candidate but root of UNDECIDED rule PUSH-026 (test consumer exists); owner/OD confirmation required before EXCLUDE",
+   "incoming_from_retained": []
+  },
+  {
+   "object_id": "rpc:public.push_claim_receipts(integer)",
+   "removal_ids": [
+    "RM-33"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "blocker": "Expo receipt polling reached from push-dispatch Edge; APNs sender redesign removes it (PUSH-050)",
+   "incoming_from_retained": [
+    "edge:push-dispatch"
+   ]
+  },
+  {
+   "object_id": "rpc:public.push_record_receipts(jsonb)",
+   "removal_ids": [
+    "RM-33"
+   ],
+   "requirement_ids": [
+    "F-48"
+   ],
+   "blocker": "Expo receipt recording reached from push-dispatch Edge; APNs sender redesign removes it (PUSH-033)",
+   "incoming_from_retained": [
+    "edge:push-dispatch"
+   ]
+  },
+  {
+   "object_id": "table:app_private.lightning_venues",
+   "removal_ids": [
+    "RM-12"
+   ],
+   "requirement_ids": [
+    "F-57"
+   ],
+   "blocker": "listed unreferenced in RM-12 but reachable in the A1 graph; reference must be cut or re-verified in 2B",
+   "incoming_from_retained": [
+    "constraint:app_private.lightning_meetings.lightning_meetings_venue_id_fkey"
+   ]
+  },
+  {
+   "object_id": "table:app_private.v12_payments",
+   "removal_ids": [
+    "RM-31"
+   ],
+   "requirement_ids": [
+    "F-41"
+   ],
+   "blocker": "payment ledger reached from retained commitment functions (friend_commitment_before_socialing, socialing_select_plan, refund triggers); credit-only closure unproven (A7)",
+   "incoming_from_retained": [
+    "function:app_private.friend_commitment_before_socialing(text, jsonb)",
+    "function:app_private.friend_engagement_agreement(uuid, uuid, integer, boolean)",
+    "function:app_private.socialing_select_plan(uuid, app_private.socialing_matches, uuid, jsonb)",
+    "function:app_private.v12_activity_payment(uuid, app_private.v7_proposals)",
+    "function:app_private.v12_checkin(uuid, app_private.v7_proposals, text, jsonb)",
+    "function:app_private.v12_payment_dispute(uuid, app_private.v7_proposals, jsonb)",
+    "function:app_private.v12_payment_review(uuid, app_private.v7_proposals, jsonb)",
+    "function:app_private.v12_queue_refund(uuid, uuid, text, integer)",
+    "rpc:public.pilot_health(text, text)",
+    "rpc:public.pilot_operations(text, jsonb)"
+   ]
+  }
+ ]
+}
