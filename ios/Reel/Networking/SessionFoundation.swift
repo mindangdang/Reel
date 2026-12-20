@@ -51,6 +51,15 @@ struct KeychainSessionStore: SessionStore {
          kSecAttrService as String: service, kSecAttrAccount as String: "auth-session"]
     }
 
+    // Keep the public error contract and redact all credentials. A Debug-only
+    // status code identifies the Security.framework boundary in simulator CI.
+    private func storageFailure(_ operation: StaticString, status: OSStatus) -> SessionFailure {
+        #if DEBUG
+        NSLog("Session Keychain %@ failed (OSStatus %d)", String(describing: operation), status)
+        #endif
+        return .storage
+    }
+
     func load() throws -> AuthSession? {
         var request = query
         request[kSecReturnData as String] = true
@@ -58,7 +67,8 @@ struct KeychainSessionStore: SessionStore {
         var value: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &value)
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = value as? Data else { throw SessionFailure.storage }
+        guard status == errSecSuccess else { throw storageFailure("read", status: status) }
+        guard let data = value as? Data else { throw SessionFailure.storage }
         do { return try JSONDecoder().decode(AuthSession.self, from: data) }
         catch { throw SessionFailure.storage }
     }
@@ -70,14 +80,16 @@ struct KeychainSessionStore: SessionStore {
                                      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
         let status = SecItemUpdate(query as CFDictionary, attrs as CFDictionary)
         if status == errSecItemNotFound {
-            guard SecItemAdd(query.merging(attrs) { _, new in new } as CFDictionary, nil) == errSecSuccess
-            else { throw SessionFailure.storage }
-        } else if status != errSecSuccess { throw SessionFailure.storage }
+            let added = SecItemAdd(query.merging(attrs) { _, new in new } as CFDictionary, nil)
+            guard added == errSecSuccess else { throw storageFailure("add", status: added) }
+        } else if status != errSecSuccess { throw storageFailure("update", status: status) }
     }
 
     func clear() throws {
         let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw SessionFailure.storage }
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw storageFailure("delete", status: status)
+        }
     }
 }
 

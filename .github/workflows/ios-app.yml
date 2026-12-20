@@ -82,7 +82,41 @@ jobs:
           fi
       - name: Build Debug app and test bundles
         working-directory: ios
-        run: xcodebuild build-for-testing -project Reel.xcodeproj -scheme Reel -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" CODE_SIGNING_ALLOWED=NO
+        # Ad-hoc signing is simulator-only. Real Keychain APIs require a
+        # signed app identity; an unsigned XCTest host cannot prove storage.
+        run: xcodebuild build-for-testing -project Reel.xcodeproj -scheme Reel -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=-
+      - name: Verify Debug simulator Keychain entitlement
+        run: |
+          APP="$DERIVED/debug/Build/Products/Debug-iphonesimulator/Reel.app"
+          ENT="$RUNNER_TEMP/reel-simulator-entitlements.plist"
+          ACTUAL="$RUNNER_TEMP/reel-simulator-actual-entitlements.plist"
+          # Preserve Xcode's simulator entitlements, adding a private,
+          # disposable app identity only if Xcode did not create one.
+          codesign --display --entitlements :- "$APP" > "$ENT" 2>/dev/null
+          python3 - "$ENT" <<'PYTHON'
+          import plistlib, sys
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          ent = plistlib.loads(path.read_bytes()) if path.stat().st_size else {}
+          app_id = ent.get("application-identifier") or "REELCISIM0.app.reel.onboarding"
+          assert app_id.endswith("app.reel.onboarding"), "Unexpected simulator app identity"
+          ent["application-identifier"] = app_id
+          ent["keychain-access-groups"] = [app_id]
+          path.write_bytes(plistlib.dumps(ent))
+          PYTHON
+          # No certificate, provisioning profile, shared production group or
+          # Release setting is involved. Signed nested bundles remain intact.
+          codesign --force --sign - --entitlements "$ENT" "$APP"
+          codesign --verify --strict "$APP"
+          codesign --display --entitlements :- "$APP" > "$ACTUAL" 2>/dev/null
+          python3 - "$ACTUAL" <<'PYTHON'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as f:
+              ent = plistlib.load(f)
+          app_id = ent.get("application-identifier")
+          assert app_id and ent.get("keychain-access-groups") == [app_id]
+          print("Debug simulator private Keychain entitlement verified")
+          PYTHON
       - name: Unsigned simulator build (Release)
         if: ${{ needs.ios-plan.outputs.ios_release == 'true' }}
         working-directory: ios
@@ -118,7 +152,7 @@ jobs:
           if [[ "$RUN_UI" == true ]]; then
             targets+=(-only-testing:ReelUITests)
           fi
-          xcodebuild test-without-building -project Reel.xcodeproj -scheme Reel -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" "${targets[@]}" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ReelTests.xcresult" CODE_SIGNING_ALLOWED=NO
+          xcodebuild test-without-building -project Reel.xcodeproj -scheme Reel -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" "${targets[@]}" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ReelTests.xcresult" CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=-
       - name: Keep failed simulator test results
         if: failure()
         uses: actions/upload-artifact@v7
@@ -148,4 +182,3 @@ jobs:
           CI_BASE_REF: ${{ github.event.pull_request.base.ref }}
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GITHUB_TOKEN: ${{ github.token }}
-

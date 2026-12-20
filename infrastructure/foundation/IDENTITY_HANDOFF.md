@@ -3,7 +3,8 @@
 Scope: Owner-approved Gate 2a isolated local baseline; R8 owns external
 PASS/Google/Apple/SMS/face. No Gate 2/3 GO, B3/B4/B9 closure, R-04 closure,
 remote provisioning, consent/profile/photo implementation or onboarding wiring.
-Base: main `71a6466da06f7c5073b746c12ca6863bdb4817df` (PR #79).
+Base: main `6747da7b6482f2aae73680dccfa5461be19a3dc6` (PR #80;
+PR #79 is the original R1-A baseline).
 
 ## Account / actor contract
 
@@ -70,16 +71,27 @@ Release and Demo contain no local adapter or credentials. No onboarding changes.
 
 ## Verification
 
-`bash infrastructure/foundation/local.sh {start|reset|test|stop}` uses the
+`bash infrastructure/foundation/local.sh {start|reset|upgrade|test|stop}` uses the
 existing isolated script. SQL transactions test default grants/RLS, account
 guards and capability, mocked claims only for SQL-layer tests; HTTP uses
 real Auth-issued tokens, distinct users, parallel account ensure, revoked
 account/session, provider fixture transitions via local psql, expiry, refresh
 and logout. CI tests a clean install, then the forward upgrade via the local-only
-local.sh upgrade command, which resets to the prior baseline and applies
+`local.sh upgrade` command, which resets to the prior baseline and applies
 the new migration. No legacy/remote target.
 Swift XCTest covers real Keychain (simulator), session restore, single-flight
 refresh, account-switch late result, error distinction, logout and local
 adapter HTTP contract using injected transport. Real JWT integration is in
 the backend workflow, not the separate macOS simulator job. Release binary
-guard runs in iOS workflow. Final execution status is tracked in PR CI.
+guard runs in iOS workflow.
+
+CI evidence — PR #81 implementation head `ea4b2940e800152771b53af0098479a944c082a6`:
+
+- [Backend Foundation run 50638374962](https://github.com/mindangdang/Reel/actions/runs/50638374962): **PASS**. Clean installation and forward upgrade both applied migration `202612200002_identity.sql`; SQL isolation/capability and real JWT expiry, refresh and logout passed twice.
+- [App checks run 50638374943](https://github.com/mindangdang/Reel/actions/runs/50638374943): **PASS**, including legacy DB regression, quality, browser E2E and aggregate on the PR #80 base.
+- [iOS run 50638374942](https://github.com/mindangdang/Reel/actions/runs/50638374942): Debug app/XCTest bundle and Release build **PASS**; Release binary guard (Demo code and local Auth bypass absent) **PASS**; XCTest **FAIL** (62/63 unit tests, including 7/8 session tests; real Keychain storage/restore/logout failed with generic storage error; 2/4 UI smoke passed). The same two UI smoke failures reproduced on [main #80 run 50638223155](https://github.com/mindangdang/Reel/actions/runs/50638223155): profile completion remained in loading and the date edit screen rendered but XCTest accessibility lookup timed out. The original non-escaping transport compile failure was corrected by marking the retained initializer parameter `@escaping`.
+
+Follow-up: the Debug simulator host was unsigned. CI now ad-hoc signs the host and checks its private Keychain entitlement; operation/OSStatus diagnostics contain no credentials. Default Debug rendering now uses the same public edge fade as Demo/Release (the private blur experiment is opt-in), to remove an unsupported rendering variable from the two UI reproductions. Both hypotheses require fresh CI; no assertions, security gates or test cases were removed or relaxed.
+
+These are isolated CI/simulator checks, not provider integration, real-device
+validation, or Gate 2/3 acceptance.

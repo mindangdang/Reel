@@ -25,7 +25,8 @@ Xcode 26에서 `ios/Reel.xcodeproj`를 열고 `Reel` 스킴을 iPhone 시뮬레�
 | `-teamstage waiting\|asked\|pending\|created\|profile\|days\|hosted\|activity\|place\|ready\|candidates\|voted\|matched\|missed\|empty\|room` | 가입 뒤 팀 흐름의 그 화면부터 엽니다. 예시 친구와 이름(하늘)을 채워 둡니다. `candidates`부터는 후보 팀·매칭·방 화면입니다. |
 | `-teamguest YES` | `-teamstage`와 함께 쓰면 초대받은 쪽(호스트가 아닌 팀원)의 화면을 봅니다. |
 | `-home YES` `-teams <수>` | 홈(내 팀 목록)부터 엽니다. 팀을 그 수만큼 채워 둡니다. |
-| `-plainedges YES` | 화면 위아래 가장자리의 점점 흐려지는 효과를 끄고 예전 방식으로 봅니다(비교용). |
+| `-progressiveblur YES` | Debug에서만 비공개 가장자리 흐림 효과를 명시적으로 켭니다(시각 비교용). |
+| `-plainedges YES` | 실험 옵션보다 우선하여 공개 API 기반 가장자리 흐림을 사용합니다. |
 | `-teamfriends 0…5` | `-teamstage`와 함께 쓰면 초대한 친구 수를 바꿉니다(기본 2명). |
 | `-teamcurtain YES` | `-teamstage`와 함께 쓰면 시작 애니메이션(로고가 그려지고 그 속으로 들어감)부터 보여 줍니다. 없으면 건너뜁니다. |
 | `-noaccept YES` | 시연 서비스에서 아무도 초대를 수락하지 않습니다(답장 기다리는 화면을 오래 볼 때). |
@@ -127,7 +128,7 @@ Release 빌드는 서버가 없으면 로그인에서 막히므로 실기기 확
 - "상대 팀원 카드를 다 봤다"는 지금 화면 안에서만 기억합니다. 앱을 다시 켰을 때 또 보여 줄지(서버에 기록할지)는 정하지 않았습니다.
 - 호스트 규칙에서 두 사람이 동시에 약속을 고칠 때 어느 쪽을 남길지(지금 화면은 나중 저장이 남는다고 가정)는 서버에서 정해야 합니다.
 
-**가장자리 흐림:** 비공개 필터(`ProgressiveBlur.swift`, `variableBlur`)는 Debug에서만 시각 비교용으로 컴파일합니다. Demo·Release는 공개 API 기반 `EdgeFade` 재질 흐림을 사용합니다. Debug에서는 `-plainedges YES`로 같은 공개 API 방식을 확인할 수 있습니다.
+**가장자리 흐림:** 비공개 필터(`ProgressiveBlur.swift`, `variableBlur`)는 Debug에서만 시각 비교용으로 컴파일합니다. Debug·Demo·Release는 기본적으로 공개 API 기반 `EdgeFade` 재질 흐림을 사용합니다. Debug에서 `-progressiveblur YES`로 비공개 필터를 실험할 수 있고, `-plainedges YES`가 우선합니다.
 
 이 화면들은 2026-12-20에 시뮬레이터(어두운 화면)에서 눌러 확인했고, 화면 시험(`ReelUITests`)에는 아직 들어 있지 않습니다. 밝은 화면·작은 화면·움직임 줄이기는 이번에 다시 보지 않았습니다.
 
