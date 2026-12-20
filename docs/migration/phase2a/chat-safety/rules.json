@@ -1,0 +1,3098 @@
+[
+  {
+    "rule_id": "SAFETY-001",
+    "description": "매칭 그룹 생성: 상호 선택 배정 후 정확히 4명을 동시 등록해 ACTIVE 그룹을 만들고 시스템 메시지는 넣지 않는다",
+    "trigger": "friend_group accept/decline 또는 cron maintain_socialing_offers가 friend_match_ready를 호출",
+    "preconditions": [
+      "match PROPOSED, eligible roster 정확히 4명, 만료 전",
+      "전 쌍 socialing_safe_pair(차단·연락처차단·미기각 신고 없음) 및 팀 간 socialing_pair_ok",
+      "팀 수락 2건(refined) 또는 ACCEPTED 4명"
+    ],
+    "effects": [
+      "groups(status=ACTIVE, creator NULL) insert, group_members 4행(joined_at=now, last_read_at NULL)",
+      "match room 연결·state ACTIVE, trigger가 engagement 행 생성",
+      "구성원 notice+event"
+    ],
+    "invariants": [
+      "부분 그룹을 만들지 않는다: 조건 미충족 시 offer 전체 CLOSED",
+      "그룹은 상호 선택(C-56)으로만 생성된다"
+    ],
+    "failure_cases": [
+      "조건 미충족 시 그룹 미생성, queue IDLE, notice"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612140127_experience_socialing_activation.sql:14-39",
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:68-73"
+    ],
+    "object_ids": [
+      "table:public.groups",
+      "table:public.group_members",
+      "table:app_private.friend_group_matches",
+      "rpc:public.friend_group(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:46-72"
+    ],
+    "requirement_ids": [
+      "F-34",
+      "F-35",
+      "C-56"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-002",
+    "description": "레거시 그룹 신규 생성은 폐기됐고 초대 수락 경로만 잔존한다(3-6인·14일 규칙은 레거시 전용)",
+    "trigger": "app_command invite/accept_invite/decline_invite",
+    "preconditions": [
+      "create_group 액션 없음",
+      "매칭 그룹에서는 invite/accept/decline 자체 거부"
+    ],
+    "effects": [
+      "레거시 accept 시 group_members insert, 3명 도달 시 ACTIVE+deadline 14일+시스템 메시지"
+    ],
+    "invariants": [
+      "현행 매칭 그룹은 정확히 4인이며 레거시 규모 규칙과 섞지 않는다"
+    ],
+    "failure_cases": [
+      "미지원 액션은 '지원하지 않는 요청입니다.'",
+      "매칭 그룹 초대 시 서버 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:162-164",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:264-288",
+      "infrastructure/supabase/migrations/202612090082_friend_group_chat_runtime.sql:9-11"
+    ],
+    "object_ids": [
+      "table:public.groups",
+      "table:public.group_members",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/legacy-fixtures.mjs:33-34"
+    ],
+    "requirement_ids": [
+      "F-57"
+    ],
+    "open_decision_ids": [
+      "OD-06",
+      "OD-12",
+      "OD-23"
+    ],
+    "disposition": "RETIRE",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-003",
+    "description": "소개 확인 게이트: 소개 카드를 모두 확인하기 전에는 채팅 조회·전송이 서버에서 차단된다",
+    "trigger": "can_read_group_chat / send_message 진입",
+    "preconditions": [
+      "experience_flow 그룹은 구성원이면 통과",
+      "그 외 activation 그룹은 차단되지 않은 peer 전원의 소개 확인 필요"
+    ],
+    "effects": [
+      "미완료 시 group_card가 canChat=false, unread=0, members=[]로 마스킹"
+    ],
+    "invariants": [
+      "UI 표시 제한이 아니라 RPC/RLS 공통 게이트다"
+    ],
+    "failure_cases": [
+      "'멤버 소개를 모두 확인하면 채팅에 참여할 수 있어요.'"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612140127_experience_socialing_activation.sql:64-77",
+      "infrastructure/supabase/migrations/202612110105_group_engagement.sql:101-106",
+      "frontend/src/features/chat/GroupDetail.tsx:90"
+    ],
+    "object_ids": [
+      "rpc:public.can_read_group_chat(uuid)",
+      "rpc:public.friend_group(text, jsonb)"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-35"
+    ],
+    "open_decision_ids": [
+      "OD-06"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-004",
+    "description": "메시지 전송 디스패치: 로그인·활성 계정·rate limit(120/분)·그룹 잠금을 서버가 강제한다",
+    "trigger": "app_command send_message {groupId,text,replyId,clientId,promptId}",
+    "preconditions": [
+      "authenticated, active 계정",
+      "body 16000자 이하(디스패처), 최종 본문 1..1500자 DB check"
+    ],
+    "effects": [
+      "공유 게이트+그룹 advisory lock 후 전송 처리"
+    ],
+    "invariants": [
+      "클라이언트 직접 insert grant가 없어 RPC 경유만 가능하다"
+    ],
+    "failure_cases": [
+      "미로그인 '로그인이 필요해요.', 비활성 '가입 및 인증을 완료해 주세요.'"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:123-141",
+      "frontend/src/features/chat/GroupDetail.tsx:169"
+    ],
+    "object_ids": [
+      "rpc:public.app_command(text, jsonb)",
+      "table:public.messages"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs:382-450"
+    ],
+    "requirement_ids": [
+      "F-35",
+      "C-28"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-005",
+    "description": "전송 자격: 매칭 그룹은 소개 완료 + friend_room(활성·구성원·engagement open·매치 ACTIVE)과 open_group을 모두 요구하고(레거시 그룹은 friend_room 검사 우회), 구성원 2명까지 전송 가능하다",
+    "trigger": "send_message 자격 검사",
+    "preconditions": [
+      "현재 구성원(left_at NULL)",
+      "groups.status ACTIVE/MEETING_SCHEDULED/VERIFIED",
+      "매칭 그룹은 member_count>=2, 레거시는 >=3"
+    ],
+    "effects": [
+      "자격 충족 시에만 messages insert"
+    ],
+    "invariants": [
+      "1명으로 줄면 전송 불가, 그룹은 유지된다"
+    ],
+    "failure_cases": [
+      "'현재 그룹에 메시지를 보낼 수 없어요.' / '모임 구성원만 이용할 수 있어요.'"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:273-277",
+      "infrastructure/supabase/migrations/202612110105_group_engagement.sql:92-99",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:290-300"
+    ],
+    "object_ids": [
+      "table:public.messages",
+      "table:public.group_members",
+      "table:app_private.friend_group_engagement"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:577-667"
+    ],
+    "requirement_ids": [
+      "F-35",
+      "F-38"
+    ],
+    "open_decision_ids": [
+      "OD-10"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-006",
+    "description": "본문·답장·멱등·알림: 본문 trim 1..1500자, 답장 대상 가시성 검사, clientId 멱등, 차단 상대 알림 제외",
+    "trigger": "send_message 본문 처리",
+    "preconditions": [
+      "답장 대상은 같은 그룹·가시 TEXT/MOMENT·작성자 active·본인 joined_at 이후·차단 쌍 아님"
+    ],
+    "effects": [
+      "messages insert(kind TEXT), 다른 현재 구성원에게 notice(차단 쌍 제외)",
+      "clientId 재전송 시 기존 receipt 반환, 재insert 없음",
+      "응답 {id, rewards[]}"
+    ],
+    "invariants": [
+      "동시 중복 전송이 같은 id를 반환한다"
+    ],
+    "failure_cases": [
+      "답장 불가 시 '이 메시지에는 답장할 수 없어요.'",
+      "빈 본문/1500자 초과는 DB check violation"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:279-304",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:305-313",
+      "infrastructure/supabase/migrations/202612020001_schema.sql:100-107"
+    ],
+    "object_ids": [
+      "table:public.messages",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:629-635"
+    ],
+    "requirement_ids": [
+      "F-35",
+      "C-28"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-007",
+    "description": "메시지 수정·삭제 기능은 존재하지 않는다(클라이언트 직접 update/delete grant도 없음)",
+    "trigger": "해당 액션 부재 확인",
+    "preconditions": [
+      "전 마이그레이션에 messages delete 없음, update는 Realtime 발화용 no-op 1건뿐"
+    ],
+    "effects": [
+      "메시지 행은 영구 잔존하고 가시성만 바뀐다"
+    ],
+    "invariants": [
+      "신고 후 TEXT 메시지 숨김도 없다(Moment 한정)"
+    ],
+    "failure_cases": [
+      "수정/삭제 요청 경로는 미지원 액션으로 거부된다"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:119",
+      "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:2-5"
+    ],
+    "object_ids": [
+      "table:public.messages"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-35",
+      "F-52"
+    ],
+    "open_decision_ids": [
+      "OD-14"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-008",
+    "description": "시스템 메시지는 서버 내부 함수만 만들며 매칭 그룹 생성·연장·만료·탈퇴 시에는 발화하지 않는다",
+    "trigger": "system_message 내부 호출(레거시 활성화·v7 재만남 등)",
+    "preconditions": [
+      "클라이언트가 kind를 지정할 경로 없음"
+    ],
+    "effects": [
+      "author NULL, kind SYSTEM 행 insert",
+      "차단과 무관하게 보이나 joined_at 이후 것만 조회된다"
+    ],
+    "invariants": [
+      "대화 프롬프트는 시스템 메시지가 아닌 별도 테이블이다"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020003_groups.sql:24-26",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:284-287",
+      "frontend/src/features/chat/ChatMessageItem.tsx:16"
+    ],
+    "object_ids": [
+      "table:public.messages"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs:706-706"
+    ],
+    "requirement_ids": [
+      "F-35"
+    ],
+    "open_decision_ids": [
+      "OD-06"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-009",
+    "description": "메시지 조회: can_read_group_chat 통과자만, joined_at 이후·차단 쌍 제외·60개 커서로 조회한다",
+    "trigger": "app_query chat {id,beforeAt,beforeId}",
+    "preconditions": [
+      "active 계정+현재 구성원+activated_at+engagement open+소개 완료"
+    ],
+    "effects": [
+      "최신 60개를 시간순 반환, 답장 미리보기도 같은 필터",
+      "차단 상대 메시지는 목록 제외, 인용은 replyText=null"
+    ],
+    "invariants": [
+      "합류 전 메시지는 비공개다",
+      "그룹 만료/종료 후 과거 메시지도 조회 불가(아카이브 없음)"
+    ],
+    "failure_cases": [
+      "'모임 구성원만 대화를 볼 수 있어요.'"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612110105_group_engagement.sql:101-106",
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:308-332",
+      "frontend/src/features/chat/api.ts:23-35"
+    ],
+    "object_ids": [
+      "rpc:public.app_query(text, jsonb)",
+      "rpc:public.can_read_group_chat(uuid)",
+      "table:public.messages"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:694-694",
+      "frontend/tests/integration/social-groups.test.mjs:382-450"
+    ],
+    "requirement_ids": [
+      "F-35",
+      "C-28"
+    ],
+    "open_decision_ids": [
+      "OD-10",
+      "OD-14"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-010",
+    "description": "읽음 상태는 group_members.last_read_at 단일 커서와 unread 카운트뿐이며 per-message receipt는 없다",
+    "trigger": "app_command mark_read {groupId}",
+    "preconditions": [
+      "현재 구성원"
+    ],
+    "effects": [
+      "last_read_at=now 갱신, 응답 {id}",
+      "unread는 본인 외·차단 제외·last_read_at(없으면 joined_at) 이후·비가시 Moment 제외로 계산"
+    ],
+    "invariants": [
+      "읽은 사람 목록·읽음 시각 공개가 없다",
+      "소개 미완료 시 unread는 0으로 마스킹된다"
+    ],
+    "failure_cases": [
+      "비구성원은 member 검사에서 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:314-317",
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:355-356",
+      "frontend/src/features/chat/useGroupChat.ts:89-92"
+    ],
+    "object_ids": [
+      "table:public.group_members",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:631-631"
+    ],
+    "requirement_ids": [
+      "F-35"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-011",
+    "description": "그룹 카드/목록 미리보기는 can_read·joined_at·차단·Moment 가시성 필터를 적용하고 canChat은 표시용이다",
+    "trigger": "app_query groups/group",
+    "preconditions": [
+      "목록은 본인 member 행 기준"
+    ],
+    "effects": [
+      "latestMessage/unread/members를 가시 대상만으로 계산"
+    ],
+    "invariants": [
+      "composer 표시는 UI 제한이고 실제 전송 차단은 서버가 강제한다",
+      "현행 friend_group status는 단일 그룹 전제라 복수 그룹(D-03) 대응이 필요하다"
+    ],
+    "failure_cases": [
+      "비구성원 그룹은 목록에 나타나지 않는다"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:335-358",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:76-79"
+    ],
+    "object_ids": [
+      "rpc:public.app_query(text, jsonb)",
+      "table:public.groups"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-35",
+      "F-59",
+      "C-28"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-012",
+    "description": "Realtime messages는 (id,group_id) INSERT/UPDATE만 발행하는 invalidation 전용이며 본문은 RPC 재조회로만 얻는다",
+    "trigger": "Supabase Realtime 구독",
+    "preconditions": [
+      "authenticated 직접 select도 (id,group_id)만 grant",
+      "RLS chat_read+restrictive Moment policy가 행 가시성 결정"
+    ],
+    "effects": [
+      "클라이언트는 이벤트 수신 시 쿼리 invalidate 후 재조회"
+    ],
+    "invariants": [
+      "본문은 Realtime으로 새지 않는다",
+      "DELETE 이벤트가 없어 삭제/탈퇴 전파는 revision 신호가 담당한다"
+    ],
+    "failure_cases": [
+      "비구성원이 채널을 열어도 RLS 통과 행만 수신한다"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:8-11",
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:72-73",
+      "frontend/src/features/chat/useGroupChat.ts:57-84"
+    ],
+    "object_ids": [
+      "publication:supabase_realtime",
+      "publication_member:public.supabase_realtime.messages",
+      "rls_policy:public.messages.chat_read",
+      "rls_policy:public.messages.v16_moment_chat_read"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/release-security.sql:53-65"
+    ],
+    "requirement_ids": [
+      "F-35",
+      "C-28"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-013",
+    "description": "chat_policy_revisions는 동의 게이트가 아니라 캐시 무효화 카운터이며 본인 행만 조회·구독할 수 있다",
+    "trigger": "user_blocks insert/delete, 만료 sync, 탈퇴, privacy 변경, Moment 신고",
+    "preconditions": [
+      "RLS viewer=auth.uid()"
+    ],
+    "effects": [
+      "해당 viewer revision +1, Realtime 발행, 클라이언트는 캐시 폐기 후 재조회"
+    ],
+    "invariants": [
+      "차단 후 접근 차단은 RLS/RPC 필터가 강제하고 revision은 보조 장치다",
+      "contact_blocks 변경 시에는 bump가 없어 폴링에 의존한다"
+    ],
+    "failure_cases": [
+      "타인 revision 행은 조회 불가"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020008_chat_safety.sql:21-37",
+      "frontend/src/app/_layout.tsx:40-49"
+    ],
+    "object_ids": [
+      "table:public.chat_policy_revisions",
+      "publication_member:public.supabase_realtime.chat_policy_revisions",
+      "trigger:public.user_blocks.block_chat_policy"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs:693-724"
+    ],
+    "requirement_ids": [
+      "F-35",
+      "F-52"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-014",
+    "description": "그룹 수명 시작: engagement 행에 정책 스냅샷(기본 48h)을 복사하나 socialing/v15 캡으로 더 짧아질 수 있다",
+    "trigger": "match ACTIVE 전이 trigger friend_engagement_track",
+    "preconditions": [
+      "정책 singleton 기본 trial 48h, extension 24h, max_extensions 1, quorum 3"
+    ],
+    "effects": [
+      "deadline=activated_at+trial, next_check_at=deadline-12h",
+      "socialing은 첫 슬롯-2h·latest_agreement 캡, v15는 max_extensions=0"
+    ],
+    "invariants": [
+      "정책 disabled면 engagement 행이 없어 무기한 열린다(운영 토글 부작용)",
+      "현행 주 경로(v15)에서 48h+24h 연장은 성립하지 않는다"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612110105_group_engagement.sql:168-192",
+      "infrastructure/supabase/migrations/202612140129_experience_socialing_funding.sql:8-20",
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql:38-51"
+    ],
+    "object_ids": [
+      "table:app_private.friend_engagement_policy",
+      "table:app_private.friend_group_engagement",
+      "table:app_private.friend_group_matches"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:46-46"
+    ],
+    "requirement_ids": [
+      "F-38",
+      "C-58"
+    ],
+    "open_decision_ids": [
+      "OD-10"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-015",
+    "description": "연장 정족수는 단일 값이 아니다: 기본 3, socialing 구성/experience 여부에 따라 4, v15는 연장 자체 불가",
+    "trigger": "friend_group extend {id,agree}",
+    "preconditions": [
+      "roster(매치 ACTIVE+queue ACTIVE+구성원+eligible) 안",
+      "state TRIAL, 횟수 남음, 마감 전"
+    ],
+    "effects": [
+      "동의 insert/철회 가능, 정족수 도달 시 EXTENDED+deadline+24h, 1회만",
+      "카운트는 차단 쌍 없는 최대 부분집합 크기"
+    ],
+    "invariants": [
+      "문서 3명 vs 4명 충돌(X-02)은 둘 다 부분적으로만 맞다"
+    ],
+    "failure_cases": [
+      "roster 밖/마감 경과 시 서버 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612110105_group_engagement.sql:459-490",
+      "infrastructure/supabase/migrations/202612110105_group_engagement.sql:212-239",
+      "infrastructure/supabase/migrations/202612140129_experience_socialing_funding.sql:13-14"
+    ],
+    "object_ids": [
+      "table:app_private.friend_group_engagement",
+      "rpc:public.friend_group(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:681-692"
+    ],
+    "requirement_ids": [
+      "F-38",
+      "C-58"
+    ],
+    "open_decision_ids": [
+      "OD-10"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-016",
+    "description": "그룹 종료/만료는 접근 시점에 즉시 강제되고 상태 확정은 sync(cron 10분 등)가 수행한다",
+    "trigger": "deadline 경과, friend_engagement_sync",
+    "preconditions": [
+      "TRIAL/EXTENDED deadline 경과"
+    ],
+    "effects": [
+      "engagement EXPIRED, match CLOSED, groups EXPIRED, queue IDLE, notice, revision bump",
+      "ACTIVITY_AGREED는 판정까지 열리고, verified 시 ESTABLISHED로 무기한 전환"
+    ],
+    "invariants": [
+      "만료 후 메시지 조회·전송·Realtime 수신 모두 차단",
+      "별도 장기 그룹 엔티티/전환 액션은 없다"
+    ],
+    "failure_cases": [
+      "만료 그룹 채팅 접근 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612110105_group_engagement.sql:77-84",
+      "infrastructure/supabase/migrations/202612110105_group_engagement.sql:320-328",
+      "infrastructure/supabase/migrations/202612130121_remove_independent_group_matching.sql:35-45"
+    ],
+    "object_ids": [
+      "table:app_private.friend_group_engagement",
+      "cron:dongne-friend-group-match",
+      "table:public.groups"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:668-814"
+    ],
+    "requirement_ids": [
+      "F-38",
+      "C-58"
+    ],
+    "open_decision_ids": [
+      "OD-10"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-017",
+    "description": "그룹 탈퇴는 left_at 기록뿐이며 그룹은 나머지에게 유지되고 재합류 경로는 없다",
+    "trigger": "app_command leave_group {groupId}",
+    "preconditions": [
+      "현재 구성원",
+      "진행 중 예치(HELD/PAYMENT_PENDING) 없음"
+    ],
+    "effects": [
+      "left_at=now, 전원 이탈 시 DISBANDED, queue/match 정리, revision bump",
+      "본인 과거 메시지는 남고 타인에게 계속 보인다"
+    ],
+    "invariants": [
+      "탈퇴자는 조회·전송·mark_read·Realtime 전부 차단",
+      "탈퇴 사실의 시스템 메시지는 없다",
+      "privacy 동의 철회도 내부적으로 leave_group을 호출한다"
+    ],
+    "failure_cases": [
+      "예치 진행 중이면 '진행 중인 약속 참석을 취소한 뒤 탈퇴해 주세요.'"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:292-298",
+      "infrastructure/supabase/migrations/202612090082_friend_group_chat_runtime.sql:19-27"
+    ],
+    "object_ids": [
+      "table:public.group_members",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:481-492"
+    ],
+    "requirement_ids": [
+      "F-35"
+    ],
+    "open_decision_ids": [
+      "OD-02",
+      "OD-10"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-018",
+    "description": "대화 프롬프트(소개 미션 등)는 별도 정책·테이블로 동작하는 보조 기능이다",
+    "trigger": "friend_group_conversation status/rotate/dismiss",
+    "preconditions": [
+      "정책 기본 silence 6h, daily 2, group 3 등"
+    ],
+    "effects": [
+      "프롬프트 조회/전송 토큰 멱등, promptId 답장 시 answered 처리"
+    ],
+    "invariants": [
+      "시스템 메시지가 아니며 메시지 보상 trigger와 무관하다"
+    ],
+    "failure_cases": [
+      "비구성원 status 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612110107_v123_group_conversation.sql:2-48",
+      "infrastructure/supabase/migrations/202612110107_v123_group_conversation.sql:147-198"
+    ],
+    "object_ids": [
+      "rpc:public.friend_group_conversation(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:577-667"
+    ],
+    "requirement_ids": [
+      "F-37"
+    ],
+    "open_decision_ids": [
+      "OD-06"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-019",
+    "description": "Storage 버킷은 3개뿐이며 전부 private이다(group-moments/group-memories 950KB jpeg, profile-photos 5MiB 설정이나 Edge가 jpeg 950KB 재인코딩 강제)",
+    "trigger": "버킷 설정 확인",
+    "preconditions": [
+      "config.toml은 storage enabled만, 버킷별 설정은 마이그레이션"
+    ],
+    "effects": [
+      "경로: Moment {room}/{id}.jpg, memory {id}.jpg·socialing/{id}.jpg, 프로필 {uid}/{uuid}.jpg"
+    ],
+    "invariants": [
+      "채팅 일반 이미지 첨부·스토리 사진은 없다(kind TEXT/SYSTEM/MOMENT만)",
+      "얼굴 인증 사진과 프로필 사진은 동일 객체를 공유한다"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:2-3",
+      "infrastructure/supabase/migrations/202612020015_memory_photos.sql:2-3",
+      "infrastructure/supabase/migrations/202612020001_schema.sql:191-193",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:189-191"
+    ],
+    "object_ids": [
+      "bucket:group-moments",
+      "bucket:group-memories",
+      "bucket:profile-photos"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/release-security.sql:53-68"
+    ],
+    "requirement_ids": [
+      "F-36",
+      "F-16"
+    ],
+    "open_decision_ids": [
+      "OD-13"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-020",
+    "description": "Storage 직접 접근은 전면 거부된다: SELECT 정책 3개는 profile-photos 전용, INSERT 정책은 DROP됐다",
+    "trigger": "authenticated/anon Storage 직접 읽기·쓰기 시도",
+    "preconditions": [
+      "최종 정책: verified/experience/friend_group photo_read(SELECT)만 존재"
+    ],
+    "effects": [
+      "쓰기는 service_role Edge 경유만, Moment/memory 읽기는 Edge 프록시만"
+    ],
+    "invariants": [
+      "UI 제한이 아니라 Storage RLS 강제다"
+    ],
+    "failure_cases": [
+      "직접 download 거부(테스트 확인)"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:136-155",
+      "infrastructure/supabase/migrations/202612090079_friend_group_matching.sql:248-249",
+      "infrastructure/supabase/migrations/202612080048_experience_read.sql:59-60"
+    ],
+    "object_ids": [
+      "storage_policy:storage.objects.verified_photo_read",
+      "storage_policy:storage.objects.experience_photo_read",
+      "storage_policy:storage.objects.friend_group_photo_read"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:113-164"
+    ],
+    "requirement_ids": [
+      "F-36",
+      "F-16",
+      "C-37"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-021",
+    "description": "Moment 전역 정책 플래그가 기본 off이며 켜는 RPC/UI가 없어 운영자 DB 직접 갱신이 전제다",
+    "trigger": "v16_moment_policy.enabled 조회/전환",
+    "preconditions": [
+      "정책 기본 false, true로 바꾸는 마이그레이션 없음"
+    ],
+    "effects": [
+      "정책 off면 게시된 Moment까지 비공개 + 레거시 사진 채널 개방"
+    ],
+    "invariants": [
+      "전환·롤백 시 가시성 단절이 발생한다",
+      "운영값은 코드로 확인 불가(UNKNOWN)"
+    ],
+    "failure_cases": [
+      "정책 off 시 업로드 404 MOMENT_UNAVAILABLE"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:5-9",
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:42-46"
+    ],
+    "object_ids": [
+      "table:app_private.v16_moment_policy",
+      "rpc:public.group_moments(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:94-132"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [
+      "OD-13"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "UNKNOWN",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-022",
+    "description": "Moment 생성 게이트: eligible(정책 on+share_room+open_group) 후 동의·JPEG 검사를 통과해야 한다",
+    "trigger": "Edge group-moments?action=upload",
+    "preconditions": [
+      "소개 완료+friend_room+socialing 매치(share_room)",
+      "동의 필수, JPEG 재인코딩(EXIF 제거) ≤950KB"
+    ],
+    "effects": [
+      "게이트 통과 시에만 예약 진행"
+    ],
+    "invariants": [
+      "존재 은닉을 위해 실패는 404로 응답한다"
+    ],
+    "failure_cases": [
+      "404 MOMENT_UNAVAILABLE, 422 CONSENT_REQUIRED/INVALID_JPEG"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/group-moments/index.ts:88-102",
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:156-182"
+    ],
+    "object_ids": [
+      "edge:group-moments",
+      "rpc:public.v16_moment_media(uuid, uuid, uuid, text, text, text, text)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:120-135"
+    ],
+    "requirement_ids": [
+      "F-36",
+      "C-28"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-023",
+    "description": "Moment 예약: 클라이언트 UUID+캡션(≤300자)+미션+fingerprint로 PENDING 행을 만들고 분당 10회 제한한다",
+    "trigger": "v16_moment_media reserve",
+    "preconditions": [
+      "신규 예약만 rate limit 대상"
+    ],
+    "effects": [
+      "같은 id에 다른 fingerprint/캡션/미션이면 409, 다른 방/작성자면 404"
+    ],
+    "invariants": [
+      "작성자는 예약한 actor로 고정되고 수정 기능이 없다"
+    ],
+    "failure_cases": [
+      "409 PUBLICATION_CONFLICT"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:183-202",
+      "infrastructure/supabase/functions/group-moments/index.ts:96-116"
+    ],
+    "object_ids": [
+      "table:app_private.v16_moments",
+      "rpc:public.v16_moment_media(uuid, uuid, uuid, text, text, text, text)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:149-151"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-024",
+    "description": "Moment 게시(finalize): 객체 업로드 후 MOMENT 메시지 삽입과 미션 크레딧을 한 트랜잭션으로 게시하며 멱등하다",
+    "trigger": "Edge upload 후 finalize",
+    "preconditions": [
+      "예약된 PENDING 행, 객체 업로드 성공(upsert false)"
+    ],
+    "effects": [
+      "messages kind=MOMENT 행 + PUBLISHED 전이, 응답 {state,messageId}",
+      "이미 PUBLISHED면 재업로드 없이 같은 응답"
+    ],
+    "invariants": [
+      "객체 업로드 실패 시 fingerprint 일치하면 게시 진행, 불일치면 409"
+    ],
+    "failure_cases": [
+      "finalize 실패 시 객체 보존(재시도 가능)"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:203-217",
+      "infrastructure/supabase/functions/group-moments/index.ts:113-131"
+    ],
+    "object_ids": [
+      "table:app_private.v16_moments",
+      "table:public.messages",
+      "bucket:group-moments"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:141-147"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-025",
+    "description": "Moment 가시성: PUBLISHED+정책 on+조회자·작성자 양쪽 friend_room+가입 이후 게시+차단/양방향 신고 없음+본인 신고 시 본인만 숨김",
+    "trigger": "채팅 목록·미리보기·unread·RLS·Edge read 공통 판정",
+    "preconditions": [
+      "작성자 존재, 게시 시각 >= 조회자 joined_at"
+    ],
+    "effects": [
+      "조건 미충족 시 전 경로에서 비공개"
+    ],
+    "invariants": [
+      "그룹 종료·작성자 이탈 시 작성자 포함 전원 조회 불가",
+      "채팅 일반 메시지와 달리 신고만으로 신고자에게 숨겨진다"
+    ],
+    "failure_cases": [
+      "Edge read 404"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:48-57",
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:68-73"
+    ],
+    "object_ids": [
+      "rpc:public.can_read_v16_moment_message(uuid)",
+      "table:app_private.v16_moments",
+      "rls_policy:public.messages.v16_moment_chat_read"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:152-174"
+    ],
+    "requirement_ids": [
+      "F-36",
+      "F-52"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-026",
+    "description": "Moment 이미지 읽기는 signed URL 없이 Edge 프록시가 응답 직전 권한을 재확인해 바이트를 반환한다",
+    "trigger": "Edge group-moments?action=read",
+    "preconditions": [
+      "가시성 판정 통과"
+    ],
+    "effects": [
+      "private, no-store jpeg 바이트 반환, 경로는 클라이언트에 주지 않음"
+    ],
+    "invariants": [
+      "signed URL 소지자 우회가 구조적으로 없다"
+    ],
+    "failure_cases": [
+      "404/503"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/group-moments/index.ts:139-147"
+    ],
+    "object_ids": [
+      "edge:group-moments",
+      "bucket:group-moments"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:156-164"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-027",
+    "description": "Moment 반응은 4종 이모지 1인 1개이며 목록은 safe_pair인 반응자만 반환한다",
+    "trigger": "group_moments react/reactions",
+    "preconditions": [
+      "가시성 통과자만"
+    ],
+    "effects": [
+      "null=취소, 변경=upsert, 실제 변경 시에만 분당 30회 제한",
+      "신규 반응 시 작성자 푸시(변경·취소는 없음)"
+    ],
+    "invariants": [
+      "댓글 스레드는 없고 인용 답장만 존재한다"
+    ],
+    "failure_cases": [
+      "외부인 반응/조회 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:27-32",
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:105-122"
+    ],
+    "object_ids": [
+      "table:app_private.v16_moment_reactions",
+      "rpc:public.group_moments(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:224-244"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-028",
+    "description": "Moment 인용 답장은 일반 채팅 답장이 가시 Moment를 인용하는 방식이며 가시성 상실 시 인용이 숨겨진다",
+    "trigger": "send_message replyId가 MOMENT 메시지 지정",
+    "preconditions": [
+      "같은 방, 가시성 통과, 답장 작성 조건 충족"
+    ],
+    "effects": [
+      "인용 미리보기 표시, 가시성 상실 시 replyMomentId=null"
+    ],
+    "invariants": [
+      "별도 댓글 테이블이 없다"
+    ],
+    "failure_cases": [
+      "타 그룹 답장 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:280-284",
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:326-329"
+    ],
+    "object_ids": [
+      "table:public.messages",
+      "table:app_private.v16_moments"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:195-203"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-029",
+    "description": "Moment 삭제/폐기는 작성자만 가능하고 tombstone으로 남으며 메시지 행은 잔존한다",
+    "trigger": "Edge group-moments?action=delete/discard",
+    "preconditions": [
+      "작성자 본인, discard는 PUBLISHED 불가(409)"
+    ],
+    "effects": [
+      "state=DELETED, 캡션·미션 null, 반응 삭제, 전 경로 비공개, 객체 즉시 삭제 시도(에러 무시)",
+      "삭제 후 같은 id 재게시 불가"
+    ],
+    "invariants": [
+      "DB 삭제와 파일 삭제가 분리돼 파일 회수는 cleanup에 의존한다"
+    ],
+    "failure_cases": [
+      "타인 삭제 404, PUBLISHED discard 409"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:163-180",
+      "infrastructure/supabase/functions/group-moments/index.ts:132-138"
+    ],
+    "object_ids": [
+      "table:app_private.v16_moments",
+      "edge:group-moments"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:262-267"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [
+      "OD-14"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-030",
+    "description": "Moment 상태 조회는 작성자 본인만 실제 상태를 받고 그 외는 MISSING으로 은닉한다",
+    "trigger": "group_moments status",
+    "preconditions": [
+      "작성자+active"
+    ],
+    "effects": [
+      "PENDING/PUBLISHED/DELETED+messageId 반환, 정책 off·그룹 종료와 무관"
+    ],
+    "invariants": [
+      "업로드 재개 판정용이며 타인에게 존재를 드러내지 않는다"
+    ],
+    "failure_cases": [
+      "타인/부재 시 MISSING"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:98-104"
+    ],
+    "object_ids": [
+      "rpc:public.group_moments(text, jsonb)",
+      "table:app_private.v16_moments"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:136-148"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-031",
+    "description": "Moment 초안 영속·업로드 재개는 클라이언트 전용 구현이며 서버 멱등과 결합된다",
+    "trigger": "Expo 초안 저장/재실행/포그라운드 복귀",
+    "preconditions": [
+      "방·계정당 초안 1개, 네이티브 AsyncStorage+파일, 웹 IndexedDB"
+    ],
+    "effects": [
+      "status 대조 후 동일 id·동일 바이트 전체 재전송(청크 이어받기 없음)",
+      "시도 후 캡션·동의·미션 변경 불가"
+    ],
+    "invariants": [
+      "서버 초안은 없다",
+      "Swift 재구현이 필요하다"
+    ],
+    "failure_cases": [
+      "메타데이터 불일치 시 서버 409"
+    ],
+    "source_refs": [
+      "frontend/src/lib/moment-storage.ts:5-75",
+      "frontend/src/features/chat/useMomentDraft.ts:54-123"
+    ],
+    "object_ids": [
+      "edge:group-moments"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:144-149"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-032",
+    "description": "Moment cleanup은 PENDING 48시간·작성자 null·그룹 부재를 DELETED로 전이하고 1시간 후 객체를 회수하나 호출 스케줄러가 레포에 없다",
+    "trigger": "Edge group-moments?action=cleanup (워커 시크릿)",
+    "preconditions": [
+      "CONTENT_WORKER_SECRET Bearer"
+    ],
+    "effects": [
+      "최대 100건 객체 삭제 후 cleaned_at 기록, tombstone·메시지 행은 영구 잔존"
+    ],
+    "invariants": [
+      "PUBLISHED Moment는 보존 만료가 없어 무기한 남는다",
+      "스케줄러 연결 여부는 UNKNOWN"
+    ],
+    "failure_cases": [
+      "워커 인증 실패 시 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:136-155",
+      "infrastructure/supabase/functions/group-moments/index.ts:59-74",
+      "docs/PRODUCTION_CHECKLIST.md:72-72"
+    ],
+    "object_ids": [
+      "rpc:public.v16_moment_media(uuid, uuid, uuid, text, text, text, text)",
+      "edge:group-moments",
+      "cron:dongne-v16-group-social-retention"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:269-279"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [
+      "OD-13",
+      "OD-14"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "UNKNOWN",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-033",
+    "description": "레거시 공유 사진은 Moment 정책 off일 때만 생성 가능하고 30일 가시성·cleanup 삭제가 적용된다",
+    "trigger": "Edge memory-photos upload (scope=socialing)",
+    "preconditions": [
+      "동의 필수, share_room, 일일 3건, 분당 20회, 정책 off+open_group"
+    ],
+    "effects": [
+      "서버 발급 id 예약→15분 내 READY, 조회는 30일 이내+share_room+pair 조건",
+      "30일 초과 시 가시성 종료, cleanup이 객체+행 삭제"
+    ],
+    "invariants": [
+      "Moment(무기한)와 보존 규칙이 정반대다(OD-13 충돌)"
+    ],
+    "failure_cases": [
+      "정책 on 시 reserve 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612120112_socialing_shares.sql:89-118",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql:150-161",
+      "infrastructure/supabase/migrations/202612160150_v17_photo_transition.sql:16-31"
+    ],
+    "object_ids": [
+      "edge:memory-photos",
+      "rpc:public.socialing_photo(uuid, uuid, uuid, text, boolean)",
+      "bucket:group-memories"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:91-116"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [
+      "OD-13",
+      "OD-06",
+      "OD-12"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-034",
+    "description": "정규 memory 사진은 신규 생성이 폐지되고 관리(조회·공유 토글·신고·삭제)만 남았다",
+    "trigger": "Edge memory-photos list/read/delete/report/withdraw/restore",
+    "preconditions": [
+      "인증 만남 그룹 멤버+active"
+    ],
+    "effects": [
+      "READY 무기한, group_shared 토글, 신고는 기록만(가시성 무영향)",
+      "DELETED/소유자 null/PENDING 15분 초과 시 cleanup 행 삭제"
+    ],
+    "invariants": [
+      "신고해도 사진이 숨겨지지 않는다"
+    ],
+    "failure_cases": [
+      "신규 업로드 403, 타인 관리 404"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612160155_v171_memory_photo_management_only.sql:13-47",
+      "infrastructure/supabase/migrations/202612020015_memory_photos.sql:68-80"
+    ],
+    "object_ids": [
+      "table:app_private.memory_photos",
+      "table:app_private.memory_photo_reports",
+      "rpc:public.manage_memory_photo(uuid, uuid, uuid, text, boolean)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs:849-924"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [
+      "OD-13",
+      "OD-06",
+      "OD-12"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-035",
+    "description": "약속 앨범 사진은 인증 참석자 3명 이상 전원 동의가 조건이며 한 명 철회 시 전부 즉시 DELETED된다",
+    "trigger": "v15_album_photo reserve/publish, 동의 철회",
+    "preconditions": [
+      "약속 종료+크레딧 플랜+방 일치+동의+share_room+본인 인증 참석자+전원 동의"
+    ],
+    "effects": [
+      "앨범 행 연결, publish 시 추억 행+크레딧 1회",
+      "철회 시 앨범 사진 전부 DELETED, 재동의해도 복구 불가"
+    ],
+    "invariants": [
+      "Moment 정책 on이어도 앨범 업로드 가능(레거시 게이트 우회)",
+      "앨범도 30일 가시성·삭제로 영속 앨범이 아니다"
+    ],
+    "failure_cases": [
+      "동의 전 업로드 거부, 미참석자 read 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612160147_v17_legacy_shares_read_only.sql:51-84",
+      "infrastructure/supabase/migrations/202612150138_v15_relationship_milestones.sql:146-161"
+    ],
+    "object_ids": [
+      "rpc:public.v15_album_photo(uuid, uuid, uuid, uuid, text, boolean)",
+      "table:app_private.v15_photo_consents",
+      "bucket:group-memories"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:232-275"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [
+      "OD-13"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-036",
+    "description": "프로필 사진 업로드는 Edge 경유 reserve/publish이며 변경 시 재인증 전까지 비공개·active 상실이 가능하다",
+    "trigger": "Edge pilot-verification?action=photo-upload",
+    "preconditions": [
+      "인증(익명 거부)+동의+JPEG, PASS 완료+얼굴 기능 on+상태 PENDING/ACTIVE, 분당 16회"
+    ],
+    "effects": [
+      "{uid}/{uuid}.jpg 예약(15분)→publish 시 PENDING 제출, photo_path pending 교체, 이전 사진 cleanup 큐행",
+      "운영자(admin+AAL2) 승인 시 확정, 반려 시 객체 cleanup 큐행"
+    ],
+    "invariants": [
+      "직접 업로드 정책이 없다"
+    ],
+    "failure_cases": [
+      "전제 미충족 시 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/pilot-verification/index.ts:87-110",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:167-212"
+    ],
+    "object_ids": [
+      "edge:pilot-verification",
+      "rpc:public.pilot_profile_photo(uuid, text, text)",
+      "bucket:profile-photos"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs:60-92"
+    ],
+    "requirement_ids": [
+      "F-16",
+      "C-37"
+    ],
+    "open_decision_ids": [
+      "OD-13"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-037",
+    "description": "프로필 사진 타인 읽기는 그룹/프로그램 맥락으로 한정되며 일반 공개 경로는 없다",
+    "trigger": "Storage SELECT 정책 3종 판정",
+    "preconditions": [
+      "그룹: share_photo+friend_room_pair, 프로그램: preview 상대(운영자 검토 사진 제외)",
+      "본인: 제출/확정 사진"
+    ],
+    "effects": [
+      "상호 선택 전 후보 단계 사진 비공개와 정합"
+    ],
+    "invariants": [
+      "share_photo 기본 false이나 socialing 제안 생성 시 서버가 true로 강제 설정한다(동의 시점 충돌 후보)"
+    ],
+    "failure_cases": [
+      "조건 미충족 시 signed URL 발급 불가"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612170173_v173_push_delivery_authorization.sql:221-252",
+      "infrastructure/supabase/migrations/202612130115_socialing_matching_efficiency.sql:119-123",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:138-151"
+    ],
+    "object_ids": [
+      "rpc:public.can_read_friend_group_photo(text)",
+      "rpc:public.can_read_experience_photo(text)",
+      "rpc:public.pilot_profile_photo_readable(text)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/push-lifecycle.mjs:240-267"
+    ],
+    "requirement_ids": [
+      "F-12",
+      "F-16"
+    ],
+    "open_decision_ids": [
+      "OD-07"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-038",
+    "description": "signed URL은 프로필 사진만 사용하며 만료 전까지 소지자 누구나 사용 가능하다(정책 재확인 없음)",
+    "trigger": "클라이언트 signed URL 60초, 푸시 아바타 120초, 운영자 미리보기 45초",
+    "preconditions": [
+      "발급 시점 정책 판정 통과"
+    ],
+    "effects": [
+      "만료 후 사용 불가, 차단/탈퇴 후에도 만료 전 URL은 유효"
+    ],
+    "invariants": [
+      "Moment/memory는 signed URL을 쓰지 않아 이 우회가 없다",
+      "발급·만료·무효화 테스트가 없다"
+    ],
+    "failure_cases": [
+      "만료시각 없는 아바타 URL은 클라이언트 계약이 거부"
+    ],
+    "source_refs": [
+      "frontend/src/components/photos.tsx:40-50",
+      "infrastructure/supabase/functions/_shared/push-worker.ts:14-58"
+    ],
+    "object_ids": [
+      "bucket:profile-photos",
+      "edge:pilot-verification"
+    ],
+    "test_refs": [
+      "frontend/tests/unit/push-contract.test.ts:42-105"
+    ],
+    "requirement_ids": [
+      "F-16"
+    ],
+    "open_decision_ids": [
+      "OD-07"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-039",
+    "description": "Edge 3종은 verify_jwt=false로 수동 JWT 검증을 하고 service_role로 수행하며 JPEG 재인코딩을 서버가 강제한다",
+    "trigger": "group-moments/memory-photos/pilot-verification 호출",
+    "preconditions": [
+      "사용자 액션은 Bearer JWT auth.getUser 검증, cleanup은 워커 시크릿(미설정 시 fail-closed)"
+    ],
+    "effects": [
+      "Content-Type jpeg+≤950KB+디코드 후 품질 78 재인코딩(EXIF 제거)",
+      "내부 RPC는 service_role 전용이라 actor 위조 불가"
+    ],
+    "invariants": [
+      "클라이언트 전처리(크기·크롭)는 UI 제한이고 서버가 최종 강제한다"
+    ],
+    "failure_cases": [
+      "401/403/404/409/422/429/503 코드형 응답, 내부 오류 상세 비노출"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/config.toml:44-69",
+      "infrastructure/supabase/functions/group-moments/index.ts:59-83",
+      "infrastructure/supabase/functions/memory-photos/jpeg.ts:3-11",
+      "infrastructure/supabase/functions/_shared/worker-auth.ts:10-18"
+    ],
+    "object_ids": [
+      "edge:group-moments",
+      "edge:memory-photos",
+      "edge:pilot-verification"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-36",
+      "F-16",
+      "C-32"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-040",
+    "description": "차단 전파 술어 3종: pair_blocked(사용자 차단 양방향) ⊂ discovery_blocked(+지인 차단) ⊂ socialing_safe_pair(+미기각 신고)",
+    "trigger": "전 기능의 차단 판정 공통 술어",
+    "preconditions": [
+      "user_blocks 어느 방향이든 존재하면 pair_blocked",
+      "contact digest 일치 시 discovery_blocked",
+      "양방향 미기각(status<>DISMISSED) target_user 신고 시 safe_pair 실패"
+    ],
+    "effects": [
+      "신고 1건만으로 초대·팀 연결·후보·그룹 생성·Moment·푸시가 서버에서 끊긴다"
+    ],
+    "invariants": [
+      "행은 단방향 저장이나 효과는 양방향 대칭이다",
+      "RESOLVED 신고도 영구 단절을 유지한다(의도 UNKNOWN)"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020008_chat_safety.sql:1-4",
+      "infrastructure/supabase/migrations/202612050025_discovery_privacy.sql:56-63",
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:68-73"
+    ],
+    "object_ids": [
+      "table:public.user_blocks",
+      "table:app_private.contact_blocks",
+      "table:public.reports"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:83-89"
+    ],
+    "requirement_ids": [
+      "F-52",
+      "F-24",
+      "C-34"
+    ],
+    "open_decision_ids": [
+      "OD-06"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-041",
+    "description": "핵심 신고(사용자/그룹/메시지): 대상 정확히 1개, 서버 사유 분류·증거·중복 방지가 없고 행이 누적된다(UI 카테고리 접두만 존재)",
+    "trigger": "app_command report {userId|groupId|messageId, reason}",
+    "preconditions": [
+      "active 사용자, 대상은 eligible 또는 같은 그룹 구성원 / 본인 소속 그룹 / 읽을 수 있는 메시지"
+    ],
+    "effects": [
+      "reports 1행 insert(status OPEN), 응답 {ok:true}",
+      "v15 방 닫기·Moment 숨김 trigger 발화"
+    ],
+    "invariants": [
+      "이미 차단한 상대는 eligible 경로로 신고 불가(그룹 동료 예외)",
+      "사유 길이는 테이블 check 1..500뿐, 카테고리는 UI 접두만"
+    ],
+    "failure_cases": [
+      "대상 불일치 시 '신고 대상을 확인해 주세요.'"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:197-206",
+      "infrastructure/supabase/migrations/202612020001_schema.sql:156-161",
+      "frontend/src/app/report.tsx:20-30"
+    ],
+    "object_ids": [
+      "table:public.reports",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:256-258"
+    ],
+    "requirement_ids": [
+      "F-52",
+      "C-34"
+    ],
+    "open_decision_ids": [
+      "OD-06"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-042",
+    "description": "활동 대화 신고는 원문 증거 스냅샷을 남기고 중복은 no-op이며 증거는 관리자만 조회한다",
+    "trigger": "activity_connections report_introduction/report_post/report_evidence",
+    "preconditions": [
+      "수신자만 소개 신고, 열린 맥락의 타인 게시글만 신고 가능"
+    ],
+    "effects": [
+      "reports+activity_report_evidence(body 원문) insert, 같은 (reporter,source,kind) 중복 no-op"
+    ],
+    "invariants": [
+      "증거 보존기간·삭제 경로가 없다"
+    ],
+    "failure_cases": [
+      "discovery_blocked 상대 게시글은 신고 불가"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612080062_activity_connections.sql:337-398",
+      "infrastructure/supabase/migrations/202612080062_activity_connections.sql:48-54"
+    ],
+    "object_ids": [
+      "table:app_private.activity_report_evidence",
+      "table:public.reports"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/supplier-programs.mjs:695-703"
+    ],
+    "requirement_ids": [
+      "F-45",
+      "F-46",
+      "F-52"
+    ],
+    "open_decision_ids": [
+      "OD-06",
+      "OD-14"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-043",
+    "description": "체험 신고는 9종 분류·일 8건 상한·증거·중복 재사용을 갖추고 block 플래그 시 차단까지 수행한다",
+    "trigger": "social_pods/experience_connections report_*",
+    "preconditions": [
+      "같은 pod 구성원, 프로그램 맥락 가시성, 세션 HOST 확인 참석자 등 맥락 자격"
+    ],
+    "effects": [
+      "category 필수, reason에 분류 접두 저장, 증거 행, 중복 재사용",
+      "block=true면 user_blocks insert+초대 DECLINED, pod 이동"
+    ],
+    "invariants": [
+      "핵심 신고보다 분류·상한이 엄격하다(채널별 불일치)"
+    ],
+    "failure_cases": [
+      "자기 신고 금지, 일일 상한 초과 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612090066_social_pods.sql:294-324",
+      "infrastructure/supabase/migrations/202612090069_live_attendee_recall_and_reporting.sql:119-137"
+    ],
+    "object_ids": [
+      "table:app_private.activity_report_evidence",
+      "table:public.reports",
+      "table:public.user_blocks"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/supplier-programs.mjs:357-371"
+    ],
+    "requirement_ids": [
+      "F-46",
+      "F-52"
+    ],
+    "open_decision_ids": [
+      "OD-06"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-044",
+    "description": "콘텐츠(활동) 신고는 중복 no-op이나 처리 상태 전이가 없다(handled_at 기록 코드 부재)",
+    "trigger": "experience_catalog_write report, content_operation reports",
+    "preconditions": [
+      "가시 활동만 신고 가능"
+    ],
+    "effects": [
+      "content_reports (activity,reporter) PK insert, 운영 조회는 건수 집계만"
+    ],
+    "invariants": [
+      "운영 큐에서 처리 완료를 기록할 수 없다"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:393-395",
+      "infrastructure/supabase/migrations/202612020013_experience_operations.sql:51-55"
+    ],
+    "object_ids": [
+      "table:app_private.content_reports"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-46",
+      "F-53"
+    ],
+    "open_decision_ids": [
+      "OD-06"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-045",
+    "description": "스토리 신고는 4종 분류·증거 90일 만료·cron 삭제를 갖추나 스토리 작성 폐기로 잔존 경로다",
+    "trigger": "social_story report",
+    "preconditions": [
+      "현재 볼 수 있는 스토리, 자기 신고 금지, rate 6"
+    ],
+    "effects": [
+      "reports+story_report_evidence(텍스트 스냅샷, expires_at +90일), 중복 no-op",
+      "clean_social_stories cron이 만료 증거 삭제"
+    ],
+    "invariants": [
+      "증거 만료 후 재신고 시 새 reports 행 생성 가능"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612160153_v171_remove_retired_product_bodies.sql:187-204",
+      "infrastructure/supabase/migrations/202612050027_social_stories.sql:108-113"
+    ],
+    "object_ids": [
+      "table:app_private.story_report_evidence",
+      "table:public.reports"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-privacy.sql:78-80"
+    ],
+    "requirement_ids": [
+      "F-56"
+    ],
+    "open_decision_ids": [
+      "OD-06",
+      "OD-12",
+      "OD-23"
+    ],
+    "disposition": "RETIRE",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-046",
+    "description": "사진 신고 효과는 채널별로 다르다: Moment는 신고자 숨김, 공유는 신고자 숨김, memory는 기록만",
+    "trigger": "app_command report(messageId) / socialing_shares report / manage_memory_photo report",
+    "preconditions": [
+      "가시성 통과자만 신고 가능(trigger/RPC 재검사)"
+    ],
+    "effects": [
+      "Moment·공유는 미기각 동안 신고자에게만 비공개, DISMISSED 시 복원",
+      "memory는 memory_photo_reports 행만 적재"
+    ],
+    "invariants": [
+      "운영자 takedown·누적 제재 경로가 없다"
+    ],
+    "failure_cases": [
+      "접근 불가 사진 신고 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:233-253",
+      "infrastructure/supabase/migrations/202612160147_v17_legacy_shares_read_only.sql:24-32",
+      "infrastructure/supabase/migrations/202612160155_v171_memory_photo_management_only.sql:34-48"
+    ],
+    "object_ids": [
+      "table:public.reports",
+      "table:app_private.memory_photo_reports",
+      "trigger:public.reports.v16_moment_check_report"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:256-259"
+    ],
+    "requirement_ids": [
+      "F-36",
+      "F-52"
+    ],
+    "open_decision_ids": [
+      "OD-06"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-047",
+    "description": "모더레이션 큐와 review_report: OPEN→RESOLVED/DISMISSED/RESTRICT만 가능하고 RESTRICT는 계정 제한으로 이어진다",
+    "trigger": "app_query moderation, app_command review_report",
+    "preconditions": [
+      "is_admin(admins 행+aal2+비RESTRICTED) 서버 강제"
+    ],
+    "effects": [
+      "OPEN 최대 100건 조회, OPEN 행만 전이, RESTRICT는 RESOLVED 저장+대상 RESTRICTED",
+      "신고자 통지는 activity 증거 있는 신고만"
+    ],
+    "invariants": [
+      "RESOLVED/DISMISSED 재처리 불가",
+      "RESTRICTED 해제 RPC/운영 UI가 없다",
+      "메모리·콘텐츠 신고는 큐에 없다"
+    ],
+    "failure_cases": [
+      "비관리자 거부, 이미 처리된 신고 예외"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:101-115",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:220-234",
+      "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:33-55"
+    ],
+    "object_ids": [
+      "table:public.reports",
+      "rpc:public.app_command(text, jsonb)",
+      "rpc:public.app_query(text, jsonb)"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-52",
+      "F-53",
+      "C-36",
+      "C-71"
+    ],
+    "open_decision_ids": [
+      "OD-06"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-048",
+    "description": "사용자 차단/해제: eligible 또는 그룹 동료만 차단 가능하고 해제는 본인 행만 삭제한다",
+    "trigger": "app_command block/unblock {userId}, app_query blocks",
+    "preconditions": [
+      "active 본인, 대상 eligible 또는 같은 그룹 현 구성원"
+    ],
+    "effects": [
+      "user_blocks 멱등 insert, 양방향 pending 초대 DECLINED",
+      "해제는 자격 검사 없이 본인 행 delete, 목록은 본인이 차단한 상대만"
+    ],
+    "invariants": [
+      "차단당한 쪽 목록·통지가 없다",
+      "지인 차단 상대·탐색 부적합 상대는 핵심 경로로 차단 불가"
+    ],
+    "failure_cases": [
+      "자격 없으면 '차단할 수 없는 사용자예요.'"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:189-196",
+      "frontend/src/features/friend-groups/BlockMember.tsx:13-13"
+    ],
+    "object_ids": [
+      "table:public.user_blocks",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs:693-724"
+    ],
+    "requirement_ids": [
+      "F-52",
+      "C-34"
+    ],
+    "open_decision_ids": [
+      "OD-06"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-049",
+    "description": "맥락 내 차단(활동/체험)은 eligible 검사 없이 맥락 가시성만으로 차단할 수 있다",
+    "trigger": "activity_connections block/block_post, social_pods block_member/block_post",
+    "preconditions": [
+      "소개 상대·게시글 작성자·pod 구성원 맥락"
+    ],
+    "effects": [
+      "user_blocks insert+초대 DECLINED, pod는 신고자 이동 동반"
+    ],
+    "invariants": [
+      "핵심 차단보다 자격이 느슨하다(채널별 불일치)"
+    ],
+    "failure_cases": [
+      "맥락 밖 대상 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612080062_activity_connections.sql:341-346",
+      "infrastructure/supabase/migrations/202612090066_social_pods.sql:386-392"
+    ],
+    "object_ids": [
+      "table:public.user_blocks"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/supplier-programs.mjs:339-356"
+    ],
+    "requirement_ids": [
+      "F-45",
+      "F-46",
+      "F-52"
+    ],
+    "open_decision_ids": [
+      "OD-06"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-050",
+    "description": "지인 차단(contact_privacy): 원본 번호를 저장하지 않고 HMAC digest+끝 2자리만 저장하며 본인 인증 전화가 전제다",
+    "trigger": "contact_privacy get/add/remove",
+    "preconditions": [
+      "active+본인 verified_contact_digest 존재, 상한 200개, rate 제한"
+    ],
+    "effects": [
+      "normalize 후 HMAC-SHA256 digest 저장, 응답은 id+suffix만(상대 계정 존재 비노출)",
+      "변경 시 본인 discovery revision bump"
+    ],
+    "invariants": [
+      "문서 C-39 '해시 전송'과 달리 실제로는 평문 번호를 RPC로 전송해 서버가 HMAC한다",
+      "전화번호 변경 시 구 번호 차단은 새 번호에 적용되지 않는다",
+      "상대 revision bump가 없어 캐시 잔존 기간 UNKNOWN"
+    ],
+    "failure_cases": [
+      "인증 전화 없으면 add 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130126_retire_discovery_exposures.sql:3-38",
+      "infrastructure/supabase/migrations/202612050025_discovery_privacy.sql:14-21",
+      "frontend/src/features/contact-privacy/ContactPrivacy.tsx:18-42"
+    ],
+    "object_ids": [
+      "rpc:public.contact_privacy(text, jsonb)",
+      "table:app_private.contact_blocks",
+      "table:app_private.contact_secret",
+      "table:app_private.verified_contact_phones"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-privacy.sql:84-105"
+    ],
+    "requirement_ids": [
+      "F-24",
+      "C-39"
+    ],
+    "open_decision_ids": [
+      "OD-07"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-051",
+    "description": "차단/신고 시 관계 정리 trigger: v15 방 안전 종료·체험 참석 취소·초대 거절은 비가역이다",
+    "trigger": "user_blocks/reports insert trigger",
+    "preconditions": [
+      "당사자가 함께 있는 ACTIVE v15 방, 미래 공동 참석, pending 초대"
+    ],
+    "effects": [
+      "약속 취소·예치 SAFETY 반환·매치 CLOSED·그룹 EXPIRED",
+      "양쪽 chat_policy_revision bump"
+    ],
+    "invariants": [
+      "해제/기각해도 닫힌 방·취소된 약속·거절된 초대 복원 없음",
+      "메시지 신고만으로는 방이 닫히지 않는다",
+      "신고 경유 종료는 revision bump가 없어 캐시 폐기가 폴링 의존"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql:304-344",
+      "infrastructure/supabase/migrations/202612080050_experience_safety.sql:48-87",
+      "infrastructure/supabase/migrations/202612020008_chat_safety.sql:29-37"
+    ],
+    "object_ids": [
+      "trigger:public.user_blocks.v15_close_room_on_block",
+      "trigger:public.reports.v15_close_room_on_report",
+      "trigger:public.user_blocks.block_chat_policy"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-commitments.sql:320-338"
+    ],
+    "requirement_ids": [
+      "F-52"
+    ],
+    "open_decision_ids": [
+      "OD-10"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-052",
+    "description": "차단 전파는 10개 기능 전부 서버 강제가 확인됐고 UI만인 항목은 없다(단 미디어 중 체험 사진 preview 내부 검사는 UNKNOWN, 상세는 block-propagation.md)",
+    "trigger": "친구 탐색·초대/Team Formation/후보/그룹 생성/채팅·Realtime/프로필/Moment/미디어/연락처/Push",
+    "preconditions": [
+      "discovery_blocked/safe_pair 술어 적용"
+    ],
+    "effects": [
+      "후보 제외, 초대 unavailable 은폐, 프로필·Moment·미디어 비공개, 푸시 발송 직전 재검사"
+    ],
+    "invariants": [
+      "채팅 전송 자체는 차단으로 막히지 않고 읽기·답장·알림만 막힌다",
+      "레거시 그룹은 지인 차단을 보지 못한다",
+      "sender 없는 푸시는 차단 검사 예외"
+    ],
+    "failure_cases": [
+      "기능별 서버 거부/은폐"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql:31-82",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:205-220",
+      "infrastructure/supabase/migrations/202612170170_v173_push_delivery.sql:102-131"
+    ],
+    "object_ids": [
+      "table:public.user_blocks",
+      "table:app_private.contact_blocks",
+      "edge:push-dispatch"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/team-onboarding.mjs:81-102",
+      "frontend/tests/integration/v15-rounds.mjs:83-89"
+    ],
+    "requirement_ids": [
+      "F-52",
+      "F-24",
+      "C-34",
+      "C-39"
+    ],
+    "open_decision_ids": [
+      "OD-12"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-053",
+    "description": "프로필 공개 범위: can_read_profile 통과자에게만 기본 프로필이 공개되고 생활패턴은 항목별 토글이다",
+    "trigger": "app_query profile, social_profile view/wishlist/set_lifestyle",
+    "preconditions": [
+      "visible_person/같은 그룹/초대 맥락/met 등 가시 조건, discovery_blocked면 본인 외 false"
+    ],
+    "effects": [
+      "닉네임/나이/사진/소개/지역(축약)/관심사 공개, 이동시간 30분 반올림",
+      "lifestyle shared 플래그 기본 false"
+    ],
+    "invariants": [
+      "항목별 공개 범위 정책은 OD-07 OPEN",
+      "can_read_profile 직접 테스트가 없다"
+    ],
+    "failure_cases": [
+      "조건 미충족 시 null 반환"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612070043_v7_relationships.sql:138-145",
+      "infrastructure/supabase/migrations/202612050026_social_profiles.sql:62-115"
+    ],
+    "object_ids": [
+      "rpc:public.can_read_profile(uuid)",
+      "rpc:public.social_profile(text, jsonb)",
+      "table:public.profiles"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-privacy.sql:90-94"
+    ],
+    "requirement_ids": [
+      "F-12",
+      "F-13",
+      "C-67"
+    ],
+    "open_decision_ids": [
+      "OD-07"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-054",
+    "description": "공개 범위 동의(F-12)는 팀 조건 확정 시 서버가 강제하나 동의 버전 기록이 없다",
+    "trigger": "socialing 조건 확정 consent, friend_group privacy 철회",
+    "preconditions": [
+      "consent=true 필수"
+    ],
+    "effects": [
+      "socialing_preferences+감사 이벤트+queue share_basics/share_photo/disclosure_at 기록",
+      "철회 시 share false 가능, IntroSafety는 철회+그룹 나가기 결합"
+    ],
+    "invariants": [
+      "동의 버전 컬럼이 없어 C-66/C-67 신설이 필요하다",
+      "철회해도 이미 본 상대 캐시/다운로드는 회수 불가"
+    ],
+    "failure_cases": [
+      "동의 없으면 조건 확정 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql:35-60",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:390-395"
+    ],
+    "object_ids": [
+      "table:public.profiles",
+      "rpc:public.friend_group(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:822-845"
+    ],
+    "requirement_ids": [
+      "F-12",
+      "C-66",
+      "C-67"
+    ],
+    "open_decision_ids": [
+      "OD-07"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-055",
+    "description": "연락처 공개 경로는 자체가 없다: 전화번호를 타인에게 반환하는 RPC가 없고 digest는 서버 내부 비교 전용이다",
+    "trigger": "프로필/연락처 조회 전수 확인",
+    "preconditions": [
+      "profile 응답에 phone 필드 없음"
+    ],
+    "effects": [
+      "contact_privacy 응답은 suffix만, 활동 연락 선호는 호감 메시지 opt-in일 뿐"
+    ],
+    "invariants": [
+      "차단이 공개를 막는 구조가 아니라 공개 부재다",
+      "C-06 연락처 회원 조회/C-67 opt-in은 신설 계약(NEW_REQUIRED)"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130126_retire_discovery_exposures.sql:35-37",
+      "infrastructure/supabase/migrations/202612080062_activity_connections.sql:93-95"
+    ],
+    "object_ids": [
+      "rpc:public.contact_privacy(text, jsonb)",
+      "table:app_private.verified_contact_phones"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-privacy.sql:81-89"
+    ],
+    "requirement_ids": [
+      "F-23",
+      "F-24",
+      "C-06",
+      "C-67"
+    ],
+    "open_decision_ids": [
+      "OD-02",
+      "OD-07"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-056",
+    "description": "신고·차단·contact_privacy 제출은 active(본인인증+얼굴 완료)를 요구해 D-04보다 강한 게이트다",
+    "trigger": "전 제출 RPC 공통 전제",
+    "preconditions": [
+      "active = ACTIVE+약관·본인인증·얼굴+19세 이상+인증 레코드 일치"
+    ],
+    "effects": [
+      "PASS/얼굴 미완료자는 신고·차단 불가"
+    ],
+    "invariants": [
+      "PASS 미완료자 허용 범위는 OD-03 미결정"
+    ],
+    "failure_cases": [
+      "비active 시 가입/인증 예외"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:15-27",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:189-206"
+    ],
+    "object_ids": [
+      "table:public.profiles",
+      "rpc:public.app_command(text, jsonb)",
+      "rpc:public.contact_privacy(text, jsonb)"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-52",
+      "F-24"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-057",
+    "description": "운영 지표 RPC는 authenticated execute이나 본문 is_admin을 강제한다(OD-22 미결정)",
+    "trigger": "socialing/v15/v16 pilot metrics 조회",
+    "preconditions": [
+      "is_admin+비mock 본문 검사"
+    ],
+    "effects": [
+      "신고 건수는 집계만 포함"
+    ],
+    "invariants": [
+      "execute를 service_role로 좁힐지 UNKNOWN"
+    ],
+    "failure_cases": [
+      "비관리자 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612140132_experience_pilot_metrics.sql:56-56",
+      "infrastructure/supabase/migrations/202612150139_v15_pilot_metrics.sql:6-6"
+    ],
+    "object_ids": [
+      "table:public.reports"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-53"
+    ],
+    "open_decision_ids": [
+      "OD-22",
+      "OD-06"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "UNKNOWN",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-058",
+    "description": "계정 탈퇴는 요청 기록에서 끝난다: 상태 전이+device_tokens 삭제+감사 이벤트뿐이며 확정 삭제 경로가 없다",
+    "trigger": "app_command delete_request {reason?}",
+    "preconditions": [
+      "로그인 필요, 사유 enum 무효여도 진행"
+    ],
+    "effects": [
+      "status=DELETION_REQUESTED, device_tokens 물리 삭제, 감사 이벤트, 월별 사유 집계",
+      "본인 텍스트 메시지와 닉네임은 타인에게 계속 보인다"
+    ],
+    "invariants": [
+      "auth 삭제·프로필/채팅/미디어/신고/차단/연락처 삭제·익명화·유예/취소/확정·세션 폐기·Apple revoke 전부 없음",
+      "Expo UI는 운영자 삭제를 약속한다"
+    ],
+    "failure_cases": [
+      "재호출은 멱등하게 같은 상태 재기록"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:152-157",
+      "frontend/src/features/social-profile/SettingsScreen.tsx:88-99"
+    ],
+    "object_ids": [
+      "table:public.profiles",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:324-345"
+    ],
+    "requirement_ids": [
+      "F-07",
+      "C-23"
+    ],
+    "open_decision_ids": [
+      "OD-14"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-059",
+    "description": "그룹 종료는 상태 전이+읽기 차단일 뿐 채팅·미디어를 물리 삭제하지 않는다",
+    "trigger": "engagement 만료 sync, 안전 종료, 레거시 maintenance",
+    "preconditions": [
+      "deadline 도달 또는 차단/신고 trigger"
+    ],
+    "effects": [
+      "친구 그룹은 전원 읽기 불가, 레거시 그룹은 읽기 유지(불일치)",
+      "Moment 행·파일 유지, 멤버 left_at도 안 찍힘"
+    ],
+    "invariants": [
+      "PUBLISHED Moment는 만료 규칙이 없다"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612110105_group_engagement.sql:102-106",
+      "infrastructure/supabase/migrations/202612020004_meetings.sql:191-222"
+    ],
+    "object_ids": [
+      "table:public.groups",
+      "table:public.messages",
+      "table:app_private.v16_moments"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-38"
+    ],
+    "open_decision_ids": [
+      "OD-10",
+      "OD-13",
+      "OD-14"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-060",
+    "description": "그룹 탈퇴 후 본인 콘텐츠는 삭제·익명화 없이 남고 Moment만 타인에게 숨겨진다",
+    "trigger": "leave_group 후 데이터 상태",
+    "preconditions": [
+      "left_at 기록"
+    ],
+    "effects": [
+      "본인 메시지는 남은 멤버에게 계속 보임",
+      "본인 Moment는 friend_room 실패로 타인에게도 숨김, 행·파일·반응 유지"
+    ],
+    "invariants": [
+      "탈퇴 본인의 조회 차단 직접 테스트가 없다"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:296-299",
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:48-56"
+    ],
+    "object_ids": [
+      "table:public.group_members",
+      "table:public.messages",
+      "table:app_private.v16_moments"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:259-261"
+    ],
+    "requirement_ids": [
+      "F-35"
+    ],
+    "open_decision_ids": [
+      "OD-02",
+      "OD-14"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-061",
+    "description": "팀 해체 액션 자체가 없고 disconnect/cancel은 그룹 형성 후 이탈 경로가 되지 못한다",
+    "trigger": "v15_team_onboarding disconnect, socialing cancel",
+    "preconditions": [
+      "cancel은 PENDING/ACCEPTED/WAITING만 가능(MATCHED 불가)"
+    ],
+    "effects": [
+      "disconnect는 링크 타임스탬프만, cancel은 unit CANCELLED+preferences 물리 삭제"
+    ],
+    "invariants": [
+      "그룹 형성 후 팀 단위 이탈·해체 경로 없음",
+      "차단/탈퇴 시 상대 팀·그룹 정리가 갈린다"
+    ],
+    "failure_cases": [
+      "MATCHED 상태 취소 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612160156_v172_friend_invite_lifecycle.sql:90-94",
+      "infrastructure/supabase/migrations/202612120109_socialing.sql:282-292"
+    ],
+    "object_ids": [
+      "table:app_private.friend_group_matches"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-62",
+      "C-52"
+    ],
+    "open_decision_ids": [
+      "OD-02"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-062",
+    "description": "차단은 행 INSERT+초대 거절+trigger 연쇄이며 해제해도 닫힌 방은 복원되지 않는다",
+    "trigger": "block/unblock 데이터 영향",
+    "preconditions": [
+      "user_blocks insert/delete"
+    ],
+    "effects": [
+      "메시지·Moment 숨김(삭제 없음), 초대 DECLINED, revision bump, v15 방 종료"
+    ],
+    "invariants": [
+      "차단 만료가 없다",
+      "연락처 차단과 상호 영향 없음"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:189-196",
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql:306-344"
+    ],
+    "object_ids": [
+      "table:public.user_blocks",
+      "trigger:public.user_blocks.v15_close_room_on_block"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs:693-724"
+    ],
+    "requirement_ids": [
+      "F-52"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-063",
+    "description": "관리자 조치는 신고 상태 전이/RESTRICT와 얼굴 retake뿐이며 콘텐츠 삭제 수단이 없다",
+    "trigger": "review_report, pilot_face_review retake",
+    "preconditions": [
+      "is_admin / admin+AAL2"
+    ],
+    "effects": [
+      "reports 상태 전이, RESTRICT 시 계정 제한, retake 시 사진 cleanup 큐행"
+    ],
+    "invariants": [
+      "메시지/Moment 관리자 삭제·계정 삭제·익명화 경로 없음",
+      "RESTRICT 후에도 기존 콘텐츠는 잔존·노출된다"
+    ],
+    "failure_cases": [
+      "비관리자 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:220-236",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:216-248"
+    ],
+    "object_ids": [
+      "table:public.reports",
+      "table:app_private.v12_photo_cleanup"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-52",
+      "F-53",
+      "C-36",
+      "C-71"
+    ],
+    "open_decision_ids": [
+      "OD-06",
+      "OD-14"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-064",
+    "description": "보존 만료는 채널별로 갈린다: Moment PUBLISHED·memory READY·VERIFIED 사진 무기한, 공유 사진 30일, 얼굴 30+30일",
+    "trigger": "cleanup/retention 판정",
+    "preconditions": [
+      "유형별 상태·경과 시간"
+    ],
+    "effects": [
+      "공유 사진 30일 가시성 종료+cleanup 삭제, 얼굴 PENDING 30일→RETAKE→30일 행 삭제",
+      "스토리 신고 증거 90일 삭제, push 잡 14일 삭제"
+    ],
+    "invariants": [
+      "같은 그룹 사진인데 채널 따라 보존이 다르다(OD-13 충돌 코드 공존)",
+      "메시지·신고 본체·차단 만료 없음"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:136-156",
+      "infrastructure/supabase/migrations/202612120112_socialing_shares.sql:79-88",
+      "infrastructure/supabase/migrations/202612170164_v173_photo_retention.sql:16-54"
+    ],
+    "object_ids": [
+      "table:app_private.v16_moments",
+      "table:app_private.memory_photos",
+      "cron:dongne-v16-group-social-retention"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v16-moments.mjs:268-280"
+    ],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [
+      "OD-13",
+      "OD-14"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-065",
+    "description": "cleanup Edge 2종은 레포 내 스케줄러가 없어 파일·행 회수 실행이 보장되지 않는다",
+    "trigger": "group-moments/memory-photos action=cleanup 호출자 탐색",
+    "preconditions": [
+      "워커 시크릿 인증만 존재, cron/워크플로 호출 없음"
+    ],
+    "effects": [
+      "미연결이면 DELETED tombstone·만료 파일·30일 규칙이 실행되지 않는다"
+    ],
+    "invariants": [
+      "파일럿 사진 cleanup만 pg_cron→Vault→HTTP 연결(설정 부재 시 무동작)",
+      "운영 연결 여부는 UNKNOWN"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/group-moments/index.ts:59-74",
+      "infrastructure/supabase/functions/memory-photos/index.ts:41-68",
+      "docs/PRODUCTION_CHECKLIST.md:72-72"
+    ],
+    "object_ids": [
+      "edge:group-moments",
+      "edge:memory-photos",
+      "cron:dongne-pilot-photo-cleanup"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [
+      "OD-13",
+      "OD-14"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "UNKNOWN",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-066",
+    "description": "FK cascade는 발동 경로 없이 잠재해 있다: 수동 auth 삭제 가정 시 본문·증거는 SET NULL로 잔존하고 프로필 사진은 고아가 된다",
+    "trigger": "auth.users 물리 삭제 가정(코드 경로 아님)",
+    "preconditions": [
+      "profiles 참조 FK 107개: CASCADE 74/SET NULL 27/NO ACTION 6"
+    ],
+    "effects": [
+      "프로필·차단·연락처·멤버십 CASCADE 소멸",
+      "메시지 본문·신고 사유·Moment 행/파일·감사 로그 SET NULL 잔존",
+      "profile-photos 파일 수집 경로 없음, NO ACTION FK 6종이 삭제를 차단할 수 있다"
+    ],
+    "invariants": [
+      "그룹 행 삭제 시 반대로 메시지 CASCADE 전멸+신고 증거 소실",
+      "현행 FK 배치는 설계 결정이 아니라 누적 결과다"
+    ],
+    "failure_cases": [
+      "NO ACTION FK 존재 시 삭제 실패"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020001_schema.sql:36-175",
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:13-35"
+    ],
+    "object_ids": [
+      "table:public.messages",
+      "table:public.reports",
+      "table:app_private.v16_moments",
+      "bucket:profile-photos"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-07"
+    ],
+    "open_decision_ids": [
+      "OD-14"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "INFERRED",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-067",
+    "description": "논리 삭제 컬럼은 deleted_at 1개뿐이며 익명화 메커니즘이 없다",
+    "trigger": "전 DB 컬럼 전수",
+    "preconditions": [
+      "deleted_at은 v16_moments 1개, left_at은 group_members 1개",
+      "retention/anonym/purged/archived 컬럼 0개"
+    ],
+    "effects": [
+      "논리 삭제는 상태 enum으로 표현",
+      "가장 근접한 익명화는 스토리 본문 null화와 Moment 캡션 null화뿐"
+    ],
+    "invariants": [
+      "탈퇴/제한 후에도 닉네임+본문이 노출된다"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150141_v16_group_moments.sql:13-26",
+      "infrastructure/supabase/migrations/202612070044_v7_stories.sql:131-139"
+    ],
+    "object_ids": [
+      "table:app_private.v16_moments",
+      "table:public.group_members"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-07"
+    ],
+    "open_decision_ids": [
+      "OD-14"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-068",
+    "description": "삭제 trigger는 존재하지 않으며 trigger는 전부 상태 전이·숨김·감사다",
+    "trigger": "trigger 전수 중 삭제·익명화 관련분",
+    "preconditions": [
+      "user_blocks 4종, reports 3종 등"
+    ],
+    "effects": [
+      "방 종료·revision bump·집계·동의 삭제(preview)만 수행"
+    ],
+    "invariants": [
+      "Storage 파일 삭제는 API 경유만 가능(protect_objects_delete)"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150137_v15_commitments.sql:341-344",
+      "infrastructure/supabase/migrations/202612080054_scoped_people_search.sql:98-108"
+    ],
+    "object_ids": [
+      "trigger:public.user_blocks.block_chat_policy",
+      "trigger:public.reports.v15_close_room_on_report"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-52"
+    ],
+    "open_decision_ids": [
+      "OD-14"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-069",
+    "description": "감사 로그·탈퇴 집계·신고 본체는 만료 없이 영구 보존된다",
+    "trigger": "audit_logs/departure_counts/reports 보존 확인",
+    "preconditions": [
+      "actor SET NULL 후에도 entity·이벤트 잔존"
+    ],
+    "effects": [
+      "개인 식별 없는 월별 집계도 영구 보존"
+    ],
+    "invariants": [
+      "보존 정책은 OD-14 미결정"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612150143_v16_pilot_funnel.sql:8-33",
+      "infrastructure/supabase/migrations/202612020001_schema.sql:156-161"
+    ],
+    "object_ids": [
+      "table:public.reports"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/v15-rounds.mjs:308-347"
+    ],
+    "requirement_ids": [
+      "F-07"
+    ],
+    "open_decision_ids": [
+      "OD-14"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-070",
+    "description": "파일 삭제 실패를 검사하지 않는 지점이 있어 cleanup 미연결 시 영구 잔존한다",
+    "trigger": "Moment/memory delete의 storage.remove",
+    "preconditions": [
+      "즉시 삭제 에러 무시"
+    ],
+    "effects": [
+      "DB tombstone만으로 응답 성공, 회수는 cleanup 재수집 전제"
+    ],
+    "invariants": [
+      "DB 삭제와 파일 삭제의 원자성이 없다"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/memory-photos/index.ts:108-108",
+      "infrastructure/supabase/functions/group-moments/index.ts:140-151"
+    ],
+    "object_ids": [
+      "edge:group-moments",
+      "edge:memory-photos",
+      "bucket:group-moments",
+      "bucket:group-memories"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-36"
+    ],
+    "open_decision_ids": [
+      "OD-13",
+      "OD-14"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-071",
+    "description": "프로필 사진 cleanup은 cron 연결이 있으나 Vault 설정 부재 시 무동작한다",
+    "trigger": "dongne-pilot-photo-cleanup cron",
+    "preconditions": [
+      "Vault endpoint/secret 구성, 비mock"
+    ],
+    "effects": [
+      "10분 주기 Edge photo-cleanup 호출, retention sweep+큐 50건 객체 삭제"
+    ],
+    "invariants": [
+      "실제 구성 여부는 UNKNOWN",
+      "업로드 성공 후 best-effort cleanup도 실행된다"
+    ],
+    "failure_cases": [
+      "설정 부재 시 조용히 무동작"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100096_v12_pilot_operations.sql:193-212",
+      "infrastructure/supabase/functions/pilot-verification/index.ts:60-86"
+    ],
+    "object_ids": [
+      "cron:dongne-pilot-photo-cleanup",
+      "rpc:public.pilot_photo_retention()",
+      "table:app_private.v12_photo_cleanup"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-16"
+    ],
+    "open_decision_ids": [
+      "OD-13"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "UNKNOWN",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-072",
+    "description": "클라이언트 직접 select는 messages(id,group_id)·chat_policy_revisions/meeting_revisions/discovery_revisions 본인 행·profiles(user_id)로 한정되며, 그 외 자원은 SECURITY DEFINER RPC 경유다",
+    "trigger": "전 테이블 RLS/grant 전수",
+    "preconditions": [
+      "public 전 테이블 RLS enable+revoke, app_private revoke"
+    ],
+    "effects": [
+      "anon은 채팅·Moment·프로필·신고·차단 전부 불가",
+      "service_role은 RLS 우회, Edge가 JWT에서 actor 도출"
+    ],
+    "invariants": [
+      "D-11 JWT Bearer+서버 검증과 정합하나 action 디스패처라 계약 분리가 필요하다"
+    ],
+    "failure_cases": [
+      "직접 SELECT/변경 42501"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020001_schema.sql:182-189",
+      "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:1-7",
+      "infrastructure/supabase/migrations/202612040024_discovery_fairness.sql:130-131"
+    ],
+    "object_ids": [
+      "table:public.messages",
+      "table:public.chat_policy_revisions",
+      "table:public.reports",
+      "table:public.user_blocks"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/release-security.sql:3-68"
+    ],
+    "requirement_ids": [
+      "F-35",
+      "F-52",
+      "C-32"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-073",
+    "description": "Swift에는 채팅·Moment·신고·차단·contact_privacy 구현이 없어 전부 신설이 필요하다",
+    "trigger": "ios/Reel Swift 소스 전수 grep",
+    "preconditions": [
+      "F-35/F-36/F-52 ABSENT, deleteAccount는 no-op"
+    ],
+    "effects": [
+      "Expo 참조 구현의 규칙을 Swift 계약으로 재구현해야 한다"
+    ],
+    "invariants": [
+      "OD-17 UI 정본은 ios/이며 Expo 디자인은 참조 기준이 아니다"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "docs/migration/01_PRODUCT_SPEC.md:108-125",
+      "ios/Reel/Onboarding/OnboardingService.swift:107-135"
+    ],
+    "object_ids": [
+      "edge:group-moments",
+      "rpc:public.contact_privacy(text, jsonb)"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-35",
+      "F-36",
+      "F-52",
+      "C-28",
+      "C-34"
+    ],
+    "open_decision_ids": [],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-074",
+    "description": "복수 팀(D-03) 전제에서 현행 단일 그룹 status/extend 진입은 group_id 스코프 재설계가 필요하다",
+    "trigger": "friend_group status/extend 진입점 확인",
+    "preconditions": [
+      "status가 queue 1행 조회로 단일 그룹 전제"
+    ],
+    "effects": [
+      "group_id 스코프 RPC(chat/send)는 복수 그룹 가능하나 status/extend는 아님"
+    ],
+    "invariants": [
+      "활성 팀 최대 4개와 동시 그룹 채팅 분리가 계약에 명시돼야 한다"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612110105_group_engagement.sql:427-433",
+      "docs/migration/03_TARGET_ARCHITECTURE.md:102-102"
+    ],
+    "object_ids": [
+      "rpc:public.friend_group(text, jsonb)",
+      "table:app_private.friend_group_matches"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-62",
+      "C-28",
+      "C-51"
+    ],
+    "open_decision_ids": [
+      "OD-02"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-075",
+    "description": "푸시 발송 직전 safe_pair 재검사로 차단·신고 상대 알림이 회수되나 sender 없는 알림은 예외다",
+    "trigger": "push_guard_deliveries/push_authorize_deliveries",
+    "preconditions": [
+      "service_role 전용 발송 직전 검사"
+    ],
+    "effects": [
+      "allowed/avatarAllowed 결정, 차단·탈퇴 후 재시도 억제"
+    ],
+    "invariants": [
+      "그룹 푸시 생성 단계에서도 safe_pair 검사",
+      "아바타 signed URL 120초와 결합"
+    ],
+    "failure_cases": [
+      "차단 상대 배달 suppressed"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612170170_v173_push_delivery.sql:102-131",
+      "infrastructure/supabase/migrations/202612150144_v16_group_notifications.sql:106-172"
+    ],
+    "object_ids": [
+      "edge:push-dispatch",
+      "table:public.user_blocks"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/push-lifecycle.mjs:186-205",
+      "infrastructure/supabase/functions/_shared/push-delivery.test.ts:18-70"
+    ],
+    "requirement_ids": [
+      "F-48",
+      "F-52",
+      "C-59",
+      "C-60"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-076",
+    "description": "A2 계약 상태: 채팅·Moment·신고·차단 계약 대부분 CHANGE_REQUIRED이며 can_read_* 일부는 UNMAPPED다",
+    "trigger": "api-contracts/contracts.json 대조",
+    "preconditions": [
+      "CURRENT_MATCH는 표면 일치일 뿐 필드 검증이 아니다"
+    ],
+    "effects": [
+      "C-28/C-34/C-39/C-58 계약 동결 시 group_id 스코프·invalidation Realtime·차단 전파를 명시해야 한다"
+    ],
+    "invariants": [
+      "필드 단위 mismatch가 남아 있다"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "docs/migration/phase2a/api-contracts/README.md:1-40",
+      "docs/migration/03_TARGET_ARCHITECTURE.md:102-113"
+    ],
+    "object_ids": [
+      "rpc:public.can_read_group_chat(uuid)",
+      "rpc:public.can_read_v16_moment_message(uuid)",
+      "rpc:public.can_read_friend_group_photo(text)"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "C-28",
+      "C-34",
+      "C-39",
+      "C-58"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-077",
+    "description": "보조 기능(F-37 미션·F-44~F-47·F-53·F-55·F-56)의 채팅·안전 연동 객체는 존폐 결정 전 baseline 포함 여부를 확정할 수 없다",
+    "trigger": "UNDECIDED 기능 연동 객체 확인",
+    "preconditions": [
+      "OD-06 보조 기능 유지 여부 미결정"
+    ],
+    "effects": [
+      "프롬프트·활동 신고·운영 콘솔·스토리 신고 객체가 baseline 후보에 함께 걸린다"
+    ],
+    "invariants": [
+      "유지 결정 기능만 Swift 구현 후 Expo 제거(D-07)"
+    ],
+    "failure_cases": [
+      "해당 없음"
+    ],
+    "source_refs": [
+      "docs/migration/01_PRODUCT_SPEC.md:110-129",
+      "docs/migration/04_REMOVAL_MANIFEST.md:20-30"
+    ],
+    "object_ids": [
+      "rpc:public.friend_group_conversation(text, jsonb)",
+      "table:app_private.content_reports",
+      "table:app_private.story_report_evidence"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-37",
+      "F-53",
+      "F-56"
+    ],
+    "open_decision_ids": [
+      "OD-06",
+      "OD-12"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "UNKNOWN",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "SAFETY-078",
+    "description": "파트너 1:1 채팅(socialing_partner_chat)은 그룹 채팅과 별도 표면이며 safe_pair 실패 시 조회·전송 모두 차단된다",
+    "trigger": "socialing_partner_chat list/send {unit,message}",
+    "preconditions": [
+      "active 본인, unit의 owner/partner, partner 존재, state가 PENDING/DECLINED 아님",
+      "양쪽 active + socialing_safe_pair(차단·지인차단·미기각 신고 없음)"
+    ],
+    "effects": [
+      "본문 1..500자, 분당 40회 제한, 최신 30개 커서 조회",
+      "sender FK CASCADE라 계정 삭제 시 본인 메시지가 함께 소멸한다(그룹 메시지의 SET NULL과 반대)"
+    ],
+    "invariants": [
+      "그룹 채팅과 달리 차단 시 전송 자체가 막힌다",
+      "Realtime·읽음 표시·수정·삭제가 없다",
+      "팀 구성원(그룹 비소속)도 이 경로로는 대화 가능하다"
+    ],
+    "failure_cases": [
+      "자격 미충족 시 '서로 수락한 파트너만 대화할 수 있어요.'"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130114_socialing_partner_review.sql:70-113",
+      "frontend/src/features/socialing/PartnerChat.tsx:13-34",
+      "frontend/src/features/socialing/PartnerStatus.tsx:45-54"
+    ],
+    "object_ids": [
+      "rpc:public.socialing_partner_chat(text, jsonb)",
+      "table:app_private.socialing_partner_messages"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/friend-groups.mjs:113-156"
+    ],
+    "requirement_ids": [
+      "F-35",
+      "C-28"
+    ],
+    "open_decision_ids": [
+      "OD-02"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "SAFETY-079",
+    "description": "활동 소개·게시글 대화(activity_connections)는 맥락 가시성과 discovery_blocked 필터로 동작하는 보조 표면이다",
+    "trigger": "activity_connections conversation/post {place,cid}",
+    "preconditions": [
+      "private는 ACCEPTED 소개+readable, program/community는 맥락 가시성"
+    ],
+    "effects": [
+      "게시글 최신 50개 조회 시 작성자 active+discovery_blocked 상대 제외",
+      "신고·차단은 SAFETY-042/049 경로로 연결"
+    ],
+    "invariants": [
+      "그룹 채팅과 별도 테이블(activity_conversation_posts)이며 존폐는 OD-06",
+      "푸시·읽음은 개인 대화 safe_pair 재검사를 받는다"
+    ],
+    "failure_cases": [
+      "맥락 밖이면 '열 수 없는 대화예요.'"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612080062_activity_connections.sql:79-88",
+      "infrastructure/supabase/migrations/202612080062_activity_connections.sql:267-300"
+    ],
+    "object_ids": [
+      "table:app_private.activity_conversation_posts",
+      "table:public.reports"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/supplier-programs.mjs:347-356"
+    ],
+    "requirement_ids": [
+      "F-45",
+      "F-46"
+    ],
+    "open_decision_ids": [
+      "OD-06"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  }
+]

@@ -1,0 +1,748 @@
+[
+  {
+    "rule_id": "SAFETY-001",
+    "root_ids": [
+      "table:public.groups",
+      "table:public.group_members",
+      "table:app_private.friend_group_matches",
+      "rpc:public.friend_group(text, jsonb)"
+    ],
+    "reason": "매칭 그룹 생성: 상호 선택 배정 후 정확히 4명을 동시 등록해 ACTIVE 그룹을 만들고 시스템 메시지는 넣지 않는다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-002",
+    "root_ids": [
+      "table:public.groups",
+      "table:public.group_members",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "reason": "레거시 그룹 신규 생성은 폐기됐고 초대 수락 경로만 잔존한다(3-6인·14일 규칙은 레거시 전용)",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-003",
+    "root_ids": [
+      "rpc:public.can_read_group_chat(uuid)",
+      "rpc:public.friend_group(text, jsonb)"
+    ],
+    "reason": "소개 확인 게이트: 소개 카드를 모두 확인하기 전에는 채팅 조회·전송이 서버에서 차단된다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-004",
+    "root_ids": [
+      "rpc:public.app_command(text, jsonb)",
+      "table:public.messages"
+    ],
+    "reason": "메시지 전송 디스패치: 로그인·활성 계정·rate limit(120/분)·그룹 잠금을 서버가 강제한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-005",
+    "root_ids": [
+      "table:public.messages",
+      "table:public.group_members",
+      "table:app_private.friend_group_engagement"
+    ],
+    "reason": "전송 자격: 매칭 그룹은 소개 완료 + friend_room(활성·구성원·engagement open·매치 ACTIVE)과 open_group을 모두 요구하고(레거시 그룹은 friend_room 검사 우회), 구성원 2명까지 전송 가능하다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-006",
+    "root_ids": [
+      "table:public.messages",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "reason": "본문·답장·멱등·알림: 본문 trim 1..1500자, 답장 대상 가시성 검사, clientId 멱등, 차단 상대 알림 제외",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-007",
+    "root_ids": [
+      "table:public.messages"
+    ],
+    "reason": "메시지 수정·삭제 기능은 존재하지 않는다(클라이언트 직접 update/delete grant도 없음)",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-008",
+    "root_ids": [
+      "table:public.messages"
+    ],
+    "reason": "시스템 메시지는 서버 내부 함수만 만들며 매칭 그룹 생성·연장·만료·탈퇴 시에는 발화하지 않는다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-009",
+    "root_ids": [
+      "rpc:public.app_query(text, jsonb)",
+      "rpc:public.can_read_group_chat(uuid)",
+      "table:public.messages"
+    ],
+    "reason": "메시지 조회: can_read_group_chat 통과자만, joined_at 이후·차단 쌍 제외·60개 커서로 조회한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-010",
+    "root_ids": [
+      "table:public.group_members",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "reason": "읽음 상태는 group_members.last_read_at 단일 커서와 unread 카운트뿐이며 per-message receipt는 없다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-011",
+    "root_ids": [
+      "rpc:public.app_query(text, jsonb)",
+      "table:public.groups"
+    ],
+    "reason": "그룹 카드/목록 미리보기는 can_read·joined_at·차단·Moment 가시성 필터를 적용하고 canChat은 표시용이다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-012",
+    "root_ids": [
+      "publication:supabase_realtime",
+      "publication_member:public.supabase_realtime.messages",
+      "rls_policy:public.messages.chat_read",
+      "rls_policy:public.messages.v16_moment_chat_read"
+    ],
+    "reason": "Realtime messages는 (id,group_id) INSERT/UPDATE만 발행하는 invalidation 전용이며 본문은 RPC 재조회로만 얻는다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-013",
+    "root_ids": [
+      "table:public.chat_policy_revisions",
+      "publication_member:public.supabase_realtime.chat_policy_revisions",
+      "trigger:public.user_blocks.block_chat_policy"
+    ],
+    "reason": "chat_policy_revisions는 동의 게이트가 아니라 캐시 무효화 카운터이며 본인 행만 조회·구독할 수 있다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-014",
+    "root_ids": [
+      "table:app_private.friend_engagement_policy",
+      "table:app_private.friend_group_engagement",
+      "table:app_private.friend_group_matches"
+    ],
+    "reason": "그룹 수명 시작: engagement 행에 정책 스냅샷(기본 48h)을 복사하나 socialing/v15 캡으로 더 짧아질 수 있다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-015",
+    "root_ids": [
+      "table:app_private.friend_group_engagement",
+      "rpc:public.friend_group(text, jsonb)"
+    ],
+    "reason": "연장 정족수는 단일 값이 아니다: 기본 3, socialing 구성/experience 여부에 따라 4, v15는 연장 자체 불가",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-016",
+    "root_ids": [
+      "table:app_private.friend_group_engagement",
+      "cron:dongne-friend-group-match",
+      "table:public.groups"
+    ],
+    "reason": "그룹 종료/만료는 접근 시점에 즉시 강제되고 상태 확정은 sync(cron 10분 등)가 수행한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-017",
+    "root_ids": [
+      "table:public.group_members",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "reason": "그룹 탈퇴는 left_at 기록뿐이며 그룹은 나머지에게 유지되고 재합류 경로는 없다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-018",
+    "root_ids": [
+      "rpc:public.friend_group_conversation(text, jsonb)"
+    ],
+    "reason": "대화 프롬프트(소개 미션 등)는 별도 정책·테이블로 동작하는 보조 기능이다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-019",
+    "root_ids": [
+      "bucket:group-moments",
+      "bucket:group-memories",
+      "bucket:profile-photos"
+    ],
+    "reason": "Storage 버킷은 3개뿐이며 전부 private이다(group-moments/group-memories 950KB jpeg, profile-photos 5MiB 설정이나 Edge가 jpeg 950KB 재인코딩 강제)",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-020",
+    "root_ids": [
+      "storage_policy:storage.objects.verified_photo_read",
+      "storage_policy:storage.objects.experience_photo_read",
+      "storage_policy:storage.objects.friend_group_photo_read"
+    ],
+    "reason": "Storage 직접 접근은 전면 거부된다: SELECT 정책 3개는 profile-photos 전용, INSERT 정책은 DROP됐다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-021",
+    "root_ids": [
+      "table:app_private.v16_moment_policy",
+      "rpc:public.group_moments(text, jsonb)"
+    ],
+    "reason": "Moment 전역 정책 플래그가 기본 off이며 켜는 RPC/UI가 없어 운영자 DB 직접 갱신이 전제다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-022",
+    "root_ids": [
+      "edge:group-moments",
+      "rpc:public.v16_moment_media(uuid, uuid, uuid, text, text, text, text)"
+    ],
+    "reason": "Moment 생성 게이트: eligible(정책 on+share_room+open_group) 후 동의·JPEG 검사를 통과해야 한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-023",
+    "root_ids": [
+      "table:app_private.v16_moments",
+      "rpc:public.v16_moment_media(uuid, uuid, uuid, text, text, text, text)"
+    ],
+    "reason": "Moment 예약: 클라이언트 UUID+캡션(≤300자)+미션+fingerprint로 PENDING 행을 만들고 분당 10회 제한한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-024",
+    "root_ids": [
+      "table:app_private.v16_moments",
+      "table:public.messages",
+      "bucket:group-moments"
+    ],
+    "reason": "Moment 게시(finalize): 객체 업로드 후 MOMENT 메시지 삽입과 미션 크레딧을 한 트랜잭션으로 게시하며 멱등하다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-025",
+    "root_ids": [
+      "rpc:public.can_read_v16_moment_message(uuid)",
+      "table:app_private.v16_moments",
+      "rls_policy:public.messages.v16_moment_chat_read"
+    ],
+    "reason": "Moment 가시성: PUBLISHED+정책 on+조회자·작성자 양쪽 friend_room+가입 이후 게시+차단/양방향 신고 없음+본인 신고 시 본인만 숨김",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-026",
+    "root_ids": [
+      "edge:group-moments",
+      "bucket:group-moments"
+    ],
+    "reason": "Moment 이미지 읽기는 signed URL 없이 Edge 프록시가 응답 직전 권한을 재확인해 바이트를 반환한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-027",
+    "root_ids": [
+      "table:app_private.v16_moment_reactions",
+      "rpc:public.group_moments(text, jsonb)"
+    ],
+    "reason": "Moment 반응은 4종 이모지 1인 1개이며 목록은 safe_pair인 반응자만 반환한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-028",
+    "root_ids": [
+      "table:public.messages",
+      "table:app_private.v16_moments"
+    ],
+    "reason": "Moment 인용 답장은 일반 채팅 답장이 가시 Moment를 인용하는 방식이며 가시성 상실 시 인용이 숨겨진다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-029",
+    "root_ids": [
+      "table:app_private.v16_moments",
+      "edge:group-moments"
+    ],
+    "reason": "Moment 삭제/폐기는 작성자만 가능하고 tombstone으로 남으며 메시지 행은 잔존한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-030",
+    "root_ids": [
+      "rpc:public.group_moments(text, jsonb)",
+      "table:app_private.v16_moments"
+    ],
+    "reason": "Moment 상태 조회는 작성자 본인만 실제 상태를 받고 그 외는 MISSING으로 은닉한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-031",
+    "root_ids": [
+      "edge:group-moments"
+    ],
+    "reason": "Moment 초안 영속·업로드 재개는 클라이언트 전용 구현이며 서버 멱등과 결합된다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-032",
+    "root_ids": [
+      "rpc:public.v16_moment_media(uuid, uuid, uuid, text, text, text, text)",
+      "edge:group-moments",
+      "cron:dongne-v16-group-social-retention"
+    ],
+    "reason": "Moment cleanup은 PENDING 48시간·작성자 null·그룹 부재를 DELETED로 전이하고 1시간 후 객체를 회수하나 호출 스케줄러가 레포에 없다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-033",
+    "root_ids": [
+      "edge:memory-photos",
+      "rpc:public.socialing_photo(uuid, uuid, uuid, text, boolean)",
+      "bucket:group-memories"
+    ],
+    "reason": "레거시 공유 사진은 Moment 정책 off일 때만 생성 가능하고 30일 가시성·cleanup 삭제가 적용된다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-034",
+    "root_ids": [
+      "table:app_private.memory_photos",
+      "table:app_private.memory_photo_reports",
+      "rpc:public.manage_memory_photo(uuid, uuid, uuid, text, boolean)"
+    ],
+    "reason": "정규 memory 사진은 신규 생성이 폐지되고 관리(조회·공유 토글·신고·삭제)만 남았다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-035",
+    "root_ids": [
+      "rpc:public.v15_album_photo(uuid, uuid, uuid, uuid, text, boolean)",
+      "table:app_private.v15_photo_consents",
+      "bucket:group-memories"
+    ],
+    "reason": "약속 앨범 사진은 인증 참석자 3명 이상 전원 동의가 조건이며 한 명 철회 시 전부 즉시 DELETED된다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-036",
+    "root_ids": [
+      "edge:pilot-verification",
+      "rpc:public.pilot_profile_photo(uuid, text, text)",
+      "bucket:profile-photos"
+    ],
+    "reason": "프로필 사진 업로드는 Edge 경유 reserve/publish이며 변경 시 재인증 전까지 비공개·active 상실이 가능하다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-037",
+    "root_ids": [
+      "rpc:public.can_read_friend_group_photo(text)",
+      "rpc:public.can_read_experience_photo(text)",
+      "rpc:public.pilot_profile_photo_readable(text)"
+    ],
+    "reason": "프로필 사진 타인 읽기는 그룹/프로그램 맥락으로 한정되며 일반 공개 경로는 없다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-038",
+    "root_ids": [
+      "bucket:profile-photos",
+      "edge:pilot-verification"
+    ],
+    "reason": "signed URL은 프로필 사진만 사용하며 만료 전까지 소지자 누구나 사용 가능하다(정책 재확인 없음)",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-039",
+    "root_ids": [
+      "edge:group-moments",
+      "edge:memory-photos",
+      "edge:pilot-verification"
+    ],
+    "reason": "Edge 3종은 verify_jwt=false로 수동 JWT 검증을 하고 service_role로 수행하며 JPEG 재인코딩을 서버가 강제한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-040",
+    "root_ids": [
+      "table:public.user_blocks",
+      "table:app_private.contact_blocks",
+      "table:public.reports"
+    ],
+    "reason": "차단 전파 술어 3종: pair_blocked(사용자 차단 양방향) ⊂ discovery_blocked(+지인 차단) ⊂ socialing_safe_pair(+미기각 신고)",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-041",
+    "root_ids": [
+      "table:public.reports",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "reason": "핵심 신고(사용자/그룹/메시지): 대상 정확히 1개, 서버 사유 분류·증거·중복 방지가 없고 행이 누적된다(UI 카테고리 접두만 존재)",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-042",
+    "root_ids": [
+      "table:app_private.activity_report_evidence",
+      "table:public.reports"
+    ],
+    "reason": "활동 대화 신고는 원문 증거 스냅샷을 남기고 중복은 no-op이며 증거는 관리자만 조회한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-043",
+    "root_ids": [
+      "table:app_private.activity_report_evidence",
+      "table:public.reports",
+      "table:public.user_blocks"
+    ],
+    "reason": "체험 신고는 9종 분류·일 8건 상한·증거·중복 재사용을 갖추고 block 플래그 시 차단까지 수행한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-044",
+    "root_ids": [
+      "table:app_private.content_reports"
+    ],
+    "reason": "콘텐츠(활동) 신고는 중복 no-op이나 처리 상태 전이가 없다(handled_at 기록 코드 부재)",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-045",
+    "root_ids": [
+      "table:app_private.story_report_evidence",
+      "table:public.reports"
+    ],
+    "reason": "스토리 신고는 4종 분류·증거 90일 만료·cron 삭제를 갖추나 스토리 작성 폐기로 잔존 경로다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-046",
+    "root_ids": [
+      "table:public.reports",
+      "table:app_private.memory_photo_reports",
+      "trigger:public.reports.v16_moment_check_report"
+    ],
+    "reason": "사진 신고 효과는 채널별로 다르다: Moment는 신고자 숨김, 공유는 신고자 숨김, memory는 기록만",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-047",
+    "root_ids": [
+      "table:public.reports",
+      "rpc:public.app_command(text, jsonb)",
+      "rpc:public.app_query(text, jsonb)"
+    ],
+    "reason": "모더레이션 큐와 review_report: OPEN→RESOLVED/DISMISSED/RESTRICT만 가능하고 RESTRICT는 계정 제한으로 이어진다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-048",
+    "root_ids": [
+      "table:public.user_blocks",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "reason": "사용자 차단/해제: eligible 또는 그룹 동료만 차단 가능하고 해제는 본인 행만 삭제한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-049",
+    "root_ids": [
+      "table:public.user_blocks"
+    ],
+    "reason": "맥락 내 차단(활동/체험)은 eligible 검사 없이 맥락 가시성만으로 차단할 수 있다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-050",
+    "root_ids": [
+      "rpc:public.contact_privacy(text, jsonb)",
+      "table:app_private.contact_blocks",
+      "table:app_private.contact_secret",
+      "table:app_private.verified_contact_phones"
+    ],
+    "reason": "지인 차단(contact_privacy): 원본 번호를 저장하지 않고 HMAC digest+끝 2자리만 저장하며 본인 인증 전화가 전제다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-051",
+    "root_ids": [
+      "trigger:public.user_blocks.v15_close_room_on_block",
+      "trigger:public.reports.v15_close_room_on_report",
+      "trigger:public.user_blocks.block_chat_policy"
+    ],
+    "reason": "차단/신고 시 관계 정리 trigger: v15 방 안전 종료·체험 참석 취소·초대 거절은 비가역이다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-052",
+    "root_ids": [
+      "table:public.user_blocks",
+      "table:app_private.contact_blocks",
+      "edge:push-dispatch"
+    ],
+    "reason": "차단 전파는 10개 기능 전부 서버 강제가 확인됐고 UI만인 항목은 없다(단 미디어 중 체험 사진 preview 내부 검사는 UNKNOWN, 상세는 block-propagation.md)",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-053",
+    "root_ids": [
+      "rpc:public.can_read_profile(uuid)",
+      "rpc:public.social_profile(text, jsonb)",
+      "table:public.profiles"
+    ],
+    "reason": "프로필 공개 범위: can_read_profile 통과자에게만 기본 프로필이 공개되고 생활패턴은 항목별 토글이다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-054",
+    "root_ids": [
+      "table:public.profiles",
+      "rpc:public.friend_group(text, jsonb)"
+    ],
+    "reason": "공개 범위 동의(F-12)는 팀 조건 확정 시 서버가 강제하나 동의 버전 기록이 없다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-055",
+    "root_ids": [
+      "rpc:public.contact_privacy(text, jsonb)",
+      "table:app_private.verified_contact_phones"
+    ],
+    "reason": "연락처 공개 경로는 자체가 없다: 전화번호를 타인에게 반환하는 RPC가 없고 digest는 서버 내부 비교 전용이다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-056",
+    "root_ids": [
+      "table:public.profiles",
+      "rpc:public.app_command(text, jsonb)",
+      "rpc:public.contact_privacy(text, jsonb)"
+    ],
+    "reason": "신고·차단·contact_privacy 제출은 active(본인인증+얼굴 완료)를 요구해 D-04보다 강한 게이트다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-057",
+    "root_ids": [
+      "table:public.reports"
+    ],
+    "reason": "운영 지표 RPC는 authenticated execute이나 본문 is_admin을 강제한다(OD-22 미결정)",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-058",
+    "root_ids": [
+      "table:public.profiles",
+      "rpc:public.app_command(text, jsonb)"
+    ],
+    "reason": "계정 탈퇴는 요청 기록에서 끝난다: 상태 전이+device_tokens 삭제+감사 이벤트뿐이며 확정 삭제 경로가 없다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-059",
+    "root_ids": [
+      "table:public.groups",
+      "table:public.messages",
+      "table:app_private.v16_moments"
+    ],
+    "reason": "그룹 종료는 상태 전이+읽기 차단일 뿐 채팅·미디어를 물리 삭제하지 않는다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-060",
+    "root_ids": [
+      "table:public.group_members",
+      "table:public.messages",
+      "table:app_private.v16_moments"
+    ],
+    "reason": "그룹 탈퇴 후 본인 콘텐츠는 삭제·익명화 없이 남고 Moment만 타인에게 숨겨진다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-061",
+    "root_ids": [
+      "table:app_private.friend_group_matches"
+    ],
+    "reason": "팀 해체 액션 자체가 없고 disconnect/cancel은 그룹 형성 후 이탈 경로가 되지 못한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-062",
+    "root_ids": [
+      "table:public.user_blocks",
+      "trigger:public.user_blocks.v15_close_room_on_block"
+    ],
+    "reason": "차단은 행 INSERT+초대 거절+trigger 연쇄이며 해제해도 닫힌 방은 복원되지 않는다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-063",
+    "root_ids": [
+      "table:public.reports",
+      "table:app_private.v12_photo_cleanup"
+    ],
+    "reason": "관리자 조치는 신고 상태 전이/RESTRICT와 얼굴 retake뿐이며 콘텐츠 삭제 수단이 없다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-064",
+    "root_ids": [
+      "table:app_private.v16_moments",
+      "table:app_private.memory_photos",
+      "cron:dongne-v16-group-social-retention"
+    ],
+    "reason": "보존 만료는 채널별로 갈린다: Moment PUBLISHED·memory READY·VERIFIED 사진 무기한, 공유 사진 30일, 얼굴 30+30일",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-065",
+    "root_ids": [
+      "edge:group-moments",
+      "edge:memory-photos",
+      "cron:dongne-pilot-photo-cleanup"
+    ],
+    "reason": "cleanup Edge 2종은 레포 내 스케줄러가 없어 파일·행 회수 실행이 보장되지 않는다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-066",
+    "root_ids": [
+      "table:public.messages",
+      "table:public.reports",
+      "table:app_private.v16_moments",
+      "bucket:profile-photos"
+    ],
+    "reason": "FK cascade는 발동 경로 없이 잠재해 있다: 수동 auth 삭제 가정 시 본문·증거는 SET NULL로 잔존하고 프로필 사진은 고아가 된다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-067",
+    "root_ids": [
+      "table:app_private.v16_moments",
+      "table:public.group_members"
+    ],
+    "reason": "논리 삭제 컬럼은 deleted_at 1개뿐이며 익명화 메커니즘이 없다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-068",
+    "root_ids": [
+      "trigger:public.user_blocks.block_chat_policy",
+      "trigger:public.reports.v15_close_room_on_report"
+    ],
+    "reason": "삭제 trigger는 존재하지 않으며 trigger는 전부 상태 전이·숨김·감사다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-069",
+    "root_ids": [
+      "table:public.reports"
+    ],
+    "reason": "감사 로그·탈퇴 집계·신고 본체는 만료 없이 영구 보존된다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-070",
+    "root_ids": [
+      "edge:group-moments",
+      "edge:memory-photos",
+      "bucket:group-moments",
+      "bucket:group-memories"
+    ],
+    "reason": "파일 삭제 실패를 검사하지 않는 지점이 있어 cleanup 미연결 시 영구 잔존한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-071",
+    "root_ids": [
+      "cron:dongne-pilot-photo-cleanup",
+      "rpc:public.pilot_photo_retention()",
+      "table:app_private.v12_photo_cleanup"
+    ],
+    "reason": "프로필 사진 cleanup은 cron 연결이 있으나 Vault 설정 부재 시 무동작한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-072",
+    "root_ids": [
+      "table:public.messages",
+      "table:public.chat_policy_revisions",
+      "table:public.reports",
+      "table:public.user_blocks"
+    ],
+    "reason": "클라이언트 직접 select는 messages(id,group_id)·chat_policy_revisions/meeting_revisions/discovery_revisions 본인 행·profiles(user_id)로 한정되며, 그 외 자원은 SECURITY DEFINER RPC 경유다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-073",
+    "root_ids": [
+      "edge:group-moments",
+      "rpc:public.contact_privacy(text, jsonb)"
+    ],
+    "reason": "Swift에는 채팅·Moment·신고·차단·contact_privacy 구현이 없어 전부 신설이 필요하다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-074",
+    "root_ids": [
+      "rpc:public.friend_group(text, jsonb)",
+      "table:app_private.friend_group_matches"
+    ],
+    "reason": "복수 팀(D-03) 전제에서 현행 단일 그룹 status/extend 진입은 group_id 스코프 재설계가 필요하다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-075",
+    "root_ids": [
+      "edge:push-dispatch",
+      "table:public.user_blocks"
+    ],
+    "reason": "푸시 발송 직전 safe_pair 재검사로 차단·신고 상대 알림이 회수되나 sender 없는 알림은 예외다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-076",
+    "root_ids": [
+      "rpc:public.can_read_group_chat(uuid)",
+      "rpc:public.can_read_v16_moment_message(uuid)",
+      "rpc:public.can_read_friend_group_photo(text)"
+    ],
+    "reason": "A2 계약 상태: 채팅·Moment·신고·차단 계약 대부분 CHANGE_REQUIRED이며 can_read_* 일부는 UNMAPPED다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-077",
+    "root_ids": [
+      "rpc:public.friend_group_conversation(text, jsonb)",
+      "table:app_private.content_reports",
+      "table:app_private.story_report_evidence"
+    ],
+    "reason": "보조 기능(F-37 미션·F-44~F-47·F-53·F-55·F-56)의 채팅·안전 연동 객체는 존폐 결정 전 baseline 포함 여부를 확정할 수 없다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-078",
+    "root_ids": [
+      "rpc:public.socialing_partner_chat(text, jsonb)",
+      "table:app_private.socialing_partner_messages"
+    ],
+    "reason": "파트너 1:1 채팅(socialing_partner_chat)은 그룹 채팅과 별도 표면이며 safe_pair 실패 시 조회·전송 모두 차단된다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "SAFETY-079",
+    "root_ids": [
+      "table:app_private.activity_conversation_posts",
+      "table:public.reports"
+    ],
+    "reason": "활동 소개·게시글 대화(activity_connections)는 맥락 가시성과 discovery_blocked 필터로 동작하는 보조 표면이다",
+    "unresolved_refs": []
+  }
+]
