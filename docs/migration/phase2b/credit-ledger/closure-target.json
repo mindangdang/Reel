@@ -1,0 +1,559 @@
+{
+  "purpose": "PROPOSED_LOGICAL_ALLOWLIST_NOT_ACTUAL_DEPENDENCY_GRAPH",
+  "baseline": "d62275598fd86d8d91dd70000a381171208dc14d",
+  "source_graph_sha": "066463895cd2b72727bcda9427504b68e09b0c8c",
+  "roots": [
+    "wallet",
+    "grant_event",
+    "rematch_event",
+    "hold_batch",
+    "settlement_consumer",
+    "credit_review",
+    "expiry_worker"
+  ],
+  "nodes": [
+    {
+      "id": "wallet",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "grant_event",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "rematch_event",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "hold_batch",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "settlement_consumer",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "credit_review",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "expiry_worker",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "credit_account",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "ledger_entry",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "operation",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "hold",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "settlement",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "intent",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "receipt",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "policy",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "usage",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "b2_capability",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "b2_appointment_version",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "b2_attendance_decision",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "b2_schedule",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "b6_credit_queue",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "credit_audit",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "account_guard",
+      "kind": "TARGET_RETAINED"
+    },
+    {
+      "id": "pass_identity",
+      "kind": "PASS_PROTECTED"
+    },
+    {
+      "id": "cash_db",
+      "kind": "CASH_EXCLUDED"
+    },
+    {
+      "id": "cash_rpc",
+      "kind": "CASH_EXCLUDED"
+    },
+    {
+      "id": "cash_edge",
+      "kind": "CASH_EXCLUDED"
+    },
+    {
+      "id": "cash_worker",
+      "kind": "CASH_EXCLUDED"
+    },
+    {
+      "id": "cash_secret",
+      "kind": "CASH_EXCLUDED"
+    },
+    {
+      "id": "cash_webhook",
+      "kind": "CASH_EXCLUDED"
+    },
+    {
+      "id": "cash_provider",
+      "kind": "CASH_EXCLUDED"
+    },
+    {
+      "id": "cash_client",
+      "kind": "CASH_EXCLUDED"
+    }
+  ],
+  "edges": [
+    {
+      "from": "wallet",
+      "to": "credit_account",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "wallet",
+      "to": "ledger_entry",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "wallet",
+      "to": "account_guard",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "grant_event",
+      "to": "policy",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "grant_event",
+      "to": "operation",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "grant_event",
+      "to": "usage",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "grant_event",
+      "to": "credit_account",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "grant_event",
+      "to": "ledger_entry",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "grant_event",
+      "to": "account_guard",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "grant_event",
+      "to": "b2_capability",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "rematch_event",
+      "to": "b2_capability",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "rematch_event",
+      "to": "account_guard",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "rematch_event",
+      "to": "credit_account",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "rematch_event",
+      "to": "operation",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "rematch_event",
+      "to": "ledger_entry",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "rematch_event",
+      "to": "policy",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "hold_batch",
+      "to": "account_guard",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "hold_batch",
+      "to": "b2_appointment_version",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "hold_batch",
+      "to": "b2_schedule",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "hold_batch",
+      "to": "credit_account",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "hold_batch",
+      "to": "hold",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "hold_batch",
+      "to": "operation",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "hold_batch",
+      "to": "ledger_entry",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "hold_batch",
+      "to": "policy",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "hold_batch",
+      "to": "receipt",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "settlement_consumer",
+      "to": "account_guard",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "settlement_consumer",
+      "to": "b2_attendance_decision",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "settlement_consumer",
+      "to": "hold",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "settlement_consumer",
+      "to": "intent",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "settlement_consumer",
+      "to": "settlement",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "settlement_consumer",
+      "to": "operation",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "settlement_consumer",
+      "to": "ledger_entry",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "settlement_consumer",
+      "to": "credit_account",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "settlement_consumer",
+      "to": "b6_credit_queue",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "credit_review",
+      "to": "settlement",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "credit_review",
+      "to": "intent",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "credit_review",
+      "to": "credit_audit",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "credit_review",
+      "to": "operation",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "credit_review",
+      "to": "ledger_entry",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "credit_review",
+      "to": "credit_account",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "credit_review",
+      "to": "account_guard",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "expiry_worker",
+      "to": "b2_appointment_version",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "expiry_worker",
+      "to": "intent",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "expiry_worker",
+      "to": "b6_credit_queue",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "ledger_entry",
+      "to": "credit_account",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "ledger_entry",
+      "to": "operation",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "hold",
+      "to": "ledger_entry",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "hold",
+      "to": "b2_appointment_version",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "hold",
+      "to": "credit_account",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "settlement",
+      "to": "hold",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "settlement",
+      "to": "intent",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "settlement",
+      "to": "ledger_entry",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "settlement",
+      "to": "operation",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "intent",
+      "to": "hold",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "intent",
+      "to": "b2_attendance_decision",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "operation",
+      "to": "policy",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "receipt",
+      "to": "operation",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "usage",
+      "to": "credit_account",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "usage",
+      "to": "policy",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "b2_capability",
+      "to": "account_guard",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "b2_attendance_decision",
+      "to": "b2_appointment_version",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "b2_schedule",
+      "to": "b2_appointment_version",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "cash_rpc",
+      "to": "cash_db",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "cash_edge",
+      "to": "cash_rpc",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "cash_edge",
+      "to": "cash_provider",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "cash_edge",
+      "to": "cash_secret",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "cash_edge",
+      "to": "cash_webhook",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "cash_worker",
+      "to": "cash_edge",
+      "basis": "PROPOSED_INTERFACE"
+    },
+    {
+      "from": "cash_client",
+      "to": "cash_edge",
+      "basis": "PROPOSED_INTERFACE"
+    }
+  ],
+  "actual_a11_retained_incoming_to_v12_payments": [
+    {
+      "from": "function:app_private.friend_commitment_before_socialing(text, jsonb)",
+      "to": "table:app_private.v12_payments",
+      "disposition": "CUT_OR_REPLACE_BEFORE_EXCLUDE",
+      "path": "CL-03"
+    },
+    {
+      "from": "function:app_private.friend_engagement_agreement(uuid, uuid, integer, boolean)",
+      "to": "table:app_private.v12_payments",
+      "disposition": "CUT_OR_REPLACE_BEFORE_EXCLUDE",
+      "path": "CL-03"
+    },
+    {
+      "from": "function:app_private.socialing_select_plan(uuid, app_private.socialing_matches, uuid, jsonb)",
+      "to": "table:app_private.v12_payments",
+      "disposition": "CUT_OR_REPLACE_BEFORE_EXCLUDE",
+      "path": "CL-02"
+    },
+    {
+      "from": "function:app_private.v12_activity_payment(uuid, app_private.v7_proposals)",
+      "to": "table:app_private.v12_payments",
+      "disposition": "CUT_OR_REPLACE_BEFORE_EXCLUDE",
+      "path": "CL-05"
+    },
+    {
+      "from": "function:app_private.v12_checkin(uuid, app_private.v7_proposals, text, jsonb)",
+      "to": "table:app_private.v12_payments",
+      "disposition": "CUT_OR_REPLACE_BEFORE_EXCLUDE",
+      "path": "CL-05"
+    },
+    {
+      "from": "function:app_private.v12_payment_dispute(uuid, app_private.v7_proposals, jsonb)",
+      "to": "table:app_private.v12_payments",
+      "disposition": "CUT_OR_REPLACE_BEFORE_EXCLUDE",
+      "path": "CL-05"
+    },
+    {
+      "from": "function:app_private.v12_payment_review(uuid, app_private.v7_proposals, jsonb)",
+      "to": "table:app_private.v12_payments",
+      "disposition": "CUT_OR_REPLACE_BEFORE_EXCLUDE",
+      "path": "CL-05"
+    },
+    {
+      "from": "function:app_private.v12_queue_refund(uuid, uuid, text, integer)",
+      "to": "table:app_private.v12_payments",
+      "disposition": "CUT_OR_REPLACE_BEFORE_EXCLUDE",
+      "path": "CL-04"
+    },
+    {
+      "from": "rpc:public.pilot_health(text, text)",
+      "to": "table:app_private.v12_payments",
+      "disposition": "CUT_OR_REPLACE_BEFORE_EXCLUDE",
+      "path": "CL-06"
+    },
+    {
+      "from": "rpc:public.pilot_operations(text, jsonb)",
+      "to": "table:app_private.v12_payments",
+      "disposition": "CUT_OR_REPLACE_BEFORE_EXCLUDE",
+      "path": "CL-06"
+    }
+  ],
+  "unknown": {
+    "historical_unknown_edges": 44,
+    "operational_status": "UNKNOWN",
+    "resolution": "B8/C4 and authorized operations; do not mark excluded"
+  },
+  "r04": "PENDING_DEPENDENCY"
+}
