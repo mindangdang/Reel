@@ -1,0 +1,1499 @@
+{
+  "baseline": "d8bda4bceffea06e0ac3f444374df80979aab39f",
+  "status": "PROPOSED",
+  "transitions": [
+    {
+      "id": "TR-01",
+      "entity": "account",
+      "from_states": [
+        "active",
+        "restricted"
+      ],
+      "to_states": [
+        "deletion_pending"
+      ],
+      "event_actor": "삭제 접수: 본인",
+      "guard": "계정 revision 일치, 정책상 신청 가능",
+      "effects": "접근 epoch 증가, 삭제 작업 등록. 소속과 원장은 보존",
+      "invariants": [
+        "INV-29"
+      ],
+      "api_ids": [
+        "PRIV-01"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "3-7"
+      ],
+      "boundary": "account"
+    },
+    {
+      "id": "TR-02",
+      "entity": "account",
+      "from_states": [
+        "deletion_pending"
+      ],
+      "to_states": [
+        "active",
+        "restricted"
+      ],
+      "event_actor": "삭제 철회: 본인",
+      "guard": "현재 삭제 요청 ID, 유예 내, 아직 집행 전. 복원 정책 PD-10",
+      "effects": "epoch 증가, 집행 티켓 무효. 원래 제한 여부 재평가",
+      "invariants": [
+        "INV-29"
+      ],
+      "api_ids": [
+        "PRIV-02"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "3-7"
+      ],
+      "boundary": "account"
+    },
+    {
+      "id": "TR-03",
+      "entity": "account",
+      "from_states": [
+        "deletion_pending"
+      ],
+      "to_states": [
+        "deleting"
+      ],
+      "event_actor": "삭제 집행 선점: worker",
+      "guard": "현재 epoch, 승인된 기한 및 보존 정책",
+      "effects": "철회 봉인, 삭제 계획 확정",
+      "invariants": [
+        "INV-29"
+      ],
+      "api_ids": [
+        "OPS-10"
+      ],
+      "error_codes": [
+        "POLICY_NOT_DECIDED"
+      ],
+      "tasks": [
+        "3-7"
+      ],
+      "boundary": "account"
+    },
+    {
+      "id": "TR-04",
+      "entity": "account",
+      "from_states": [
+        "deleting"
+      ],
+      "to_states": [
+        "deleted"
+      ],
+      "event_actor": "삭제 완료: worker",
+      "guard": "현재 epoch, 삭제 계획의 필수 단계 확인; 이미 완료됐거나 다른 epoch라면 작업 no-op",
+      "effects": "최소 tombstone, 식별정보 삭제와 보존 객체 분리",
+      "invariants": [
+        "INV-29"
+      ],
+      "api_ids": [
+        "OPS-10"
+      ],
+      "error_codes": [
+        "POLICY_NOT_DECIDED"
+      ],
+      "tasks": [
+        "3-7"
+      ],
+      "boundary": "account"
+    },
+    {
+      "id": "TR-05",
+      "entity": "registration",
+      "from_states": [
+        "uncommitted"
+      ],
+      "to_states": [
+        "committed"
+      ],
+      "event_actor": "가입 확정: 본인 authenticated",
+      "guard": "현재 필수 정책 동의·가입 입력; PASS/얼굴 미요구",
+      "effects": "가입 확정과 필수 프로필/동의 참조 함께 저장, capability 갱신",
+      "invariants": [
+        "INV-05",
+        "INV-06",
+        "INV-23"
+      ],
+      "api_ids": [
+        "IDN-07"
+      ],
+      "error_codes": [
+        "REGISTRATION_INCOMPLETE",
+        "CONSENT_VERSION_STALE",
+        "ALREADY_REGISTERED"
+      ],
+      "tasks": [
+        "3-8"
+      ],
+      "boundary": "account"
+    },
+    {
+      "id": "TR-06",
+      "entity": "pass_attempt",
+      "from_states": [
+        "new"
+      ],
+      "to_states": [
+        "pending"
+      ],
+      "event_actor": "인증 시도 발행: 본인",
+      "guard": "계정 및 시도 제한, 본인 세션",
+      "effects": "attempt_id와 provider correlation 연결. 외부 호출은 커밋 밖",
+      "invariants": [
+        "INV-06"
+      ],
+      "api_ids": [
+        "IDN-09"
+      ],
+      "error_codes": [
+        "INVALID_STATE",
+        "PROVIDER_UNAVAILABLE"
+      ],
+      "tasks": [
+        "3-6"
+      ],
+      "boundary": "account"
+    },
+    {
+      "id": "TR-07",
+      "entity": "pass_attempt",
+      "from_states": [
+        "pending"
+      ],
+      "to_states": [
+        "verified",
+        "failed",
+        "expired"
+      ],
+      "event_actor": "PASS 결과 반영: 서버/인가 worker",
+      "guard": "현재 시도와 account epoch 일치, 서버 검증, 유효 기한. OD-03 세부 미결정",
+      "effects": "결과 1회 반영, 성공 시 별도 PASS 근거 갱신, 실패에서 기존 자격 변경은 PD-09",
+      "invariants": [
+        "INV-05",
+        "INV-06"
+      ],
+      "api_ids": [
+        "IDN-10",
+        "OPS-11"
+      ],
+      "error_codes": [
+        "PASS_VERIFICATION_FAILED",
+        "PASS_IDENTITY_DUPLICATE",
+        "PASS_PHONE_MISMATCH",
+        "MINOR_ACCOUNT"
+      ],
+      "tasks": [
+        "3-6",
+        "3-11"
+      ],
+      "boundary": "attempt"
+    },
+    {
+      "id": "TR-08",
+      "entity": "face_attempt",
+      "from_states": [
+        "new"
+      ],
+      "to_states": [
+        "review"
+      ],
+      "event_actor": "얼굴 확인 제출: 본인",
+      "guard": "계정과 비공개 제출물 소유·세대 검증, OD-03 수행 순서 유보",
+      "effects": "검토 큐 등록, 공개 사진 권한 변화 없음",
+      "invariants": [
+        "INV-05",
+        "INV-06",
+        "INV-10"
+      ],
+      "api_ids": [
+        "IDN-12"
+      ],
+      "error_codes": [
+        "FACE_REVIEW_PENDING",
+        "PROVIDER_UNAVAILABLE"
+      ],
+      "tasks": [
+        "3-8",
+        "3-10"
+      ],
+      "boundary": "account"
+    },
+    {
+      "id": "TR-09",
+      "entity": "face_attempt",
+      "from_states": [
+        "review"
+      ],
+      "to_states": [
+        "verified",
+        "rejected",
+        "expired"
+      ],
+      "event_actor": "검토 판정: 운영자/만료 worker",
+      "guard": "시도 version 및 account epoch 일치, 유효한 검토 권한",
+      "effects": "판정 1회 반영, 성공 시 별도 얼굴 근거 갱신",
+      "invariants": [
+        "INV-05",
+        "INV-06",
+        "INV-10"
+      ],
+      "api_ids": [
+        "OPS-02"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "3-10"
+      ],
+      "boundary": "attempt"
+    },
+    {
+      "id": "TR-10",
+      "entity": "invitation",
+      "from_states": [
+        "new"
+      ],
+      "to_states": [
+        "open"
+      ],
+      "event_actor": "초대 발행: 가입 완료 사용자",
+      "guard": "배치 소유, 대상 정책·≤5·재전송 간격; 활성 슬롯 비점유",
+      "effects": "대상별 초대/버전과 발송 의도 저장",
+      "invariants": [
+        "INV-01",
+        "INV-04",
+        "INV-26"
+      ],
+      "api_ids": [
+        "TEAM-01",
+        "TEAM-02",
+        "TEAM-13"
+      ],
+      "error_codes": [
+        "INVITE_LIMIT_EXCEEDED",
+        "INVITE_RESEND_TOO_SOON"
+      ],
+      "tasks": [
+        "4-1",
+        "4-2"
+      ],
+      "boundary": "invite"
+    },
+    {
+      "id": "TR-11",
+      "entity": "invitation",
+      "from_states": [
+        "open"
+      ],
+      "to_states": [
+        "open"
+      ],
+      "event_actor": "동일 초대 재발송: 초대자",
+      "guard": "초대 revision·재발송 간격; 재발급과 구 링크 효력은 PD-01",
+      "effects": "발송 의도 한 건. 수락/선택 없음",
+      "invariants": [
+        "INV-04",
+        "INV-26"
+      ],
+      "api_ids": [
+        "TEAM-05"
+      ],
+      "error_codes": [
+        "INVITE_RESEND_TOO_SOON",
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "4-1",
+        "4-2"
+      ],
+      "boundary": "invite"
+    },
+    {
+      "id": "TR-12",
+      "entity": "invitation",
+      "from_states": [
+        "open"
+      ],
+      "to_states": [
+        "accepted"
+      ],
+      "event_actor": "명시 수락: 피초대자",
+      "guard": "가입 완료, 대상 바인딩, 안전 관계, 기한 및 초대 revision",
+      "effects": "선택 대기 1건 기록, Team 생성 없음; 배치의 다른 수락 유지",
+      "invariants": [
+        "INV-01",
+        "INV-04",
+        "INV-26"
+      ],
+      "api_ids": [
+        "TEAM-04",
+        "TEAM-13"
+      ],
+      "error_codes": [
+        "INVITE_EXPIRED",
+        "INVITE_ALREADY_RESPONDED",
+        "BLOCKED_RELATION"
+      ],
+      "tasks": [
+        "4-1",
+        "4-3"
+      ],
+      "boundary": "invite"
+    },
+    {
+      "id": "TR-13",
+      "entity": "invitation",
+      "from_states": [
+        "open"
+      ],
+      "to_states": [
+        "declined",
+        "cancelled",
+        "expired"
+      ],
+      "event_actor": "거절/취소/만료: 피초대자/초대자/worker",
+      "guard": "대상·소유권·현재 revision 확인; worker는 due 조건",
+      "effects": "터미널 상태와 사건 저장. 토큰으로 재수락 불가",
+      "invariants": [
+        "INV-04",
+        "INV-26"
+      ],
+      "api_ids": [
+        "TEAM-04",
+        "TEAM-05",
+        "OPS-09"
+      ],
+      "error_codes": [
+        "INVITE_EXPIRED",
+        "INVITE_ALREADY_RESPONDED",
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "4-1",
+        "4-2"
+      ],
+      "boundary": "invite"
+    },
+    {
+      "id": "TR-14",
+      "entity": "invitation",
+      "from_states": [
+        "accepted"
+      ],
+      "to_states": [
+        "selected"
+      ],
+      "event_actor": "선택: 초대자",
+      "guard": "수락 ID·현재 세대, 선택 가능한 시점, 양쪽 슬롯과 활성 쌍 검사; 잠금 후 B3 허용 안전 관계 재검사",
+      "effects": "Team 생성 전이와 원자적, 동일 배치는 계속 선택 가능",
+      "invariants": [
+        "INV-01",
+        "INV-02",
+        "INV-03",
+        "INV-04",
+        "INV-12",
+        "INV-26"
+      ],
+      "api_ids": [
+        "TEAM-07"
+      ],
+      "error_codes": [
+        "TEAM_LIMIT_REACHED",
+        "DUPLICATE_TEAM",
+        "INVITE_EXPIRED",
+        "ALREADY_SELECTED",
+        "BLOCKED_RELATION"
+      ],
+      "tasks": [
+        "4-3"
+      ],
+      "boundary": "formation"
+    },
+    {
+      "id": "TR-15",
+      "entity": "invitation",
+      "from_states": [
+        "accepted"
+      ],
+      "to_states": [
+        "closed_unselected"
+      ],
+      "event_actor": "미선택 종료: 역할은 PD-01",
+      "guard": "승인된 선택 대기 만료/취소 정책이 있을 때만 실행",
+      "effects": "남은 수락별 종료, 통지는 PD-01",
+      "invariants": [
+        "INV-04",
+        "INV-26"
+      ],
+      "api_ids": [
+        "TEAM-05",
+        "OPS-09"
+      ],
+      "error_codes": [
+        "POLICY_NOT_DECIDED"
+      ],
+      "tasks": [
+        "4-3"
+      ],
+      "boundary": "invite"
+    },
+    {
+      "id": "TR-16",
+      "entity": "team",
+      "from_states": [
+        "absent"
+      ],
+      "to_states": [
+        "active"
+      ],
+      "event_actor": "팀 확정: 초대자 선택",
+      "guard": "동일 formation 트랜잭션의 명시 수락 소비, 서로 다른 2인; 잠금 후 허용 안전 관계 재검사",
+      "effects": "정렬된 두 사용자와 활성 상태 동시 생성",
+      "invariants": [
+        "INV-01",
+        "INV-02",
+        "INV-03",
+        "INV-04",
+        "INV-12",
+        "INV-26"
+      ],
+      "api_ids": [
+        "TEAM-07"
+      ],
+      "error_codes": [
+        "TEAM_LIMIT_REACHED",
+        "DUPLICATE_TEAM",
+        "BLOCKED_RELATION"
+      ],
+      "tasks": [
+        "4-3"
+      ],
+      "boundary": "formation"
+    },
+    {
+      "id": "TR-17",
+      "entity": "team",
+      "from_states": [
+        "active"
+      ],
+      "to_states": [
+        "disbanded"
+      ],
+      "event_actor": "팀 탈퇴: 어느 팀원이든",
+      "guard": "현재 구성원, team_id; 상대 동의 없음",
+      "effects": "활성 슬롯 해제, 새 시작과 배정 차단 가드. 기존 Group·약속·예치 유지; 라운드 후처리 PD-02",
+      "invariants": [
+        "INV-01",
+        "INV-02",
+        "INV-03",
+        "INV-12",
+        "INV-26"
+      ],
+      "api_ids": [
+        "TEAM-12"
+      ],
+      "error_codes": [
+        "NOT_TEAM_MEMBER",
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "4-10",
+        "4-11"
+      ],
+      "boundary": "team"
+    },
+    {
+      "id": "TR-18",
+      "entity": "condition",
+      "from_states": [
+        "none",
+        "awaiting_peer",
+        "approved"
+      ],
+      "to_states": [
+        "awaiting_peer"
+      ],
+      "event_actor": "초안 작성·수정: 두 팀원 중 한 명",
+      "guard": "활성 Team, expected base, 팀 일정·활동·지역만",
+      "effects": "새 불변 버전과 작성자 승인, 이전 승인 집계에서 제외",
+      "invariants": [
+        "INV-07",
+        "INV-08",
+        "INV-28"
+      ],
+      "api_ids": [
+        "COND-01"
+      ],
+      "error_codes": [
+        "VERSION_CONFLICT",
+        "VALIDATION_FAILED"
+      ],
+      "tasks": [
+        "4-4",
+        "5-1"
+      ],
+      "boundary": "team"
+    },
+    {
+      "id": "TR-19",
+      "entity": "condition",
+      "from_states": [
+        "awaiting_peer"
+      ],
+      "to_states": [
+        "approved"
+      ],
+      "event_actor": "명시 승인: 상대 팀원",
+      "guard": "current version 일치, 동일 팀, 작성자 승인 존재",
+      "effects": "상대 승인만 추가, 라운드 진입 없음",
+      "invariants": [
+        "INV-07",
+        "INV-08"
+      ],
+      "api_ids": [
+        "COND-03"
+      ],
+      "error_codes": [
+        "VERSION_CONFLICT",
+        "APPROVAL_INCOMPLETE"
+      ],
+      "tasks": [
+        "5-1"
+      ],
+      "boundary": "team"
+    },
+    {
+      "id": "TR-20",
+      "entity": "round_entry",
+      "from_states": [
+        "absent"
+      ],
+      "to_states": [
+        "queued"
+      ],
+      "event_actor": "명시적 시작: 두 팀원 중 한 명",
+      "guard": "활성 팀, current version 양측 승인, 두 사용자 eligibility, 열린 진입, 팀 단위 중복 없음",
+      "effects": "라운드 엔트리 생성, 조건 버전 고정",
+      "invariants": [
+        "INV-05",
+        "INV-07",
+        "INV-08",
+        "INV-25",
+        "INV-26"
+      ],
+      "api_ids": [
+        "COND-04"
+      ],
+      "error_codes": [
+        "CONDITION_VERSION_MISMATCH",
+        "PASS_REQUIRED",
+        "FACE_VERIFICATION_REQUIRED",
+        "TEAMMATE_NOT_ELIGIBLE",
+        "APPROVAL_INCOMPLETE"
+      ],
+      "tasks": [
+        "5-1"
+      ],
+      "boundary": "entry"
+    },
+    {
+      "id": "TR-21",
+      "entity": "round",
+      "from_states": [
+        "planned"
+      ],
+      "to_states": [
+        "admitting"
+      ],
+      "event_actor": "라운드 개설: 인가 운영자/스케줄러",
+      "guard": "유효 일정 및 고유 라운드 키, 개설 정책 PD-04",
+      "effects": "진입/후보/투표 시각 고정",
+      "invariants": [
+        "INV-08",
+        "INV-20"
+      ],
+      "api_ids": [
+        "OPS-03"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "5-2"
+      ],
+      "boundary": "round"
+    },
+    {
+      "id": "TR-22",
+      "entity": "round",
+      "from_states": [
+        "admitting"
+      ],
+      "to_states": [
+        "voting"
+      ],
+      "event_actor": "후보 게시 및 투표 열기: worker",
+      "guard": "진입 봉인, 현재 라운드 세대; 후보 그래프 검증; 게시할 계정·Team 잠금 후 round revision 및 팀 활성 상태 재확인",
+      "effects": "후보 증분 준비 후 공개 집합 원자 활성화, 투표 기한 고정",
+      "invariants": [
+        "INV-09",
+        "INV-10",
+        "INV-20",
+        "INV-28"
+      ],
+      "api_ids": [
+        "OPS-03"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "5-2"
+      ],
+      "boundary": "round"
+    },
+    {
+      "id": "TR-23",
+      "entity": "candidate",
+      "from_states": [
+        "absent"
+      ],
+      "to_states": [
+        "visible"
+      ],
+      "event_actor": "후보 확정: worker",
+      "guard": "TR-22의 같은 게시 트랜잭션에 한정, 활성 두 Team과 현재 라운드 세대의 엔트리, 서로 다른 4인, 차단·지인 차단 제외, 지역 단위 입력; 안전 필터에서 제외된 쌍은 행을 게시하지 않음",
+      "effects": "정렬 쌍 1건, 후보 인가의 근거 생성",
+      "invariants": [
+        "INV-09",
+        "INV-10",
+        "INV-24",
+        "INV-28"
+      ],
+      "api_ids": [
+        "OPS-03"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "5-2"
+      ],
+      "boundary": "round"
+    },
+    {
+      "id": "TR-24",
+      "entity": "candidate",
+      "from_states": [
+        "visible"
+      ],
+      "to_states": [
+        "closed"
+      ],
+      "event_actor": "후보 공개 종료: 마감 worker/인가 가드",
+      "guard": "라운드 마감 또는 확정된 관계 철회 사유",
+      "effects": "후보 사진 재인가 차단, 내부 집계 스냅샷 보존; 클라이언트 조회 오류는 MATCH-02/03 계약 적용",
+      "invariants": [
+        "INV-09",
+        "INV-10",
+        "INV-24"
+      ],
+      "api_ids": [
+        "OPS-09"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "5-2"
+      ],
+      "boundary": "round"
+    },
+    {
+      "id": "TR-25",
+      "entity": "ballot",
+      "from_states": [
+        "absent",
+        "submitted"
+      ],
+      "to_states": [
+        "submitted"
+      ],
+      "event_actor": "선택 집합 제출/교체: 팀원 본인",
+      "guard": "round/team/actor, 공개 후보, 열려 있는 투표 창, expected ballot revision",
+      "effects": "집합 단위 저장(빈 집합도 제출); 최신 revision만 집계",
+      "invariants": [
+        "INV-08",
+        "INV-09",
+        "INV-20"
+      ],
+      "api_ids": [
+        "MATCH-04"
+      ],
+      "error_codes": [
+        "ROUND_CLOSED",
+        "NOT_ELIGIBLE",
+        "VERSION_CONFLICT"
+      ],
+      "tasks": [
+        "5-3"
+      ],
+      "boundary": "vote"
+    },
+    {
+      "id": "TR-26",
+      "entity": "round",
+      "from_states": [
+        "voting"
+      ],
+      "to_states": [
+        "sealed"
+      ],
+      "event_actor": "투표 마감: worker/인가 운영자",
+      "guard": "현재 세대, 예정 마감 도달; 강제 마감은 승인 범위만",
+      "effects": "투표·후보 스냅샷 봉인, 교집합과 상호 간선 계산",
+      "invariants": [
+        "INV-09",
+        "INV-20"
+      ],
+      "api_ids": [
+        "OPS-09",
+        "OPS-03"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "5-3",
+        "5-4"
+      ],
+      "boundary": "round"
+    },
+    {
+      "id": "TR-27",
+      "entity": "assignment",
+      "from_states": [
+        "absent"
+      ],
+      "to_states": [
+        "assigned"
+      ],
+      "event_actor": "배정·개설: worker",
+      "guard": "봉인된 상호 선택, 라운드 양 엔트리 미배정, 팀·안전 재검사",
+      "effects": "양쪽 팀 슬롯, 4인 Group, 기한·통지 사건 원자 커밋",
+      "invariants": [
+        "INV-09",
+        "INV-13",
+        "INV-20",
+        "INV-21"
+      ],
+      "api_ids": [
+        "OPS-09"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "5-4"
+      ],
+      "boundary": "assignment"
+    },
+    {
+      "id": "TR-28",
+      "entity": "round_entry",
+      "from_states": [
+        "queued"
+      ],
+      "to_states": [
+        "voting"
+      ],
+      "event_actor": "후보 게시: worker",
+      "guard": "TR-22의 같은 게시 트랜잭션에 한정, 활성 Team 및 동일 라운드 세대에 유효 후보 있음",
+      "effects": "투표 가능, 조건 버전 유지",
+      "invariants": [
+        "INV-08",
+        "INV-09"
+      ],
+      "api_ids": [
+        "OPS-03"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "5-2"
+      ],
+      "boundary": "round"
+    },
+    {
+      "id": "TR-29",
+      "entity": "round_entry",
+      "from_states": [
+        "voting"
+      ],
+      "to_states": [
+        "assigned"
+      ],
+      "event_actor": "배정 확정: worker",
+      "guard": "양쪽 배정 슬롯 확보",
+      "effects": "Group 참조; 팀 엔트리 완료",
+      "invariants": [
+        "INV-20",
+        "INV-21"
+      ],
+      "api_ids": [
+        "OPS-09"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "5-4"
+      ],
+      "boundary": "assignment"
+    },
+    {
+      "id": "TR-30",
+      "entity": "round_entry",
+      "from_states": [
+        "queued",
+        "voting"
+      ],
+      "to_states": [
+        "unassigned",
+        "expired"
+      ],
+      "event_actor": "결과 종료: worker",
+      "guard": "라운드 봉인 및 모든 배정 확정, 또는 승인된 만료",
+      "effects": "미배정/만료 결과 고정. 재고려·재탐색은 PD-04; 반복 worker 실행은 기존 결과 확인",
+      "invariants": [
+        "INV-08",
+        "INV-20"
+      ],
+      "api_ids": [
+        "OPS-09"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "5-4",
+        "5-5"
+      ],
+      "boundary": "round"
+    },
+    {
+      "id": "TR-31",
+      "entity": "round_entry",
+      "from_states": [
+        "queued",
+        "voting"
+      ],
+      "to_states": [
+        "withdrawn"
+      ],
+      "event_actor": "라운드 철회: 팀원",
+      "guard": "해당 팀과 엔트리, 봉인 전 허용 구간 PD-04",
+      "effects": "해당 엔트리와 후보 인가 닫음, 적용 버전 보존",
+      "invariants": [
+        "INV-08",
+        "INV-09"
+      ],
+      "api_ids": [
+        "MATCH-06"
+      ],
+      "error_codes": [
+        "ROUND_CLOSED",
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "5-5"
+      ],
+      "boundary": "entry"
+    },
+    {
+      "id": "TR-32",
+      "entity": "round",
+      "from_states": [
+        "sealed"
+      ],
+      "to_states": [
+        "complete"
+      ],
+      "event_actor": "배정 처리 종료: worker",
+      "guard": "승자·비승자 확정, 현재 라운드 revision",
+      "effects": "결과 확정; 중복 재처리는 기존 결과 사용",
+      "invariants": [
+        "INV-20",
+        "INV-21"
+      ],
+      "api_ids": [
+        "OPS-09"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "5-4"
+      ],
+      "boundary": "round"
+    },
+    {
+      "id": "TR-33",
+      "entity": "group",
+      "from_states": [
+        "absent"
+      ],
+      "to_states": [
+        "forming"
+      ],
+      "event_actor": "그룹 개설: 배정 worker",
+      "guard": "assignment와 4개의 distinct snapshot 멤버",
+      "effects": "개설 시각 +72h 기산, 그룹 인가 부여",
+      "invariants": [
+        "INV-12",
+        "INV-13",
+        "INV-21"
+      ],
+      "api_ids": [
+        "OPS-09"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "5-4"
+      ],
+      "boundary": "assignment"
+    },
+    {
+      "id": "TR-34",
+      "entity": "group",
+      "from_states": [
+        "forming"
+      ],
+      "to_states": [
+        "scheduled"
+      ],
+      "event_actor": "약속 성립 연동: 서버",
+      "guard": "appointment confirmed 전이 동일 트랜잭션",
+      "effects": "성립 참조 유지, 72h 미성립 타이머의 종료 조건 제거",
+      "invariants": [
+        "INV-13",
+        "INV-14",
+        "INV-15",
+        "INV-25"
+      ],
+      "api_ids": [
+        "APPT-02",
+        "CREDIT-02"
+      ],
+      "error_codes": [
+        "APPOINTMENT_DEADLINE_EXCEEDED",
+        "SCHEDULE_CONFLICT"
+      ],
+      "tasks": [
+        "6-3",
+        "6-4"
+      ],
+      "boundary": "commitment"
+    },
+    {
+      "id": "TR-35",
+      "entity": "group",
+      "from_states": [
+        "forming"
+      ],
+      "to_states": [
+        "closed"
+      ],
+      "event_actor": "약속 미성립 기한 도달: worker",
+      "guard": "DB 시각 ≥ deadline, 성립 없음",
+      "effects": "채팅/Moment 인가·epoch 철회, 보존 작업 등록",
+      "invariants": [
+        "INV-12",
+        "INV-13",
+        "INV-29"
+      ],
+      "api_ids": [
+        "OPS-09"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "6-9"
+      ],
+      "boundary": "group"
+    },
+    {
+      "id": "TR-36",
+      "entity": "group",
+      "from_states": [
+        "scheduled"
+      ],
+      "to_states": [
+        "met"
+      ],
+      "event_actor": "실제 만남 확인: 판정 서비스",
+      "guard": "현재 확정 약속의 서버 판정·정책 근거",
+      "effects": "호감 자격 평가 근거 생성. 자동 만료/연장 없음",
+      "invariants": [
+        "INV-18",
+        "INV-27"
+      ],
+      "api_ids": [],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "6-5",
+        "6-9"
+      ],
+      "boundary": "attendance"
+    },
+    {
+      "id": "TR-37",
+      "entity": "group",
+      "from_states": [
+        "met"
+      ],
+      "to_states": [
+        "closed"
+      ],
+      "event_actor": "최종 종료: 주체 PD-07",
+      "guard": "승인된 종료 기준; 타이머 없음",
+      "effects": "인가 철회·보존 작업, Team/Friendship·원장 독립",
+      "invariants": [
+        "INV-12",
+        "INV-27",
+        "INV-29"
+      ],
+      "api_ids": [
+        "GROUP-06"
+      ],
+      "error_codes": [
+        "POLICY_NOT_DECIDED"
+      ],
+      "tasks": [
+        "6-9"
+      ],
+      "boundary": "group"
+    },
+    {
+      "id": "TR-38",
+      "entity": "group_membership",
+      "from_states": [
+        "absent"
+      ],
+      "to_states": [
+        "active"
+      ],
+      "event_actor": "구성원 고정: 배정 worker",
+      "guard": "Group 개설의 스냅샷 4인",
+      "effects": "그룹 소속 팀 참조 보존",
+      "invariants": [
+        "INV-21"
+      ],
+      "api_ids": [
+        "OPS-09"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "5-4"
+      ],
+      "boundary": "assignment"
+    },
+    {
+      "id": "TR-39",
+      "entity": "group_membership",
+      "from_states": [
+        "active"
+      ],
+      "to_states": [
+        "left"
+      ],
+      "event_actor": "그룹 탈퇴: 본인",
+      "guard": "만남 확인 후 허용; 이전 단계 파급은 PD-03/07",
+      "effects": "관계 인가 철회, 과거 증거 및 정산 유지, 필요시 종료 정책 평가",
+      "invariants": [
+        "INV-12",
+        "INV-27",
+        "INV-29"
+      ],
+      "api_ids": [
+        "GROUP-06"
+      ],
+      "error_codes": [
+        "INVALID_STATE",
+        "ACCESS_REVOKED"
+      ],
+      "tasks": [
+        "6-9"
+      ],
+      "boundary": "group"
+    },
+    {
+      "id": "TR-40",
+      "entity": "appointment",
+      "from_states": [
+        "none",
+        "proposed"
+      ],
+      "to_states": [
+        "proposed"
+      ],
+      "event_actor": "약속 제안/수정: 그룹원",
+      "guard": "forming, deadline 전, expected version, 정책상 일정 입력",
+      "effects": "불변 버전 생성, 이전 동의 집계에서 제외",
+      "invariants": [
+        "INV-13",
+        "INV-14",
+        "INV-25"
+      ],
+      "api_ids": [
+        "APPT-01"
+      ],
+      "error_codes": [
+        "VERSION_CONFLICT",
+        "APPOINTMENT_DEADLINE_EXCEEDED"
+      ],
+      "tasks": [
+        "6-3"
+      ],
+      "boundary": "proposal"
+    },
+    {
+      "id": "TR-41",
+      "entity": "appointment",
+      "from_states": [
+        "proposed"
+      ],
+      "to_states": [
+        "proposed"
+      ],
+      "event_actor": "버전 동의: 그룹원",
+      "guard": "현재 제안과 본인 snapshot 멤버, deadline 전",
+      "effects": "본인 동의 1건. 마지막 동의면 같은 호출에서 확정 시도",
+      "invariants": [
+        "INV-13",
+        "INV-14"
+      ],
+      "api_ids": [
+        "APPT-02"
+      ],
+      "error_codes": [
+        "APPOINTMENT_VERSION_MISMATCH",
+        "APPOINTMENT_DEADLINE_EXCEEDED"
+      ],
+      "tasks": [
+        "6-3"
+      ],
+      "boundary": "commitment"
+    },
+    {
+      "id": "TR-42",
+      "entity": "appointment",
+      "from_states": [
+        "proposed"
+      ],
+      "to_states": [
+        "confirmed"
+      ],
+      "event_actor": "약속 확정: 서버",
+      "guard": "최신 버전 4인 동의, 일정 예약, 전원 필요 예치 완료, final clock < deadline",
+      "effects": "예약·예치·확정·Group scheduled 원자 커밋",
+      "invariants": [
+        "INV-13",
+        "INV-14",
+        "INV-15",
+        "INV-25"
+      ],
+      "api_ids": [
+        "APPT-02",
+        "CREDIT-02"
+      ],
+      "error_codes": [
+        "SCHEDULE_CONFLICT",
+        "INSUFFICIENT_CREDITS",
+        "ESCROW_FAILED",
+        "APPOINTMENT_DEADLINE_EXCEEDED"
+      ],
+      "tasks": [
+        "6-3",
+        "6-4"
+      ],
+      "boundary": "commitment"
+    },
+    {
+      "id": "TR-43",
+      "entity": "appointment",
+      "from_states": [
+        "proposed"
+      ],
+      "to_states": [
+        "lapsed"
+      ],
+      "event_actor": "제안 종료: 만료 worker",
+      "guard": "Group 미성립 종료와 동일 경계",
+      "effects": "해당 제안 더 이상 동의/예치 불가",
+      "invariants": [
+        "INV-13",
+        "INV-14",
+        "INV-15"
+      ],
+      "api_ids": [
+        "OPS-09"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "6-9"
+      ],
+      "boundary": "group"
+    },
+    {
+      "id": "TR-44",
+      "entity": "appointment",
+      "from_states": [
+        "confirmed"
+      ],
+      "to_states": [
+        "cancelled"
+      ],
+      "event_actor": "합의 취소: 주체 PD-06",
+      "guard": "승인된 취소·일정 해제·예치 정책, 권한 및 version",
+      "effects": "정책 확정 후 현재 예약 및 정산 의도 원자 갱신",
+      "invariants": [
+        "INV-14",
+        "INV-15",
+        "INV-25"
+      ],
+      "api_ids": [
+        "APPT-06"
+      ],
+      "error_codes": [
+        "POLICY_NOT_DECIDED"
+      ],
+      "tasks": [
+        "6-3",
+        "6-4"
+      ],
+      "boundary": "commitment"
+    },
+    {
+      "id": "TR-45",
+      "entity": "attendance",
+      "from_states": [
+        "pending",
+        "evidence_recorded"
+      ],
+      "to_states": [
+        "evidence_recorded"
+      ],
+      "event_actor": "체크인 검증: 본인 제출→서버",
+      "guard": "확정 약속/버전, 본인, 시간 창·반경·정확도 정책과 attempt fence",
+      "effects": "검증 결과만 기록, 판정/정산 분리",
+      "invariants": [
+        "INV-18",
+        "INV-28"
+      ],
+      "api_ids": [
+        "APPT-04"
+      ],
+      "error_codes": [
+        "CHECKIN_WINDOW_CLOSED",
+        "CHECKIN_OUT_OF_RANGE",
+        "CHECKIN_ACCURACY_INSUFFICIENT"
+      ],
+      "tasks": [
+        "6-5"
+      ],
+      "boundary": "attendance"
+    },
+    {
+      "id": "TR-46",
+      "entity": "attendance",
+      "from_states": [
+        "pending",
+        "evidence_recorded"
+      ],
+      "to_states": [
+        "present",
+        "no_show"
+      ],
+      "event_actor": "참석 최종 판정: 인가 판정 서비스",
+      "guard": "현재 버전과 결정 revision; 확정된 증거·정책과 권한. 미체크인 자체는 몰수 근거로 사용하지 않는 안",
+      "effects": "판정과 정산 의도 원자 저장; 공동 참석 근거 갱신",
+      "invariants": [
+        "INV-15",
+        "INV-18",
+        "INV-28"
+      ],
+      "api_ids": [],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "6-4",
+        "6-5"
+      ],
+      "boundary": "attendance"
+    },
+    {
+      "id": "TR-47",
+      "entity": "settlement",
+      "from_states": [
+        "not_requested"
+      ],
+      "to_states": [
+        "pending"
+      ],
+      "event_actor": "정산 의도 기록: 판정 서비스",
+      "guard": "최종 판정과 현재 예치 operation 연결; present는 반환, 확정 no_show는 몰수만 허용",
+      "effects": "반환 또는 몰수 지시, operation ID 고정",
+      "invariants": [
+        "INV-15",
+        "INV-16"
+      ],
+      "api_ids": [
+        "CREDIT-03"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "6-4"
+      ],
+      "boundary": "attendance"
+    },
+    {
+      "id": "TR-48",
+      "entity": "settlement",
+      "from_states": [
+        "pending"
+      ],
+      "to_states": [
+        "settled"
+      ],
+      "event_actor": "정산 반영: B5 worker",
+      "guard": "정산 의도 최신, 해당 예치 1회 terminal 반영",
+      "effects": "실패하면 pending 유지, 판정 유지",
+      "invariants": [
+        "INV-15",
+        "INV-16"
+      ],
+      "api_ids": [
+        "CREDIT-03"
+      ],
+      "error_codes": [
+        "ESCROW_ALREADY_SETTLED"
+      ],
+      "tasks": [
+        "6-4"
+      ],
+      "boundary": "settlement"
+    },
+    {
+      "id": "TR-49",
+      "entity": "affinity",
+      "from_states": [
+        "absent"
+      ],
+      "to_states": [
+        "sent"
+      ],
+      "event_actor": "방향성 호감: 본인",
+      "guard": "서버 승인 공동 만남 근거와 대상, 차단 정책 경계",
+      "effects": "방향성 1건, 같은 쌍의 역방향 검사",
+      "invariants": [
+        "INV-18",
+        "INV-19",
+        "INV-24"
+      ],
+      "api_ids": [
+        "AFFIN-01"
+      ],
+      "error_codes": [
+        "MEETING_NOT_CONFIRMED",
+        "BLOCKED_RELATION"
+      ],
+      "tasks": [
+        "6-10"
+      ],
+      "boundary": "affinity"
+    },
+    {
+      "id": "TR-50",
+      "entity": "friendship",
+      "from_states": [
+        "absent"
+      ],
+      "to_states": [
+        "active"
+      ],
+      "event_actor": "상호 호감 성립: 서버",
+      "guard": "동일 쌍 양방향 유효 근거, pair 직렬화",
+      "effects": "정렬 사용자 쌍 1건, 단방향 의사 상대 비노출",
+      "invariants": [
+        "INV-12",
+        "INV-18",
+        "INV-19"
+      ],
+      "api_ids": [
+        "AFFIN-01"
+      ],
+      "error_codes": [
+        "INVALID_STATE"
+      ],
+      "tasks": [
+        "6-10"
+      ],
+      "boundary": "affinity"
+    },
+    {
+      "id": "TR-51",
+      "entity": "friendship",
+      "from_states": [
+        "active"
+      ],
+      "to_states": [
+        "ended"
+      ],
+      "event_actor": "관계 해제: 주체 PD-08",
+      "guard": "승인된 해제·차단 파급 정책이 있을 때만 실행",
+      "effects": "Team/Group 직접 전이 없음, 쌍 이력 보존 범위는 PD-08/10",
+      "invariants": [
+        "INV-12",
+        "INV-19",
+        "INV-24"
+      ],
+      "api_ids": [
+        "AFFIN-04"
+      ],
+      "error_codes": [
+        "POLICY_NOT_DECIDED"
+      ],
+      "tasks": [
+        "4-6",
+        "6-10"
+      ],
+      "boundary": "affinity"
+    }
+  ]
+}
