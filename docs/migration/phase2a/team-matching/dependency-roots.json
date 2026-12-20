@@ -1,0 +1,326 @@
+[
+  {
+    "rule_id": "TEAM-001",
+    "root_ids": [
+      "function:app_private.v15_team_onboarding_view(uuid)",
+      "function:app_private.v15_pair_linked(uuid, uuid)",
+      "table:app_private.v172_team_setup"
+    ],
+    "reason": "친구 탐색은 활성·안전한 연결 쌍을 반환한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-002",
+    "root_ids": [
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "table:app_private.v15_team_onboarding_invites",
+      "index:app_private.v15_team_one_pending_invite"
+    ],
+    "reason": "발신자당 유효한 대기 링크 하나를 수동 공유한다",
+    "unresolved_refs": [
+      "U4: 전화번호 다중 발송 미연결"
+    ]
+  },
+  {
+    "rule_id": "TEAM-003",
+    "root_ids": [
+      "rpc:public.v15_team_invite_preview(text)",
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "constraint:app_private.v15_team_onboarding_invites.v15_team_onboarding_invites_token_hash_key"
+    ],
+    "reason": "링크 조회와 응답은 유효 기간 및 상태를 검사한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-004",
+    "root_ids": [
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "function:app_private.v15_link_friends(uuid, uuid)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)",
+      "function:app_private.v172_mark_team_setup()",
+      "trigger:app_private.v15_team_onboarding_links.v172_mark_team_setup"
+    ],
+    "reason": "수락은 정렬 쌍 연결을 생성·복구하고 초대를 소비한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-005",
+    "root_ids": [
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "table:app_private.v15_team_onboarding_invites"
+    ],
+    "reason": "거절과 취소는 초대 수명만 닫는다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-006",
+    "root_ids": [
+      "rpc:public.socialing(text, jsonb)",
+      "function:app_private.socialing_open(uuid, uuid)",
+      "table:app_private.socialing_units",
+      "table:app_private.v15_searches",
+      "constraint:app_private.friend_group_queue.friend_group_queue_pkey"
+    ],
+    "reason": "한 명의 연결 친구를 골라 2인 검색 신청을 만든다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-007",
+    "root_ids": [
+      "table:app_private.v15_searches",
+      "function:app_private.v15_round_view(uuid, app_private.socialing_units)"
+    ],
+    "reason": "팀 소개는 생성 시 검색 설명에만 저장한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-008",
+    "root_ids": [
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "function:app_private.v15_team_eligible(uuid)",
+      "function:app_private.v15_search_ready(uuid, timestamp with time zone)"
+    ],
+    "reason": "연결 해제와 검색 취소의 수명은 분리되어 있다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-009",
+    "root_ids": [
+      "function:app_private.active(uuid)",
+      "function:app_private.discovery_blocked(uuid, uuid)",
+      "function:app_private.socialing_safe_pair(uuid, uuid)",
+      "function:app_private.socialing_available(uuid)",
+      "function:app_private.v15_pair_fit(uuid, uuid, timestamp with time zone)"
+    ],
+    "reason": "안전·권한 검사와 매칭 선호는 별도 조건이다",
+    "unresolved_refs": [
+      "U1: 운영 게이트"
+    ]
+  },
+  {
+    "rule_id": "TEAM-010",
+    "root_ids": [
+      "function:app_private.friend_match_fit(app_private.friend_group_queue, app_private.friend_group_queue, integer, integer, double precision, integer, boolean)",
+      "function:app_private.socialing_fit(app_private.socialing_preferences, app_private.socialing_preferences, text)",
+      "function:app_private.socialing_pair_ok(app_private.socialing_preferences, app_private.socialing_preferences)",
+      "function:app_private.v15_pair_fit(uuid, uuid, timestamp with time zone)"
+    ],
+    "reason": "개인 조건/레거시 점수를 현행 후보 평가에 사용한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-011",
+    "root_ids": [
+      "function:app_private.socialing_v14(text, jsonb)",
+      "function:app_private.socialing_record(uuid, app_private.socialing_units, jsonb)",
+      "table:app_private.v15_activity_choices",
+      "table:app_private.socialing_preferences",
+      "function:app_private.friend_group_job()"
+    ],
+    "reason": "버전별 두 사람 확인이 신청을 대기로 진입시킨다",
+    "unresolved_refs": [
+      "unknown:e6890cb113048e2e076a: cron은 079에서 스케줄되고 상류 소비자는 수집되지 않음"
+    ]
+  },
+  {
+    "rule_id": "TEAM-012",
+    "root_ids": [
+      "function:app_private.socialing_v14(text, jsonb)",
+      "table:app_private.socialing_preferences",
+      "table:app_private.v15_activity_choices",
+      "table:app_private.v15_round_teams"
+    ],
+    "reason": "조건 수정은 기존 제출을 무효화한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-013",
+    "root_ids": [
+      "cron:dongne-friend-group-match",
+      "function:app_private.socialing_match_batch()",
+      "function:app_private.v15_open_round(timestamp with time zone)",
+      "function:app_private.v15_search_ready(uuid, timestamp with time zone)",
+      "table:app_private.v15_round_teams"
+    ],
+    "reason": "배치는 준비 팀을 큐 우선순위로 관측하고 후보가 있는 팀만 참가시킨다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-014",
+    "root_ids": [
+      "function:app_private.v15_open_round(timestamp with time zone)",
+      "function:app_private.v15_pair_fit(uuid, uuid, timestamp with time zone)",
+      "function:app_private.v15_live_windows(app_private.v15_candidates, timestamp with time zone)",
+      "table:app_private.v15_candidates",
+      "function:app_private.v15_day_windows(tstzmultirange, integer, timestamp with time zone)",
+      "function:app_private.socialing_common(tstzmultirange, integer, timestamp with time zone)",
+      "function:app_private.socialing_windows(jsonb)"
+    ],
+    "reason": "후보는 중복 구성원 및 재제시 등을 제외한 후 차수와 성분 크기를 제한한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-015",
+    "root_ids": [
+      "function:app_private.v15_submit_round(uuid, app_private.socialing_units, text, jsonb)",
+      "table:app_private.v15_responses",
+      "function:app_private.v15_round_view(uuid, app_private.socialing_units)"
+    ],
+    "reason": "구성원마다 투표 선택 집합을 교체한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-016",
+    "root_ids": [
+      "function:app_private.v15_unanimous(uuid, uuid, uuid)",
+      "function:app_private.v15_close_round(uuid, timestamp with time zone)",
+      "table:app_private.v15_responses",
+      "constraint:app_private.v15_responses.v15_responses_pkey"
+    ],
+    "reason": "팀 선택은 두 구성원이 같은 후보에 제출하고 rematch가 아닐 때 성립한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-017",
+    "root_ids": [
+      "function:app_private.v15_choose_pairs(uuid[], uuid[], uuid[], uuid[], numeric[], numeric[])",
+      "function:app_private.v15_close_round(uuid, timestamp with time zone)"
+    ],
+    "reason": "연결 성분마다 겹치지 않는 팀 쌍을 최적화한다",
+    "unresolved_refs": [
+      "U2: 사용자 교차 배정"
+    ]
+  },
+  {
+    "rule_id": "TEAM-018",
+    "root_ids": [
+      "function:app_private.v15_create_match(app_private.v15_candidates, timestamp with time zone)",
+      "function:app_private.friend_match_ready(uuid)",
+      "table:app_private.friend_group_queue",
+      "table:app_private.friend_group_matches",
+      "table:public.group_members",
+      "constraint:public.group_members.group_members_pkey",
+      "function:app_private.v15_round_view_v16(uuid, app_private.socialing_units)"
+    ],
+    "reason": "배정과 4인 그룹 생성은 원자적으로 완료한다",
+    "unresolved_refs": [
+      "U2: lock 외 직접 호출"
+    ]
+  },
+  {
+    "rule_id": "TEAM-019",
+    "root_ids": [
+      "function:app_private.v15_close_round(uuid, timestamp with time zone)",
+      "table:app_private.v15_round_teams"
+    ],
+    "reason": "미배정은 준비·응답·재고려 순으로 분류한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-020",
+    "root_ids": [
+      "function:app_private.v16_reconsider_edges(uuid, uuid, timestamp with time zone)",
+      "function:app_private.v16_reconsider_live(app_private.v15_round_teams, timestamp with time zone)",
+      "function:app_private.v16_save_reconsideration(uuid, uuid, timestamp with time zone)",
+      "function:app_private.v16_release_reconsideration(uuid, uuid)"
+    ],
+    "reason": "재고려는 유효한 상대의 일방 만장일치가 남으면 검색을 일시 정지한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-021",
+    "root_ids": [
+      "function:app_private.v16_consent_to_reconsider(uuid, app_private.socialing_units, jsonb, timestamp with time zone)",
+      "function:app_private.v15_rematch_quote(app_private.socialing_units, timestamp with time zone)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)",
+      "table:app_private.v15_rematches"
+    ],
+    "reason": "재탐색 지출은 두 구성원의 같은 유효 quote 동의에만 성립한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-022",
+    "root_ids": [
+      "function:app_private.socialing_v14(text, jsonb)",
+      "function:app_private.socialing_match_batch_v14()",
+      "function:app_private.v15_close_round(uuid, timestamp with time zone)"
+    ],
+    "reason": "검색 철회와 만료는 신청 및 조건을 닫는다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-023",
+    "root_ids": [
+      "rpc:public.socialing(text, jsonb)",
+      "table:app_private.v15_rematches",
+      "table:app_private.v15_searches"
+    ],
+    "reason": "다시 시작해도 개인별 재신청·유료 대기 제한을 이어받는다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-024",
+    "root_ids": [
+      "rpc:public.socialing(text, jsonb)",
+      "function:app_private.v15_round_view(uuid, app_private.socialing_units)",
+      "function:app_private.socialing_view(uuid, app_private.socialing_units)"
+    ],
+    "reason": "후보와 결과는 현재 호출자의 구성원 범위에서 반환한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-025",
+    "root_ids": [
+      "function:app_private.lock_state()",
+      "rpc:public.v15_team_onboarding(text, jsonb)",
+      "rpc:public.socialing(text, jsonb)"
+    ],
+    "reason": "팀 발급·매칭 쓰기는 비공개 저장소와 트랜잭션 잠금 경계를 통과한다",
+    "unresolved_refs": [
+      "U3: lock 참여 범위"
+    ]
+  },
+  {
+    "rule_id": "TEAM-026",
+    "root_ids": [
+      "function:app_private.v15_pair_fit(uuid, uuid, timestamp with time zone)",
+      "function:app_private.v15_live_windows(app_private.v15_candidates, timestamp with time zone)"
+    ],
+    "reason": "공유 구성원 제외는 최종 pair_fit 입력에서 실행된다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-027",
+    "root_ids": [
+      "function:app_private.friend_match_ready(uuid)",
+      "function:app_private.v15_credit_record(uuid, text, text, integer, uuid, uuid)",
+      "edge:pilot-payments"
+    ],
+    "reason": "레거시 실현금 결제 경로는 V15 그룹 배정과 별도로 존재한다",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "TEAM-028",
+    "root_ids": [
+      "function:app_private.socialing_open(uuid, uuid)",
+      "table:app_private.socialing_units",
+      "table:app_private.v15_team_onboarding_links"
+    ],
+    "reason": "활성 팀 최대 4 및 별도 탈퇴·해체 정책이 필요하다",
+    "unresolved_refs": [
+      "U2/U4: 활성 팀·해체 정책"
+    ]
+  },
+  {
+    "rule_id": "TEAM-029",
+    "root_ids": [
+      "function:app_private.active(uuid)",
+      "function:app_private.v15_search_ready(uuid, timestamp with time zone)",
+      "edge:pilot-verification"
+    ],
+    "reason": "매칭 참여에 두 팀원의 PASS를 서버가 강제해야 한다",
+    "unresolved_refs": [
+      "U1: 운영 PASS"
+    ]
+  }
+]
