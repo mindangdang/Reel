@@ -23,6 +23,7 @@ enabled = false
 enabled = true
 site_url = "http://127.0.0.1:55321"
 enable_signup = false
+jwt_expiry = 60
 enable_anonymous_sign_ins = false
 
 [storage]
@@ -33,3 +34,4 @@ enabled = false
 
 [analytics]
 enabled = false
+

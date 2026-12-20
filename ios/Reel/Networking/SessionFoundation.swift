@@ -1,0 +1,265 @@
+import Foundation
+import Security
+
+// These are Auth credentials, not a trusted user/account authorization claim.
+// Never log, expose in UI, or copy into UserDefaults.
+struct AuthSession: Codable, Equatable, Sendable {
+    let accessToken: String
+    let refreshToken: String
+    let authUserID: UUID
+    let expiresAt: Date
+}
+
+struct IdentityCapability: Codable, Equatable, Sendable {
+    let accountId: UUID
+    let authTier: String
+    let registrationComplete: Bool
+    let passStatus: String
+    let faceStatus: String
+    let accountState: String
+    let profileAllowed: Bool
+    let formationAllowed: Bool
+    let matchingEligible: Bool
+    let missingItems: [String]
+}
+
+enum SessionFailure: Error, Equatable {
+    case authentication, network, invalidResponse, storage, storageAndRevocation, sessionChanged, configuration
+}
+
+// Production providers are deliberately absent. Each adapter must obtain real
+// Auth credentials and validate the server's capability; no local JWT decoding
+// is used to authorize. R1-C wires this into the UI; R8 supplies real sign-in.
+protocol AuthService: Sendable {
+    func refresh(_ session: AuthSession) async throws -> AuthSession
+    func capability(_ session: AuthSession, createIfNeeded: Bool) async throws -> IdentityCapability
+    func logout(_ session: AuthSession) async throws
+}
+
+protocol SessionStore: Sendable {
+    func load() throws -> AuthSession?
+    func save(_ session: AuthSession) throws
+    func clear() throws
+}
+
+struct KeychainSessionStore: SessionStore {
+    // Namespace is fixed by the composition root per environment; never use
+    // an Expo service name or share the local and production namespaces.
+    let service: String
+    private var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service, kSecAttrAccount as String: "auth-session"]
+    }
+
+    func load() throws -> AuthSession? {
+        var request = query
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        var value: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &value)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = value as? Data else { throw SessionFailure.storage }
+        do { return try JSONDecoder().decode(AuthSession.self, from: data) }
+        catch { throw SessionFailure.storage }
+    }
+
+    func save(_ session: AuthSession) throws {
+        let data: Data
+        do { data = try JSONEncoder().encode(session) } catch { throw SessionFailure.storage }
+        let attrs: [String: Any] = [kSecValueData as String: data,
+                                     kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        let status = SecItemUpdate(query as CFDictionary, attrs as CFDictionary)
+        if status == errSecItemNotFound {
+            guard SecItemAdd(query.merging(attrs) { _, new in new } as CFDictionary, nil) == errSecSuccess
+            else { throw SessionFailure.storage }
+        } else if status != errSecSuccess { throw SessionFailure.storage }
+    }
+
+    func clear() throws {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw SessionFailure.storage }
+    }
+}
+
+// Single owner per environment. Epoch prevents late refresh/sign-in results
+// from restoring a logged-out or switched session. All credentials and cache
+// invalidation are actor serialized, and refreshes are single-flight.
+actor SessionFoundation {
+    private let auth: any AuthService
+    private let store: any SessionStore
+    private let clearAccountCache: @Sendable () -> Void
+    private let now: @Sendable () -> Date
+    private var session: AuthSession?
+    private var currentCapability: IdentityCapability?
+    private var boundAccountID: UUID?
+    private var generation = UUID()
+    private var pending: Task<IdentityCapability, Error>?
+    private var restoreBlocked = false
+
+    init(auth: any AuthService, store: any SessionStore,
+         clearAccountCache: @escaping @Sendable () -> Void,
+         now: @escaping @Sendable () -> Date = { Date() }) {
+        self.auth = auth
+        self.store = store
+        self.clearAccountCache = clearAccountCache
+        self.now = now
+    }
+
+    // The caller receives tokens from a real provider adapter, never from
+    // launch flags or a demo service. Revoke old account before switching.
+    func start(signIn: @Sendable () async throws -> AuthSession) async throws -> IdentityCapability {
+        let previous = clearLocal()
+        let epoch = generation
+        try await revoke(previous)
+        try check(epoch)
+        let fresh = try await signIn()
+        do {
+            try check(epoch)
+            let c = try await auth.capability(fresh, createIfNeeded: true)
+            try check(epoch)
+            try store.save(fresh)
+            session = fresh
+            boundAccountID = c.accountId
+            currentCapability = c
+            return c
+        } catch {
+            // Avoid leaving a late or unpersistable session active.
+            try? await auth.logout(fresh)
+            throw error
+        }
+    }
+
+    func restore() async throws -> IdentityCapability? {
+        guard !restoreBlocked else { throw SessionFailure.storage }
+        // Concurrent callers share the same active validation/refresh task.
+        if session != nil { return try await validatedCapability() }
+        invalidateMemory()
+        guard let saved = try store.load() else { return nil }
+        session = saved
+        return try await validatedCapability()
+    }
+
+    func capability() async throws -> IdentityCapability {
+        // Explicit requery: capabilities can change without a token refresh.
+        currentCapability = nil
+        return try await validatedCapability()
+    }
+
+    func accessToken() async throws -> String {
+        let epoch = generation
+        _ = try await validatedCapability()
+        try check(epoch)
+        guard let session else { throw SessionFailure.authentication }
+        return session.accessToken
+    }
+
+    func logout() async throws {
+        // Local clear always precedes networking. Failure is surfaced: no claim
+        // that the remote session was revoked when transport is unavailable.
+        try await revoke(clearLocal())
+    }
+
+    private func invalidateMemory() {
+        generation = UUID()
+        pending?.cancel()
+        pending = nil
+        session = nil
+        currentCapability = nil
+        boundAccountID = nil
+        clearAccountCache()
+    }
+
+    private struct LocalClear {
+        let previous: AuthSession?
+        let failed: Bool
+    }
+
+    private func clearLocal() -> LocalClear {
+        var previous = session
+        invalidateMemory()
+        var failed = false
+        if previous == nil {
+            do { previous = try store.load() } catch { failed = true }
+        }
+        do {
+            try store.clear()
+            restoreBlocked = false
+        } catch {
+            failed = true
+            // A stale Keychain record cannot be restored in this process.
+            // Still attempt server revocation with the known credential.
+            restoreBlocked = true
+        }
+        return LocalClear(previous: previous, failed: failed)
+    }
+
+    private func revoke(_ cleared: LocalClear) async throws {
+        if let previous = cleared.previous {
+            do { try await auth.logout(previous) }
+            catch {
+                if cleared.failed { throw SessionFailure.storageAndRevocation }
+                throw error
+            }
+        }
+        if cleared.failed { throw SessionFailure.storage }
+    }
+
+    private func check(_ epoch: UUID) throws {
+        guard generation == epoch else { throw SessionFailure.sessionChanged }
+    }
+
+    private func validatedCapability() async throws -> IdentityCapability {
+        let epoch = generation
+        if let pending {
+            let result = try await pending.value
+            try check(epoch)
+            return result
+        }
+        guard let session else { throw SessionFailure.authentication }
+        if let currentCapability, session.expiresAt.timeIntervalSince(now()) > 15 {
+            return currentCapability
+        }
+        let task = Task { try await self.validate(session, epoch: epoch) }
+        pending = task
+        let result = try await task.value
+        try check(epoch)
+        return result
+    }
+
+    private func validate(_ original: AuthSession, epoch: UUID) async throws -> IdentityCapability {
+        defer { if generation == epoch { pending = nil } }
+        do {
+            try check(epoch)
+            var candidate = original
+            if original.expiresAt.timeIntervalSince(now()) <= 15 {
+                candidate = try await auth.refresh(original)
+                try check(epoch)
+                guard candidate.authUserID == original.authUserID else { throw SessionFailure.authentication }
+                // Persist rotation before capability revalidation so a temporary
+                // network outage does not lose the refreshed token. No access
+                // token is returned until the server validates the context.
+                try store.save(candidate)
+                session = candidate
+                currentCapability = nil
+            }
+            let c = try await auth.capability(candidate, createIfNeeded: false)
+            try check(epoch)
+            if let prior = boundAccountID, prior != c.accountId {
+                throw SessionFailure.authentication
+            }
+            boundAccountID = c.accountId
+            currentCapability = c
+            return c
+        } catch {
+            if generation == epoch {
+                currentCapability = nil
+                if let failure = error as? SessionFailure,
+                   failure == .authentication || failure == .storage {
+                    let cleared = clearLocal()
+                    if cleared.failed { try await revoke(cleared) }
+                }
+            }
+            throw error
+        }
+    }
+}

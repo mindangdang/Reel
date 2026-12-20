@@ -1,7 +1,12 @@
 \set ON_ERROR_STOP on
 begin;
 -- Synthetic fixture and RPC are rolled back; never a shipped product endpoint.
+insert into auth.users(id) values ('00000000-0000-4000-8000-000000000010');
+insert into auth.sessions(id,user_id) values ('00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000010');
 insert into reel_private.account_guard(principal_id) values ('00000000-0000-4000-8000-000000000001');
+insert into reel_private.user_account(id) values ('00000000-0000-4000-8000-000000000001');
+insert into reel_private.auth_identity(auth_user_id,account_id)
+  values ('00000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000001');
 create function public.foundation_test_write(p_key uuid, p_operation uuid, p_value integer, p_fail boolean default false)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare a uuid := reel_private.lock_actor();
@@ -44,7 +49,7 @@ do $$ begin
 exception when insufficient_privilege then null; end $$;
 reset role;
 set local role authenticated;
-select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000010","session_id":"00000000-0000-4000-8000-000000000011","role":"authenticated"}',true);
 do $$
 declare k uuid := '00000000-0000-4000-8000-000000000002';
 declare op uuid := '00000000-0000-4000-8000-000000000003';
@@ -75,3 +80,4 @@ do $$ begin
 exception when sqlstate 'PT404' then null; end $$;
 reset role;
 rollback;
+

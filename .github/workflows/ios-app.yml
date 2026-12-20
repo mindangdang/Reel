@@ -97,6 +97,11 @@ jobs:
             echo "Demo onboarding code was compiled into the Release build."
             exit 1
           fi
+          # The local password Auth adapter must not ship even if linked elsewhere.
+          if grep -aEq 'LocalAuthService|auth/v1/token' "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/Reel"; then
+            echo "Local Auth adapter was compiled into the Release build."
+            exit 1
+          fi
           # Development-only private blur implementation must not ship.
           if grep -aEq 'ProgressiveBlurView|variableBlur' "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/Reel"; then
             echo "Development-only blur implementation was compiled into the Release build."
@@ -143,3 +148,4 @@ jobs:
           CI_BASE_REF: ${{ github.event.pull_request.base.ref }}
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GITHUB_TOKEN: ${{ github.token }}
+

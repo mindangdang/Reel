@@ -62,17 +62,20 @@ struct FoundationAPIClient: Sendable {
 
     init(environment: FoundationAPIEnvironment, transport: Transport? = nil) {
         self.environment = environment
-        self.transport = transport ?? { request in
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 15
-            configuration.timeoutIntervalForResource = 30
-            configuration.urlCache = nil
-            configuration.httpCookieStorage = nil
-            configuration.urlCredentialStorage = nil
-            let session = URLSession(configuration: configuration, delegate: NoRedirectDelegate(), delegateQueue: nil)
-            defer { session.finishTasksAndInvalidate() }
-            return try await session.data(for: request)
-        }
+        self.transport = transport ?? Self.defaultTransport
+    }
+
+    // Shared with the Auth transport: ephemeral, no cookies/cache/redirects.
+    static let defaultTransport: Transport = { request in
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForResource = 30
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        let session = URLSession(configuration: configuration, delegate: NoRedirectDelegate(), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        return try await session.data(for: request)
     }
 
     // RPC names are server-defined constants, never user-controlled paths.
@@ -134,6 +137,7 @@ struct FoundationAPIClient: Sendable {
         switch code {
         case "UNAUTHENTICATED", "SESSION_EXPIRED": 401
         case "RESOURCE_NOT_FOUND": 404
+        case "FORBIDDEN", "REGISTRATION_INCOMPLETE", "ACCOUNT_RESTRICTED", "PASS_REQUIRED", "FACE_VERIFICATION_REQUIRED": 403
         case "VALIDATION_FAILED", "IDEMPOTENCY_KEY_CONFLICT": 422
         case "INVALID_STATE", "VERSION_CONFLICT": 409
         case "RATE_LIMITED": 429
@@ -146,7 +150,9 @@ struct FoundationAPIClient: Sendable {
         // Never forward server text (which may include a secret or PII).
         let known = ["UNAUTHENTICATED", "RESOURCE_NOT_FOUND", "VALIDATION_FAILED",
                      "IDEMPOTENCY_KEY_CONFLICT", "INVALID_STATE", "PROVIDER_UNAVAILABLE",
-                     "RATE_LIMITED", "SESSION_EXPIRED", "VERSION_CONFLICT", "INTERNAL"]
+                     "RATE_LIMITED", "SESSION_EXPIRED", "VERSION_CONFLICT", "INTERNAL",
+                     "FORBIDDEN", "REGISTRATION_INCOMPLETE", "ACCOUNT_RESTRICTED", "PASS_REQUIRED", "FACE_VERIFICATION_REQUIRED"]
         return known.contains(code) ? code : "INTERNAL"
     }
 }
+
