@@ -1,0 +1,2821 @@
+{
+  "meta": {
+    "baseline": "76634000f9487d924f5858693ce30cbfd9a3e724",
+    "baseline_note": "최신 main과 일치(2026-12-20 확인). Wave 2 규칙 기준선은 77a5fef이며, 그 사이 변경은 CI planner·문서뿐이다.",
+    "od_23": "Owner가 Strategy B(Clean Baseline) 채택 승인. 신규 Supabase 프로비저닝·기존 환경 종료는 별도 승인 대상.",
+    "execution_note": "PASS_PRIOR는 Wave 2 조사 시점(기준선 77a5fef)의 이전 실행 기록이며 현재 기준선 재실행이 아니다. 테스트 존재는 실행 성공을 뜻하지 않는다.",
+    "asset_count": 129,
+    "kind_counts": {
+      "ci": 3,
+      "config": 7,
+      "support": 29,
+      "test": 90
+    },
+    "category_counts": {
+      "config-ci": 9,
+      "backend-benchmark": 1,
+      "backend-pytest": 5,
+      "analysis-artifact": 1,
+      "frontend-mock": 1,
+      "frontend-component": 1,
+      "browser-e2e": 4,
+      "db-integration": 40,
+      "db-upgrade": 5,
+      "frontend-integration-node": 6,
+      "db-legacy": 6,
+      "db-benchmark": 7,
+      "web-security": 1,
+      "native-swift-payload": 1,
+      "frontend-unit": 20,
+      "db-fixture": 1,
+      "edge-function": 3,
+      "swift-unit": 2,
+      "swift-ui": 1,
+      "scripts-unit": 4,
+      "ci-structure": 7,
+      "ci-planner": 3
+    },
+    "count_note": "카테고리별 세는 방법이 달라(선언 수 vs assert 대리 지표) 카테고리 간 합산·비교 금지. 파일별 count_method 참조."
+  },
+  "assets": [
+    {
+      "test_id": "TST-001",
+      "path": ".github/workflows/checks.yml",
+      "category": "config-ci",
+      "kind": "ci",
+      "test_case_count": 0,
+      "count_method": "설정/CI 자산 (케이스 없음)",
+      "run_command": "해당 러너가 읽음",
+      "ci_jobs": [],
+      "dependencies": [],
+      "rule_ids": [],
+      "notes": "App checks: db-plan/quality/ai-gateway/native-extension/database-*/e2e/app-checks"
+    },
+    {
+      "test_id": "TST-002",
+      "path": ".github/workflows/fast-checks.yml",
+      "category": "config-ci",
+      "kind": "ci",
+      "test_case_count": 0,
+      "count_method": "설정/CI 자산 (케이스 없음)",
+      "run_command": "해당 러너가 읽음",
+      "ci_jobs": [],
+      "dependencies": [],
+      "rule_ids": [],
+      "notes": "수동 선택 검사 (workflow_dispatch 전용)"
+    },
+    {
+      "test_id": "TST-003",
+      "path": ".github/workflows/ios-app.yml",
+      "category": "config-ci",
+      "kind": "ci",
+      "test_case_count": 0,
+      "count_method": "설정/CI 자산 (케이스 없음)",
+      "run_command": "해당 러너가 읽음",
+      "ci_jobs": [],
+      "dependencies": [],
+      "rule_ids": [],
+      "notes": "iOS app: ios-plan/ios-build/ios-app"
+    },
+    {
+      "test_id": "TST-004",
+      "path": "backend/pyproject.toml",
+      "category": "config-ci",
+      "kind": "config",
+      "test_case_count": 0,
+      "count_method": "설정/CI 자산 (케이스 없음)",
+      "run_command": "해당 러너가 읽음",
+      "ci_jobs": [],
+      "dependencies": [],
+      "rule_ids": [],
+      "notes": "pytest 설정 (pythonpath, live 마커), dev 의존성 pytest/ruff"
+    },
+    {
+      "test_id": "TST-005",
+      "path": "backend/scripts/benchmark.mjs",
+      "category": "backend-benchmark",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "벤치마크 러너 (테스트 아님)",
+      "run_command": "npm run ai:bench",
+      "ci_jobs": [],
+      "dependencies": [
+        "로컬 llama.cpp 서버"
+      ],
+      "rule_ids": [],
+      "notes": "CI 미연결 (수동 전용)"
+    },
+    {
+      "test_id": "TST-006",
+      "path": "backend/scripts/live-tests.mjs",
+      "category": "backend-pytest",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "러너 (pytest -m live 호출)",
+      "run_command": "npm run test:ai:live",
+      "ci_jobs": [],
+      "dependencies": [
+        "uv",
+        "Python 3.12",
+        "로컬 llama.cpp 서버",
+        "DONGNE_AI_LIVE=1"
+      ],
+      "rule_ids": [],
+      "notes": "CI 미연결 (수동 전용)"
+    },
+    {
+      "test_id": "TST-007",
+      "path": "backend/tests/conftest.py",
+      "category": "backend-pytest",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "테스트 없음 (anyio_backend fixture만)",
+      "run_command": "npm run test:ai-gateway 경유 자동 로드",
+      "ci_jobs": [
+        "checks.yml:ai-gateway"
+      ],
+      "dependencies": [
+        "uv",
+        "Python 3.12",
+        "backend/.venv (uv sync --locked)"
+      ],
+      "rule_ids": [],
+      "notes": "pytest fixture 파일"
+    },
+    {
+      "test_id": "TST-008",
+      "path": "backend/tests/test_gateway.py",
+      "category": "backend-pytest",
+      "kind": "test",
+      "test_case_count": 14,
+      "count_method": "def test_ 함수 수 (parametrize 4곳의 케이스 확장은 미반영; live 마커 2개는 DONGNE_AI_LIVE=1 없으면 skip)",
+      "run_command": "npm run test:ai-gateway = uv run --locked --project backend pytest backend/tests",
+      "ci_jobs": [
+        "checks.yml:ai-gateway"
+      ],
+      "dependencies": [
+        "uv",
+        "Python 3.12",
+        "backend/.venv (uv sync --locked)"
+      ],
+      "rule_ids": [
+        "AUTH-021"
+      ],
+      "notes": "live 케이스는 npm run test:ai:live (수동, 로컬 llama.cpp 필요)로만 실행"
+    },
+    {
+      "test_id": "TST-009",
+      "path": "backend/tests/test_intent_interpretation.py",
+      "category": "backend-pytest",
+      "kind": "test",
+      "test_case_count": 15,
+      "count_method": "def test_ 함수 수 (parametrize 2곳의 케이스 확장은 미반영; live 마커 2개는 DONGNE_AI_LIVE=1 없으면 skip)",
+      "run_command": "npm run test:ai-gateway = uv run --locked --project backend pytest backend/tests",
+      "ci_jobs": [
+        "checks.yml:ai-gateway"
+      ],
+      "dependencies": [
+        "uv",
+        "Python 3.12",
+        "backend/.venv (uv sync --locked)"
+      ],
+      "rule_ids": [],
+      "notes": "live 케이스는 npm run test:ai:live (수동, 로컬 llama.cpp 필요)로만 실행"
+    },
+    {
+      "test_id": "TST-010",
+      "path": "backend/tests/test_remote_inference.py",
+      "category": "backend-pytest",
+      "kind": "test",
+      "test_case_count": 8,
+      "count_method": "def test_ 함수 수 (parametrize 1곳의 케이스 확장은 미반영; live 마커 0개는 DONGNE_AI_LIVE=1 없으면 skip)",
+      "run_command": "npm run test:ai-gateway = uv run --locked --project backend pytest backend/tests",
+      "ci_jobs": [
+        "checks.yml:ai-gateway"
+      ],
+      "dependencies": [
+        "uv",
+        "Python 3.12",
+        "backend/.venv (uv sync --locked)"
+      ],
+      "rule_ids": [],
+      "notes": ""
+    },
+    {
+      "test_id": "TST-011",
+      "path": "docs/migration/phase2a/db-graph/tests/test_graph.py",
+      "category": "analysis-artifact",
+      "kind": "test",
+      "test_case_count": 6,
+      "count_method": "def test_ 함수 수",
+      "run_command": "UNKNOWN (문서 산출물 검증용, 등록된 실행 경로 없음)",
+      "ci_jobs": [],
+      "dependencies": [
+        "python3"
+      ],
+      "rule_ids": [],
+      "notes": "Phase 2A 분석 산출물 테스트; 제품 CI 미연결"
+    },
+    {
+      "test_id": "TST-012",
+      "path": "frontend/jest.config.cjs",
+      "category": "config-ci",
+      "kind": "config",
+      "test_case_count": 0,
+      "count_method": "설정/CI 자산 (케이스 없음)",
+      "run_command": "해당 러너가 읽음",
+      "ci_jobs": [],
+      "dependencies": [],
+      "rule_ids": [],
+      "notes": "preset jest-expo, testMatch '**/tests/**/*.test.ts?(x)'"
+    },
+    {
+      "test_id": "TST-013",
+      "path": "frontend/package.json",
+      "category": "config-ci",
+      "kind": "config",
+      "test_case_count": 0,
+      "count_method": "설정/CI 자산 (케이스 없음)",
+      "run_command": "해당 러너가 읽음",
+      "ci_jobs": [],
+      "dependencies": [],
+      "rule_ids": [],
+      "notes": "test:unit = jest --runInBand; jest/jest-expo devDependency"
+    },
+    {
+      "test_id": "TST-014",
+      "path": "frontend/src/features/social-profile/mock-accounts.ts",
+      "category": "frontend-mock",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "제품 코드 내 mock 데이터 (테스트 아님)",
+      "run_command": "제품 코드에서 import",
+      "ci_jobs": [],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "테스트 자산 아님 — mock 명칭 때문에 포함해 구분 기록"
+    },
+    {
+      "test_id": "TST-015",
+      "path": "frontend/tests/component/button.test.tsx",
+      "category": "frontend-component",
+      "kind": "test",
+      "test_case_count": 1,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs); 인라인 mock 사용 (jest.mock 1곳, jest.fn 1곳)"
+    },
+    {
+      "test_id": "TST-016",
+      "path": "frontend/tests/e2e/run.cjs",
+      "category": "browser-e2e",
+      "kind": "support",
+      "test_case_count": 1,
+      "count_method": "등록 시나리오 수 (scenarios = {socialing})",
+      "run_command": "npm run test:e2e (scripts/test-suite-catalog.mjs가 이 파일의 export로 e2e 카탈로그 구성)",
+      "ci_jobs": [
+        "checks.yml:e2e"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트",
+        "Playwright chromium",
+        "Expo web 서버 (격리 포트)"
+      ],
+      "rule_ids": [],
+      "notes": "러너/등록 파일; module.exports = 시나리오 이름 목록"
+    },
+    {
+      "test_id": "TST-017",
+      "path": "frontend/tests/e2e/socialing-db.mjs",
+      "category": "browser-e2e",
+      "kind": "test",
+      "test_case_count": 33,
+      "count_method": "명령형 시나리오: assert.* + rejected() 호출 수 (대리 지표)",
+      "run_command": "npm run test:e2e -- socialing (run.cjs 경유)",
+      "ci_jobs": [
+        "checks.yml:e2e"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트",
+        "Playwright chromium",
+        "Expo web 서버 (격리 포트)"
+      ],
+      "rule_ids": [
+        "AUTH-027",
+        "AUTH-057"
+      ],
+      "notes": "실행 코드 참조: frontend/tests/e2e/socialing.cjs, scripts/check-legacy.mjs"
+    },
+    {
+      "test_id": "TST-018",
+      "path": "frontend/tests/e2e/socialing-v15.cjs",
+      "category": "browser-e2e",
+      "kind": "test",
+      "test_case_count": 82,
+      "count_method": "명령형 시나리오: assert.* + rejected() 호출 수 (대리 지표)",
+      "run_command": "npm run test:e2e -- socialing (run.cjs 경유)",
+      "ci_jobs": [
+        "checks.yml:e2e"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트",
+        "Playwright chromium",
+        "Expo web 서버 (격리 포트)"
+      ],
+      "rule_ids": [
+        "AUTH-018",
+        "AUTH-029",
+        "AUTH-071",
+        "AUTH-072"
+      ],
+      "notes": "실행 코드 참조: frontend/tests/e2e/socialing.cjs, scripts/check-legacy.mjs"
+    },
+    {
+      "test_id": "TST-019",
+      "path": "frontend/tests/e2e/socialing.cjs",
+      "category": "browser-e2e",
+      "kind": "test",
+      "test_case_count": 32,
+      "count_method": "명령형 시나리오: assert.* + rejected() 호출 수 (대리 지표)",
+      "run_command": "npm run test:e2e -- socialing (run.cjs 경유)",
+      "ci_jobs": [
+        "checks.yml:e2e"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트",
+        "Playwright chromium",
+        "Expo web 서버 (격리 포트)"
+      ],
+      "rule_ids": [
+        "AUTH-003",
+        "AUTH-011",
+        "AUTH-071"
+      ],
+      "notes": "실행 코드 참조: frontend/tests/e2e/run.cjs, scripts/check-legacy.mjs"
+    },
+    {
+      "test_id": "TST-020",
+      "path": "frontend/tests/integration/discovery.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 23,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/social-groups.test.mjs"
+    },
+    {
+      "test_id": "TST-021",
+      "path": "frontend/tests/integration/fixtures.sql",
+      "category": "db-integration",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "fixture/seed 성격; 실행 코드 참조: frontend/tests/integration/meeting-proposals.mjs, frontend/tests/integration/social-groups.test.mjs, frontend/tests/integration/supplier-programs.mjs"
+    },
+    {
+      "test_id": "TST-022",
+      "path": "frontend/tests/integration/friend-group-commitment.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 55,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 2개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/friend-groups.mjs"
+    },
+    {
+      "test_id": "TST-023",
+      "path": "frontend/tests/integration/friend-group-first-activity.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 22,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/friend-groups.mjs"
+    },
+    {
+      "test_id": "TST-024",
+      "path": "frontend/tests/integration/friend-group-plans.sql",
+      "category": "db-upgrade",
+      "kind": "test",
+      "test_case_count": 0,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 0개",
+      "run_command": "node scripts/test-suites.mjs upgrade --plans (수동 전용, EXPLAIN 출력)",
+      "ci_jobs": [],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: scripts/test-suites.mjs"
+    },
+    {
+      "test_id": "TST-025",
+      "path": "frontend/tests/integration/friend-group-upgrade.sql",
+      "category": "db-upgrade",
+      "kind": "support",
+      "test_case_count": 1,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 2개",
+      "run_command": "node scripts/test-suites.mjs upgrade <v10..v17.0> (scripts/test-suites.mjs verifyUpgrade가 로드)",
+      "ci_jobs": [
+        "checks.yml:database-upgrade-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "fixture/seed 성격; 실행 코드 참조: scripts/test-suites.mjs"
+    },
+    {
+      "test_id": "TST-026",
+      "path": "frontend/tests/integration/friend-groups.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 369,
+      "count_method": "명령형 스위트: assert.* + rejected() 호출 수 (케이스 단위 아님, assertion 밀도 대리 지표; 루프/모드 분기 미반영)",
+      "run_command": "npm run test:db -- friend-groups (scripts/test-suite-catalog.mjs database 등록)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "CREDIT-001",
+        "CREDIT-003",
+        "CREDIT-005",
+        "CREDIT-009",
+        "CREDIT-012",
+        "CREDIT-016",
+        "CREDIT-020",
+        "SAFETY-001",
+        "SAFETY-005",
+        "SAFETY-006",
+        "SAFETY-009",
+        "SAFETY-010",
+        "SAFETY-014",
+        "SAFETY-015",
+        "SAFETY-016",
+        "SAFETY-017",
+        "SAFETY-018",
+        "SAFETY-054",
+        "SAFETY-078"
+      ],
+      "notes": "카탈로그 스위트: friend-groups (+socialing-team/socialing/group-commitment/friend-group-conversation 모드); 실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-027",
+      "path": "frontend/tests/integration/group-history-fixture.sql",
+      "category": "db-upgrade",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "node scripts/test-suites.mjs upgrade <v10..v17.0> (scripts/test-suites.mjs verifyUpgrade가 로드); database 스위트 셋업 fixture로도 로드",
+      "ci_jobs": [
+        "checks.yml:database-upgrade-shards",
+        "checks.yml:database-integration-shards (셋업)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "fixture/seed 성격; 실행 코드 참조: scripts/test-suites.mjs"
+    },
+    {
+      "test_id": "TST-028",
+      "path": "frontend/tests/integration/group-journey.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 48,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "SAFETY-009"
+      ],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/social-groups.test.mjs"
+    },
+    {
+      "test_id": "TST-029",
+      "path": "frontend/tests/integration/group-recruitment.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 60,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/social-groups.test.mjs"
+    },
+    {
+      "test_id": "TST-030",
+      "path": "frontend/tests/integration/intent-catalog.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 34,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/social-groups.test.mjs"
+    },
+    {
+      "test_id": "TST-031",
+      "path": "frontend/tests/integration/kakao-transit.test.mjs",
+      "category": "frontend-integration-node",
+      "kind": "test",
+      "test_case_count": 3,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (node:test)",
+      "run_command": "npm test (루트 package.json의 node --test 목록에 명시)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "실행 코드 참조: package.json"
+    },
+    {
+      "test_id": "TST-032",
+      "path": "frontend/tests/integration/legacy-api.sql",
+      "category": "db-legacy",
+      "kind": "test",
+      "test_case_count": 6,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "node scripts/test-suites.mjs legacy 및 database 스위트 셋업/upgrade 검증에서 psql 로드",
+      "ci_jobs": [
+        "checks.yml:quality (legacy 스텝)",
+        "checks.yml:database-integration-shards (셋업)",
+        "checks.yml:database-upgrade-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: scripts/check-legacy.mjs, scripts/test-suites.mjs"
+    },
+    {
+      "test_id": "TST-033",
+      "path": "frontend/tests/integration/legacy-catalog.sql",
+      "category": "db-legacy",
+      "kind": "test",
+      "test_case_count": 70,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 5개",
+      "run_command": "node scripts/test-suites.mjs legacy 및 database 스위트 셋업/upgrade 검증에서 psql 로드",
+      "ci_jobs": [
+        "checks.yml:quality (legacy 스텝)",
+        "checks.yml:database-integration-shards (셋업)",
+        "checks.yml:database-upgrade-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: scripts/check-legacy.mjs, scripts/test-suites.mjs"
+    },
+    {
+      "test_id": "TST-034",
+      "path": "frontend/tests/integration/legacy-fixtures.mjs",
+      "category": "db-legacy",
+      "kind": "test",
+      "test_case_count": 40,
+      "count_method": "명령형 스크립트: assert.* + rejected() 호출 수 (대리 지표)",
+      "run_command": "npm run test:legacy / node scripts/test-suites.mjs legacy",
+      "ci_jobs": [
+        "checks.yml:quality (legacy 스텝)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트",
+        "scripts/cleanup-legacy.mjs (검증 대상)"
+      ],
+      "rule_ids": [
+        "SAFETY-002"
+      ],
+      "notes": "실행 코드 참조: scripts/check-legacy.mjs, scripts/test-suites.mjs"
+    },
+    {
+      "test_id": "TST-035",
+      "path": "frontend/tests/integration/meeting-intents.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 31,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/social-groups.test.mjs"
+    },
+    {
+      "test_id": "TST-036",
+      "path": "frontend/tests/integration/meeting-proposal-benchmark.sql",
+      "category": "db-benchmark",
+      "kind": "test",
+      "test_case_count": 2,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 2개",
+      "run_command": "npm run test:benchmark -- <suite> 경유 로드 (수동 전용)",
+      "ci_jobs": [],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/meeting-proposals.mjs"
+    },
+    {
+      "test_id": "TST-037",
+      "path": "frontend/tests/integration/meeting-proposal-fixtures.sql",
+      "category": "db-integration",
+      "kind": "support",
+      "test_case_count": 1,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "fixture/seed 성격; 실행 코드 참조: frontend/tests/integration/meeting-proposals.mjs, frontend/tests/integration/supplier-programs.mjs"
+    },
+    {
+      "test_id": "TST-038",
+      "path": "frontend/tests/integration/meeting-proposals.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 5,
+      "count_method": "명령형 스위트: assert.* + rejected() 호출 수 (케이스 단위 아님, assertion 밀도 대리 지표; 루프/모드 분기 미반영)",
+      "run_command": "npm run test:db -- meeting-proposals (scripts/test-suite-catalog.mjs database 등록)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "카탈로그 스위트: meeting-proposals; 실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-039",
+      "path": "frontend/tests/integration/meeting-proposals.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 46,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/meeting-proposals.mjs"
+    },
+    {
+      "test_id": "TST-040",
+      "path": "frontend/tests/integration/native-text.test.mjs",
+      "category": "frontend-integration-node",
+      "kind": "test",
+      "test_case_count": 1,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (node:test)",
+      "run_command": "npm test (루트 package.json의 node --test 목록에 명시)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "실행 코드 참조: package.json"
+    },
+    {
+      "test_id": "TST-041",
+      "path": "frontend/tests/integration/people-search-benchmark-fixtures.sql",
+      "category": "db-benchmark",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 0개",
+      "run_command": "npm run test:benchmark -- <suite> 경유 로드 (수동 전용)",
+      "ci_jobs": [],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "fixture/seed 성격; 실행 코드 참조: frontend/tests/integration/supplier-programs.mjs"
+    },
+    {
+      "test_id": "TST-042",
+      "path": "frontend/tests/integration/pilot-payments.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 76,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "CREDIT-013",
+        "CREDIT-020"
+      ],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/friend-groups.mjs"
+    },
+    {
+      "test_id": "TST-043",
+      "path": "frontend/tests/integration/pilot-providers.test.mjs",
+      "category": "frontend-integration-node",
+      "kind": "test",
+      "test_case_count": 3,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (node:test)",
+      "run_command": "npm test (루트 package.json의 node --test 목록에 명시)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [
+        "AUTH-031",
+        "AUTH-040",
+        "AUTH-041",
+        "AUTH-046",
+        "AUTH-053"
+      ],
+      "notes": "실행 코드 참조: package.json"
+    },
+    {
+      "test_id": "TST-044",
+      "path": "frontend/tests/integration/pilot-readiness.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 23,
+      "count_method": "명령형 스위트: assert.* + rejected() 호출 수 (케이스 단위 아님, assertion 밀도 대리 지표; 루프/모드 분기 미반영)",
+      "run_command": "npm run test:db -- pilot-readiness (scripts/test-suite-catalog.mjs database 등록)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "AUTH-022",
+        "AUTH-024",
+        "AUTH-031",
+        "AUTH-035",
+        "AUTH-037",
+        "AUTH-038",
+        "AUTH-039",
+        "AUTH-043",
+        "AUTH-044",
+        "AUTH-045",
+        "AUTH-047",
+        "AUTH-049",
+        "AUTH-050",
+        "AUTH-058",
+        "AUTH-063",
+        "AUTH-064",
+        "AUTH-067",
+        "AUTH-069",
+        "AUTH-078",
+        "SAFETY-036"
+      ],
+      "notes": "카탈로그 스위트: pilot-readiness; 실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-045",
+      "path": "frontend/tests/integration/pilot-web-security.mjs",
+      "category": "web-security",
+      "kind": "test",
+      "test_case_count": 22,
+      "count_method": "명령형 스크립트: assert.* 호출 수 (케이스 단위 아님, assertion 밀도 대리 지표)",
+      "run_command": "npm run test:security:web (Playwright 1.65.2)",
+      "ci_jobs": [
+        "checks.yml:e2e (web_security 스텝, FAST_CHECK_SUITE=web-security)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "Playwright chromium",
+        "합성 HTTPS 경로/로컬 서버"
+      ],
+      "rule_ids": [
+        "AUTH-007"
+      ],
+      "notes": "실행 코드 참조: package.json"
+    },
+    {
+      "test_id": "TST-046",
+      "path": "frontend/tests/integration/portone-payment.test.mjs",
+      "category": "frontend-integration-node",
+      "kind": "test",
+      "test_case_count": 4,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (node:test)",
+      "run_command": "npm test (루트 package.json의 node --test 목록에 명시)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [
+        "AUTH-056"
+      ],
+      "notes": "실행 코드 참조: package.json"
+    },
+    {
+      "test_id": "TST-047",
+      "path": "frontend/tests/integration/pre-upgrade-intent.sql",
+      "category": "db-upgrade",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 0개",
+      "run_command": "node scripts/test-suites.mjs upgrade <v10..v17.0> (scripts/test-suites.mjs verifyUpgrade가 로드)",
+      "ci_jobs": [
+        "checks.yml:database-upgrade-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "fixture/seed 성격; 실행 코드 참조: scripts/check-legacy.mjs, scripts/test-suites.mjs"
+    },
+    {
+      "test_id": "TST-048",
+      "path": "frontend/tests/integration/program-enrollment.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 58,
+      "count_method": "명령형 스위트: assert.* + rejected() 호출 수 (케이스 단위 아님, assertion 밀도 대리 지표; 루프/모드 분기 미반영)",
+      "run_command": "npm run test:db -- program-enrollment (scripts/test-suite-catalog.mjs database 등록)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "카탈로그 스위트: program-enrollment; 실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-049",
+      "path": "frontend/tests/integration/public-experiences.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 18,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 12개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/meeting-proposals.mjs"
+    },
+    {
+      "test_id": "TST-050",
+      "path": "frontend/tests/integration/push-avatar.swift",
+      "category": "native-swift-payload",
+      "kind": "test",
+      "test_case_count": 6,
+      "count_method": "Swift main 스크립트: 테이블 케이스 5 + precondition 1 = 6 (XCTest 아님)",
+      "run_command": "swiftc frontend/plugins/reel-communication-notifications/ios/AvatarReference.swift frontend/tests/integration/push-avatar.swift 후 실행 (.github/workflows/checks.yml native-extension)",
+      "ci_jobs": [
+        "checks.yml:native-extension"
+      ],
+      "dependencies": [
+        "macOS",
+        "Xcode/swiftc",
+        "node (타임스탬프 인자 생성)"
+      ],
+      "rule_ids": [],
+      "notes": "실행 코드 참조: .github/workflows/checks.yml"
+    },
+    {
+      "test_id": "TST-051",
+      "path": "frontend/tests/integration/push-lifecycle.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 70,
+      "count_method": "명령형 스위트: assert.* + rejected() 호출 수 (케이스 단위 아님, assertion 밀도 대리 지표; 루프/모드 분기 미반영)",
+      "run_command": "npm run test:db -- push-lifecycle (scripts/test-suite-catalog.mjs database 등록)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "PUSH-002",
+        "PUSH-005",
+        "PUSH-010",
+        "PUSH-011",
+        "PUSH-012",
+        "PUSH-013",
+        "PUSH-014",
+        "PUSH-015",
+        "PUSH-017",
+        "PUSH-019",
+        "PUSH-021",
+        "PUSH-022",
+        "PUSH-023",
+        "PUSH-024",
+        "PUSH-027",
+        "PUSH-030",
+        "PUSH-031",
+        "PUSH-032",
+        "PUSH-034",
+        "PUSH-036",
+        "PUSH-037",
+        "PUSH-038",
+        "PUSH-041",
+        "PUSH-043",
+        "PUSH-048",
+        "PUSH-049",
+        "PUSH-050",
+        "PUSH-053",
+        "PUSH-056",
+        "PUSH-063",
+        "SAFETY-037",
+        "SAFETY-075"
+      ],
+      "notes": "카탈로그 스위트: push-lifecycle; 실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-052",
+      "path": "frontend/tests/integration/push-plugin.test.mjs",
+      "category": "frontend-integration-node",
+      "kind": "test",
+      "test_case_count": 4,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (node:test)",
+      "run_command": "npm test (루트 package.json의 node --test 목록에 명시)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "실행 코드 참조: package.json"
+    },
+    {
+      "test_id": "TST-053",
+      "path": "frontend/tests/integration/recruitment-concurrency.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 5,
+      "count_method": "명령형 스크립트: assert.* + rejected() 호출 수 (대리 지표)",
+      "run_command": "social-groups.test.mjs가 자식 프로세스로 실행 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (social-groups 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "실행 코드 참조: frontend/tests/integration/social-groups.test.mjs"
+    },
+    {
+      "test_id": "TST-054",
+      "path": "frontend/tests/integration/recruitment-fixture.sql",
+      "category": "db-integration",
+      "kind": "support",
+      "test_case_count": 2,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "fixture/seed 성격; 실행 코드 참조: frontend/tests/integration/supplier-programs.mjs"
+    },
+    {
+      "test_id": "TST-055",
+      "path": "frontend/tests/integration/release-security-inventory.sql",
+      "category": "db-integration",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 0개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "fixture/seed 성격; 실행 코드 참조: frontend/tests/integration/release-security.mjs"
+    },
+    {
+      "test_id": "TST-056",
+      "path": "frontend/tests/integration/release-security.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 0,
+      "count_method": "명령형 스위트: assert.* + rejected() 호출 수 (케이스 단위 아님, assertion 밀도 대리 지표; 루프/모드 분기 미반영)",
+      "run_command": "npm run test:db -- release-security (scripts/test-suite-catalog.mjs database 등록)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "카탈로그 스위트: release-security; 실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-057",
+      "path": "frontend/tests/integration/release-security.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 34,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 9개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "AUTH-019",
+        "AUTH-022",
+        "AUTH-075",
+        "AUTH-078",
+        "SAFETY-007",
+        "SAFETY-012",
+        "SAFETY-019",
+        "SAFETY-072",
+        "TEAM-009",
+        "TEAM-025"
+      ],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/release-security.mjs"
+    },
+    {
+      "test_id": "TST-058",
+      "path": "frontend/tests/integration/situation-cards.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 31,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/social-groups.test.mjs"
+    },
+    {
+      "test_id": "TST-059",
+      "path": "frontend/tests/integration/social-groups.test.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 1,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (node:test; 하위 SQL 파일을 psql로 로드)",
+      "run_command": "npm run test:db -- social-groups (node --test --test-force-exit, scripts/test-suite-catalog.mjs)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "AUTH-014",
+        "AUTH-023",
+        "AUTH-024",
+        "AUTH-025",
+        "AUTH-026",
+        "AUTH-027",
+        "AUTH-028",
+        "AUTH-054",
+        "AUTH-057",
+        "AUTH-059",
+        "AUTH-065",
+        "AUTH-066",
+        "SAFETY-004",
+        "SAFETY-008",
+        "SAFETY-009",
+        "SAFETY-011",
+        "SAFETY-013",
+        "SAFETY-034",
+        "SAFETY-048",
+        "SAFETY-062"
+      ],
+      "notes": "실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-060",
+      "path": "frontend/tests/integration/social-privacy.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 43,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 2개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "SAFETY-045",
+        "SAFETY-050",
+        "SAFETY-053",
+        "SAFETY-055"
+      ],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/social-groups.test.mjs"
+    },
+    {
+      "test_id": "TST-061",
+      "path": "frontend/tests/integration/socialing-benchmark-profiles.sql",
+      "category": "db-benchmark",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 0개",
+      "run_command": "npm run test:benchmark -- <suite> 경유 로드 (수동 전용)",
+      "ci_jobs": [],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "fixture/seed 성격; 실행 코드 참조: frontend/tests/integration/friend-groups.mjs, frontend/tests/integration/v15-rounds.mjs"
+    },
+    {
+      "test_id": "TST-062",
+      "path": "frontend/tests/integration/socialing-benchmark-quality.sql",
+      "category": "db-benchmark",
+      "kind": "test",
+      "test_case_count": 1,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "npm run test:benchmark -- <suite> 경유 로드 (수동 전용)",
+      "ci_jobs": [],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/friend-groups.mjs"
+    },
+    {
+      "test_id": "TST-063",
+      "path": "frontend/tests/integration/socialing-benchmark.sql",
+      "category": "db-benchmark",
+      "kind": "test",
+      "test_case_count": 3,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 2개",
+      "run_command": "npm run test:benchmark -- <suite> 경유 로드 (수동 전용)",
+      "ci_jobs": [],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/friend-groups.mjs"
+    },
+    {
+      "test_id": "TST-064",
+      "path": "frontend/tests/integration/story-lifecycle.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 27,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/social-groups.test.mjs"
+    },
+    {
+      "test_id": "TST-065",
+      "path": "frontend/tests/integration/story-opportunities.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 19,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "상위 mjs 스위트가 psql로 로드 (직접 등록 없음)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards (상위 스위트 경유)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/meeting-proposals.mjs"
+    },
+    {
+      "test_id": "TST-066",
+      "path": "frontend/tests/integration/supplier-programs.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 376,
+      "count_method": "명령형 스위트: assert.* + rejected() 호출 수 (케이스 단위 아님, assertion 밀도 대리 지표; 루프/모드 분기 미반영)",
+      "run_command": "npm run test:db -- supplier-direct-meetings (scripts/test-suite-catalog.mjs database 등록)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "SAFETY-042",
+        "SAFETY-043",
+        "SAFETY-049",
+        "SAFETY-079"
+      ],
+      "notes": "카탈로그 스위트: supplier-direct-meetings (+joint-enrollment/activity-connections/community-quality 모드); 실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-067",
+      "path": "frontend/tests/integration/team-onboarding.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 41,
+      "count_method": "명령형 스위트: assert.* + rejected() 호출 수 (케이스 단위 아님, assertion 밀도 대리 지표; 루프/모드 분기 미반영)",
+      "run_command": "npm run test:db -- team-onboarding (scripts/test-suite-catalog.mjs database 등록)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "CREDIT-002",
+        "SAFETY-052",
+        "TEAM-001",
+        "TEAM-002",
+        "TEAM-003",
+        "TEAM-004",
+        "TEAM-005",
+        "TEAM-008",
+        "TEAM-009",
+        "TEAM-025",
+        "TEAM-029"
+      ],
+      "notes": "카탈로그 스위트: team-onboarding; 실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-068",
+      "path": "frontend/tests/integration/test-stack-isolation.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 6,
+      "count_method": "명령형 스위트: assert.* + rejected() 호출 수 (케이스 단위 아님, assertion 밀도 대리 지표; 루프/모드 분기 미반영)",
+      "run_command": "npm run test:db -- test-stack-isolation (scripts/test-suite-catalog.mjs database 등록)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "카탈로그 스위트: test-stack-isolation; 실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-069",
+      "path": "frontend/tests/integration/v15-commitments.sql",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 88,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "npm run test:db -- v15-commitments (카탈로그에 SQL 파일 직접 등록, psql 실행)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "CREDIT-001",
+        "CREDIT-002",
+        "CREDIT-004",
+        "CREDIT-006",
+        "CREDIT-007",
+        "CREDIT-010",
+        "CREDIT-011",
+        "CREDIT-012",
+        "CREDIT-013",
+        "CREDIT-014",
+        "CREDIT-015",
+        "CREDIT-018",
+        "CREDIT-020",
+        "SAFETY-014",
+        "SAFETY-035",
+        "SAFETY-051"
+      ],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-070",
+      "path": "frontend/tests/integration/v15-round-benchmark.sql",
+      "category": "db-benchmark",
+      "kind": "test",
+      "test_case_count": 0,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 0개",
+      "run_command": "npm run test:benchmark -- <suite> 경유 로드 (수동 전용)",
+      "ci_jobs": [],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "assertion 포함 SQL; 실행 코드 참조: frontend/tests/integration/v15-rounds.mjs"
+    },
+    {
+      "test_id": "TST-071",
+      "path": "frontend/tests/integration/v15-rounds.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 86,
+      "count_method": "명령형 스위트: assert.* + rejected() 호출 수 (케이스 단위 아님, assertion 밀도 대리 지표; 루프/모드 분기 미반영)",
+      "run_command": "npm run test:db -- v15-rounds (scripts/test-suite-catalog.mjs database 등록)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "AUTH-030",
+        "AUTH-074",
+        "CREDIT-008",
+        "SAFETY-040",
+        "SAFETY-052",
+        "SAFETY-058",
+        "SAFETY-069",
+        "TEAM-006",
+        "TEAM-007",
+        "TEAM-009",
+        "TEAM-010",
+        "TEAM-011",
+        "TEAM-013",
+        "TEAM-014",
+        "TEAM-015",
+        "TEAM-016",
+        "TEAM-017",
+        "TEAM-018",
+        "TEAM-019",
+        "TEAM-020",
+        "TEAM-021",
+        "TEAM-022",
+        "TEAM-023",
+        "TEAM-024",
+        "TEAM-025",
+        "TEAM-027"
+      ],
+      "notes": "카탈로그 스위트: v15-rounds; 실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-072",
+      "path": "frontend/tests/integration/v16-moments.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 97,
+      "count_method": "명령형 스위트: assert.* + rejected() 호출 수 (케이스 단위 아님, assertion 밀도 대리 지표; 루프/모드 분기 미반영)",
+      "run_command": "npm run test:db -- v16-moments (scripts/test-suite-catalog.mjs database 등록)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "CREDIT-005",
+        "SAFETY-020",
+        "SAFETY-021",
+        "SAFETY-022",
+        "SAFETY-023",
+        "SAFETY-024",
+        "SAFETY-025",
+        "SAFETY-026",
+        "SAFETY-027",
+        "SAFETY-028",
+        "SAFETY-029",
+        "SAFETY-030",
+        "SAFETY-031",
+        "SAFETY-032",
+        "SAFETY-033",
+        "SAFETY-039",
+        "SAFETY-041",
+        "SAFETY-046",
+        "SAFETY-060",
+        "SAFETY-064"
+      ],
+      "notes": "카탈로그 스위트: v16-moments; 실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-073",
+      "path": "frontend/tests/integration/v16-notifications.mjs",
+      "category": "db-integration",
+      "kind": "test",
+      "test_case_count": 33,
+      "count_method": "명령형 스위트: assert.* + rejected() 호출 수 (케이스 단위 아님, assertion 밀도 대리 지표; 루프/모드 분기 미반영)",
+      "run_command": "npm run test:db -- v16-notifications (scripts/test-suite-catalog.mjs database 등록)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [
+        "PUSH-004",
+        "PUSH-006",
+        "PUSH-017",
+        "PUSH-020",
+        "PUSH-026",
+        "PUSH-029",
+        "PUSH-036",
+        "PUSH-061",
+        "PUSH-064"
+      ],
+      "notes": "카탈로그 스위트: v16-notifications; 실행 코드 참조: scripts/test-suite-catalog.mjs"
+    },
+    {
+      "test_id": "TST-074",
+      "path": "frontend/tests/integration/v16-upgrade-fixture.sql",
+      "category": "db-upgrade",
+      "kind": "support",
+      "test_case_count": 1,
+      "count_method": "SQL: 행 시작 assert + raise exception 수 (assertion 대리 지표); DO 블록 1개",
+      "run_command": "node scripts/test-suites.mjs upgrade <v10..v17.0> (scripts/test-suites.mjs verifyUpgrade가 로드)",
+      "ci_jobs": [
+        "checks.yml:database-upgrade-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "fixture/seed 성격; 실행 코드 참조: scripts/test-suites.mjs"
+    },
+    {
+      "test_id": "TST-075",
+      "path": "frontend/tests/integration/webhook.test.mjs",
+      "category": "frontend-integration-node",
+      "kind": "test",
+      "test_case_count": 1,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (node:test)",
+      "run_command": "npm test (루트 package.json의 node --test 목록에 명시)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "실행 코드 참조: package.json, scripts/ci-checks.test.mjs"
+    },
+    {
+      "test_id": "TST-076",
+      "path": "frontend/tests/unit/account-cache.integration.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 6,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [
+        "AUTH-018"
+      ],
+      "notes": "describe 1개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs); 파일명은 integration이나 unit 디렉터리에 있어 Jest로 실행됨"
+    },
+    {
+      "test_id": "TST-077",
+      "path": "frontend/tests/unit/account-queries.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 3,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [],
+      "notes": "describe 1개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-078",
+      "path": "frontend/tests/unit/ai-chat.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 1,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-079",
+      "path": "frontend/tests/unit/auth-config.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 5,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [
+        "AUTH-005",
+        "AUTH-008",
+        "AUTH-011"
+      ],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-080",
+      "path": "frontend/tests/unit/auth-intent.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 9,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [
+        "AUTH-001",
+        "AUTH-002",
+        "AUTH-003",
+        "AUTH-009",
+        "AUTH-012"
+      ],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-081",
+      "path": "frontend/tests/unit/env-validation.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 5,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [
+        "AUTH-005"
+      ],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-082",
+      "path": "frontend/tests/unit/format.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 3,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-083",
+      "path": "frontend/tests/unit/friend-invite.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 4,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-084",
+      "path": "frontend/tests/unit/location.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 7,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-085",
+      "path": "frontend/tests/unit/meetings.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 2,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-086",
+      "path": "frontend/tests/unit/moment-reactions.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 5,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs); 인라인 mock 사용 (jest.mock 0곳, jest.fn 6곳)"
+    },
+    {
+      "test_id": "TST-087",
+      "path": "frontend/tests/unit/oauth-flow.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 2,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [
+        "AUTH-002",
+        "AUTH-004"
+      ],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs); 인라인 mock 사용 (jest.mock 1곳, jest.fn 3곳)"
+    },
+    {
+      "test_id": "TST-088",
+      "path": "frontend/tests/unit/pass-attempt.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 4,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [
+        "AUTH-035",
+        "AUTH-036",
+        "AUTH-052",
+        "AUTH-053"
+      ],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-089",
+      "path": "frontend/tests/unit/push-contract.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 12,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [
+        "PUSH-001",
+        "PUSH-053",
+        "PUSH-054",
+        "SAFETY-038"
+      ],
+      "notes": "describe 4개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-090",
+      "path": "frontend/tests/unit/push-registration.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 2,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [
+        "PUSH-009",
+        "PUSH-011",
+        "PUSH-016"
+      ],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs); 인라인 mock 사용 (jest.mock 8곳, jest.fn 2곳)"
+    },
+    {
+      "test_id": "TST-091",
+      "path": "frontend/tests/unit/rpc-types.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 1,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [],
+      "notes": "describe 1개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-092",
+      "path": "frontend/tests/unit/session-storage.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 7,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [
+        "AUTH-016",
+        "AUTH-017",
+        "AUTH-018"
+      ],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-093",
+      "path": "frontend/tests/unit/socialing-home-state.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 5,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-094",
+      "path": "frontend/tests/unit/socialing-round-review.test.tsx",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 6,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs); 인라인 mock 사용 (jest.mock 3곳, jest.fn 0곳)"
+    },
+    {
+      "test_id": "TST-095",
+      "path": "frontend/tests/unit/story-opportunities.test.ts",
+      "category": "frontend-unit",
+      "kind": "test",
+      "test_case_count": 2,
+      "count_method": "정규식: 행 시작 it(/test( 선언 수 (describe 제외; it.each 등 변형 포함, 동적 생성 케이스는 미반영)",
+      "run_command": "npm run test:unit (루트) = jest --runInBand (frontend/package.json)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트: npm run test → test:unit)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "jest-expo preset"
+      ],
+      "rule_ids": [],
+      "notes": "describe 0개; jest testMatch '**/tests/**/*.test.ts?(x)' (frontend/jest.config.cjs)"
+    },
+    {
+      "test_id": "TST-096",
+      "path": "infrastructure/supabase/config.toml",
+      "category": "config-ci",
+      "kind": "config",
+      "test_case_count": 0,
+      "count_method": "설정/CI 자산 (케이스 없음)",
+      "run_command": "해당 러너가 읽음",
+      "ci_jobs": [],
+      "dependencies": [],
+      "rule_ids": [],
+      "notes": "로컬 Supabase 스택 설정 (테스트 스택 복사 대상)"
+    },
+    {
+      "test_id": "TST-097",
+      "path": "infrastructure/supabase/fixtures/demo/socialing.sql",
+      "category": "db-fixture",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "seed fixture (assert 언급은 주석뿐)",
+      "run_command": "scripts/demo.mjs가 로드 (데모 seed)",
+      "ci_jobs": [],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "데모 fixture; check-legacy.mjs가 fixtures 디렉터리 구성을 검사"
+    },
+    {
+      "test_id": "TST-098",
+      "path": "infrastructure/supabase/functions/_shared/pilot-monitoring.test.ts",
+      "category": "edge-function",
+      "kind": "test",
+      "test_case_count": 1,
+      "count_method": "Deno.test 선언 수",
+      "run_command": "deno test --no-lock --node-modules-dir=none (.github/workflows/checks.yml quality edge 스텝)",
+      "ci_jobs": [
+        "checks.yml:quality (edge 스텝)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "Deno 2.9.9"
+      ],
+      "rule_ids": [],
+      "notes": "Edge 함수 9개 중 테스트 보유는 pilot-payments/_shared 일부뿐"
+    },
+    {
+      "test_id": "TST-099",
+      "path": "infrastructure/supabase/functions/_shared/push-delivery.test.ts",
+      "category": "edge-function",
+      "kind": "test",
+      "test_case_count": 10,
+      "count_method": "node:test; Deno 아님 선언 수",
+      "run_command": "npm test (루트 package.json node --test 목록)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [
+        "PUSH-002",
+        "PUSH-039",
+        "PUSH-040",
+        "PUSH-046",
+        "PUSH-047",
+        "PUSH-052",
+        "SAFETY-075"
+      ],
+      "notes": "Edge 함수 9개 중 테스트 보유는 pilot-payments/_shared 일부뿐"
+    },
+    {
+      "test_id": "TST-100",
+      "path": "infrastructure/supabase/functions/pilot-payments/webhook.test.ts",
+      "category": "edge-function",
+      "kind": "test",
+      "test_case_count": 2,
+      "count_method": "Deno.test 선언 수",
+      "run_command": "deno test --no-lock --node-modules-dir=none (.github/workflows/checks.yml quality edge 스텝)",
+      "ci_jobs": [
+        "checks.yml:quality (edge 스텝)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)",
+        "Deno 2.9.9"
+      ],
+      "rule_ids": [],
+      "notes": "Edge 함수 9개 중 테스트 보유는 pilot-payments/_shared 일부뿐"
+    },
+    {
+      "test_id": "TST-101",
+      "path": "ios/Reel.xcodeproj/xcshareddata/xcschemes/Reel.xcscheme",
+      "category": "config-ci",
+      "kind": "config",
+      "test_case_count": 0,
+      "count_method": "설정/CI 자산 (케이스 없음)",
+      "run_command": "해당 러너가 읽음",
+      "ci_jobs": [],
+      "dependencies": [],
+      "rule_ids": [],
+      "notes": "Xcode scheme (ReelTests/ReelUITests 연결)"
+    },
+    {
+      "test_id": "TST-102",
+      "path": "ios/ReelTests/OnboardingModelTests.swift",
+      "category": "swift-unit",
+      "kind": "test",
+      "test_case_count": 36,
+      "count_method": "func test* 메서드 수 (XCTest)",
+      "run_command": "xcodebuild test-without-building -project ios/Reel.xcodeproj -scheme Reel (.github/workflows/ios-app.yml)",
+      "ci_jobs": [
+        "ios-app.yml:ios-build (ReelTests 항상 포함)"
+      ],
+      "dependencies": [
+        "macOS",
+        "Xcode 26",
+        "iOS Simulator"
+      ],
+      "rule_ids": [
+        "AUTH-044",
+        "AUTH-070"
+      ],
+      "notes": ""
+    },
+    {
+      "test_id": "TST-103",
+      "path": "ios/ReelTests/OnboardingServiceTests.swift",
+      "category": "swift-unit",
+      "kind": "test",
+      "test_case_count": 15,
+      "count_method": "func test* 메서드 수 (XCTest)",
+      "run_command": "xcodebuild test-without-building -project ios/Reel.xcodeproj -scheme Reel (.github/workflows/ios-app.yml)",
+      "ci_jobs": [
+        "ios-app.yml:ios-build (ReelTests 항상 포함)"
+      ],
+      "dependencies": [
+        "macOS",
+        "Xcode 26",
+        "iOS Simulator"
+      ],
+      "rule_ids": [
+        "AUTH-013",
+        "AUTH-033"
+      ],
+      "notes": ""
+    },
+    {
+      "test_id": "TST-104",
+      "path": "ios/ReelUITests/OnboardingSmokeTests.swift",
+      "category": "swift-ui",
+      "kind": "test",
+      "test_case_count": 4,
+      "count_method": "func test* 메서드 수 (XCTest)",
+      "run_command": "xcodebuild test-without-building -project ios/Reel.xcodeproj -scheme Reel (.github/workflows/ios-app.yml)",
+      "ci_jobs": [
+        "ios-app.yml:ios-build (ios_ui 선택 시에만 ReelUITests 포함)"
+      ],
+      "dependencies": [
+        "macOS",
+        "Xcode 26",
+        "iOS Simulator"
+      ],
+      "rule_ids": [],
+      "notes": ""
+    },
+    {
+      "test_id": "TST-105",
+      "path": "package.json",
+      "category": "config-ci",
+      "kind": "config",
+      "test_case_count": 0,
+      "count_method": "설정/CI 자산 (케이스 없음)",
+      "run_command": "해당 러너가 읽음",
+      "ci_jobs": [],
+      "dependencies": [],
+      "rule_ids": [],
+      "notes": "루트 npm scripts: test/test:unit/test:db/test:e2e/test:legacy/test:security:web/test:ai-gateway/test:benchmark 등 등록"
+    },
+    {
+      "test_id": "TST-106",
+      "path": "scripts/app-links.test.mjs",
+      "category": "scripts-unit",
+      "kind": "test",
+      "test_case_count": 3,
+      "count_method": "행 시작 it(/test( 선언 수 (node:test)",
+      "run_command": "npm test (루트 package.json node --test 목록)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": ""
+    },
+    {
+      "test_id": "TST-107",
+      "path": "scripts/audit-db-functions.mjs",
+      "category": "db-integration",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "지원 자산 (케이스 없음)",
+      "run_command": "node scripts/audit-db-functions.mjs (수동 감사)",
+      "ci_jobs": [],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "읽기 전용 카탈로그 감사, CI 미연결"
+    },
+    {
+      "test_id": "TST-108",
+      "path": "scripts/build-pilot-web.test.mjs",
+      "category": "scripts-unit",
+      "kind": "test",
+      "test_case_count": 4,
+      "count_method": "행 시작 it(/test( 선언 수 (node:test)",
+      "run_command": "npm test (루트 package.json node --test 목록)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [
+        "AUTH-006"
+      ],
+      "notes": ""
+    },
+    {
+      "test_id": "TST-109",
+      "path": "scripts/check-design.mjs",
+      "category": "ci-structure",
+      "kind": "test",
+      "test_case_count": 4,
+      "count_method": "행 시작 test( 선언 수 (루프 내 동적 생성 포함 가능성 — 정적 카운트는 하한)",
+      "run_command": "npm run test:design = node --test scripts/check-design.mjs",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "디자인 토큰 대비 검사"
+    },
+    {
+      "test_id": "TST-110",
+      "path": "scripts/check-imports.mjs",
+      "category": "ci-structure",
+      "kind": "test",
+      "test_case_count": 0,
+      "count_method": "명령형 검사 스크립트: assert.* 호출 수 (대리 지표)",
+      "run_command": "npm run test:structure (및 test:legacy의 --reachable)",
+      "ci_jobs": [
+        "checks.yml:quality (static/docs 스위트)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "구조/순환 의존성/도달 가능성 검사 (명령형, 케이스 단위 없음)"
+    },
+    {
+      "test_id": "TST-111",
+      "path": "scripts/check-legacy.mjs",
+      "category": "ci-structure",
+      "kind": "test",
+      "test_case_count": 8,
+      "count_method": "명령형 검사 스크립트: assert.* 호출 수 (대리 지표)",
+      "run_command": "node scripts/check-legacy.mjs (npm run test:legacy 첫 단계)",
+      "ci_jobs": [
+        "checks.yml:quality (static/docs 스위트)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "legacy 텍스트/카탈로그 정적 검사"
+    },
+    {
+      "test_id": "TST-112",
+      "path": "scripts/check-native-text.mjs",
+      "category": "ci-structure",
+      "kind": "test",
+      "test_case_count": 0,
+      "count_method": "명령형 검사 스크립트: assert.* 호출 수 (대리 지표)",
+      "run_command": "node scripts/check-native-text.mjs (npm test 마지막 단계)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "네이티브 텍스트 검사; native-text.test.mjs가 함수 단위 검증"
+    },
+    {
+      "test_id": "TST-113",
+      "path": "scripts/check-quality.mjs",
+      "category": "ci-structure",
+      "kind": "test",
+      "test_case_count": 0,
+      "count_method": "명령형 검사 스크립트: assert.* 호출 수 (대리 지표)",
+      "run_command": "npm run test:quality",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "복잡도 ratchet 검사; scripts/quality-baseline.json 사용"
+    },
+    {
+      "test_id": "TST-114",
+      "path": "scripts/check-quality.test.mjs",
+      "category": "scripts-unit",
+      "kind": "test",
+      "test_case_count": 10,
+      "count_method": "행 시작 it(/test( 선언 수 (node:test)",
+      "run_command": "npm test (루트 package.json node --test 목록)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": ""
+    },
+    {
+      "test_id": "TST-115",
+      "path": "scripts/ci-checks.mjs",
+      "category": "ci-planner",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "지원 자산 (케이스 없음)",
+      "run_command": "node scripts/ci-checks.mjs plan|run|result|validate",
+      "ci_jobs": [
+        "checks.yml:db-plan",
+        "checks.yml:quality",
+        "checks.yml:ai-gateway",
+        "checks.yml:e2e",
+        "checks.yml:database",
+        "checks.yml:app-checks",
+        "ios-app.yml:ios-plan",
+        "ios-app.yml:ios-app",
+        "fast-checks.yml:selected-checks"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "CI 선택/실행/게이트 플래너"
+    },
+    {
+      "test_id": "TST-116",
+      "path": "scripts/ci-checks.test.mjs",
+      "category": "ci-planner",
+      "kind": "test",
+      "test_case_count": 15,
+      "count_method": "행 시작 it(/test( 선언 수 (node:test)",
+      "run_command": "npm test 및 node --test scripts/ci-checks.test.mjs (plan 잡)",
+      "ci_jobs": [
+        "checks.yml:db-plan",
+        "ios-app.yml:ios-plan",
+        "checks.yml:quality (static 스위트)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "CI 선택 로직 자체의 테스트"
+    },
+    {
+      "test_id": "TST-117",
+      "path": "scripts/cleanup-legacy.mjs",
+      "category": "db-legacy",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "지원 자산 (케이스 없음)",
+      "run_command": "npm run cleanup:legacy (legacy-fixtures.mjs가 검증)",
+      "ci_jobs": [
+        "checks.yml:quality (legacy 스텝, 간접)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "합성 데이터 정리 도구 (검증 대상)"
+    },
+    {
+      "test_id": "TST-118",
+      "path": "scripts/demo-lock.test.mjs",
+      "category": "scripts-unit",
+      "kind": "test",
+      "test_case_count": 1,
+      "count_method": "행 시작 it(/test( 선언 수 (node:test)",
+      "run_command": "npm test (루트 package.json node --test 목록)",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": ""
+    },
+    {
+      "test_id": "TST-119",
+      "path": "scripts/inventory-local-fixtures.mjs",
+      "category": "db-legacy",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "지원 자산 (케이스 없음)",
+      "run_command": "node scripts/inventory-local-fixtures.mjs (cleanup --dry-run 래퍼)",
+      "ci_jobs": [],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "수동 전용, CI 미연결"
+    },
+    {
+      "test_id": "TST-120",
+      "path": "scripts/legacy-fixture-plan.sql",
+      "category": "db-legacy",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "지원 자산 (케이스 없음)",
+      "run_command": "scripts/cleanup-legacy.mjs가 로드",
+      "ci_jobs": [
+        "checks.yml:quality (legacy 스텝, 간접)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "legacy fixture 계획 SQL"
+    },
+    {
+      "test_id": "TST-121",
+      "path": "scripts/local-db.mjs",
+      "category": "db-integration",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "지원 자산 (케이스 없음)",
+      "run_command": "scripts/test-suites.mjs가 import (applyLocalMigrations/runDatabase)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards",
+        "checks.yml:database-upgrade-shards"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "로컬 DB 스택 관리 helper"
+    },
+    {
+      "test_id": "TST-122",
+      "path": "scripts/local-env.mjs",
+      "category": "db-integration",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "지원 자산(케이스 없음)",
+      "run_command": "scripts/test-stack.mjs가 import (격리 테스트 스택 연결 정보)",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards",
+        "checks.yml:e2e"
+      ],
+      "dependencies": [
+        "로컬 Supabase 스택"
+      ],
+      "rule_ids": [],
+      "notes": "test-stack.mjs helper. 독립 검토에서 인벤토리 경계 자산으로 추가."
+    },
+    {
+      "test_id": "TST-123",
+      "path": "scripts/quality-baseline.json",
+      "category": "ci-structure",
+      "kind": "config",
+      "test_case_count": 0,
+      "count_method": "지원 자산 (케이스 없음)",
+      "run_command": "scripts/check-quality.mjs가 읽음",
+      "ci_jobs": [
+        "checks.yml:quality (static 스위트)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "품질 ratchet 기준값"
+    },
+    {
+      "test_id": "TST-124",
+      "path": "scripts/simulate-v16-credit.mjs",
+      "category": "db-benchmark",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "지원 자산 (케이스 없음)",
+      "run_command": "node scripts/simulate-v16-credit.mjs (수동 시뮬레이션)",
+      "ci_jobs": [],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "크레딧 모델 시뮬레이션, CI 미연결"
+    },
+    {
+      "test_id": "TST-125",
+      "path": "scripts/test-preflight.mjs",
+      "category": "ci-structure",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "지원 자산 (케이스 없음)",
+      "run_command": "npm run test:preflight [-- --probe]",
+      "ci_jobs": [],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "로컬 환경 사전 점검 (CI 미연결, 수동 전용)"
+    },
+    {
+      "test_id": "TST-126",
+      "path": "scripts/test-stack.mjs",
+      "category": "db-integration",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "지원 자산 (케이스 없음)",
+      "run_command": "scripts/test-suites.mjs가 import",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards",
+        "checks.yml:e2e"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "테스트 스택 identity 검증 helper"
+    },
+    {
+      "test_id": "TST-127",
+      "path": "scripts/test-suite-catalog.mjs",
+      "category": "db-integration",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "지원 자산 (케이스 없음)",
+      "run_command": "scripts/test-suites.mjs·ci-checks.mjs가 import",
+      "ci_jobs": [
+        "checks.yml:db-plan (매트릭스 산출)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "database 21개·benchmark 8개 스위트 등록, upgrade cutoff 18개, e2e는 run.cjs export에서 구성"
+    },
+    {
+      "test_id": "TST-128",
+      "path": "scripts/test-suite-report.mjs",
+      "category": "ci-planner",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "지원 자산 (케이스 없음)",
+      "run_command": "scripts/test-suites.mjs·ci-checks.mjs가 import",
+      "ci_jobs": [
+        "checks.yml:db-plan",
+        "checks.yml:quality"
+      ],
+      "dependencies": [
+        "node>=24",
+        "npm ci (node_modules)"
+      ],
+      "rule_ids": [],
+      "notes": "스위트 리포팅/재현 명령 생성 ci-checks.mjs가 import하므로 planner 잡에서 실행된다(독립 검토 보정)."
+    },
+    {
+      "test_id": "TST-129",
+      "path": "scripts/test-suites.mjs",
+      "category": "db-integration",
+      "kind": "support",
+      "test_case_count": 0,
+      "count_method": "지원 자산 (케이스 없음)",
+      "run_command": "npm run test:db / test:e2e / test:benchmark / test:legacy; node scripts/test-suites.mjs upgrade <label>",
+      "ci_jobs": [
+        "checks.yml:database-integration-shards",
+        "checks.yml:database-upgrade-shards",
+        "checks.yml:e2e",
+        "checks.yml:quality (legacy 스텝)"
+      ],
+      "dependencies": [
+        "node>=24",
+        "psql (PostgreSQL client)",
+        "Supabase CLI 3.5.0 native runtime (npm exec, 네트워크 또는 캐시)",
+        "격리 로컬 Supabase 스택 (scripts/test-suites.mjs가 생성·파괴)",
+        "루프백 포트"
+      ],
+      "rule_ids": [],
+      "notes": "격리 스택 생성·fixture 로드·upgrade 검증 러너 (upgrade/legacy 검증 로직 자체 포함)"
+    }
+  ]
+}

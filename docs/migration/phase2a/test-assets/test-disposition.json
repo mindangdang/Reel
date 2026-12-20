@@ -1,0 +1,4508 @@
+{
+  "meta": {
+    "baseline": "76634000f9487d924f5858693ce30cbfd9a3e724",
+    "baseline_note": "최신 main과 일치(2026-12-20 확인). Wave 2 규칙 기준선은 77a5fef이며, 그 사이 변경은 CI planner·문서뿐이다.",
+    "od_23": "Owner가 Strategy B(Clean Baseline) 채택 승인. 신규 Supabase 프로비저닝·기존 환경 종료는 별도 승인 대상.",
+    "execution_note": "PASS_PRIOR는 Wave 2 조사 시점(기준선 77a5fef)의 이전 실행 기록이며 현재 기준선 재실행이 아니다. 테스트 존재는 실행 성공을 뜻하지 않는다.",
+    "asset_count": 129,
+    "disposition_counts": {
+      "REPLACE": 46,
+      "UNDECIDED": 27,
+      "RETIRE": 8,
+      "PORT": 13,
+      "KEEP": 35
+    },
+    "new_required_count": 30,
+    "definition": "KEEP=검증 의도·assertion 구조 유지, PORT=다른 플랫폼 이식, REPLACE=계약·모델 변경 재작성, RETIRE=폐기 기능만 검증, UNDECIDED=미결정 정책으로 보류. 혼합 파일은 assertion_groups로 분리했다."
+  },
+  "dispositions": [
+    {
+      "test_id": "TST-001",
+      "path": ".github/workflows/checks.yml",
+      "kind": "ci",
+      "category": "config-ci",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "실행 설정을 목표 아키텍처(Clean Baseline·Swift·Web) 기준으로 재작성한다.",
+      "target_test_layer": [
+        "DB",
+        "Web"
+      ],
+      "target_phase": "2C / Phase 8~9",
+      "evidence": [
+        ".github/workflows/checks.yml"
+      ]
+    },
+    {
+      "test_id": "TST-002",
+      "path": ".github/workflows/fast-checks.yml",
+      "kind": "ci",
+      "category": "config-ci",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "실행 설정을 목표 아키텍처(Clean Baseline·Swift·Web) 기준으로 재작성한다.",
+      "target_test_layer": [
+        "DB",
+        "Web"
+      ],
+      "target_phase": "2C / Phase 8~9",
+      "evidence": [
+        ".github/workflows/fast-checks.yml"
+      ]
+    },
+    {
+      "test_id": "TST-003",
+      "path": ".github/workflows/ios-app.yml",
+      "kind": "ci",
+      "category": "config-ci",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "실행 설정을 목표 아키텍처(Clean Baseline·Swift·Web) 기준으로 재작성한다.",
+      "target_test_layer": [
+        "DB",
+        "Web"
+      ],
+      "target_phase": "2C / Phase 8~9",
+      "evidence": [
+        ".github/workflows/ios-app.yml"
+      ]
+    },
+    {
+      "test_id": "TST-004",
+      "path": "backend/pyproject.toml",
+      "kind": "config",
+      "category": "config-ci",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-11"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "FastAPI 유지 여부가 OD-11 미결정이다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 5 (OD-11 게이트)",
+      "evidence": [
+        "backend/pyproject.toml"
+      ]
+    },
+    {
+      "test_id": "TST-005",
+      "path": "backend/scripts/benchmark.mjs",
+      "kind": "support",
+      "category": "backend-benchmark",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-11"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "AI 구현 위치(OD-11)와 성능 게이트 정책이 미결정이다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 5 (OD-11 게이트)",
+      "evidence": [
+        "backend/scripts/benchmark.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-006",
+      "path": "backend/scripts/live-tests.mjs",
+      "kind": "support",
+      "category": "backend-pytest",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-11"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "AI 구현 위치(Edge/FastAPI/외부)가 OD-11 미결정이다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 5 (5-6, OD-11 게이트)",
+      "evidence": [
+        "backend/scripts/live-tests.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-007",
+      "path": "backend/tests/conftest.py",
+      "kind": "support",
+      "category": "backend-pytest",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-11"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "AI 구현 위치(Edge/FastAPI/외부)가 OD-11 미결정이다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 5 (5-6, OD-11 게이트)",
+      "evidence": [
+        "backend/tests/conftest.py"
+      ]
+    },
+    {
+      "test_id": "TST-008",
+      "path": "backend/tests/test_gateway.py",
+      "kind": "test",
+      "category": "backend-pytest",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-11"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": [
+            "AUTH-021"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-021"
+      ],
+      "rationale": "AI 구현 위치(Edge/FastAPI/외부)가 OD-11 미결정이다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 5 (5-6, OD-11 게이트)",
+      "evidence": [
+        "backend/tests/test_gateway.py",
+        "rule-coverage.json:AUTH-021"
+      ]
+    },
+    {
+      "test_id": "TST-009",
+      "path": "backend/tests/test_intent_interpretation.py",
+      "kind": "test",
+      "category": "backend-pytest",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-11"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "AI 구현 위치(Edge/FastAPI/외부)가 OD-11 미결정이다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 5 (5-6, OD-11 게이트)",
+      "evidence": [
+        "backend/tests/test_intent_interpretation.py"
+      ]
+    },
+    {
+      "test_id": "TST-010",
+      "path": "backend/tests/test_remote_inference.py",
+      "kind": "test",
+      "category": "backend-pytest",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-11"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "AI 구현 위치(Edge/FastAPI/외부)가 OD-11 미결정이다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 5 (5-6, OD-11 게이트)",
+      "evidence": [
+        "backend/tests/test_remote_inference.py"
+      ]
+    },
+    {
+      "test_id": "TST-011",
+      "path": "docs/migration/phase2a/db-graph/tests/test_graph.py",
+      "kind": "test",
+      "category": "analysis-artifact",
+      "disposition": "RETIRE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "RETIRE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Phase 2A 분석 산출물 검증용으로 제품 검증이 아니다. A12 통합 검증까지만 유지하고 목표 시스템 테스트로 승계하지 않는다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 2A (A12 이후)",
+      "evidence": [
+        "docs/migration/phase2a/db-graph/tests/test_graph.py"
+      ]
+    },
+    {
+      "test_id": "TST-012",
+      "path": "frontend/jest.config.cjs",
+      "kind": "config",
+      "category": "config-ci",
+      "disposition": "RETIRE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "RETIRE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo Jest 설정은 Expo 제거(Phase 8)와 함께 폐기한다. Web 단위 테스트 설정은 신규 작성한다.",
+      "target_test_layer": [
+        "Web"
+      ],
+      "target_phase": "Phase 8",
+      "evidence": [
+        "frontend/jest.config.cjs"
+      ]
+    },
+    {
+      "test_id": "TST-013",
+      "path": "frontend/package.json",
+      "kind": "config",
+      "category": "config-ci",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 워크스페이스 설정을 Web 앱 설정으로 재작성한다. 모바일 Expo 의존성은 Phase 8에서 제거한다.",
+      "target_test_layer": [
+        "Web"
+      ],
+      "target_phase": "Phase 7~8",
+      "evidence": [
+        "frontend/package.json"
+      ]
+    },
+    {
+      "test_id": "TST-014",
+      "path": "frontend/src/features/social-profile/mock-accounts.ts",
+      "kind": "support",
+      "category": "frontend-mock",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 제품 코드 mock은 테스트가 아니다. Clean Baseline demo seed로 대체하고 운영 mock 0을 검증한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "frontend/src/features/social-profile/mock-accounts.ts"
+      ]
+    },
+    {
+      "test_id": "TST-015",
+      "path": "frontend/tests/component/button.test.tsx",
+      "kind": "test",
+      "category": "frontend-component",
+      "disposition": "PORT",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "PORT",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 컴포넌트 검증을 Swift UI 컴포넌트 검증으로 이식한다.",
+      "target_test_layer": [
+        "Swift UI"
+      ],
+      "target_phase": "Phase 3~6",
+      "evidence": [
+        "frontend/tests/component/button.test.tsx"
+      ]
+    },
+    {
+      "test_id": "TST-016",
+      "path": "frontend/tests/e2e/run.cjs",
+      "kind": "support",
+      "category": "browser-e2e",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo Web 여정을 Swift UI/E2E와 Web 체험 여정으로 분리 재작성한다.",
+      "target_test_layer": [
+        "E2E",
+        "Web"
+      ],
+      "target_phase": "Phase 3~7",
+      "evidence": [
+        "frontend/tests/e2e/run.cjs"
+      ]
+    },
+    {
+      "test_id": "TST-017",
+      "path": "frontend/tests/e2e/socialing-db.mjs",
+      "kind": "test",
+      "category": "browser-e2e",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "AUTH-027",
+            "AUTH-057"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-027",
+        "AUTH-057"
+      ],
+      "rationale": "Expo Web 여정을 Swift UI/E2E와 Web 체험 여정으로 분리 재작성한다.",
+      "target_test_layer": [
+        "E2E",
+        "Web"
+      ],
+      "target_phase": "Phase 3~7",
+      "evidence": [
+        "frontend/tests/e2e/socialing-db.mjs",
+        "rule-coverage.json:AUTH-027,AUTH-057"
+      ]
+    },
+    {
+      "test_id": "TST-018",
+      "path": "frontend/tests/e2e/socialing-v15.cjs",
+      "kind": "test",
+      "category": "browser-e2e",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "AUTH-018",
+            "AUTH-029",
+            "AUTH-071",
+            "AUTH-072"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-018",
+        "AUTH-029",
+        "AUTH-071",
+        "AUTH-072"
+      ],
+      "rationale": "Expo Web 여정을 Swift UI/E2E와 Web 체험 여정으로 분리 재작성한다.",
+      "target_test_layer": [
+        "E2E",
+        "Web"
+      ],
+      "target_phase": "Phase 3~7",
+      "evidence": [
+        "frontend/tests/e2e/socialing-v15.cjs",
+        "rule-coverage.json:AUTH-018,AUTH-029,AUTH-071,AUTH-072"
+      ]
+    },
+    {
+      "test_id": "TST-019",
+      "path": "frontend/tests/e2e/socialing.cjs",
+      "kind": "test",
+      "category": "browser-e2e",
+      "disposition": "REPLACE",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "핵심 여정 assertion",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        },
+        {
+          "scope": "Kakao assertion",
+          "disposition": "RETIRE",
+          "rule_ids": [
+            "AUTH-011"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-003",
+        "AUTH-011",
+        "AUTH-071"
+      ],
+      "rationale": "Expo Web 여정을 Swift UI/E2E와 Web 체험 여정으로 분리 재작성한다.",
+      "target_test_layer": [
+        "E2E",
+        "Web"
+      ],
+      "target_phase": "Phase 3~7",
+      "evidence": [
+        "frontend/tests/e2e/socialing.cjs",
+        "rule-coverage.json:AUTH-003,AUTH-011,AUTH-071"
+      ]
+    },
+    {
+      "test_id": "TST-020",
+      "path": "frontend/tests/integration/discovery.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "탐색 보조면 채택이 OD-06 미결정이다. 불투명 탐색(F-32) 폐기와 구분해 판정을 보류한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/discovery.sql"
+      ]
+    },
+    {
+      "test_id": "TST-021",
+      "path": "frontend/tests/integration/fixtures.sql",
+      "kind": "support",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "DB 불변식·권한·상태 전이 assertion 구조를 Clean Baseline 새 객체에 연결해 유지한다. team_id·등급 모델 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 3~6",
+      "evidence": [
+        "frontend/tests/integration/fixtures.sql"
+      ]
+    },
+    {
+      "test_id": "TST-022",
+      "path": "frontend/tests/integration/friend-group-commitment.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "DB 불변식·권한·상태 전이 assertion 구조를 Clean Baseline 새 객체에 연결해 유지한다. team_id·등급 모델 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 3~6",
+      "evidence": [
+        "frontend/tests/integration/friend-group-commitment.sql"
+      ]
+    },
+    {
+      "test_id": "TST-023",
+      "path": "frontend/tests/integration/friend-group-first-activity.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "DB 불변식·권한·상태 전이 assertion 구조를 Clean Baseline 새 객체에 연결해 유지한다. team_id·등급 모델 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 3~6",
+      "evidence": [
+        "frontend/tests/integration/friend-group-first-activity.sql"
+      ]
+    },
+    {
+      "test_id": "TST-024",
+      "path": "frontend/tests/integration/friend-group-plans.sql",
+      "kind": "test",
+      "category": "db-upgrade",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "구 cutoff 업그레이드 매트릭스는 Clean Baseline 재현성 검증으로 대체한다. baseline 이후 전진 마이그레이션은 클린 설치+업그레이드 양쪽 검증을 유지한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "frontend/tests/integration/friend-group-plans.sql"
+      ]
+    },
+    {
+      "test_id": "TST-025",
+      "path": "frontend/tests/integration/friend-group-upgrade.sql",
+      "kind": "support",
+      "category": "db-upgrade",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "구 cutoff 업그레이드 매트릭스는 Clean Baseline 재현성 검증으로 대체한다. baseline 이후 전진 마이그레이션은 클린 설치+업그레이드 양쪽 검증을 유지한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "frontend/tests/integration/friend-group-upgrade.sql"
+      ]
+    },
+    {
+      "test_id": "TST-026",
+      "path": "frontend/tests/integration/friend-groups.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "그룹·채팅·차단 전파 assertion",
+          "disposition": "KEEP",
+          "rule_ids": []
+        },
+        {
+          "scope": "현금 결제 assertion",
+          "disposition": "RETIRE",
+          "rule_ids": [
+            "CREDIT-020"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "CREDIT-001",
+        "CREDIT-003",
+        "CREDIT-005",
+        "CREDIT-009",
+        "CREDIT-012",
+        "CREDIT-016",
+        "CREDIT-020",
+        "SAFETY-001",
+        "SAFETY-005",
+        "SAFETY-006",
+        "SAFETY-009",
+        "SAFETY-010",
+        "SAFETY-014",
+        "SAFETY-015",
+        "SAFETY-016",
+        "SAFETY-017",
+        "SAFETY-018",
+        "SAFETY-054",
+        "SAFETY-078"
+      ],
+      "rationale": "그룹·채팅·차단 전파 불변식은 유지한다. 복수 팀 스코프 전제는 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 5~6",
+      "evidence": [
+        "frontend/tests/integration/friend-groups.mjs",
+        "rule-coverage.json:CREDIT-001,CREDIT-003,CREDIT-005,CREDIT-009,CREDIT-012"
+      ]
+    },
+    {
+      "test_id": "TST-027",
+      "path": "frontend/tests/integration/group-history-fixture.sql",
+      "kind": "support",
+      "category": "db-upgrade",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "구 cutoff 업그레이드 매트릭스는 Clean Baseline 재현성 검증으로 대체한다. baseline 이후 전진 마이그레이션은 클린 설치+업그레이드 양쪽 검증을 유지한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "frontend/tests/integration/group-history-fixture.sql"
+      ]
+    },
+    {
+      "test_id": "TST-028",
+      "path": "frontend/tests/integration/group-journey.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": [
+            "SAFETY-009"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "SAFETY-009"
+      ],
+      "rationale": "DB 불변식·권한·상태 전이 assertion 구조를 Clean Baseline 새 객체에 연결해 유지한다. team_id·등급 모델 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 3~6",
+      "evidence": [
+        "frontend/tests/integration/group-journey.sql",
+        "rule-coverage.json:SAFETY-009"
+      ]
+    },
+    {
+      "test_id": "TST-029",
+      "path": "frontend/tests/integration/group-recruitment.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "DB 불변식·권한·상태 전이 assertion 구조를 Clean Baseline 새 객체에 연결해 유지한다. team_id·등급 모델 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 3~6",
+      "evidence": [
+        "frontend/tests/integration/group-recruitment.sql"
+      ]
+    },
+    {
+      "test_id": "TST-030",
+      "path": "frontend/tests/integration/intent-catalog.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "의도 카탈로그 보조면 채택 범위가 OD-06 미결정이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/intent-catalog.sql"
+      ]
+    },
+    {
+      "test_id": "TST-031",
+      "path": "frontend/tests/integration/kakao-transit.test.mjs",
+      "kind": "test",
+      "category": "frontend-integration-node",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "교통 보조 기능 채택 여부가 OD-06 범위다. Kakao 로그인 폐기(F-02)와 별개로 판정을 보류한다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/kakao-transit.test.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-032",
+      "path": "frontend/tests/integration/legacy-api.sql",
+      "kind": "test",
+      "category": "db-legacy",
+      "disposition": "RETIRE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "RETIRE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "레거시 API 호환 검증. 목표에서는 ACTION_RETIRED 명시 거부·부재 검증으로 대체한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C / Phase 8",
+      "evidence": [
+        "frontend/tests/integration/legacy-api.sql"
+      ]
+    },
+    {
+      "test_id": "TST-033",
+      "path": "frontend/tests/integration/legacy-catalog.sql",
+      "kind": "test",
+      "category": "db-legacy",
+      "disposition": "RETIRE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "RETIRE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "레거시 카탈로그 호환 검증. Clean Baseline 제외 객체 부재 검증으로 대체한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C / Phase 8",
+      "evidence": [
+        "frontend/tests/integration/legacy-catalog.sql"
+      ]
+    },
+    {
+      "test_id": "TST-034",
+      "path": "frontend/tests/integration/legacy-fixtures.mjs",
+      "kind": "test",
+      "category": "db-legacy",
+      "disposition": "REPLACE",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "레거시 fixture assertion",
+          "disposition": "RETIRE",
+          "rule_ids": []
+        },
+        {
+          "scope": "create_group 거부 부재 검증 assertion (SAFETY-002 폐기 규칙)",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "SAFETY-002"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "SAFETY-002"
+      ],
+      "rationale": "레거시 fixture 전용. 단 create_group 거부(SAFETY-002, 폐기 규칙) assertion은 부재 검증으로 Phase 8까지 유지한다. 혼합 파일이라 최상위 분류는 REPLACE이며, assertion_groups의 RETIRE 그룹만 제거 대상이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C / Phase 8",
+      "evidence": [
+        "frontend/tests/integration/legacy-fixtures.mjs",
+        "rule-coverage.json:SAFETY-002"
+      ]
+    },
+    {
+      "test_id": "TST-035",
+      "path": "frontend/tests/integration/meeting-intents.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "모임 의도 보조면 채택 범위가 OD-06 미결정이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/meeting-intents.sql"
+      ]
+    },
+    {
+      "test_id": "TST-036",
+      "path": "frontend/tests/integration/meeting-proposal-benchmark.sql",
+      "kind": "test",
+      "category": "db-benchmark",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "성능 게이트 정책과 보조 기능 채택(OD-06)이 미결정이라 판정을 보류한다. CI 미연결 수동 자산이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/meeting-proposal-benchmark.sql"
+      ]
+    },
+    {
+      "test_id": "TST-037",
+      "path": "frontend/tests/integration/meeting-proposal-fixtures.sql",
+      "kind": "support",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "DB 불변식·권한·상태 전이 assertion 구조를 Clean Baseline 새 객체에 연결해 유지한다. team_id·등급 모델 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 3~6",
+      "evidence": [
+        "frontend/tests/integration/meeting-proposal-fixtures.sql"
+      ]
+    },
+    {
+      "test_id": "TST-038",
+      "path": "frontend/tests/integration/meeting-proposals.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "모임 제안 보조면 채택 범위가 OD-06 미결정이다. 벤치마크 모드 포함.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/meeting-proposals.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-039",
+      "path": "frontend/tests/integration/meeting-proposals.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "모임 제안 보조면 채택 범위가 OD-06 미결정이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/meeting-proposals.sql"
+      ]
+    },
+    {
+      "test_id": "TST-040",
+      "path": "frontend/tests/integration/native-text.test.mjs",
+      "kind": "test",
+      "category": "frontend-integration-node",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Node 통합 검증을 목표 계약(Edge/API·Web) 기준으로 재작성한다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 3~7",
+      "evidence": [
+        "frontend/tests/integration/native-text.test.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-041",
+      "path": "frontend/tests/integration/people-search-benchmark-fixtures.sql",
+      "kind": "support",
+      "category": "db-benchmark",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "성능 게이트 정책과 보조 기능 채택(OD-06)이 미결정이라 판정을 보류한다. CI 미연결 수동 자산이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/people-search-benchmark-fixtures.sql"
+      ]
+    },
+    {
+      "test_id": "TST-042",
+      "path": "frontend/tests/integration/pilot-payments.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "REPLACE",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "현금 결제 begin/PAID/HELD/환불/감사 assertion",
+          "disposition": "RETIRE",
+          "rule_ids": [
+            "CREDIT-020"
+          ]
+        },
+        {
+          "scope": "체크인 challenge 실패 assertion (CREDIT-013 근거)",
+          "disposition": "KEEP",
+          "rule_ids": [
+            "CREDIT-013"
+          ]
+        },
+        {
+          "scope": "V15 현금 ineligible·결제 행 부재 assertion",
+          "disposition": "KEEP",
+          "rule_ids": [
+            "CREDIT-011",
+            "CREDIT-018"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "CREDIT-013",
+        "CREDIT-020"
+      ],
+      "rationale": "현금 결제(F-41, D-08) 폐기 경로 검증. 단 체크인 challenge·크레딧 ineligible assertion은 분리 보호한다(assertion_groups). 혼합 파일이라 최상위 분류는 REPLACE이며, assertion_groups의 RETIRE 그룹만 제거 대상이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 8 (제거) / 2C 부재 검증",
+      "evidence": [
+        "frontend/tests/integration/pilot-payments.sql",
+        "rule-coverage.json:CREDIT-013,CREDIT-020"
+      ]
+    },
+    {
+      "test_id": "TST-043",
+      "path": "frontend/tests/integration/pilot-providers.test.mjs",
+      "kind": "test",
+      "category": "frontend-integration-node",
+      "disposition": "REPLACE",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "PASS 공유 env·채널 구성 assertion",
+          "disposition": "KEEP",
+          "rule_ids": [
+            "AUTH-040",
+            "AUTH-041",
+            "AUTH-046"
+          ]
+        },
+        {
+          "scope": "결제 전용 env·채널 assertion",
+          "disposition": "RETIRE",
+          "rule_ids": [
+            "CREDIT-020"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-031",
+        "AUTH-040",
+        "AUTH-041",
+        "AUTH-046",
+        "AUTH-053"
+      ],
+      "rationale": "공급자 구성 검증은 유지하되 결제 전용 env/채널 assertion은 RETIRE, PASS 공유 env 존재 assertion은 KEEP으로 분리한다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 3 (3-6) / Phase 8",
+      "evidence": [
+        "frontend/tests/integration/pilot-providers.test.mjs",
+        "rule-coverage.json:AUTH-031,AUTH-040,AUTH-041,AUTH-046,AUTH-053"
+      ]
+    },
+    {
+      "test_id": "TST-044",
+      "path": "frontend/tests/integration/pilot-readiness.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "AUTH-022",
+            "AUTH-024",
+            "AUTH-031",
+            "AUTH-035",
+            "AUTH-037",
+            "AUTH-038",
+            "AUTH-039",
+            "AUTH-043",
+            "AUTH-044",
+            "AUTH-045",
+            "AUTH-047",
+            "AUTH-049",
+            "AUTH-050",
+            "AUTH-058",
+            "AUTH-063",
+            "AUTH-064",
+            "AUTH-067",
+            "AUTH-069",
+            "AUTH-078",
+            "SAFETY-036"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-022",
+        "AUTH-024",
+        "AUTH-031",
+        "AUTH-035",
+        "AUTH-037",
+        "AUTH-038",
+        "AUTH-039",
+        "AUTH-043",
+        "AUTH-044",
+        "AUTH-045",
+        "AUTH-047",
+        "AUTH-049",
+        "AUTH-050",
+        "AUTH-058",
+        "AUTH-063",
+        "AUTH-064",
+        "AUTH-067",
+        "AUTH-069",
+        "AUTH-078",
+        "SAFETY-036"
+      ],
+      "rationale": "파일럿 준비도 검증을 Clean Baseline 준비도·공급자 구성 검사로 재작성한다. 결제 assertion은 RETIRE로 분리한다.",
+      "target_test_layer": [
+        "DB",
+        "Edge/API"
+      ],
+      "target_phase": "2C / Phase 3",
+      "evidence": [
+        "frontend/tests/integration/pilot-readiness.mjs",
+        "rule-coverage.json:AUTH-022,AUTH-024,AUTH-031,AUTH-035,AUTH-037"
+      ]
+    },
+    {
+      "test_id": "TST-045",
+      "path": "frontend/tests/integration/pilot-web-security.mjs",
+      "kind": "test",
+      "category": "web-security",
+      "disposition": "REPLACE",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "웹 보안 헤더·Origin·PASS 경로 assertion",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "AUTH-051"
+          ]
+        },
+        {
+          "scope": "결제 경로 assertion",
+          "disposition": "RETIRE",
+          "rule_ids": [
+            "CREDIT-020"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-007"
+      ],
+      "rationale": "웹 보안 검증을 목표 Web 앱 기준으로 재작성한다. 결제 assertion은 RETIRE, PASS assertion은 KEEP으로 분리한다.",
+      "target_test_layer": [
+        "Web"
+      ],
+      "target_phase": "Phase 7",
+      "evidence": [
+        "frontend/tests/integration/pilot-web-security.mjs",
+        "rule-coverage.json:AUTH-007"
+      ]
+    },
+    {
+      "test_id": "TST-046",
+      "path": "frontend/tests/integration/portone-payment.test.mjs",
+      "kind": "test",
+      "category": "frontend-integration-node",
+      "disposition": "REPLACE",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "현금 결제 관찰 assertion",
+          "disposition": "RETIRE",
+          "rule_ids": [
+            "CREDIT-020"
+          ]
+        },
+        {
+          "scope": "AUTH-056 PASS 공유 객체 보호는 이 파일이 검증하지 않음 — GAP-004에서 신규 검증",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "AUTH-056"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-056"
+      ],
+      "rationale": "현금 결제 관찰 로직 전용. PASS 공유 객체 보호 목록 검증이 아니므로 AUTH-056 근거로 쓰지 않는다. 혼합 파일이라 최상위 분류는 REPLACE이며, assertion_groups의 RETIRE 그룹만 제거 대상이다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 8",
+      "evidence": [
+        "frontend/tests/integration/portone-payment.test.mjs",
+        "rule-coverage.json:AUTH-056"
+      ]
+    },
+    {
+      "test_id": "TST-047",
+      "path": "frontend/tests/integration/pre-upgrade-intent.sql",
+      "kind": "support",
+      "category": "db-upgrade",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "구 cutoff 업그레이드 매트릭스는 Clean Baseline 재현성 검증으로 대체한다. baseline 이후 전진 마이그레이션은 클린 설치+업그레이드 양쪽 검증을 유지한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "frontend/tests/integration/pre-upgrade-intent.sql"
+      ]
+    },
+    {
+      "test_id": "TST-048",
+      "path": "frontend/tests/integration/program-enrollment.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "프로그램 등록 보조면 채택이 OD-06 미결정이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/program-enrollment.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-049",
+      "path": "frontend/tests/integration/public-experiences.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "공개 체험 보조면 채택이 OD-06 미결정이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/public-experiences.sql"
+      ]
+    },
+    {
+      "test_id": "TST-050",
+      "path": "frontend/tests/integration/push-avatar.swift",
+      "kind": "test",
+      "category": "native-swift-payload",
+      "disposition": "PORT",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "PORT",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Communication Notifications 발신자 아바타 payload 검증 의도는 Swift 네이티브에서 유지한다. APNs payload 형식 변경분만 교체한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 4",
+      "evidence": [
+        "frontend/tests/integration/push-avatar.swift"
+      ]
+    },
+    {
+      "test_id": "TST-051",
+      "path": "frontend/tests/integration/push-lifecycle.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "REPLACE",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "등록 fence·lease·dedupe assertion",
+          "disposition": "KEEP",
+          "rule_ids": [
+            "PUSH-011",
+            "PUSH-013",
+            "PUSH-014"
+          ]
+        },
+        {
+          "scope": "Expo 토큰 형식·receipt assertion",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "PUSH-065",
+            "PUSH-066"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "PUSH-002",
+        "PUSH-005",
+        "PUSH-010",
+        "PUSH-011",
+        "PUSH-012",
+        "PUSH-013",
+        "PUSH-014",
+        "PUSH-015",
+        "PUSH-017",
+        "PUSH-019",
+        "PUSH-021",
+        "PUSH-022",
+        "PUSH-023",
+        "PUSH-024",
+        "PUSH-027",
+        "PUSH-030",
+        "PUSH-031",
+        "PUSH-032",
+        "PUSH-034",
+        "PUSH-036",
+        "PUSH-037",
+        "PUSH-038",
+        "PUSH-041",
+        "PUSH-043",
+        "PUSH-048",
+        "PUSH-049",
+        "PUSH-050",
+        "PUSH-053",
+        "PUSH-056",
+        "PUSH-063",
+        "SAFETY-037",
+        "SAFETY-075"
+      ],
+      "rationale": "Expo 토큰·receipt 수명주기는 APNs 토큰 계약으로 재작성한다. 등록 fence·lease·dedupe 불변식은 KEEP으로 분리한다.",
+      "target_test_layer": [
+        "DB",
+        "Worker"
+      ],
+      "target_phase": "2C-07 / Phase 4",
+      "evidence": [
+        "frontend/tests/integration/push-lifecycle.mjs",
+        "rule-coverage.json:PUSH-002,PUSH-005,PUSH-010,PUSH-011,PUSH-012"
+      ]
+    },
+    {
+      "test_id": "TST-052",
+      "path": "frontend/tests/integration/push-plugin.test.mjs",
+      "kind": "test",
+      "category": "frontend-integration-node",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 통신 알림 플러그인 검사를 Swift Notification Service Extension·entitlement 검사로 재작성한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 4 / Phase 8",
+      "evidence": [
+        "frontend/tests/integration/push-plugin.test.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-053",
+      "path": "frontend/tests/integration/recruitment-concurrency.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "DB 불변식·권한·상태 전이 assertion 구조를 Clean Baseline 새 객체에 연결해 유지한다. team_id·등급 모델 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 3~6",
+      "evidence": [
+        "frontend/tests/integration/recruitment-concurrency.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-054",
+      "path": "frontend/tests/integration/recruitment-fixture.sql",
+      "kind": "support",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "DB 불변식·권한·상태 전이 assertion 구조를 Clean Baseline 새 객체에 연결해 유지한다. team_id·등급 모델 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 3~6",
+      "evidence": [
+        "frontend/tests/integration/recruitment-fixture.sql"
+      ]
+    },
+    {
+      "test_id": "TST-055",
+      "path": "frontend/tests/integration/release-security-inventory.sql",
+      "kind": "support",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "DB 불변식·권한·상태 전이 assertion 구조를 Clean Baseline 새 객체에 연결해 유지한다. team_id·등급 모델 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 3~6",
+      "evidence": [
+        "frontend/tests/integration/release-security-inventory.sql"
+      ]
+    },
+    {
+      "test_id": "TST-056",
+      "path": "frontend/tests/integration/release-security.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "DB 불변식·권한·상태 전이 assertion 구조를 Clean Baseline 새 객체에 연결해 유지한다. team_id·등급 모델 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 3~6",
+      "evidence": [
+        "frontend/tests/integration/release-security.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-057",
+      "path": "frontend/tests/integration/release-security.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": [
+            "AUTH-019",
+            "AUTH-022",
+            "AUTH-075",
+            "AUTH-078",
+            "SAFETY-007",
+            "SAFETY-012",
+            "SAFETY-019",
+            "SAFETY-072",
+            "TEAM-009",
+            "TEAM-025"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-019",
+        "AUTH-022",
+        "AUTH-075",
+        "AUTH-078",
+        "SAFETY-007",
+        "SAFETY-012",
+        "SAFETY-019",
+        "SAFETY-072",
+        "TEAM-009",
+        "TEAM-025"
+      ],
+      "rationale": "RLS·직접 SELECT 허용목록·AAL 게이트 카탈로그 검증은 Clean Baseline에서 유지한다. 객체 목록만 새 baseline 기준으로 교체한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "frontend/tests/integration/release-security.sql",
+        "rule-coverage.json:AUTH-019,AUTH-022,AUTH-075,AUTH-078,SAFETY-007"
+      ]
+    },
+    {
+      "test_id": "TST-058",
+      "path": "frontend/tests/integration/situation-cards.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "DB 불변식·권한·상태 전이 assertion 구조를 Clean Baseline 새 객체에 연결해 유지한다. team_id·등급 모델 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 3~6",
+      "evidence": [
+        "frontend/tests/integration/situation-cards.sql"
+      ]
+    },
+    {
+      "test_id": "TST-059",
+      "path": "frontend/tests/integration/social-groups.test.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "소셜 그룹 assertion",
+          "disposition": "KEEP",
+          "rule_ids": []
+        },
+        {
+          "scope": "폐기 인증 경로 assertion",
+          "disposition": "RETIRE",
+          "rule_ids": [
+            "AUTH-054",
+            "AUTH-065"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-014",
+        "AUTH-023",
+        "AUTH-024",
+        "AUTH-025",
+        "AUTH-026",
+        "AUTH-027",
+        "AUTH-028",
+        "AUTH-054",
+        "AUTH-057",
+        "AUTH-059",
+        "AUTH-065",
+        "AUTH-066",
+        "SAFETY-004",
+        "SAFETY-008",
+        "SAFETY-009",
+        "SAFETY-011",
+        "SAFETY-013",
+        "SAFETY-034",
+        "SAFETY-048",
+        "SAFETY-062"
+      ],
+      "rationale": "DB 불변식·권한·상태 전이 assertion 구조를 Clean Baseline 새 객체에 연결해 유지한다. team_id·등급 모델 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 3~6",
+      "evidence": [
+        "frontend/tests/integration/social-groups.test.mjs",
+        "rule-coverage.json:AUTH-014,AUTH-023,AUTH-024,AUTH-025,AUTH-026"
+      ]
+    },
+    {
+      "test_id": "TST-060",
+      "path": "frontend/tests/integration/social-privacy.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "개인정보 접근·차단 술어 assertion",
+          "disposition": "KEEP",
+          "rule_ids": []
+        },
+        {
+          "scope": "폐기 규칙 assertion",
+          "disposition": "RETIRE",
+          "rule_ids": [
+            "SAFETY-045"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "SAFETY-045",
+        "SAFETY-050",
+        "SAFETY-053",
+        "SAFETY-055"
+      ],
+      "rationale": "개인정보 접근·차단 술어 검증은 유지한다. 복수 팀 스코프는 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 6",
+      "evidence": [
+        "frontend/tests/integration/social-privacy.sql",
+        "rule-coverage.json:SAFETY-045,SAFETY-050,SAFETY-053,SAFETY-055"
+      ]
+    },
+    {
+      "test_id": "TST-061",
+      "path": "frontend/tests/integration/socialing-benchmark-profiles.sql",
+      "kind": "support",
+      "category": "db-benchmark",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "성능 게이트 정책과 보조 기능 채택(OD-06)이 미결정이라 판정을 보류한다. CI 미연결 수동 자산이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/socialing-benchmark-profiles.sql"
+      ]
+    },
+    {
+      "test_id": "TST-062",
+      "path": "frontend/tests/integration/socialing-benchmark-quality.sql",
+      "kind": "test",
+      "category": "db-benchmark",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "성능 게이트 정책과 보조 기능 채택(OD-06)이 미결정이라 판정을 보류한다. CI 미연결 수동 자산이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/socialing-benchmark-quality.sql"
+      ]
+    },
+    {
+      "test_id": "TST-063",
+      "path": "frontend/tests/integration/socialing-benchmark.sql",
+      "kind": "test",
+      "category": "db-benchmark",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "성능 게이트 정책과 보조 기능 채택(OD-06)이 미결정이라 판정을 보류한다. CI 미연결 수동 자산이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/socialing-benchmark.sql"
+      ]
+    },
+    {
+      "test_id": "TST-064",
+      "path": "frontend/tests/integration/story-lifecycle.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "DB 불변식·권한·상태 전이 assertion 구조를 Clean Baseline 새 객체에 연결해 유지한다. team_id·등급 모델 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 3~6",
+      "evidence": [
+        "frontend/tests/integration/story-lifecycle.sql"
+      ]
+    },
+    {
+      "test_id": "TST-065",
+      "path": "frontend/tests/integration/story-opportunities.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "스토리 기회 보조면 채택이 OD-06 미결정이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/story-opportunities.sql"
+      ]
+    },
+    {
+      "test_id": "TST-066",
+      "path": "frontend/tests/integration/supplier-programs.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "UNDECIDED",
+      "mixed": true,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "보조 프로그램 assertion (OD-06)",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        },
+        {
+          "scope": "차단·신고 등 유지 규칙 assertion",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [
+        "SAFETY-042",
+        "SAFETY-043",
+        "SAFETY-049",
+        "SAFETY-079"
+      ],
+      "rationale": "프로그램·혜택 보조면(F-37 등) 채택이 OD-06 미결정이다. 단 차단·신고 등 유지 규칙 assertion은 분리 보호한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/supplier-programs.mjs",
+        "rule-coverage.json:SAFETY-042,SAFETY-043,SAFETY-049,SAFETY-079"
+      ]
+    },
+    {
+      "test_id": "TST-067",
+      "path": "frontend/tests/integration/team-onboarding.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "REPLACE",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "초대·팀 생성 불변식 assertion",
+          "disposition": "KEEP",
+          "rule_ids": [
+            "TEAM-001",
+            "TEAM-002",
+            "TEAM-003"
+          ]
+        },
+        {
+          "scope": "가입 중 PASS 게이트·단일 팀 전제 assertion",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "AUTH-061",
+            "TEAM-028",
+            "TEAM-029"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "CREDIT-002",
+        "SAFETY-052",
+        "TEAM-001",
+        "TEAM-002",
+        "TEAM-003",
+        "TEAM-004",
+        "TEAM-005",
+        "TEAM-008",
+        "TEAM-009",
+        "TEAM-025",
+        "TEAM-029"
+      ],
+      "rationale": "가입 중 PASS·단일 팀 전제가 D-03/D-04로 바뀌어 재작성한다. 초대·팀 생성 불변식은 KEEP으로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 4",
+      "evidence": [
+        "frontend/tests/integration/team-onboarding.mjs",
+        "rule-coverage.json:CREDIT-002,SAFETY-052,TEAM-001,TEAM-002,TEAM-003"
+      ]
+    },
+    {
+      "test_id": "TST-068",
+      "path": "frontend/tests/integration/test-stack-isolation.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "테스트 스택 격리 검증은 Clean Baseline 환경 분리에서도 유지한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "frontend/tests/integration/test-stack-isolation.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-069",
+      "path": "frontend/tests/integration/v15-commitments.sql",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "크레딧 원장·예치·반환·몰수 assertion",
+          "disposition": "KEEP",
+          "rule_ids": [
+            "CREDIT-001",
+            "CREDIT-011",
+            "CREDIT-012",
+            "CREDIT-014",
+            "CREDIT-015"
+          ]
+        },
+        {
+          "scope": "현금 분기 assertion",
+          "disposition": "RETIRE",
+          "rule_ids": [
+            "CREDIT-020"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "CREDIT-001",
+        "CREDIT-002",
+        "CREDIT-004",
+        "CREDIT-006",
+        "CREDIT-007",
+        "CREDIT-010",
+        "CREDIT-011",
+        "CREDIT-012",
+        "CREDIT-013",
+        "CREDIT-014",
+        "CREDIT-015",
+        "CREDIT-018",
+        "CREDIT-020",
+        "SAFETY-014",
+        "SAFETY-035",
+        "SAFETY-051"
+      ],
+      "rationale": "크레딧 원장·예치·반환·몰수 불변식은 D-08로 유지한다. 현금 분기 assertion만 분리 RETIRE한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 6",
+      "evidence": [
+        "frontend/tests/integration/v15-commitments.sql",
+        "rule-coverage.json:CREDIT-001,CREDIT-002,CREDIT-004,CREDIT-006,CREDIT-007"
+      ]
+    },
+    {
+      "test_id": "TST-070",
+      "path": "frontend/tests/integration/v15-round-benchmark.sql",
+      "kind": "test",
+      "category": "db-benchmark",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "성능 게이트 정책과 보조 기능 채택(OD-06)이 미결정이라 판정을 보류한다. CI 미연결 수동 자산이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/integration/v15-round-benchmark.sql"
+      ]
+    },
+    {
+      "test_id": "TST-071",
+      "path": "frontend/tests/integration/v15-rounds.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "전원 동의·상호 선택·집계 assertion",
+          "disposition": "KEEP",
+          "rule_ids": [
+            "TEAM-011",
+            "TEAM-015",
+            "TEAM-016",
+            "TEAM-017",
+            "TEAM-018"
+          ]
+        },
+        {
+          "scope": "개인 조건·단일 팀 전제 assertion",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "TEAM-012",
+            "TEAM-026"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-030",
+        "AUTH-074",
+        "CREDIT-008",
+        "SAFETY-040",
+        "SAFETY-052",
+        "SAFETY-058",
+        "SAFETY-069",
+        "TEAM-006",
+        "TEAM-007",
+        "TEAM-009",
+        "TEAM-010",
+        "TEAM-011",
+        "TEAM-013",
+        "TEAM-014",
+        "TEAM-015",
+        "TEAM-016",
+        "TEAM-017",
+        "TEAM-018",
+        "TEAM-019",
+        "TEAM-020",
+        "TEAM-021",
+        "TEAM-022",
+        "TEAM-023",
+        "TEAM-024",
+        "TEAM-025",
+        "TEAM-027"
+      ],
+      "rationale": "후보·투표·상호 선택 집계 불변식은 유지한다. 개인 조건·단일 팀 전제 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C 골격 / Phase 5",
+      "evidence": [
+        "frontend/tests/integration/v15-rounds.mjs",
+        "rule-coverage.json:AUTH-030,AUTH-074,CREDIT-008,SAFETY-040,SAFETY-052"
+      ]
+    },
+    {
+      "test_id": "TST-072",
+      "path": "frontend/tests/integration/v16-moments.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": true,
+      "open_decision_ids": [
+        "OD-13"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "Moment 소유권·차단·신고 assertion",
+          "disposition": "KEEP",
+          "rule_ids": [
+            "SAFETY-026",
+            "SAFETY-030"
+          ]
+        },
+        {
+          "scope": "보존 기간 assertion (OD-13)",
+          "disposition": "UNDECIDED",
+          "rule_ids": [
+            "SAFETY-064"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "CREDIT-005",
+        "SAFETY-020",
+        "SAFETY-021",
+        "SAFETY-022",
+        "SAFETY-023",
+        "SAFETY-024",
+        "SAFETY-025",
+        "SAFETY-026",
+        "SAFETY-027",
+        "SAFETY-028",
+        "SAFETY-029",
+        "SAFETY-030",
+        "SAFETY-031",
+        "SAFETY-032",
+        "SAFETY-033",
+        "SAFETY-039",
+        "SAFETY-041",
+        "SAFETY-046",
+        "SAFETY-060",
+        "SAFETY-064"
+      ],
+      "rationale": "Moment 소유권·차단·신고 불변식은 유지한다. 보존 정책(OD-13) assertion은 UNDECIDED로 분리한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6",
+      "evidence": [
+        "frontend/tests/integration/v16-moments.mjs",
+        "rule-coverage.json:CREDIT-005,SAFETY-020,SAFETY-021,SAFETY-022,SAFETY-023"
+      ]
+    },
+    {
+      "test_id": "TST-073",
+      "path": "frontend/tests/integration/v16-notifications.mjs",
+      "kind": "test",
+      "category": "db-integration",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "PUSH-004",
+            "PUSH-006",
+            "PUSH-017",
+            "PUSH-020",
+            "PUSH-026",
+            "PUSH-029",
+            "PUSH-036",
+            "PUSH-061",
+            "PUSH-064"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "PUSH-004",
+        "PUSH-006",
+        "PUSH-017",
+        "PUSH-020",
+        "PUSH-026",
+        "PUSH-029",
+        "PUSH-036",
+        "PUSH-061",
+        "PUSH-064"
+      ],
+      "rationale": "알림 producer·claim 규칙은 유지하되 Expo 발송 전제와 team_id 부재 전제를 재작성한다(D-03).",
+      "target_test_layer": [
+        "DB",
+        "Worker"
+      ],
+      "target_phase": "2C-07 / Phase 4",
+      "evidence": [
+        "frontend/tests/integration/v16-notifications.mjs",
+        "rule-coverage.json:PUSH-004,PUSH-006,PUSH-017,PUSH-020,PUSH-026"
+      ]
+    },
+    {
+      "test_id": "TST-074",
+      "path": "frontend/tests/integration/v16-upgrade-fixture.sql",
+      "kind": "support",
+      "category": "db-upgrade",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "구 cutoff 업그레이드 매트릭스는 Clean Baseline 재현성 검증으로 대체한다. baseline 이후 전진 마이그레이션은 클린 설치+업그레이드 양쪽 검증을 유지한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "frontend/tests/integration/v16-upgrade-fixture.sql"
+      ]
+    },
+    {
+      "test_id": "TST-075",
+      "path": "frontend/tests/integration/webhook.test.mjs",
+      "kind": "test",
+      "category": "frontend-integration-node",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "공유 webhook 서명 검증(_shared/webhook.ts)은 공급자 무관 보안 규칙으로 유지한다. 결제 전용 secret 사용처는 제거 시 분리한다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 3",
+      "evidence": [
+        "frontend/tests/integration/webhook.test.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-076",
+      "path": "frontend/tests/unit/account-cache.integration.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "PORT",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "PORT",
+          "rule_ids": [
+            "AUTH-018"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-018"
+      ],
+      "rationale": "Expo 단위 테스트의 검증 의도를 Swift unit으로 이식한다. 계약이 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3~6 (도메인 슬라이스)",
+      "evidence": [
+        "frontend/tests/unit/account-cache.integration.test.ts",
+        "rule-coverage.json:AUTH-018"
+      ]
+    },
+    {
+      "test_id": "TST-077",
+      "path": "frontend/tests/unit/account-queries.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "PORT",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "PORT",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 단위 테스트의 검증 의도를 Swift unit으로 이식한다. 계약이 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3~6 (도메인 슬라이스)",
+      "evidence": [
+        "frontend/tests/unit/account-queries.test.ts"
+      ]
+    },
+    {
+      "test_id": "TST-078",
+      "path": "frontend/tests/unit/ai-chat.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-11"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "AI 구현 위치가 OD-11 미결정이다. AI 채팅(EP-02/03)은 폐기 확정이나 로컬 AI 주소 검증 자체는 OD-11 결정 후 판정한다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 5 (5-6, OD-11 게이트)",
+      "evidence": [
+        "frontend/tests/unit/ai-chat.test.ts"
+      ]
+    },
+    {
+      "test_id": "TST-079",
+      "path": "frontend/tests/unit/auth-config.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "REPLACE",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "공급자 구성 assertion",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "AUTH-005",
+            "AUTH-040"
+          ]
+        },
+        {
+          "scope": "Kakao·이메일 OTP assertion",
+          "disposition": "RETIRE",
+          "rule_ids": [
+            "AUTH-011",
+            "AUTH-012"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-005",
+        "AUTH-008",
+        "AUTH-011"
+      ],
+      "rationale": "공급자 구성 전제가 전화 OTP·PASS 게이트로 바뀌어 재작성한다. Kakao·이메일 OTP assertion은 RETIRE로 분리한다.",
+      "target_test_layer": [
+        "Swift unit",
+        "Edge/API"
+      ],
+      "target_phase": "Phase 3 (3-1/3-2)",
+      "evidence": [
+        "frontend/tests/unit/auth-config.test.ts",
+        "rule-coverage.json:AUTH-005,AUTH-008,AUTH-011"
+      ]
+    },
+    {
+      "test_id": "TST-080",
+      "path": "frontend/tests/unit/auth-intent.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "PORT",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "가입 의도 파싱 assertion",
+          "disposition": "PORT",
+          "rule_ids": [
+            "AUTH-001"
+          ]
+        },
+        {
+          "scope": "이메일 OTP assertion (모바일 RETIRE, 웹은 OD-19 UNDECIDED)",
+          "disposition": "UNDECIDED",
+          "rule_ids": [
+            "AUTH-012"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-001",
+        "AUTH-002",
+        "AUTH-003",
+        "AUTH-009",
+        "AUTH-012"
+      ],
+      "rationale": "Expo 단위 테스트의 검증 의도를 Swift unit으로 이식한다. 계약이 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3~6 (도메인 슬라이스)",
+      "evidence": [
+        "frontend/tests/unit/auth-intent.test.ts",
+        "rule-coverage.json:AUTH-001,AUTH-002,AUTH-003,AUTH-009,AUTH-012"
+      ]
+    },
+    {
+      "test_id": "TST-081",
+      "path": "frontend/tests/unit/env-validation.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "AUTH-005"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-005"
+      ],
+      "rationale": "env 목록이 Clean Baseline·결제 제거로 바뀌어 재작성한다. PASS 공유 env 존재·결제 전용 env 부재를 쌍으로 검증한다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "2C / Phase 3",
+      "evidence": [
+        "frontend/tests/unit/env-validation.test.ts",
+        "rule-coverage.json:AUTH-005"
+      ]
+    },
+    {
+      "test_id": "TST-082",
+      "path": "frontend/tests/unit/format.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "PORT",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "PORT",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 단위 테스트의 검증 의도를 Swift unit으로 이식한다. 계약이 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3~6 (도메인 슬라이스)",
+      "evidence": [
+        "frontend/tests/unit/format.test.ts"
+      ]
+    },
+    {
+      "test_id": "TST-083",
+      "path": "frontend/tests/unit/friend-invite.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "PORT",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "PORT",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 단위 테스트의 검증 의도를 Swift unit으로 이식한다. 계약이 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3~6 (도메인 슬라이스)",
+      "evidence": [
+        "frontend/tests/unit/friend-invite.test.ts"
+      ]
+    },
+    {
+      "test_id": "TST-084",
+      "path": "frontend/tests/unit/location.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "PORT",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "PORT",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 단위 테스트의 검증 의도를 Swift unit으로 이식한다. 계약이 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3~6 (도메인 슬라이스)",
+      "evidence": [
+        "frontend/tests/unit/location.test.ts"
+      ]
+    },
+    {
+      "test_id": "TST-085",
+      "path": "frontend/tests/unit/meetings.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "모임 보조면 채택이 OD-06 미결정이다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/unit/meetings.test.ts"
+      ]
+    },
+    {
+      "test_id": "TST-086",
+      "path": "frontend/tests/unit/moment-reactions.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "PORT",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "PORT",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 단위 테스트의 검증 의도를 Swift unit으로 이식한다. 계약이 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3~6 (도메인 슬라이스)",
+      "evidence": [
+        "frontend/tests/unit/moment-reactions.test.ts"
+      ]
+    },
+    {
+      "test_id": "TST-087",
+      "path": "frontend/tests/unit/oauth-flow.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "REPLACE",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "Google/Apple OAuth assertion",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "AUTH-006",
+            "AUTH-007"
+          ]
+        },
+        {
+          "scope": "Kakao assertion",
+          "disposition": "RETIRE",
+          "rule_ids": [
+            "AUTH-011"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-002",
+        "AUTH-004"
+      ],
+      "rationale": "OAuth 흐름 전제가 등급 모델(C-50)·전화 가입으로 바뀌어 재작성한다. Kakao assertion은 RETIRE로 분리한다.",
+      "target_test_layer": [
+        "Swift unit",
+        "Edge/API"
+      ],
+      "target_phase": "Phase 3 (3-1)",
+      "evidence": [
+        "frontend/tests/unit/oauth-flow.test.ts",
+        "rule-coverage.json:AUTH-002,AUTH-004"
+      ]
+    },
+    {
+      "test_id": "TST-088",
+      "path": "frontend/tests/unit/pass-attempt.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "PORT",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "PORT",
+          "rule_ids": [
+            "AUTH-035",
+            "AUTH-036",
+            "AUTH-052",
+            "AUTH-053"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-035",
+        "AUTH-036",
+        "AUTH-052",
+        "AUTH-053"
+      ],
+      "rationale": "PASS 시도 상태 의도를 Swift unit으로 이식한다. 게이트 위치(D-04) assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3 (3-6)",
+      "evidence": [
+        "frontend/tests/unit/pass-attempt.test.ts",
+        "rule-coverage.json:AUTH-035,AUTH-036,AUTH-052,AUTH-053"
+      ]
+    },
+    {
+      "test_id": "TST-089",
+      "path": "frontend/tests/unit/push-contract.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "PUSH-001",
+            "PUSH-053",
+            "PUSH-054",
+            "SAFETY-038"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "PUSH-001",
+        "PUSH-053",
+        "PUSH-054",
+        "SAFETY-038"
+      ],
+      "rationale": "Expo push payload 계약을 APNs payload·목적지 허용목록 계약으로 재작성한다.",
+      "target_test_layer": [
+        "Swift unit",
+        "Worker"
+      ],
+      "target_phase": "Phase 4",
+      "evidence": [
+        "frontend/tests/unit/push-contract.test.ts",
+        "rule-coverage.json:PUSH-001,PUSH-053,PUSH-054,SAFETY-038"
+      ]
+    },
+    {
+      "test_id": "TST-090",
+      "path": "frontend/tests/unit/push-registration.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "PUSH-009",
+            "PUSH-011",
+            "PUSH-016"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "PUSH-009",
+        "PUSH-011",
+        "PUSH-016"
+      ],
+      "rationale": "Expo 토큰 등록을 APNs 디바이스 토큰 등록·환경/topic 계약으로 재작성한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 4",
+      "evidence": [
+        "frontend/tests/unit/push-registration.test.ts",
+        "rule-coverage.json:PUSH-009,PUSH-011,PUSH-016"
+      ]
+    },
+    {
+      "test_id": "TST-091",
+      "path": "frontend/tests/unit/rpc-types.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "RPC 계약이 Phase 2B에서 재설계되므로 타입 계약 검증을 재작성한다.",
+      "target_test_layer": [
+        "Swift unit",
+        "Edge/API"
+      ],
+      "target_phase": "2B / Phase 3",
+      "evidence": [
+        "frontend/tests/unit/rpc-types.test.ts"
+      ]
+    },
+    {
+      "test_id": "TST-092",
+      "path": "frontend/tests/unit/session-storage.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "PORT",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "PORT",
+          "rule_ids": [
+            "AUTH-016",
+            "AUTH-017",
+            "AUTH-018"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-016",
+        "AUTH-017",
+        "AUTH-018"
+      ],
+      "rationale": "Expo 단위 테스트의 검증 의도를 Swift unit으로 이식한다. 계약이 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3~6 (도메인 슬라이스)",
+      "evidence": [
+        "frontend/tests/unit/session-storage.test.ts",
+        "rule-coverage.json:AUTH-016,AUTH-017,AUTH-018"
+      ]
+    },
+    {
+      "test_id": "TST-093",
+      "path": "frontend/tests/unit/socialing-home-state.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "PORT",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "PORT",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "홈 상태 표시 의도를 Swift unit으로 이식한다. 복수 팀 전제는 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 4~5",
+      "evidence": [
+        "frontend/tests/unit/socialing-home-state.test.ts"
+      ]
+    },
+    {
+      "test_id": "TST-094",
+      "path": "frontend/tests/unit/socialing-round-review.test.tsx",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "PORT",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "PORT",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "투표·리뷰 UI 입력·표시 의도를 Swift UI로 이식한다. 집계 assertion은 DB로 분리하고 team_id 전제는 REPLACE한다.",
+      "target_test_layer": [
+        "Swift UI",
+        "DB"
+      ],
+      "target_phase": "Phase 5",
+      "evidence": [
+        "frontend/tests/unit/socialing-round-review.test.tsx"
+      ]
+    },
+    {
+      "test_id": "TST-095",
+      "path": "frontend/tests/unit/story-opportunities.test.ts",
+      "kind": "test",
+      "category": "frontend-unit",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-06"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "스토리 기회 보조면 채택이 OD-06 미결정이다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 6 (OD-06 결정 후)",
+      "evidence": [
+        "frontend/tests/unit/story-opportunities.test.ts"
+      ]
+    },
+    {
+      "test_id": "TST-096",
+      "path": "infrastructure/supabase/config.toml",
+      "kind": "config",
+      "category": "config-ci",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Clean Baseline 신규 환경 기준으로 재작성한다. 프로비저닝은 별도 승인 대상이다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "infrastructure/supabase/config.toml"
+      ]
+    },
+    {
+      "test_id": "TST-097",
+      "path": "infrastructure/supabase/fixtures/demo/socialing.sql",
+      "kind": "support",
+      "category": "db-fixture",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "데모 seed를 Clean Baseline seed/demo 분리 구조로 재작성한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "infrastructure/supabase/fixtures/demo/socialing.sql"
+      ]
+    },
+    {
+      "test_id": "TST-098",
+      "path": "infrastructure/supabase/functions/_shared/pilot-monitoring.test.ts",
+      "kind": "test",
+      "category": "edge-function",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Edge 계약 검증 구조를 유지한다. 공급자 전제가 바뀐 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 3~6",
+      "evidence": [
+        "infrastructure/supabase/functions/_shared/pilot-monitoring.test.ts"
+      ]
+    },
+    {
+      "test_id": "TST-099",
+      "path": "infrastructure/supabase/functions/_shared/push-delivery.test.ts",
+      "kind": "test",
+      "category": "edge-function",
+      "disposition": "REPLACE",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "claim/fence/retry 규칙 assertion",
+          "disposition": "PORT",
+          "rule_ids": [
+            "PUSH-032",
+            "PUSH-036",
+            "PUSH-037"
+          ]
+        },
+        {
+          "scope": "Expo receipt/ticket assertion (PUSH-046 규칙 자체는 MODIFY, APNs 오류 매핑으로 재작성)",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "PUSH-040",
+            "PUSH-046"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "PUSH-002",
+        "PUSH-039",
+        "PUSH-040",
+        "PUSH-046",
+        "PUSH-047",
+        "PUSH-052",
+        "SAFETY-075"
+      ],
+      "rationale": "Expo receipt/ticket 전제는 APNs 동기 오류 매핑으로 재작성한다. claim/fence/retry 규칙 assertion은 PORT로 분리한다(D-12, RM-33).",
+      "target_test_layer": [
+        "Worker"
+      ],
+      "target_phase": "2C-07 / Phase 4",
+      "evidence": [
+        "infrastructure/supabase/functions/_shared/push-delivery.test.ts",
+        "rule-coverage.json:PUSH-002,PUSH-039,PUSH-040,PUSH-046,PUSH-047"
+      ]
+    },
+    {
+      "test_id": "TST-100",
+      "path": "infrastructure/supabase/functions/pilot-payments/webhook.test.ts",
+      "kind": "test",
+      "category": "edge-function",
+      "disposition": "RETIRE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "RETIRE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "결제 webhook 전용(RM-29~32). PASS identity webhook과 공유하지 않는다.",
+      "target_test_layer": [
+        "Edge/API"
+      ],
+      "target_phase": "Phase 8",
+      "evidence": [
+        "infrastructure/supabase/functions/pilot-payments/webhook.test.ts"
+      ]
+    },
+    {
+      "test_id": "TST-101",
+      "path": "ios/Reel.xcodeproj/xcshareddata/xcschemes/Reel.xcscheme",
+      "kind": "config",
+      "category": "config-ci",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Xcode scheme은 Swift 클라이언트에서 유지한다.",
+      "target_test_layer": [
+        "Swift unit",
+        "Swift UI"
+      ],
+      "target_phase": "Phase 3",
+      "evidence": [
+        "ios/Reel.xcodeproj/xcshareddata/xcschemes/Reel.xcscheme"
+      ]
+    },
+    {
+      "test_id": "TST-102",
+      "path": "ios/ReelTests/OnboardingModelTests.swift",
+      "kind": "test",
+      "category": "swift-unit",
+      "disposition": "KEEP",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "모델 상태 전이 assertion",
+          "disposition": "KEEP",
+          "rule_ids": []
+        },
+        {
+          "scope": "Demo 4자리 OTP 등 계약 전제 assertion",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "AUTH-013"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-044",
+        "AUTH-070"
+      ],
+      "rationale": "SwiftUI 온보딩 모델 상태 규칙은 목표 클라이언트에서 그대로 유지한다. 전화 OTP 6자리 등 계약 변경 assertion은 REPLACE로 분리한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3",
+      "evidence": [
+        "ios/ReelTests/OnboardingModelTests.swift",
+        "rule-coverage.json:AUTH-044,AUTH-070"
+      ]
+    },
+    {
+      "test_id": "TST-103",
+      "path": "ios/ReelTests/OnboardingServiceTests.swift",
+      "kind": "test",
+      "category": "swift-unit",
+      "disposition": "REPLACE",
+      "mixed": true,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "미연결 Demo 특성화 assertion",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "AUTH-033",
+            "AUTH-070"
+          ]
+        },
+        {
+          "scope": "상태 전이 assertion",
+          "disposition": "PORT",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [
+        "AUTH-013",
+        "AUTH-033"
+      ],
+      "rationale": "미연결 Demo 계약 특성화는 실서버 계약 테스트로 재작성한다. 상태 전이 assertion 일부는 PORT/KEEP으로 분리한다.",
+      "target_test_layer": [
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3",
+      "evidence": [
+        "ios/ReelTests/OnboardingServiceTests.swift",
+        "rule-coverage.json:AUTH-013,AUTH-033"
+      ]
+    },
+    {
+      "test_id": "TST-104",
+      "path": "ios/ReelUITests/OnboardingSmokeTests.swift",
+      "kind": "test",
+      "category": "swift-ui",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "SwiftUI 화면 전이·접근성 스모크는 유지하고 실서버 여정은 E2E로 확장한다.",
+      "target_test_layer": [
+        "Swift UI"
+      ],
+      "target_phase": "Phase 3",
+      "evidence": [
+        "ios/ReelUITests/OnboardingSmokeTests.swift"
+      ]
+    },
+    {
+      "test_id": "TST-105",
+      "path": "package.json",
+      "kind": "config",
+      "category": "config-ci",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "실행 설정을 목표 아키텍처(Clean Baseline·Swift·Web) 기준으로 재작성한다.",
+      "target_test_layer": [
+        "DB",
+        "Web"
+      ],
+      "target_phase": "2C / Phase 8~9",
+      "evidence": [
+        "package.json"
+      ]
+    },
+    {
+      "test_id": "TST-106",
+      "path": "scripts/app-links.test.mjs",
+      "kind": "test",
+      "category": "scripts-unit",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "association·bundle id 전제가 바뀌어 재작성한다(D-10).",
+      "target_test_layer": [
+        "Web"
+      ],
+      "target_phase": "Phase 7",
+      "evidence": [
+        "scripts/app-links.test.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-107",
+      "path": "scripts/audit-db-functions.mjs",
+      "kind": "support",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "DB 함수 카탈로그 감사는 Clean Baseline 객체 인벤토리 대조로 유지한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "scripts/audit-db-functions.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-108",
+      "path": "scripts/build-pilot-web.test.mjs",
+      "kind": "test",
+      "category": "scripts-unit",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": [
+            "AUTH-006"
+          ]
+        }
+      ],
+      "rule_ids": [
+        "AUTH-006"
+      ],
+      "rationale": "파일럿 웹 빌드 검증을 목표 Web 앱 빌드 검사로 재작성한다.",
+      "target_test_layer": [
+        "Web"
+      ],
+      "target_phase": "Phase 7",
+      "evidence": [
+        "scripts/build-pilot-web.test.mjs",
+        "rule-coverage.json:AUTH-006"
+      ]
+    },
+    {
+      "test_id": "TST-109",
+      "path": "scripts/check-design.mjs",
+      "kind": "test",
+      "category": "ci-structure",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 구조·품질 검사를 Swift/Web 구조 검사로 재작성한다.",
+      "target_test_layer": [
+        "Swift unit",
+        "Web"
+      ],
+      "target_phase": "Phase 8~9",
+      "evidence": [
+        "scripts/check-design.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-110",
+      "path": "scripts/check-imports.mjs",
+      "kind": "test",
+      "category": "ci-structure",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 구조·품질 검사를 Swift/Web 구조 검사로 재작성한다.",
+      "target_test_layer": [
+        "Swift unit",
+        "Web"
+      ],
+      "target_phase": "Phase 8~9",
+      "evidence": [
+        "scripts/check-imports.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-111",
+      "path": "scripts/check-legacy.mjs",
+      "kind": "test",
+      "category": "ci-structure",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 구조·품질 검사를 Swift/Web 구조 검사로 재작성한다.",
+      "target_test_layer": [
+        "Swift unit",
+        "Web"
+      ],
+      "target_phase": "Phase 8~9",
+      "evidence": [
+        "scripts/check-legacy.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-112",
+      "path": "scripts/check-native-text.mjs",
+      "kind": "test",
+      "category": "ci-structure",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 구조·품질 검사를 Swift/Web 구조 검사로 재작성한다.",
+      "target_test_layer": [
+        "Swift unit",
+        "Web"
+      ],
+      "target_phase": "Phase 8~9",
+      "evidence": [
+        "scripts/check-native-text.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-113",
+      "path": "scripts/check-quality.mjs",
+      "kind": "test",
+      "category": "ci-structure",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 구조·품질 검사를 Swift/Web 구조 검사로 재작성한다.",
+      "target_test_layer": [
+        "Swift unit",
+        "Web"
+      ],
+      "target_phase": "Phase 8~9",
+      "evidence": [
+        "scripts/check-quality.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-114",
+      "path": "scripts/check-quality.test.mjs",
+      "kind": "test",
+      "category": "scripts-unit",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "품질 검사 자체의 테스트는 유지하되 Expo 전제 fixture를 Swift/Web 기준으로 교체한다.",
+      "target_test_layer": [
+        "Web"
+      ],
+      "target_phase": "Phase 8~9",
+      "evidence": [
+        "scripts/check-quality.test.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-115",
+      "path": "scripts/ci-checks.mjs",
+      "kind": "support",
+      "category": "ci-planner",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "CI planner·집계 게이트 계약은 유지한다. 새 스위트 등록 시 planner 분류를 함께 확장한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 9 (상시)",
+      "evidence": [
+        "scripts/ci-checks.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-116",
+      "path": "scripts/ci-checks.test.mjs",
+      "kind": "test",
+      "category": "ci-planner",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "CI planner·집계 게이트 계약은 유지한다. 새 스위트 등록 시 planner 분류를 함께 확장한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 9 (상시)",
+      "evidence": [
+        "scripts/ci-checks.test.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-117",
+      "path": "scripts/cleanup-legacy.mjs",
+      "kind": "support",
+      "category": "db-legacy",
+      "disposition": "RETIRE",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-23"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "RETIRE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "레거시 정리 도구. Clean Baseline 채택(OD-23 Strategy B)으로 전진 마이그레이션 정리 경로가 대체된다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 8",
+      "evidence": [
+        "scripts/cleanup-legacy.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-118",
+      "path": "scripts/demo-lock.test.mjs",
+      "kind": "test",
+      "category": "scripts-unit",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "데모 잠금 규칙은 demo seed 유지 전제에서 그대로 유지한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "scripts/demo-lock.test.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-119",
+      "path": "scripts/inventory-local-fixtures.mjs",
+      "kind": "support",
+      "category": "db-legacy",
+      "disposition": "RETIRE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "RETIRE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "레거시 fixture 인벤토리 도구. baseline seed 인벤토리 검증으로 대체한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "scripts/inventory-local-fixtures.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-120",
+      "path": "scripts/legacy-fixture-plan.sql",
+      "kind": "support",
+      "category": "db-legacy",
+      "disposition": "RETIRE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "RETIRE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "레거시 fixture 계획 전용.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 8",
+      "evidence": [
+        "scripts/legacy-fixture-plan.sql"
+      ]
+    },
+    {
+      "test_id": "TST-121",
+      "path": "scripts/local-db.mjs",
+      "kind": "support",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "로컬 DB 기동 도구는 유지한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "scripts/local-db.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-122",
+      "path": "scripts/local-env.mjs",
+      "kind": "support",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "격리 테스트 스택 연결 helper는 Clean Baseline 환경에서도 유지한다. 연결 정보 구성만 새 환경 기준으로 갱신한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "scripts/local-env.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-123",
+      "path": "scripts/quality-baseline.json",
+      "kind": "config",
+      "category": "ci-structure",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "Expo 구조·품질 검사를 Swift/Web 구조 검사로 재작성한다.",
+      "target_test_layer": [
+        "Swift unit",
+        "Web"
+      ],
+      "target_phase": "Phase 8~9",
+      "evidence": [
+        "scripts/quality-baseline.json"
+      ]
+    },
+    {
+      "test_id": "TST-124",
+      "path": "scripts/simulate-v16-credit.mjs",
+      "kind": "support",
+      "category": "db-benchmark",
+      "disposition": "UNDECIDED",
+      "mixed": false,
+      "open_decision_ids": [
+        "OD-04"
+      ],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "UNDECIDED",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "크레딧 시뮬레이션 도구로 성능·정책 검증 게이트가 미결정이다. OD-04 수치 결정 후 유지 여부를 판정한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (OD-04 결정 후)",
+      "evidence": [
+        "scripts/simulate-v16-credit.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-125",
+      "path": "scripts/test-preflight.mjs",
+      "kind": "support",
+      "category": "ci-structure",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "로컬 환경 점검 도구는 목표 스택에서도 유지한다. 점검 항목만 새 스택 기준으로 갱신한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "scripts/test-preflight.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-126",
+      "path": "scripts/test-stack.mjs",
+      "kind": "support",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "격리 테스트 스택 기동 구조는 유지한다. 신규 환경 구성은 2C에서 교체한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "scripts/test-stack.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-127",
+      "path": "scripts/test-suite-catalog.mjs",
+      "kind": "support",
+      "category": "db-integration",
+      "disposition": "REPLACE",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "REPLACE",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "스위트 카탈로그를 Clean Baseline 스위트 구성으로 재작성한다. upgrade cutoff 목록은 baseline 재현 검증으로 대체한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "scripts/test-suite-catalog.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-128",
+      "path": "scripts/test-suite-report.mjs",
+      "kind": "support",
+      "category": "ci-planner",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "CI planner·집계 게이트 계약은 유지한다. 새 스위트 등록 시 planner 분류를 함께 확장한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 9 (상시)",
+      "evidence": [
+        "scripts/test-suite-report.mjs"
+      ]
+    },
+    {
+      "test_id": "TST-129",
+      "path": "scripts/test-suites.mjs",
+      "kind": "support",
+      "category": "db-integration",
+      "disposition": "KEEP",
+      "mixed": false,
+      "open_decision_ids": [],
+      "assertion_groups": [
+        {
+          "scope": "파일 전체",
+          "disposition": "KEEP",
+          "rule_ids": []
+        }
+      ],
+      "rule_ids": [],
+      "rationale": "스위트 러너 구조는 유지한다. 등록 스위트 목록은 Clean Baseline 기준으로 교체한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "2C",
+      "evidence": [
+        "scripts/test-suites.mjs"
+      ]
+    }
+  ],
+  "new_required": [
+    {
+      "gap_id": "GAP-001",
+      "title": "전화 OTP 발송·검증·만료·제한",
+      "rule_ids": [
+        "AUTH-013",
+        "AUTH-015"
+      ],
+      "purpose": "6자리 Supabase Auth SMS OTP의 발송/검증/만료/시도 제한/계정 연결을 DB+Edge+Swift에서 검증한다(D-05).",
+      "target_test_layer": [
+        "DB",
+        "Edge/API",
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3 (3-2)",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-03",
+        "OD-05"
+      ]
+    },
+    {
+      "gap_id": "GAP-002",
+      "title": "PASS 게이트 위치 (매칭 진입 강제)",
+      "rule_ids": [
+        "AUTH-061",
+        "TEAM-029"
+      ],
+      "purpose": "가입·Formation은 PASS 전 허용, 매칭 진입에서 양쪽 PASS를 서버가 강제하는지 한쪽만 PASS인 팀 차단 케이스 포함 검증한다(D-04).",
+      "target_test_layer": [
+        "DB",
+        "E2E"
+      ],
+      "target_phase": "Phase 5 (5-1)",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-03",
+        "OD-05"
+      ]
+    },
+    {
+      "gap_id": "GAP-003",
+      "title": "PASS 번호 바인딩·만료·재검증",
+      "rule_ids": [
+        "AUTH-042",
+        "AUTH-048",
+        "AUTH-060",
+        "AUTH-062"
+      ],
+      "purpose": "가입 번호↔PASS 번호 불일치 거부, finish 시간 창, 시도 상태 조회, 만료·재검증·폐기를 검증한다.",
+      "target_test_layer": [
+        "DB",
+        "Edge/API"
+      ],
+      "target_phase": "Phase 3 (3-6)",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-03",
+        "OD-05"
+      ]
+    },
+    {
+      "gap_id": "GAP-004",
+      "title": "PASS 공급자 구성 fail-closed·Origin 게이트",
+      "rule_ids": [
+        "AUTH-051",
+        "AUTH-055",
+        "AUTH-056"
+      ],
+      "purpose": "CONFIG_REQUIRED 시 fail-closed, Origin 게이트, PASS 공유 객체 보호 목록을 검증한다. 실 PortOne 왕복은 공급자 검증 별도.",
+      "target_test_layer": [
+        "Edge/API",
+        "Web"
+      ],
+      "target_phase": "Phase 3 (3-6)",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-03",
+        "OD-19"
+      ]
+    },
+    {
+      "gap_id": "GAP-005",
+      "title": "최대 4개 활성 팀 원자 검사",
+      "rule_ids": [
+        "TEAM-028"
+      ],
+      "purpose": "5번째 팀 거부, 동시 생성 경합, 중복 쌍, 탈퇴·해체 시 카운트, 팀 단위 캐시/알림 분리를 검증한다(D-03).",
+      "target_test_layer": [
+        "DB",
+        "Swift unit",
+        "E2E"
+      ],
+      "target_phase": "Phase 4 (4-3/4-10)",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-01",
+        "OD-02",
+        "OD-03",
+        "OD-09"
+      ]
+    },
+    {
+      "gap_id": "GAP-006",
+      "title": "공유 팀원 매칭 금지 회귀 고정",
+      "rule_ids": [
+        "TEAM-026"
+      ],
+      "purpose": "서로 다른 매칭 쌍 간 사용자 유일성을 커밋된 DB 회귀 테스트로 고정한다(현재 문서 재현 기록뿐).",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 5 (5-2)",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-01",
+        "OD-02"
+      ]
+    },
+    {
+      "gap_id": "GAP-007",
+      "title": "팀 소개·조건 수정 무효화",
+      "rule_ids": [
+        "TEAM-007",
+        "TEAM-012"
+      ],
+      "purpose": "팀 소개 설명 저장·길이, 조건 수정 시 기존 후보/신청 무효화를 검증한다.",
+      "target_test_layer": [
+        "DB",
+        "Swift unit"
+      ],
+      "target_phase": "Phase 4",
+      "risk": "P1",
+      "open_decision_ids": [
+        "OD-01",
+        "OD-02",
+        "OD-09"
+      ]
+    },
+    {
+      "gap_id": "GAP-008",
+      "title": "계정 삭제 실행·Apple revoke",
+      "rule_ids": [
+        "AUTH-032",
+        "AUTH-074",
+        "SAFETY-058",
+        "PUSH-018"
+      ],
+      "purpose": "auth 삭제·세션 폐기·PII 파기/익명화·유예/취소·Apple 토큰 revoke·푸시 토큰 cascade·재로그인 차단을 검증한다.",
+      "target_test_layer": [
+        "DB",
+        "Edge/API"
+      ],
+      "target_phase": "Phase 3 (3-7)",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-14",
+        "OD-23"
+      ]
+    },
+    {
+      "gap_id": "GAP-009",
+      "title": "Edge JWT·익명 등급 경계",
+      "rule_ids": [
+        "AUTH-020",
+        "AUTH-034"
+      ],
+      "purpose": "Edge 진입점 JWT 검증과 익명 등급 경계(등급 모델 C-50)를 검증한다.",
+      "target_test_layer": [
+        "Edge/API",
+        "DB"
+      ],
+      "target_phase": "Phase 3 (3-1)",
+      "risk": "P0",
+      "open_decision_ids": []
+    },
+    {
+      "gap_id": "GAP-010",
+      "title": "동의 재동의·철회·얼굴 제출 동의",
+      "rule_ids": [
+        "AUTH-068",
+        "AUTH-073",
+        "AUTH-076",
+        "AUTH-077"
+      ],
+      "purpose": "약관 버전 재동의, 동의 철회 일반, 얼굴 제출 동의를 검증한다. 기대값은 OD-14 결정 후 확정한다.",
+      "target_test_layer": [
+        "DB",
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3 (3-3)",
+      "risk": "P1",
+      "open_decision_ids": [
+        "OD-06",
+        "OD-12",
+        "OD-13",
+        "OD-14"
+      ]
+    },
+    {
+      "gap_id": "GAP-011",
+      "title": "Android Apple 브라우저 흐름",
+      "rule_ids": [
+        "AUTH-010"
+      ],
+      "purpose": "Android에서 Apple 로그인 브라우저 흐름을 검증한다.",
+      "target_test_layer": [
+        "E2E",
+        "Swift UI"
+      ],
+      "target_phase": "Phase 3 (3-1)",
+      "risk": "P2",
+      "open_decision_ids": [
+        "OD-18"
+      ]
+    },
+    {
+      "gap_id": "GAP-012",
+      "title": "크레딧 잔액 부족·동시 예치/반환/몰수 경합",
+      "rule_ids": [
+        "CREDIT-011",
+        "CREDIT-012",
+        "CREDIT-014",
+        "CREDIT-015"
+      ],
+      "purpose": "잔액 부족 예치 거부+무변경, 동일 사용자 동시 예치, 교차 세션 반환/몰수, 체크인/만료/취소 교차 경합, UNCERTAIN 72h 반환을 검증한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6 (원장 골격 2C)",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-04",
+        "OD-10"
+      ]
+    },
+    {
+      "gap_id": "GAP-013",
+      "title": "크레딧 만료·임의 조정 부재 고정",
+      "rule_ids": [
+        "CREDIT-017"
+      ],
+      "purpose": "크레딧 만료·임의 조정이 없음을 정적 조사가 아닌 테스트로 고정한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6",
+      "risk": "P1",
+      "open_decision_ids": [
+        "OD-04",
+        "OD-23"
+      ]
+    },
+    {
+      "gap_id": "GAP-014",
+      "title": "Swift 지갑·웹 지갑 가드 회귀",
+      "rule_ids": [
+        "CREDIT-018",
+        "CREDIT-019"
+      ],
+      "purpose": "Swift 지갑 잔액/원장 표시와 웹 지갑 소유자 가드를 레포 테스트로 고정한다(probe 잔존 없음).",
+      "target_test_layer": [
+        "Swift unit",
+        "Web",
+        "DB"
+      ],
+      "target_phase": "Phase 6",
+      "risk": "P1",
+      "open_decision_ids": []
+    },
+    {
+      "gap_id": "GAP-015",
+      "title": "모더레이션 큐 review_report",
+      "rule_ids": [
+        "SAFETY-047"
+      ],
+      "purpose": "신고 상태 전이·RESTRICT 연쇄·비관리자 거부를 검증한다(현재 테스트 전무).",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 4",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-06"
+      ]
+    },
+    {
+      "gap_id": "GAP-016",
+      "title": "signed URL bearer 동작",
+      "rule_ids": [
+        "SAFETY-038"
+      ],
+      "purpose": "발급·만료·소지자 재사용·차단/탈퇴/삭제 후 무효화를 검증한다.",
+      "target_test_layer": [
+        "Edge/API",
+        "DB"
+      ],
+      "target_phase": "Phase 6",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-07",
+        "OD-13"
+      ]
+    },
+    {
+      "gap_id": "GAP-017",
+      "title": "소개 게이트·시스템 메시지 부재·탈퇴 조회 차단",
+      "rule_ids": [
+        "SAFETY-003",
+        "SAFETY-008",
+        "SAFETY-055",
+        "SAFETY-056",
+        "SAFETY-057"
+      ],
+      "purpose": "소개 확인 게이트, 시스템 메시지 부재, 탈퇴 본인 조회 차단을 검증한다.",
+      "target_test_layer": [
+        "DB"
+      ],
+      "target_phase": "Phase 6",
+      "risk": "P1",
+      "open_decision_ids": [
+        "OD-02",
+        "OD-03",
+        "OD-06",
+        "OD-07",
+        "OD-14",
+        "OD-22"
+      ]
+    },
+    {
+      "gap_id": "GAP-018",
+      "title": "복수 팀 스코프 격리 (채팅·Moment·알림)",
+      "rule_ids": [
+        "SAFETY-074",
+        "PUSH-008"
+      ],
+      "purpose": "team_id 스코프로 복수 팀 간 채팅·Moment·알림 오라우팅이 없음을 검증한다(D-03).",
+      "target_test_layer": [
+        "DB",
+        "Worker",
+        "E2E"
+      ],
+      "target_phase": "Phase 4~6",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-02"
+      ]
+    },
+    {
+      "gap_id": "GAP-019",
+      "title": "Swift 채팅·Moment·신고·차단",
+      "rule_ids": [
+        "SAFETY-073"
+      ],
+      "purpose": "Swift 클라이언트 채팅·Moment·신고·차단 입력/상태/접근성을 검증한다(현재 전무).",
+      "target_test_layer": [
+        "Swift unit",
+        "Swift UI"
+      ],
+      "target_phase": "Phase 6",
+      "risk": "P1",
+      "open_decision_ids": []
+    },
+    {
+      "gap_id": "GAP-020",
+      "title": "보존 매트릭스·cleanup 실행 보장",
+      "rule_ids": [
+        "SAFETY-059",
+        "SAFETY-061",
+        "SAFETY-063",
+        "SAFETY-065",
+        "SAFETY-066",
+        "SAFETY-067",
+        "SAFETY-068",
+        "SAFETY-070",
+        "SAFETY-071",
+        "SAFETY-076"
+      ],
+      "purpose": "채널별 보존 기간, 그룹 종료 후 물리 잔존, cleanup 스케줄러 연결·파일 삭제 실패, 익명화·FK cascade를 검증한다. 기대값은 OD-13/14 결정 후 확정한다.",
+      "target_test_layer": [
+        "DB",
+        "Worker"
+      ],
+      "target_phase": "Phase 3/6",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-02",
+        "OD-06",
+        "OD-10",
+        "OD-13",
+        "OD-14"
+      ]
+    },
+    {
+      "gap_id": "GAP-021",
+      "title": "APNs 토큰 계약·410 폐기·.p8·HTTP/2",
+      "rule_ids": [
+        "PUSH-065",
+        "PUSH-066",
+        "PUSH-067",
+        "PUSH-068"
+      ],
+      "purpose": "APNs 환경/topic 토큰 계약, 410 Unregistered·BadDeviceToken 폐기 매핑, .p8 자격·회전, HTTP/2 배칭·429 backoff·collapse/thread team_id를 검증한다(D-12).",
+      "target_test_layer": [
+        "Worker",
+        "DB"
+      ],
+      "target_phase": "2C-07 / Phase 4",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-16",
+        "OD-18",
+        "OD-21"
+      ]
+    },
+    {
+      "gap_id": "GAP-022",
+      "title": "중복 발송 창·at-least-once·transport 합성",
+      "rule_ids": [
+        "PUSH-028",
+        "PUSH-035",
+        "PUSH-042"
+      ],
+      "purpose": "provider 접수 후 crash/lease 만료 시 재발송 의미론과 transport 예외 합성을 고정한다.",
+      "target_test_layer": [
+        "Worker",
+        "DB"
+      ],
+      "target_phase": "2C-07 / Phase 4",
+      "risk": "P0",
+      "open_decision_ids": []
+    },
+    {
+      "gap_id": "GAP-023",
+      "title": "푸시 운영 경로 (cron·worker 인증·metrics·retention·silent drop)",
+      "rule_ids": [
+        "PUSH-025",
+        "PUSH-044",
+        "PUSH-059",
+        "PUSH-060",
+        "PUSH-062"
+      ],
+      "purpose": "dispatch cron tick·Vault 게이트, worker secret 인증, metrics/heartbeat, retention, silent drop 기록을 검증한다. 운영 사실은 UNKNOWN이라 프로비저닝 후 확정한다.",
+      "target_test_layer": [
+        "Worker",
+        "DB"
+      ],
+      "target_phase": "2C-07 / Phase 4",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-16",
+        "OD-21",
+        "OD-22"
+      ]
+    },
+    {
+      "gap_id": "GAP-024",
+      "title": "푸시 목적지 재검증·허용목록",
+      "rule_ids": [
+        "PUSH-055",
+        "PUSH-056",
+        "PUSH-057",
+        "PUSH-058"
+      ],
+      "purpose": "ordinary/group/direct destination 재확인과 서버 허용목록을 검증한다.",
+      "target_test_layer": [
+        "Worker",
+        "DB"
+      ],
+      "target_phase": "Phase 4",
+      "risk": "P1",
+      "open_decision_ids": []
+    },
+    {
+      "gap_id": "GAP-025",
+      "title": "푸시 등록·수신 거부 경계",
+      "rule_ids": [
+        "PUSH-007",
+        "PUSH-012"
+      ],
+      "purpose": "토큰 등록 경계와 수신 거부 시 발송 억제를 검증한다.",
+      "target_test_layer": [
+        "DB",
+        "Worker"
+      ],
+      "target_phase": "Phase 4",
+      "risk": "P1",
+      "open_decision_ids": []
+    },
+    {
+      "gap_id": "GAP-026",
+      "title": "미결정·미확인 규칙 범위 확정",
+      "rule_ids": [
+        "SAFETY-044",
+        "SAFETY-077",
+        "PUSH-003",
+        "PUSH-069",
+        "PUSH-070"
+      ],
+      "purpose": "범위·운영 사실이 미결정/미확인인 규칙은 OD 결정·운영 확인 후 기대값을 확정해 테스트를 신설한다. 결정 전 기대값 고정 금지.",
+      "target_test_layer": [
+        "DB",
+        "Worker"
+      ],
+      "target_phase": "Phase 4~6",
+      "risk": "P1",
+      "open_decision_ids": [
+        "OD-06",
+        "OD-12",
+        "OD-16",
+        "OD-21"
+      ]
+    },
+    {
+      "gap_id": "GAP-027",
+      "title": "Clean Baseline 재현성·부재 검증",
+      "rule_ids": [],
+      "purpose": "클린 설치+객체 인벤토리 대조+제외 객체(현금·Kakao·이메일 OTP·Expo Push) 부재, PASS 공유 env 존재/결제 전용 env 부재 쌍 검증, seed/demo 분리·운영 mock 0, RLS 역할별 스모크를 검증한다(OD-23 Strategy B).",
+      "target_test_layer": [
+        "DB",
+        "Edge/API"
+      ],
+      "target_phase": "2C",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-23"
+      ]
+    },
+    {
+      "gap_id": "GAP-028",
+      "title": "REQUIRED 기능 E2E 여정 (Swift+Web)",
+      "rule_ids": [],
+      "purpose": "REQUIRED 45기능의 핵심 사용자 여정을 Swift UI/E2E와 Web 가입·체험·초대 여정으로 검증한다. 기능별 수단은 target-test-strategy.md 참조.",
+      "target_test_layer": [
+        "E2E",
+        "Swift UI",
+        "Web"
+      ],
+      "target_phase": "Phase 3~7",
+      "risk": "P1",
+      "open_decision_ids": []
+    },
+    {
+      "gap_id": "GAP-029",
+      "title": "Swift 실서버 계약 (OnboardingService 재설계)",
+      "rule_ids": [
+        "AUTH-033"
+      ],
+      "purpose": "로그인/세션/의도/계정 격리/재개와 deleteAccount async 계약을 실서버 계약 테스트로 검증한다. 현행 Demo 특성화는 목표 검증이 아니다.",
+      "target_test_layer": [
+        "Swift unit",
+        "Edge/API",
+        "E2E"
+      ],
+      "target_phase": "Phase 3 (3-1)",
+      "risk": "P0",
+      "open_decision_ids": [
+        "OD-17"
+      ]
+    },
+    {
+      "gap_id": "GAP-030",
+      "title": "동의 기록 저장·조회·복원",
+      "rule_ids": [
+        "AUTH-070"
+      ],
+      "purpose": "필수/선택 마케팅 판정, 서버 동의 기록 저장·조회, 앱 종료 후 복원을 검증한다.",
+      "target_test_layer": [
+        "DB",
+        "Swift unit"
+      ],
+      "target_phase": "Phase 3 (3-3)",
+      "risk": "P1",
+      "open_decision_ids": [
+        "OD-17"
+      ]
+    }
+  ]
+}
