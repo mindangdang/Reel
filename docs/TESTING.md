@@ -53,7 +53,7 @@ gh run rerun RUN_ID --failed
 
 Fast 검사 Summary의 실행 ID, attempt 및 checkout SHA를 요청 값과 대조합니다. 실패 Job의 스위트명, SQLSTATE 또는 종료 코드와 재현 명령으로 해당 검사부터 재현합니다. 같은 SHA의 실패 Job만 다시 실행할 때는 `--failed` 또는 `--job JOB_ID`를 사용합니다. 수정 커밋을 검증할 때는 새 SHA와 실패 범위로 dispatch합니다. [GitHub 실패 작업 재실행](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
 
-PR에서는 공통 조상부터 PR head까지의 전체 diff로 범위를 정하고 GitHub의 테스트 병합 커밋을 검사합니다. 이동은 두 경로를 검사합니다. 계획 Job이 checkout SHA와 병합의 두 부모를 확인하고 실행 ID, 테스트 병합 SHA, PR head 및 base를 기록합니다. 이벤트에 포함된 base가 공통 조상보다 앞서면 Full로 실행합니다. [선택 범위 표](CI_OPTIMIZATION_REPORT.md#pr-선택-규칙)
+PR에서는 공통 조상부터 PR head까지의 전체 diff로 범위를 정하고 GitHub의 테스트 병합 커밋을 검사합니다. 이동은 두 경로를 검사합니다. 계획 Job이 checkout SHA와 병합의 두 부모를 확인하고 실행 ID, 테스트 병합 SHA, PR head 및 base를 기록합니다. 이벤트에 포함된 base가 공통 조상보다 앞서면 Full로 실행하되, diff 전체가 문서 전용이면 예외로 가벼운 검사만 실행합니다. 문서 전용은 `.github/` 밖의 Markdown, 최상위 또는 한 단계 아래 `docs/` 디렉터리의 문서 자산(`md`·`txt`·`json`·`csv`·이미지 등)만으로 이뤄진 diff를 말하며, `docs/` 아래 실행 파일과 `docs/` 밖 JSON 설정은 문서가 아닙니다. 문서 전용 PR에서는 계획 Job의 선택 규칙 테스트, Quality의 구조·레거시 정적 검사와 자격 증명 검사, 집계 Job만 실행하고 제품·DB·E2E·macOS Job은 계획상 생략합니다. [선택 범위 표](CI_OPTIMIZATION_REPORT.md#pr-선택-규칙)
 
 - PR의 `app-checks`와 `ios-app`은 planner 출력 계약이 완전하고, 직접 의존하는 모든 Job 결과가 계획과 정확히 일치할 때만 통과합니다. 출력 누락·형식 오류, 예상하지 않은 실행이나 생략, 실패·취소, 결과 누락 및 계획 실패는 집계를 실패시킵니다. 두 계획 Job 모두 문서 PR에서도 선택 규칙 회귀 테스트를 실행합니다.
 - 집계 Job은 종료 시점의 PR base 브랜치가 검사 시작 시점의 base SHA와 같은지 확인합니다. CI 도중 base가 이동하면 검사한 테스트 병합이 실제 병합과 달라지므로 집계를 실패시키고, 브랜치를 갱신한 뒤 새 테스트 병합으로 다시 검사해야 합니다.
