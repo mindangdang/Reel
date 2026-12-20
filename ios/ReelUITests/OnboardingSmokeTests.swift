@@ -8,8 +8,6 @@ final class OnboardingSmokeTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
-        // 앞 테스트에서 답하지 않은 위치 권한 창이 다음 테스트로 넘어오지 않게 한다.
-        app.resetAuthorizationStatus(for: .location)
         app.launchArguments = ["-fast", "YES", "-clearUnderage", "YES", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
     }
 
@@ -35,15 +33,21 @@ final class OnboardingSmokeTests: XCTestCase {
         XCTAssertTrue(found.waitForExistence(timeout: 10), "글이 보이지 않는다: \(text)", file: file, line: line)
     }
 
-    /// 지역 화면에 들어오면 위치 권한 창이 뜬다. 여기서 답해 다음 테스트로 넘기지 않는다.
-    private func denyLocationIfAsked() {
-        let alert = app.alerts.firstMatch
-        guard alert.waitForExistence(timeout: 5) else { return }
+    // iOS 권한 창은 Reel의 SwiftUI alert가 아니라 SpringBoard 소유다.
+    private var systemAlert: XCUIElement {
+        XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+    }
+
+    private func denyLocationPrompt() {
+        let alert = systemAlert
+        XCTAssertTrue(alert.waitForExistence(timeout: 20), "새 위치 권한 창이 나타나야 한다")
         let deny = alert.buttons.matching(
             NSPredicate(format: "label IN %@", ["Don’t Allow", "Don't Allow", "허용 안 함"])
         ).firstMatch
         XCTAssertTrue(deny.waitForExistence(timeout: 5), "위치 권한 창의 거절 버튼이 없다")
         deny.tap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: alert)
+        XCTAssertEqual(XCTWaiter().wait(for: [dismissed], timeout: 10), .completed, "다음 테스트 전에 권한 창이 닫혀야 한다")
     }
 
     private func shot(_ name: String) {
@@ -56,6 +60,9 @@ final class OnboardingSmokeTests: XCTestCase {
     /// 시작 → 가입 → 동의(첫 화면) → PASS 실패에서 다시 → 얼굴 확인 → 지역.
     /// 전화번호와 성별은 PASS가 알려 주므로 따로 묻지 않는다.
     func testSignupFromStartToRegionWithPassFailureRecovery() {
+        // 실제 위치 권한 경로를 확인하는 테스트에서만 TCC를 초기화한다.
+        app.terminate()
+        app.resetAuthorizationStatus(for: .location)
         app.launch()
         tap("처음이라면 회원가입")
         tap("Apple로 가입")
@@ -83,7 +90,7 @@ final class OnboardingSmokeTests: XCTestCase {
 
         // 제목은 위치 권한에 따라 달라진다(허용이면 "마포구, 맞나요?"처럼 바뀐다). 그래서 늘 있는 버튼으로 확인한다.
         XCTAssertTrue(app.buttons["이 동네로 할게요"].waitForExistence(timeout: 10), "지역 화면까지 와야 한다")
-        denyLocationIfAsked()
+        denyLocationPrompt()
         XCTAssertTrue(app.buttons["이 동네로 할게요"].waitForExistence(timeout: 10), "위치를 거절해도 지역 화면에 있어야 한다")
     }
 
@@ -93,8 +100,10 @@ final class OnboardingSmokeTests: XCTestCase {
         app.launchArguments += ["-onboarding", "-step", "extras"]
         app.launch()
         see("조금 더 알려 주세요")
+        XCTAssertFalse(systemAlert.exists, "지역 화면이 아닌 곳에서 시스템 권한 창이 뜨면 안 된다")
         tap("건너뛰기")
         see("프로필이 완성됐어요!")
+        XCTAssertFalse(systemAlert.exists, "완성 카드 위에 시스템 권한 창이 뜨면 안 된다")
         // 친구 초대는 완성 카드 다음, 가입의 마지막 단계다.
         tap("다음")
         see("같이 나갈 친구를 골라요")

@@ -112,7 +112,7 @@ struct RegionStepView: View {
         }
         .onChange(of: scenePhase) {
             // 설정에서 위치를 켜고 돌아오면 이어서 찾는다. 켜지 않고 돌아왔으면 다시 묻는다.
-            guard scenePhase == .active, model.gpsCoordinate == nil else { return }
+            guard scenePhase == .active, model.path.last == .region, model.gpsCoordinate == nil else { return }
             if locator.isAllowed, notice == .denied || wentToSettings {
                 wentToSettings = false
                 locationAsk = nil
@@ -278,7 +278,8 @@ struct RegionStepView: View {
 
     /// keepsName이 참이면 실제 좌표만 얻고, 이미 적어 둔 동네 이름과 지도는 그대로 둔다.
     private func useCurrentLocation(keepsName: Bool = false) async {
-        guard !isLocating else { return }  // 자동으로 찾는 중에 화살표를 눌러도 한 번만 찾는다
+        // 현재 화면이 아닌 곳에서는 시스템 권한 요청을 시작하지 않는다 (설정 복귀·지연된 Task 포함).
+        guard !Task.isCancelled, model.path.last == .region, !isLocating else { return }
         if !keepsName { isFocused = false }
         notice = nil
         isLocating = true
@@ -286,7 +287,7 @@ struct RegionStepView: View {
         defer { isLocating = false }
         do {
             let location = try await locator.current()
-            guard model.path.last == .region else { return }  // 찾는 사이에 나갔다
+            guard !Task.isCancelled, model.path.last == .region else { return }  // 찾는 사이에 나갔다
             // 실제 좌표는 바로 남긴다. 이름을 못 찾아도, 사용자가 이름을 고쳐도 지워지지 않는다.
             model.setGPS(location.coordinate)
             guard !keepsName else { return }
@@ -295,14 +296,16 @@ struct RegionStepView: View {
             // 이름을 찾기 전에 지도부터 내 자리로 옮긴다.
             focusMap(on: location.coordinate, isClose: true)
             guard let region = try? await RegionLocator.district(at: location) else { notice = .unnamed; return }
-            guard model.path.last == .region, !isFocused,
+            guard !Task.isCancelled, model.path.last == .region, !isFocused,
                   model.applyGPSRegion(region, at: location.coordinate, revision: revision) else { return }
             notice = .approximate
             Haptic.select()
         } catch RegionLocator.Failure.denied {
+            guard !Task.isCancelled, model.path.last == .region else { return }
             notice = .denied
             if model.path.last == .region { locationAsk = .denied }
         } catch {
+            guard !Task.isCancelled, model.path.last == .region else { return }
             notice = .failed
             if model.path.last == .region { locationAsk = .failed }
         }

@@ -97,6 +97,11 @@ jobs:
             echo "Demo onboarding code was compiled into the Release build."
             exit 1
           fi
+          # Development-only private blur implementation must not ship.
+          if grep -aEq 'ProgressiveBlurView|variableBlur' "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/Reel"; then
+            echo "Development-only blur implementation was compiled into the Release build."
+            exit 1
+          fi
       - name: Wait for simulator readiness
         run: xcrun simctl bootstatus "$SIMULATOR"
       - name: Run simulator tests

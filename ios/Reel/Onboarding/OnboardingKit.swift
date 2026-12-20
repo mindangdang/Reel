@@ -233,13 +233,16 @@ struct EdgeFade: View {
             // 맨 위에 있을 때(strength 0)는 옅어지는 구간을 건드리지 않는다: 그 자리에 있는 제목이 흐려지거나 옅어지지 않게.
             let start = part * (1 - strength)
             ZStack {
+                #if DEBUG
                 if ProgressiveBlur.isAvailable {
-                    // 안쪽 끝에서는 전혀 흐리지 않고, 화면 끝까지 아주 천천히 조금씩만 더 흐려진다. 세기는 약하게 둔다:
-                    // 세게 흐리면 지나가는 내용이 뭉개진 덩어리로 남아서 오히려 눈에 띈다 (2026-12-20 밤 사용자 지적: 더 연하고 더 자연스럽게 녹여내라).
+                    // 개발 빌드에서만 점진 흐림을 비교한다.
                     ProgressiveBlur(edge: edge, start: start, ramp: 1 - start, radius: 6)
                 } else {
                     plain
                 }
+                #else
+                plain
+                #endif
                 // 내용은 흐려지는 것과 함께 바탕색 속으로 천천히 녹아든다. 처음과 끝이 모두 완만한 곡선이라 시작하는 자리가 보이지 않는다.
                 LinearGradient(
                     stops: (0...12).map { step in
