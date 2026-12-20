@@ -1,0 +1,144 @@
+{
+  "meta": {
+    "baseline_sha": "46483d81abe62f6b3c7888de13aa9e4f559545d8",
+    "baseline_note": "PR #69 병합, Q1~Q10 정본 반영 완료",
+    "status": "PARTIAL_REVIEW",
+    "note": "domain_only/segment_overapprox 연결을 확정 근거로 승격하지 않음",
+    "task": "2B-09"
+  },
+  "items": [
+    {
+      "data_type": "전화번호·인증 식별자",
+      "disposition": "DELETE",
+      "od_inv": "OD-03/05, INV-06",
+      "tasks": "B3/B4, 3-2/3-7"
+    },
+    {
+      "data_type": "PASS 인증 정보",
+      "disposition": "DELETE/RETAIN_REQUIRED",
+      "od_inv": "OD-03, INV-05/06",
+      "tasks": "B3, 3-6"
+    },
+    {
+      "data_type": "얼굴 확인 원본·판정 결과",
+      "disposition": "DELETE",
+      "od_inv": "OD-03/13, INV-05/10",
+      "tasks": "B3/B9, 3-5/3-8"
+    },
+    {
+      "data_type": "실제 프로필 사진",
+      "disposition": "DELETE",
+      "od_inv": "OD-07/13, INV-10/23",
+      "tasks": "B3/B4, 3-5/5-2"
+    },
+    {
+      "data_type": "AI 프로필 사진·원본",
+      "disposition": "DELETE",
+      "od_inv": "OD-07/11/13, INV-10",
+      "tasks": "B9, 3-9"
+    },
+    {
+      "data_type": "닉네임·소개·관심사·선택정보",
+      "disposition": "DELETE",
+      "od_inv": "OD-07, INV-23",
+      "tasks": "B9/B4, 3-4"
+    },
+    {
+      "data_type": "활동지역",
+      "disposition": "DELETE",
+      "od_inv": "OD-08, INV-28",
+      "tasks": "B9, 3-4/5-1"
+    },
+    {
+      "data_type": "GPS 원본·체크인 검증 결과",
+      "disposition": "DELETE/RETAIN_REQUIRED",
+      "od_inv": "OD-08/10, INV-28",
+      "tasks": "B3/B9, 6-5"
+    },
+    {
+      "data_type": "지인 차단용 연락처 해시",
+      "disposition": "DELETE",
+      "od_inv": "OD-07, INV-11/24",
+      "tasks": "B3/B8, 4-6"
+    },
+    {
+      "data_type": "초대 대상 전화번호",
+      "disposition": "DELETE",
+      "od_inv": "OD-02, INV-26",
+      "tasks": "B3/B4, 4-1/4-2"
+    },
+    {
+      "data_type": "Team·Matching 데이터",
+      "disposition": "ANONYMIZE/RESTRICT_ACCESS",
+      "od_inv": "OD-01/02/09, INV-25/26",
+      "tasks": "B2/B4, 4-3/5-2"
+    },
+    {
+      "data_type": "Group 채팅",
+      "disposition": "ANONYMIZE/RESTRICT_ACCESS",
+      "od_inv": "OD-10/13/14, INV-29",
+      "tasks": "B9/B3, 6-1/6-9"
+    },
+    {
+      "data_type": "Moment·첨부 미디어",
+      "disposition": "DELETE/ANONYMIZE",
+      "od_inv": "OD-10/13/14, INV-29",
+      "tasks": "B9, 6-2"
+    },
+    {
+      "data_type": "약속·참석 판정",
+      "disposition": "ANONYMIZE/RETAIN_REQUIRED",
+      "od_inv": "OD-10, INV-13/14/25",
+      "tasks": "B2/B5, 6-3/6-5"
+    },
+    {
+      "data_type": "호감 표시·Friendship",
+      "disposition": "DELETE/ANONYMIZE",
+      "od_inv": "OD-10, INV-18/19/27",
+      "tasks": "B2, 6-10"
+    },
+    {
+      "data_type": "신고·차단·모더레이션 기록",
+      "disposition": "RESTRICT_ACCESS/RETAIN_REQUIRED",
+      "od_inv": "OD-10/14, INV-24/29",
+      "tasks": "B3/B9, 4-6"
+    },
+    {
+      "data_type": "크레딧 원장",
+      "disposition": "RETAIN_REQUIRED/ANONYMIZE",
+      "od_inv": "OD-04/14, INV-15/16/17",
+      "tasks": "B5, 6-4"
+    },
+    {
+      "data_type": "동의 기록",
+      "disposition": "RETAIN_REQUIRED/DELETE",
+      "od_inv": "OD-07/14, INV-23",
+      "tasks": "B9/B3, 3-3"
+    },
+    {
+      "data_type": "Push 토큰",
+      "disposition": "DELETE",
+      "od_inv": "OD-16/21, INV-22",
+      "tasks": "B6/B3, 4-5"
+    },
+    {
+      "data_type": "운영 로그·감사 기록",
+      "disposition": "ANONYMIZE/RETAIN_REQUIRED",
+      "od_inv": "OD-14/22, INV-24/29",
+      "tasks": "B3/B10, 2C-10"
+    }
+  ],
+  "decisions": [
+    "Q8",
+    "Q9",
+    "Q10"
+  ],
+  "invariants": [
+    "INV-10",
+    "INV-11",
+    "INV-23",
+    "INV-24",
+    "INV-28",
+    "INV-29"
+  ]
+}
