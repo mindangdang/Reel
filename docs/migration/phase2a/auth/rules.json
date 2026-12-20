@@ -1,0 +1,3098 @@
+[
+  {
+    "rule_id": "AUTH-001",
+    "description": "가입 의도 모드는 login|register 이진이며, 알 수 없거나 누락된 모드는 login으로 해석된다(보호 액션·초대 진입이 기존 회원 복귀 취급).",
+    "trigger": "온보딩 진입 파라미터 mode 파싱, OAuth 시작/콜백 복원",
+    "preconditions": [],
+    "effects": [
+      "mode='register'일 때만 register, 그 외 전부 login"
+    ],
+    "invariants": [
+      "의도는 클라이언트 로컬 상태일 뿐 서버에 저장·검증되지 않는다"
+    ],
+    "failure_cases": [
+      "조작된 mode 값은 조용히 login으로 강등"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/auth-intent.ts:15-18",
+      "frontend/src/features/social-profile/OnboardingScreen.tsx:81"
+    ],
+    "object_ids": [],
+    "test_refs": [
+      "frontend/tests/unit/auth-intent.test.ts"
+    ],
+    "requirement_ids": [
+      "F-06",
+      "C-01"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-002",
+    "description": "인증 성공 시 가입 의도를 uid+session_id(JWT session_id 클레임)+provider+mode로 묶어 24시간 만료로 로컬 저장한다. 웹은 sessionStorage, 네이티브는 AsyncStorage. 손상·만료·타 계정·타 세션 기록은 '의도 없음'으로 강등된다.",
+    "trigger": "OAuth/이메일 OTP 교환 성공(exchangeWithIntent), 온보딩 화면의 의도 로드",
+    "preconditions": [
+      "교환 결과에 user와 session이 모두 존재"
+    ],
+    "effects": [
+      "find-friend.auth-intent 키에 기록 저장(저장 실패는 무시)",
+      "동시 인증 전환은 pending 플래그로 직렬화(중복 시작 시 오류)"
+    ],
+    "invariants": [
+      "의도 기록은 비밀값이 아니며 uid·세션이 일치할 때만 유효",
+      "세션 갱신으로 session_id가 유지되는 한 의도도 유지"
+    ],
+    "failure_cases": [
+      "저장 실패/파싱 실패 시 의도 없음 → AUTH-003 확인 화면으로",
+      "다른 기기·브라우저에서 로그인하면 의도 없음"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/oauth-flow.ts:18-34",
+      "frontend/src/features/social-profile/oauth-flow.ts:68-75",
+      "frontend/src/features/social-profile/auth-intent.ts:59-86",
+      "frontend/src/lib/session-state.ts:29-43"
+    ],
+    "object_ids": [],
+    "test_refs": [
+      "frontend/tests/unit/auth-intent.test.ts",
+      "frontend/tests/unit/oauth-flow.test.ts"
+    ],
+    "requirement_ids": [
+      "F-06",
+      "C-24"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-003",
+    "description": "로그인 의도로 처음 등장한 OAuth 신원은 자동 가입으로 흘러가지 않는다. active가 아니고 terms 미동의이며 제한 상태가 아닌 사용자는, 의도가 register이거나 가입 전환을 이미 확인한 경우에만 온보딩 단계로 진행하고, 그 외(login 의도·의도 없음)에는 '가입된 계정이 없어요' 확인 화면에서 명시적 전환 또는 로그아웃을 택해야 한다. 단, Supabase auth user 자체는 첫 OAuth 인증 시점에 이미 생성된다.",
+    "trigger": "로그인 후 온보딩 화면 렌더(self 조회 완료)",
+    "preconditions": [
+      "uid 존재",
+      "self.active=false",
+      "self.terms=false",
+      "status가 RESTRICTED/DELETION_REQUESTED 아님",
+      "mock 모드 아님"
+    ],
+    "effects": [
+      "confirm-registration이면 온보딩 단계 진입 차단(클라이언트 UI 게이트)"
+    ],
+    "invariants": [
+      "서버는 의도를 모르므로, 이 게이트를 우회한 클라이언트는 terms 액션을 직접 호출할 수 있다 — 서버 강제가 아니다"
+    ],
+    "failure_cases": [
+      "terms를 이미 동의한 미완료 가입자는 의도와 무관하게 단계 재개",
+      "mock 모드에서는 게이트 없음"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/auth-intent.ts:39-57",
+      "frontend/src/features/social-profile/onboarding-sections.tsx:78-110",
+      "frontend/src/features/social-profile/OnboardingScreen.tsx:74-78"
+    ],
+    "object_ids": [],
+    "test_refs": [
+      "frontend/tests/unit/auth-intent.test.ts",
+      "frontend/tests/e2e/socialing.cjs"
+    ],
+    "requirement_ids": [
+      "F-06",
+      "C-01",
+      "C-12"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-004",
+    "description": "가입 전환 확인 시 의도를 register 모드로 재기록하고 만료를 24시간으로 연장한다. 기존 provider를 승계하고 없으면 email로 기록한다.",
+    "trigger": "'회원가입으로 계속' 버튼",
+    "preconditions": [
+      "AUTH-003 확인 화면 표시 중"
+    ],
+    "effects": [
+      "의도 기록 갱신 후 온보딩 단계 진입"
+    ],
+    "invariants": [
+      "세션 revision이 바뀐 뒤 도착한 확인 결과는 화면 상태에 반영되지 않는다"
+    ],
+    "failure_cases": [
+      "저장 실패해도 반환된 의도로 화면은 진행(재시작 시 다시 확인 요구 가능)"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/oauth-flow.ts:77-83",
+      "frontend/src/features/social-profile/onboarding-sections.tsx:97-102"
+    ],
+    "object_ids": [],
+    "test_refs": [
+      "frontend/tests/e2e/socialing.cjs"
+    ],
+    "requirement_ids": [
+      "F-06"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-005",
+    "description": "OAuth 공급자 가용성은 fail-closed 설정 검증 뒤에 결정된다. 공급자 집합은 환경변수 EXPO_PUBLIC_OAUTH_PROVIDERS(kakao/google/apple 부분집합), 설정 오류 시 공급자 0개. 네이티브 Google은 웹 클라이언트 ID(+iOS는 iOS 클라이언트 ID) 필수, Apple 네이티브는 iOS 전용(Android는 브라우저 흐름), Kakao는 항상 시스템 브라우저. 비로컬 빌드에서 Supabase URL/키·파일럿 origin 누락/형식 오류는 명시적 설정 오류이며 localhost 폴백이 없다.",
+    "trigger": "앱 시작 시 설정 검증, 로그인 버튼 렌더/시작",
+    "preconditions": [],
+    "effects": [
+      "사용 불가 공급자는 버튼 자체가 렌더되지 않거나 시작 시 오류"
+    ],
+    "invariants": [
+      "릴리스 빌드는 env가 뭐라 하든 local 환경을 주장할 수 없다",
+      "클라이언트 가용성 ≠ Supabase 대시보드 공급자 활성화 상태(운영 상태 UNKNOWN)"
+    ],
+    "failure_cases": [
+      "설정 오류 시 온보딩이 설정 필요 화면으로 차단"
+    ],
+    "source_refs": [
+      "frontend/src/lib/auth-config.ts:63-66",
+      "frontend/src/lib/auth-config.ts:104-142",
+      "frontend/src/lib/config.ts:15-26",
+      "frontend/src/features/social-profile/oauth.ts:41-53",
+      "frontend/src/features/social-profile/oauth.ts:88-95"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [
+      "frontend/tests/unit/auth-config.test.ts",
+      "frontend/tests/unit/env-validation.test.ts"
+    ],
+    "requirement_ids": [
+      "F-01",
+      "F-02"
+    ],
+    "open_decision_ids": [
+      "OD-23"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-006",
+    "description": "웹 OAuth는 파일럿 origin 허용목록 안에서만 시작된다. 현재 origin이 EXPO_PUBLIC_PILOT_ORIGIN과 정확히 일치해야 하고, 인앱 브라우저(KakaoTalk/Instagram/Facebook/NAVER UA)에서는 외부 브라우저 안내로 차단한다. 복귀 파라미터(allowlist 5필드, 각 100자 이하)와 mode/provider를 15분 만료로 sessionStorage에 저장한 뒤 Supabase signInWithOAuth(PKCE, Google은 prompt=select_account)로 리다이렉트한다.",
+    "trigger": "웹 로그인/가입 버튼",
+    "preconditions": [
+      "allowlistedWindow",
+      "공급자가 가용 집합에 포함"
+    ],
+    "effects": [
+      "find-friend.oauth-flow 기록 후 공급자 페이지로 이동"
+    ],
+    "invariants": [
+      "복귀 목적지는 allowlist 필드만 통과(safeDestination)",
+      "redirectTo는 파일럿 origin + /auth-callback 고정"
+    ],
+    "failure_cases": [
+      "시작 실패 시 flow 기록 삭제+오류",
+      "5xx 게이트웨이 실패는 모니터링 보고"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/oauth.ts:44-86",
+      "frontend/src/features/social-profile/oauth-flow.ts:35-45"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [
+      "scripts/build-pilot-web.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-01",
+      "F-06",
+      "C-01",
+      "C-32"
+    ],
+    "open_decision_ids": [
+      "OD-19"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-007",
+    "description": "웹 콜백은 /auth-callback 경로에서만 코드를 소비한다. URL 쿼리는 즉시 history에서 제거되고, 저장된 flow(15분 만료, account 필드 없음)와 error 부재, 코드 길이 256 이하를 검증한 뒤 exchangeCodeForSession으로 세션을 발급받고 의도를 기록한다. 성공 시 복귀 목적지를 uid 바인딩 24시간으로 저장해 가입 완료 후 재개한다. 완료 처리는 모듈 수준에서 1회로 합쳐진다.",
+    "trigger": "/auth-callback 진입",
+    "preconditions": [
+      "allowlistedWindow",
+      "유효한 flow 기록"
+    ],
+    "effects": [
+      "세션 발급+의도 기록",
+      "find-friend.signup-destination 저장"
+    ],
+    "invariants": [
+      "flow 기록은 성공/실패 무관하게 소비·삭제",
+      "목적지 재개는 uid 일치+미만료일 때만"
+    ],
+    "failure_cases": [
+      "코드 없음/만료/타 브라우저 시작이면 failed로 온보딩 복귀(oauthError=1), 세션 없음"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/oauth.ts:55-62",
+      "frontend/src/features/social-profile/oauth.ts:97-135",
+      "frontend/src/features/social-profile/OAuthCallback.tsx:6-18"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-web-security.mjs"
+    ],
+    "requirement_ids": [
+      "F-01",
+      "F-05",
+      "F-06",
+      "C-01"
+    ],
+    "open_decision_ids": [
+      "OD-19"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-008",
+    "description": "네이티브 Google은 SDK ID 토큰을 Supabase signInWithIdToken으로 교환한다. 계정 전환을 위해 매번 SDK signOut 후 계정 선택을 강제하고, Android는 Play Services 확인을 거친다. 토큰 audience는 웹 클라이언트 ID(+iOS 클라이언트 ID)이며 Supabase Google 공급자에 등록돼 있어야 한다. 네이티브 SDK가 nonce를 노출하지 않아 iOS에서 Supabase skip-nonce 토글 필요 가능성이 코드 주석에 owner 결정 사항으로 남아 있다(운영 설정 UNKNOWN).",
+    "trigger": "네이티브 Google 버튼",
+    "preconditions": [
+      "클라이언트 ID 설정 존재"
+    ],
+    "effects": [
+      "세션 발급+의도 기록"
+    ],
+    "invariants": [
+      "offlineAccess=false(서버용 refresh 토큰 미수령)"
+    ],
+    "failure_cases": [
+      "취소는 AuthCancelledError로 조용히 처리",
+      "ID 토큰 부재/교환 실패 시 일반 오류"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/oauth-native.ts:36-55",
+      "frontend/src/features/social-profile/oauth.ts:17-36"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [
+      "frontend/tests/unit/auth-config.test.ts"
+    ],
+    "requirement_ids": [
+      "F-01",
+      "C-01"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-009",
+    "description": "네이티브 Apple(iOS)은 raw nonce의 SHA-256 해시를 Apple에, raw nonce를 Supabase signInWithIdToken에 보내는 쌍 검증을 거친다. 이름은 최초 승인 때만 user_metadata(full_name 등)에 저장하고 이후 부재로 덮어쓰지 않으며, Private Relay 이메일은 계정 연결 키로 쓰지 않는다. Apple 로그인은 F-01 REQUIRED로 유지 대상이다(폐기 근거 없음 — Swift AuthProvider도 apple/google만 존재).",
+    "trigger": "iOS Apple 버튼",
+    "preconditions": [
+      "AppleAuthentication 사용 가능"
+    ],
+    "effects": [
+      "세션 발급+의도 기록",
+      "최초 이름 메타데이터 저장(실패 무시)"
+    ],
+    "invariants": [
+      "nonce 형식 검증(16-128자, 해시는 64자리 hex, raw≠hash)",
+      "이름 메타데이터는 표시용이며 가입 완료 판정에 쓰이지 않는다"
+    ],
+    "failure_cases": [
+      "취소(ERR_REQUEST_CANCELED)는 조용히 처리",
+      "identityToken 부재 시 오류"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/oauth-native.ts:57-87",
+      "frontend/src/features/social-profile/auth-intent.ts:88-123",
+      "ios/Reel/Onboarding/OnboardingModel.swift:8-19"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [
+      "frontend/tests/unit/auth-intent.test.ts"
+    ],
+    "requirement_ids": [
+      "F-01",
+      "C-01"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-010",
+    "description": "Kakao(전 플랫폼)와 Android Apple은 시스템 브라우저 PKCE 흐름이다. flow를 15분 만료로 저장하고 signInWithOAuth(redirectTo=dongnefriend://auth-callback) 후 openAuthSessionAsync로 복귀하며, 콜백 URL의 scheme/host/경로/포트/자격증명/해시/error 부재를 엄격 검증한 뒤 코드를 교환한다. 앱 종료 후 딥링크로 복귀한 경우도 같은 완료 경로를 타며, 동일 코드 재완료는 1회로 합쳐진다.",
+    "trigger": "Kakao 버튼 또는 Android Apple 버튼, auth-callback 딥링크",
+    "preconditions": [
+      "공급자 가용"
+    ],
+    "effects": [
+      "세션 발급+의도 기록"
+    ],
+    "invariants": [
+      "flow 기록은 완료 시도 시 소비·삭제",
+      "Kakao 이메일은 선택 제공이며 연결 키로 쓰지 않는다"
+    ],
+    "failure_cases": [
+      "취소/dismiss 시 flow 삭제+취소 오류",
+      "flow 만료/코드 부재 시 failed(같은 기기 재시작 안내)"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/oauth-native.ts:89-140",
+      "infrastructure/supabase/config.toml:32"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-01",
+      "F-02",
+      "C-01"
+    ],
+    "open_decision_ids": [
+      "OD-18"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-011",
+    "description": "Kakao 로그인은 현행 Expo에 완전 구현돼 있으나 F-02 RETIRED/RM-34로 baseline 제외+repo 삭제 대상이다. 잔재 범위: 공급자 집합(auth-intent/auth-config), oauth 브라우저 분기, env 검증, 웹 허용목록, 버튼 variant, 인앱브라우저 UA 검출(유지 대상과 분리 필요). Swift에는 이미 없다.",
+    "trigger": "— (처분 규칙)",
+    "preconditions": [],
+    "effects": [
+      "목표 상태: Kakao 인증 참조 grep 0, Google/Apple+전화 OTP만 잔존"
+    ],
+    "invariants": [
+      "Kakao Map/교통(C-69)은 별도 처분이며 이 규칙과 혼동 금지",
+      "기존 Kakao 계정 이관 의무 없음(D-06)"
+    ],
+    "failure_cases": [
+      "대시보드 Kakao 공급자 비활성화는 코드 삭제와 별개 OWNER_ACTION(운영 상태 UNKNOWN)"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/auth-intent.ts:8-13",
+      "frontend/src/lib/auth-config.ts:15",
+      "docs/migration/04_REMOVAL_MANIFEST.md:54",
+      "ios/Reel/Onboarding/OnboardingModel.swift:8"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [
+      "frontend/tests/unit/auth-config.test.ts",
+      "frontend/tests/e2e/socialing.cjs"
+    ],
+    "requirement_ids": [
+      "F-02",
+      "RM-34"
+    ],
+    "open_decision_ids": [],
+    "disposition": "RETIRE",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-012",
+    "description": "이메일 OTP는 로컬 비외부 환경에서만 노출된다(외부=staging/production은 OAuth 카드만, mock은 mock 카드). 발송 시 shouldCreateUser는 register 의도에서만 true라 로그인 경로에서 계정이 조용히 생기지 않고, 검증 성공 시 의도가 기록된다. 코드 입력은 6자 이상에서 활성화된다. F-03 RETIRED/RM-35로 모바일 폐기 대상이며, 웹 이메일 OTP 채택은 OD-19 하위 미결정이다. 로컬 config는 email signup 활성·확인 메일 비활성이지만 운영 대시보드 상태는 UNKNOWN.",
+    "trigger": "로컬 환경 이메일 코드 발송/검증",
+    "preconditions": [
+      "deploymentEnvironment='local'",
+      "mock 모드 아님"
+    ],
+    "effects": [
+      "signInWithOtp 발송 또는 verifyOtp(email) 세션 발급+의도 기록"
+    ],
+    "invariants": [
+      "로그인 의도+미가입 이메일은 발송 단계에서 거부 안내"
+    ],
+    "failure_cases": [
+      "발송/검증 실패는 모드별 일반 오류로 축약"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/useOnboardingAuth.ts:59-72",
+      "frontend/src/features/social-profile/auth-intent.ts:24-27",
+      "frontend/src/features/social-profile/onboarding-auth-sections.tsx:90-115",
+      "infrastructure/supabase/config.toml:34-36"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [
+      "frontend/tests/unit/auth-intent.test.ts"
+    ],
+    "requirement_ids": [
+      "F-03",
+      "RM-35"
+    ],
+    "open_decision_ids": [
+      "OD-19"
+    ],
+    "disposition": "RETIRE",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-013",
+    "description": "전화번호 SMS OTP 현행 구현은 없다. Expo/Edge/FastAPI/config.toml 어디에도 phone OTP 발송·검증, SMS 공급자 설정이 없고, Swift는 4자리 코드 UI+Demo 서비스(0000만 오답)뿐이며 Release는 notConnected로 차단된다. D-04/D-05 목표(전화 가입 허용, 6자리 Supabase Auth SMS OTP, 매칭 전 PASS 서버 강제)와 전면 차이: 가입 경로 신설, Swift UI 4→6자리, SMS 공급자 계약·rate-limit·E.164 정규화, 전화 계정과 OAuth 계정 연결(C-63) 전부 신규다.",
+    "trigger": "— (부재 규칙)",
+    "preconditions": [],
+    "effects": [
+      "목표 상태: C-02/C-03 계약으로 anon→authenticated 등급 상승, 가입 확정/PASS와 타입 구분"
+    ],
+    "invariants": [
+      "전화 OTP 확인 성공은 PASS 완료가 아니며 매칭 게이트를 열지 않는다(D-04)"
+    ],
+    "failure_cases": [
+      "현행 Swift 전화 흐름은 PASS 성별 한계 대체 경로로 설계돼 있어 D-04 등급 모델과 순서가 다름(OD-03)"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/useOnboardingAuth.ts:61-66",
+      "ios/Reel/Onboarding/PhoneStepView.swift:163-174",
+      "ios/Reel/Onboarding/OnboardingDemoService.swift:36-45",
+      "ios/Reel/Onboarding/OnboardingService.swift:113-116",
+      "infrastructure/supabase/config.toml:22-36"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [
+      "ios/ReelTests/OnboardingServiceTests.swift"
+    ],
+    "requirement_ids": [
+      "F-04",
+      "C-02",
+      "C-03",
+      "D-04",
+      "D-05"
+    ],
+    "open_decision_ids": [
+      "OD-03",
+      "OD-05"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-014",
+    "description": "계정 생성은 2층이다. Supabase auth user는 첫 OAuth/OTP 인증 시점에 생성되지만(로그인 의도여도), 앱 회원 레코드 private_user_data는 auth.users 트리거 없이 terms 액션에서 지연 생성된다(status 기본 PENDING). 따라서 '인증됐으나 가입 미확정' 상태는 private_user_data 행 부재 또는 PENDING+미완료 플래그로 표현되며, self 조회는 행이 없어도 기본값(PENDING, 전부 false)으로 응답한다.",
+    "trigger": "첫 인증(층1), terms 액션(층2)",
+    "preconditions": [
+      "층2: authenticated JWT"
+    ],
+    "effects": [
+      "auth.users 행 생성(공급자 신원 연결 포함, Supabase 소관)",
+      "private_user_data 행 생성 시 signup_started 이벤트"
+    ],
+    "invariants": [
+      "private_user_data.user_id는 auth.users FK on delete cascade",
+      "가입 확정 전에는 profiles 행이 존재할 수 없다(FK)"
+    ],
+    "failure_cases": [
+      "인증만 하고 이탈한 계정은 auth user만 남고 앱 데이터 없음 — 정리 정책 코드 부재"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020001_schema.sql:36-42",
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql:5-7",
+      "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql:12-29"
+    ],
+    "object_ids": [
+      "table:public.private_user_data",
+      "action:function:app_private.onboarding(uuid, text, jsonb)#terms",
+      "function:app_private.self(uuid)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-01",
+      "C-01",
+      "C-12",
+      "C-50"
+    ],
+    "open_decision_ids": [
+      "OD-23"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-015",
+    "description": "수동 계정 연결은 금지·미구현이다. 로컬 config enable_manual_linking=false, 클라이언트에 linkIdentity/unlinkIdentity 호출이 없고, 설정 화면은 getUserIdentities로 연결된 공급자 목록을 읽기 전용 표시만 한다. 검증된 이메일 일치 시 Supabase 자동 연결 정책은 스테이징 검증 대상으로 문서화돼 있을 뿐 운영 동작은 UNKNOWN이다. 목표 C-63(전화↔OAuth 연결 3시나리오)은 신규 계약이다.",
+    "trigger": "계정 설정 화면 조회",
+    "preconditions": [
+      "OAuth 가용 환경"
+    ],
+    "effects": [
+      "연결 공급자 표시만, 변경 불가"
+    ],
+    "invariants": [
+      "Kakao/Private Relay 이메일은 연결 키로 쓰지 않는다(클라이언트 정책)"
+    ],
+    "failure_cases": [
+      "같은 사람이 다른 공급자로 가입하면 별도 계정이 될 수 있음 — PASS 신원 중복 검사가 유일한 교차 차단(타 축)"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/config.toml:23",
+      "frontend/src/features/social-profile/OAuthAccountSettings.tsx:7-25",
+      "docs/PROVIDER_SETUP.md:13"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-01",
+      "C-63"
+    ],
+    "open_decision_ids": [
+      "OD-03",
+      "OD-05"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-016",
+    "description": "네이티브 세션(refresh 토큰 포함)은 expo-secure-store(Keychain/Keystore)에 1800자 청크+manifest(길이·SHA-256 digest) 방식으로 저장되고, 구 AsyncStorage 평문 복사본은 첫 읽기 때 이관·삭제된다. 손상·부분 청크·digest 불일치는 세션 없음으로 강등된다. 웹은 Supabase 기본 브라우저 저장소를 쓴다. Swift에는 세션 저장소가 없다(Keychain 0).",
+    "trigger": "세션 발급/갱신/복원 시 Supabase 클라이언트 storage 콜백",
+    "preconditions": [],
+    "effects": [
+      "청크 기록 후 manifest를 마지막에 기록",
+      "이관 시 평문 삭제, 신규 로그인 기록 시 구 평문 선삭제(타 계정 부활 방지)"
+    ],
+    "invariants": [
+      "최대 64청크 초과 세션은 저장 오류",
+      "manifest 없는 잔여 청크는 읽히지 않는다"
+    ],
+    "failure_cases": [
+      "저장 손상 시 재로그인 필요"
+    ],
+    "source_refs": [
+      "frontend/src/infrastructure/supabase/session-storage.ts:18-114",
+      "frontend/src/infrastructure/supabase/client.ts:12-25"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [
+      "frontend/tests/unit/session-storage.test.ts"
+    ],
+    "requirement_ids": [
+      "F-05",
+      "C-24"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-017",
+    "description": "Supabase 클라이언트는 persistSession+autoRefreshToken, 전 환경 PKCE, detectSessionInUrl=false로 구성된다(임의 URL의 implicit 토큰 미수용, 코드 교환은 콜백 라우트 명시). 네이티브는 앱 포그라운드에서 auto-refresh 재개+getSession으로 만료 access 토큰 갱신을 시도하고, refresh 실패는 SIGNED_OUT으로 이어져 캐시가 정리된다. 세션 수명·refresh 회전 정책 자체는 Supabase 대시보드 소관으로 UNKNOWN.",
+    "trigger": "앱 시작/포그라운드 전환/토큰 만료 임박",
+    "preconditions": [
+      "설정 유효(configured)"
+    ],
+    "effects": [
+      "세션 복원 또는 갱신, 실패 시 로그아웃 상태 전이"
+    ],
+    "invariants": [
+      "설정 무효 시 placeholder 클라이언트이며 observeSession이 사용을 차단"
+    ],
+    "failure_cases": [
+      "refresh 토큰 무효 시 강제 로그아웃"
+    ],
+    "source_refs": [
+      "frontend/src/infrastructure/supabase/client.ts:27-60",
+      "frontend/src/lib/api.ts:48-52"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [
+      "frontend/tests/unit/session-storage.test.ts"
+    ],
+    "requirement_ids": [
+      "F-05",
+      "C-24",
+      "D-11"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-018",
+    "description": "계정 격리: uid가 바뀌는 모든 전이(로그인/로그아웃/계정 전환/refresh 실패 SIGNED_OUT)에서 React Query 캐시, 인메모리 앱 상태, 이미지 메모리·디스크 캐시를 전부 비우고, 로그아웃 시 가입 의도 기록과 대기 초대 계정 바인딩도 정리한다. 같은 uid의 토큰 갱신은 아무것도 비우지 않는다. 비동기 완료는 isCurrentAccount로 현재 계정일 때만 반영된다.",
+    "trigger": "onAuthStateChange 이벤트",
+    "preconditions": [],
+    "effects": [
+      "캐시 전체 무효화, sessionRevision 증가"
+    ],
+    "invariants": [
+      "쿼리 키는 uid 접두사로 계정 스코프",
+      "타 계정 비공개 사진이 같은 기기에서 렌더되지 않는다"
+    ],
+    "failure_cases": [
+      "—"
+    ],
+    "source_refs": [
+      "frontend/src/lib/session-state.ts:1-27",
+      "frontend/src/lib/api.ts:23-26",
+      "frontend/src/lib/api.ts:53-79"
+    ],
+    "object_ids": [],
+    "test_refs": [
+      "frontend/tests/unit/session-storage.test.ts",
+      "frontend/tests/unit/account-cache.integration.test.ts"
+    ],
+    "requirement_ids": [
+      "F-05",
+      "C-24"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-019",
+    "description": "RPC 경계: public.app_query/app_command는 security definer, anon/public 실행 권한 revoke, authenticated에만 grant. 내부 디스패처 체인(v60/v62 등)은 auth.uid()가 null이면 거부하고, 본문 16000자 제한과 분당 명령 rate-limit(일반 80, send_message 120)을 적용한다. self/interests 조회와 온보딩 액션(terms/mock_identity/mock_face/save_profile/set_location)·delete_request는 active 게이트 전에 분기하므로 가입 미확정 authenticated도 호출 가능하고, 그 외 액션은 active()를 요구한다. 즉 현행 등급은 사실상 authenticated(미확정) vs active 이진이다.",
+    "trigger": "클라이언트 RPC 호출",
+    "preconditions": [
+      "유효한 Supabase JWT(authenticated 역할)"
+    ],
+    "effects": [
+      "액션별 게이트 판정 후 실행"
+    ],
+    "invariants": [
+      "app_private 스키마·함수는 anon/authenticated/service_role 직접 실행 불가(098에서 service_role까지 revoke)",
+      "사용자 식별은 클라이언트 입력이 아닌 JWT의 auth.uid()"
+    ],
+    "failure_cases": [
+      "anon 키만으로는 RPC 실행 불가",
+      "익명 인증 사용자가 authenticated 역할을 받는지는 대시보드 설정 UNKNOWN(진입점 코드는 없음)",
+      "pilot_access status는 anon도 조회 가능(정책 버전·URL 공개)"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612170172_v173_push_installations.sql:83-95",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:36-48",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:118-160",
+      "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:16-20"
+    ],
+    "object_ids": [
+      "rpc:public.app_query(text, jsonb)",
+      "rpc:public.app_command(text, jsonb)",
+      "function:app_private.app_query_v60(text, jsonb)",
+      "function:app_private.app_command_v62(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/release-security.mjs"
+    ],
+    "requirement_ids": [
+      "C-32",
+      "C-50",
+      "D-11"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-020",
+    "description": "Edge 경계: 전 함수가 config.toml에서 verify_jwt=false이며 각 함수가 직접 검증한다. 사용자 액션은 Authorization Bearer 토큰을 service-role 클라이언트의 auth.getUser로 검증하고 익명 사용자를 401로 거부한 뒤, actor uid를 service_role RPC 인자로 넘긴다(RLS 우회 구간이므로 RPC 내부 actor 검증이 유일한 인가). pilot-verification은 추가로 DONGNE_PILOT_WEB_ORIGIN env가 없으면 전면 403, Origin 헤더가 있으면 정확히 일치해야 하며, Origin 없는 네이티브 요청은 env 설정 시 통과한다 — D-11(Origin 게이트는 웹 전용 축소, env 결합 해소)과의 차이 지점. 단 익명 사용자 명시 거부(is_anonymous)는 pilot-verification과 pilot-payments에만 있고, group-moments/memory-photos/transit-refresh는 getUser 확인만 한다.",
+    "trigger": "Edge 함수 HTTP 호출",
+    "preconditions": [
+      "Bearer access 토큰"
+    ],
+    "effects": [
+      "actor 확정 후 service_role RPC 실행"
+    ],
+    "invariants": [
+      "service 키는 Edge env(SUPABASE_SECRET_KEYS/SUPABASE_SERVICE_ROLE_KEY)에만 존재",
+      "워커 액션(photo-cleanup 등)은 별도 worker secret 검증"
+    ],
+    "failure_cases": [
+      "토큰 부재/무효/익명 → 401",
+      "origin env 미설정 → pilot-verification 전면 403"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/config.toml:44-69",
+      "infrastructure/supabase/functions/pilot-verification/index.ts:44-88",
+      "infrastructure/supabase/functions/_shared/http.ts:14-21",
+      "infrastructure/supabase/functions/group-moments/index.ts:55-83",
+      "infrastructure/supabase/functions/memory-photos/index.ts:38-66"
+    ],
+    "object_ids": [
+      "edge:pilot-verification",
+      "edge:group-moments",
+      "edge:memory-photos"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "C-32",
+      "D-11"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-021",
+    "description": "FastAPI 경계: AI 기능 활성 시에만, Origin 헤더가 정확히 1개이고 허용목록에 있을 때만, Bearer 토큰 형식을 검증한 뒤 Supabase /auth/v1/user로 토큰을 검증해 user id를 세션으로 삼는다(3초 타임아웃, 검증 불가 503, 무효 401). 네이티브 무Origin 호출은 현행 구조에서 403이라 D-11 Bearer 전환 대상이며, FastAPI 존폐 자체가 OD-11 조건부다.",
+    "trigger": "FastAPI AI 엔드포인트 호출",
+    "preconditions": [
+      "ai_enabled",
+      "허용 Origin",
+      "Bearer 토큰"
+    ],
+    "effects": [
+      "Session(user_id, token) 확정, 하위 호출에 토큰 전파"
+    ],
+    "invariants": [
+      "토큰은 repr에서 제외"
+    ],
+    "failure_cases": [
+      "Origin 누락/복수/불일치 → 403"
+    ],
+    "source_refs": [
+      "backend/app/core/auth.py:21-53"
+    ],
+    "object_ids": [],
+    "test_refs": [
+      "backend/tests/test_gateway.py"
+    ],
+    "requirement_ids": [
+      "C-32",
+      "C-35",
+      "D-11"
+    ],
+    "open_decision_ids": [
+      "OD-11"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-022",
+    "description": "RLS/Storage 경계: public 전 테이블 RLS 활성+anon/authenticated 권한 revoke가 기본이며, 직접 테이블 접근은 대부분 차단되나 profiles(user_id) 등 일부 컬럼 단위 select grant가 남아 있다. profiles는 컬럼 단위 grant가 누적 축소돼 최종적으로 authenticated에 user_id만 남는 형태(photo_path revoke)이고 profile_read 정책(can_read_profile: 본인 또는 가시성 규칙)은 그 범위에서만 동작한다. profile-photos 버킷은 비공개이며 verified_photo_read 정책이 pilot_profile_photo_readable(본인 제출/프로필 사진+상태 조건)로 판정하고, 직접 업로드 정책 own_pending_upload는 095에서 삭제돼 업로드는 Edge 경유만 가능하다.",
+    "trigger": "PostgREST 직접 조회/Storage 접근 시도",
+    "preconditions": [
+      "authenticated JWT"
+    ],
+    "effects": [
+      "허용 컬럼·정책 범위 외 접근 거부"
+    ],
+    "invariants": [
+      "private_user_data는 어떤 클라이언트 역할에도 직접 grant 없음",
+      "anon은 프로필·사진 접근 불가"
+    ],
+    "failure_cases": [
+      "정책 우회 시도는 빈 결과/권한 오류"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020001_schema.sql:182-193",
+      "infrastructure/supabase/migrations/202612070043_v7_relationships.sql:138-144",
+      "infrastructure/supabase/migrations/202612020010_experience_catalog.sql:79-80",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:133-155",
+      "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:5-7"
+    ],
+    "object_ids": [
+      "rls_policy:public.profiles.profile_read",
+      "storage_policy:storage.objects.verified_photo_read",
+      "rpc:public.can_read_profile(uuid)",
+      "table:public.profiles"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/release-security.mjs",
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "C-32",
+      "D-11"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-023",
+    "description": "가입 상태 판정과 단계 순서: self 조회가 active/status/terms/identity/face/age/프로필 필드를 단일 응답으로 주고, 클라이언트는 이를 5단계(동의→본인인증→얼굴→지역→프로필)로 선형화한다. active이고 (외부 환경이면 파일럿 동의까지) 완료면 목적지로 리다이렉트, RESTRICTED/DELETION_REQUESTED면 제한 화면, 그 외는 미완료 단계부터 재개한다. 재개는 서버 상태 기준이라 기기 변경에도 유지되지만, 가입 의도(AUTH-003)는 로컬이라 재개되지 않는다.",
+    "trigger": "온보딩 화면 진입/상태 변경",
+    "preconditions": [
+      "uid 존재"
+    ],
+    "effects": [
+      "단계 화면 또는 목적지 결정"
+    ],
+    "invariants": [
+      "단계 순서는 클라이언트 선형화이며 서버 액션 순서는 AUTH-025/A28의 개별 전제조건이 강제"
+    ],
+    "failure_cases": [
+      "self 조회 오류 시 재시도 화면"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql:12-29",
+      "frontend/src/features/social-profile/onboarding-sections.tsx:112-146",
+      "frontend/src/features/social-profile/OnboardingScreen.tsx:69-86"
+    ],
+    "object_ids": [
+      "function:app_private.self(uuid)",
+      "action:function:app_private.app_query_v60(text, jsonb)#self"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-06",
+      "C-12",
+      "C-50"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-024",
+    "description": "terms 액션은 private_user_data 행을 생성하고 terms_at을 최초 1회만 기록한다(재호출 시 기존 값 유지, 멱등). 동의 버전·전문 기록은 이 액션에 없으며 파일럿 정책 동의는 별도 경로다(동의 축 담당). 클라이언트는 동의 체크 없이는 버튼을 비활성화하지만 서버는 체크 여부를 검증하지 않는다 — authenticated면 누구나 terms를 기록할 수 있다.",
+    "trigger": "동의 화면 '동의하고 계속'",
+    "preconditions": [
+      "authenticated JWT"
+    ],
+    "effects": [
+      "행 생성+terms_at 기록+signup_started 이벤트(최초만)"
+    ],
+    "invariants": [
+      "terms_at은 단조(덮어쓰기 없음)"
+    ],
+    "failure_cases": [
+      "제한/삭제요청 상태에서도 terms 기록 자체는 차단되지 않음(상태 전이 없음)"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql:5-7",
+      "frontend/src/features/social-profile/onboarding-sections.tsx:157-162"
+    ],
+    "object_ids": [
+      "action:function:app_private.onboarding(uuid, text, jsonb)#terms",
+      "table:public.private_user_data"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "F-11",
+      "C-12",
+      "C-66"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-025",
+    "description": "save_profile/set_location 전제조건(서버 강제): identity_at과 face_at이 모두 있고 status가 PENDING/ACTIVE여야 한다. 지역은 행정구역 패턴(한글 1-3어절+구/시/군/읍/면/동/도, 30자 이하)만 허용해 상세주소를 거부하고, 좌표는 선택이며 keepCurrentPosition 시 기존 좌표 유지가 가능하다. 즉 현행은 PASS+얼굴 완료 전 프로필·지역 저장 자체가 불가능하다 — D-04(PASS는 매칭 게이트)와 정면 충돌하는 지점.",
+    "trigger": "지역 선택/프로필 저장",
+    "preconditions": [
+      "본인인증 완료",
+      "얼굴 확인 완료",
+      "status PENDING|ACTIVE"
+    ],
+    "effects": [
+      "user_locations upsert, profiles.region 동기화, transit 캐시 무효화"
+    ],
+    "invariants": [
+      "지역명 검증은 서버 정규식 강제"
+    ],
+    "failure_cases": [
+      "미인증 상태 저장 시도 → '인증을 먼저 완료해 주세요'"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql:12-32"
+    ],
+    "object_ids": [
+      "action:function:app_private.onboarding(uuid, text, jsonb)#save_profile",
+      "action:function:app_private.onboarding(uuid, text, jsonb)#set_location",
+      "function:app_private.onboarding(uuid, text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-12",
+      "D-04"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-026",
+    "description": "가입 완료 전이: save_profile은 성별(여성/남성/기타 필수, 미공개 불가), 얼굴 인증 사진 존재, 관심사 1-10개를 서버에서 검증하고 profiles upsert+관심사 교체 후 status를 PENDING→ACTIVE로 전이하며 signup_completed 이벤트를 남긴다. 프로필 사진은 클라이언트 입력이 아니라 face_verifications의 검증 사진을 강제 사용한다. 닉네임 1-24자·소개 300자 이하는 테이블 제약이다. 원자적 completeRegistration 계약(C-12)은 없고 단계별 액션의 누적이다.",
+    "trigger": "프로필 폼 '가입 완료'(또는 active 사용자의 변경 저장)",
+    "preconditions": [
+      "AUTH-025 전제조건",
+      "지역 등록 완료(save_profile 시 지역 없으면 본문에 지역 필요)"
+    ],
+    "effects": [
+      "profiles 행 생성/갱신, status ACTIVE 전이(최초만 이벤트)"
+    ],
+    "invariants": [
+      "ACTIVE 전이는 save_profile 성공 시에만 발생",
+      "이미 ACTIVE인 사용자의 재저장은 상태·이벤트 무변화(멱등)"
+    ],
+    "failure_cases": [
+      "성별/관심사/사진 검증 실패 시 전체 롤백, PENDING 유지"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql:33-48",
+      "infrastructure/supabase/migrations/202612020001_schema.sql:43-51",
+      "frontend/src/features/social-profile/ProfileForms.tsx:16-50"
+    ],
+    "object_ids": [
+      "action:function:app_private.onboarding(uuid, text, jsonb)#save_profile",
+      "table:public.profiles",
+      "table:public.private_user_data"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-06",
+      "C-12"
+    ],
+    "open_decision_ids": [
+      "OD-03",
+      "OD-07"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-027",
+    "description": "active() 최종 정의: status=ACTIVE + terms/identity/face 완료 + 프로필 존재 + PASS 생년월일 기준 만 나이 ≥ min_age(기본 19) + identity/face 검증 레코드가 현재 포인터와 일치하고 mock 공급자는 mock 런타임에서만 인정. 이 단일 불리언이 매칭·그룹 등 거의 모든 액션의 게이트이며, D-04의 user(가입 확정, PASS 미완료) 등급은 현행에 존재하지 않는다. 연령 보증은 PASS 생년월일만 사용한다(F-09 자기신고 폴백 없음).",
+    "trigger": "게이트 액션 호출/self 조회",
+    "preconditions": [],
+    "effects": [
+      "true일 때만 본기능 액션 허용"
+    ],
+    "invariants": [
+      "RESTRICTED/DELETION_REQUESTED는 active=false",
+      "mock 인증으로 만든 계정은 비mock 런타임에서 active=false"
+    ],
+    "failure_cases": [
+      "생일 경과로 나이 조건이 바뀌는 경우 외 시간 기반 만료 없음(PASS/얼굴 만료는 별도 축)"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:15-27",
+      "infrastructure/supabase/migrations/202612020001_schema.sql:10-12"
+    ],
+    "object_ids": [
+      "function:app_private.active(uuid)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs",
+      "frontend/tests/e2e/socialing-db.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "F-09",
+      "C-50",
+      "D-04"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-028",
+    "description": "mock 인증 경로: mock_identity/mock_face 액션은 mock 런타임에서만 동작하는 record_identity/record_face를 호출한다. record_identity는 terms 완료+identity 미완료+PENDING 상태와 만 19세 이상 생년월일을 강제하고, record_face는 identity 완료를 전제하며 사진 경로 소유를 검증한다. 실공급자 경로는 provider 허용목록(mock/portone_v2, operator_review)으로 잠겨 있다. 클라이언트는 mock 모드에서만 테스트 버튼을 노출한다.",
+    "trigger": "mock 모드 테스트 인증 버튼, Edge PASS/얼굴 완료(타 축)",
+    "preconditions": [
+      "mock 런타임 또는 승인 공급자"
+    ],
+    "effects": [
+      "identity_at/face_at 기록+검증 레코드+이벤트"
+    ],
+    "invariants": [
+      "identity는 1회만 기록 가능(identity_at not null이면 거부) — 재인증은 별도 identity-change 경로(타 축)"
+    ],
+    "failure_cases": [
+      "비mock에서 mock 시도 → 테스트 환경 전용 오류",
+      "미성년 생년월일 → 가입 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:94-131",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:115-131",
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql:8-11"
+    ],
+    "object_ids": [
+      "rpc:public.record_identity(uuid, text, text, date)",
+      "rpc:public.record_face(uuid, text, text, text)",
+      "action:function:app_private.onboarding(uuid, text, jsonb)#mock_identity",
+      "action:function:app_private.onboarding(uuid, text, jsonb)#mock_face"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "F-10"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-029",
+    "description": "로그아웃은 현재 기기 세션만 종료한다(signOut scope='local'). 로컬 세션 삭제 후 원격 폐기 실패 시에도 이미 로그아웃된 상태면 오류를 삼킨다. 가입 의도 기록은 함께 지워지고 캐시 격리(AUTH-018)가 뒤따른다. 다른 기기 세션 종료(global/others) UI·호출은 없다.",
+    "trigger": "프로필/온보딩 로그아웃 버튼",
+    "preconditions": [
+      "로그인 상태"
+    ],
+    "effects": [
+      "로컬 세션 삭제, 의도 기록 삭제, 캐시 비움"
+    ],
+    "invariants": [
+      "서버 계정 상태(status 등)는 로그아웃으로 변하지 않는다"
+    ],
+    "failure_cases": [
+      "원격 폐기 실패+여전히 같은 계정이면 오류 표시"
+    ],
+    "source_refs": [
+      "frontend/src/lib/api.ts:81-86",
+      "frontend/src/features/social-profile/useOnboardingAuth.ts:39-42",
+      "frontend/src/features/social-profile/ProfileScreen.tsx:41-48"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [
+      "frontend/tests/e2e/socialing-v15.cjs"
+    ],
+    "requirement_ids": [
+      "F-05",
+      "C-24"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-030",
+    "description": "탈퇴(delete_request)는 삭제가 아니라 삭제 요청 상태 전이다. 2단계 확인+선택 사유(열거값 12종, 미지값은 skipped로 정규화해 삭제 처리를 막지 않음)를 받아 status를 DELETION_REQUESTED로 바꾸고 device_tokens를 삭제하며 deletion_requested 이벤트와 (운영 환경 한정) 익명 이탈 집계를 남긴다. auth.users 삭제, 세션 폐기, 개인정보 파기, 스토리지 정리, Apple 토큰 폐기를 수행하는 코드는 레포에 없으며, UI 문구상 운영자 수동 처리다. 요청 후에도 세션은 살아 있어 self 조회는 가능하고 제한 화면이 표시되며, 취소/복구 액션은 없다.",
+    "trigger": "설정>탈퇴 및 개인정보 삭제 요청 확인",
+    "preconditions": [
+      "authenticated JWT (active 불요 — 가입 미완료자도 요청 가능)"
+    ],
+    "effects": [
+      "status=DELETION_REQUESTED, 푸시 토큰 삭제, active=false로 본기능 차단"
+    ],
+    "invariants": [
+      "사유 답변 부재가 처리를 막지 않는다",
+      "private_user_data 행이 없는 계정(terms 전)은 update 대상이 없어 사실상 무동작+이벤트만 기록"
+    ],
+    "failure_cases": [
+      "파기 기한·유예·완전 삭제 검증 수단 부재(C-23 신설 필요)"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/SettingsScreen.tsx:88-102",
+      "infrastructure/supabase/migrations/202612160159_v172_remove_signup_attribution_collection.sql:15-23",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:152-157",
+      "infrastructure/supabase/migrations/202612150143_v16_pilot_funnel.sql:18-33"
+    ],
+    "object_ids": [
+      "action:function:app_private.app_command_v62(text, jsonb)#delete_request",
+      "table:public.private_user_data"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-07",
+      "C-23"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-031",
+    "description": "Apple 서버 간 알림 수신: pilot-apple-events Edge가 Apple 공개키로 서명(JWT RS256, issuer/audience APPLE_NOTIFICATION_AUDIENCE, 7일 이내)을 검증하고 service_role RPC pilot_apple_event로 넘긴다. RPC는 staging/production 비mock에서만, 이벤트 ID 중복 제거 후 auth.identities의 apple subject로 계정을 찾아, email-enabled/disabled는 relay 상태 갱신, consent-revoked/account-deleted는 전 세션 삭제 후 타 공급자가 있으면 Apple 신원만 제거하고 없으면 계정을 RESTRICTED로 전이한다. 즉 'Apple 쪽에서 끊긴 경우'의 정리는 있으나 '앱 탈퇴 시 Apple 토큰 폐기'는 아니다.",
+    "trigger": "Apple server-to-server notification POST",
+    "preconditions": [
+      "APPLE_NOTIFICATION_AUDIENCE env 설정"
+    ],
+    "effects": [
+      "세션 삭제, 신원 제거 또는 계정 제한, 감사 이벤트"
+    ],
+    "invariants": [
+      "pilot_apple_event는 service_role 전용 grant",
+      "중복 이벤트는 무동작"
+    ],
+    "failure_cases": [
+      "audience 미설정 → 503",
+      "알 수 없는 subject → 무동작 204"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/pilot-apple-events/index.ts:6-41",
+      "infrastructure/supabase/functions/pilot-apple-events/claims.ts:1-14",
+      "infrastructure/supabase/migrations/202612100096_v12_pilot_operations.sql:217-259"
+    ],
+    "object_ids": [
+      "rpc:public.pilot_apple_event(text, text, text, timestamp with time zone)",
+      "table:app_private.v12_apple_accounts",
+      "table:app_private.v12_apple_events",
+      "edge:pilot-apple-events",
+      "external:apple-jwks",
+      "external:apple-notifications"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-providers.test.mjs",
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "F-01",
+      "F-07",
+      "C-23"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-032",
+    "description": "Apple 계정 삭제 시 토큰 폐기(revoke)는 미구현이다. authorization code/refresh token 보관, Apple revoke 엔드포인트 호출, .p8 키 운용 코드가 없고 문서가 운영자 결정 대기 상태로 명시한다. Apple 로그인 유지(F-01 REQUIRED, AUTH-009)와 분리해, 탈퇴 흐름(C-23)에 outbound revoke를 신설해야 하며 이는 App Store 계정 삭제 요건의 게이트다.",
+    "trigger": "— (부재 규칙)",
+    "preconditions": [],
+    "effects": [
+      "목표 상태: 탈퇴 시 Apple 연동 계정의 토큰 폐기 확인 가능"
+    ],
+    "invariants": [
+      "AUTH-031 수신 경로는 이 의무를 대체하지 않는다"
+    ],
+    "failure_cases": [
+      "현행 탈퇴는 Apple 연동을 그대로 남긴다"
+    ],
+    "source_refs": [
+      "docs/PROVIDER_SETUP.md:13",
+      "frontend/src/features/social-profile/oauth-native.ts:57-87"
+    ],
+    "object_ids": [],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-01",
+      "F-07",
+      "C-23"
+    ],
+    "open_decision_ids": [],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-033",
+    "description": "Swift 소비자 전수: OnboardingService 23메서드 중 실제 서버 호출은 0이다. Release는 UnconnectedOnboardingService가 signIn/sendCode/checkCode/saveProfile/register 등을 전부 notConnected로 막고 deleteAccount는 동기 no-op이며, DEBUG/REEL_DEMO의 Demo 서비스는 지연 후 가짜 성공+UserDefaults 공급자 레지스트리뿐이다. 세션 저장(Keychain), 로그아웃, 가입 의도 바인딩, 계정 전환 격리가 전부 부재하고 온보딩 단계 재개는 메모리 상태뿐이다. OD-17상 UI 정본은 ios/ 내부이나 인증 동작 정본은 아직 Expo 구현이다.",
+    "trigger": "Swift 온보딩 전 흐름",
+    "preconditions": [],
+    "effects": [
+      "Release에서 로그인 자체가 시작 불가"
+    ],
+    "invariants": [
+      "Demo 코드는 Release 빌드에 포함되지 않음(조건부 컴파일)"
+    ],
+    "failure_cases": [
+      "deleteAccount 동기 시그니처는 async 계약(C-23)으로 교체 필요"
+    ],
+    "source_refs": [
+      "ios/Reel/Onboarding/OnboardingService.swift:40-154",
+      "ios/Reel/Onboarding/OnboardingDemoService.swift:1-52"
+    ],
+    "object_ids": [],
+    "test_refs": [
+      "ios/ReelTests/OnboardingServiceTests.swift",
+      "ios/ReelTests/OnboardingModelTests.swift"
+    ],
+    "requirement_ids": [
+      "F-01",
+      "F-04",
+      "F-05",
+      "F-06",
+      "F-07",
+      "C-01",
+      "C-23",
+      "C-24"
+    ],
+    "open_decision_ids": [
+      "OD-17"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-034",
+    "description": "익명 인증 진입점은 없다(signInAnonymously 호출 0). pilot-verification/pilot-payments Edge와 운영자 판정은 is_anonymous를 명시 거부하지만 그 외 Edge(group-moments 등)는 getUser만 확인하고, RPC 디스패처는 auth.uid() 존재만 보므로 대시보드에서 익명 로그인이 켜져 있으면 익명 사용자가 authenticated 등급으로 온보딩 액션을 호출할 수 있는 구조다. 대시보드 익명 로그인 설정은 UNKNOWN.",
+    "trigger": "— (경계 규칙)",
+    "preconditions": [],
+    "effects": [
+      "익명 세션이 켜진 환경에서는 온보딩 액션 호출 가능 — 목표 등급 경계 정의 필요"
+    ],
+    "invariants": [
+      "목표 등급 모델에서 anon과 authenticated(가입 미확정)의 경계는 실명 인증 수단 보유로 정의 필요"
+    ],
+    "failure_cases": [
+      "익명 세션으로 terms/save_profile 시도 시 서버 차단은 active 전제조건뿐"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/pilot-verification/index.ts:86-88",
+      "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:34-38",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:118-127"
+    ],
+    "object_ids": [
+      "function:app_private.app_command_v62(text, jsonb)"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "C-32",
+      "C-50"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "INFERRED",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-035",
+    "description": "PASS 시도 생성은 서버 발급·계정당 1행 — PASS 시도는 서버 RPC `pilot_identity(start|change_start)`가 발급한다. `app_private.v12_identity_attempts`는 `uid unique`라 계정당 진행 중 시도 1행만 존재한다. 클라이언트는 시도 ID를 만들 수 없다.",
+    "trigger": "Edge `identity-start`/`identity-change-start` → RPC operation `start`/`change_start`.",
+    "preconditions": [
+      "AUTH-037(운영 게이트), AUTH-038 또는 AUTH-039(자격). Edge 인증: Bearer JWT + 익명 거부."
+    ],
+    "effects": [
+      "기존 행이 없거나 `verified_at`이 있거나 만료됐으면 새 UUID로 교체(upsert, `verified_at=null`); 유효한 미완료 시도가 있으면 **같은 시도 ID를 그대로 반환**(멱등 재시작). 응답 `{attempt, environment, phoneChange}` → Edge가 `{storeId, channelKey, identityVerificationId:'pass-'+attempt, redirectUrl}`로 변환."
+    ],
+    "invariants": [
+      "시도 ID = PortOne `identityVerificationId`의 접미사(`pass-<uuid>`). 시도↔계정 바인딩은 행의 `uid`가 유일한 근거."
+    ],
+    "failure_cases": [
+      "자격 미충족 시 예외(422로 매핑). 유효 시도 존재 시 새 ID를 기대한 클라이언트는 기존 ID를 재사용해야 함."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:1-8",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:59-66",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:109",
+      "infrastructure/supabase/functions/pilot-verification/index.ts:140-144",
+      "infrastructure/supabase/functions/pilot-verification/identity.ts:2"
+    ],
+    "object_ids": [
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)",
+      "table:app_private.v12_identity_attempts",
+      "edge:pilot-verification"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs",
+      "frontend/tests/unit/pass-attempt.test.ts"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-04",
+      "C-70"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-036",
+    "description": "시도 만료 15분 (번호 변경은 승인 창과 min) — 시도 수명은 발급 후 15분. 번호 변경 시도는 운영자 승인 창 만료와 15분 중 이른 쪽. 만료된 시도로 resolve/finish/failed 불가.",
+    "trigger": "start 시 `expires_at` 설정; resolve/finish/failed 시 검사.",
+    "preconditions": [
+      "없음(서버 강제)."
+    ],
+    "effects": [
+      "만료 후 start하면 새 시도 ID 발급(이전 PortOne 요청 ID 폐기). 클라이언트는 TTL 15분을 미러링해 영속 시도 재개 여부를 판단(클라이언트 제한, 서버가 정본)."
+    ],
+    "invariants": [
+      "만료 검사는 `expires_at<=statement_timestamp()`. 단 AUTH-043의 완료 멱등 단락은 만료 검사보다 먼저라 완료된 시도는 만료 후에도 verified 반환."
+    ],
+    "failure_cases": [
+      "만료 후 verify → 예외 '본인인증 요청이 만료됐어요' (422). PortOne에서 완료했어도 15분 내 서버 finish가 안 되면 결과 폐기, 재인증 필요."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:60-69",
+      "frontend/src/features/social-profile/pass-attempt.ts:24-25",
+      "frontend/src/features/social-profile/pass-attempt.ts:44",
+      "frontend/src/features/social-profile/pass-attempt.ts:62-65"
+    ],
+    "object_ids": [
+      "table:app_private.v12_identity_attempts"
+    ],
+    "test_refs": [
+      "frontend/tests/unit/pass-attempt.test.ts"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-04"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-037",
+    "description": "PASS 운영 게이트: mock 차단 + v12_enabled('identity') + rate limit — `change_status`를 제외한 모든 pilot_identity 연산은 (a) mock 환경이면 예외, (b) `v12_enabled('identity')`가 거짓이면 예외. v12_enabled는 mock이거나 [runtime.environment ∈ staging/production AND v12_settings.policy_version not null AND identity_verification=true]. 즉 실 PASS는 파일럿 스위치·정책 버전·환경이 모두 갖춰져야 열린다. 연산당 rate limit 12/분(`limit_action(actor,'pilot_identity',12)`, change_status는 제외).",
+    "trigger": "pilot_identity 전 연산(change_status 제외).",
+    "preconditions": [
+      "위 게이트. 전역 advisory lock(`lock_state`)으로 직렬화."
+    ],
+    "effects": [
+      "게이트 미충족 시 시도 생성·완료 모두 불가(fail-closed)."
+    ],
+    "invariants": [
+      "mock 환경에서는 실 PASS 경로가 원천 차단되고 mock_identity(AUTH-054)만 가능. identity 스위치를 토글하는 운영자 액션은 없음(설정 직접 변경 필요 — portone-dependencies §3.6)."
+    ],
+    "failure_cases": [
+      "스위치 off/정책 버전 없음/local 환경 → 예외. 분당 12회 초과 → 예외."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:42-44",
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:6-18",
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:49-57",
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:61-68"
+    ],
+    "object_ids": [
+      "function:app_private.v12_enabled(text)",
+      "table:app_private.v12_settings",
+      "function:app_private.mock()"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-04"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-038",
+    "description": "최초 PASS 자격: 약관 동의(현 정책 버전) + PENDING + identity_at null — 최초 PASS(start/resolve/finish/failed)는 `private_user_data.status='PENDING' AND identity_at is null`이고 현재 `v12_settings.policy_version`에 대한 `v12_policy_acceptances` 행이 있어야 한다. 즉 현행은 PASS가 가입 온보딩 내부 단계이며, 가입 확정(ACTIVE) 후 최초 PASS는 불가능하다.",
+    "trigger": "phone_change가 아닌 시도/연산.",
+    "preconditions": [
+      "AUTH-037."
+    ],
+    "effects": [
+      "자격 없으면 예외 '약관 동의와 본인인증 상태를 확인해 주세요'."
+    ],
+    "invariants": [
+      "PASS 완료 후 재시도 불가(identity_at not null). ACTIVE 계정의 PASS 상태 획득 경로는 번호 변경(AUTH-039)뿐."
+    ],
+    "failure_cases": [
+      "정책 버전이 바뀌면 구 버전 동의자는 PASS 시작 불가(재동의 선행 필요). 전화 가입 후 ACTIVE로 확정된 계정은 현행 구조에서 PASS를 받을 수 없음 → D-04(가입 확정 후 매칭 전 PASS)와 정면 충돌(P0-1)."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:56-58"
+    ],
+    "object_ids": [
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)",
+      "table:public.private_user_data"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-04",
+      "C-12"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-039",
+    "description": "번호 변경(identity-change) 자격: 운영자 승인 창 30분 + v12_member — 인증 정보 변경은 자기 개시가 아니다. 운영자(v12_admin = is_admin + AAL2)가 `pilot_operations(phone_change)`로 30분 승인 창(`v12_phone_change_windows`)을 열어야 하고, 대상은 `v12_member`(AUTH-058)여야 하며 운영자 본인은 대상 불가. 창 열기/닫기 시 미완료 phone_change 시도는 삭제되고 감사 이벤트 기록.",
+    "trigger": "운영자 액션 → 사용자 `identity-change-start` → verify.",
+    "preconditions": [
+      "창 미만료 + v12_member. `identity-change-status`는 예외 없이 `{available}` 불리언만 반환(게이트·rate limit 미적용, 정보 노출은 본인 상태뿐)."
+    ],
+    "effects": [
+      "change_start 시도는 phone_change=true. finish 성공 시 창 삭제(1회용)."
+    ],
+    "invariants": [
+      "창 없이는 change_start/resolve/finish/failed 전부 예외. 진행 중 phone_change 시도가 있으면 일반 start도 이 분기로 강제됨(pending.phone_change 검사) — 최초 PASS 경로로 우회 불가."
+    ],
+    "failure_cases": [
+      "창 만료(30분) 후 verify → 예외. v12_member 자격 상실(예: 얼굴 재제출로 active 상실) 시 창이 있어도 불가."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:38-41",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:51-55",
+      "infrastructure/supabase/migrations/202612130125_retire_friend_queue_waiting.sql:188-201"
+    ],
+    "object_ids": [
+      "table:app_private.v12_phone_change_windows",
+      "rpc:public.pilot_operations(text, jsonb)",
+      "function:app_private.v12_member(uuid)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "F-05",
+      "F-08",
+      "C-64"
+    ],
+    "open_decision_ids": [
+      "OD-05",
+      "OD-03"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-040",
+    "description": "PortOne 결과 확정은 서버 룩업만 (콜백·클라이언트 값 불신) — PASS 완료 확정 경로는 Edge `identity-verify`의 서버측 PortOne REST 조회가 유일하다. Webhook 없음. 클라이언트 SDK 성공/취소 콜백, 복귀 URL 파라미터는 신뢰하지 않고 항상 서버 재확인으로 귀결된다.",
+    "trigger": "`identity-verify` (body attempt 선택).",
+    "preconditions": [
+      "Edge 인증 + AUTH-037/B04/B05. 먼저 RPC `resolve`로 서버측 pending 시도를 확정(클라이언트 attempt가 있으면 일치 검사)한 뒤, **서버가 보유한 시도 ID**로 PortOne 조회."
+    ],
+    "effects": [
+      "조회 결과 verified→RPC finish(proof 전달), failed→RPC failed(시도 행 삭제), pending→상태만 반환(시도 유지). PortOne 404/READY→pending, FAILED→failed."
+    ],
+    "invariants": [
+      "클라이언트가 보낸 전화번호·생일·성별은 어디에서도 읽지 않음. proof는 Edge가 PortOne 응답에서 추출한 {phone, birthday, confirmedAt}만."
+    ],
+    "failure_cases": [
+      "PortOne 조회 실패(네트워크/5xx/채널 불일치) → 503, 시도 유지(재시도 가능). resolve 단계 예외(만료 등) → 422."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/pilot-verification/index.ts:145-155",
+      "infrastructure/supabase/functions/pilot-verification/identity.ts:27-58",
+      "frontend/src/features/social-profile/PilotSignup.tsx:70",
+      "frontend/src/features/social-profile/PilotSignup.tsx:106-114",
+      "frontend/src/features/social-profile/pass-attempt.ts:4-10"
+    ],
+    "object_ids": [
+      "edge:pilot-verification",
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)",
+      "external:portone-api"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-providers.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-04"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "AUTH-041",
+    "description": "PortOne 응답 검증: ID·버전·채널·환경·필드 형식 — Edge는 PortOne 응답에서 id 일치(`pass-<attempt>`), version='V2', channel.key 일치 + channel.type이 runtime.environment 기준(production→LIVE, 그 외→TEST)과 일치, status='VERIFIED', 한국 휴대폰 정규화 가능, birthDate가 유효한 YYYY-MM-DD, verifiedAt 파싱 가능을 모두 요구한다. READY/FAILED는 채널이 null이어도 pending/failed로 처리하되, 그 외 상태의 채널 불일치는 예외(503).",
+    "trigger": "AUTH-040 조회 시.",
+    "preconditions": [
+      "env `PORTONE_API_SECRET`/`PORTONE_STORE_ID`/`PORTONE_IDENTITY_CHANNEL_KEY` 존재(없으면 503, AUTH-055)."
+    ],
+    "effects": [
+      "검증 통과분만 proof로 RPC에 전달. CI/DI·이름·성별은 읽지 않음(주석: owner decision pending)."
+    ],
+    "invariants": [
+      "TEST 채널 결과가 production 시도에, LIVE 결과가 staging 시도에 바인딩될 수 없음. 성별은 PASS에서 수집하지 않음(자기신고, onboarding save_profile)."
+    ],
+    "failure_cases": [
+      "필드 누락/형식 오류 → 'Identity proof unavailable' → 503(시도 유지, 만료까지 재시도 가능하나 공급자 데이터가 고쳐지지 않으면 영구 실패)."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/pilot-verification/identity.ts:30-58"
+    ],
+    "object_ids": [
+      "edge:pilot-verification",
+      "external:portone-api"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-providers.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-04"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "AUTH-042",
+    "description": "finish 시간 창 검증 (확인 시각 바인딩) — RPC finish는 proof.confirmedAt이 [시도 created_at-5초, expires_at] 안이고 현재+30초를 넘지 않을 때만 완료 처리한다. 시도 생성 전에 완료된 PortOne 결과의 사후 바인딩을 막는다.",
+    "trigger": "RPC finish.",
+    "preconditions": [
+      "AUTH-040/B07 통과 proof."
+    ],
+    "effects": [
+      "창 밖이면 예외, 시도 유지."
+    ],
+    "invariants": [
+      "PortOne verifiedAt과 서버 시도 수명이 겹쳐야 함."
+    ],
+    "failure_cases": [
+      "시계 오차·늦은 verify(만료 후)는 AUTH-036와 함께 재인증 강제."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:73-77"
+    ],
+    "object_ids": [
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-08",
+      "C-04"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-043",
+    "description": "재사용 방지·멱등: 완료 시도는 verified 단락, reference unique — 이미 verified_at이 찍힌 시도에 대한 resolve/finish는 (attempt 일치 또는 attempt 생략 resolve) 만료·자격 검사 전에 `{verified:true}`를 반환한다(멱등 재확인). `identity_verifications.reference` unique + reference='pass-<attempt>'라 같은 PortOne 결과의 이중 기록 불가. 다른 계정은 자기 시도 행만 조회하므로 타인 시도 ID를 넣어도 일치 검사에서 탈락.",
+    "trigger": "resolve/finish 재호출.",
+    "preconditions": [
+      "본인 시도."
+    ],
+    "effects": [
+      "중복 finish가 다이제스트/기록을 중복 생성하지 않음."
+    ],
+    "invariants": [
+      "시도 행은 완료 후에도 다음 start(자격 있는 경우)나 failed/운영자 삭제 전까지 잔존 — verified 단락의 근거.",
+      "완료 단락은 mock/스위치 게이트와 rate limit 뒤에 있어, 정책 버전 상향 후에도 재동의 없이 verified가 반환된다"
+    ],
+    "failure_cases": [
+      "완료 후 start 재호출은 AUTH-038 자격(identity_at null)에서 차단되므로 새 시도 발급으로 verified 행이 덮이는 경로는 최초 PASS에선 없음. 번호 변경 완료 후 재시작은 새 승인 창 필요."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:46-50",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:86-87",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:101",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:103",
+      "infrastructure/supabase/migrations/202612020001_schema.sql:52-55"
+    ],
+    "object_ids": [
+      "table:public.identity_verifications",
+      "table:app_private.v12_identity_attempts"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-04"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-044",
+    "description": "연령 판정: record_identity에서 만 19세 서버 강제 (최초 PASS만) — 19세 판정은 Edge가 아니라 DB `record_identity_before_pilot`(002 원본, 095에서 rename+래퍼)에 있다. PASS 생년월일 기준 Asia/Seoul 날짜로 만 나이 계산, `app_config.min_age`(기본 19, check>=19) 미만이면 예외 '만 19세 이상만 가입할 수 있어요'. 생일 null/미래/1900-01-01 이전도 거부. 래퍼는 provider가 mock/portone_v2가 아니면 local 환경에서만 허용.",
+    "trigger": "최초 PASS finish → `record_identity(actor,'portone_v2','pass-<attempt>',birthday)`.",
+    "preconditions": [
+      "terms_at not null, identity_at null, status='PENDING' (AUTH-038와 이중 검사)."
+    ],
+    "effects": [
+      "통과 시 identity_verifications 삽입 + private_user_data.birth_date/identity_at 기록 + 감사 이벤트. 실패 시 트랜잭션 전체 롤백 — 다이제스트 삽입(AUTH-045)도 함께 롤백되어 미성년 시도가 전화 다이제스트를 소진하지 않음. 단 시도 행은 남고 verified_at 미기록이라 만료까지 재시도 가능(같은 결과 반복)."
+    ],
+    "invariants": [
+      "연령 보증 수단은 PASS 생일뿐(F-09 자기신고 폴백 폐기 결정과 정합). 번호 변경 finish는 연령 재검사 없이 기존 birth_date 일치만 검사(AUTH-047)."
+    ],
+    "failure_cases": [
+      "미성년 판정 후 계정 상태 기록 없음 — status는 PENDING 그대로, 재가입 차단·미성년 플래그 없음. C-04가 요구하는 '미성년 서버 기록'은 현행에 없음(P0-2). 같은 계정으로 성인이 된 뒤 재시도하면 통과 가능(의도 여부 UNKNOWN)."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:94-108",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:99-102",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:114-123",
+      "infrastructure/supabase/migrations/202612020001_schema.sql:12"
+    ],
+    "object_ids": [
+      "rpc:public.record_identity(uuid, text, text, date)",
+      "table:public.app_config",
+      "table:public.private_user_data"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs",
+      "ios/ReelTests/OnboardingModelTests.swift"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "F-09",
+      "C-04"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-045",
+    "description": "중복 신원 차단: 전화 다이제스트 unique (CI/DI 미사용) — 동일 신원 중복 계정 차단은 CI/DI가 아니라 PASS 전화번호의 HMAC-SHA256 다이제스트로 한다. `verified_contact_phones(user_id PK, digest unique, 32바이트)`, 다이제스트 키는 DB 내 `contact_secret`(32바이트 랜덤, RLS+revoke). 최초 PASS finish가 다이제스트를 삽입하며, 다른 계정이 같은 번호로 PASS하면 unique_violation → 일반화된 오류 '본인인증을 완료할 수 없어요. 기존 로그인 수단을 확인하거나 고객지원에 문의해 주세요'(어느 계정인지 노출 없음).",
+    "trigger": "최초 PASS finish.",
+    "preconditions": [
+      "AUTH-046 정규화."
+    ],
+    "effects": [
+      "전화번호 원문은 어디에도 저장 안 됨(다이제스트만). 지인 차단(contact_blocks)도 같은 다이제스트 공간 공유."
+    ],
+    "invariants": [
+      "계정당 다이제스트 1개, 다이제스트당 계정 1개. 번호 변경은 update라 새 번호가 타 계정 다이제스트와 충돌하면 동일하게 차단."
+    ],
+    "failure_cases": [
+      "번호 재발급(타인에게 넘어간 번호)·가족 공유 번호·PASS 번호 변경 후 구 계정 잔존 시 정당한 사용자가 차단됨 — 해소 경로는 운영자 번호 변경(AUTH-039, 기존 계정 대상)뿐, 신규 계정 구제 절차 없음. 삭제 계정의 다이제스트는 FK cascade로 함께 삭제되어 재가입 가능(삭제 유예 중 다이제스트 유지 여부는 본 축 밖, UNKNOWN)."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612050025_discovery_privacy.sql:3-13",
+      "infrastructure/supabase/migrations/202612050025_discovery_privacy.sql:40-43",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:78-84",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:100",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:110-111"
+    ],
+    "object_ids": [
+      "table:app_private.verified_contact_phones",
+      "table:app_private.contact_secret",
+      "function:app_private.contact_digest(text)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-04"
+    ],
+    "open_decision_ids": [
+      "OD-03",
+      "OD-05"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-046",
+    "description": "전화번호 정규화: 한국 휴대폰 canonical +82 (Edge·DB 이중 구현) — PASS 전화번호는 Edge `normalizeKoreanMobilePhone`과 DB `normalize_contact_phone`(163 최종본)이 동일 규칙으로 `+82`+선행 0 제거 국가번호로 정규화한다. 010/011/016/017/018/019, +82/0082/82/0 접두 변형 모두 동일 canonical 값 → 다이제스트 비교가 표기 형태에 무관. DB 쪽은 비한국 E.164도 허용(지인 차단용)하나 Edge는 한국 휴대폰만 통과시켜 PASS proof는 한국 번호만 가능.",
+    "trigger": "Edge proof 추출 + RPC finish 재검증(이중).",
+    "preconditions": [
+      "없음."
+    ],
+    "effects": [
+      "정규화 실패 시 Edge 503 / RPC 예외."
+    ],
+    "invariants": [
+      "두 구현 동기 유지가 주석으로 명시됨(identity.ts:12-13, 163:7-9). 어긋나면 중복 차단 우회 또는 오차단."
+    ],
+    "failure_cases": [
+      "유선전화·해외 번호로 PASS한 사용자는 완료 불가."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/pilot-verification/identity.ts:6-25",
+      "infrastructure/supabase/migrations/202612170163_v173_phone_normalization.sql:13-27"
+    ],
+    "object_ids": [
+      "function:app_private.normalize_contact_phone(text)",
+      "edge:pilot-verification"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-providers.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-04"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "PASS"
+  },
+  {
+    "rule_id": "AUTH-047",
+    "description": "번호 변경 finish: 생일 일치 + 다이제스트 교체 + 차단 재평가 — 번호 변경 완료 시 PASS 생년월일이 기존 private_user_data.birth_date와 정확히 일치해야 한다(다른 사람 번호로 교체 불가). 다이제스트를 새 번호로 교체하고, identity_verifications에 새 portone_v2 행 추가, identity_at 갱신, 승인 창 삭제, 다이제스트가 바뀌면 본인+관련 지인 차단 소유자의 discovery revision 증가, 감사 이벤트.",
+    "trigger": "phone_change 시도 finish.",
+    "preconditions": [
+      "AUTH-039 창·자격, AUTH-042 시간 창."
+    ],
+    "effects": [
+      "birth_date는 변경 안 됨. face_at·status 유지 — active() 자격은 identity_at/verified_at 쌍이 함께 갱신되어 유지됨."
+    ],
+    "invariants": [
+      "연령 재검사 없음(생일 동일성이 대체). 기존 verified_contact_phones 행이 없으면 `select ... into strict` 실패로 전체 롤백."
+    ],
+    "failure_cases": [
+      "생일 불일치(개명·생일 정정 등) 시 변경 불가, 구제 경로 없음. 새 번호가 타 계정과 충돌 시 AUTH-045 차단."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:81-98"
+    ],
+    "object_ids": [
+      "table:app_private.verified_contact_phones",
+      "table:public.identity_verifications",
+      "table:app_private.v12_phone_change_windows"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "F-05",
+      "C-64"
+    ],
+    "open_decision_ids": [
+      "OD-05"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-048",
+    "description": "PASS 전화번호 vs 계정(로그인) 전화번호 불일치: 현행 무검사 — 현행 코드는 PASS 전화번호와 계정 로그인 수단(현행 OAuth/이메일, 목표 전화 OTP 번호)을 비교하지 않는다. auth.users.phone을 읽는 PASS 경로가 없고, 다이제스트는 PASS 번호 기준으로만 저장된다. 즉 전화 OTP 가입 번호와 PASS 번호가 달라도 조용히 바인딩된다.",
+    "trigger": "해당 없음(검사 부재).",
+    "preconditions": [
+      "—."
+    ],
+    "effects": [
+      "중복 차단 기준은 PASS 번호뿐. 로그인 번호를 바꿔도 PASS 바인딩 무영향."
+    ],
+    "invariants": [
+      "없음."
+    ],
+    "failure_cases": [
+      "D-04/D-05 도입 시 '가입 번호≠PASS 번호' 계정이 생기며, C-04는 결정 전 조용한 바인딩 금지·불일치 상태 반환을 요구 — 현행은 그 요구와 반대(P0-3)."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:73-104",
+      "docs/migration/03_TARGET_ARCHITECTURE.md:78"
+    ],
+    "object_ids": [
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-04",
+      "F-08",
+      "C-04",
+      "C-64"
+    ],
+    "open_decision_ids": [
+      "OD-03",
+      "OD-05"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-049",
+    "description": "인증 상태 저장 모델: identity_at + identity_verifications 쌍 — PASS 상태의 정본은 `private_user_data.identity_at`(시각)과 `identity_verifications(user_id, provider, reference unique, verified_at)` 행의 쌍이다. active()·v12_member·얼굴 업로드 게이트 모두 `i.verified_at = u.identity_at AND provider 조건`으로 최신 인증 행을 특정한다. provider 값: 'portone_v2'(실), 'mock'(mock), 그 외는 local 전용 레거시 relay.",
+    "trigger": "finish/record_identity.",
+    "preconditions": [
+      "—."
+    ],
+    "effects": [
+      "번호 변경 시 새 행 추가 + identity_at 갱신으로 '현재 유효 인증'이 교체됨(과거 행은 이력으로 잔존). PASS 만료·주기적 재검증 개념 없음 — 한 번 완료하면 무기한 유효."
+    ],
+    "invariants": [
+      "identity_at만 있고 대응 행이 없거나 provider가 mock인데 mock 환경이 아니면 active() 거짓."
+    ],
+    "failure_cases": [
+      "identity_at과 행 verified_at이 어긋나는 수동 조작 시 전 게이트에서 탈락(복구 경로 없음). PASS 상태 폐기(철회) 연산 없음 — 삭제는 계정 삭제 cascade뿐."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020001_schema.sql:36-55",
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:18-25",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:86-88",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:185-187"
+    ],
+    "object_ids": [
+      "table:public.private_user_data",
+      "table:public.identity_verifications"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-04",
+      "C-50",
+      "C-64"
+    ],
+    "open_decision_ids": [
+      "OD-03",
+      "OD-23"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-050",
+    "description": "얼굴 확인과의 관계: PASS 선행 강제 (실경로) — 실경로에서 얼굴 사진 제출(`pilot_profile_photo` reserve/publish)은 portone_v2 PASS 완료(identity_at과 일치하는 행)를 전제하고, `record_face`도 identity_at not null을 요구한다. 순서는 PASS → 얼굴 제출 → 운영자 검토(approve_in_person/approve_video/retake) → face_at 기록. 얼굴 재제출(publish) 시 face_at=null로 되돌려 active() 자격을 즉시 상실시킨다.",
+    "trigger": "photo-upload, pilot_face_review.",
+    "preconditions": [
+      "v12_enabled('face'), status PENDING/ACTIVE, PASS 완료."
+    ],
+    "effects": [
+      "얼굴 미완료/재제출 중에는 active()=false라 전 기능 차단(AUTH-057)."
+    ],
+    "invariants": [
+      "mock 얼굴(provider='mock')은 mock 환경에서만 active() 인정. 운영자 검토는 AAL2+자기 검토 금지+감사."
+    ],
+    "failure_cases": [
+      "PASS만 완료한 사용자는 프로필 저장(save_profile도 identity+face 요구)조차 불가 — D-04의 user 등급(PASS 전/후 프로필 허용 범위 OD-03)과 충돌(P0-1의 일부)."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:179-212",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:214-246",
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:109-124",
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql:12-14"
+    ],
+    "object_ids": [
+      "rpc:public.pilot_profile_photo(uuid, text, text)",
+      "rpc:public.record_face(uuid, text, text, text)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs",
+      "frontend/tests/integration/social-groups.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-10",
+      "C-05"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-051",
+    "description": "Edge Origin 게이트: env 미설정 시 전 액션 403 (native 포함) — pilot-verification Edge는 `DONGNE_PILOT_WEB_ORIGIN`이 유효한 https origin으로 설정되지 않으면 **모든 요청을 403**으로 거부한다(Origin 헤더 없는 네이티브 요청·photo-cleanup 워커 포함). 설정된 경우 Origin 헤더가 있으면 정확 일치해야 하고, 없으면 통과(네이티브). CORS 허용 origin은 설정값 하나로 고정.",
+    "trigger": "전 액션 진입 시.",
+    "preconditions": [
+      "env 설정."
+    ],
+    "effects": [
+      "웹은 단일 origin만 허용. 네이티브는 Origin 부재로 통과하되 Bearer JWT+익명 거부가 실질 인증. redirectUrl도 이 origin 기준으로 조립(`/onboarding` 또는 `/settings?section=phone`)."
+    ],
+    "invariants": [
+      "origin 미설정 = PASS·사진·얼굴 미리보기 전면 중단(fail-closed). config.toml verify_jwt=false라 Edge 자체 인증이 유일한 관문."
+    ],
+    "failure_cases": [
+      "웹 origin 추가(도메인 변경·프리뷰) 시 env 교체 전까지 PASS 불가. 네이티브 전용 배포에서도 웹 origin env가 필수인 결합."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/pilot-verification/index.ts:7-14",
+      "infrastructure/supabase/functions/pilot-verification/index.ts:43-54",
+      "infrastructure/supabase/functions/pilot-verification/index.ts:85-88",
+      "infrastructure/supabase/functions/pilot-verification/index.ts:142-143",
+      "infrastructure/supabase/config.toml:59-60"
+    ],
+    "object_ids": [
+      "edge:pilot-verification"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-08",
+      "C-04"
+    ],
+    "open_decision_ids": [
+      "OD-19"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-052",
+    "description": "Web/Native 호출 경계와 클라이언트 시도 영속 — 웹은 CDN PortOne browser SDK(`loadPortOne`, secure context 필수)로 `requestIdentityVerification`, 네이티브(Expo)는 `@portone/react-native-sdk` 시트(PassNative)로 수행. 양쪽 모두 완료 콜백 불신 → 서버 identity-verify. 시도 ID는 AsyncStorage `reel.pass-attempt`에 {uid, attempt, phoneChange, startedAt, expiresAt} 영속해 앱 종료/복귀 시 서버 재확인; 타 계정·만료·손상 영속값은 폐기(클라이언트 제한). 복귀 URL의 `pass-` 값도 시도 ID 추출에만 쓰고 서버가 재검증.",
+    "trigger": "PilotIdentity 컴포넌트 시작/복귀/재개.",
+    "preconditions": [
+      "로그인 세션(verification 래퍼가 Bearer 첨부)."
+    ],
+    "effects": [
+      "서버 상태 verified/failed면 영속 삭제, pending이면 유지."
+    ],
+    "invariants": [
+      "storeId/channelKey는 서버 응답으로만 전달(클라이언트 env에 PortOne 값 없음). Swift(ios/)에는 PortOne 실연동 없음 — 신규 구현 필요."
+    ],
+    "failure_cases": [
+      "영속 유실 시 '인증 결과 확인' 버튼(attempt 생략 resolve)으로 복구 가능. 네이티브 취소 버튼은 로컬 영속만 지우고 서버 시도는 만료까지 잔존."
+    ],
+    "source_refs": [
+      "frontend/src/lib/portone.ts:32-53",
+      "frontend/src/features/social-profile/PassNative.tsx:17-29",
+      "frontend/src/features/social-profile/PilotSignup.tsx:49-56",
+      "frontend/src/features/social-profile/PilotSignup.tsx:85-114",
+      "frontend/src/features/social-profile/pass-attempt.ts:29-74",
+      "frontend/src/features/social-profile/pilot-api.ts:35-55"
+    ],
+    "object_ids": [
+      "external:portone-api"
+    ],
+    "test_refs": [
+      "frontend/tests/unit/pass-attempt.test.ts"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-04",
+      "C-70"
+    ],
+    "open_decision_ids": [
+      "OD-19"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-053",
+    "description": "실패 처리: failed는 시도 삭제, pending은 유지, 취소도 서버 판정 — PortOne status FAILED면 RPC failed가 시도 행을 삭제해 즉시 재시작 가능하게 한다. READY/404(미생성)는 pending으로 시도 유지. 사용자 취소는 클라이언트가 판정하지 않고 서버 조회 결과(pending/failed)로만 확정 — 취소 후 PortOne에 기록이 없으면 pending으로 남아 만료(15분)까지 같은 시도 ID 재사용.",
+    "trigger": "identity-verify 결과 분기.",
+    "preconditions": [
+      "AUTH-040."
+    ],
+    "effects": [
+      "failed 후 start는 새 시도 ID. pending 중 start 재호출은 같은 ID 반환(AUTH-035)이라 PortOne 요청 재개 가능."
+    ],
+    "invariants": [
+      "실패 횟수 누적 제한은 rate limit 12/분뿐(계정 단위 장기 잠금 없음)."
+    ],
+    "failure_cases": [
+      "반복 실패·취소로 인한 남용 상한은 분당 제한뿐. pending 고착 시 사용자는 만료까지 새 시도 불가(같은 ID로 재시도는 가능)."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/pilot-verification/index.ts:145-155",
+      "infrastructure/supabase/functions/pilot-verification/identity.ts:36-44",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:67-72"
+    ],
+    "object_ids": [
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)",
+      "edge:pilot-verification"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-providers.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-04"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-054",
+    "description": "mock_identity 경로: 로컬 fixture 전용, 실 PASS와 상호 배타 — mock 본인인증은 onboarding 액션 `mock_identity` → `mock_identity_verification`이 생일을 '오늘-27년'으로 고정해 record_identity(provider='mock')를 호출한다. record_identity는 mock provider를 mock 환경에서만 허용하고, mock()는 runtime.mock=true AND local_fixture_authorization 행 존재를 모두 요구(플래그 토글만으로 불가). 반대로 실 PASS(pilot_identity)는 mock 환경에서 예외. mock 완료 계정은 identity_verifications에 mock 행이 남아 비mock 환경 active()에서 탈락.",
+    "trigger": "로컬 mock 빌드 온보딩.",
+    "preconditions": [
+      "mock 환경 + terms 완료 + PENDING."
+    ],
+    "effects": [
+      "다이제스트 미생성(mock은 verified_contact_phones에 안 들어감 — 중복 차단·지인 차단 기준 없음, verified_contact_digest의 fixture 폴백만 존재)."
+    ],
+    "invariants": [
+      "mock/실 경로가 같은 계정에서 섞이면 active() provider 조건이 실환경에서 mock을 무효화."
+    ],
+    "failure_cases": [
+      "mock 계정을 실환경으로 승계하면 PASS 미완료 상태가 되나 AUTH-038 자격(PENDING+identity_at null)이 이미 깨져 있어 실 PASS 재수행 불가 — Clean Baseline(OD-23) 전제 없이는 구제 경로 없음."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql:8-9",
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:99",
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:125-128",
+      "infrastructure/supabase/migrations/202612020009_discovery_runtime.sql:6-10",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:42",
+      "infrastructure/supabase/migrations/202612050025_discovery_privacy.sql:45-54"
+    ],
+    "object_ids": [
+      "action:function:app_private.onboarding(uuid, text, jsonb)#mock_identity",
+      "function:app_private.mock_identity_verification(uuid)",
+      "function:app_private.mock()"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-08"
+    ],
+    "open_decision_ids": [
+      "OD-23"
+    ],
+    "disposition": "RETIRE",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-055",
+    "description": "CONFIG_REQUIRED: PortOne 계약·env·스위치 미비 시 전면 503/차단 — 실 PASS는 (1) Edge env 3종(`PORTONE_API_SECRET`, `PORTONE_STORE_ID`, `PORTONE_IDENTITY_CHANNEL_KEY`) 중 하나라도 없으면 identity 액션 503 '본인인증 공급자 설정을 기다리고 있어요', (2) `DONGNE_PILOT_WEB_ORIGIN` 없으면 전 액션 403(AUTH-051), (3) DB v12_enabled('identity') 거짓이면 RPC 예외. 문서상 PortOne PASS 계약·채널 생성과 env 등록은 owner action으로 남아 있어 실공급자 검증은 미수행 상태다.",
+    "trigger": "identity-start/change-start/verify.",
+    "preconditions": [
+      "위 3중 설정."
+    ],
+    "effects": [
+      "설정 전에는 PASS 수행 불가하나 앱의 다른 경로는 영향 없음(단 active() 게이트 때문에 실사용자 전 기능 차단과 결합)."
+    ],
+    "invariants": [
+      "부분 설정 상태에서도 fail-closed(우회 없음)."
+    ],
+    "failure_cases": [
+      "env 오설정(타 환경 채널 키 등)은 AUTH-041 채널 검사에서 503으로 표면화."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/pilot-verification/index.ts:127-130",
+      "docs/V17.3_OWNER_ACTIONS.md:13",
+      "docs/PROVIDER_SETUP.md:19-21"
+    ],
+    "object_ids": [
+      "edge:pilot-verification"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-08",
+      "C-04"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-056",
+    "description": "PortOne 공유 vs 결제 전용 객체 (RM-30/RM-32 코드 검증) — 공유(삭제 금지): env `PORTONE_API_SECRET`·`PORTONE_STORE_ID`·`DONGNE_PILOT_WEB_ORIGIN`(pilot-verification과 pilot-payments 양쪽이 읽음), `frontend/src/lib/portone.ts`의 `loadPortOne`+CDN 로더+공유 타입(PortOneResult/Browser/Window), `_shared/http.ts`·`_shared/pilot-monitoring.ts`(수술 대상), CSP script-src cdn.portone.io. PASS 전용: env `PORTONE_IDENTITY_CHANNEL_KEY`, identity.ts, PassNative/pass-attempt, pilot_identity·v12_identity_attempts·verified_contact_phones. 결제 전용(제거 후보): env `PORTONE_PAYMENT_CHANNEL_KEY`/`PORTONE_PAYMENT_CHANNEL_MODE`/`PORTONE_WEBHOOK_SECRET`/`DONGNE_PAYMENT_WORKER_SECRET`, pilot-payments Edge 전체, portone.ts 결제 타입, `@portone/browser-sdk`(import 0건 사문), `@portone/server-sdk`(결제 웹훅만).",
+    "trigger": "결제 제거(RM-30/32) 실행 시.",
+    "preconditions": [
+      "공유 env 유지 확인."
+    ],
+    "effects": [
+      "공유 env를 결제용으로 오인해 삭제하면 PASS 503/403."
+    ],
+    "invariants": [
+      "iamport 3호스트(checkout-service/payment-bridge/tx-gateway-service.prod.iamport.co)는 scripts/build-pilot-web.mjs:11-14에 정의돼 CSP connect-src/frame-src/form-action에 들어간다. PASS 흐름에 이 호스트들이 필요한지는 미확인(UNKNOWN)이라 검증 전 보호한다."
+    ],
+    "failure_cases": [
+      "pilot-monitoring 통째 삭제 시 pilot-verification import가 깨져 PASS 함수 자체 중단."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/pilot-verification/index.ts:8",
+      "infrastructure/supabase/functions/pilot-verification/index.ts:127-129",
+      "infrastructure/supabase/functions/pilot-payments/index.ts:8",
+      "infrastructure/supabase/functions/pilot-payments/index.ts:57-61",
+      "frontend/src/lib/portone.ts:1-53",
+      "docs/migration/04_REMOVAL_MANIFEST.md:50",
+      "docs/migration/04_REMOVAL_MANIFEST.md:52",
+      "docs/migration/04_REMOVAL_MANIFEST.md:83",
+      "docs/migration/phase2a/web-providers/portone-dependencies.md",
+      "scripts/build-pilot-web.mjs:11-14",
+      "scripts/build-pilot-web.mjs:73-90"
+    ],
+    "object_ids": [
+      "edge:pilot-verification",
+      "external:portone-api",
+      "external:portone-payments"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/portone-payment.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "F-41"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-057",
+    "description": "active() 게이트: 가입·인증·프로필·연령 단일 불리언 — `app_private.active(uid)`는 아래 §2 분해표의 9개 조건 AND다. 현행 전 기능의 사실상 단일 자격 게이트로, A1 edges 기준 직접 호출자 157개 객체(189 edge, STATIC, baseline 상이 주의). PASS 미완료·얼굴 미완료·프로필 미완료·미성년·제한 상태가 모두 같은 false로 뭉개져 거부 사유를 구분할 수 없다.",
+    "trigger": "각 RPC/정책이 기능 진입 시 검사(예: '가입 및 인증을 완료해 주세요' 예외).",
+    "preconditions": [
+      "§2 표."
+    ],
+    "effects": [
+      "false면 Formation·매칭·채팅·크레딧 등 사실상 전 도메인 차단. self() 응답의 `active` 필드로 클라이언트에도 노출."
+    ],
+    "invariants": [
+      "조건 중 하나라도 깨지면(얼굴 재제출, 제한 조치 등) 즉시 전 기능 상실 — 등급 강등이 단계적이지 않음."
+    ],
+    "failure_cases": [
+      "D-04 권한 등급(anon→authenticated→user→user+PASS)과 구조적으로 불일치: user 등급(PASS 전 허용 범위)이 존재할 수 없음(P0-1)."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:15-27",
+      "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql:12-29"
+    ],
+    "object_ids": [
+      "function:app_private.active(uuid)",
+      "function:app_private.self(uuid)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs",
+      "frontend/tests/e2e/socialing-db.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "F-10",
+      "C-50"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-058",
+    "description": "v12_member: active() 위에 파일럿 승인+실 provider 이중 요구 — `v12_member(who)` = mock이거나 [v12_pilot_members.approved AND active() AND identity provider='portone_v2' AND face provider='operator_review']. `v12_allowed(who,capability)` = v12_enabled AND (mock OR v12_member AND 현 정책 버전 동의). 매칭 자격(socialing_available, friend_match_eligible)은 v12_allowed('matching')을 경유하므로 현행 매칭 게이트는 PASS만이 아니라 파일럿 승인·얼굴·정책 동의·매칭 스위치까지 요구한다.",
+    "trigger": "매칭 진입·번호 변경·운영 조회 등.",
+    "preconditions": [
+      "AUTH-057 + 승인."
+    ],
+    "effects": [
+      "승인 안 된 실 PASS 완료자도 매칭 불가(파일럿 폐쇄 운영)."
+    ],
+    "invariants": [
+      "mock 환경에서는 전원 member로 간주(로컬 전용)."
+    ],
+    "failure_cases": [
+      "목표 모델(D-04: 양쪽 PASS면 매칭 진입)과 달리 승인·얼굴·스위치가 숨은 추가 게이트로 작동."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:40-64",
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:125-131",
+      "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql:5-10"
+    ],
+    "object_ids": [
+      "function:app_private.v12_member(uuid)",
+      "function:app_private.v12_allowed(uuid, text)",
+      "function:app_private.socialing_available(uuid)",
+      "function:app_private.friend_match_eligible(app_private.friend_group_queue)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/team-onboarding.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-20",
+      "C-50"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-059",
+    "description": "가입 확정(ACTIVE 전이)이 PASS+얼굴+프로필 뒤에 있음 — status PENDING→ACTIVE 전이는 onboarding save_profile 성공 시에만 일어나고, save_profile 자체가 identity_at+face_at를 요구한다. 즉 현행 '가입 확정'은 PASS·얼굴·프로필·위치 완료와 동일 지점이다. RESTRICTED는 신고 제재, DELETION_REQUESTED는 삭제 요청으로 전이.",
+    "trigger": "save_profile.",
+    "preconditions": [
+      "AUTH-050 순서 완료."
+    ],
+    "effects": [
+      "ACTIVE 전에는 active() false. PASS 완료만으로는 어떤 기능도 열리지 않음."
+    ],
+    "invariants": [
+      "status 단독으로는 자격이 아니며 active()의 나머지 조건과 AND."
+    ],
+    "failure_cases": [
+      "C-12(가입 확정≠PASS, 확정 후 user 등급)와 정면 충돌. 전화 가입자(D-04)는 현행 전이 규칙으로는 확정 자체가 불가능."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql:12-14",
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql:33-47",
+      "infrastructure/supabase/migrations/202612020001_schema.sql:39"
+    ],
+    "object_ids": [
+      "function:app_private.onboarding(uuid, text, jsonb)",
+      "table:public.private_user_data"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "C-12",
+      "C-50"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-060",
+    "description": "PASS 상태 조회 표면 부재 (시도 상태·자격 사유) — 클라이언트가 조회할 수 있는 PASS 관련 상태는 pilot_access status의 `identity` 불리언(스위치 on/off)과 self()의 identity/face/active 불리언, identity-change-status의 available뿐이다. 진행 중 시도 상태(pending/failed/expired), 거부 사유, 부족 항목 목록을 주는 계약이 없다. C-50/C-70이 신설을 요구하는 지점.",
+    "trigger": "클라이언트 상태 표시.",
+    "preconditions": [
+      "—."
+    ],
+    "effects": [
+      "클라이언트는 로컬 영속+verify 재호출로 상태를 추정."
+    ],
+    "invariants": [
+      "없음."
+    ],
+    "failure_cases": [
+      "기기 변경·영속 유실 시 시도 상태 복원 불가(attempt 생략 resolve로 완료 여부만 확인 가능)."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:72-77",
+      "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql:14-17",
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:38-41"
+    ],
+    "object_ids": [
+      "function:app_private.self(uuid)",
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "C-50",
+      "C-70"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-061",
+    "description": "PASS 완료의 매칭 게이트로서의 현행 위치 (D-04 대조) — 현행에서 PASS는 매칭 진입 시점에 검사되는 게이트가 아니라 가입 온보딩의 선행 단계이며, 매칭 자격은 active()+v12_member+스위치+동의의 합성으로 간접 강제된다. 팀 양쪽 구성원의 PASS를 라운드 진입 시점에 검사하는 코드는 없고(전원 가입 시점에 이미 완료 전제), PASS 전 Formation(팀 생성/초대/수락/조건 초안) 허용 개념 자체가 없다 — active() false면 Formation RPC도 차단된다(§2 도메인별 호출자).",
+    "trigger": "전 도메인 진입.",
+    "preconditions": [
+      "AUTH-057/B24."
+    ],
+    "effects": [
+      "D-04가 요구하는 '가입·Formation은 PASS 전 허용 가능, 매칭 진입에서 양쪽 PASS 검사' 구조와 정반대."
+    ],
+    "invariants": [
+      "PASS 미완료자는 어떤 팀에도 속할 수 없음."
+    ],
+    "failure_cases": [
+      "목표 모델 이행 시 active() 호출자 157개의 게이트 재배치가 필요하며, 단순 조건 완화로는 등급별 허용 범위를 표현할 수 없음."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:15-27",
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:40-64",
+      "docs/migration/01_PRODUCT_SPEC.md:33",
+      "docs/migration/01_PRODUCT_SPEC.md:40"
+    ],
+    "object_ids": [
+      "function:app_private.active(uuid)",
+      "function:app_private.v12_member(uuid)"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-08",
+      "C-04",
+      "C-20",
+      "C-50"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-062",
+    "description": "인증 정보 폐기·만료·재검증 부재 — PASS 인증의 폐기(철회), 유효기간, 주기적 재검증, 등급 강등/복원 규칙이 없다. identity_at은 번호 변경으로만 갱신되고, 다이제스트는 계정 삭제 cascade로만 사라진다. 얼굴은 재제출 시 face_at null로 자격이 즉시 떨어지는 반면 PASS는 동등한 무효화 경로가 없다.",
+    "trigger": "해당 없음.",
+    "preconditions": [
+      "—."
+    ],
+    "effects": [
+      "한 번 PASS하면 무기한 user+PASS 상당 자격 유지."
+    ],
+    "invariants": [
+      "없음."
+    ],
+    "failure_cases": [
+      "번호 도용·명의 변경·장기 미사용 계정의 PASS 상태가 영구 잔존. C-64(만료·재검증·강등)가 신설 요구."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:81-104",
+      "infrastructure/supabase/migrations/202612050025_discovery_privacy.sql:10-13"
+    ],
+    "object_ids": [
+      "table:public.identity_verifications",
+      "table:app_private.verified_contact_phones"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "C-64"
+    ],
+    "open_decision_ids": [
+      "OD-03",
+      "OD-05"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-063",
+    "description": "정책 버전 등록 (단일 현재 버전) — 현재 정책은 싱글턴 행 1개에 `policy_version`+`terms_url`+`privacy_url`로 등록된다. 버전이 있으면 두 URL(https) 필수, 버전 길이 1–40.",
+    "trigger": "운영자가 DB 행을 직접 갱신 (등록 RPC/운영 UI 없음 — 코드 전수 grep에서 설정 경로 부재).",
+    "preconditions": [
+      "없음 (DB 직접 쓰기 권한)."
+    ],
+    "effects": [
+      "`pilot_access status`가 버전·URL을 반환; `v12_enabled`는 버전 미등록 시 모든 파일럿 capability를 끔."
+    ],
+    "invariants": [
+      "현재 버전은 정확히 1개; 과거 버전 등록부(버전별 URL 이력)는 없음."
+    ],
+    "failure_cases": [
+      "버전 미등록 시 동의 불가·PASS 시작 불가·매칭 불가(전면 차단). URL만 바꾸고 버전을 안 올리면 재동의가 발생하지 않음."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:6-17",
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:52-60",
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:72-77"
+    ],
+    "object_ids": [
+      "table:app_private.v12_settings",
+      "column:app_private.v12_settings.policy_version",
+      "rpc:public.pilot_access(text, jsonb)"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "F-11",
+      "C-66"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-064",
+    "description": "필수 동의 기록 (버전 단위, 약관+개인정보 일괄) — `pilot_access consent`는 본문 `version`이 현재 버전과 일치하고 `agreed=true`이며 URL이 등록된 경우에만 기록한다. 약관과 개인정보는 분리 항목이 아니라 단일 동의로 묶임. 단 약관+개인정보 일괄 기록이라 Swift 항목별 동의(위치 필수 분리·마케팅 선택, AUTH-070)의 증거가 되지 못하므로, 버전 기록 메커니즘은 재사용하되 항목별 기록으로 변경이 필요하다(OD-17).",
+    "trigger": "Expo PilotPolicies 체크 후 \"동의하고 계속\".",
+    "preconditions": [
+      "인증됨(auth.uid not null), mock 아님, 계정 상태 PENDING/ACTIVE, rate-limit 20/분."
+    ],
+    "effects": [
+      "`private_user_data` 행 생성(없으면, `signup_started` 이벤트), `terms_at` 최초 1회 기록, `v12_policy_acceptances(uid,version,accepted_at)` 삽입(충돌 시 무시=멱등)."
+    ],
+    "invariants": [
+      "(uid,version) PK — 버전당 기록 1행, accepted_at 불변."
+    ],
+    "failure_cases": [
+      "버전 불일치/미동의/URL 미등록 → 일반 오류로 거부. RESTRICTED/DELETION_REQUESTED 계정은 상태 검사에서 거부."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:19-24",
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:93-100",
+      "frontend/src/features/social-profile/PilotSignup.tsx:20-34"
+    ],
+    "object_ids": [
+      "table:app_private.v12_policy_acceptances",
+      "action:rpc:public.pilot_access(text, jsonb)#consent",
+      "column:public.private_user_data.terms_at"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "F-11",
+      "C-66",
+      "C-12"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-065",
+    "description": "레거시 terms 액션 (버전·동의 여부 무검증) — `app_command terms` → `onboarding terms`는 버전·agreed 검사 없이 `terms_at`을 최초 1회 기록한다. mock/로컬 흐름용이지만 서버는 환경으로 제한하지 않음.",
+    "trigger": "Expo 비외부(로컬) 가입 단계의 동의 버튼; 임의 인증 클라이언트도 호출 가능.",
+    "preconditions": [
+      "인증됨(app_command 래퍼 체인). 그 외 없음."
+    ],
+    "effects": [
+      "`private_user_data` 행+`terms_at` 생성, `signup_started` 이벤트."
+    ],
+    "invariants": [
+      "terms_at은 최초값 유지(재호출 무효)."
+    ],
+    "failure_cases": [
+      "동의 UI를 거치지 않아도 terms_at이 찍혀 `active()`의 약관 조건을 충족시킬 수 있음 — 단 파일럿 매칭/PASS는 별도로 버전 동의를 요구(AUTH-067/C06)하므로 실운영 게이트는 우회되지 않음."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql:5-7",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:151",
+      "frontend/src/features/social-profile/onboarding-sections.tsx:157-162"
+    ],
+    "object_ids": [
+      "action:function:app_private.onboarding(uuid, text, jsonb)#terms",
+      "column:public.private_user_data.terms_at"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-11"
+    ],
+    "open_decision_ids": [],
+    "disposition": "RETIRE",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-066",
+    "description": "동의와 가입 완료의 관계 (동의 ≠ 가입 완료, 그러나 순서 강제) — 현행 가입은 분리 액션(동의→PASS→얼굴→지역→프로필)이며 `save_profile` 성공 시 PENDING→ACTIVE 전이+`signup_completed`. 단 save_profile 자체는 terms_at을 검사하지 않고 identity_at+face_at+상태만 검사한다.",
+    "trigger": "프로필 저장.",
+    "preconditions": [
+      "identity_at·face_at 존재, 상태 PENDING/ACTIVE."
+    ],
+    "effects": [
+      "프로필 행 생성/갱신, ACTIVE 전이."
+    ],
+    "invariants": [
+      "`active()`는 ACTIVE+terms_at+identity+face+연령+검증 레코드 일치를 모두 요구하므로, terms 없이 ACTIVE가 돼도 기능 게이트는 닫힘."
+    ],
+    "failure_cases": [
+      "동의 기록 없이 ACTIVE 상태 도달 가능(상태와 자격의 괴리). TO-BE C-12는 동의 버전 기록(C-66)을 가입 확정의 전제로 명시."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql:12-13",
+      "infrastructure/supabase/migrations/202612170162_v172_independent_matching_location.sql:45-47",
+      "infrastructure/supabase/migrations/202612020002_identity_discovery.sql:15-28"
+    ],
+    "object_ids": [
+      "function:app_private.active(uuid)",
+      "action:function:app_private.onboarding(uuid, text, jsonb)#save_profile",
+      "column:public.private_user_data.status"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/social-groups.test.mjs"
+    ],
+    "requirement_ids": [
+      "F-11",
+      "C-12",
+      "C-66"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-067",
+    "description": "PASS 시작 전 현재 버전 동의 강제 — 신규 PASS 시도(start/resolve/finish)는 PENDING 상태+현재 버전 동의 기록이 있어야 진행된다. 번호 변경 경로는 v12_member+변경 윈도우로 대체.",
+    "trigger": "pilot-verification Edge → `pilot_identity` RPC.",
+    "preconditions": [
+      "identity 기능 활성, mock 아님."
+    ],
+    "effects": [
+      "동의 없으면 PASS 시도 자체가 거부됨."
+    ],
+    "invariants": [
+      "동의 버전이 바뀌면 미완료 가입자는 새 버전에 재동의해야 PASS를 시작할 수 있음."
+    ],
+    "failure_cases": [
+      "정책 버전 상향 시 가입 중 사용자 전원이 동의 단계로 회귀(클라이언트 signupStep도 동일 판정)."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100095_v12_verification.sql:56-59",
+      "frontend/src/features/social-profile/onboarding-sections.tsx:113"
+    ],
+    "object_ids": [
+      "table:app_private.v12_policy_acceptances",
+      "table:app_private.v12_identity_attempts"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "F-08",
+      "F-11",
+      "C-04",
+      "C-66"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-068",
+    "description": "약관 변경 후 재동의 (부분 강제) — 버전 상향 시 `v12_allowed`(matching/payment/recruitment)는 현재 버전 동의가 없으면 false가 되어 매칭·결제·모집이 차단된다. 클라이언트도 active 사용자라도 미동의면 가입 동의 화면으로 되돌린다. 그러나 채팅·지갑·프로필 등 `active()`만 보는 기능은 서버에서 재동의를 강제하지 않는다.",
+    "trigger": "policy_version 상향.",
+    "preconditions": [
+      "기존 동의 기록은 구버전 행으로 보존됨."
+    ],
+    "effects": [
+      "재동의 시 새 버전 행 추가(변경 이력 = 버전별 행 누적). terms_at은 갱신되지 않음(최초 동의 시각 유지)."
+    ],
+    "invariants": [
+      "동의 이력은 append-only; 철회/삭제 경로 없음."
+    ],
+    "failure_cases": [
+      "재동의 거부 사용자가 채팅·지갑 등 일부 기능을 계속 사용 가능 — \"재동의 게이트\"가 전역이 아님. C-66은 버전 상향 시 재동의 게이트를 계약으로 요구하나 적용 범위는 미명시."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:59-66",
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:76",
+      "frontend/src/features/social-profile/OnboardingScreen.tsx:70",
+      "frontend/src/features/social-profile/onboarding-sections.tsx:113",
+      "frontend/src/features/social-profile/onboarding-sections.tsx:155-156"
+    ],
+    "object_ids": [
+      "function:app_private.v12_allowed(uuid, text)",
+      "table:app_private.v12_policy_acceptances"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-11",
+      "C-66",
+      "C-50"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-069",
+    "description": "선택 동의 — 마케팅/이메일 수신 (Expo) — 선택 동의는 약관 동의와 분리된 이메일 수신 동의뿐이다. `pilot_operations email_consent`로 켜면 `v12_email_preferences(uid,agreed_at)` 행 생성, 끄면 행 삭제(철회). 켜려면 v12_member+확인된 이메일 필요(Apple relay 비활성 시 거부). 발송 큐는 agreed_at 이후 알림만 대상. 알림 수신(notifications_enabled)은 기본 true인 설정이며 마케팅 동의 기록이 아니다.",
+    "trigger": "설정 화면 토글 (PilotEmailPreference).",
+    "preconditions": [
+      "인증됨, mock 아님; 켤 때만 회원 자격 검사."
+    ],
+    "effects": [
+      "동의/철회 이벤트 기록(pilot_email_allowed/withdrawn)."
+    ],
+    "invariants": [
+      "철회 시 행이 삭제되어 동의 이력이 남지 않음(이벤트 로그만 잔존)."
+    ],
+    "failure_cases": [
+      "마케팅 푸시 동의는 별도 객체 없음(notifications_enabled는 알림 설정이지 마케팅 동의 기록이 아님)."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130125_retire_friend_queue_waiting.sql:137-152",
+      "infrastructure/supabase/migrations/202612100096_v12_pilot_operations.sql:1-12",
+      "frontend/src/features/social-profile/PilotEmailPreference.tsx:15"
+    ],
+    "object_ids": [
+      "table:app_private.v12_email_preferences"
+    ],
+    "test_refs": [
+      "frontend/tests/integration/pilot-readiness.mjs"
+    ],
+    "requirement_ids": [
+      "F-11"
+    ],
+    "open_decision_ids": [],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-070",
+    "description": "Swift 동의 (게이트만, 기록 저장 없음) — Swift ConsentStep은 첫 화면 게이트다. 필수=이용약관·개인정보 수집이용·위치 정보 이용, 선택=새 소식/혜택 알림(마케팅). 필수 전부 동의해야 진행; 결과는 메모리 상태(hasConsented, acceptsMarketing)에만 보관되고 서버 기록·약관 전문이 없음(코드 주석 명시). 요약문은 시연용.",
+    "trigger": "가입 시작.",
+    "preconditions": [
+      "없음(인증 전 화면)."
+    ],
+    "effects": [
+      "다음 단계 진행 허용뿐. 앱 종료 시 소실."
+    ],
+    "invariants": [
+      "위치 동의가 필수 항목으로 분리돼 있으나 서버 정책 동의(AUTH-064)는 약관+개인정보 일괄이라 항목 체계가 불일치."
+    ],
+    "failure_cases": [
+      "동의 기록이 없어 C-12/C-66 전제 충족 불가; 마케팅 선택이 서버에 전달되지 않음."
+    ],
+    "source_refs": [
+      "ios/Reel/Onboarding/ConsentStepView.swift:3-5",
+      "ios/Reel/Onboarding/ConsentStepView.swift:14",
+      "ios/Reel/Onboarding/ConsentStepView.swift:116-123",
+      "ios/Reel/Onboarding/OnboardingStartView.swift:198-220",
+      "ios/Reel/Onboarding/OnboardingModel.swift:114"
+    ],
+    "object_ids": [],
+    "test_refs": [
+      "ios/ReelTests/OnboardingModelTests.swift"
+    ],
+    "requirement_ids": [
+      "F-11",
+      "C-66"
+    ],
+    "open_decision_ids": [
+      "OD-17"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-071",
+    "description": "공개 범위 동의 F-12 (매칭 조건 제출 시 일괄 동의) — 팀 조건/매칭 신청 제출 시 `consent=true`가 서버 필수 조건이며, 없으면 제출 거부. 동의 내용은 \"제안이 열리면 기본 정보와 인증 사진 공개\". 제출 기록 자체가 동의 증거이며 별도 동의 행은 없고 `socialing_consent` 이벤트만 남음. 조회 시 consent는 항상 true로 투영됨.",
+    "trigger": "socialing confirm 등 조건 제출 (socialing_record).",
+    "preconditions": [
+      "active() + 버전 일치."
+    ],
+    "effects": [
+      "preferences 저장 + 이벤트. 매칭 성립 시 queue에 share_basics=true, share_photo=true, disclosure_at=성립 시각이 자동 기록됨(사용자 재확인 없음)."
+    ],
+    "invariants": [
+      "조건을 제출한 사용자는 공개에 동의한 것으로 간주; 부분 동의(기본정보만/사진만)는 제출 단계에서 불가."
+    ],
+    "failure_cases": [
+      "동의 철회는 제출 취소가 아니라 그룹 단계 privacy 액션으로만 가능(AUTH-072). 사진 공개 시점(상호 선택 후)은 friend_match_eligible의 disclosure/share 검사로 간접 강제."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql:35-36",
+      "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql:56-59",
+      "infrastructure/supabase/migrations/202612170160_v172_matching_location_and_preference_review.sql:71",
+      "infrastructure/supabase/migrations/202612150134_v15_round_matching.sql:390-395",
+      "frontend/src/features/socialing/MatchForm.tsx:134",
+      "frontend/src/features/socialing/MatchForm.tsx:138",
+      "frontend/src/features/socialing/MatchForm.tsx:164-165"
+    ],
+    "object_ids": [
+      "table:app_private.socialing_preferences",
+      "column:app_private.friend_group_queue.share_basics",
+      "column:app_private.friend_group_queue.share_photo",
+      "column:app_private.friend_group_queue.disclosure_at"
+    ],
+    "test_refs": [
+      "frontend/tests/e2e/socialing-v15.cjs"
+    ],
+    "requirement_ids": [
+      "F-12"
+    ],
+    "open_decision_ids": [
+      "OD-13",
+      "OD-01"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-072",
+    "description": "공개 동의 철회 (그룹 이탈 연동) — `friend_group privacy`에서 share_basics 또는 share_photo를 false로 바꾸면 disclosure_at이 지워지고, ACTIVE 그룹이면 그룹을 나가며(leave_group) 철회 이벤트 기록, PROPOSED/ACCEPTED면 매칭에서 빠진다. receive(개인 요청 수신)는 독립 토글. 단 disclosure_at이 이미 null이거나 activation 조건이 아니면 그룹 이탈은 일어나지 않는다.",
+    "trigger": "그룹 공개 설정 변경.",
+    "preconditions": [
+      "queue 행 존재(그룹/매칭 맥락)."
+    ],
+    "effects": [
+      "공개 중단 + 그룹 이탈/매칭 이탈. 이미 확정된 약속·관계는 보존(클라이언트 안내)."
+    ],
+    "invariants": [
+      "철회 후 friend_match_eligible=false라 소개 카드 비노출."
+    ],
+    "failure_cases": [
+      "그룹 밖(매칭 전)에서는 철회할 객체가 없음 — 제출 동의 자체의 철회 경로는 조건 취소뿐."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130125_retire_friend_queue_waiting.sql:79-95",
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:125-130",
+      "frontend/src/features/friend-groups/IntroSafety.tsx:29-37",
+      "frontend/src/features/friend-groups/PrivacyChoices.tsx:7"
+    ],
+    "object_ids": [
+      "function:app_private.friend_match_eligible(app_private.friend_group_queue)",
+      "table:app_private.friend_group_queue"
+    ],
+    "test_refs": [
+      "frontend/tests/e2e/socialing-v15.cjs"
+    ],
+    "requirement_ids": [
+      "F-12"
+    ],
+    "open_decision_ids": [
+      "OD-13"
+    ],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NOT_RUN"
+  },
+  {
+    "rule_id": "AUTH-073",
+    "description": "동의 철회 일반 (약관·개인정보) — 약관/개인정보 동의 철회 경로는 존재하지 않는다. 동의 행 삭제 액션 없음; 철회는 사실상 탈퇴 요청뿐이다. 선택 동의(이메일 수신, 공개 범위, 초대 수신 accepting_invites, 알림)만 개별 철회 가능. 초대 수신 동의(accepting_invites)는 기본값 false이며 설정 변경에 active()가 필요해 PASS 전에는 켤 수 없다.",
+    "trigger": "— (미구현)",
+    "preconditions": [],
+    "effects": [],
+    "invariants": [
+      "동의 이력 append-only 유지."
+    ],
+    "failure_cases": [
+      "철회 요구 시 탈퇴로만 안내 가능."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:72-124",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:146-150"
+    ],
+    "object_ids": [
+      "table:app_private.v12_policy_acceptances",
+      "column:public.private_user_data.accepting_invites"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-11"
+    ],
+    "open_decision_ids": [
+      "OD-14"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-074",
+    "description": "탈퇴 시 동의 기록 보존·삭제 — 탈퇴 요청(delete_request)은 status=DELETION_REQUESTED 전이+device_tokens 삭제+이벤트 기록뿐이다. 실제 삭제 실행 워커, 유예 기간, 취소 경로는 코드에서 발견되지 않음. auth.users 행이 삭제되면 private_user_data→policy_acceptances/email_preferences 등이 FK cascade로 삭제되고 audit_logs.actor는 set null로 이벤트만 잔존하는 구조이나, 그 삭제를 수행하는 주체가 없음.",
+    "trigger": "설정 탈퇴 요청 (사유 선택 입력, 미응답이어도 처리).",
+    "preconditions": [
+      "인증됨. active 불요(가입 미완료도 요청 가능 — app_command에서 active 검사보다 앞)."
+    ],
+    "effects": [
+      "즉시 기능 차단(active=false), 클라이언트는 \"삭제 요청 접수\" 화면."
+    ],
+    "invariants": [
+      "동의 기록은 삭제 실행 전까지 그대로 보존됨."
+    ],
+    "failure_cases": [
+      "삭제 미실행 상태로 무기한 잔존 가능; 재가입 시 동일 auth 계정 재사용 여부 미정; Apple 토큰 폐기 없음(§3 참조)."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:152-157",
+      "infrastructure/supabase/migrations/202612160159_v172_remove_signup_attribution_collection.sql:15-22",
+      "infrastructure/supabase/migrations/202612100092_v12_pilot_controls.sql:20",
+      "infrastructure/supabase/migrations/202612020001_schema.sql:38-41",
+      "infrastructure/supabase/migrations/202612020001_schema.sql:171-174",
+      "frontend/src/features/social-profile/SettingsScreen.tsx:88-96"
+    ],
+    "object_ids": [
+      "column:public.private_user_data.status",
+      "table:app_private.v12_policy_acceptances"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-07",
+      "C-23",
+      "C-50",
+      "C-71"
+    ],
+    "open_decision_ids": [
+      "OD-14",
+      "OD-23"
+    ],
+    "disposition": "NEW_REQUIRED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-075",
+    "description": "제한·정지 상태 (계정 상태 플래그) — status enum은 PENDING/ACTIVE/RESTRICTED/DELETION_REQUESTED. RESTRICTED 전이는 ① 신고 검토에서 운영자 RESTRICT 결정(ACTIVE인 경우만) ② Apple consent-revoked/account-deleted이고 다른 identity가 없을 때. 해제(RESTRICTED→ACTIVE) 경로는 코드에 없음. 별도 제재 기간·사유 분류·이의제기 객체 없음.",
+    "trigger": "운영자 신고 검토 / Apple 서버 알림.",
+    "preconditions": [
+      "운영자는 is_admin(aal2) 등."
+    ],
+    "effects": [
+      "active()=false가 되어 active 게이트 기능 전면 차단; 클라이언트는 제한 안내 화면. 세션 자체는 폐기되지 않음(Apple 경로만 세션 삭제)."
+    ],
+    "invariants": [
+      "제한은 등급이 아닌 상태 플래그(TO-BE C-50 accountState와 정합)."
+    ],
+    "failure_cases": [
+      "오제한 시 복구 수단이 DB 직접 수정뿐. 제한 사유를 사용자에게 표시할 데이터 없음."
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612020001_schema.sql:40",
+      "infrastructure/supabase/migrations/202612130124_retire_browsing_and_group_creation.sql:223-232",
+      "infrastructure/supabase/migrations/202612100096_v12_pilot_operations.sql:241-252",
+      "frontend/src/features/social-profile/onboarding-sections.tsx:155"
+    ],
+    "object_ids": [
+      "column:public.private_user_data.status",
+      "table:app_private.v12_apple_accounts"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "C-50",
+      "C-71"
+    ],
+    "open_decision_ids": [
+      "OD-03"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-076",
+    "description": "Kakao 교통 동의 (transit_consent) — Kakao 교통/지도 기능 사용 동의는 약관 동의와 별개 객체다. rpc transit_consent allow/revoke로 부여·철회하며 철회 시 동의 행과 교통 캐시가 삭제된다. 동의 버전·변경 이력은 없다. 로그인 폐기(RM-34)와 무관하며 존폐는 C-69/OD-06/OD-12 처분에 따른다.",
+    "trigger": "교통 기능 동의/철회 액션",
+    "preconditions": [
+      "인증됨"
+    ],
+    "effects": [
+      "allow: kakao_transit_consent 행 생성",
+      "revoke: 행 삭제+캐시 삭제"
+    ],
+    "invariants": [
+      "버전 기록 없음 — 약관 버전 동의(AUTH-064)와 별개 축"
+    ],
+    "failure_cases": [
+      "동의 없이 교통 조회 시 차단"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612040018_kakao_transit.sql:10-43"
+    ],
+    "object_ids": [
+      "table:app_private.kakao_transit_consent",
+      "function:app_private.transit_consented(uuid)",
+      "action:rpc:public.transit_consent(text, jsonb)#allow",
+      "action:rpc:public.transit_consent(text, jsonb)#revoke",
+      "external:kakao-mobility"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "C-69"
+    ],
+    "open_decision_ids": [
+      "OD-06",
+      "OD-12"
+    ],
+    "disposition": "UNDECIDED",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-077",
+    "description": "얼굴 사진 제출 동의와 보존 — 얼굴 사진 업로드는 Edge가 consent=1 파라미터를 강제하고(없으면 415), 제출 기록 v12_face_submissions에 consented_at이 남는다. 제출 사진은 보존 기간 후 정리 워커가 삭제한다. PASS 선행 강제(AUTH-050)와 결합된 동의이며 약관 동의와 별개다.",
+    "trigger": "photo-upload 액션",
+    "preconditions": [
+      "PASS 완료(AUTH-050)",
+      "consent=1 파라미터"
+    ],
+    "effects": [
+      "v12_face_submissions 행+consented_at 기록"
+    ],
+    "invariants": [
+      "동의 없는 업로드 거부(서버 강제)"
+    ],
+    "failure_cases": [
+      "보존 기간 경과 시 사진 삭제 — 재제출 필요"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/pilot-verification/index.ts:97-98",
+      "infrastructure/supabase/migrations/202612170164_v173_photo_retention.sql:22-41"
+    ],
+    "object_ids": [
+      "column:app_private.v12_face_submissions.consented_at",
+      "edge:pilot-verification"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-10",
+      "C-05"
+    ],
+    "open_decision_ids": [
+      "OD-13"
+    ],
+    "disposition": "MODIFY",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-078",
+    "description": "운영자 인증 (platform_operator + AAL2) — 운영자 자격은 platform_operator 등록과 MFA AAL2(operator_assurance)를 모두 요구한다. 얼굴 검토·신고 제재·번호 변경 승인 등 운영 액션의 전제이며, 제한/탈퇴 상태에서는 운영자 자격도 상실된다. MFA TOTP 등록은 운영 콘솔에서 수행한다. 이메일 OTP 폐기(RM-35)와 무관하게 유지 대상이다.",
+    "trigger": "운영 액션 호출",
+    "preconditions": [
+      "platform_operator",
+      "AAL2 세션"
+    ],
+    "effects": [
+      "운영 액션 허용"
+    ],
+    "invariants": [
+      "자기 검토 금지 등 액션별 추가 검사"
+    ],
+    "failure_cases": [
+      "AAL1 세션은 운영 액션 거부"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/migrations/202612100098_v121_release_permissions.sql:34-55",
+      "frontend/src/features/social-profile/PilotOperations.tsx:69-83"
+    ],
+    "object_ids": [],
+    "test_refs": [],
+    "requirement_ids": [
+      "C-36"
+    ],
+    "open_decision_ids": [],
+    "disposition": "KEEP",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-079",
+    "description": "레거시 verification-webhook relay — verification-webhook Edge는 외부 relay의 본인인증/얼굴 결과를 HMAC 서명(IDENTITY_RELAY_SECRET/FACE_RELAY_SECRET)으로 검증해 반영하는 레거시 중계 경로다. 현행 PASS 확정 경로는 서버 PortOne 룩업(AUTH-040)이며 이 relay는 RM-15에서 baseline EXCLUDE 확정, 구 환경 외부 등록은 UNKNOWN이다.",
+    "trigger": "relay 웹훅 POST",
+    "preconditions": [
+      "HMAC 서명 유효"
+    ],
+    "effects": [
+      "인증 결과 반영"
+    ],
+    "invariants": [
+      "서명 없는 요청 거부"
+    ],
+    "failure_cases": [
+      "외부 등록이 살아 있으면 폐기 후에도 호출 유입 가능 — 구 환경 정리 시 확인 필요"
+    ],
+    "source_refs": [
+      "infrastructure/supabase/functions/verification-webhook/index.ts:1-40"
+    ],
+    "object_ids": [
+      "edge:verification-webhook",
+      "external:verification-relay"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "RM-15"
+    ],
+    "open_decision_ids": [],
+    "disposition": "RETIRE",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  },
+  {
+    "rule_id": "AUTH-080",
+    "description": "mock 계정 이메일/비밀번호 로그인 — 로컬 mock 모드는 이메일/비밀번호 signUp/signInWithPassword로 mock 계정을 만든다. mock_identity(AUTH-054)와 별개 경로이며, RM-35로 이메일 가입을 비활성화하면 이 소비자도 함께 깨지므로 baseline Auth 설정 변경 시 mock 로그인 대체 수단이 필요하다.",
+    "trigger": "로컬 mock 로그인",
+    "preconditions": [
+      "mock 모드",
+      "이메일 가입 활성(로컬 config)"
+    ],
+    "effects": [
+      "mock 계정 세션 발급"
+    ],
+    "invariants": [
+      "외부 환경에서는 노출되지 않음"
+    ],
+    "failure_cases": [
+      "이메일 가입 비활성화 시 mock 로그인 불가"
+    ],
+    "source_refs": [
+      "frontend/src/features/social-profile/mock-accounts.ts:36-57"
+    ],
+    "object_ids": [
+      "external:supabase-auth"
+    ],
+    "test_refs": [],
+    "requirement_ids": [
+      "F-03",
+      "RM-35"
+    ],
+    "open_decision_ids": [],
+    "disposition": "RETIRE",
+    "evidence": "STATIC",
+    "test_status": "NO_TEST"
+  }
+]

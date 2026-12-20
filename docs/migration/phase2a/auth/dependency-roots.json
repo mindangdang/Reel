@@ -1,0 +1,722 @@
+[
+  {
+    "rule_id": "AUTH-001",
+    "root_ids": [],
+    "reason": "A1 DB 객체가 없는 클라이언트 전용/미구현 규칙이라 시작점은 비어 있다.",
+    "unresolved_refs": [
+      "A1 없음 (클라이언트 전용)"
+    ]
+  },
+  {
+    "rule_id": "AUTH-002",
+    "root_ids": [],
+    "reason": "A1 DB 객체가 없는 클라이언트 전용/미구현 규칙이라 시작점은 비어 있다.",
+    "unresolved_refs": [
+      "A1 없음 (클라이언트 전용)"
+    ]
+  },
+  {
+    "rule_id": "AUTH-003",
+    "root_ids": [],
+    "reason": "A1 DB 객체가 없는 클라이언트 전용/미구현 규칙이라 시작점은 비어 있다.",
+    "unresolved_refs": [
+      "A1 없음 (클라이언트 전용)"
+    ]
+  },
+  {
+    "rule_id": "AUTH-004",
+    "root_ids": [],
+    "reason": "A1 DB 객체가 없는 클라이언트 전용/미구현 규칙이라 시작점은 비어 있다.",
+    "unresolved_refs": [
+      "A1 없음 (클라이언트 전용)"
+    ]
+  },
+  {
+    "rule_id": "AUTH-005",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-006",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-007",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-008",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-009",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-010",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-011",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-012",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-013",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-014",
+    "root_ids": [
+      "table:public.private_user_data",
+      "action:function:app_private.onboarding(uuid, text, jsonb)#terms",
+      "function:app_private.self(uuid)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-015",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-016",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-017",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-018",
+    "root_ids": [],
+    "reason": "A1 DB 객체가 없는 클라이언트 전용/미구현 규칙이라 시작점은 비어 있다.",
+    "unresolved_refs": [
+      "A1 없음 (클라이언트 전용)"
+    ]
+  },
+  {
+    "rule_id": "AUTH-019",
+    "root_ids": [
+      "rpc:public.app_query(text, jsonb)",
+      "rpc:public.app_command(text, jsonb)",
+      "function:app_private.app_query_v60(text, jsonb)",
+      "function:app_private.app_command_v62(text, jsonb)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-020",
+    "root_ids": [
+      "edge:pilot-verification",
+      "edge:group-moments",
+      "edge:memory-photos"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-021",
+    "root_ids": [],
+    "reason": "A1 DB 객체가 없는 클라이언트 전용/미구현 규칙이라 시작점은 비어 있다.",
+    "unresolved_refs": [
+      "A1 없음 (FastAPI)"
+    ]
+  },
+  {
+    "rule_id": "AUTH-022",
+    "root_ids": [
+      "rls_policy:public.profiles.profile_read",
+      "storage_policy:storage.objects.verified_photo_read",
+      "rpc:public.can_read_profile(uuid)",
+      "table:public.profiles"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-023",
+    "root_ids": [
+      "function:app_private.self(uuid)",
+      "action:function:app_private.app_query_v60(text, jsonb)#self"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-024",
+    "root_ids": [
+      "action:function:app_private.onboarding(uuid, text, jsonb)#terms",
+      "table:public.private_user_data"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-025",
+    "root_ids": [
+      "action:function:app_private.onboarding(uuid, text, jsonb)#save_profile",
+      "action:function:app_private.onboarding(uuid, text, jsonb)#set_location",
+      "function:app_private.onboarding(uuid, text, jsonb)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-026",
+    "root_ids": [
+      "action:function:app_private.onboarding(uuid, text, jsonb)#save_profile",
+      "table:public.profiles",
+      "table:public.private_user_data"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-027",
+    "root_ids": [
+      "function:app_private.active(uuid)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-028",
+    "root_ids": [
+      "rpc:public.record_identity(uuid, text, text, date)",
+      "rpc:public.record_face(uuid, text, text, text)",
+      "action:function:app_private.onboarding(uuid, text, jsonb)#mock_identity",
+      "action:function:app_private.onboarding(uuid, text, jsonb)#mock_face"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-029",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-030",
+    "root_ids": [
+      "action:function:app_private.app_command_v62(text, jsonb)#delete_request",
+      "table:public.private_user_data"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-031",
+    "root_ids": [
+      "rpc:public.pilot_apple_event(text, text, text, timestamp with time zone)",
+      "table:app_private.v12_apple_accounts",
+      "table:app_private.v12_apple_events",
+      "edge:pilot-apple-events",
+      "external:apple-jwks",
+      "external:apple-notifications"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-032",
+    "root_ids": [],
+    "reason": "A1 DB 객체가 없는 클라이언트 전용/미구현 규칙이라 시작점은 비어 있다.",
+    "unresolved_refs": [
+      "A1 없음 (미구현)"
+    ]
+  },
+  {
+    "rule_id": "AUTH-033",
+    "root_ids": [],
+    "reason": "A1 DB 객체가 없는 클라이언트 전용/미구현 규칙이라 시작점은 비어 있다.",
+    "unresolved_refs": [
+      "A1 없음 (클라이언트 전용)"
+    ]
+  },
+  {
+    "rule_id": "AUTH-034",
+    "root_ids": [
+      "function:app_private.app_command_v62(text, jsonb)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-035",
+    "root_ids": [
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)",
+      "table:app_private.v12_identity_attempts",
+      "edge:pilot-verification"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-036",
+    "root_ids": [
+      "table:app_private.v12_identity_attempts"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-037",
+    "root_ids": [
+      "function:app_private.v12_enabled(text)",
+      "table:app_private.v12_settings",
+      "function:app_private.mock()"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-038",
+    "root_ids": [
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)",
+      "table:public.private_user_data"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-039",
+    "root_ids": [
+      "table:app_private.v12_phone_change_windows",
+      "rpc:public.pilot_operations(text, jsonb)",
+      "function:app_private.v12_member(uuid)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-040",
+    "root_ids": [
+      "edge:pilot-verification",
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)",
+      "external:portone-api"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-041",
+    "root_ids": [
+      "edge:pilot-verification",
+      "external:portone-api"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-042",
+    "root_ids": [
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-043",
+    "root_ids": [
+      "table:public.identity_verifications",
+      "table:app_private.v12_identity_attempts"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-044",
+    "root_ids": [
+      "rpc:public.record_identity(uuid, text, text, date)",
+      "table:public.app_config",
+      "table:public.private_user_data"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-045",
+    "root_ids": [
+      "table:app_private.verified_contact_phones",
+      "table:app_private.contact_secret",
+      "function:app_private.contact_digest(text)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-046",
+    "root_ids": [
+      "function:app_private.normalize_contact_phone(text)",
+      "edge:pilot-verification"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-047",
+    "root_ids": [
+      "table:app_private.verified_contact_phones",
+      "table:public.identity_verifications",
+      "table:app_private.v12_phone_change_windows"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-048",
+    "root_ids": [
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-049",
+    "root_ids": [
+      "table:public.private_user_data",
+      "table:public.identity_verifications"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-050",
+    "root_ids": [
+      "rpc:public.pilot_profile_photo(uuid, text, text)",
+      "rpc:public.record_face(uuid, text, text, text)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-051",
+    "root_ids": [
+      "edge:pilot-verification"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-052",
+    "root_ids": [
+      "external:portone-api"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-053",
+    "root_ids": [
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)",
+      "edge:pilot-verification"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-054",
+    "root_ids": [
+      "action:function:app_private.onboarding(uuid, text, jsonb)#mock_identity",
+      "function:app_private.mock_identity_verification(uuid)",
+      "function:app_private.mock()"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-055",
+    "root_ids": [
+      "edge:pilot-verification"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-056",
+    "root_ids": [
+      "edge:pilot-verification",
+      "external:portone-api",
+      "external:portone-payments"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-057",
+    "root_ids": [
+      "function:app_private.active(uuid)",
+      "function:app_private.self(uuid)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-058",
+    "root_ids": [
+      "function:app_private.v12_member(uuid)",
+      "function:app_private.v12_allowed(uuid, text)",
+      "function:app_private.socialing_available(uuid)",
+      "function:app_private.friend_match_eligible(app_private.friend_group_queue)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-059",
+    "root_ids": [
+      "function:app_private.onboarding(uuid, text, jsonb)",
+      "table:public.private_user_data"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-060",
+    "root_ids": [
+      "function:app_private.self(uuid)",
+      "rpc:public.pilot_identity(uuid, text, uuid, jsonb)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-061",
+    "root_ids": [
+      "function:app_private.active(uuid)",
+      "function:app_private.v12_member(uuid)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-062",
+    "root_ids": [
+      "table:public.identity_verifications",
+      "table:app_private.verified_contact_phones"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-063",
+    "root_ids": [
+      "table:app_private.v12_settings",
+      "column:app_private.v12_settings.policy_version",
+      "rpc:public.pilot_access(text, jsonb)"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-064",
+    "root_ids": [
+      "table:app_private.v12_policy_acceptances",
+      "action:rpc:public.pilot_access(text, jsonb)#consent",
+      "column:public.private_user_data.terms_at"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-065",
+    "root_ids": [
+      "action:function:app_private.onboarding(uuid, text, jsonb)#terms",
+      "column:public.private_user_data.terms_at"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-066",
+    "root_ids": [
+      "function:app_private.active(uuid)",
+      "action:function:app_private.onboarding(uuid, text, jsonb)#save_profile",
+      "column:public.private_user_data.status"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-067",
+    "root_ids": [
+      "table:app_private.v12_policy_acceptances",
+      "table:app_private.v12_identity_attempts"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-068",
+    "root_ids": [
+      "function:app_private.v12_allowed(uuid, text)",
+      "table:app_private.v12_policy_acceptances"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-069",
+    "root_ids": [
+      "table:app_private.v12_email_preferences"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-070",
+    "root_ids": [],
+    "reason": "A1 DB 객체가 없는 클라이언트 전용/미구현 규칙이라 시작점은 비어 있다.",
+    "unresolved_refs": [
+      "— (DB 객체 없음)"
+    ]
+  },
+  {
+    "rule_id": "AUTH-071",
+    "root_ids": [
+      "table:app_private.socialing_preferences",
+      "column:app_private.friend_group_queue.share_basics",
+      "column:app_private.friend_group_queue.share_photo",
+      "column:app_private.friend_group_queue.disclosure_at"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-072",
+    "root_ids": [
+      "function:app_private.friend_match_eligible(app_private.friend_group_queue)",
+      "table:app_private.friend_group_queue"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-073",
+    "root_ids": [
+      "table:app_private.v12_policy_acceptances",
+      "column:public.private_user_data.accepting_invites"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-074",
+    "root_ids": [
+      "column:public.private_user_data.status",
+      "table:app_private.v12_policy_acceptances"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-075",
+    "root_ids": [
+      "column:public.private_user_data.status",
+      "table:app_private.v12_apple_accounts"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-076",
+    "root_ids": [
+      "table:app_private.kakao_transit_consent",
+      "function:app_private.transit_consented(uuid)",
+      "action:rpc:public.transit_consent(text, jsonb)#allow",
+      "action:rpc:public.transit_consent(text, jsonb)#revoke",
+      "external:kakao-mobility"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-077",
+    "root_ids": [
+      "column:app_private.v12_face_submissions.consented_at",
+      "edge:pilot-verification"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-078",
+    "root_ids": [],
+    "reason": "A1 DB 객체가 없는 클라이언트 전용/미구현 규칙이라 시작점은 비어 있다.",
+    "unresolved_refs": [
+      "A1 객체 없음 (클라이언트 전용 또는 미구현)"
+    ]
+  },
+  {
+    "rule_id": "AUTH-079",
+    "root_ids": [
+      "edge:verification-webhook",
+      "external:verification-relay"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  },
+  {
+    "rule_id": "AUTH-080",
+    "root_ids": [
+      "external:supabase-auth"
+    ],
+    "reason": "서버 강제·상태 저장 지점인 A1 객체를 의존성 시작점으로 삼는다.",
+    "unresolved_refs": []
+  }
+]
