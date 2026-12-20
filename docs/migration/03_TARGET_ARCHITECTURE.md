@@ -2,7 +2,7 @@
 
 > 기준선: main `8d119cf` (PR #47·#48 병합). 확정 결정 D-01~D-13([01 §5.1](01_PRODUCT_SPEC.md))이 기존 가설·제안보다 우선한다.
 > 관측 사실 / 확정 결정 / 설계 제안 / 미결정을 구분한다. ID 체계: `F-` `C-` `TD-` `RM-` `T-` `OD-` `D-` `MT-`.
-> **Clean Baseline(B) 채택은 아직 결정되지 않았다.** D-06은 신규 Baseline·신규 환경 구축이 *가능*하다는 결정이며, 채택 여부와 신규 Supabase 환경 프로비저닝 승인은 **OD-23**(OPEN, Phase 2A 종료 시점까지 결정, Phase 2B/2C 차단)이다. 본 문서에서 Baseline B를 전제한 서술은 전부 OD-23 채택 시에만 성립하는 조건부 서술이며, 미채택 시 Strategy A(전진 마이그레이션) fallback(§1)이 적용된다. Feature는 총 63건(REQUIRED 45, F-62 복수 팀 관리·F-63 웹 표면 포함), OD는 총 23건(RESOLVED 0 / PARTIALLY_RESOLVED 16 / OPEN 6 / DEFERRED 1)이다([01](01_PRODUCT_SPEC.md) 정본).
+> **Clean Baseline(B) 채택은 OD-23으로 승인·확정됐다**(2026-12-20 Owner 결정, [phase2a/integration/strategy-comparison.md](phase2a/integration/strategy-comparison.md)). 단 신규 Supabase 프로비저닝 실행과 기존 환경 종료·데이터 삭제는 별도 승인 대상이며 아직 승인되지 않았다. 본 문서의 Baseline B 서술은 채택 확정 전제이며, Strategy A(전진 마이그레이션) fallback(§1)은 역사적 대안 기록으로만 유지한다. Feature는 총 63건(REQUIRED 45, F-62 복수 팀 관리·F-63 웹 표면 포함), OD는 총 23건(RESOLVED 2 / PARTIALLY_RESOLVED 15 / OPEN 5 / DEFERRED 1)이다([01](01_PRODUCT_SPEC.md) 정본).
 
 ## 1. 목표 구조 (확정 결정 반영)
 
@@ -11,7 +11,7 @@
 | SwiftUI 앱 | 유일한 정식 모바일 클라이언트. 유지 결정 모바일 기능 전부 구현·검증 후 Expo 모바일 제거. F-62 복수 팀 관리(목록·전환·추가 형성·탈퇴·해체·만료 표시, REQUIRED)는 C-51/C-52/C-65가 담당 | D-07, D-03 |
 | Web App | F-63 웹 표면(REQUIRED): 사용자 유입·서비스 소개·가입·설치 전 체험·접근성 표면. 단순 콜백·법적 페이지만 남기지 않는다. 담당 계약 C-33/C-61/C-62, 웹 트랙은 Phase 7 | D-09 |
 | Supabase Auth | 인증·세션. 전화 가입은 6자리 SMS OTP, 매칭 참여는 PASS 게이트 | D-04, D-05 |
-| PostgreSQL/RPC/RLS | 비즈니스 규칙·트랜잭션·권한의 정본. **Baseline B 채택 시(OD-23)** 신규 Clean Baseline + 신규 Supabase 환경, 미채택 시 Strategy A(기존 환경 전진 마이그레이션) | D-06, OD-23, [02 §12](02_CODEBASE_AUDIT.md) |
+| PostgreSQL/RPC/RLS | 비즈니스 규칙·트랜잭션·권한의 정본. **Baseline B 채택 확정(OD-23)** 신규 Clean Baseline + 신규 Supabase 환경(프로비저닝은 별도 승인 후) | D-06, OD-23, [02 §12](02_CODEBASE_AUDIT.md) |
 | Edge Functions | 외부 공급자 및 서버 전용 작업(PASS, 사진, APNs 발송, 정리 워커) | 기존 경계 유지, 결제 Edge는 제외(D-08) |
 | FastAPI | AI 기능 자체는 확정(F-17 AI 사진·F-51 AI 활동 추천, C-09/C-19 REQUIRED). 미결정은 공급자와 **구현 위치**(Edge/FastAPI/외부 API 중 택1)이며 OD-11에서 결정한다. FastAPI 채택 시에만 유지, 현 범위 확장 금지 | OD-11 |
 | APNs | iOS 푸시 직접 전송. Expo Push 릴레이 임시안은 없다 | D-12 |
@@ -19,7 +19,7 @@
 
 인증은 Supabase JWT Bearer + 서버 권한 검증이며 App Attest는 제외한다(D-11). 기존 Bundle ID 승계 의무가 없고 정식 Bundle ID는 프로비저닝 단계에서 확정한다(D-10). 웹 구현 기술은 현 단계에서 확정하지 않으며, 기존 Expo Web 재사용과 독립 웹앱 전환의 비교 작업(2B-07, 결정 게이트 Phase 2B)이 계획에 포함돼 있다. 2B-07 비교 기준: ① 계약 공유 방식(계약 패키지에서 웹 타입 생성·대조가 가능한가, §4.2), ② PASS 웹 흐름 재사용(PortOne CDN 로더·콜백을 그대로 쓰는가), ③ association 파일·법적 URL(약관/개인정보/지원)의 안정적 서빙, ④ 빌드·배포 독립성(Expo 모바일 제거 Phase 8과 웹 배포가 서로를 깨지 않는가), ⑤ 초대 랜딩→가입→앱 핸드오프(C-08/C-62) 연속성.
 
-**Baseline 전략 게이트(OD-23)와 Strategy A fallback.** Baseline B(객체 선별 후 신규 환경에 Clean Baseline 구축)는 OD-23에서 채택이 결정되고 프로비저닝이 승인될 때만 착수한다(결정 시점 Phase 2A 종료, Phase 2B/2C 차단). 미채택 시 Strategy A로 회귀한다: 기존 Supabase 환경을 유지한 채 전진 마이그레이션으로 EXCLUDE 대상 객체를 제거·비활성화하고, 계약(C-01~C-71)과 도메인 규칙은 동일하게 적용하되, (a) 데이터 보존·행 수 대조·운영 사용 확인이 다시 필요해지고([04](04_REMOVAL_MANIFEST.md)의 baseline-EXCLUDE 항목 검증 열이 전진 마이그레이션 기준으로 복귀), (b) 구 액션 호환·업그레이드 테스트가 필요하며, (c) 신규 환경 프로비저닝은 하지 않는다. 어느 전략이든 계약 표면과 PASS 게이트·투표 규칙은 바뀌지 않는다.
+**Baseline 전략 게이트(OD-23)와 Strategy A fallback.** Baseline B(객체 선별 후 신규 환경에 Clean Baseline 구축) 채택은 OD-23으로 확정됐고, 실제 프로비저닝 착수는 별도 Owner 승인 후에만 가능하다(2C-01). Strategy A는 채택되지 않은 대안의 역사 기록이며, 그 내용은 다음과 같았다: 기존 Supabase 환경을 유지한 채 전진 마이그레이션으로 EXCLUDE 대상 객체를 제거·비활성화하고, 계약(C-01~C-71)과 도메인 규칙은 동일하게 적용하되, (a) 데이터 보존·행 수 대조·운영 사용 확인이 다시 필요해지고([04](04_REMOVAL_MANIFEST.md)의 baseline-EXCLUDE 항목 검증 열이 전진 마이그레이션 기준으로 복귀), (b) 구 액션 호환·업그레이드 테스트가 필요하며, (c) 신규 환경 프로비저닝은 하지 않는다. 어느 전략이든 계약 표면과 PASS 게이트·투표 규칙은 바뀌지 않는다.
 
 백엔드 전면 재작성은 제안하지 않는다. 바꾸는 것은 (B 채택 시) Clean Baseline으로의 객체 선별·계약 재범위화([02 §12](02_CODEBASE_AUDIT.md)), 네이티브 인증 경계, APNs 전송 경로, Swift 서비스 계층, 웹 표면 역할이다. 재사용 규모 수치(테이블 REUSE 59+ADAPT 49 등)는 [02 §12](02_CODEBASE_AUDIT.md)의 잠정(provisional) 분류이며, app_private 함수 565개가 미분류라 재사용률은 Phase 2A 의존성 폐쇄 추출 후에만 확정된다(§9). 보안 자세(RLS deny-by-default, definer `search_path` 고정, mock 이중 게이트, 원장 dedupe)는 보존 자산이다.
 

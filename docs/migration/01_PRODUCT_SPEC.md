@@ -15,7 +15,7 @@
 
 **클라이언트 표면 (D-07/D-09).** SwiftUI가 유일한 정식 모바일 클라이언트이며, 최종 명세에서 유지하기로 결정한 모든 모바일 기능을 Swift로 구현·검증한 뒤에야 Expo 모바일 구현을 제거한다. 웹앱은 단순 인증 콜백·법적 페이지만 남기는 구조가 아니라 **사용자 유입, 서비스 소개, 가입, 설치 전 효용 확인(체험), 접근성 확보**를 담당하는 제품 표면으로 유지한다(F-63, 체험은 F-61). Expo 모바일 제거와 웹 유지·전환은 별도 트랙이다([04](04_REMOVAL_MANIFEST.md)).
 
-**관측 사실 (감사 기준).** Expo는 2:2 소셜링 전체를 구현했으나 공급자가 전부 CONFIG_REQUIRED이고, SwiftUI는 온보딩+팀 구성 UI만 있으며 서버 미연결이다(Release async 19개 전부 `.notConnected`, `OnboardingService` 23메서드 실서버 호출 0). **운영 검증 완료(`PRODUCTION_VERIFIED`)로 판정할 기능은 없다.** 정식 출시 전이며 기존 사용자·테스트 계정·DB 데이터의 보존 의무가 없어 신규 DB Baseline과 신규 Supabase 환경 구축이 가능하다(D-06). 단 이는 채택 결정이 아니며, 채택 여부·조건 충족 판정·신규 환경 프로비저닝 승인은 OD-23(Phase 2A 종료 전 결정, Phase 2B/2C 차단)이다. 게이트 통과 전까지 [02 §12](02_CODEBASE_AUDIT.md)·03·05의 Baseline 서술은 조건부이며 Strategy A(기존 DB+전진 마이그레이션) 폴백이 살아 있다. 현재 원격 DB 삭제·초기화 승인도 아니다.
+**관측 사실 (감사 기준).** Expo는 2:2 소셜링 전체를 구현했으나 공급자가 전부 CONFIG_REQUIRED이고, SwiftUI는 온보딩+팀 구성 UI만 있으며 서버 미연결이다(Release async 19개 전부 `.notConnected`, `OnboardingService` 23메서드 실서버 호출 0). **운영 검증 완료(`PRODUCTION_VERIFIED`)로 판정할 기능은 없다.** 정식 출시 전이며 기존 사용자·테스트 계정·DB 데이터의 보존 의무가 없어 신규 DB Baseline과 신규 Supabase 환경 구축이 가능하다(D-06). Clean Baseline(Strategy B) 채택은 OD-23으로 승인·확정됐다(2026-12-20 Owner 결정, [phase2a/integration/strategy-comparison.md](phase2a/integration/strategy-comparison.md)). 단 신규 Supabase 프로비저닝 실행과 기존 환경 종료·데이터 삭제는 별도 승인 대상이며 아직 승인되지 않았다. 현재 원격 DB 삭제·초기화 승인도 아니다.
 
 **인증·돈·푸시 (확정).** 전화번호 인증으로 가입할 수 있으나 매칭 참여 전 PASS 본인인증을 완료해야 하며 서버가 강제한다(D-04). Swift 전화 인증 UI는 6자리 OTP로 변경하고 Supabase Auth 기본 SMS OTP를 사용한다(D-05). 크레딧 시스템은 유지하고 실현금 결제는 제외하며, 기존 원장·예치·반환·몰수의 유효한 비즈니스 규칙은 재사용한다(D-08). iOS 푸시는 APNs 직접 연동이다(D-12). 네이티브 API 인증은 Supabase JWT Bearer + 서버 권한 검증이며 App Attest는 현 범위에서 제외한다(D-11). 권한 등급은 `anon → authenticated(가입 미확정) → user(가입 확정, PASS 미완료) → user+PASS`이며(정의 정본은 03), 제한/미성년/삭제 유예는 등급이 아닌 계정 상태 플래그로 표현한다. 얼굴 확인 게이트를 등급에 포함할지는 OD-03에서 Phase 2B 전에 결정한다.
 
@@ -173,7 +173,7 @@ V16.1–V17.3 제거 주장 표본 검증: 삭제 주장 경로 10개(`/ai`, `/t
 | D-03 | 한 사용자는 여러 2인 팀에 동시에 참여할 수 있으며 최대 4개 팀으로 제한한다 | F-20~F-28, F-59, F-62, MT-01~MT-26, C-51 |
 | D-04 | 전화번호 인증으로 가입할 수 있지만 매칭 참여 전 PASS 본인인증을 완료해야 한다. 서버에서 강제한다 | F-04/F-08/F-09, C-04/C-50 |
 | D-05 | Swift 전화번호 인증 UI는 6자리 OTP로 변경하고 Supabase Auth 기본 SMS OTP를 사용한다 | F-04, C-02/C-03 |
-| D-06 | 정식 출시 전이며 기존 사용자·테스트 계정·DB 데이터 보존 의무가 없다. 신규 DB Baseline 및 신규 Supabase 환경 구축이 가능하다. 현재 원격 DB 삭제·초기화 승인은 아니다. **채택 자체는 OD-23 미결정이며, 게이트 통과 전까지 03·05의 Baseline 서술은 조건부이고 Strategy A 폴백이 살아 있다** | [02 §12](02_CODEBASE_AUDIT.md), OD-23, RM-36, Phase 2A~2C |
+| D-06 | 정식 출시 전이며 기존 사용자·테스트 계정·DB 데이터 보존 의무가 없다. 신규 DB Baseline 및 신규 Supabase 환경 구축이 가능하다. 현재 원격 DB 삭제·초기화 승인은 아니다. **채택은 OD-23으로 승인·확정됐다(2026-12-20). 신규 환경 프로비저닝과 기존 환경 종료·삭제는 별도 승인 대상이다** | [02 §12](02_CODEBASE_AUDIT.md), OD-23, RM-36, Phase 2A~2C |
 | D-07 | 유지 결정한 모든 모바일 기능을 Swift로 구현·검증한 후 Expo 모바일 구현을 제거한다 | OD-06, RM-28 게이트, Phase 8(Expo 제거) |
 | D-08 | 크레딧 시스템은 유지하고 실현금 결제는 제외한다. 기존 원장·예치·반환·몰수 규칙은 재사용한다 | F-40/F-41/F-43, RM-29~RM-32 |
 | D-09 | 웹앱은 사용자 유입·서비스 소개·가입·설치 전 효용 확인·접근성을 담당하는 제품 표면으로 유지한다. 단순 콜백·법적 페이지만 남기는 구조는 채택하지 않는다 | F-61, F-63, C-33/C-61/C-62, RM-27, Phase 7(웹)/8(Expo 제거) |
@@ -186,7 +186,7 @@ V16.1–V17.3 제거 주장 표본 검증: 삭제 주장 경로 10개(`/ai`, `/t
 
 ### 5.2 OD-01~OD-23 상태 재평가
 
-상태: `RESOLVED` / `PARTIALLY_RESOLVED` / `DEFERRED` / `OPEN`. 집계: RESOLVED 1 (OD-17), PARTIALLY_RESOLVED 15 (OD-01~06, 08, 09, 12, 14, 16, 18~21), OPEN 6 (OD-07, 10, 11, 13, 22, 23), DEFERRED 1 (OD-15). 방향이 확정됐어도 차단 요소가 남은 OD는 RESOLVED로 표기하지 않는다. "2B 입력/후속 추가" 열은 Baseline 동결(2B/2C) 전에 결정이 필요한지, 아니면 후속 전진 마이그레이션으로 추가 가능한지를 표시한다([02 §12.1](02_CODEBASE_AUDIT.md) 조건 ③). 차단 표기 규약: Phase 번호는 해당 Phase 진입 차단을, `작업:` 뒤 Task ID는 그 작업만 차단을 뜻하며, 결정 시점과 차단 Phase를 구분한다. 이 표와 [05](05_MIGRATION_PLAN.md) §9는 동일 표기를 유지하고, 결정 작업 연결은 05 §9를 따른다 (2026-12-20 동결 게이트 재검증에서 11건 불일치를 실제 Task 의존성 기준으로 통일).
+상태: `RESOLVED` / `PARTIALLY_RESOLVED` / `DEFERRED` / `OPEN`. 집계: RESOLVED 2 (OD-17, OD-23), PARTIALLY_RESOLVED 15 (OD-01~06, 08, 09, 12, 14, 16, 18~21), OPEN 5 (OD-07, 10, 11, 13, 22), DEFERRED 1 (OD-15). 방향이 확정됐어도 차단 요소가 남은 OD는 RESOLVED로 표기하지 않는다. "2B 입력/후속 추가" 열은 Baseline 동결(2B/2C) 전에 결정이 필요한지, 아니면 후속 전진 마이그레이션으로 추가 가능한지를 표시한다([02 §12.1](02_CODEBASE_AUDIT.md) 조건 ③). 차단 표기 규약: Phase 번호는 해당 Phase 진입 차단을, `작업:` 뒤 Task ID는 그 작업만 차단을 뜻하며, 결정 시점과 차단 Phase를 구분한다. 이 표와 [05](05_MIGRATION_PLAN.md) §9는 동일 표기를 유지하고, 결정 작업 연결은 05 §9를 따른다 (2026-12-20 동결 게이트 재검증에서 11건 불일치를 실제 Task 의존성 기준으로 통일).
 
 | OD | 상태 | 근거 결정 | 남은 질문 | 결정 시점 | 차단 Phase/Task | 2B 입력/후속 추가 |
 |---|---|---|---|---|---|---|
@@ -212,7 +212,7 @@ V16.1–V17.3 제거 주장 표본 검증: 삭제 주장 경로 10개(`/ai`, `/t
 | OD-20 네이티브 인증 계약 | PARTIALLY_RESOLVED | D-11 JWT Bearer + 서버 검증, App Attest 제외 | 딥링크 scheme 교체는 OD-18로 이관해 그쪽에서 결정한다. 인증 계약 자체의 잔여는 없음 | scheme은 OD-18 일정(Phase 3 착수 전 개발용, 정식은 프로비저닝) | 없음 (OD-18 이관: 작업 4-7, 9-3) | 후속 가능 |
 | OD-21 푸시 전송 경로 | PARTIALLY_RESOLVED | D-12 APNs 직접 | 방향은 확정, APNs 키·topic(=Bundle ID)·자격 프로비저닝은 OD-16에 남아 있다 | 자격 Phase 2C 전, 실기기 검증 Phase 4 전(OD-16 연동) | 작업: 2C-07, 4-5 | 후속 가능 |
 | OD-22 운영 지표 RPC 권한 | OPEN | D-06 Baseline 재구축 시 권한 경계 재설계 | 운영자 사용 방식, service_role 전용 여부 | Phase 2B(권한 모델), Phase 2C 전 확정 | Phase 2C | 2B 입력 필요 |
-| OD-23 Clean Baseline 채택 | OPEN | D-06 구축 가능(채택 아님) | Clean Baseline(B) 채택 여부 + 조건 ①~③ 충족 판정 + 신규 Supabase 환경 프로비저닝 승인 | Phase 2A 종료 게이트 2A-11 (Phase 2A 진입은 차단하지 않음) | Phase 2B, 2C | 이 결정 자체가 2B 전제. 미채택 시 Strategy A 폴백 |
+| OD-23 Clean Baseline 채택 | RESOLVED | D-06 구축 가능 + Owner 채택 승인 (2026-12-20, A10·A11 작업 지시에서 명시, A12에서 정본 기록) | 없음 (채택 확정). 신규 Supabase 프로비저닝 실행과 기존 환경 종료·데이터 삭제는 별도 승인 대상이며 미승인 | 2026-12-20 확정 (2A-11 Gate 1) | 없음 (프로비저닝은 2C-01, 종료·삭제는 8-4 차단) | Strategy B가 2B 전제. 프로비저닝·종료는 각각 별도 승인 전 착수 금지 |
 
 ## 6. 임의 확정 금지 목록 (미결정 유지)
 
@@ -220,7 +220,7 @@ V16.1–V17.3 제거 주장 표본 검증: 삭제 주장 경로 10개(`/ai`, `/t
 
 | 항목 | 도메인 | 결정 시점 | 차단 Phase |
 |---|---|---|---|
-| Clean Baseline(B) 채택 여부, 조건 충족 판정, 신규 Supabase 환경 프로비저닝 승인 (OD-23) | Architecture | Phase 2A 종료 전 | 2B, 2C |
+| 신규 Supabase 환경 프로비저닝 실행, 기존 환경 종료·데이터 삭제 (OD-23 채택은 확정, 실행 승인은 별도) | Architecture | 프로비저닝은 2C-01 착수 전, 종료·삭제는 8-4 전 | 2C-01, 8-4 |
 | PASS 미완료 사용자의 허용 범위(프로필/초대/수락/선택/팀 조건 초안), 얼굴 확인 시점·PASS와의 순서, 미성년 판정 후 계정 상태 (OD-03) | Identity/Formation | Phase 2B | 3, 5 (작업: 4-1) |
 | 다중 초대 1회에서 생성 가능한 팀 수, 미선택 초대 처리(만료·재초대·통지), 같은 배치 두 번째 팀 선택 가능 여부 | Team Formation | Phase 4 전 | 4 |
 | 기존 친구와의 추가 팀 형성 경로(F-62), 친구 연결 해제와 팀 탈퇴의 구분, 팀 해체·탈퇴의 라운드·그룹·예치·채팅 파급 | Team Formation | Phase 2B~4 전 | 4 |

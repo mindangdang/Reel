@@ -2,7 +2,7 @@
 
 > 기준선: main `8d119cf` (PR #47·#48 병합, main CI green). 확정 결정 D-01~D-13이 기존 계획을 override한다. Phase 1.5 동결 게이트 재검증 기준선은 main `9d7534d` (PR #50~#53 병합)이며, 판정 근거는 [phase2a/preflight/freeze-gate-closure.md](phase2a/preflight/freeze-gate-closure.md)에 있다.
 > ID 체계: `F-` `C-` `TD-` `RM-` `T-`(기존 작업) `OD-` `D-` `MT-`, 신규 작업은 Phase 접두 ID(1.5-1, 2A-01, 3-1 등)를 쓴다.
-> 규모 선언: Feature 63개(REQUIRED 45), 계약 71개(C-01~C-71, 폐기·보류 7개(C-18·C-35 조건부·C-45~C-49) 제외 유지 64개, 조건부 C-35/C-69는 결정 시 착지), OD 23개(RESOLVED 1 / PARTIALLY_RESOLVED 15 / OPEN 6 / DEFERRED 1), 기존 Task 64개 disposition, **신규 task 총 92개**(1.5: 5 / 2A: 11 / 2B: 10 / 2C: 11 / 3: 12 / 4: 12 / 5: 8 / 6: 11 / 7: 3 / 8: 6 / 9: 3). 감사 인벤토리 919개 파일은 감사 기준선 `b28752f` 값이며 현재 main 추적 파일 수와 다르다.
+> 규모 선언: Feature 63개(REQUIRED 45), 계약 71개(C-01~C-71, 폐기·보류 7개(C-18·C-35 조건부·C-45~C-49) 제외 유지 64개, 조건부 C-35/C-69는 결정 시 착지), OD 23개(RESOLVED 2 / PARTIALLY_RESOLVED 15 / OPEN 5 / DEFERRED 1), 기존 Task 64개 disposition, **신규 task 총 92개**(1.5: 5 / 2A: 11 / 2B: 10 / 2C: 11 / 3: 12 / 4: 12 / 5: 8 / 6: 11 / 7: 3 / 8: 6 / 9: 3). 감사 인벤토리 919개 파일은 감사 기준선 `b28752f` 값이며 현재 main 추적 파일 수와 다르다.
 > Phase 재번호 정본: **Phase 7 = 웹앱 정비, Phase 8 = Expo 모바일 제거**. 구 번호(7=Expo 제거)로 적힌 표는 이 문서에서 전부 8로 정정했다(04의 RM Target Phase 정정은 04 담당).
 > Wave 기반 실행 계획·작업 배분·진행 상태는 하위 실행 문서인 [06_EXECUTION_ROADMAP.md](06_EXECUTION_ROADMAP.md)가 관리한다. 제품 정책·기술 계약·Phase 완료 조건은 이 문서군이 정본이다.
 
@@ -11,14 +11,14 @@
 - 각 작업은 독립적으로 검증 가능한 PR 단위다. What(대상·목표 상태), How(구현 방식·계약 유지/변경 범위), Dependencies, Tests, Acceptance Criteria(PASS/FAIL 판정 가능), Rollback을 명시한다.
 - Team Formation과 Team Matching은 순차·독립 도메인이다(D-01/D-02). 개인별 투표·상호 선택은 유지한다.
 - Expo 모바일은 전환 완료까지 참조 구현으로 동결한다(D-07). 웹앱은 유입·소개·가입·체험·접근성 표면으로 유지·전환하는 별도 트랙이다(D-09, F-61/F-63).
-- **Clean Baseline 채택은 아직 결정되지 않았다.** D-06은 신규 Baseline·신규 Supabase 환경 구축이 *가능*하다는 결정일 뿐 채택 승인이 아니며, 현재 원격 DB 삭제·초기화 승인도 아니다. 채택·프로비저닝 여부는 **OD-23(OPEN)**으로 분리했고, 결정 시점은 2A 종료 게이트(2A-11), 차단 범위는 Phase 2B·2C 전체다. OD-23 채택 시 아래 2B/2C를 그대로 수행하고, 기각 시 §1.1 Strategy A 대체 경로로 전환한다. 어느 쪽이든 Phase 3~9 슬라이스 구성은 동일하다.
+- **Clean Baseline(Strategy B) 채택은 OD-23으로 승인·확정됐다**(2026-12-20 Owner 결정, A12 Gate 1에서 기록: [phase2a/integration/strategy-comparison.md](phase2a/integration/strategy-comparison.md)). 아래 2B/2C를 Strategy B 전제로 수행한다. 단 신규 Supabase 프로비저닝 실행(2C-01 착수 전)과 기존 환경 종료·데이터 삭제(8-4 전)는 별도 Owner 승인 대상이며 아직 승인되지 않았다. §1.1 Strategy A 대체 경로는 채택되지 않은 대안의 역사 기록으로 유지한다.
 - Phase 2C는 공통 백엔드 기반 골격과 검증된 재사용 로직 구축에 집중한다. 모든 신규 기능의 백엔드를 선행 구현하지 않으며, 2C-03/2C-04의 인수 기준은 골격(테이블+불변식 테스트)까지로 한정하고 액션 구현은 해당 슬라이스에서 한다.
 - Phase 3~6은 Vertical Slice 단위다. 각 슬라이스 첫 단계에서 그 도메인의 계약 상세를 확정한다(§4의 2B 정의 참조): Contract(슬라이스 계약 확정) → Backend → Swift Service → UI Integration → Integration/Regression Test.
 - Branch Protection은 선택 사항이며 어떤 Phase 게이트·의존성·인수 기준에도 넣지 않는다(D-13). CI 추가 성능 최적화는 아키텍처 전환 완료까지 보류한다.
 - 미결정 사항([01 §6](01_PRODUCT_SPEC.md))의 결정 게이트를 통과하지 못한 작업은 시작하지 않는다. Phase 표의 OD 열은 "이 Phase에서 결정"과 "진입 차단"으로 분리했고, 차단 표기는 [01 §5.2](01_PRODUCT_SPEC.md)와 §9가 동일하게 유지하며(Phase 번호=진입 차단, `작업:` Task ID=작업 차단, 결정 시점과 분리), 2026-12-20 동결 게이트 재검증에서 기존 11건 불일치를 실제 Task 의존성 기준으로 통일했다.
 - Phase 경계는 게이트 task로 강제한다: 각 Phase의 마지막 게이트 task(1.5-5, 2A-11, 2B-10, 2C-11, 3-12, 4-12, 5-8, 6-11)가 그 Phase 전 task에 의존하고, 다음 Phase 진입 task가 게이트 task에 의존한다. 웹 트랙(Phase 7)만 Phase 4 이후 병행 착수할 수 있다.
 
-### 1.1 OD-23 기각 시 Strategy A 대체 경로 (전진 마이그레이션 강화)
+### 1.1 OD-23 기각 시 Strategy A 대체 경로 (채택되지 않음, 역사 기록)
 
 OD-23이 기각되면 2B/2C task는 아래로 치환되며, task 수·Phase 3 이후 슬라이스는 변하지 않는다. 기존 환경·적용된 마이그레이션은 수정하지 않고 전진 마이그레이션으로만 변경한다.
 
@@ -38,8 +38,8 @@ OD-23이 기각되면 2B/2C task는 아래로 치환되며, task 수·Phase 3 �
 | 1 | 코드베이스 전수 감사 완료 | Phase 0 | PR #48 병합, 문서 01~05 존재 | 없음 | 없음 | — |
 | 1.5 | 제품 결정 반영 및 계획 확정 | D-01~D-13 확정 | 본 문서군 동결, D와 충돌 0건, 잔여 OD에 결정 시점·차단 작업 명시 | OD-17(문서 정본, 결정 완료) | 없음 | 1.5-1/1.5-3 병행, 1.5-2/1.5-4 병행 |
 | 2A | 기존 백엔드 비즈니스 로직 추출 및 의존성 분석 | 1.5-5 게이트 | 규칙 카탈로그+객체 분류표+baseline-EXCLUDE 목록 확정, **OD-23 결정 기록(2A-11)** | OD-23(2A 종료 시), OD-12(부분) | 없음 | 2A-02~2A-07은 2A-01 후 병행, 2A-10 언제든 |
-| 2B | 횡단 규칙·계약 골격·보안 경계 설계 | 2A-11 게이트(OD-23 결정 포함) | 횡단 규칙·계약 골격·RLS/authz 리뷰 통과, EXCLUDE 목록 확정, 웹 방식·웹 투표 여부 결정 | OD-01/02/03/07/08/09/12/19/22(각 해당 부분) | **OD-23** | 2B-05/2B-06/2B-09는 2B-01 후, 2B-07은 2A-07 후 병행 |
-| 2C | 공통 기반 구축 및 검증 (채택 시 Clean Baseline, 기각 시 Strategy A) | 2B-10 게이트, OD-23 채택 시 새 환경 프로비저닝 승인 | 빈 환경 baseline 적용(또는 업그레이드) 성공, 공통 기반 골격 테스트 green, 제외 객체 부재 검증 | OD-22(운영 지표 권한 확정) | **OD-23**, OD-12, OD-22 | 2C-03/2C-04/2C-08/2C-09는 2C-02 후, 2C-05/2C-06/2C-07/2C-10은 선행 충족 시 병행 |
+| 2B | 횡단 규칙·계약 골격·보안 경계 설계 | 2A-11 게이트(Gate 1 GO, OD-23 채택 확정) | 횡단 규칙·계약 골격·RLS/authz 리뷰 통과, EXCLUDE 목록 확정, 웹 방식·웹 투표 여부 결정 | OD-01/02/03/07/08/09/12/19/22(각 해당 부분) | 없음 (OD-23 해소) | 2B-05/2B-06/2B-09는 2B-01 후, 2B-07은 2A-07 후 병행 |
+| 2C | 공통 기반 구축 및 검증 (Clean Baseline) | 2B-10 게이트, 새 환경 프로비저닝 별도 Owner 승인 | 빈 환경 baseline 적용 성공, 공통 기반 골격 테스트 green, 제외 객체 부재 검증 | OD-22(운영 지표 권한 확정) | 프로비저닝 승인, OD-12, OD-22 | 2C-03/2C-04/2C-08/2C-09는 2C-02 후, 2C-05/2C-06/2C-07/2C-10은 선행 충족 시 병행 |
 | 3 | 인증·가입·프로필 Backend/Swift 연동 | 2C-11 게이트 | 실서버 가입 여정(Google/Apple·전화 OTP 6자리·동의·프로필·사진·가입 확정·얼굴·PASS 상태·삭제) | OD-03/07/16(해당 부분) | OD-03, OD-07, OD-08, OD-11(AI 슬라이스 3-9만), OD-16 | 3-2/3-3/3-4/3-7은 3-1 후 병행, 3-5는 3-4 후 |
 | 4 | 친구 초대·복수 팀 구성·복수 팀 관리(F-62) Backend/Swift 연동 | 3-12 게이트 | 초대→수락 대기→선택→팀(≤4) 여정, 복수 팀 관리, 푸시 수신, 차단/신고 | OD-02(초대 규칙 확정) | OD-02, OD-09, OD-11 | 4-5/4-6/4-8은 3-12 후 병행, 4-7/4-10/4-11은 4-3 후 병행 |
 | 5 | 팀 간 매칭·투표·그룹 형성 Backend/Swift 연동 | 4-12 게이트, PASS 게이트 | 팀 조건→후보→투표→상호 선택→4인 그룹 여정, PASS 미완료 진입 차단 검증 | OD-01(알고리즘 확정), OD-10(그룹 수명 규칙) | OD-01, OD-03, OD-08, OD-09, OD-10, OD-11(AI 슬라이스 5-6만) | 5-6은 5-1 후, 5-7은 5-2 후 병행 |
@@ -148,7 +148,7 @@ Phase 1.5에도 실행 단위 task 표를 둔다. T-003/T-004/T-005/T-006/T-008�
 | 2A-08 | 2A | 테스트 자산 분류 | frontend/tests 81파일, integration 56, DB/Edge/pytest | 이식/대체/폐기 판정, 규칙별 커버리지 매핑 | 2A-02, 2A-03, 2A-04, 2A-05, 2A-06 | 분류표 대조 | REQUIRED 규칙마다 검증 수단 지정 | 문서 PR revert | P1 |
 | 2A-09 | 2A | baseline-EXCLUDE 목록 확정안 (RM-10..14, RM-24, RM-29..36) | 2A-01 의존성 그래프, 04 RM 목록 | 유지 도메인 도달 불가 객체 산출. OD-23 기각 시 삭제 전진 마이그레이션 후보 목록으로 전용 | 2A-01, 2A-02, 2A-03, 2A-04, 2A-05, 2A-06, 2A-07 | 도달성 재계산 | 제외 객체가 유지 경로에서 도달 불가임이 그래프로 증명 | 문서 PR revert | P0 |
 | 2A-10 | 2A | RM-01 삭제 실행 (T-013) + T-007 가드 규칙 확인 | `infrastructure/supabase/functions/_shared/providers.ts`, `docs/ARCHITECTURE.md:107` 링크, `/friend-points` 가드 | 파일 삭제+문서 링크 제거, 웹/Swift 지갑 가드 규칙 기록 | 없음 | 코드 import grep 0 + Edge 타입검사 | 참조 0(문서 02/04의 RM-01 서술 제외) | PR revert | P3 |
-| 2A-11 | 2A | Phase 2A 종료 게이트 + OD-23 결정 | 2A 산출물 전체, 1.5-1 운영 확인, 2A-09 제외 목록 | 규칙 카탈로그·분류표·제외 목록 종합 판정 후 **OD-23(Clean Baseline 채택+프로비저닝) owner 결정 기록**. 기각 시 §1.1 Strategy A로 2B/2C 치환 선언 | 2A-08, 2A-09, 2A-10 | 게이트 체크리스트 | OD-23 결정이 기록되지 않으면 Phase 2B 진입 불가 | 문서 PR revert | P0 |
+| 2A-11 | 2A | Phase 2A 종료 게이트 + OD-23 결정 | 2A 산출물 전체, 1.5-1 운영 확인, 2A-09 제외 목록 | 규칙 카탈로그·분류표·제외 목록 종합 판정 후 **OD-23(Clean Baseline 채택) owner 결정 기록**. 프로비저닝·종료는 별도 승인으로 분리 기록 | 2A-08, 2A-09, 2A-10 | 게이트 체크리스트 | OD-23 결정이 기록되지 않으면 Phase 2B 진입 불가 | 문서 PR revert | P0 |
 
 ## 5. Phase 2B 작업 — 횡단 규칙·계약 골격·보안 경계 설계
 
@@ -285,7 +285,7 @@ Phase 1.5에도 실행 단위 task 표를 둔다. T-003/T-004/T-005/T-006/T-008�
 
 ## 9. OD 게이트 (모든 OD의 상태와 차단 관계)
 
-OD 총 23개: **RESOLVED 1(OD-17) / PARTIALLY_RESOLVED 15 / OPEN 6(OD-07/10/11/13/22/23) / DEFERRED 1(OD-15)**. OD-05/18/20/21은 핵심 결정(D-05/D-10/D-11/D-12)이 확정됐으나 하위 잔여(웹 인증 수단, Bundle ID 확정, 딥링크 scheme, APNs 자격)가 남아 PARTIALLY_RESOLVED로 재평가했고, OD-22는 OPEN이다. OD-04는 예치 규칙(D-08 확정)과 수익화·수치(잔여)로 분리했다. OD-10은 Phase 5를, OD-11은 Phase 4를 차단한다(두 항목의 진입 차단 표기 근거 재확인은 OWNER_ACTION이며, 결정 전까지 완화하지 않는다). 웹 투표 허용 여부는 OD-19 하위로 2B-07에서 결정한다. 차단 표기는 [01 §5.2](01_PRODUCT_SPEC.md)와 동일하다.
+OD 총 23개: **RESOLVED 2(OD-17/23) / PARTIALLY_RESOLVED 15 / OPEN 5(OD-07/10/11/13/22) / DEFERRED 1(OD-15)**. OD-05/18/20/21은 핵심 결정(D-05/D-10/D-11/D-12)이 확정됐으나 하위 잔여(웹 인증 수단, Bundle ID 확정, 딥링크 scheme, APNs 자격)가 남아 PARTIALLY_RESOLVED로 재평가했고, OD-22는 OPEN이다. OD-04는 예치 규칙(D-08 확정)과 수익화·수치(잔여)로 분리했다. OD-10은 Phase 5를, OD-11은 Phase 4를 차단한다(두 항목의 진입 차단 표기 근거 재확인은 OWNER_ACTION이며, 결정 전까지 완화하지 않는다). 웹 투표 허용 여부는 OD-19 하위로 2B-07에서 결정한다. 차단 표기는 [01 §5.2](01_PRODUCT_SPEC.md)와 동일하다.
 
 | OD | 상태 | 결정 작업 | 차단 Phase | 이 결정 없이는 시작하지 않는 작업 |
 |---|---|---|---|---|
@@ -311,7 +311,7 @@ OD 총 23개: **RESOLVED 1(OD-17) / PARTIALLY_RESOLVED 15 / OPEN 6(OD-07/10/11/1
 | OD-20 | PARTIALLY_RESOLVED | D-11 JWT Bearer 확정, 딥링크 scheme은 OD-18로 이관 (RESOLVED 전환은 OWNER_ACTION) | 없음 (OD-18 이관) | 없음 (4-7, 9-3은 OD-18 차단) |
 | OD-21 | PARTIALLY_RESOLVED | D-12 APNs 직접 확정, 자격 Phase 2C 전, 실기기 검증 Phase 4 전 | 작업: 2C-07, 4-5 | 2C-07, 4-5 |
 | OD-22 | OPEN | 2B-04 권한 모델, 2C 전 운영 지표 권한 확정 | 2C | 2C-02, 2C-10 |
-| OD-23 | OPEN | 2A 종료 게이트(2A-11)에서 Clean Baseline 채택+프로비저닝 결정 | 2B, 2C | 2B 전 task, 2C 전 task (기각 시 §1.1 Strategy A) |
+| OD-23 | RESOLVED | 2026-12-20 Owner 채택 승인, A12(2A-11) Gate 1에서 기록 | 없음 (프로비저닝은 2C-01, 종료·삭제는 8-4 차단) | 프로비저닝 실행은 2C-01 착수 전, 기존 환경 종료·삭제는 8-4 전 각각 별도 승인 필요 |
 
 ## 10. RM 착지표
 
