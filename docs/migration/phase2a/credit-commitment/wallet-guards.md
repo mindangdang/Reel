@@ -1,14 +1,14 @@
 # T-007 지갑 접근 규칙
 
-## Web — 화면 STATIC, SQL 접근 VERIFIED
+## Web 화면과 서버 조회
 
-`frontend/src/app/friend-points.tsx`는 파일 경로로 등록되고 프로필의 크레딧 링크에서 진입한다. 루트 `Stack.Protected`에 이 화면이 따로 포함되지 않으며 `PointWallet`에도 인증·온보딩 전용 리다이렉트가 없다. `useFriendPoints`는 로그인 UID와 화면 focus가 있을 때 사용자별 쿼리 키로 읽는다. 서버 오류는 해당 화면에서 처리된다. 화면 표시와 실제 브라우저 URL/리다이렉트는 STATIC이며 브라우저 실행은 NOT_RUN이다. [라우트·클라이언트 정의](rules.json)
+`frontend/src/app/friend-points.tsx`는 파일 경로로 등록되고 프로필의 크레딧 링크에서 진입한다. 루트 `Stack.Protected`에 이 화면이 따로 포함되지 않으며 `PointWallet`에도 인증·온보딩 전용 리다이렉트가 없다. `useFriendPoints`는 로그인 UID와 화면 focus가 있을 때 사용자별 쿼리 키로 읽는다. 서버 오류는 해당 화면에서 처리된다. 격리 Chromium에서 비인증 직접 접근은 VERIFIED다. 인증 계정의 화면 상태는 STATIC이며 브라우저 실측은 NOT_RUN이다. [라우트·클라이언트 정의](rules.json)
 
 서버는 `public.friend_points('wallet', args)`의 실행 권한을 `authenticated`에 부여한다. 138의 래퍼에서 108, 103의 지갑 정의로 내려가 `active(auth.uid())`를 적용한다. 002의 활성 계정은 `ACTIVE` 프로필, 약관, 성인 신원·인증 요청 기록, 승인된 얼굴/사진 조건을 함께 검사한다. 소유자 ID는 요청 인자에서 선택할 수 없다. 최근 20개 거래, 잔액·부채, 유효 신뢰 이력을 본인 범위로 조회한다.
 
-| 사용자 상태 | Web 직접 URL 화면·리다이렉트(STATIC) | 서버 데이터 접근(격리 SQL) |
+| 사용자 상태 | Web 직접 URL 화면·리다이렉트 | 서버 데이터 접근(격리 SQL) |
 | --- | --- | --- |
-| 비인증 | 화면 전용 redirect 없음. UID 미존재로 지갑 쿼리 비활성 | anon EXECUTE 거부, PASS |
+| 비인증 | 브라우저 PASS. URL 유지, 내 크레딧 제목 표시, 잔액 미표시·지갑 RPC 0회 | anon EXECUTE 거부, PASS |
 | 가입 미완료 | 별도 지갑 route guard 없음. UID가 있으면 서버에 요청할 수 있음 | 프로필 없는 인증 세션 거부, PASS |
 | 가입 완료·PASS 미완료 | 화면 자체에서 PASS 유도 리다이렉트 없음. 현행 가입 완료 조건에는 PASS 포함 | 인증 시각을 제거한 합성 ACTIVE 프로필 거부, PASS. 신규 전화 가입 플로우 입증과 구분 |
 | PASS 완료 | 프로필의 정상 진입 경로 또는 URL. 조회는 활성 조건 충족 시 가능 | 정상 활성 계정이 본인 행만 반환. 다른 소유자 인자를 넣어도 범위 그대로, PASS |
