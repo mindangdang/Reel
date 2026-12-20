@@ -1,5 +1,7 @@
 # B4(2B-03) 워크스트림 C — 의존성 레지스터
 
+> **Q11~Q13 Delta (기준선 #75):** 이전 통합/제안의 충돌 항목은 역사 기록이며 현재 목표 계약은 [공동 경계](../state-concurrency/transaction-boundaries.md) 및 [RTD](../api-contracts/remaining-technical-decisions.md) 우선. 정책 미결정·실행 NOT_RUN·공식 Gate 유지.
+
 - 기준선: main `83f239e` (PR #73 B5 병합; PR #72 B2 통합). 상태 INTEGRATED / CODEX_REVIEW_PENDING. 이 문서는 B4 공통 규약·오류 체계·멱등성 매트릭스([common-conventions.md](common-conventions.md), [error-catalog.md](error-catalog.md), [idempotency-matrix.md](idempotency-matrix.md))가 다른 패키지의 확정 없이는 닫을 수 없는 항목을 등록한다.
 - B2/B5 병합 설계의 합의된 기술 결정은 통합했고 해당 의존은 재분류했다. B9(PARTIAL/REVIEW)·B3(DRAFT) 제안 정책은 확정 기준으로 승격하지 않으며, B5는 PARTIAL이라 실제 독립 폐쇄는 미입증이다. 잔여 기술 결정은 [remaining-technical-decisions.md](remaining-technical-decisions.md) RTD-01~10이다.
 - 상태 분류: `CONFIRMED`(확정 결정·불변식으로 이미 닫힘, B4가 전제로 사용 가능) / `PROPOSED`(B4 제안, 통합 리뷰에서 확정) / `PENDING_DEPENDENCY`(담당 패키지 설계 확정 대기) / `PENDING_DECISION`(Owner 결정 대기, 관련 OD 연결).
@@ -105,3 +107,6 @@ PR #70 병합 산출물 `phase2b/security/pending-security-decisions.md`의 PSD-
 - B3 최종 설계 의무: 모든 writer가 account guard 직렬화에 참여하고 정렬된 잠금 순서를 지킬 것, 원장 행을 도메인 행보다 먼저 잠그지 않을 것, 외부 호출을 트랜잭션 밖으로 분리할 것, 안전 관계 writer(SAFETY-01/04)도 guard 동기화에 참여할 것, 로그·receipt·오류 응답에서 민감정보를 제거할 것, account guard tombstone 형태를 B9와 합의할 것.
 - B6 worker 의무: claim/lease를 업무 트랜잭션과 분리하고 commit 후 ack할 것, durable intent만으로 정산을 소비하고 queue payload로 방향을 결정하지 않을 것, 중복 전달·stale intent를 no-op으로 수렴할 것, worker 최소 권한과 secret 회전을 PSD-03으로 확정할 것, lease·backoff·경보 수치를 RTD-06으로 확정할 것.
 - Codex 잔여 기술 결정은 RTD-01~10이며, Owner 정책(PD-01~10, B5-PD-01~11)과 구분한다.
+
+## Q11~Q13 의존 갱신
+DEP-B2-04 SUPERSEDED(4인 동의·72h). DEP-B2-01/02/03/05/07/08 및 DEP-B5-02/03/04는 공동 START/VOTE/ASSIGN/END에서 기술 경계 설계 처리; 정책·실제 검증은 남음. DEP-B9-01/02/03, DEP-B3-01/03/07/08, DEP-B4-01, DEP-PSD-01/03/06/09/11은 RTD-03/05/06/07 및 PD에 따라 잔여. DEP-G1-01/02 변경 없음.

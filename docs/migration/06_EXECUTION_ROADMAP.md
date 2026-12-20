@@ -1,5 +1,7 @@
 # 06. Execution Roadmap — Wave 기반 실행 계획·진행 상태
 
+> **Q11~Q13 Delta (기준선 #75):** #75 merge c0690ab 기준 B2/B5 공동 경계 및 B4 Delta 설계 제출; 공식 B4 COMPLETE 아님. [RTD](phase2b/api-contracts/remaining-technical-decisions.md), [준비 분류](phase2b/matching-policy-delta/pending-decisions.md); 기존 표의 Delta 필요 상태는 이 변경 제출로 갱신되며 Gate 2 GO 및 실제 검증은 아님.
+
 > 기준선: `origin/main` `a1253a0e93ef0bf8f7afc834096703f197554233` (2026-12-20 저녁 KST 확인, PR #74 B4 통합본 병합 커밋). B1(2B-01) MERGED/COMPLETE, B2 상태·동시성 설계 병합(PR #72), B4 계약 초안(PR #71)·B2/B5 통합본 병합(PR #74, INTEGRATED / CODEX_REVIEW_PENDING), B5 원장 설계 병합·PARTIAL(PR #73), B9 개인정보 정책 PARTIAL/REVIEW, B3 보안 분석 초안 DRAFT(PR #70). 같은 날 Q11~Q13 Owner Decision으로 B2/B5 Delta와 B4 재통합이 필요하며 B4 최종 기술 검증은 그 뒤로 보류한다([phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)). 상태는 §10 유지보수 규칙대로 갱신한다.
 > 이 문서는 [01](01_PRODUCT_SPEC.md)~[05](05_MIGRATION_PLAN.md)의 **하위 실행 계획**이다. 제품 정책, 기술 계약, Phase 완료 조건을 재정의하지 않는다. 정본과 충돌하면 정본이 우선한다.
 > UI/UX 디자인 정본은 `ios/` 내부 SwiftUI 디자인 체계다(OD-17 RESOLVED). 제품·보안 정책은 01·03 정본을 따른다.

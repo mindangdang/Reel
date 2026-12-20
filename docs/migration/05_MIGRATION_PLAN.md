@@ -1,5 +1,7 @@
 # 05. Migration Plan (Phase 1.5 재수립본, FIX 반영)
 
+> **Q11~Q13 Delta (기준선 #75):** #75 merge c0690ab 이후 B2/B5 공동 경계 및 B4 핵심 기술 계약 설계 수정안. [잔여 blocker](phase2b/matching-policy-delta/pending-decisions.md)와 [실행 검증 명세](phase2b/state-concurrency/concurrency-test-matrix.md) 참조. 기존 공식 인수 조건/의존/Gate 변경 없음.
+
 > 기준선: main `8d119cf` (PR #47·#48 병합, main CI green). 확정 결정 D-01~D-13이 기존 계획을 override한다. Phase 1.5 동결 게이트 재검증 기준선은 main `9d7534d` (PR #50~#53 병합)이며, 판정 근거는 [phase2a/preflight/freeze-gate-closure.md](phase2a/preflight/freeze-gate-closure.md)에 있다.
 > ID 체계: `F-` `C-` `TD-` `RM-` `T-`(기존 작업) `OD-` `D-` `MT-`, 신규 작업은 Phase 접두 ID(1.5-1, 2A-01, 3-1 등)를 쓴다.
 > 규모 선언: Feature 63개(REQUIRED 44, F-23 폐기), 계약 71개(C-01~C-71, 폐기·보류 8개(C-06·C-18·C-35 조건부·C-45~C-49) 제외 유지 63개, 조건부 C-35/C-69는 결정 시 착지), OD 23개(RESOLVED 2 / PARTIALLY_RESOLVED 18 / OPEN 2 / DEFERRED 1, OD-13은 Q8/Q10으로 OPEN에서 이동), RM 39개(RM-39 연락처 회원 조회 폐기 신설), 기존 Task 64개 disposition, **신규 task 총 92개**(1.5: 5 / 2A: 11 / 2B: 10 / 2C: 11 / 3: 12 / 4: 12 / 5: 8 / 6: 11 / 7: 3 / 8: 6 / 9: 3). 감사 인벤토리 919개 파일은 감사 기준선 `b28752f` 값이며 현재 main 추적 파일 수와 다르다.

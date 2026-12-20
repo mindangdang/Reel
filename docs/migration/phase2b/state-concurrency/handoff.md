@@ -1,5 +1,7 @@
 # 인수인계
 
+> **Q11~Q13 Delta (기준선 #75):** 이전 통합/제안의 충돌 항목은 역사 기록이며 현재 목표 계약은 [공동 경계](../state-concurrency/transaction-boundaries.md) 및 [RTD](../api-contracts/remaining-technical-decisions.md) 우선. 정책 미결정·실행 NOT_RUN·공식 Gate 유지.
+
 | 담당 | 받아야 할 설계와 반환 증거 |
 | --- | --- |
 | B3 / 2B-04 | account guard 및 epoch와 B2 lock order 채택 여부. 안전 관계 writer의 동기화, 후보·Group 관계 재인가, 서명 URL/구독 철회, 존재 비노출 및 worker 권한을 확정. C13/C16/C17 접근 증거 |
@@ -16,3 +18,6 @@
 - **05/06**은 5-4의 두 팀 슬롯 원자성과 6-3/6-4 B5 합의 의존을 기록한다. B2 상태는 문서 PR의 CI 및 검토 결과에 맞춰 갱신한다. B2~B9 종합 게이트는 별도 판정한다.
 - **B1**의 `MatchingEntry`, `GroupMembership`, `Appointment`, `AttendanceRecord` 용어와 실제 슬라이스 상태를 동결 때 대조한다. 기존 INV ID는 유지한다.
 - **B4**의 DEP-B2-01/02는 검토 후 설계 근거 연결, DEP-B2-03/04/05는 정책·B5 의존을 유지, DEP-B2-06~08은 Owner 승인 전 미결정으로 둔다.
+
+## 현재 인수인계 (#75 이후 Delta)
+B2/B5 공동 경계와 B4 RTD 설계 반영; B5 PARTIAL, B4 REVIEW_PENDING(공식 COMPLETE 아님). B3: 모든 writer/guard·grants, 투표/예치 승인 인가, 현재 auth replay·worker 인증. B6: durable candidate notice/dispatch basis·lease/fence/ACK; B9: vote audience/approval/hold/예약 데이터 보존·PII 없는 tombstone. B8/C4: 새 entry Hold 및 END/ASSIGN/settlement roots 포함/제외·현금 경로 독립 폐쇄 실제 근거. [PD 준비 분류](../matching-policy-delta/pending-decisions.md), [QV](../state-concurrency/concurrency-test-matrix.md); Gate 1 DEP-G1-01/02, R-24 및 Gate 2 유지.

@@ -1,5 +1,7 @@
 # 03. 목표 아키텍처 (Phase 1.5 확정본)
 
+> **Q11~Q13 Delta (기준선 #75):** §4.1/§6의 횡단 경계는 [공동 TX](phase2b/state-concurrency/transaction-boundaries.md) 및 [RTD](phase2b/api-contracts/remaining-technical-decisions.md) 적용. START 2인 승인·원자 Hold 및 대기, VOTE 후보별 resolution, ASSIGN 4인 예약+자동 Group/Appointment+Hold 승계, END 미배정 전액 반환. 4인 약속 동의/72h 폐기. 충돌하는 기존 상세는 superseded.
+
 > 기준선: main `8d119cf` (PR #47·#48 병합). 확정 결정 D-01~D-13([01 §5.1](01_PRODUCT_SPEC.md))이 기존 가설·제안보다 우선한다.
 > 관측 사실 / 확정 결정 / 설계 제안 / 미결정을 구분한다. ID 체계: `F-` `C-` `TD-` `RM-` `T-` `OD-` `D-` `MT-`.
 > **Clean Baseline(B) 채택은 OD-23으로 승인·확정됐다**(2026-12-20 Owner 결정, [phase2a/integration/strategy-comparison.md](phase2a/integration/strategy-comparison.md)). 단 신규 Supabase 프로비저닝 실행과 기존 환경 종료·데이터 삭제는 별도 승인 대상이며 아직 승인되지 않았다. 본 문서의 Baseline B 서술은 채택 확정 전제이며, Strategy A(전진 마이그레이션) fallback(§1)은 역사적 대안 기록으로만 유지한다. Feature는 총 63건(REQUIRED 44, F-23 폐기·F-62 복수 팀 관리·F-63 웹 표면 포함), OD는 총 23건(RESOLVED 2 / PARTIALLY_RESOLVED 18 / OPEN 2 / DEFERRED 1)이다([01](01_PRODUCT_SPEC.md) 정본, OD-13은 Q8/Q10으로 OPEN에서 이동). 2026-12-20 Owner Decision(B1의 OD-02/03/07/09/10과 Q1~Q10) 반영은 B1 산출물([phase2b/domain-model/decision-register.md](phase2b/domain-model/decision-register.md))을 따른다. 기준선은 main `a1253a0`(PR #74 병합)이며, 2026-12-20 저녁 Q11(팀 투표)·Q12(매칭 시작 예치)·Q13(자동 약속 성립)이 Q5와 기존 투표·예치·약속 성립 규칙 중 충돌하는 부분을 supersede한다([phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)). B2/B5/B4 설계 중 Q11~Q13과 충돌하는 부분은 Delta·재통합 전까지 현재 목표 계약으로 사용하지 않는다.

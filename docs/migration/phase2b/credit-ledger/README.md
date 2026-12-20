@@ -1,5 +1,7 @@
 # B5 (2B-05) 크레딧 원장 횡단 설계
 
+> **Q11~Q13 Delta (기준선 #75):** 공동 TX 및 RTD 수정안은 [B2 공동 경계](../state-concurrency/transaction-boundaries.md), [RTD](../api-contracts/remaining-technical-decisions.md), [검증 QV](../state-concurrency/concurrency-test-matrix.md). 충돌 이전 규칙/기계 집계는 역사 기록; B4 COMPLETE/B5 폐쇄/Gate 2 GO 아님.
+
 > **상태 갱신(2026-12-20 저녁)**: Q12 Owner Decision으로 예치 시점이 매칭 시작으로 이동해 Delta 재설계가 필요하다(PARTIAL + REQUIRES_UPDATE). 인수인계는 [../matching-policy-delta/b5-handoff.md](../matching-policy-delta/b5-handoff.md)를 따른다. 아래 설계 중 Q12와 충돌하는 예치 트리거·batch 부분은 현재 목표 계약으로 사용하지 않으며, 원장 구조 재사용 범위와 R-04/GAP-027 미폐쇄는 그대로 유지한다.
 
 기준선: main `d62275598fd86d8d91dd70000a381171208dc14d` (PR #72 B2 병합). #68 B1 COMPLETE, #69 Q1~Q10, #70 B9 PARTIAL/REVIEW·B3 DRAFT, #71 B4 DRAFT_COMPLETE, #72 B2 설계 병합. 06의 B2/B4 상태 표기가 제출 이전인 곳은 PR 사실과 구분한다. OD-23 Strategy B, Gate 1 GO/R-04 조건부 이관 유지. 별도 승인 없는 신규 환경·구 환경 변경 금지. B5는 설계 제출 **PARTIAL** (실제 R-04 및 B4 통합·정책 승인 미완료); Gate 2 GO 선언 아님.
