@@ -85,38 +85,40 @@ jobs:
         # Ad-hoc signing is simulator-only. Real Keychain APIs require a
         # signed app identity; an unsigned XCTest host cannot prove storage.
         run: xcodebuild build-for-testing -project Reel.xcodeproj -scheme Reel -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=-
-      - name: Verify Debug simulator Keychain entitlement
+      - name: Inspect Xcode-generated simulator signing
+        working-directory: ios
         run: |
-          APP="$DERIVED/debug/Build/Products/Debug-iphonesimulator/Reel.app"
-          ENT="$RUNNER_TEMP/reel-simulator-entitlements.plist"
-          ACTUAL="$RUNNER_TEMP/reel-simulator-actual-entitlements.plist"
-          # Preserve Xcode's simulator entitlements, adding a private,
-          # disposable app identity only if Xcode did not create one.
-          codesign --display --entitlements :- "$APP" > "$ENT" 2>/dev/null
-          python3 - "$ENT" <<'PYTHON'
+          # The simulator uses linker-embedded simulated entitlements. Do not
+          # replace Xcode's signature with restricted device-style entitlements:
+          # launchd rejected that in run 50641195535 (CODESIGNING).
+          xcodebuild -showBuildSettings -project Reel.xcodeproj -scheme Reel -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- |
+            grep -E 'Build settings for action|^[[:space:]]+(CONFIGURATION|SDKROOT|CODE_SIGNING_ALLOWED|CODE_SIGNING_REQUIRED|CODE_SIGN_IDENTITY|CODE_SIGN_ENTITLEMENTS|PRODUCT_BUNDLE_IDENTIFIER|TEST_HOST|BUILT_PRODUCTS_DIR) ='
+          PRODUCTS="$DERIVED/debug/Build/Products/Debug-iphonesimulator"
+          APP="$PRODUCTS/Reel.app"
+          RUNNER="$PRODUCTS/ReelUITests-Runner.app"
+          for bundle in "$APP" "$APP/PlugIns/ReelTests.xctest" "$RUNNER" "$RUNNER/PlugIns/ReelUITests.xctest"; do
+            codesign --verify --strict "$bundle"
+            codesign --display --entitlements :- "$bundle"
+          done
+          # An app ID supplies its own default private Keychain group. Inspect
+          # the generated xcent that Xcode linked into the executable, not a
+          # second signature. The real Keychain XCTest remains mandatory.
+          XCENT="$DERIVED/debug/Build/Intermediates.noindex/Reel.build/Debug-iphonesimulator/Reel.build/Reel.app-Simulated.xcent"
+          python3 - "$APP" "$XCENT" <<'PYTHON'
           import plistlib, sys
           from pathlib import Path
-          path = Path(sys.argv[1])
-          ent = plistlib.loads(path.read_bytes()) if path.stat().st_size else {}
-          app_id = ent.get("application-identifier") or "REELCISIM0.app.reel.onboarding"
-          assert app_id.endswith("app.reel.onboarding"), "Unexpected simulator app identity"
-          ent["application-identifier"] = app_id
-          ent["keychain-access-groups"] = [app_id]
-          path.write_bytes(plistlib.dumps(ent))
+          app, xcent = map(Path, sys.argv[1:])
+          info = plistlib.loads((app / "Info.plist").read_bytes())
+          raw = xcent.read_bytes()
+          ent = plistlib.loads(raw)
+          app_id = ent.get("application-identifier", "")
+          assert app_id.endswith("." + info["CFBundleIdentifier"]), ent
+          assert ent.get("keychain-access-groups", []) in ([], [app_id]), ent
+          assert not ent.get("com.apple.security.application-groups"), ent
+          assert raw in (app / info["CFBundleExecutable"]).read_bytes(), "Xcode xcent missing from simulator executable"
+          print("Xcode simulator app identity:", app_id)
           PYTHON
-          # No certificate, provisioning profile, shared production group or
-          # Release setting is involved. Signed nested bundles remain intact.
-          codesign --force --sign - --entitlements "$ENT" "$APP"
-          codesign --verify --strict "$APP"
-          codesign --display --entitlements :- "$APP" > "$ACTUAL" 2>/dev/null
-          python3 - "$ACTUAL" <<'PYTHON'
-          import plistlib, sys
-          with open(sys.argv[1], "rb") as f:
-              ent = plistlib.load(f)
-          app_id = ent.get("application-identifier")
-          assert app_id and ent.get("keychain-access-groups") == [app_id]
-          print("Debug simulator private Keychain entitlement verified")
-          PYTHON
+          xcrun otool -s __TEXT __entitlements "$APP/Reel"
       - name: Unsigned simulator build (Release)
         if: ${{ needs.ios-plan.outputs.ios_release == 'true' }}
         working-directory: ios
@@ -143,6 +145,12 @@ jobs:
           fi
       - name: Wait for simulator readiness
         run: xcrun simctl bootstatus "$SIMULATOR"
+      - name: Verify Debug simulator app launches
+        run: |
+          APP="$DERIVED/debug/Build/Products/Debug-iphonesimulator/Reel.app"
+          xcrun simctl install "$SIMULATOR" "$APP"
+          xcrun simctl launch "$SIMULATOR" app.reel.onboarding
+          xcrun simctl terminate "$SIMULATOR" app.reel.onboarding
       - name: Run simulator tests
         working-directory: ios
         env:
@@ -153,6 +161,13 @@ jobs:
             targets+=(-only-testing:ReelUITests)
           fi
           xcodebuild test-without-building -project Reel.xcodeproj -scheme Reel -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$DERIVED/debug" "${targets[@]}" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ReelTests.xcresult" CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=-
+      - name: Collect simulator launch diagnostics on failure
+        if: failure()
+        run: |
+          if [[ -n "${SIMULATOR:-}" ]]; then
+            xcrun simctl spawn "$SIMULATOR" log show --last 15m --style compact --predicate '(process == "launchd_sim" OR process == "SpringBoard" OR process == "runningboardd" OR process == "amfid" OR process == "securityd") AND (eventMessage CONTAINS[c] "app.reel.onboarding" OR eventMessage CONTAINS[c] "Reel.app" OR eventMessage CONTAINS[c] "entitlements")' | tail -n 200 || true
+          fi
+          log show --last 15m --style compact --predicate '(process == "taskgated" OR process == "amfid" OR process == "kernel") AND (eventMessage CONTAINS[c] "Reel.app" OR eventMessage CONTAINS[c] "app.reel.onboarding")' | tail -n 100 || true
       - name: Keep failed simulator test results
         if: failure()
         uses: actions/upload-artifact@v7
