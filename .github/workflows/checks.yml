@@ -267,6 +267,7 @@ jobs:
             sudo apt-get install -y postgresql-client
           fi
       - run: npm exec --yes --package=playwright@1.65.2 -- playwright install --with-deps chromium
+        if: ${{ needs.db-plan.outputs.e2e == 'true' }}
       - name: Browser end-to-end
         if: ${{ needs.db-plan.outputs.e2e == 'true' }}
         run: npm run test:e2e

@@ -11,6 +11,7 @@ import {
   isAdditiveMigration,
   isDocumentationOnly,
   isDocumentationPath,
+  isPlannerCoreOnly,
   plannedJobsPassed,
   runCommands,
   scopeFor,
@@ -108,7 +109,7 @@ test('PR job plans are additive and unclassified inputs run Full CI', () => {
       'frontend/src/features/example/api.tsx', 'frontend/src/app/login.tsx',
       'frontend/src/app/friend-team-invite/[token].tsx', 'frontend/src/app/content-admin.tsx',
       'frontend/src/app/moderation.tsx', 'frontend/src/lib/pilot-payment.ts',
-      'scripts/test-suites.mjs', 'scripts/ci-checks.mjs', 'scripts/ci-checks.test.mjs']
+      'scripts/test-suites.mjs']
       .map((path) => [path, ['full', 'audit', 'database_needed', 'upgrade_needed'],
         ['ios_app', 'ios_ui', 'ios_release', 'native_extension']]),
     // Native build inputs are App-Full plus native-extension, never iOS.
@@ -240,8 +241,9 @@ test('macOS jobs, scripts allowlist, .github split, inert and test-only paths st
   const selected = (paths) => scopeKeys.filter((key) => scopeFor(paths)[key]);
   const appFull = ['full', 'static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
     'ai_gateway', 'e2e', 'web_security', 'database_needed', 'upgrade_needed'];
-  // S1: App-Full without macOS; iOS workflow selects iOS only.
-  assert.deepEqual(selected(['scripts/ci-checks.mjs']), appFull);
+  // S1: App-Full without macOS; iOS workflow selects iOS only. The planner
+  // itself is covered by the planner-core-only test below.
+  assert.deepEqual(selected(['scripts/test-suites.mjs']), appFull);
   assert.deepEqual(selected(['.github/workflows/ios-app.yml']), ['ios_app', 'ios_ui', 'ios_release']);
   assert.deepEqual(selected(['.github/workflows/checks.yml']),
     ['full', 'static', 'edge', 'audit', 'export_native', 'export_web', 'legacy', 'ai_gateway',
@@ -304,6 +306,62 @@ test('macOS jobs, scripts allowlist, .github split, inert and test-only paths st
   // Additive mixing: iOS-only plus App-selective stays selective.
   assert.deepEqual(selected(['ios/Reel/Auth/AuthService.swift', 'backend/app/llm/service.py']),
     ['ai_gateway', 'ios_app', 'ios_ui', 'ios_release']);
+});
+
+test('Planner-core-only diffs skip browser E2E and keep every other check', () => {
+  const scopeKeys = ['full', 'static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
+    'ai_gateway', 'native_extension', 'e2e', 'web_security', 'ios_app', 'ios_ui', 'ios_release',
+    'database_needed', 'upgrade_needed'];
+  const selected = (paths) => scopeKeys.filter((key) => scopeFor(paths)[key]);
+  // Every App check except browser E2E, plus both database matrices.
+  // `full` stays false so the plan contract keeps meaning a full plan
+  // selects browser E2E too.
+  const plannerOnly = ['static', 'edge', 'audit', 'export_native', 'export_web', 'legacy',
+    'ai_gateway', 'web_security', 'database_needed', 'upgrade_needed'];
+  for (const paths of [
+    ['scripts/ci-checks.mjs'],
+    ['scripts/ci-checks.test.mjs'],
+    ['scripts/ci-checks.mjs', 'scripts/ci-checks.test.mjs'],
+    ['scripts/ci-checks.mjs', 'docs/TESTING.md'],
+    ['scripts/ci-checks.test.mjs', 'docs/migration/phase2a/auth/rules.json', '.gitignore'],
+    ['scripts/ci-checks.mjs', '.github/CODEOWNERS', 'scripts/demo.mjs'],
+  ]) {
+    assert.equal(isPlannerCoreOnly(paths), true, paths.join(','));
+    assert.deepEqual(selected(paths), plannerOnly, paths.join(','));
+    const scope = scopeFor(paths);
+    assert.equal(scope.e2e, false, paths.join(','));
+    assert.equal(scope.web_security, true, paths.join(','));
+    assert.deepEqual(scope.database, databaseMatrices().database, paths.join(','));
+    assert.deepEqual(scope.upgrade, databaseMatrices().upgrade, paths.join(','));
+  }
+  // Anything beyond the planner, its tests and inert paths keeps the
+  // App-Full fallback with browser E2E, macOS included where it already was.
+  for (const paths of [
+    ['scripts/ci-checks.mjs', 'frontend/src/features/socialing/MatchForm.tsx'],
+    ['scripts/ci-checks.mjs', 'scripts/test-suites.mjs'],
+    ['scripts/ci-checks.mjs', 'scripts/test-suite-catalog.mjs'],
+    ['scripts/ci-checks.mjs', 'scripts/local-db.mjs'],
+    ['scripts/ci-checks.mjs', '.github/workflows/checks.yml'],
+    ['scripts/ci-checks.mjs', '.github/workflows/fast-checks.yml'],
+    ['scripts/ci-checks.mjs', 'unknown.txt'],
+    ['scripts/ci-checks.mjs', 'package.json'],
+    [],
+    null,
+  ]) {
+    assert.equal(isPlannerCoreOnly(paths), false, String(paths));
+    assert.equal(scopeFor(paths).e2e, true, String(paths));
+  }
+  // Documentation alone is not planner-core-only and stays light.
+  assert.equal(isPlannerCoreOnly(['docs/TESTING.md']), false);
+  assert.deepEqual(selected(['docs/TESTING.md']), []);
+  assert.equal(scopeFor(['scripts/ci-checks.mjs', 'unknown.txt']).ios_app, true);
+  assert.equal(scopeFor(['scripts/ci-checks.mjs', '.github/workflows/checks.yml']).native_extension, true);
+  // An advanced base or risky migration still forces everything.
+  const diff = { paths: ['scripts/ci-checks.mjs'], riskyMigration: false };
+  assert.equal(scopeForPullRequest(diff, true).e2e, true);
+  assert.equal(scopeForPullRequest(diff, true).ios_app, true);
+  assert.equal(scopeForPullRequest({ ...diff, riskyMigration: true }, false).e2e, true);
+  assert.equal(scopeForPullRequest(diff, false).e2e, false);
 });
 
 test('An advanced base forces Full CI except for documentation-only diffs', () => {
@@ -533,7 +591,7 @@ test('Planner output contract rejects missing, malformed and inconsistent output
   assert.deepEqual(expectedJobsForGate('ios', { ios_app: 'false', ios_ui: 'false', ios_release: 'false' }),
     { 'ios-plan': true, 'ios-build': false });
   // `full` constrains the App checks only; native-extension is independent.
-  const appFullNoNative = outputsFor(['scripts/ci-checks.mjs']);
+  const appFullNoNative = outputsFor(['scripts/test-suites.mjs']);
   assert.equal(appFullNoNative.full, 'true');
   assert.equal(appFullNoNative.native_extension, 'false');
   assert.equal(validatePlanOutputs(appFullNoNative, 'app'), appFullNoNative);
@@ -547,6 +605,39 @@ test('Planner output contract rejects missing, malformed and inconsistent output
   });
   assert.throws(() => validatePlanOutputs({ ...appFullNoNative, web_security: 'false' }, 'app'), /every App check/);
   assert.throws(() => validatePlanOutputs({ ...appFullNoNative, database_needed: 'false' }, 'app'), /every App check/);
+  // A full plan may never quietly drop browser E2E; the planner-core-only
+  // selection is expressed as full=false with individual checks instead.
+  assert.throws(() => validatePlanOutputs({ ...appFullNoNative, e2e: 'false' }, 'app'), /every App check/);
+  const plannerOnly = outputsFor(['scripts/ci-checks.mjs', 'docs/TESTING.md']);
+  assert.equal(plannerOnly.full, 'false');
+  assert.equal(plannerOnly.e2e, 'false');
+  assert.equal(plannerOnly.web_security, 'true');
+  assert.equal(validatePlanOutputs(plannerOnly, 'app'), plannerOnly);
+  // The aggregate gate still requires the e2e job, because pilot web
+  // security runs inside it; only the browser step is a planned skip.
+  assert.deepEqual(expectedJobsForGate('app', plannerOnly), {
+    'db-plan': true,
+    quality: true,
+    database: true,
+    'ai-gateway': true,
+    'native-extension': false,
+    e2e: true,
+  });
+  assert.deepEqual(expectedJobsForGate('database', plannerOnly), {
+    'db-plan': true,
+    'database-integration-shards': true,
+    'database-upgrade-shards': true,
+  });
+  const plannerResults = {
+    'db-plan': { result: 'success' }, quality: { result: 'success' },
+    database: { result: 'success' }, 'ai-gateway': { result: 'success' },
+    'native-extension': { result: 'skipped' }, e2e: { result: 'success' },
+  };
+  assert.equal(plannedJobsPassed(plannerResults, expectedJobsForGate('app', plannerOnly)), true);
+  assert.equal(plannedJobsPassed(
+    { ...plannerResults, e2e: { result: 'skipped' } },
+    expectedJobsForGate('app', plannerOnly),
+  ), false);
   for (const invalid of [
     {},
     { ...docs, static: undefined },
@@ -620,6 +711,15 @@ test('Workflow files keep the planner and aggregate-gate contract', () => {
   }
   assert.match(fast, /concurrency:/);
   assert.match(fast, /cancel-in-progress: true/);
+  // Browser E2E and pilot web security are separate plan outputs: the e2e
+  // job runs when either is selected, but each step follows its own output,
+  // so a planner-core-only plan (e2e=false, web_security=true) runs web
+  // security without the browser journeys.
+  assert.ok(checks.includes(
+    "if: ${{ needs.db-plan.outputs.e2e == 'true' || needs.db-plan.outputs.web_security == 'true' }}",
+  ), 'e2e job runs for browser E2E or web security');
+  assert.match(checks, /- name: Browser end-to-end\n        if: \$\{\{ needs\.db-plan\.outputs\.e2e == 'true' \}\}/);
+  assert.match(checks, /- name: Pilot web security\n        if: \$\{\{ !cancelled\(\) && needs\.db-plan\.outputs\.web_security == 'true' \}\}/);
 });
 
 test('Suite diagnostics retain structured codes and never copy credential or fixture values', () => {

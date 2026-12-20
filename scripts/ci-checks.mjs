@@ -95,6 +95,27 @@ export function isDocumentationOnly(paths) {
   return Boolean(paths?.length) && paths.every(isDocumentationPath);
 }
 
+// The planner and its own tests are the one core-script change whose
+// browser E2E step cannot observe anything: the browser journeys run the
+// product, not the selection logic, and the pilot web security step in the
+// same job already exercises this file's `run` path. A diff touching only
+// these two files (plus documentation/inert paths) therefore selects every
+// App and database check except browser E2E. Any other core script,
+// workflow, config or product path keeps the App-Full fallback below.
+const plannerCoreScripts = new Set(['scripts/ci-checks.mjs', 'scripts/ci-checks.test.mjs']);
+
+function isInertPath(path) {
+  if (documentation.test(path) || inertPaths.test(path) || scriptInert.has(path)) return true;
+  if (path.startsWith('.github/workflows/')) return /\.(?:md|markdown)$/i.test(path);
+  return path.startsWith('.github/') && !path.startsWith('.github/actions/');
+}
+
+export function isPlannerCoreOnly(paths) {
+  return Boolean(paths?.length)
+    && paths.some((path) => plannerCoreScripts.has(path))
+    && paths.every((path) => plannerCoreScripts.has(path) || isInertPath(path));
+}
+
 const migrations = 'infrastructure/supabase/migrations/';
 
 // Opt in only straightforward additive DDL. Syntax outside these two shapes
@@ -117,6 +138,12 @@ export function scopeFor(paths) {
   // No usable diff (non-PR event, risky migration, advanced base with code,
   // empty diff): select everything, macOS jobs included, as the backstop.
   let full = !paths?.length;
+  // Planner-core-only diffs select the full database/upgrade matrices
+  // without claiming `full`, so the plan contract keeps meaning that a
+  // full plan selects every App check including browser E2E.
+  const plannerCoreOnly = isPlannerCoreOnly(paths);
+  let databaseFull = false;
+  let upgradeFull = false;
   if (full) for (const check of ['native_extension', ...iosChecks]) checks.add(check);
   const selectEverything = () => {
     full = true;
@@ -144,7 +171,13 @@ export function scopeFor(paths) {
     } else if (path.startsWith('.github/')) {
       continue; // CODEOWNERS, templates and other meta files run nothing.
     } else if (scriptCore.has(path)) {
-      full = true;
+      if (plannerCoreOnly) {
+        for (const check of appFullChecks) if (check !== 'e2e') checks.add(check);
+        databaseFull = true;
+        upgradeFull = true;
+      } else {
+        full = true;
+      }
     } else if (scriptStaticOnly.has(path)) {
       checks.add('static');
     } else if (path === 'scripts/cleanup-legacy.mjs' || path === 'scripts/legacy-fixture-plan.sql') {
@@ -235,10 +268,10 @@ export function scopeFor(paths) {
       (full && appFullChecks.includes(check)) || checks.has(check),
     ])),
     full,
-    database_needed: full || database.size > 0,
-    upgrade_needed: full || upgrade,
-    database: full || upgrade ? matrices.database : { include: [{ shard: 1, targets: [...database].join(' ') }] },
-    upgrade: full ? matrices.upgrade : { include: [{ shard: 1, targets: availableNames('upgrade').at(-1) }] },
+    database_needed: full || databaseFull || database.size > 0,
+    upgrade_needed: full || upgradeFull || upgrade,
+    database: full || upgrade || databaseFull ? matrices.database : { include: [{ shard: 1, targets: [...database].join(' ') }] },
+    upgrade: full || upgradeFull ? matrices.upgrade : { include: [{ shard: 1, targets: availableNames('upgrade').at(-1) }] },
   };
 }
 
@@ -458,6 +491,9 @@ function writePlan() {
     ...(isPr ? [`PR head ${markdownCode(CI_HEAD_SHA ?? '')} · base ${markdownCode(CI_BASE_SHA ?? '')}`] : []),
     scope.full ? `Full App checks (${baseAdvanced ? 'base advanced' : 'full event, unclassified/high-risk changes, or no usable diff'}). iOS and native-extension run only when their own inputs changed, or on full events and unclassified paths.` :
       `Selective checks for ${diff.paths.length} changed paths. Unselected jobs have no matching changes.`
+      + (isPlannerCoreOnly(diff.paths)
+        ? ' CI planner-only diff: browser E2E is skipped; web security, every other App check and the database/upgrade matrices run.'
+        : '')
       + (baseAdvanced ? ' Base advanced after branching, but the diff is documentation-only, so light checks run on this test merge.' : ''),
     'Selected: ' + (allChecks.filter((check) => scope[check]).join(', ') || 'documentation and structure')
       + (scope.database_needed ? ', database' : '') + (scope.upgrade_needed ? ', upgrade' : ''),
