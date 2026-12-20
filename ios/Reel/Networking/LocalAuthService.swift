@@ -9,7 +9,7 @@ struct LocalAuthService: AuthService {
     private let rpc: FoundationAPIClient
 
     init(environment: FoundationAPIEnvironment,
-         transport: FoundationAPIClient.Transport = FoundationAPIClient.defaultTransport) throws {
+         transport: @escaping FoundationAPIClient.Transport = FoundationAPIClient.defaultTransport) throws {
         guard environment.baseURL.scheme == "http", environment.baseURL.host == "127.0.0.1",
               environment.baseURL.port == 55321, Self.isPublicKey(environment.publicKey) else {
             throw SessionFailure.configuration
