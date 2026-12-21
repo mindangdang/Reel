@@ -27,12 +27,13 @@ jobs:
             node --input-type=module -e "import {readFileSync} from 'node:fs'; import {failureDiagnostic} from './scripts/local-db.mjs'; console.error(failureDiagnostic({stderr:readFileSync('/tmp/reel-foundation-start.log','utf8')}))"
             exit 1
           fi
-      - name: Reset and test twice
+      - name: Clean installation and forward upgrade
         run: |
           bash infrastructure/foundation/local.sh reset
           bash infrastructure/foundation/local.sh test
-          bash infrastructure/foundation/local.sh reset
+          bash infrastructure/foundation/local.sh upgrade
           bash infrastructure/foundation/local.sh test
       - name: Stop isolated baseline
         if: always()
         run: bash infrastructure/foundation/local.sh stop
+

@@ -10,16 +10,13 @@ import UIKit
 ///
 /// 주의: 흐림 세기를 자리마다 다르게 하는 기능은 공개된 것이 없어서, 시스템 안쪽의 필터(`variableBlur`)를 이름으로 불러 쓴다.
 /// 애플이 자기 앱에서 쓰는 것과 같은 필터이고 여러 앱이 이렇게 쓰지만, 공개 기능이 아니므로 심사에서 문제 삼을 수 있다.
-/// `isEnabled`를 false로 바꾸면 이 필터를 쓰지 않고 예전 방식(`EdgeFade`의 재질 흐림)으로 돌아간다. 필터를 찾지 못해도 그렇게 된다.
+/// 기본값은 Demo·Release와 같은 공개 API(`EdgeFade`)다. 비공개 필터는 개발자가 시각 비교용으로 명시적으로 켰을 때만 쓴다.
 struct ProgressiveBlur: UIViewRepresentable {
-    /// 끄면 공개 기능만 쓰는 예전 방식으로 돌아간다.
-    static let isEnabled = true
     static let isAvailable: Bool = {
-        #if DEBUG
-        // 확인용: `-plainedges YES`로 실행하면 예전 방식으로 보여 준다 (둘을 견줄 때).
-        if UserDefaults.standard.bool(forKey: "plainedges") { return false }
-        #endif
-        return isEnabled && ProgressiveBlurView.makeFilter() != nil
+        // 공개 API가 기본 경로다. 비공개 필터는 명시적인 개발 시각 실험에서만 사용한다.
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: "progressiveblur"), !defaults.bool(forKey: "plainedges") else { return false }
+        return ProgressiveBlurView.makeFilter() != nil
     }()
 
     let edge: VerticalEdge

@@ -14,6 +14,10 @@ cli=(npm exec --offline --package=supabase@3.5.0 -- supabase --workdir "$PWD")
 case "${1:-}" in
   start) "${cli[@]}" start ;;
   reset) "${cli[@]}" db reset --local ;;
+  upgrade)
+    "${cli[@]}" db reset --local --version 202612200001
+    "${cli[@]}" migration up --local
+    ;;
   stop) "${cli[@]}" stop ;;
   test)
     # Fixed local host/port; no URL or remote credentials accepted.
@@ -21,8 +25,10 @@ case "${1:-}" in
     # A local port alone is not authorization to write to an unrelated stack.
     [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.receipt') is not null")" == t ]] || { echo "Foundation marker missing" >&2; exit 1; }
     "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/foundation.sql
+    "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/identity.sql
     node --test tests/shared.test.ts
     node tests/http-smoke.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|test|stop}" >&2; exit 2 ;;
 esac
+
