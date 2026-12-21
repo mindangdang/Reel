@@ -127,6 +127,7 @@ struct InterestsStepView: View {
         .buttonStyle(ChipPressStyle())
         .accessibilityLabel(entry.people.map { tr("\(entry.label), \($0)명이 좋아해요") } ?? entry.label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("foundation-interest-" + entry.id)
     }
 }
 

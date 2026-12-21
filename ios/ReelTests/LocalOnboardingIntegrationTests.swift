@@ -333,7 +333,10 @@ final class LocalOnboardingIntegrationTests: XCTestCase {
     func testLiveLocalVerticalSliceWhenConfigured() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let publicKey = env["REEL_LOCAL_PUBLIC_KEY"], let email = env["REEL_LOCAL_TEST_EMAIL"],
-              let password = env["REEL_LOCAL_TEST_PASSWORD"] else { throw XCTSkip("Requires isolated local Supabase and fresh synthetic account") }
+              let password = env["REEL_LOCAL_TEST_PASSWORD"] else {
+            if env["REEL_LOCAL_LIVE_REQUIRED"] == "1" { XCTFail("Missing live controller fixture"); return }
+            throw XCTSkip("Requires isolated local Supabase and fresh synthetic account")
+        }
         let environment = try FoundationAPIEnvironment(baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")), publicKey: publicKey)
         let store = KeychainSessionStore(service: "reel.tests.live." + UUID().uuidString)
         defer { try? store.clear() }
@@ -363,6 +366,10 @@ final class LocalOnboardingIntegrationTests: XCTestCase {
         XCTAssertNotNil(restarted.photoBytes)
         restarted.complete(); try await wait(restarted)
         XCTAssertEqual(restarted.stage, .ready, restarted.message ?? "")
+        XCTAssertEqual(restarted.intent?.capability.registrationComplete, true)
+        XCTAssertEqual(restarted.intent?.capability.formationAllowed, true)
+        XCTAssertEqual(restarted.intent?.capability.passStatus, "not_started")
+        XCTAssertEqual(restarted.intent?.capability.faceStatus, "not_started")
         XCTAssertEqual(restarted.intent?.capability.matchingEligible, false)
         restarted.setDisclosure(false); try await wait(restarted)
         XCTAssertEqual(restarted.intent?.profile.candidatePhotoDisclosure, false)
