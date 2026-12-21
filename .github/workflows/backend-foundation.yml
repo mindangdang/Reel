@@ -33,6 +33,8 @@ jobs:
           bash infrastructure/foundation/local.sh test
           bash infrastructure/foundation/local.sh upgrade
           bash infrastructure/foundation/local.sh test
+          bash infrastructure/foundation/local.sh upgrade-r1a
+          bash infrastructure/foundation/local.sh test
       - name: Stop isolated baseline
         if: always()
         run: bash infrastructure/foundation/local.sh stop
