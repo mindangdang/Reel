@@ -25,6 +25,15 @@ struct LocalOnboardingRoot: View {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button("로그아웃") { clearCredentials(); controller.signOut() }
                         }
+                        if controller.stage != .withdrawal && controller.stage != .restricted &&
+                            controller.stage != .ready && controller.stage != .review {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("탈퇴 요청") { confirmWithdrawal = true }
+                                    .confirmationDialog("탈퇴를 요청할까요?", isPresented: $confirmWithdrawal) {
+                                        Button("재인증하기", role: .destructive) { controller.prepareWithdrawal() }
+                                    }
+                            }
+                        }
                     }
                 }
                 .safeAreaInset(edge: .top) {
@@ -167,11 +176,13 @@ struct LocalOnboardingRoot: View {
     private var photos: some View {
         OnboardingPage(title: "프로필 사진을 등록해요", subtitle: "일반 프로필 사진이에요. 얼굴 인증 사진과는 별개이며, 합성 이미지만 사용해 주세요.", progress: controller.form.progress(.face)) {
             OnboardingPhoto(size: 160)
-            if controller.intent?.profile.pendingPhotoId != nil {
+            if controller.hasUnconfirmedPhoto || controller.intent?.profile.pendingPhotoId != nil {
                 Text("중단된 업로드가 있어요. 다시 완료하거나 취소할 수 있어요.").font(.footnote)
                 Button("업로드 다시 완료") { controller.uploadPending() }
                 if let id = controller.intent?.profile.pendingPhotoId {
                     Button("중단된 사진 취소", role: .destructive) { controller.deletePhoto(id) }
+                } else {
+                    Button("서버 상태 다시 확인") { controller.refresh() }
                 }
             } else {
                 PhotosPicker(selection: $selection, matching: .images) {
@@ -191,11 +202,13 @@ struct LocalOnboardingRoot: View {
         }
         .task(id: selection) {
             guard let item = selection else { return }
+            let epoch = controller.generation
+            defer { if selection == item { selection = nil } }
             do {
                 guard let data = try await item.loadTransferable(type: Data.self),
                       let image = UIImage(data: data) else { photoError = true; return }
                 try Task.checkCancellation()
-                guard controller.stage == .step(.face) else { return }
+                guard controller.stage == .step(.face), controller.generation == epoch else { return }
                 photoError = false
                 controller.upload(image)
             } catch is CancellationError {} catch { photoError = true }

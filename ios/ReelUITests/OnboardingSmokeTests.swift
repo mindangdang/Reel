@@ -8,7 +8,28 @@ final class OnboardingSmokeTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-fast", "YES", "-clearUnderage", "YES", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
+        app.launchArguments = ["-foundation-demo", "-fast", "YES", "-clearUnderage", "YES", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
+    }
+
+    /// Missing/invalid Local configuration must not fall back to Demo even
+    /// with the old Debug shortcut flags. Explicit Demo exit restores the
+    /// previous test mode so smoke tests remain isolated.
+    func testFoundationModeFailsClosedWithoutPublicKey() {
+        app.launchArguments += ["-foundation-local", "-home", "YES"]
+        app.launchEnvironment["REEL_LOCAL_PUBLIC_KEY"] = "sb_secret_not_a_public_key"
+        defer {
+            app.terminate()
+            app.launchArguments = ["-foundation-demo"]
+            app.launchEnvironment = [:]
+            app.launch()
+            app.terminate()
+        }
+        app.launch()
+        see("로컬 설정을 확인해 주세요")
+        app.terminate()
+        app.launchArguments = ["-home", "YES"] // no local flag on relaunch
+        app.launch()
+        see("로컬 설정을 확인해 주세요")
     }
 
     private func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {

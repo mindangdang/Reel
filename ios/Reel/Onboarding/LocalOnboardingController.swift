@@ -52,7 +52,7 @@ struct LocalMutationJournal {
 final class LocalOnboardingController {
     // This is the same model used by the existing nickname, introduction and
     // interests screens, but its Demo service is intentionally not installed.
-    let form = OnboardingModel(service: UnconnectedOnboardingService())
+    let form = OnboardingModel(service: UnconnectedOnboardingService(), serverDriven: true)
     private let auth: LocalAuthService
     private let session: SessionFoundation
     private let api: FoundationOnboardingAPI
@@ -65,10 +65,11 @@ final class LocalOnboardingController {
     private(set) var photoBytes: Data?
     private(set) var message: String?
     private var account: UUID?
-    private var generation = UUID()
+    private(set) var generation = UUID()
     private var operation: Task<Void, Never>?
     private var pendingBytes: Data?
     private var pendingID: UUID?
+    var hasUnconfirmedPhoto: Bool { pendingBytes != nil || pendingID != nil }
     private var withdrawalChallenge: UUID?
     private var withdrawalKey: UUID?
     private var photoCacheID: UUID?
@@ -80,7 +81,6 @@ final class LocalOnboardingController {
         self.session = SessionFoundation(auth: auth, store: store ?? KeychainSessionStore(service: "app.reel.foundation.local.55321"), clearAccountCache: {})
         self.api = FoundationOnboardingAPI(client: FoundationAPIClient(environment: environment, transport: transport))
         self.defaults = defaults
-        form.serverDriven = true
         form.serverAdvance = { [weak self] step in self?.saveStep(step) }
     }
 
@@ -157,8 +157,26 @@ final class LocalOnboardingController {
             catch {
                 guard generation == epoch, !Task.isCancelled else { return }
                 let detail = Self.safeMessage(error)
+                let beforeStage = stage
+                let beforeRevision = intent?.profile.revision
+                let draftName = form.nickname, draftBio = form.bio, draftRegion = form.region, draftInterests = form.interests
                 if reconcile {
-                    do { try await reload(epoch) }
+                    do {
+                        try await reload(epoch)
+                        // If an unconfirmed profile save did not change server
+                        // revision, keep its draft so an explicit retry uses
+                        // the same payload and UUID. Conflicts show server data.
+                        if case .step(let step) = beforeStage,
+                           [.nickname, .bio, .region, .interests].contains(step),
+                           (error as? FoundationAPIError) == .transientTransport,
+                           intent?.profile.revision == beforeRevision, intent != nil {
+                            route(beforeStage)
+                            form.nickname = draftName
+                            form.bio = draftBio
+                            form.setRegionName(draftRegion)
+                            form.interests = draftInterests
+                        }
+                    }
                     catch {
                         guard generation == epoch else { return }
                         // No previously displayed capability or cached image
@@ -198,6 +216,7 @@ final class LocalOnboardingController {
 
     func signIn(email: String, password: String) {
         guard !busy, email.lowercased().hasSuffix("@example.invalid") else { return }
+        generation = UUID()
         clearScreen(clearJournal: true)
         route(.loading)
         run(reconcile: false) { epoch in
@@ -389,12 +408,13 @@ final class LocalOnboardingController {
     }
 
     func withdraw(email: String, password: String) {
-        guard email.lowercased().hasSuffix("@example.invalid"), let challenge = withdrawalChallenge, let key = withdrawalKey else { return }
+        guard stage == .withdrawal, email.lowercased().hasSuffix("@example.invalid"), let challenge = withdrawalChallenge, let key = withdrawalKey else { return }
         run(reconcile: false) { epoch in
             let auth = self.auth
             try await self.session.reauthenticate { try await auth.signIn(email: email, password: password) }
             try self.check(epoch)
             let result: AccountStatus
+            var freshStatusSession = false
             do {
                 result = try await self.api.mutate("account_deletion_request", body: FoundationOnboardingAPI.Challenge(p_challenge_id: challenge),
                                                    token: self.token(epoch), key: key, as: AccountStatus.self)
@@ -409,6 +429,7 @@ final class LocalOnboardingController {
                     let status = try await self.read("account_status_get", AccountStatus.self, epoch)
                     guard status.deletionRequested else { throw FoundationAPIError.invalidResponse }
                     result = status
+                    freshStatusSession = true
                 } catch { throw error }
             }
             try self.check(epoch)
@@ -416,7 +437,8 @@ final class LocalOnboardingController {
             self.clearScreen(clearJournal: true)
             self.status = result
             self.route(.restricted)
-            try await self.session.clearAfterWithdrawal()
+            if freshStatusSession { try await self.session.logout() }
+            else { try await self.session.clearAfterWithdrawal() }
         }
     }
 

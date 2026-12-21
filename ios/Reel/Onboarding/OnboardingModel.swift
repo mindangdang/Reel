@@ -51,13 +51,14 @@ final class OnboardingModel {
     let service: OnboardingService
     // The local vertical slice owns navigation and persistence; it uses the
     // existing profile screens, never the demo draft or completion flags.
-    var serverDriven = false
+    let serverDriven: Bool
     @ObservationIgnored var serverAdvance: ((OnboardingStep?) -> Void)?
 
-    init(service: OnboardingService? = nil, defaults: UserDefaults = .standard) {
+    init(service: OnboardingService? = nil, defaults: UserDefaults = .standard, serverDriven: Bool = false) {
         self.service = service ?? OnboardingBuild.makeService()
         self.defaults = defaults
-        isUnderageByPass = defaults.bool(forKey: Self.underageKey)
+        self.serverDriven = serverDriven
+        isUnderageByPass = !serverDriven && defaults.bool(forKey: Self.underageKey)
     }
 
     // MARK: PASS 미성년 기록

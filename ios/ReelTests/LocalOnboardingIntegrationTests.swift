@@ -11,6 +11,15 @@ private final class OnboardingMemoryStore: SessionStore, @unchecked Sendable {
     func clear() throws { lock.withLock { saved = nil } }
 }
 
+private actor OnboardingResponseGate {
+    private var waiter: CheckedContinuation<Void, Never>?
+    func hold() async { await withCheckedContinuation { waiter = $0 } }
+    func waiting() -> Bool { waiter != nil }
+    func release() { waiter?.resume(); waiter = nil }
+}
+
+private struct OnboardingTestEnvelope<T: Encodable>: Encodable { let data: T }
+
 @MainActor
 final class LocalOnboardingIntegrationTests: XCTestCase {
     private func domain(_ name: String = UUID().uuidString) -> UserDefaults {
@@ -130,6 +139,77 @@ final class LocalOnboardingIntegrationTests: XCTestCase {
         XCTAssertNil(controller.photoBytes)
     }
 
+    func testAccountSwitchDiscardsLateOldPhotoAndProfile() async throws {
+        let gate = OnboardingResponseGate()
+        let a = UUID(), b = UUID(), photo = UUID()
+        let environment = try FoundationAPIEnvironment(baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")), publicKey: "sb_publishable_mock")
+        let catalog = InterestCategory.all.flatMap(\.items)
+        let png = try LocalProfilePNG.encode(UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { ctx in
+            UIColor.blue.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        })
+        let transport: FoundationAPIClient.Transport = { request in
+            let path = try XCTUnwrap(request.url?.path)
+            let first = request.value(forHTTPHeaderField: "Authorization") == "Bearer a-token"
+            let capability = IdentityCapability(accountId: first ? a : b, authTier: "user", registrationComplete: first,
+                passStatus: "not_started", faceStatus: "not_started", accountState: "normal", profileAllowed: true,
+                formationAllowed: first, matchingEligible: false, missingItems: ["PASS_REQUIRED"])
+            let profile = FoundationProfile(nickname: first ? "계정 A" : nil, intro: first ? "합성 프로필 A" : nil, region: first ? "마포구" : nil,
+                age: nil, gender: nil, verifiedAge: nil, verifiedGender: nil, candidatePhotoDisclosure: true,
+                revision: first ? 1 : 0, interestIds: first ? ["run", "coffee", "book"] : [], photoId: first ? photo : nil, pendingPhotoId: nil)
+            let data: Data
+            var headers: [String: String] = [:]
+            switch path {
+            case "/auth/v1/token":
+                let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: String])
+                let isA = body["email"] == "a@example.invalid"
+                data = try JSONSerialization.data(withJSONObject: ["access_token":isA ? "a-token" : "b-token", "refresh_token":"refresh",
+                    "expires_at":Date().addingTimeInterval(3600).timeIntervalSince1970, "user":["id":(isA ? a : b).uuidString]])
+            case "/rest/v1/rpc/account_status_get":
+                data = Data(#"{"data":{"accountState":"normal","deletionRequested":false}}"#.utf8)
+            case "/rest/v1/rpc/identity_ensure_account", "/rest/v1/rpc/identity_context":
+                data = try JSONEncoder().encode(OnboardingTestEnvelope(data: capability))
+            case "/rest/v1/rpc/interest_catalog":
+                data = try JSONEncoder().encode(OnboardingTestEnvelope(data: catalog))
+            case "/rest/v1/rpc/policy_consent_get":
+                data = Data(#"{"data":[]}"#.utf8)
+            case "/rest/v1/rpc/profile_get":
+                data = try JSONEncoder().encode(OnboardingTestEnvelope(data: profile))
+            case "/rest/v1/rpc/registration_intent_get":
+                data = try JSONEncoder().encode(OnboardingTestEnvelope(data: RegistrationIntent(capability: capability, consents: [], profile: profile,
+                    missingItems: first ? [] : ["CONSENT_REQUIRED"])))
+            case "/functions/v1/profile-photo":
+                XCTAssertTrue(first)
+                await gate.hold() // Deliberately ignores cancellation.
+                data = png; headers = ["Content-Type":"image/png"]
+            case "/rest/v1/rpc/identity_end_session":
+                data = Data(#"{"data":{"revoked":true}}"#.utf8)
+            case "/auth/v1/logout":
+                data = Data()
+            default:
+                XCTFail("Unexpected path: " + path); throw FoundationAPIError.invalidResponse
+            }
+            return (data, try XCTUnwrap(HTTPURLResponse(url: XCTUnwrap(request.url), statusCode: 200, httpVersion: nil, headerFields: headers)))
+        }
+        let controller = try LocalOnboardingController(environment: environment, transport: transport, store: OnboardingMemoryStore(), defaults: domain())
+        controller.signIn(email: "a@example.invalid", password: "synthetic")
+        for _ in 0..<400 {
+            if await gate.waiting() { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let held = await gate.waiting()
+        XCTAssertTrue(held)
+        guard held else { return }
+        controller.signOut(); try await wait(controller)
+        controller.signIn(email: "b@example.invalid", password: "synthetic"); try await wait(controller)
+        await gate.release()
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(controller.stage, .consent)
+        XCTAssertEqual(controller.intent?.capability.accountId, b)
+        XCTAssertEqual(controller.form.nickname, "")
+        XCTAssertNil(controller.photoBytes)
+        XCTAssertNil(controller.form.photo)
+    }
+
     private func wait(_ controller: LocalOnboardingController) async throws {
         for _ in 0..<400 {
             if !controller.busy { return }
@@ -176,8 +256,30 @@ final class LocalOnboardingIntegrationTests: XCTestCase {
         XCTAssertEqual(restarted.intent?.capability.matchingEligible, false)
         restarted.setDisclosure(false); try await wait(restarted)
         XCTAssertEqual(restarted.intent?.profile.candidatePhotoDisclosure, false)
-        restarted.signOut(); try await wait(restarted)
-        XCTAssertNil(restarted.photoBytes)
+        // Session + completed intent restored from Keychain after restart.
+        let completed = try LocalOnboardingController(environment: environment, store: store, defaults: defaults)
+        completed.restore(); try await wait(completed)
+        XCTAssertEqual(completed.stage, .ready)
+        XCTAssertNotNil(completed.photoBytes)
+        completed.edit(.step(.face))
+        let replacement = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { ctx in
+            UIColor.green.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+        }
+        let oldID = try XCTUnwrap(completed.intent?.profile.photoId)
+        completed.upload(replacement); try await wait(completed)
+        let newID = try XCTUnwrap(completed.intent?.profile.photoId)
+        XCTAssertNotEqual(oldID, newID)
+        completed.deletePhoto(newID); try await wait(completed)
+        XCTAssertEqual(completed.stage, .step(.face))
+        XCTAssertNil(completed.photoBytes)
+        completed.upload(image); try await wait(completed)
+        XCTAssertEqual(completed.stage, .ready)
+        completed.prepareWithdrawal(); try await wait(completed)
+        XCTAssertEqual(completed.stage, .withdrawal)
+        completed.withdraw(email: email, password: password); try await wait(completed)
+        XCTAssertEqual(completed.stage, .restricted)
+        XCTAssertEqual(completed.status?.deletionRequested, true)
+        XCTAssertNil(completed.photoBytes)
         XCTAssertNil(try store.load())
     }
 }

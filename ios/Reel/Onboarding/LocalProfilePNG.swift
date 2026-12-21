@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 // Redraw oriented pixels into an opaque, bounded raster. ImageIO can add
 // ancillary chunks even without input metadata, so retain only IHDR/IDAT/IEND.
+@MainActor
 enum LocalProfilePNG {
     static let maxBytes = 5 * 1024 * 1024
 
