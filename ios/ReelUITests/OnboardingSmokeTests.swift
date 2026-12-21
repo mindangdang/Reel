@@ -252,7 +252,9 @@ final class OnboardingSmokeTests: XCTestCase {
             let row = app.switches["foundation-consent-" + policy]
             XCTAssertTrue(row.waitForExistence(timeout: 10))
             if policy == "disclosure" {
-                XCTAssertFalse(app.buttons["다음"].firstMatch.isEnabled)
+                tap("다음")
+                see("먼저 동의를 확인해요")
+                XCTAssertFalse(app.textFields["foundation-region"].exists)
             }
             if row.value as? String == "0" { row.tap() }
         }
@@ -320,7 +322,9 @@ final class OnboardingSmokeTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Synthetic A"].exists)
         XCTAssertEqual(app.switches["foundation-consent-terms"].value as? String, "1")
         XCTAssertEqual(app.switches["foundation-consent-disclosure"].value as? String, "0")
-        XCTAssertFalse(app.buttons["다음"].firstMatch.isEnabled)
+        tap("다음")
+        see("먼저 동의를 확인해요")
+        XCTAssertFalse(app.textFields["foundation-region"].exists)
         tap("로그아웃")
         see("Reel 로컬 로그인", timeout: 30)
     }
@@ -335,13 +339,18 @@ final class OnboardingSmokeTests: XCTestCase {
         app.launchArguments = ["-foundation-local", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
         app.launchEnvironment = ["REEL_LOCAL_PUBLIC_KEY": key]
         app.launch()
+        // A failed preceding UI test can leave its real session in Keychain.
+        let logout = app.buttons["로그아웃"].firstMatch
+        if logout.exists { tap("로그아웃") }
+        see("Reel 로컬 로그인", timeout: 30)
         enterLiveCredentials(email: email, password: password)
         tap("로그인 / 가입")
         see("계정 이용이 제한됐어요", timeout: 30)
         see("미성년 상태")
         tap("탈퇴 요청")
         see("탈퇴 요청을 확인해요")
-        XCTAssertFalse(app.buttons["재인증하고 탈퇴 요청"].isEnabled)
+        tap("재인증하고 탈퇴 요청")
+        see("탈퇴 요청을 확인해요")
         enterLiveCredentials(email: email, password: password)
         tap("재인증하고 탈퇴 요청")
         see("탈퇴 요청이 접수됐어요", timeout: 30)
