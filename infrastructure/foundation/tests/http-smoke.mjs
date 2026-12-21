@@ -108,6 +108,7 @@ const waitMs = Math.max(0, claims.exp * 1000 - Date.now() + 35000);
 assert.ok(waitMs < 120000, 'local fixture expiry unexpectedly long');
 await sleep(waitMs);
 await reject(await rpc('identity_context', expiring.access_token), 'expired JWT accepted', 401);
+await reject(await rpc('registration_intent_get', expiring.access_token), 'expired profile JWT accepted', 401);
 const renewed = await success(await call('/auth/v1/token?grant_type=refresh_token', anon, null, { refresh_token: expiring.refresh_token }), 'refresh expired JWT');
 assert.equal((await read(renewed.access_token)).accountId, ep.accountId);
 console.log('Local real JWT, identity isolation, capability, expiry, refresh and logout PASS');
