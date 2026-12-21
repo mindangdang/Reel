@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
+import {fixturePNG} from './png-fixture.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 const config = JSON.parse(execFileSync('npm', ['exec', '--offline', '--package=supabase@3.5.0', '--', 'supabase', '--workdir', process.cwd(), 'status', '-o', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
 const base = 'http://127.0.0.1:55321';
@@ -70,6 +71,15 @@ function fixture(account, values, revoked = false) {
     stdio: ['pipe','ignore','ignore'],
   });
 }
+// Owner decisions add current required consent and real committed photo to
+// matching gate; retain the existing independent PASS/face assertions.
+for(const policy of ['terms','privacy','location','disclosure']){
+ await success(await rpc('policy_consent_record',a.access_token,{p_policy_id:policy,p_version:'local-v1',p_granted:true,p_idempotency_key:randomUUID()}),'consent fixture');
+}
+const photoId=(await success(await rpc('profile_photo_reserve',a.access_token,{p_idempotency_key:randomUUID()}),'reserve fixture')).data.photoId;
+const uploaded=await fetch(base+'/functions/v1/profile-photo?photoId='+photoId,{method:'POST',headers:{apikey:anon,authorization:'Bearer '+a.access_token,'content-type':'image/png'},body:fixturePNG()});
+assert.ok(uploaded.ok,'upload fixture HTTP '+uploaded.status);
+await success(await rpc('profile_photo_commit',a.access_token,{p_photo_id:photoId,p_idempotency_key:randomUUID()}),'commit fixture');
 fixture(aa.accountId, 'registration_complete=true');
 let c = await read(a.access_token);
 assert.equal(c.authTier, 'user');
