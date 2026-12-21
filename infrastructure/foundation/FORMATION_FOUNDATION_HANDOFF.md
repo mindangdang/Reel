@@ -1,5 +1,17 @@
 # R2-0 — durable outbox and invitation token foundation
 
+> **R1-E status note (2026-12-22):** The execution-status and
+> remaining-blocker statements below describe the pre-merge state and
+> are superseded by later evidence: PR #88 head `4f91938` checks
+> 16/16 success and PR #89 Foundation clean/upgrade regression PASS.
+> R1 `LOCAL_COMPLETE` and invite-token transport A (URL fragment)
+> are recorded in `docs/migration/06_EXECUTION_ROADMAP.md` §4.9.1 and
+> decision-register §11 (effective when the R1-E PR merges). This
+> remains a local contract only: official B6 completion, public
+> endpoint rate-limit implementation (R2-A scope), production key
+> custody, phone retention, worker identity/recovery, APNs fence,
+> and real providers (R8) are still outstanding.
+
 > The .006 follow-up section below supersedes earlier .005-only descriptions of retry cap, delivery secret storage, typed intent and inbox. Execution remains unverified.
 
 Original base `fd026ccea9789d5c1e84dea123b4ecea7342a10f`; follow-up base main `2351ab99593ea3f286171a7752e949b577fe5cc7` (#86 merged).

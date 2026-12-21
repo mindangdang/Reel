@@ -513,4 +513,32 @@ PARTIALLY_RESOLVED 18/OPEN 2/DEFERRED 1, INV-01~33. 재정의와
 
 집계 변화 없음: Feature·Contract·OD·INV 총수는 유지하고
 부분 해소와 확정 기록만 추가한다. 공식 Phase/Gate 상태 승격은
-없으며 R2 착수 게이트(R1 `LOCAL_COMPLETE` + B6 계약)는 유지한다.
+없으며 R2 착수 게이트(R1 `LOCAL_COMPLETE` + B6 계약)는 유지한다(2026-12-21 시점 기록; 게이트 충족은 §11).
+
+## 11. 초대 토큰 운반 방식 A와 R1 잔여 이관 (2026-12-22 Owner 확정)
+
+### 토큰 운반 A — URL fragment
+
+- 확정 정책: 초대 토큰은 초대 링크의 **URL fragment로만** 운반한다.
+  URL path/query, 알림 페이로드, 서버 로그, referrer에 토큰을 남기지
+  않는다. 클라이언트(앱·웹 랜딩)는 fragment를 추출해 보호된 요청
+  본문으로만 제출하며, 명시적 수락 제출은 인증된 요청으로 한다.
+  링크 열람·가입만으로 자동 수락하지 않는 Q2 원칙은 그대로다.
+  전화번호의 URL·알림 페이로드 운반 금지는 유지한다.
+- 영향: 01 §2.2, 03 C-08/C-15/C-25·§4.1 ID 스코핑, 05 4-1/4-7,
+  TEAM-01/03/04, [r2-implementation-handoff.md](../../r2-implementation-handoff.md) §3.2.
+  R2-0(PR #88) 로컬 토큰 primitive와 함께 B6 로컬 outbox·토큰
+  계약을 구성한다. 공식 B6(2B-06) 완료나 Gate 2/3 통과가 아니다.
+  공개 endpoint rate-limit·열거 방지 메커니즘은 R2-A 구현 범위이며
+  수치는 PSD-07대로 설정으로 분리한다.
+
+### R1 잔여 이관 승인
+
+- 확정: R1-D 증거의 PARTIAL 항목(일반 Home 미연동, 사진
+  reserve/upload 중단·mutation 응답 유실·revision 충돌·JWT 만료·
+  네트워크 끊김의 실제 UI 검증 NOT_RUN)은 R1 `LOCAL_COMPLETE`
+  판정을 막지 않고 R2-E(연동·상태 반영)/R2-F(실제 UI 검증)로
+  이관한다. 이관 항목을 PASS나 완료로 기록하지 않는다.
+- 영향: [06 §4.9.1](../../06_EXECUTION_ROADMAP.md) 인수 대조·이관표,
+  r2-implementation-handoff §4 R2-E/R2-F. 실제 공급자는 R8, 공식
+  3-12 인수는 R9로 유지한다.
