@@ -23,6 +23,46 @@ async function account(){
 }
 function sql(input){return execFileSync('psql',['-X','-h','127.0.0.1','-p','55322','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-qAt'],{
  env:{PATH:process.env.PATH,PGPASSWORD:'postgres',PGCONNECT_TIMEOUT:'5',PGSSLMODE:'disable'},input,encoding:'utf8'}).trim();}
+// R1-C client order: status before account creation, then independent
+// partial saves and process-relaunch style Auth refresh, without demo flags.
+async function verticalSlice(){
+ const credentials={email:'synthetic-'+key()+'@example.invalid',password:key()};
+ assert.ok((await req('/auth/v1/admin/users',admin,{...credentials,email_confirm:true},'POST','application/json',admin)).ok);
+ let session=await (await req('/auth/v1/token?grant_type=password',null,credentials)).json();
+ let t=session.access_token;
+ await no(await rpc('account_status_get',t),404,'RESOURCE_NOT_FOUND');
+ const c=await ok(await rpc('identity_ensure_account',t),'vertical ensure');
+ assert.equal(c.registrationComplete,false);
+ assert.equal((await ok(await rpc('account_status_get',t),'vertical status')).accountState,'normal');
+ const policies=await ok(await rpc('policy_consent_get',t),'vertical policy list');
+ for(const policy of policies.filter(p=>p.required)){
+  await ok(await rpc('policy_consent_record',t,{p_policy_id:policy.policyId,p_version:policy.version,p_granted:true,p_idempotency_key:key()}),'vertical consent');
+ }
+ let draft=await ok(await rpc('registration_intent_get',t),'vertical consent checkpoint');
+ assert.ok(!draft.missingItems.includes('CONSENT_REQUIRED'));
+ for(const patch of [{region:'마포구'},{nickname:'합성계정'},{intro:'합성 테스트 프로필입니다'},{interestIds:['coffee','run','book']}]){
+  await ok(await rpc('profile_save',t,{p_patch:patch,p_revision:draft.profile.revision,p_idempotency_key:key()}),'vertical partial save');
+  draft=await ok(await rpc('registration_intent_get',t),'vertical checkpoint');
+ }
+ const res=await req('/auth/v1/token?grant_type=refresh_token',null,{refresh_token:session.refresh_token});assert.ok(res.ok);
+ session=await res.json();t=session.access_token;
+ draft=await ok(await rpc('registration_intent_get',t),'vertical relaunch');
+ assert.equal(draft.profile.nickname,'합성계정');
+ assert.deepEqual(draft.missingItems,['PHOTO_REQUIRED']);
+ const {photoId}=await ok(await rpc('profile_photo_reserve',t,{p_idempotency_key:key()}),'vertical reserve');
+ const path='/functions/v1/profile-photo?photoId='+photoId,png=swiftPNG();
+ assert.ok((await req(path,t,png,'POST','image/png')).ok);
+ assert.equal((await ok(await rpc('profile_get',t),'vertical pending')).pendingPhotoId,photoId);
+ await ok(await rpc('profile_photo_commit',t,{p_photo_id:photoId,p_idempotency_key:key()}),'vertical commit');
+ const completed=await ok(await rpc('registration_complete',t,{p_idempotency_key:key()}),'vertical complete');
+ assert.equal(completed.registrationComplete,true);assert.equal(completed.matchingEligible,false);
+ assert.equal(completed.passStatus,'not_started');assert.equal(completed.faceStatus,'not_started');
+ const after=await ok(await rpc('registration_intent_get',t),'vertical completed resume');
+ assert.equal(after.capability.registrationComplete,true);assert.deepEqual(after.missingItems,[]);
+ assert.deepEqual(Buffer.from(await (await req(path,t,undefined,'GET','image/png')).arrayBuffer()),png);
+ console.log('R1-C real-JWT vertical checkpoints passed');
+}
+await verticalSlice();
 const a=await account(),b=await account(),t=a.token,u=b.token;
 const resume=t=>rpc('registration_intent_get',t);
 const save=(t,patch,revision,id=key())=>rpc('profile_save',t,{p_patch:patch,p_revision:revision,p_idempotency_key:id});

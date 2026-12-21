@@ -1,7 +1,7 @@
 # R2-0 — durable outbox and invitation token foundation
 
-Base main `fd026ccea9789d5c1e84dea123b4ecea7342a10f` (#83 after #85).
-Owner decisions R2 Q1–Q7 (2026-12-21, #87 head `8145bde`) applied only
+Original base `fd026ccea9789d5c1e84dea123b4ecea7342a10f`; follow-up base main `2351ab99593ea3f286171a7752e949b577fe5cc7` (#86 merged).
+Owner decisions R2 Q1–Q7 (2026-12-21, #87 merged) applied only
 where relevant to this primitive. Gate 2a isolated local; not B6 completion,
 R2-A authorization, Phase 4 entry, Gate GO or production deployment.
 R1-C/D remain independent; no Swift/HTTP/profile/identity change.
@@ -23,8 +23,7 @@ pending intents are claimable. No generic JSON payload.
 
 `LocalWorkerPort` implements the existing `WorkerPort` through injected
 private transactions; `runLocalWorkerOnce` is a deterministic local driver.
-It maps unknown to retry, accepted/rejected to terminal processing; SQL also
-accepts transient explicitly. If authorization changes on an unknown result,
+The local DB adapter `local-worker-db.ts` maps the existing private SQL primitives to `LocalWorkerTransactions` using a bound scalar executor. Every invocation must commit independently. The driver maps unknown/transient to retry, accepted/rejected to terminal processing. If authorization changes on an unknown result,
 the committed unauthorized result is ack-only recoverable after lease expiry.
 The fake effect is **not** a sent SMS/Push fact or externally exactly-once
 delivery. DB transaction IDs are internal enforcement metadata, not API fields.
@@ -149,11 +148,7 @@ permanent failure; account epoch/revocation; expiration/reissue/cancel,
 preview/consume rollback/concurrent consume, permissions and storage
 nonexposure. No provider or product domain fixture endpoints.
 
-At submission: Node shared/PNG tests 40/40 PASS; shell and Node syntax checks
-PASS. Local preflight lacks psql, pinned CLI/Docker; isolated CI results not
-yet observed. New DB scenarios and clean/upgrade regressions are **pending**,
-not PASS. Confirm exact PR head CI (Backend foundation, app-checks, ios-app)
-before merge or consuming the primitives for R2-A.
+Follow-up evidence: original CI job 156703445456 applied .005 and passed shared/PNG (40/40) and R1 real-JWT checks, then failed before the first Formation SQL assertion. The original harness suppressed stderr, so the PostgreSQL root cause is not established. The follow-up adds allowlisted stage/class/SQLSTATE diagnostics, an unbound nonsecret connection probe, effective logging settings verification and a nonsecret extended-protocol probe. Protected PGOPTIONS remain mandatory for all fixture/token statements. Diagnostic helper unit test and original diagnostic-only syntax check passed locally. Follow-up adapter tests, actual DB/HTTP, clean/upgrade regressions and CI are NOT_RUN locally: pinned CLI unavailable, loopback denied, isolated initdb failed shared-memory permission, then local executor disconnected. Confirm exact PR head CI before merge or consuming the primitives for R2-A.
 
 Remaining blockers: R1 LOCAL_COMPLETE; B6 local contract review, domain
 authorization/delivery intent/nonmember recipient, token transport/secret

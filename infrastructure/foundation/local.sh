@@ -56,7 +56,7 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.receipt') is not null")" == t ]] || { echo "Foundation marker missing" >&2; exit 1; }
     "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/foundation.sql
     "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/identity.sql
-    node --test tests/shared.test.ts tests/png-validation.test.ts
+    node --test tests/shared.test.ts tests/png-validation.test.ts tests/pg-diagnostic.test.mjs tests/local-worker.test.mjs
     node tests/http-smoke.mjs
     node tests/profile-http.mjs
     node tests/formation-db.mjs

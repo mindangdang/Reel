@@ -226,7 +226,7 @@ R Wave는 A/B/C 분석·설계 패키지를 대체하지 않는다. B3~B9 잔여
 |---|---|---|---|---|---|
 | **R0 / Phase 2C Foundation 안정화** | 격리 로컬 Clean Baseline, 공통 schema/migration, guard/receipt/outbox, 인증·인가/API/worker 골격, Swift API Client, CI·seed·관측 골격. 2C-02~2C-05, 2C-08~2C-10 로컬 부분 | Gate 2a, PR #78 foundation | **R0-1/R1-A 병렬 수행 완료분은 PR #78·#81로 병합**(§2 증거). 잔여는 B6 outbox·토큰 계약(R2 생산자 전 확정), B8 잠정 baseline, seed·관측 골격이며 R0 완료로 표시하지 않는다. Muse는 B3/B6/B8 Slice 입력·테스트 시나리오 정합화 | Codex 주도, Muse 문서·시나리오 | 로컬 reset 반복·클린 설치·RLS/grants·receipt/outbox·Swift client 실행 테스트 증거. 원격 프로비저닝·공급자 호출 없음. Gate 3 아님 |
 | **R1 / Phase 3 내부 계정·인증·프로필** | 계정·Auth·RLS·capability·Keychain·세션, 동의·프로필·지역·관심사·사진 저장, SwiftUI 온보딩 로컬 API 연결. 3-1~3-11 내부 부분(3-9는 인터페이스·폴백만) | R0 공통 경계, B3/B4/B9 R1 입력 | R1-A 병합 완료. **R1-B(Codex 프로필 백엔드) 진행 중, R1-C는 R1-B 병합 이후 착수**, R1-D는 R1-C 이후, R1-E는 구현 증거 확정 후. 계약·미결정 분류는 [r1-contract-handoff.md](r1-contract-handoff.md) | Codex 구현·검증, Muse 정책 추적·시나리오·정합화 | §4.9.1 R1-A~R1-E 로컬 인수 충족. 실제 Google/Apple·SMS·PASS·얼굴·AI와 3-12는 R8/R9 |
-| **R2 / Phase 4 초대·팀 구성** | 초대 링크·명시 수락·선택·복수 팀(≤4)·팀 프로필/조건 초안·안전·딥링크·알림 인박스 내부 여정. 4-1~4-4, 4-6, 4-7, 4-9~4-11 내부 부분 | R1 `LOCAL_COMPLETE`, B6 outbox·토큰 계약, OD-02/09 Slice 잔여 | B7 웹 결정 조사, R3 원장 계약 준비와 병렬 가능 | Codex 구현·동시성, Muse 정책·시나리오 | 초대→수락 대기→선택→복수 팀 로컬 E2E, 상한·중복 쌍·해체·차단·열거 방지 검증. SMS/APNs 실제 발송과 4-12는 R8/R9 |
+| **R2 / Phase 4 초대·팀 구성** | 초대 링크·명시 수락·선택·복수 팀(≤4)·팀 프로필/조건 초안·승인·안전·딥링크·알림 인박스 내부 여정(R2 Q1~Q7 입력). 4-1~4-4, 4-6, 4-7, 4-9~4-11 내부 부분 | R1 `LOCAL_COMPLETE`, B6 outbox·토큰 계약 (R2 Q1~Q7 정책 입력은 2026-12-21 확정) | B7 웹 결정 조사, R3 원장 계약 준비와 병렬 가능 | Codex 구현·동시성, Muse 정책·시나리오 | 초대→수락 대기→선택→복수 팀 로컬 E2E, 상한·중복 쌍·해체·차단·열거 방지 검증. SMS/APNs 실제 발송과 4-12는 R8/R9 |
 | **R3 / Phase 5 Credit Ledger** | append-only 원장, Available/Held, 예치 승인≠실행, 라운드별 hold, 반환·몰수 intent, dedupe·projection. 2C-04, 5-1·5-5·6-4 원장 부분 | R1 계정 경계, B5 Delta, OD-04 수치 또는 비활성 정책 분기 | R2 후반·R4 후보/투표 계약 준비와 병렬 가능하나 예치 결합은 R3 계약 후 | Codex 주도, Muse 정책·정합화 | 중복·음수·부분 예치 불가, 잔액=분개 합, 실패 receipt/replay, 독립 폐쇄 그래프 증거 축적. R-04/GAP-027 최종 폐쇄는 실제 증거 종합 후 |
 | **R4 / Phase 5 Matching Engine** | 조건 승인, 후보, Q11 팀 찬성, Q12 매칭 시작 예치, Q13 배정·Group·Appointment 자동 성립, 운영 골격. 5-1~5-7 내부 부분(5-6은 인터페이스·폴백만) | R2 팀, R3 원장, PD-Q11/Q12/Q13 Slice 결정, PASS·얼굴 상태 모델 | B7 웹, R5 채팅 계약 준비와 병렬 가능 | Codex 알고리즘·TX·검증, Muse 정책·시나리오 | 후보→투표→팀 찬성→배정→자동 성립 로컬 E2E, 일정 충돌·공유 구성원·차단 제외·미배정 반환 검증. 실제 PASS·얼굴·AI와 5-8은 R8/R9 |
 | **R5 / Phase 6 그룹·채팅·약속** | 그룹 수명, 채팅·Moment·미디어 내부 저장, 약속 세부 조율·추천 인터페이스, 홈·설정. 6-1~6-3, 6-6, 6-7, 6-9 내부 부분 | R4 Group/Appointment, B9 보존·공개 범위 Slice 입력, PD-Q13-2 또는 비활성 분기 | R6 정산 계약, R7 웹 표면 준비와 병렬 가능 | Codex 구현·보안, Muse 정책·시나리오 | 비구성원·차단·Group 종료 접근 차단, 채팅/Moment·약속 조율 로컬 E2E. MapKit 표시는 내부 구현, 외부 장소·교통 공급자와 운영 미디어 검증은 R8/R9 |
@@ -405,7 +405,7 @@ Codex 담당:
 
 1. **Codex R1-B 프로필 백엔드 진행 중**: 동의·프로필·지역·관심사·사진 저장. [r1-contract-handoff.md](r1-contract-handoff.md) §3·§8의 R1 Q1-A~Q6-B 확정 계약 범위에서 구현하고, 잔여 미결정 분기는 임의 확정하지 않는다. 실제 공급자·원격 환경은 건드리지 않는다.
 2. **R1-C는 R1-B 병합 이후 착수**하고, R1-D 내부 E2E·보안 검증과 R1-E 정본 정합화가 뒤따른다. R1 전체 `LOCAL_COMPLETE`는 R1-A~R1-E 로컬 인수 충족 후에만 표시한다.
-3. R1을 닫은 뒤 R2로 진행한다. B6 outbox·토큰 계약은 R2 생산자보다 먼저 확정하고, R2 선행 입력·잔여 결정은 handoff §6을 따른다. B7 웹 결정은 R2~R6과 병렬로 진행한다.
+3. R1을 닫은 뒤 R2로 진행한다. B6 outbox·토큰 계약은 R2 생산자보다 먼저 확정하고, R2 정책 입력은 r2-implementation-handoff.md §2의 Q1~Q7 확정 기록을 따른다. R2 착수 게이트는 유지한다. B7 웹 결정은 R2~R6과 병렬로 진행한다.
 4. Gate 2(B10)는 B3~B9 잔여와 Slice 증거를 종합해 R8 전에 판정한다. C1 프로비저닝과 실제 공급자 연결은 별도 Owner 승인 전까지 착수하지 않는다.
 
 ## 10. 유지보수 규칙

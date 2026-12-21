@@ -325,7 +325,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Reel-Info.plist";
+				INFOPLIST_FILE = "Reel-Debug-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Reel;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Reel은 본인 확인 사진과 짧은 일상 영상을 찍을 때 카메라를 사용합니다.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Reel은 가까운 팀을 찾을 때 현재 위치를 사용합니다. 다른 사람에게는 구 이름만 보입니다.";

@@ -2,14 +2,14 @@
 import type { OutboxIntent, WorkerPort } from './shared.ts';
 
 export type LocalClaim = { intent: OutboxIntent; fence: string; committed: boolean };
-type Result = 'accepted' | 'unknown' | 'rejected';
+export type LocalWorkerResult = 'accepted' | 'unknown' | 'transient' | 'rejected';
 
 // Each implementation call MUST be its own committed DB transaction.
 // Only trusted private DB connections can implement these methods.
 export interface LocalWorkerTransactions {
   claim(leaseSeconds: number): Promise<LocalClaim | null>;
   reauthorize(id: string, fence: string): Promise<boolean>;
-  commitLocal(id: string, fence: string, result: Result, retrySeconds: number): Promise<boolean>;
+  commitLocal(id: string, fence: string, result: LocalWorkerResult, retrySeconds: number): Promise<boolean>;
   ack(id: string, fence: string): Promise<boolean>;
 }
 
@@ -30,7 +30,7 @@ export class LocalWorkerPort implements WorkerPort {
   reauthorize(intent: OutboxIntent, fence: string): Promise<boolean> {
     return this.db.reauthorize(intent.id, fence);
   }
-  commitResult(intent: OutboxIntent, fence: string, result: Result): Promise<boolean> {
+  commitResult(intent: OutboxIntent, fence: string, result: LocalWorkerResult): Promise<boolean> {
     return this.db.commitLocal(intent.id, fence, result, this.retrySeconds);
   }
   async ackAfterCommit(intent: OutboxIntent, fence: string): Promise<void> {
@@ -39,10 +39,10 @@ export class LocalWorkerPort implements WorkerPort {
 }
 
 // Deterministic outcome injection, NOT an external sender callback. Accepted
-// creates a fake effect in the same DB transaction as the result. Unknown
+// creates a fake effect in the same DB transaction as the result. Unknown or transient
 // releases/retries the same event; permanent rejection is committed then acked.
 // If a result was committed before the previous worker disappeared, only ack.
-export async function runLocalWorkerOnce(port: LocalWorkerPort, outcome: Result):
+export async function runLocalWorkerOnce(port: LocalWorkerPort, outcome: LocalWorkerResult):
   Promise<'idle' | 'acked' | 'retry' | 'stale'> {
   const claim = await port.claim();
   if (!claim) return 'idle';
@@ -54,7 +54,7 @@ export async function runLocalWorkerOnce(port: LocalWorkerPort, outcome: Result)
     // Access can be revoked between preflight and commit; the SQL function
     // records a terminal unauthorized result in that case. An unknown caller
     // may safely leave that result for ack-only recovery after lease expiry.
-    if (result === 'unknown') return 'retry';
+    if (result === 'unknown' || result === 'transient') return 'retry';
   }
   try { await port.ackAfterCommit(intent, fence); }
   catch (error) {

@@ -49,11 +49,16 @@ final class OnboardingModel {
     /// 서버와 닿는 일(문자, 본인인증, 얼굴 확인, 초대, 가입 저장)을 맡는다.
     /// 개발·시연 빌드에서는 가짜로 성공하는 시연 서비스가, 출시 빌드에서는 "아직 연결되지 않음"으로 막는 서비스가 들어간다.
     let service: OnboardingService
+    // The local vertical slice owns navigation and persistence; it uses the
+    // existing profile screens, never the demo draft or completion flags.
+    let serverDriven: Bool
+    @ObservationIgnored var serverAdvance: ((OnboardingStep?) -> Void)?
 
-    init(service: OnboardingService? = nil, defaults: UserDefaults = .standard) {
+    init(service: OnboardingService? = nil, defaults: UserDefaults = .standard, serverDriven: Bool = false) {
         self.service = service ?? OnboardingBuild.makeService()
         self.defaults = defaults
-        isUnderageByPass = defaults.bool(forKey: Self.underageKey)
+        self.serverDriven = serverDriven
+        isUnderageByPass = !serverDriven && defaults.bool(forKey: Self.underageKey)
     }
 
     // MARK: PASS 미성년 기록
@@ -160,6 +165,7 @@ final class OnboardingModel {
     /// 다음 단계로 한 칸 간다. 지금 보고 있는 단계가 아니면 무시해서, 빠르게 두 번 누르거나 뒤로 간 뒤에 늦게 끝난 일이 화면을 또 밀지 않는다.
     /// step이 nil이면 첫 화면(동의)에서 넘어가는 것이고, 동의하지 않았으면 가지 않는다.
     func advance(from step: OnboardingStep?) {
+        if serverDriven { serverAdvance?(step); return }
         let flow = flow
         let index = step.map { flow.firstIndex(of: $0).map { $0 + 1 } ?? flow.count } ?? 0
         guard hasConsented, path.last == step, index < flow.count else { return }
@@ -174,7 +180,7 @@ final class OnboardingModel {
     /// (화면이 나타날 때 끄는 방식은, 밀어서 뒤로 가다 취소하면 값만 바뀌어 "다음"이 멈추는 문제가 있었다.)
     var usesPhoneSignup: Bool { path.contains(.phone) }
     /// 지금 거치는 단계 순서
-    var flow: [OnboardingStep] { usesPhoneSignup ? OnboardingStep.phoneFlow : OnboardingStep.flow }
+    var flow: [OnboardingStep] { serverDriven ? [.region, .nickname, .bio, .interests, .face, .done] : (usesPhoneSignup ? OnboardingStep.phoneFlow : OnboardingStep.flow) }
     /// 진행 막대에서 이 단계가 차지하는 정도 (동의가 첫 칸)
     func progress(_ step: OnboardingStep) -> CGFloat {
         // 전화번호 길은 PASS 화면을 지나서 들어오므로 그 한 칸을 더 센다. 그래야 막대가 뒤로 줄지 않는다.

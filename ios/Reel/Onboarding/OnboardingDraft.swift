@@ -56,7 +56,7 @@ extension OnboardingModel {
     /// 지금까지 적은 것을 남긴다. 동의하기 전이거나 아직 첫 단계에도 들어가지 않았으면 남기지 않는다.
     func saveDraft() {
         // 가입을 마친 뒤("친구 더 초대하기"로 친구 고르기에 다시 들어온 때)에는 남기지 않는다.
-        guard !Self.draftIsOff, hasConsented, !isRegistered, !isUnderageByPass, !path.isEmpty else { return }
+        guard !serverDriven, !Self.draftIsOff, hasConsented, !isRegistered, !isUnderageByPass, !path.isEmpty else { return }
         let habits: [String: Habit?] = ["drinking": drinking, "smoking": smoking, "exercise": exercise, "pets": pets, "texting": texting, "weekend": weekend]
         let draft = OnboardingDraft(
             provider: provider.rawValue, path: path.map(\.rawValue), countryID: country.id, phone: phone,
@@ -91,7 +91,7 @@ extension OnboardingModel {
 
     /// 남겨 둔 것이 있으면 되살리고 참을 돌려준다. 그러면 앱은 시작 화면 대신 하던 단계부터 보여 준다.
     func restoreDraft() -> Bool {
-        guard !Self.draftIsOff else { return false }
+        guard !serverDriven, !Self.draftIsOff else { return false }
         guard !isUnderageByPass, let data = defaults.data(forKey: Self.draftKey),
               let draft = try? JSONDecoder().decode(OnboardingDraft.self, from: data) else {
             // 가입할 수 없는 사람이거나 읽을 수 없는 기록이면 남은 것을 지운다.

@@ -5,18 +5,35 @@ import {randomUUID} from 'node:crypto';
 import {execFileSync,spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {LocalWorkerPort,runLocalWorkerOnce} from '../local-worker.ts';
+import {pgDiagnostic} from './pg-diagnostic.mjs';
+import {localWorkerTransactions,localClaimSQL as claimSQL,parseLocalClaim as parseClaim} from '../local-worker-db.ts';
 
-const args=['-X','-h','127.0.0.1','-p','55322','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-qAt'];
+const args=['-X','-h','127.0.0.1','-p','55322','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-v','VERBOSITY=verbose','-qAt'];
 const env={PATH:process.env.PATH,PGPASSWORD:'postgres',PGCONNECT_TIMEOUT:'5',PGSSLMODE:'disable',
   PGOPTIONS:'-c log_parameter_max_length=0 -c log_parameter_max_length_on_error=0 -c statement_timeout=15000'};
 const q=(sql,params=[]) => {
   assert.ok(params.every(p=>typeof p==='string' && /^[a-zA-Z0-9_-]+$/.test(p)), 'unsafe fixture parameter');
   return params.length ? sql+'\n\\bind '+params.join(' ')+'\n\\g\n' : sql+';\n';
 };
-function sql(statement,params=[]){
-  try{return execFileSync('psql',args,{env,input:q(statement,params),encoding:'utf8',stdio:['pipe','pipe','pipe'],timeout:20000}).trim();}
-  catch{throw new Error('local PostgreSQL command failed (details suppressed)');}
+function sql(statement,params=[],stage='statement',connectionEnv=env){
+  try{return execFileSync('psql',args,{env:connectionEnv,input:q(statement,params),encoding:'utf8',stdio:['pipe','pipe','pipe'],timeout:20000}).trim();}
+  catch(error){throw new Error(pgDiagnostic(stage,error.stderr,error.code));}
 }
+// Diagnose connection vs protected GUC startup vs client extended protocol
+// before sending any secret or mutating the disposable database.
+function probe(){
+  let version;
+  try{version=execFileSync('psql',['--version'],{env,encoding:'utf8',stdio:['pipe','pipe','pipe'],timeout:5000});}
+  catch(error){throw new Error(pgDiagnostic('client-version',error.stderr,error.code));}
+  const major=Number(version.match(/PostgreSQL\) (\d+)/)?.[1]);
+  if(!Number.isSafeInteger(major)||major<16)throw new Error('local PostgreSQL stage=client-version class=extended_protocol_unsupported SQLSTATE=unavailable');
+  console.log('Formation psql major='+major);
+  const {PGOPTIONS: _protected,...plainEnv}=env;
+  assert.equal(sql('select 1',[],'connection',plainEnv),'1');
+  assert.equal(sql("select current_setting('log_parameter_max_length') || '|' || current_setting('log_parameter_max_length_on_error')",[],'protected-connection'),'0|0','protected logging settings not active');
+  assert.equal(sql('select $1::text',['formation_probe'],'bind-probe'),'formation_probe');
+}
+
 const scalar=(s,p)=>sql(s,p);
 const bool=(s,p)=>scalar(s,p)==='t';
 const check=(name,action)=>Promise.resolve().then(action).then(()=>console.log('PASS formation: '+name));
@@ -25,13 +42,14 @@ const id=()=>randomUUID();
 const issuer=id(),a=id(),b=id(),pending=id();
 function session(name){
   const child=spawn('psql',args,{env:{...env,PGAPPNAME:name},stdio:['pipe','pipe','pipe']});
-  let buffer='',finished=false,waiter;
+  let buffer='',finished=false,waiter,stderr='';
   const done=new Promise((resolve,reject)=>{
     child.on('error',()=>reject(new Error('local psql launch failed')));
-    child.on('exit',code=>{finished=true; if(waiter)waiter.reject(new Error('local psql exited')); code===0?resolve():reject(new Error('local psql transaction failed'));});
+    child.on('close',code=>{finished=true; const failure=new Error(pgDiagnostic('transaction',stderr)); if(waiter)waiter.reject(failure); code===0?resolve():reject(failure); stderr='';});
   });
   // Failure details may contain fixture values. Never propagate stderr.
-  child.stderr.resume();
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data',chunk=>{stderr=(stderr+chunk).slice(-16384);});
   done.catch(()=>{});
   child.stdout.on('data',chunk=>{
     buffer+=chunk;
@@ -64,18 +82,7 @@ async function blocked(name){
 const enqueue=(aggregate,recipient=a,revision=0)=>scalar(
   'select reel_private.outbox_enqueue(\'formation.invitation\',$1::uuid,$2::bigint,$3::uuid)',
   [aggregate,String(revision),recipient]);
-const claimSQL="select row_to_json(c) from (select id,aggregate_id,recipient_epoch::text,fence,committed from reel_private.outbox_claim($1::integer)) c";
-function parseClaim(result){
-  if(!result)return null;
-  const c=JSON.parse(result);
-  return {intent:{id:c.id,aggregateId:c.aggregate_id,recipientEpoch:BigInt(c.recipient_epoch)},fence:c.fence,committed:c.committed};
-}
-const db={
-  async claim(secs){return parseClaim(scalar(claimSQL,[String(secs)]));},
-  async reauthorize(event,fence){return bool('select reel_private.outbox_reauthorize($1::uuid,$2::uuid)',[event,fence]);},
-  async commitLocal(event,fence,result,retry){return bool('select reel_private.outbox_commit_local($1::uuid,$2::uuid,$3,$4::integer)',[event,fence,result,String(retry)]);},
-  async ack(event,fence){return bool('select reel_private.outbox_ack($1::uuid,$2::uuid)',[event,fence]);},
-};
+const db=localWorkerTransactions(scalar);
 const port=new LocalWorkerPort(db,60,0);
 const expireLease=event=>sql("update reel_private.outbox set lease_until=clock_timestamp()-interval '1 second' where id=$1::uuid",[event]);
 const effectCount=event=>scalar('select count(*) from reel_private.local_outbox_effect where event_id=$1::uuid',[event]);
@@ -88,6 +95,7 @@ const consume=(invite,t,by=a)=>bool(consumeSQL,[invite,t,by]);
 const cancel=invite=>bool('select reel_private.invitation_token_cancel($1::uuid,$2::uuid)',[invite,issuer]);
 const tokenState=invite=>JSON.parse(scalar("select json_build_object('generation',generation,'expires',expires_at,'consumed',consumed_by,'cancelled',cancelled_at is not null,'hasDigest',digest is not null) from reel_private.invitation_token where invitation_id=$1::uuid",[invite]));
 
+probe();
 assert.equal(scalar("select to_regclass('reel_private.invitation_token') is not null"),'t');
 assert.equal(scalar('select count(*) from reel_private.outbox'),'0','unexpected existing queue in disposable test');
 sql(`insert into reel_private.account_guard(principal_id) values ('${issuer}'),('${a}'),('${b}'),('${pending}');
@@ -175,6 +183,14 @@ await check('unknown/transient retry delay, permanent rejection and effect dedup
   sql("update reel_private.outbox set available_at=clock_timestamp()-interval '1 second' where id=$1::uuid",[e]);
   assert.equal(await runLocalWorkerOnce(port,'accepted'),'acked');
   assert.equal(effectCount(e),'1');
+  const transient=enqueue(id());
+  const delayedPort=new LocalWorkerPort(db,60,60);
+  assert.equal(await runLocalWorkerOnce(delayedPort,'transient'),'retry');
+  assert.equal(effectCount(transient),'0');
+  assert.equal(await db.claim(60),null);
+  sql("update reel_private.outbox set available_at=clock_timestamp()-interval '1 second' where id=$1::uuid",[transient]);
+  assert.equal(await runLocalWorkerOnce(port,'accepted'),'acked');
+  assert.equal(effectCount(transient),'1');
   const rejected=enqueue(id());
   assert.equal(await runLocalWorkerOnce(port,'rejected'),'acked');
   assert.equal(state(rejected).outcome,'rejected');
