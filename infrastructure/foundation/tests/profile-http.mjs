@@ -21,6 +21,8 @@ async function account(){
  const session=await r.json();const c=await ok(await rpc('identity_ensure_account',session.access_token),'ensure');
  return {token:session.access_token,id:c.accountId,refresh:session.refresh_token,credentials};
 }
+function sql(input){return execFileSync('psql',['-X','-h','127.0.0.1','-p','55322','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-qAt'],{
+ env:{PATH:process.env.PATH,PGPASSWORD:'postgres',PGCONNECT_TIMEOUT:'5',PGSSLMODE:'disable'},input,encoding:'utf8'}).trim();}
 const a=await account(),b=await account(),t=a.token,u=b.token;
 const resume=t=>rpc('registration_intent_get',t);
 const save=(t,patch,revision,id=key())=>rpc('profile_save',t,{p_patch:patch,p_revision:revision,p_idempotency_key:id});
@@ -51,6 +53,7 @@ await no(await req('/rest/v1/profile?account_id=eq.'+b.id,t,undefined,'GET'));
 await no(await complete(t),403,'REGISTRATION_INCOMPLETE');
 const regkey=key();
 assert.equal((await ok(await resume(t),'default disclosure')).profile.candidatePhotoDisclosure,true);
+assert.ok((await ok(await resume(t),'missing photo')).missingItems.includes('PHOTO_REQUIRED'));
 assert.equal((await ok(await resume(t),'demographics')).profile.age,25);
 assert.equal((await ok(await resume(t),'verified age')).profile.verifiedAge,null);
 await no(await save(t,{verifiedAge:25,verifiedGender:'male'},1),422,'VALIDATION_FAILED');
@@ -77,12 +80,26 @@ const untrustedName=a.id+'/'+id+'.png';
 assert.ok((await req('/storage/v1/object/reel-profile-photos/'+untrustedName,admin,png,'POST','image/png',admin)).ok);
 await no(await commit(id,t),409,'INVALID_STATE');
 await ok(await photo(id,t,png),'upload');await ok(await photo(id,t,png),'retry upload');await no(await photo(id,t),404);
+const malformed=Buffer.from(png);malformed[malformed.length-1]^=1;
+await no(await photo(id,t,malformed),422,'VALIDATION_FAILED');
 const different=fixturePNG(255);
 await no(await photo(id,t,different),422,'IDEMPOTENCY_KEY_CONFLICT');
 await no(await rpc('profile_photo_attest',t,{p_photo_id:id,p_object_name:a.id+'/'+id+'.png',p_size:png.length}));
 const pk=key();await ok(await commit(id,t,pk),'commit');await ok(await commit(id,t,pk),'commit retry');
 await no(await complete(t),403,'REGISTRATION_INCOMPLETE'); // independent disclosure missing
 await ok(await consent(t,'disclosure'),'disclosure consent');
+// Transaction-owner fixture removes one prerequisite at a time. Each real
+// authenticated registration attempt must fail, then restore unchanged data.
+for(const [column,value,missing] of [['nickname','테스트','NICKNAME_REQUIRED'],['intro','주말마다 산책을 해요','INTRO_REQUIRED'],['region','마포구','REGION_REQUIRED']]){
+ sql("update reel_private.profile set "+column+"=null where account_id='"+a.id+"'");
+ assert.ok((await ok(await resume(t),'missing '+column)).missingItems.includes(missing));
+ await no(await complete(t),403,'REGISTRATION_INCOMPLETE');
+ sql("update reel_private.profile set "+column+"='"+value+"' where account_id='"+a.id+"'");
+}
+sql("delete from reel_private.user_interest where account_id='"+a.id+"' and interest_id='book'");
+assert.ok((await ok(await resume(t),'missing interest')).missingItems.includes('INTERESTS_REQUIRED'));
+await no(await complete(t),403,'REGISTRATION_INCOMPLETE');
+sql("insert into reel_private.user_interest values('"+a.id+"','book')");
 const registered=await Promise.all(Array.from({length:3},async()=>ok(await complete(t,regkey),'register')));
 assert.ok(registered.every(c=>c.registrationComplete&&c.formationAllowed&&!c.matchingEligible&&c.passStatus==='not_started'&&c.faceStatus==='not_started'));
 const read=await photo(id,t);assert.ok(read.ok);assert.deepEqual(Buffer.from(await read.arrayBuffer()),png);
@@ -102,8 +119,6 @@ await ok(await remove(replacement,t),'delete');await no(await photo(replacement,
 const orphan=await reserve(t);await ok(await photo(orphan,t,png),'orphan upload');
 await ok(await remove(orphan,t),'cancel');await no(await commit(orphan,t),404);await no(await photo(orphan,t),404);
 const final=await reserve(t);await ok(await photo(final,t,png),'final upload');await ok(await commit(final,t),'final commit');
-function sql(input){return execFileSync('psql',['-X','-h','127.0.0.1','-p','55322','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-qAt'],{
- env:{PATH:process.env.PATH,PGPASSWORD:'postgres',PGCONNECT_TIMEOUT:'5',PGSSLMODE:'disable'},input,encoding:'utf8'}).trim();}
 sql("begin; select reel_private.change_account_guard('"+a.id+"',false); update reel_private.user_account set pass_status='verified',face_status='verified',verified_age=26,verified_gender='male' where id='"+a.id+"'; commit;");
 assert.equal((await ok(await rpc('identity_context',t),'eligible')).matchingEligible,true);
 const toggle=enabled=>rpc('candidate_photo_disclosure_set',t,{p_enabled:enabled,p_idempotency_key:key()});
