@@ -27,7 +27,14 @@ jwt_expiry = 60
 enable_anonymous_sign_ins = false
 
 [storage]
-enabled = false
+enabled = true
+
+[edge_runtime]
+enabled = true
+
+[functions.profile-photo]
+# The function checks the actual user JWT through the live-session RPC.
+verify_jwt = false
 
 [realtime]
 enabled = false

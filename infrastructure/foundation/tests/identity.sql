@@ -48,7 +48,7 @@ reset role;
 revoke all on reel_private.user_account from authenticated;
 revoke all on schema reel_private from authenticated;
 do $$
-declare a uuid;
+declare a uuid; photo uuid; obj uuid; path text; ver text;
 begin
   select account_id into strict a from reel_private.auth_identity where auth_user_id='00000000-0000-4000-8000-000000000020';
   if a='00000000-0000-4000-8000-000000000020' then raise exception 'auth ID reused'; end if;
@@ -58,6 +58,12 @@ begin
     raise exception 'unregistered formation';
   exception when sqlstate 'PT403' then if sqlerrm <> 'REGISTRATION_INCOMPLETE' then raise; end if; end;
   -- Local transaction-only fixture: simulate R1-B registration.
+  -- Actual bytes/attestation are exercised by independent HTTP tests.
+  insert into reel_private.consent_record(account_id,policy_id,version,granted)
+  select a,policy_id,version,true from reel_private.policy_version where active and required;
+  insert into reel_private.media_asset(account_id,state) values(a,'active') returning id,object_name into photo,path;
+  insert into storage.objects(bucket_id,name,metadata,version) values('reel-profile-photos',path,'{"size":10,"mimetype":"image/png"}',gen_random_uuid()::text) returning id,version into obj,ver;
+  update reel_private.media_asset set attested_object_id=obj,attested_version=ver,attested_size=10 where id=photo;
   perform reel_private.change_account_guard(a,false);
   update reel_private.user_account set registration_complete=true where id=a;
   if reel_private.require_capability('formation') <> a then raise exception 'pre-PASS formation'; end if;
@@ -74,6 +80,13 @@ begin
   perform reel_private.change_account_guard(a,false);
   update reel_private.user_account set face_status='verified' where id=a;
   if reel_private.require_capability('matching') <> a then raise exception 'both gates'; end if;
+  perform public.candidate_photo_disclosure_set(false,gen_random_uuid());
+  begin
+    perform reel_private.require_capability('matching');
+    raise exception 'disclosure off bypass';
+  exception when sqlstate 'PT403' then if sqlerrm <> 'CANDIDATE_PHOTO_DISCLOSURE_REQUIRED' then raise; end if; end;
+  perform public.candidate_photo_disclosure_set(true,gen_random_uuid());
+  if reel_private.require_capability('matching') <> a then raise exception 'disclosure re-enable'; end if;
   perform reel_private.change_account_guard(a,false);
   update reel_private.user_account set account_state='restricted' where id=a;
   begin
