@@ -45,7 +45,7 @@ Gate 1 조건부 GO의 이관은 B4에서도 그대로 유지되며, B4 산출�
 | DEP-B9-01 | 관계별 공개 필드 표: 본인/팀원/후보/그룹원/종료 그룹 기존 구성원/Friendship/차단·신고 관계별 DTO 투영 범위, 타인 자격·상한·잔액 상태의 안내 공개 범위 | PENDING_DEPENDENCY | PR #70 B9 disclosure-matrix(PARTIAL/REVIEW)를 관련 API의 관계 인가·응답 스키마에 증분 연결했다. 제안 셀(동일 Team·Group 사진 공개 등)과 ? 셀(기본정보 항목별 범위, Friendship 공개 범위, AI 사진)은 확정으로 승격하지 않으며 B9 후속·Owner 결정 후 구체화한다. 실제 프로필 사진만 인가 후보에게 공개·인증 원본 비공개(Q8, INV-10)는 CONFIRMED 전제다 |
 | DEP-B9-02 | 접근 철회 표면: Group 종료 후 채팅·Moment 차단 범위, 후보 관계 종료 후 사진 접근, 존재 비노출(`RESOURCE_NOT_FOUND` vs `FORBIDDEN`) 정책 | PENDING_DEPENDENCY | PR #70 증분으로 후보 관계 종료·Team 해체·Group 종료/탈퇴·차단/신고·계정 삭제 후 접근의 오류 표면(`ACCESS_REVOKED`/`RESOURCE_NOT_FOUND`/`CANDIDATE_RELATION_REQUIRED`)을 계약별 명시했다. 액션별 최종 선택과 캐시·realtime·URL 철회 집행은 B3 최종 설계(PSD-01/04) 후 정합화한다. 종료 후 접근 차단 원칙(Q10, INV-29)은 CONFIRMED 전제이고 Group 탈퇴 차단은 B9 제안이다 |
 | DEP-B9-03 | 보존·삭제: 유형별 보존 기간, 필수 보존 범위, 계정 삭제 cascade와 공유 데이터 처리, 접근 차단과 물리적 삭제의 구분 집행 | PENDING_DECISION | 삭제된 리소스의 오류 응답과 IDEM-16의 원자성 범위가 종속된다. OD-13/OD-14 잔여, 기간·범위는 출시 전 검토로 확정하며 B4는 수치를 박지 않는다 |
-| DEP-B9-04 | 후보 사진 정책 잔여: AI 생성 사진 공개 정책, 사진 외 항목별 공개 범위, 공개 범위 동의 재정의와 기존 동의의 관계 | PENDING_DECISION | 후보 DTO 필드 구성이 종속된다. OD-07 잔여, Phase 3 전 결정 |
+| DEP-B9-04 | 후보 사진 정책 잔여: AI 생성 사진 공개 정책, 사진 외 항목별 공개 범위 | PENDING_DECISION | 후보 DTO 필드 구성이 종속된다. 공개 범위 동의 독립 필수 항목(R1 Q2-A)과 후보 사진 공개 기본값 ON·OFF 시 매칭 시작 불가(R1 Q3-A, 2026-12-21)는 확정 입력이며, AI·사진 외 항목은 OD-07 잔여, Phase 3 전 결정 |
 | DEP-B9-05 | GPS 세부: 원본 일시 보존·처리 기간, 위치 정확도 기준, 이의제기 증빙 범위 | PENDING_DECISION | 체크인 계약(C-31)의 요청·응답 필드와 판정 오류가 종속된다. 지역 단위 매칭·원본 영구 보존 금지(Q9, INV-28)는 CONFIRMED 전제, 세부는 OD-08 잔여다 |
 
 ## 5. B3 (2B-04 보안 경계) 의존
@@ -82,7 +82,7 @@ PR #70 병합 산출물 `phase2b/security/pending-security-decisions.md`의 PSD-
 | DEP-PSD-03 | PSD-03 worker 인증·secret 범위·회전 | PENDING_DEPENDENCY | OPS-07/09/10 `WORKER_UNAUTHORIZED` 표면과 worker 최소 권한(◐). DEP-B3-04와 공동 |
 | DEP-PSD-04 | PSD-04 서명 URL 만료·관계 종료 후 무효화 방식 | PENDING_DEPENDENCY | MATCH-03·IDN-13·GROUP-05. 부여·철회 조건(철회는 제안)과 오류 표면·재발급 조건까지만 고정, 방식은 미확정. DEP-B3-05와 공동 |
 | DEP-PSD-05 | PSD-05 OD-22 운영 지표 RPC 권한 | PENDING_DECISION | OPS-01/12. 최소 권한 정책안만 제시, 확정 금지. DEP-B3-04와 공동 |
-| DEP-PSD-06 | PSD-06 제한·미성년·삭제 대기 계정 행위 범위 | PENDING_DECISION | IDN-10/24, PRIV-01/02, `ACCOUNT_RESTRICTED`/`MINOR_ACCOUNT` 표면. DEP-B3-06과 공동 |
+| DEP-PSD-06 | PSD-06 제한·미성년·삭제 대기 계정 행위 범위 | PENDING_DECISION(부분 해소) | R1 Q6-B(2026-12-21)로 상태 안내+일반 기능 거부+안전한 탈퇴 요청 경로와 요청/물리 삭제 구분은 확정 입력이다. 세부 상태 전이·취소·유예는 미결정. IDN-10/24, PRIV-01/02, `ACCOUNT_RESTRICTED`/`MINOR_ACCOUNT` 표면. DEP-B3-06과 공동 |
 | DEP-PSD-07 | PSD-07 OTP·초대 rate-limit 수치와 열거 방지 응답 | PENDING_DECISION | IDN-02/03, TEAM-01~05, SAFETY-04. 응답 균일성·시도 제한 자리만 반영, 수치 미기재(T-08/T-10) |
 | DEP-PSD-08 | PSD-08 체크인 정확도 기준·스푸핑 방어 수준 | PENDING_DECISION | APPT-04 체크인 오류 표면. Q9 원칙은 CONFIRMED 전제, 수치 미기재. DEP-B9-05와 공동 |
 | DEP-PSD-09 | PSD-09 차단·신고 전파 의도(INV-24) | PENDING_DECISION | SAFETY-01~03, MATCH-02/03, GROUP-02/03, TEAM-04/07/13, AFFIN-01. 임의 확대 금지. DEP-B3-07과 공동 |

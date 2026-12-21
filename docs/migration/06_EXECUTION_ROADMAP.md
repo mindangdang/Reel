@@ -6,7 +6,7 @@
 
 > **R0~R11 Vertical Slice 실행 재편 (Owner 결정, 2026-12-20):** 기존 A/B/C 패키지와 공식 Phase·Task·Gate ID는 유지한다. R1~R7은 내부 서비스와 공급자 독립 인터페이스를 격리 로컬에서 먼저 닫고, 실제 외부 공급자 연동은 R8, 스테이징·실기기·공식 Gate 인수는 R9에서 수행한다. 로컬 완료와 공식 완료를 분리하며 Gate 2/3 기준은 완화하지 않는다. 상세는 §4.9, 공급자 코드 근거는 [provider-integration-inventory.md](provider-integration-inventory.md)를 따른다.
 >
-> 기준선: `origin/main` `daeb1172a6a61f17aa90f983ce432d8018a0a15b` (PR #81 병합 커밋, 2026-12-21). B1(2B-01) MERGED/COMPLETE, B2 상태·동시성 설계 병합(PR #72), B4 계약 초안(PR #71)·B2/B5 통합본 병합(PR #74, INTEGRATED / CODEX_REVIEW_PENDING), B5 원장 설계 병합·PARTIAL(PR #73), B9 개인정보 정책 PARTIAL/REVIEW, B3 보안 분석 초안 DRAFT(PR #70), Q11~Q13 B2/B5/B4 Delta 병합(PR #76), Gate 2a 격리 로컬 foundation 병합(PR #78), R1-A 내부 계정·Auth·Swift 세션 병합(PR #81). 공식 B4 동결 판정은 보류한다([phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)). R1-B/R1-C 계약·미결정 분류는 [r1-contract-handoff.md](r1-contract-handoff.md)를 따른다. 상태는 §10 유지보수 규칙대로 갱신한다.
+> 기준선: `origin/main` `daeb1172a6a61f17aa90f983ce432d8018a0a15b` (PR #81 병합 커밋, 2026-12-21). B1(2B-01) MERGED/COMPLETE, B2 상태·동시성 설계 병합(PR #72), B4 계약 초안(PR #71)·B2/B5 통합본 병합(PR #74, INTEGRATED / CODEX_REVIEW_PENDING), B5 원장 설계 병합·PARTIAL(PR #73), B9 개인정보 정책 PARTIAL/REVIEW, B3 보안 분석 초안 DRAFT(PR #70), Q11~Q13 B2/B5/B4 Delta 병합(PR #76), Gate 2a 격리 로컬 foundation 병합(PR #78), R1-A 내부 계정·Auth·Swift 세션 병합(PR #81). 공식 B4 동결 판정은 보류한다([phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)). R1-B/R1-C 계약·미결정 분류는 [r1-contract-handoff.md](r1-contract-handoff.md)를 따르며, R1 Q1-A/Q2-A/Q3-A/Q4-A/Q5-B/Q6-B(2026-12-21) 확정으로 BLOCKING_NOW 6건은 해소됐다. 상태는 §10 유지보수 규칙대로 갱신한다.
 > 이 문서는 [01](01_PRODUCT_SPEC.md)~[05](05_MIGRATION_PLAN.md)의 **하위 실행 계획**이다. 제품 정책, 기술 계약, Phase 완료 조건을 재정의하지 않는다. 정본과 충돌하면 정본이 우선한다.
 > UI/UX 디자인 정본은 `ios/` 내부 SwiftUI 디자인 체계다(OD-17 RESOLVED). 제품·보안 정책은 01·03 정본을 따른다.
 
@@ -243,7 +243,7 @@ R Wave는 A/B/C 분석·설계 패키지를 대체하지 않는다. B3~B9 잔여
 | 단계 | 범위 | 로컬 완료 기준 |
 |---|---|---|
 | R1-A (**로컬 완료, PR #81 병합·main CI §2**) | 내부 계정·Auth·RLS·capability·Keychain·세션 | 가입/PASS/얼굴/자격 상태 분리, capability 단일 출처, anon/authenticated/service 경계, 세션 저장·복원·만료·계정 전환 격리, fake OAuth/OTP 경계 테스트. R0-1과 병렬 가능 |
-| R1-B (**진행 중, Codex 병렬 구현 — 완료 가정 금지**) | 동의·프로필·지역·관심사·사진 저장 | 동의 버전·공개 범위, 프로필/지역/관심사 저장·복원, 인증 원본과 공개 프로필 사진의 저장·접근 분리, 사진 형식·메타데이터 검증, 삭제·접근 철회 상태 |
+| R1-B (**진행 중, Codex 병렬 구현 — 완료 가정 금지**) | 동의·프로필·지역·관심사·사진 저장 | R1 Q1-A~Q6-B(2026-12-21) 확정 입력: 가입 완료 집합, F-12 독립 필수 동의, 후보 사진 공개 기본값 ON/OFF 시작 불가, validation·178개 카탈로그, 나이·성별 모델 포함·기타 선택정보 연기, 제한 계정 안내·거부·탈퇴 요청 경로. 동의 버전·공개 범위, 프로필/지역/관심사 저장·복원, 인증 원본과 공개 프로필 사진의 저장·접근 분리, 사진 형식·메타데이터 검증, 삭제·접근 철회 상태 |
 | R1-C (**R1-B 병합 이후 착수**) | SwiftUI 온보딩 실제 로컬 API 연결 | Release가 fake 성공으로 진행하지 않고, 로컬 내부 API의 성공·pending·실패·재시도 상태를 화면에 반영. PASS·얼굴은 비동기 pending 상태 표현 가능 |
 | R1-D (**R1-C 이후**) | 내부 E2E·보안·회귀 검증 | 가입 시작→동의→프로필→사진→가입 확정 로컬 여정, 타 계정·비인가 접근 거부, 멱등·중복 확정, 계정 전환 오염, Demo/Release 경계 회귀 |
 | R1-E (**R1-D 증거 확정 후; 이 문서·handoff는 그 전 단계의 계약 정합화**) | 구현 결과 정본 정합화 | 실제 계약·상태·테스트 증거를 05/06과 B3/B4/B9 입력에 반영하고, R8로 남은 공급자 항목과 공식 3-12 미완료를 명시 |
@@ -403,7 +403,7 @@ Codex 담당:
 
 기준선 `daeb117` 시점 (PR #81 병합, R1-A 로컬 완료 기준):
 
-1. **Codex R1-B 프로필 백엔드 진행 중**: 동의·프로필·지역·관심사·사진 저장. [r1-contract-handoff.md](r1-contract-handoff.md)의 확정 계약 범위에서 구현하고, BLOCKING_NOW 결정이 필요한 분기는 임의 확정하지 않는다. 실제 공급자·원격 환경은 건드리지 않는다.
+1. **Codex R1-B 프로필 백엔드 진행 중**: 동의·프로필·지역·관심사·사진 저장. [r1-contract-handoff.md](r1-contract-handoff.md) §3·§8의 R1 Q1-A~Q6-B 확정 계약 범위에서 구현하고, 잔여 미결정 분기는 임의 확정하지 않는다. 실제 공급자·원격 환경은 건드리지 않는다.
 2. **R1-C는 R1-B 병합 이후 착수**하고, R1-D 내부 E2E·보안 검증과 R1-E 정본 정합화가 뒤따른다. R1 전체 `LOCAL_COMPLETE`는 R1-A~R1-E 로컬 인수 충족 후에만 표시한다.
 3. R1을 닫은 뒤 R2로 진행한다. B6 outbox·토큰 계약은 R2 생산자보다 먼저 확정하고, R2 선행 입력·잔여 결정은 handoff §6을 따른다. B7 웹 결정은 R2~R6과 병렬로 진행한다.
 4. Gate 2(B10)는 B3~B9 잔여와 Slice 증거를 종합해 R8 전에 판정한다. C1 프로비저닝과 실제 공급자 연결은 별도 Owner 승인 전까지 착수하지 않는다.
