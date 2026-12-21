@@ -350,7 +350,7 @@ struct ShieldShape: Shape {
 
 // MARK: - A09 프로필: 이름
 
-private struct NicknameStepView: View {
+struct NicknameStepView: View {
     @Environment(OnboardingModel.self) private var model
     @FocusState private var isFocused: Bool
     private let limit = 24
@@ -455,7 +455,7 @@ private struct GenderStepView: View {
 
 // MARK: - 프로필: 자기소개
 
-private struct BioStepView: View {
+struct BioStepView: View {
     @Environment(OnboardingModel.self) private var model
     @FocusState private var isFocused: Bool
     @State private var showsWarning = false
@@ -499,7 +499,7 @@ private struct BioStepView: View {
         } footer: {
             OnboardingPrimaryButton(title: tr("다음"), isReady: isReady, onNotReady: { showsWarning = true }, action: next)
             // 뭐라고 쓸지 막막한 사람을 위한 길. 이미 적은 사람에게는 보이지 않는다.
-            if model.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if !model.serverDriven, model.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button {
                     isFocused = false
                     showsChat = true

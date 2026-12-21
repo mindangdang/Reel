@@ -66,6 +66,19 @@ struct LocalAuthService: AuthService {
         } catch { throw Self.mapRPC(error) }
     }
 
+    func context(_ session: AuthSession, createIfNeeded: Bool) async throws -> AuthenticatedContext {
+        do {
+            let status = try await rpc.rpc("account_status_get", body: Empty(),
+                                           bearer: session.accessToken, response: AccountStatus.self)
+            if status.accountState != "normal" { return .restricted(status) }
+        } catch let error as FoundationAPIError {
+            guard createIfNeeded, error == .server(code: "RESOURCE_NOT_FOUND", status: 404) else {
+                throw Self.mapRPC(error)
+            }
+        } catch { throw Self.mapRPC(error) }
+        return .normal(try await capability(session, createIfNeeded: createIfNeeded))
+    }
+
     func logout(_ session: AuthSession) async throws {
         // Even an expired stored session can be revoked after rotating its
         // refresh token. Failure is surfaced; no silent server logout claim.

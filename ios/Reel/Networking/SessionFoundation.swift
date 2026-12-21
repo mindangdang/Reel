@@ -23,6 +23,22 @@ struct IdentityCapability: Codable, Equatable, Sendable {
     let missingItems: [String]
 }
 
+struct AccountStatus: Codable, Equatable, Sendable {
+    let accountState: String
+    let deletionRequestId: UUID?
+    let deletionRequested: Bool
+}
+
+enum AuthenticatedContext: Equatable, Sendable {
+    case normal(IdentityCapability)
+    case restricted(AccountStatus)
+
+    func capability() throws -> IdentityCapability {
+        guard case let .normal(value) = self else { throw SessionFailure.authentication }
+        return value
+    }
+}
+
 enum SessionFailure: Error, Equatable {
     case authentication, network, invalidResponse, storage, storageAndRevocation, sessionChanged, configuration
 }
@@ -34,6 +50,13 @@ protocol AuthService: Sendable {
     func refresh(_ session: AuthSession) async throws -> AuthSession
     func capability(_ session: AuthSession, createIfNeeded: Bool) async throws -> IdentityCapability
     func logout(_ session: AuthSession) async throws
+    func context(_ session: AuthSession, createIfNeeded: Bool) async throws -> AuthenticatedContext
+}
+
+extension AuthService {
+    func context(_ session: AuthSession, createIfNeeded: Bool) async throws -> AuthenticatedContext {
+        .normal(try await capability(session, createIfNeeded: createIfNeeded))
+    }
 }
 
 protocol SessionStore: Sendable {
@@ -102,10 +125,10 @@ actor SessionFoundation {
     private let clearAccountCache: @Sendable () -> Void
     private let now: @Sendable () -> Date
     private var session: AuthSession?
-    private var currentCapability: IdentityCapability?
+    private var currentContext: AuthenticatedContext?
     private var boundAccountID: UUID?
     private var generation = UUID()
-    private var pending: Task<IdentityCapability, Error>?
+    private var pending: Task<AuthenticatedContext, Error>?
     private var restoreBlocked = false
 
     init(auth: any AuthService, store: any SessionStore,
@@ -120,6 +143,10 @@ actor SessionFoundation {
     // The caller receives tokens from a real provider adapter, never from
     // launch flags or a demo service. Revoke old account before switching.
     func start(signIn: @Sendable () async throws -> AuthSession) async throws -> IdentityCapability {
+        try await startContext(signIn: signIn).capability()
+    }
+
+    func startContext(signIn: @Sendable () async throws -> AuthSession) async throws -> AuthenticatedContext {
         let previous = clearLocal()
         let epoch = generation
         try await revoke(previous)
@@ -127,12 +154,12 @@ actor SessionFoundation {
         let fresh = try await signIn()
         do {
             try check(epoch)
-            let c = try await auth.capability(fresh, createIfNeeded: true)
+            let c = try await auth.context(fresh, createIfNeeded: true)
             try check(epoch)
             try store.save(fresh)
             session = fresh
-            boundAccountID = c.accountId
-            currentCapability = c
+            if case let .normal(value) = c { boundAccountID = value.accountId }
+            currentContext = c
             return c
         } catch {
             // Avoid leaving a late or unpersistable session active.
@@ -142,24 +169,62 @@ actor SessionFoundation {
     }
 
     func restore() async throws -> IdentityCapability? {
+        try await restoreContext()?.capability()
+    }
+
+    func restoreContext() async throws -> AuthenticatedContext? {
         guard !restoreBlocked else { throw SessionFailure.storage }
         // Concurrent callers share the same active validation/refresh task.
-        if session != nil { return try await validatedCapability() }
+        if session != nil { return try await validatedContext() }
         invalidateMemory()
         guard let saved = try store.load() else { return nil }
         session = saved
-        return try await validatedCapability()
+        return try await validatedContext()
     }
 
     func capability() async throws -> IdentityCapability {
         // Explicit requery: capabilities can change without a token refresh.
-        currentCapability = nil
-        return try await validatedCapability()
+        try await context().capability()
+    }
+
+    func context() async throws -> AuthenticatedContext {
+        currentContext = nil
+        return try await validatedContext()
+    }
+
+    // A newly authenticated session is needed for withdrawal proof. The
+    // subject must match before the new token can replace the stored one.
+    func reauthenticate(signIn: @Sendable () async throws -> AuthSession) async throws {
+        let epoch = generation
+        guard let old = session else { throw SessionFailure.authentication }
+        let fresh = try await signIn()
+        do {
+            try check(epoch)
+            guard fresh.authUserID == old.authUserID else { throw SessionFailure.authentication }
+            let freshContext = try await auth.context(fresh, createIfNeeded: false)
+            try check(epoch)
+            try store.save(fresh)
+            pending?.cancel()
+            pending = nil
+            generation = UUID()
+            session = fresh
+            currentContext = freshContext
+            // Old session is no longer used; the server verifies the NEW session.
+            try? await auth.logout(old)
+        } catch {
+            try? await auth.logout(fresh)
+            throw error
+        }
+    }
+
+    // Used after the server has revoked all sessions as part of withdrawal.
+    func clearAfterWithdrawal() throws {
+        if clearLocal().failed { throw SessionFailure.storage }
     }
 
     func accessToken() async throws -> String {
         let epoch = generation
-        _ = try await validatedCapability()
+        _ = try await validatedContext()
         try check(epoch)
         guard let session else { throw SessionFailure.authentication }
         return session.accessToken
@@ -176,7 +241,7 @@ actor SessionFoundation {
         pending?.cancel()
         pending = nil
         session = nil
-        currentCapability = nil
+        currentContext = nil
         boundAccountID = nil
         clearAccountCache()
     }
@@ -220,7 +285,7 @@ actor SessionFoundation {
         guard generation == epoch else { throw SessionFailure.sessionChanged }
     }
 
-    private func validatedCapability() async throws -> IdentityCapability {
+    private func validatedContext() async throws -> AuthenticatedContext {
         let epoch = generation
         if let pending {
             let result = try await pending.value
@@ -228,8 +293,8 @@ actor SessionFoundation {
             return result
         }
         guard let session else { throw SessionFailure.authentication }
-        if let currentCapability, session.expiresAt.timeIntervalSince(now()) > 15 {
-            return currentCapability
+        if let currentContext, session.expiresAt.timeIntervalSince(now()) > 15 {
+            return currentContext
         }
         let task = Task { try await self.validate(session, epoch: epoch) }
         pending = task
@@ -238,7 +303,7 @@ actor SessionFoundation {
         return result
     }
 
-    private func validate(_ original: AuthSession, epoch: UUID) async throws -> IdentityCapability {
+    private func validate(_ original: AuthSession, epoch: UUID) async throws -> AuthenticatedContext {
         defer { if generation == epoch { pending = nil } }
         do {
             try check(epoch)
@@ -252,19 +317,19 @@ actor SessionFoundation {
                 // token is returned until the server validates the context.
                 try store.save(candidate)
                 session = candidate
-                currentCapability = nil
+                currentContext = nil
             }
-            let c = try await auth.capability(candidate, createIfNeeded: false)
+            let c = try await auth.context(candidate, createIfNeeded: false)
             try check(epoch)
-            if let prior = boundAccountID, prior != c.accountId {
-                throw SessionFailure.authentication
+            if case let .normal(value) = c {
+                if let prior = boundAccountID, prior != value.accountId { throw SessionFailure.authentication }
+                boundAccountID = value.accountId
             }
-            boundAccountID = c.accountId
-            currentCapability = c
+            currentContext = c
             return c
         } catch {
             if generation == epoch {
-                currentCapability = nil
+                currentContext = nil
                 if let failure = error as? SessionFailure,
                    failure == .authentication || failure == .storage {
                     let cleared = clearLocal()
