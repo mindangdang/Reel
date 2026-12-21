@@ -1,61 +1,69 @@
 # R1-D → R1-E 실행 인수인계 (PARTIAL)
 
-기준: main `3ef6fac99c9e4730d7c559ce0cb59f6e08e4726e` (#88 merge). Gate 2a 격리 로컬 전용. R1 LOCAL_COMPLETE 및 공식 Gate 판정 없음.
+PR #89, main 기준 `3ef6fac99c9e4730d7c559ce0cb59f6e08e4726e` (#88).
+Owner Mac(macOS arm64)에서 Docker Engine 29.10.2, Supabase CLI 3.5.0, Xcode 27.3
+(`27C47`), iPhone 17 Simulator 및 iOS 27.3 (`24C64`)을 사용했다.
 
 ## 실행 결과
 
-| 요구사항 | 검증 유형 | 이번 변경에서 결과 |
+| 요구사항 | 검증 유형 | 결과 |
 | --- | --- | --- |
-| SwiftUI 로그인 → 동의 → 지역/닉네임/소개/관심사 → PhotosPicker → 가입 완료 | REAL_UI_E2E | NOT_RUN — opt-in UI 시험 추가 |
-| 앱 종료·재실행, Keychain 복원, 계정 전환 | REAL_UI_E2E | NOT_RUN — 실제 프로세스 재실행 시험 추가 |
-| 서버 가입/Formation/Matching/PASS/face 및 사진, 계정별 상태 일치 | REAL_HTTP_DB | NOT_RUN — 별도 real Auth/HTTP 검사 추가; 기존 controller 시험 assertion 강화 |
-| Home | REAL_UI_E2E | NOT_RUN — 현재 R1-C는 `.ready` 가입 완료 요약에 도달하며 일반 Home은 미연동. R2 데모로 우회하지 않음 |
-| 중단·복구(부분 동의, 사진 reserve/upload 중단, 불명 mutation, revision 충돌, JWT 만료, 네트워크 실패) | REAL_HTTP_DB / REAL_UI_E2E | NOT_RUN — 기존 R1-B/C HTTP·mock 검사는 유지, 각 중단점 실제 UI 증거 잔여 |
-| 접근 격리, 제한/미성년/삭제대기, fresh reauthentication/탈퇴, 이전 세션 철회 | REAL_HTTP_DB / REAL_UI_E2E | NOT_RUN — 기존 테스트 유지 및 controller 탈퇴 경로 재사용, UI 제한/탈퇴 별도 증거 잔여 |
-| iOS unit/UI 및 Debug/Release 격리 | MOCK_UNIT_UI / build | NOT_RUN — 기존 Actions 유지; live 시험은 별도 opt-in |
-| Foundation clean install/forward upgrade, R1/R2-0 회귀 | REAL_HTTP_DB | NOT_RUN — 기존 Foundation CI 유지 |
-| runner shell/Node syntax, Swift parse, whitespace diff | STATIC | PASS — 원격 변경 후보의 로컬 임시 사본 검사; 컴파일이나 실행 증거가 아님 |
+| SwiftUI 로그인 → 동의 → 지역/닉네임/소개/관심사 → PhotosPicker → 가입 완료 | 실제 iOS / HTTP | PASS |
+| 앱 종료·재실행, Keychain 복원, 다른 계정의 부분 동의와 데이터 격리 | 실제 iOS / HTTP | PASS · 가입 전후 화면 복원, 두 번째 계정에 약관 동의만 유지 |
+| 가입 상태, Formation 허용, Matching/PASS/face 제한, 저장된 합성 사진 | 실제 HTTP / Storage | PASS · 저장된 PNG 2×2 및 계정별 상태 대조 |
+| 미성년 계정, 새 세션으로 탈퇴 요청, 재로그인 후 삭제 대기 | 실제 iOS / HTTP | PASS · 접수 안내 및 일반 가입 API 거부 확인 |
+| 비인가 접근과 이전 세션 철회, 멱등·중복 확정, JWT 만료와 refresh, revision 충돌 | 실제 HTTP / SQL | PASS · Foundation clean suite |
+| 일반 Home | 실제 iOS | R1-C의 가입 완료 화면 `.ready`까지 연결되어 있으며 일반 Home 경로는 미연동 |
+| 사진 reserve/upload 중단, mutation 응답 유실과 네트워크 오류 | 실제 HTTP / XCTest | 서버 사진 재시도·접근 철회와 XCTest의 전송 오류 처리 통과. 사진 예약·전송 중 앱 종료, mutation 응답 유실, revision 충돌, JWT 만료, 네트워크 연결 끊김의 실제 UI 검증은 남아 있다. |
+| Debug/Release 격리와 iOS 단위/UI 회귀 | XCTest / Release 빌드 | PASS · 76건 통과, 실패 0건, 옵트인 3건 제외. Release 빌드와 Debug 전용 코드의 Release 바이너리 제외 확인. |
+| Foundation clean install, 순방향 업그레이드, R1/R2-0 회귀 | 실제 HTTP / SQL | PASS · clean 및 `upgrade`, `upgrade-r1a`, `upgrade-r1b`, `upgrade-r2-foundation` 각각 전체 스위트 통과. |
+| 실행기 shell/Node 구문 및 diff whitespace | 정적 검사 | PASS |
 
-실행 환경: macOS arm64, Xcode 27.3. 실제 프로젝트 체크아웃은
-`83f239e` (#73) 및 미추적 파일 보유로 변경하지 않았다. GitHub DNS
-실패, preflight에서 pinned CLI cache·home 쓰기·loopback 할당 실패,
-simctl에서 CoreSimulatorService 연결/로그 접근 거부. 최신 main 파일은
-GitHub API로 읽고 별도 원격 브랜치에 반영했다. 실제 통합 결함 재현
-불가로 동작 수정은 하지 않았으며, 접근성 ID만 테스트 관측용으로 추가했다.
+실제 E2E 실행 커밋은 `89162a76fc8634704b38caee96e89949869fea02`다.
+`Live.xcresult`에 controller 1건과 SwiftUI 2건의 통과(실패 0건,
+건너뜀 0건)가 기록됐으며, 별도 HTTP 검사도 성공했다. 실행 증거는
+Owner Mac 비공개 디렉터리 `reel-r1d.4L3qxk`에 있다.
 
-## 재현 명령 (격리된 신뢰 Mac, 실제 사용자 데이터 금지)
+첫 실제 실행에서 iOS 27의 PhotosPicker가 사진을 `Image`로 노출해
+`Cell` 검색이 실패했다. 실제 선택기에서 이미지와 이전 런타임의 셀을
+찾으며, 저장된 PNG가 2×2인지 별도 HTTP 검사에서 확인해 합성 픽스처를
+식별한다. 필수 동의와 재인증 확인은 버튼을 실제로 누른 뒤 현재 화면이
+유지되는지 검증한다.
+
+## 재현 명령
+
+아래 명령은 합성 데이터 전용 Foundation 스택에 실행한다. 스택 ID는
+`reel-gate2a-foundation`, HTTP와 PostgreSQL 포트는 각각 55321, 55322다.
+Docker 소켓, PostgreSQL 공유 메모리 또는 CoreSimulator를 샌드박스가
+차단하면 해당 로컬 명령에 실행 승인을 받아 재시도한다.
 
 ```sh
-npm run test:preflight -- --probe
 npm exec --yes --package=supabase@3.5.0 -- supabase --version
+npm run test:preflight -- --probe
 bash infrastructure/foundation/local.sh start
-# 이 Foundation 스택이 disposable 합성 데이터 전용임을 확인한 경우에만:
+# 전용 합성 스택을 확인한 후
 bash infrastructure/foundation/local.sh reset
 xcrun simctl list devicetypes
 xcrun simctl list runtimes
-bash infrastructure/foundation/run-onboarding-e2e.sh <device-type-id> <runtime-id>
+bash infrastructure/foundation/run-onboarding-e2e.sh \
+  com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-27-3
 bash infrastructure/foundation/local.sh test
-# 동일 격리 스택에서 upgrade, upgrade-r1a, upgrade-r1b, upgrade-r2-foundation
-# 각각 실행 후 local.sh test, 완료 후 local.sh stop.
+for phase in upgrade upgrade-r1a upgrade-r1b upgrade-r2-foundation; do
+  bash infrastructure/foundation/local.sh "$phase" || exit
+  bash infrastructure/foundation/local.sh test || exit
+done
+bash infrastructure/foundation/local.sh stop
 ```
 
-runner는 기존 synthetic harness 3회, 자체 생성 simulator, 실제 Photos
-Picker, 기존 live XCTest와 새 UI XCTest를 사용한다. 두 시험 모두 실제
-PASS 및 independent HTTP checkpoint 성공을 요구한다. private temp
-directory의 head.txt, xcode.txt, Live.xcresult, summary.json,
-server-checkpoints.log를 증거로 확인한다. 로그/xcresult에 합성 로그인
-입력이 포함될 수 있으므로 공개 업로드 금지; 공유 시 비밀을 제거한다.
-일반 macOS CI에서는 스택이 없어 live XCTest가 opt-in skip된다.
-실행기 자체의 xctestrun 전달, PhotosPicker 접근성, 한국어 입력은 실제
-Mac 실행에서 확인해야 한다.
+실행기는 합성 계정 네 개와 전용 Simulator를 생성한다. 실제 controller
+XCTest 1개와 UI XCTest 2개가 모두 실행되어 통과하고, 뒤이어 독립
+Auth/PostgREST/Storage 검사가 성공해야 실행기가 성공한다. 테스트가
+끝나면 계정 파일, 수정한 xctestrun과 전용 Simulator를 정리한다.
+`head.txt`, `xcode.txt`, `Live.xcresult`, `summary.json`,
+`server-checkpoints.log`는 Mac의 비공개 임시 디렉터리에서 확인할 수
+있다. 로그인 입력이 들어갈 수 있는 로그와 xcresult는 공개 업로드에서
+제외한다.
 
-## CI / 잔여 blocker
-
-- 기존 iOS Actions에서 신규 시험 컴파일 및 기존 mock/UI/Release guard
-  실행; 기존 Linux Foundation workflow에서 clean/upgrade/R1/R2 회귀 및
-  실행기 정적 검사. 두 job의 live UI 성공을 주장하지 않는다.
-- PR head 및 run/job은 PR checks에서 확인; 제출 시 CI 미완료. 실제
-  iOS+local Docker 동시 실행 가능한 신뢰 Mac runner가 필요하다.
-  공개 PR을 self-hosted 개인 Mac에서 자동 실행하도록 설정하지 않았다.
-- 실제 UI 실행 후 결함을 고치고 회귀 검증, 중단/보안/탈퇴 UI와 Home
-  요구사항 잔여를 닫아야 한다. R1-E는 그 실행 증거로 판정한다.
+GitHub의 일반 iOS 워크플로는 스택 없이 실행되므로 실제 E2E 3개는
+옵트인으로 남는다. R1-D 증거는 R1-E 정합화 입력이다. R1의
+`LOCAL_COMPLETE`는 R1-E 정합화 이후에 판단한다.
