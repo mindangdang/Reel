@@ -1,0 +1,436 @@
+#if DEBUG
+import CryptoKit
+import SwiftUI
+
+enum LocalOnboardingStage: Hashable {
+    case loading, login, consent, step(OnboardingStep), demographics, review, ready, restricted, withdrawal
+
+    static func from(_ intent: RegistrationIntent) -> Self {
+        let missing = Set(intent.missingItems)
+        if missing.contains("CONSENT_REQUIRED") { return .consent }
+        if missing.contains("REGION_REQUIRED") { return .step(.region) }
+        if missing.contains("NICKNAME_REQUIRED") { return .step(.nickname) }
+        if missing.contains("INTRO_REQUIRED") { return .step(.bio) }
+        if missing.contains("INTERESTS_REQUIRED") { return .step(.interests) }
+        if missing.contains("PHOTO_REQUIRED") { return .step(.face) }
+        if !missing.isEmpty { return .loading } // unknown contract: fail closed
+        return intent.capability.registrationComplete ? .ready : .review
+    }
+}
+
+// Only UUIDs and a payload digest (no raw profile, token or image) persist.
+// The journal is namespaced to the domain account and discarded on switch.
+struct LocalMutationJournal {
+    struct Entry: Codable { let digest: String; let key: UUID }
+    let defaults: UserDefaults
+    let account: UUID
+    private var namespace: String { "reel.foundation.local.mutations." + account.uuidString }
+    private func entries() -> [String: Entry] {
+        defaults.data(forKey: namespace).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
+    }
+    func key<B: Encodable>(_ slot: String, _ payload: B) throws -> UUID {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let digest = Data(SHA256.hash(data: try encoder.encode(payload))).base64EncodedString()
+        var saved = entries()
+        if let entry = saved[slot], entry.digest == digest { return entry.key }
+        let key = UUID()
+        saved[slot] = Entry(digest: digest, key: key)
+        defaults.set(try encoder.encode(saved), forKey: namespace)
+        return key
+    }
+    func finish(_ slot: String) {
+        var saved = entries()
+        saved.removeValue(forKey: slot)
+        defaults.set(try? JSONEncoder().encode(saved), forKey: namespace)
+    }
+    func clear() { defaults.removeObject(forKey: namespace) }
+}
+
+@MainActor
+@Observable
+final class LocalOnboardingController {
+    // This is the same model used by the existing nickname, introduction and
+    // interests screens, but its Demo service is intentionally not installed.
+    let form = OnboardingModel(service: UnconnectedOnboardingService())
+    private let auth: LocalAuthService
+    private let session: SessionFoundation
+    private let api: FoundationOnboardingAPI
+    private let defaults: UserDefaults
+
+    private(set) var stage: LocalOnboardingStage = .loading
+    private(set) var intent: RegistrationIntent?
+    private(set) var status: AccountStatus?
+    private(set) var busy = false
+    private(set) var photoBytes: Data?
+    private(set) var message: String?
+    private var account: UUID?
+    private var generation = UUID()
+    private var operation: Task<Void, Never>?
+    private var pendingBytes: Data?
+    private var pendingID: UUID?
+    private var withdrawalChallenge: UUID?
+    private var withdrawalKey: UUID?
+    private var photoCacheID: UUID?
+
+    init(environment: FoundationAPIEnvironment, transport: FoundationAPIClient.Transport? = nil,
+         store: (any SessionStore)? = nil, defaults: UserDefaults = .standard) throws {
+        let auth = try LocalAuthService(environment: environment, transport: transport ?? FoundationAPIClient.defaultTransport)
+        self.auth = auth
+        self.session = SessionFoundation(auth: auth, store: store ?? KeychainSessionStore(service: "app.reel.foundation.local.55321"), clearAccountCache: {})
+        self.api = FoundationOnboardingAPI(client: FoundationAPIClient(environment: environment, transport: transport))
+        self.defaults = defaults
+        form.serverDriven = true
+        form.serverAdvance = { [weak self] step in self?.saveStep(step) }
+    }
+
+    private func check(_ epoch: UUID) throws {
+        try Task.checkCancellation()
+        guard epoch == generation else { throw SessionFailure.sessionChanged }
+    }
+
+    private func token(_ epoch: UUID) async throws -> String {
+        try check(epoch)
+        let token = try await session.accessToken()
+        try check(epoch)
+        return token
+    }
+
+    private func read<T: Decodable>(_ rpc: String, _ type: T.Type, _ epoch: UUID) async throws -> T {
+        let value = try await api.read(rpc, token: token(epoch), as: type)
+        try check(epoch)
+        return value
+    }
+
+    private func write<B: Encodable,T: Decodable>(_ rpc: String, _ body: B, _ type: T.Type, _ epoch: UUID,
+                                                  slot: String? = nil) async throws -> T {
+        try check(epoch)
+        guard let account else { throw SessionFailure.authentication }
+        let journal = LocalMutationJournal(defaults: defaults, account: account)
+        let slot = slot ?? rpc
+        let key = try journal.key(slot, body)
+        let response = try await api.mutate(rpc, body: body, token: token(epoch), key: key, as: type)
+        try check(epoch)
+        journal.finish(slot)
+        return response
+    }
+
+    private func route(_ value: LocalOnboardingStage) {
+        stage = value
+        if case .step(let step) = value { form.path = [step] } else { form.path = [] }
+    }
+
+    private func clearScreen(clearJournal: Bool) {
+        if clearJournal, let account { LocalMutationJournal(defaults: defaults, account: account).clear() }
+        account = nil
+        intent = nil
+        status = nil
+        photoBytes = nil
+        photoCacheID = nil
+        pendingBytes = nil
+        pendingID = nil
+        withdrawalChallenge = nil
+        withdrawalKey = nil
+        form.nickname = ""
+        form.bio = ""
+        form.setRegionName("")
+        form.interests = []
+        form.photo = nil
+        form.verifiedPhoto = nil
+        form.gender = nil
+        form.verifiedAge = nil
+        form.isRegistered = false
+        form.hasConsented = false
+        form.path = []
+    }
+
+    // All work is serialized per account. An epoch check precedes *every*
+    // response application, including after an uncooperative transport.
+    private func run(reconcile: Bool = true, _ action: @escaping @MainActor (UUID) async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        message = nil
+        let epoch = generation
+        operation = Task {
+            defer { if generation == epoch { busy = false; operation = nil } }
+            do { try await action(epoch) }
+            catch {
+                guard generation == epoch, !Task.isCancelled else { return }
+                let detail = Self.safeMessage(error)
+                if reconcile {
+                    do { try await reload(epoch) }
+                    catch {
+                        guard generation == epoch else { return }
+                        // No previously displayed capability or cached image
+                        // is trusted after a failed authoritative refresh.
+                        intent = nil
+                        photoBytes = nil
+                        photoCacheID = nil
+                        form.photo = nil
+                        route(.loading)
+                        if (error as? SessionFailure) == .authentication {
+                            clearScreen(clearJournal: true)
+                            route(.login)
+                        }
+                    }
+                }
+                guard generation == epoch else { return }
+                message = detail
+            }
+        }
+    }
+
+    func restore() {
+        run(reconcile: false) { epoch in
+            do {
+                guard let context = try await self.session.restoreContext() else {
+                    try self.check(epoch); self.route(.login); return
+                }
+                try self.check(epoch)
+                try await self.reload(epoch, context: context)
+            } catch {
+                try self.check(epoch)
+                if (error as? SessionFailure) == .authentication { self.clearScreen(clearJournal: true); self.route(.login) }
+                throw error
+            }
+        }
+    }
+
+    func signIn(email: String, password: String) {
+        guard !busy, email.lowercased().hasSuffix("@example.invalid") else { return }
+        clearScreen(clearJournal: true)
+        route(.loading)
+        run(reconcile: false) { epoch in
+            do {
+                let auth = self.auth
+                let context = try await self.session.startContext { try await auth.signIn(email: email, password: password) }
+                try self.check(epoch)
+                try await self.reload(epoch, context: context)
+            } catch {
+                try self.check(epoch)
+                self.route(.login)
+                throw error
+            }
+        }
+    }
+
+    func signOut() {
+        operation?.cancel()
+        generation = UUID()
+        busy = false
+        clearScreen(clearJournal: true)
+        route(.loading)
+        run(reconcile: false) { epoch in
+            defer { if self.generation == epoch { self.route(.login) } }
+            try await self.session.logout()
+            try self.check(epoch)
+        }
+    }
+
+    func refresh() { run { epoch in try await self.reload(epoch) } }
+
+    private func reload(_ epoch: UUID, context supplied: AuthenticatedContext? = nil) async throws {
+        let context: AuthenticatedContext
+        if let supplied { context = supplied } else { context = try await session.context() }
+        try check(epoch)
+        switch context {
+        case .restricted(let minimal):
+            clearScreen(clearJournal: true)
+            status = minimal
+            route(.restricted)
+        case .normal(let capability):
+            guard capability.accountState == "normal", capability.profileAllowed else { throw SessionFailure.authentication }
+            if account != nil, account != capability.accountId { clearScreen(clearJournal: true) }
+            account = capability.accountId
+            let catalog = try await read("interest_catalog", [String].self, epoch)
+            guard catalog.count == 178, Set(catalog) == Set(InterestCategory.all.flatMap(\.items)) else {
+                throw FoundationAPIError.invalidResponse
+            }
+            // The intent is an atomic server projection and wins over earlier
+            // reads. Explicit consent/profile endpoint reads also validate DTOs.
+            _ = try await read("policy_consent_get", [OnboardingPolicy].self, epoch)
+            _ = try await read("profile_get", FoundationProfile.self, epoch)
+            let value = try await read("registration_intent_get", RegistrationIntent.self, epoch)
+            guard value.capability.accountId == capability.accountId, value.capability.profileAllowed,
+                  value.capability.accountState == "normal" else { throw SessionFailure.authentication }
+            let p = value.profile
+            intent = value
+            form.nickname = p.nickname ?? ""
+            form.bio = p.intro ?? ""
+            form.setRegionName(p.region ?? "")
+            form.interests = Set(p.interestIds)
+            if pendingID != nil, pendingID != p.pendingPhotoId { pendingBytes = nil }
+            pendingID = p.pendingPhotoId
+            if p.photoId != photoCacheID {
+                photoBytes = nil
+                form.photo = nil
+                photoCacheID = nil
+            }
+            if let id = p.photoId, photoCacheID != id {
+                let bytes = try await api.client.profilePhoto(id, bearer: token(epoch))
+                try check(epoch)
+                guard let image = UIImage(data: bytes) else { throw FoundationAPIError.invalidResponse }
+                photoBytes = bytes
+                form.photo = image
+                photoCacheID = id
+            }
+            route(LocalOnboardingStage.from(value))
+        }
+    }
+
+    func saveConsents(_ selected: Set<String>) {
+        guard let policies = intent?.consents, policies.filter(\.required).allSatisfy({ selected.contains($0.id) }) else { return }
+        run { epoch in
+            for policy in policies {
+                let granted = selected.contains(policy.id)
+                if granted == policy.granted { continue }
+                let body = FoundationOnboardingAPI.Consent(p_policy_id: policy.id, p_version: policy.version, p_granted: granted)
+                let result = try await self.write("policy_consent_record", body, FoundationOnboardingAPI.Recorded.self, epoch, slot: "consent:" + policy.id)
+                guard result.recorded else { throw FoundationAPIError.invalidResponse }
+            }
+            try await self.reload(epoch)
+        }
+    }
+
+    func saveStep(_ step: OnboardingStep?) {
+        guard let step, stage == .step(step) else { return }
+        let patch: FoundationProfilePatch
+        switch step {
+        case .region: patch = FoundationProfilePatch(region: form.region)
+        case .nickname: patch = FoundationProfilePatch(nickname: form.nickname)
+        case .bio: patch = FoundationProfilePatch(intro: form.bio)
+        case .interests: patch = FoundationProfilePatch(interestIds: form.interests.sorted())
+        default: return
+        }
+        save(patch)
+    }
+
+    func save(_ patch: FoundationProfilePatch) {
+        guard let revision = intent?.profile.revision else { return }
+        run { epoch in
+            let body = FoundationOnboardingAPI.Save(p_patch: patch, p_revision: revision)
+            _ = try await self.write("profile_save", body, FoundationOnboardingAPI.Revision.self, epoch)
+            try await self.reload(epoch)
+        }
+    }
+
+    func edit(_ target: LocalOnboardingStage) {
+        guard !busy, intent != nil else { return }
+        route(target)
+    }
+
+    func upload(_ image: UIImage) {
+        guard !busy, intent != nil, stage == .step(.face) else { return }
+        do {
+            let png = try LocalProfilePNG.encode(image)
+            guard pendingID == nil || pendingBytes == png else {
+                message = "먼저 중단된 사진을 취소해 주세요."
+                return
+            }
+            pendingBytes = png
+            uploadPending()
+        } catch { message = Self.safeMessage(error) }
+    }
+
+    func uploadPending() {
+        guard pendingID != nil || pendingBytes != nil else { return }
+        run { epoch in
+            if self.pendingID == nil {
+                let reserved = try await self.write("profile_photo_reserve", FoundationOnboardingAPI.Empty(), FoundationOnboardingAPI.Reserved.self, epoch)
+                self.pendingID = reserved.photoId
+            }
+            guard let id = self.pendingID else { throw FoundationAPIError.invalidResponse }
+            if let bytes = self.pendingBytes { _ = try await self.api.client.profilePhoto(id, bearer: self.token(epoch), png: bytes) }
+            try self.check(epoch)
+            // With no local bytes (restart), commit only succeeds if the
+            // previous upload really reached attested Storage.
+            let result = try await self.write("profile_photo_commit", FoundationOnboardingAPI.PhotoID(p_photo_id: id), FoundationOnboardingAPI.Committed.self, epoch)
+            guard result.committed else { throw FoundationAPIError.invalidResponse }
+            self.pendingBytes = nil
+            self.pendingID = nil
+            try await self.reload(epoch)
+        }
+    }
+
+    func deletePhoto(_ id: UUID) {
+        run { epoch in
+            let result = try await self.write("profile_photo_delete", FoundationOnboardingAPI.PhotoID(p_photo_id: id), FoundationOnboardingAPI.Deleted.self, epoch)
+            guard result.deleted else { throw FoundationAPIError.invalidResponse }
+            if self.pendingID == id { self.pendingID = nil; self.pendingBytes = nil }
+            try await self.reload(epoch)
+        }
+    }
+
+    func setDisclosure(_ enabled: Bool) {
+        run { epoch in
+            _ = try await self.write("candidate_photo_disclosure_set", FoundationOnboardingAPI.Setting(p_enabled: enabled), IdentityCapability.self, epoch)
+            try await self.reload(epoch)
+        }
+    }
+
+    func complete() {
+        guard intent?.missingItems.isEmpty == true else { return }
+        run { epoch in
+            let capability = try await self.write("registration_complete", FoundationOnboardingAPI.Empty(), IdentityCapability.self, epoch)
+            guard capability.registrationComplete else { throw FoundationAPIError.invalidResponse }
+            try await self.reload(epoch)
+        }
+    }
+
+    func prepareWithdrawal() {
+        run { epoch in
+            let prepared = try await self.read("account_deletion_prepare", DeletionPreparation.self, epoch)
+            if prepared.deletionRequested == true { try await self.reload(epoch); return }
+            guard let id = prepared.challengeId, prepared.reauthenticationRequired == true else { throw FoundationAPIError.invalidResponse }
+            self.withdrawalChallenge = id
+            self.withdrawalKey = UUID()
+            self.route(.withdrawal)
+        }
+    }
+
+    func withdraw(email: String, password: String) {
+        guard email.lowercased().hasSuffix("@example.invalid"), let challenge = withdrawalChallenge, let key = withdrawalKey else { return }
+        run(reconcile: false) { epoch in
+            let auth = self.auth
+            try await self.session.reauthenticate { try await auth.signIn(email: email, password: password) }
+            try self.check(epoch)
+            let result: AccountStatus
+            do {
+                result = try await self.api.mutate("account_deletion_request", body: FoundationOnboardingAPI.Challenge(p_challenge_id: challenge),
+                                                   token: self.token(epoch), key: key, as: AccountStatus.self)
+            } catch {
+                try self.check(epoch)
+                // A lost success response also revokes the reauthenticated
+                // session. A new same-subject sign-in can read minimal status.
+                // Preserve challenge and UUID when the request is not confirmed.
+                do {
+                    try await self.session.reauthenticate { try await auth.signIn(email: email, password: password) }
+                    try self.check(epoch)
+                    let status = try await self.read("account_status_get", AccountStatus.self, epoch)
+                    guard status.deletionRequested else { throw FoundationAPIError.invalidResponse }
+                    result = status
+                } catch { throw error }
+            }
+            try self.check(epoch)
+            guard result.deletionRequested, result.accountState == "deletion_pending" else { throw FoundationAPIError.invalidResponse }
+            self.clearScreen(clearJournal: true)
+            self.status = result
+            self.route(.restricted)
+            try await self.session.clearAfterWithdrawal()
+        }
+    }
+
+    static func safeMessage(_ error: Error) -> String {
+        switch error as? FoundationAPIError {
+        case .server("CONSENT_VERSION_STALE", _): return "동의 문서 버전이 바뀌었어요. 다시 확인해 주세요."
+        case .server("VERSION_CONFLICT", _): return "다른 변경이 있어 최신 프로필을 불러왔어요. 내용을 확인하고 다시 저장해 주세요."
+        case .server("VALIDATION_FAILED", _): return "입력값 또는 사진 형식을 확인해 주세요."
+        case .server("INVALID_STATE", _): return "진행 중인 요청을 확인하고 다시 시도해 주세요."
+        case .server("PHOTO_REAUTH_REQUIRED", _): return "사진 변경에는 재인증이 필요해요. 아직 연결되지 않았어요."
+        case .server("REAUTHENTICATION_REQUIRED", _): return "같은 계정으로 다시 로그인해 주세요."
+        case .server("DEMOGRAPHICS_CHANGE_PENDING", _): return "현재 나이·성별 변경은 지원하지 않아요."
+        default: return "요청을 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+        }
+    }
+}
+#endif

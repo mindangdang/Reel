@@ -81,7 +81,7 @@ struct FoundationAPIClient: Sendable {
     // RPC names are server-defined constants, never user-controlled paths.
     // Mutation request types must not contain their own idempotency key.
     func rpc<Request: Encodable, Response: Decodable>(
-        _ name: String, body: Request, bearer: String, idempotencyKey: UUID? = nil,
+        _ name: String, body: Request, bearer: String, idempotencyKey: UUID? = nil, idempotencyParameter: String = "idempotency_key",
         response: Response.Type
     ) async throws -> Response {
         guard name.range(of: "^[a-z][a-z0-9_]*$", options: .regularExpression) != nil else {
@@ -100,8 +100,9 @@ struct FoundationAPIClient: Sendable {
         do {
             let encoded = try JSONEncoder().encode(body)
             guard var object = try JSONSerialization.jsonObject(with: encoded) as? [String: Any],
-                  object["idempotency_key"] == nil else { throw FoundationAPIError.configuration }
-            if let idempotencyKey { object["idempotency_key"] = idempotencyKey.uuidString.lowercased() }
+                  ["idempotency_key", "p_idempotency_key"].contains(idempotencyParameter),
+                  object["idempotency_key"] == nil, object["p_idempotency_key"] == nil else { throw FoundationAPIError.configuration }
+            if let idempotencyKey { object[idempotencyParameter] = idempotencyKey.uuidString.lowercased() }
             request.httpBody = try JSONSerialization.data(withJSONObject: object)
         } catch { throw FoundationAPIError.configuration }
         let data: Data
@@ -133,13 +134,54 @@ struct FoundationAPIClient: Sendable {
         return decoded.data
     }
 
+    func profilePhoto(_ id: UUID, bearer: String, png: Data? = nil) async throws -> Data {
+        guard bearer.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil,
+              var components = URLComponents(url: environment.baseURL.appendingPathComponent("functions/v1/profile-photo"), resolvingAgainstBaseURL: false)
+        else { throw FoundationAPIError.authentication }
+        components.queryItems = [URLQueryItem(name: "photoId", value: id.uuidString.lowercased())]
+        guard let url = components.url else { throw FoundationAPIError.configuration }
+        var request = URLRequest(url: url)
+        request.httpMethod = png == nil ? "GET" : "POST"
+        request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+        request.setValue(environment.publicKey, forHTTPHeaderField: "apikey")
+        request.setValue("image/png", forHTTPHeaderField: "Content-Type")
+        request.httpBody = png
+        let data: Data
+        let raw: URLResponse
+        do {
+            try Task.checkCancellation()
+            (data, raw) = try await transport(request)
+            try Task.checkCancellation()
+        } catch is CancellationError { throw CancellationError() }
+        catch let error as URLError where error.code == .cancelled { throw CancellationError() }
+        catch { throw FoundationAPIError.transientTransport }
+        guard let http = raw as? HTTPURLResponse else { throw FoundationAPIError.invalidResponse }
+        if let error = try? JSONDecoder().decode(FoundationEnvelopeError.self, from: data) {
+            let code = Self.safeCode(error.error.code)
+            throw FoundationAPIError.server(code: code, status: Self.logicalStatus(code, fallback: http.statusCode))
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw FoundationAPIError.server(code: http.statusCode == 401 ? "UNAUTHENTICATED" : "INTERNAL", status: http.statusCode)
+        }
+        if png != nil {
+            struct Upload: Decodable { let uploaded: Bool }
+            guard let result = try? JSONDecoder().decode(FoundationData<Upload>.self, from: data), result.data.uploaded
+            else { throw FoundationAPIError.invalidResponse }
+        } else {
+            guard http.value(forHTTPHeaderField: "Content-Type") == "image/png",
+                  data.count <= 5 * 1024 * 1024, data.starts(with: [137,80,78,71,13,10,26,10])
+            else { throw FoundationAPIError.invalidResponse }
+        }
+        return data
+    }
+
     private static func logicalStatus(_ code: String, fallback: Int) -> Int {
         switch code {
         case "UNAUTHENTICATED", "SESSION_EXPIRED": 401
         case "RESOURCE_NOT_FOUND": 404
-        case "FORBIDDEN", "REGISTRATION_INCOMPLETE", "ACCOUNT_RESTRICTED", "PASS_REQUIRED", "FACE_VERIFICATION_REQUIRED": 403
+        case "FORBIDDEN", "REGISTRATION_INCOMPLETE", "ACCOUNT_RESTRICTED", "PASS_REQUIRED", "FACE_VERIFICATION_REQUIRED", "PHOTO_REAUTH_REQUIRED", "REAUTHENTICATION_REQUIRED", "PHOTO_REQUIRED", "CONSENT_REQUIRED", "CANDIDATE_PHOTO_DISCLOSURE_REQUIRED": 403
         case "VALIDATION_FAILED", "IDEMPOTENCY_KEY_CONFLICT": 422
-        case "INVALID_STATE", "VERSION_CONFLICT": 409
+        case "INVALID_STATE", "VERSION_CONFLICT", "CONSENT_VERSION_STALE", "DEMOGRAPHICS_CHANGE_PENDING": 409
         case "RATE_LIMITED": 429
         case "PROVIDER_UNAVAILABLE": 503
         default: fallback == 200 ? 500 : fallback
@@ -151,7 +193,9 @@ struct FoundationAPIClient: Sendable {
         let known = ["UNAUTHENTICATED", "RESOURCE_NOT_FOUND", "VALIDATION_FAILED",
                      "IDEMPOTENCY_KEY_CONFLICT", "INVALID_STATE", "PROVIDER_UNAVAILABLE",
                      "RATE_LIMITED", "SESSION_EXPIRED", "VERSION_CONFLICT", "INTERNAL",
-                     "FORBIDDEN", "REGISTRATION_INCOMPLETE", "ACCOUNT_RESTRICTED", "PASS_REQUIRED", "FACE_VERIFICATION_REQUIRED"]
+                     "FORBIDDEN", "REGISTRATION_INCOMPLETE", "ACCOUNT_RESTRICTED", "PASS_REQUIRED", "FACE_VERIFICATION_REQUIRED", "PHOTO_REAUTH_REQUIRED",
+                     "REAUTHENTICATION_REQUIRED", "PHOTO_REQUIRED", "CONSENT_REQUIRED",
+                     "CANDIDATE_PHOTO_DISCLOSURE_REQUIRED", "CONSENT_VERSION_STALE", "DEMOGRAPHICS_CHANGE_PENDING"]
         return known.contains(code) ? code : "INTERNAL"
     }
 }

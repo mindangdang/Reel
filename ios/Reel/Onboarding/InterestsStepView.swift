@@ -22,18 +22,19 @@ struct InterestsStepView: View {
     }
 
     private static var cached: [Section]?
+    private static var cachedWithoutCounts: [Section]?
     /// 서비스는 앱이 켜져 있는 동안 바뀌지 않아서 한 번만 만든다.
-    private static func sections(_ service: OnboardingService) -> [Section] {
-        if let cached { return cached }
+    private static func sections(_ service: OnboardingService, withoutCounts: Bool) -> [Section] {
+        if let cached = withoutCounts ? cachedWithoutCounts : cached { return cached }
         let made = InterestCategory.all.map { category in
-            let items = category.items.map { Entry(id: $0, label: InterestCategory.label(for: $0), people: service.interestPeople(for: $0)) }
+            let items = category.items.map { Entry(id: $0, label: InterestCategory.label(for: $0), people: withoutCounts ? nil : service.interestPeople(for: $0)) }
             // 사람 수를 모르면 목록에 적힌 순서 그대로 둔다.
             return Section(category: category, items: items.contains { $0.people != nil } ? items.sorted { ($0.people ?? 0) > ($1.people ?? 0) } : items)
         }
-        cached = made
+        if withoutCounts { cachedWithoutCounts = made } else { cached = made }
         return made
     }
-    private var sections: [Section] { Self.sections(model.service) }
+    private var sections: [Section] { Self.sections(model.service, withoutCounts: model.serverDriven) }
 
     private var word: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -58,9 +59,11 @@ struct InterestsStepView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 30) {
                 if word.isEmpty {
-                    Text(tr("숫자는 같은 걸 좋아하는 사람 수예요."))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if !model.serverDriven {
+                        Text(tr("숫자는 같은 걸 좋아하는 사람 수예요."))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                     ForEach(sections) { group($0.category.label, $0.category.symbol, $0.items) }
                 } else {
                     if !suggestions.found.isEmpty { group(tr("찾는 게 이건가요?"), "magnifyingglass", suggestions.found) }

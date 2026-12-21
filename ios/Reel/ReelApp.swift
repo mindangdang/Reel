@@ -4,9 +4,26 @@ import SwiftUI
 struct ReelApp: App {
     @State private var store: AppStore
     @State private var onboarding: OnboardingModel
+    #if DEBUG
+    private let localRequested: Bool
+    @State private var localController: LocalOnboardingController?
+    #endif
 
     init() {
         let store = AppStore()
+        #if DEBUG
+        localRequested = ProcessInfo.processInfo.arguments.contains("-foundation-local")
+        if localRequested {
+            // App receives only the loopback public key, never admin credentials.
+            let key = ProcessInfo.processInfo.environment["REEL_LOCAL_PUBLIC_KEY"] ?? ""
+            let environment = try? FoundationAPIEnvironment(baseURL: URL(string: "http://127.0.0.1:55321")!, publicKey: key)
+            _localController = State(initialValue: environment.flatMap { try? LocalOnboardingController(environment: $0) })
+            _store = State(initialValue: store)
+            _onboarding = State(initialValue: OnboardingModel(service: UnconnectedOnboardingService()))
+            return
+        }
+        _localController = State(initialValue: nil)
+        #endif
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-onboarding") { store.phase = .signup }
         // 확인용: `-teamstage 이름`으로 실행하면 가입 뒤 흐름의 그 화면부터 보인다.
@@ -29,6 +46,18 @@ struct ReelApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if localRequested {
+                if let localController { LocalOnboardingRoot(controller: localController).tint(.primary) }
+                else { ContentUnavailableView("로컬 설정을 확인해 주세요", systemImage: "lock", description: Text("REEL_LOCAL_PUBLIC_KEY가 필요해요.")) }
+            } else { standardRoot }
+            #else
+            standardRoot
+            #endif
+        }
+    }
+
+    private var standardRoot: some View {
             ZStack {
                 switch store.phase {
                 case .welcome: OnboardingStartView().transition(.opacity)
@@ -42,6 +71,5 @@ struct ReelApp: App {
             .environment(onboarding)
             .environment(store)
             .tint(.primary)
-        }
     }
 }

@@ -134,7 +134,7 @@ jobs:
             exit 1
           fi
           # The local password Auth adapter must not ship even if linked elsewhere.
-          if grep -aEq 'LocalAuthService|auth/v1/token' "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/Reel"; then
+          if grep -aEq 'LocalAuthService|auth/v1/token|LocalOnboardingRoot|LocalOnboardingController|foundation-local|REEL_LOCAL_PUBLIC_KEY' "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/Reel"; then
             echo "Local Auth adapter was compiled into the Release build."
             exit 1
           fi
