@@ -15,6 +15,11 @@ export function localWorkerTransactions(scalar:BoundLocalScalar): LocalWorkerTra
     async claim(secs){return parseLocalClaim(await scalar(localClaimSQL,[String(secs)]));},
     async reauthorize(event,fence){return bool('select reel_private.outbox_reauthorize($1::uuid,$2::uuid)',[event,fence]);},
     async commitLocal(event,fence,result,retry){return bool('select reel_private.outbox_commit_local($1::uuid,$2::uuid,$3,$4::integer)',[event,fence,result,String(retry)]);},
+    async commitWithPolicy(event,fence,result,retry,maxAttempts){
+      const status=await scalar('select reel_private.outbox_commit_with_policy($1::uuid,$2::uuid,$3,$4::integer,$5::integer)',[event,fence,result,String(retry),String(maxAttempts)]);
+      if(status!=='stale'&&status!=='retry'&&status!=='committed')throw new Error('INVALID_STATE');
+      return status;
+    },
     async ack(event,fence){return bool('select reel_private.outbox_ack($1::uuid,$2::uuid)',[event,fence]);},
   };
 }

@@ -59,6 +59,18 @@ case "${1:-}" in
     node --test tests/shared.test.ts tests/png-validation.test.ts tests/pg-diagnostic.test.mjs tests/local-worker.test.mjs
     node tests/http-smoke.mjs
     node tests/profile-http.mjs
+    # Local test-only GUC defaults. The Supabase postgres application role
+    # is not a superuser; log_parameter_max_length is SUSET. Do not grant
+    # SET or superuser rights, and never change a linked/remote database.
+    container=supabase_db_reel-gate2a-foundation
+    [[ "$(docker inspect --format '{{index .Config.Labels "com.supabase.cli.project"}}' "$container")" == reel-gate2a-foundation ]] || { echo "Foundation container marker missing" >&2; exit 1; }
+    [[ "$(docker port "$container" 5432/tcp)" =~ (^|:)55322($|[[:space:]]) ]] || { echo "Foundation container port mismatch" >&2; exit 1; }
+    # Query context/SET privilege without any sensitive inputs, then let the
+    # isolated container's admin set role+database defaults (not grants).
+    "${pg[@]}" -v ON_ERROR_STOP=1 -qAt -c "select name,context,has_parameter_privilege(current_user,name,'SET') from pg_settings where name in ('log_parameter_max_length','log_parameter_max_length_on_error') order by name"
+    [[ "$(docker exec "$container" psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -qAt -c "select current_user='supabase_admin' and (select rolsuper from pg_roles where rolname=current_user) and to_regclass('reel_private.invitation_token') is not null")" == t ]] || { echo "Foundation admin marker missing" >&2; exit 1; }
+    docker exec "$container" psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -qAt -c "alter role postgres in database postgres set log_parameter_max_length=0; alter role postgres in database postgres set log_parameter_max_length_on_error=0"
+    [[ "$("${pg[@]}" -qAt -c "select current_setting('log_parameter_max_length') || '|' || current_setting('log_parameter_max_length_on_error')")" == '0|0' ]] || { echo "Foundation logging protection missing" >&2; exit 1; }
     node tests/formation-db.mjs
     ;;
   *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|test|stop}" >&2; exit 2 ;;
