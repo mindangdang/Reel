@@ -19,6 +19,10 @@ jobs:
           node-version: '24'
       - name: Prepare pinned local CLI
         run: npm exec --yes --package=supabase@3.5.0 -- supabase --version
+      - name: Validate Mac live runner scripts (static only)
+        run: |
+          bash -n infrastructure/foundation/run-onboarding-e2e.sh
+          node --check infrastructure/foundation/tests/verify-onboarding-ui.mjs
       - name: Shared contract tests
         run: node --test infrastructure/foundation/tests/shared.test.ts
       - name: Start isolated baseline
