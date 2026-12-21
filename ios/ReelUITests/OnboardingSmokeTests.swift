@@ -212,6 +212,16 @@ final class OnboardingSmokeTests: XCTestCase {
 
     // A real simulator test. Unlike Demo smoke tests, this launches the
     // Debug local root with fresh Auth credentials and uses the system picker.
+    private func enterLiveCredentials(email: String, password: String) {
+        let emailInput = app.textFields["foundation-email"]
+        XCTAssertTrue(emailInput.waitForExistence(timeout: 20))
+        if emailInput.value as? String != email {
+            emailInput.tap(); emailInput.typeText(email)
+        }
+        let passwordInput = app.secureTextFields["foundation-password"]
+        passwordInput.tap(); passwordInput.typeText(password)
+    }
+
     func testLiveOnboardingAndProcessRelaunchWhenConfigured() throws {
         let env = ProcessInfo.processInfo.environment
         guard let key = env["REEL_LOCAL_PUBLIC_KEY"],
@@ -225,11 +235,7 @@ final class OnboardingSmokeTests: XCTestCase {
         app.launchEnvironment = ["REEL_LOCAL_PUBLIC_KEY": key]
         app.launch()
         func signIn(_ email: String, _ password: String) {
-            let emailInput = app.textFields["foundation-email"]
-            XCTAssertTrue(emailInput.waitForExistence(timeout: 20))
-            emailInput.tap(); emailInput.typeText(email)
-            let passwordInput = app.secureTextFields["foundation-password"]
-            passwordInput.tap(); passwordInput.typeText(password)
+            enterLiveCredentials(email: email, password: password)
             tap("로그인 / 가입")
             see("먼저 동의를 확인해요", timeout: 30)
         }
@@ -245,6 +251,9 @@ final class OnboardingSmokeTests: XCTestCase {
         for policy in ["terms", "privacy", "location", "disclosure"] {
             let row = app.switches["foundation-consent-" + policy]
             XCTAssertTrue(row.waitForExistence(timeout: 10))
+            if policy == "disclosure" {
+                XCTAssertFalse(app.buttons["다음"].firstMatch.isEnabled)
+            }
             if row.value as? String == "0" { row.tap() }
         }
         tap("다음")
@@ -279,12 +288,19 @@ final class OnboardingSmokeTests: XCTestCase {
         tap("다음")
         see("프로필 사진을 등록해요", timeout: 30)
         tap("foundation-photo-picker")
-        // The runner creates a new simulator and imports exactly one synthetic
-        // photo. Do not inject image bytes or bypass PhotosPicker in the app.
-        let photo = app.collectionViews.cells.firstMatch
-        XCTAssertTrue(photo.waitForExistence(timeout: 20), "Synthetic PhotosPicker asset not visible")
+        // The freshly imported fixture is the most recent photo. iOS 27
+        // exposes the picker thumbnails as images instead of collection cells.
+        let thumbnail = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
+        let cell = app.collectionViews.cells.firstMatch
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            thumbnail.exists || cell.exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [loaded], timeout: 20), .completed, "Synthetic PhotosPicker asset not visible")
+        let photo = thumbnail.exists ? thumbnail : cell
         photo.tap()
         see("프로필을 확인해 주세요", timeout: 45)
+        restart()
+        see("프로필을 확인해 주세요", timeout: 30)
         see("Synthetic A")
         see("Synthetic local profile")
         see("마포구")
@@ -302,7 +318,43 @@ final class OnboardingSmokeTests: XCTestCase {
         restart()
         see("먼저 동의를 확인해요", timeout: 30)
         XCTAssertFalse(app.staticTexts["Synthetic A"].exists)
+        XCTAssertEqual(app.switches["foundation-consent-terms"].value as? String, "1")
+        XCTAssertEqual(app.switches["foundation-consent-disclosure"].value as? String, "0")
+        XCTAssertFalse(app.buttons["다음"].firstMatch.isEnabled)
         tap("로그아웃")
+        see("Reel 로컬 로그인", timeout: 30)
+    }
+
+    func testLiveUnderageWithdrawalWhenConfigured() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let key = env["REEL_LOCAL_PUBLIC_KEY"], let email = env["REEL_LOCAL_UI_UNDERAGE_EMAIL"],
+              let password = env["REEL_LOCAL_UI_UNDERAGE_PASSWORD"] else {
+            if env["REEL_LOCAL_LIVE_REQUIRED"] == "1" { XCTFail("Missing live withdrawal fixture"); return }
+            throw XCTSkip("Requires isolated local Supabase and an underage synthetic account")
+        }
+        app.launchArguments = ["-foundation-local", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
+        app.launchEnvironment = ["REEL_LOCAL_PUBLIC_KEY": key]
+        app.launch()
+        enterLiveCredentials(email: email, password: password)
+        tap("로그인 / 가입")
+        see("계정 이용이 제한됐어요", timeout: 30)
+        see("미성년 상태")
+        tap("탈퇴 요청")
+        see("탈퇴 요청을 확인해요")
+        XCTAssertFalse(app.buttons["재인증하고 탈퇴 요청"].isEnabled)
+        enterLiveCredentials(email: email, password: password)
+        tap("재인증하고 탈퇴 요청")
+        see("탈퇴 요청이 접수됐어요", timeout: 30)
+        see("물리적 삭제가 완료된 것은 아니에요")
+        app.terminate()
+        app.launchEnvironment = [:]
+        app.launchArguments = ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
+        app.launch()
+        see("Reel 로컬 로그인", timeout: 30)
+        enterLiveCredentials(email: email, password: password)
+        tap("로그인 / 가입")
+        see("탈퇴 요청이 접수됐어요", timeout: 30)
+        tap("로그인 화면으로")
         see("Reel 로컬 로그인", timeout: 30)
     }
 }

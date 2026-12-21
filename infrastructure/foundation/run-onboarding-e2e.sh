@@ -20,9 +20,11 @@ cleanup() {
 }
 trap cleanup EXIT
 # Existing helper checks local Docker, DB marker, and loopback URL.
-for n in controller ui second; do
+for n in controller ui; do
   node tests/create-onboarding-account.mjs > "$out/accounts-$n.json"
 done
+node tests/create-onboarding-account.mjs partial-consent > "$out/accounts-second.json"
+node tests/create-onboarding-account.mjs underage > "$out/accounts-underage.json"
 device="$(xcrun simctl create "Reel R1-D $(basename "$out")" "$1" "$2")"
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b
@@ -47,13 +49,17 @@ assert len(sources) == 1, "expected exactly one Debug xctestrun"
 # plist beside the original and remove it immediately after the test.
 source = sources[0]
 dest = source.with_name("R1D-live.xctestrun")
-accounts = {n: json.loads((out / f"accounts-{n}.json").read_text()) for n in ("controller", "ui", "second")}
+accounts = {n: json.loads((out / f"accounts-{n}.json").read_text()) for n in ("controller", "ui", "second", "underage")}
 assert len({a["publicKey"] for a in accounts.values()}) == 1
-assert len({a["email"] for a in accounts.values()}) == 3
+assert len({a["email"] for a in accounts.values()}) == len(accounts)
 common = {"REEL_LOCAL_LIVE_REQUIRED": "1", "REEL_LOCAL_PUBLIC_KEY": accounts["ui"]["publicKey"]}
 settings = {
     "ReelTests": common | {"REEL_LOCAL_TEST_EMAIL":accounts["controller"]["email"], "REEL_LOCAL_TEST_PASSWORD":accounts["controller"]["password"]},
-    "ReelUITests": common | {"REEL_LOCAL_UI_EMAIL":accounts["ui"]["email"], "REEL_LOCAL_UI_PASSWORD":accounts["ui"]["password"], "REEL_LOCAL_UI_SECOND_EMAIL":accounts["second"]["email"], "REEL_LOCAL_UI_SECOND_PASSWORD":accounts["second"]["password"]},
+    "ReelUITests": common | {
+        f"REEL_LOCAL_UI{suffix}_{field.upper()}": accounts[account][field]
+        for account, suffix in (("ui", ""), ("second", "_SECOND"), ("underage", "_UNDERAGE"))
+        for field in ("email", "password")
+    },
 }
 data = plistlib.loads(source.read_bytes())
 seen = set()
@@ -78,6 +84,7 @@ set +e
 xcodebuild test-without-building -xctestrun "$live" "${common[@]}" -parallel-testing-enabled NO \
   -only-testing:ReelTests/LocalOnboardingIntegrationTests/testLiveLocalVerticalSliceWhenConfigured \
   -only-testing:ReelUITests/OnboardingSmokeTests/testLiveOnboardingAndProcessRelaunchWhenConfigured \
+  -only-testing:ReelUITests/OnboardingSmokeTests/testLiveUnderageWithdrawalWhenConfigured \
   -resultBundlePath "$out/Live.xcresult" > "$out/test.log" 2>&1
 status=$?
 set -e
@@ -87,7 +94,7 @@ xcrun xcresulttool get test-results summary --path "$out/Live.xcresult" > "$out/
 python3 - "$out/summary.json" <<'PY'
 import json, sys
 s=json.load(open(sys.argv[1]))
-assert s["passedTests"] == 2 and s["failedTests"] == 0 and s["skippedTests"] == 0 and s["totalTestCount"] == 2, "Two live tests must actually execute and pass"
+assert s["passedTests"] == 3 and s["failedTests"] == 0 and s["skippedTests"] == 0 and s["totalTestCount"] == 3, "All three live tests must actually execute and pass"
 PY
-node tests/verify-onboarding-ui.mjs "$out/accounts-ui.json" "$out/accounts-second.json" > "$out/server-checkpoints.log"
-echo "Both live tests and independent HTTP checkpoints executed successfully. See private evidence at $out."
+node tests/verify-onboarding-ui.mjs "$out/accounts-ui.json" "$out/accounts-second.json" "$out/accounts-underage.json" > "$out/server-checkpoints.log"
+echo "All live tests and independent HTTP checkpoints executed successfully. See private evidence at $out."

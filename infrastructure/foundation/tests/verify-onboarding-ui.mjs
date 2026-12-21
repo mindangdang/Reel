@@ -1,28 +1,41 @@
-// Only read the two disposable UI fixture accounts via real Auth/PostgREST.
+// Verify the disposable UI fixtures via real Auth/PostgREST/Storage.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const base = 'http://127.0.0.1:55321';
-assert.equal(process.argv.length, 4);
+assert.equal(process.argv.length, 5);
 const fixtures = process.argv.slice(2).map(path => JSON.parse(readFileSync(path, 'utf8')));
-assert.notEqual(fixtures[0].email, fixtures[1].email);
-async function inspect({email,password,publicKey}) {
+assert.equal(new Set(fixtures.map(fixture => fixture.email)).size, fixtures.length);
+async function inspect({email,password,publicKey}, withdrawn = false) {
   assert.match(email, /^synthetic-[0-9a-f-]+@example\.invalid$/);
   assert.ok(publicKey && password);
-  async function request(path, body, token) {
+  async function request(path, body, token, expected = 200) {
     const res = await fetch(base + path, {
       method: body === undefined ? 'GET' : 'POST', redirect: 'error',
       headers: {apikey:publicKey, ...(token ? {authorization:'Bearer '+token} : {}), 'content-type':'application/json'},
       ...(body === undefined ? {} : {body:JSON.stringify(body)})
     });
-    assert.ok(res.ok, path.split('?')[0] + ' HTTP ' + res.status);
+    assert.equal(res.status, expected, path.split('?')[0] + ' HTTP ' + res.status);
     return res;
   }
   const {access_token:token} = await (await request('/auth/v1/token?grant_type=password',{email,password})).json();
+  if (withdrawn) {
+    const {data:status} = await (await request('/rest/v1/rpc/account_status_get', {}, token)).json();
+    assert.equal(status.accountState, 'deletion_pending');
+    assert.equal(status.deletionRequested, true);
+    assert.ok(status.deletionRequestId);
+    await request('/rest/v1/rpc/registration_intent_get', {}, token, 404);
+    await request('/rest/v1/rpc/identity_end_session', {}, token);
+    return;
+  }
   const {data:intent} = await (await request('/rest/v1/rpc/registration_intent_get',{},token)).json();
   if (intent.profile.photoId) {
     const photo = await request('/functions/v1/profile-photo?photoId='+intent.profile.photoId,undefined,token);
     assert.equal(photo.headers.get('content-type')?.split(';')[0], 'image/png');
-    assert.ok((await photo.arrayBuffer()).byteLength > 8);
+    const png = Buffer.from(await photo.arrayBuffer());
+    assert.ok(png.length >= 33 && png.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')));
+    // The runner imports a 2×2 fixture. Reject bundled Simulator photos.
+    assert.equal(png.readUInt32BE(16), 2);
+    assert.equal(png.readUInt32BE(20), 2);
   }
   await request('/rest/v1/rpc/identity_end_session',{},token);
   return intent;
@@ -47,6 +60,8 @@ const b = await inspect(fixtures[1]);
 assert.notEqual(b.capability.accountId,a.capability.accountId);
 assert.equal(b.capability.registrationComplete,false);
 assert.ok(b.missingItems.includes('CONSENT_REQUIRED'));
+assert.deepEqual(b.consents.filter(policy => policy.granted).map(policy => policy.policyId), ['terms']);
 assert.equal(b.profile.nickname,null);
 assert.equal(b.profile.photoId,null);
+await inspect(fixtures[2], true);
 console.log('Independent real Auth/PostgREST/Storage UI fixture checkpoints passed');
