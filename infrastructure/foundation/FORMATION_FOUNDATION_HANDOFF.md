@@ -1,0 +1,164 @@
+# R2-0 — durable outbox and invitation token foundation
+
+Base main `fd026ccea9789d5c1e84dea123b4ecea7342a10f` (#83 after #85).
+Owner decisions R2 Q1–Q7 (2026-12-21, #87 head `8145bde`) applied only
+where relevant to this primitive. Gate 2a isolated local; not B6 completion,
+R2-A authorization, Phase 4 entry, Gate GO or production deployment.
+R1-C/D remain independent; no Swift/HTTP/profile/identity change.
+
+## DB producer and worker boundary
+
+Reuse `account_guard`, `operation`, `receipt`, original `outbox` unique
+identity and domain account IDs (not Auth subject). Migration .005 adds
+worker state to existing rows without changing their IDs/epochs. Existing
+pending intents are claimable. No generic JSON payload.
+
+| Private SQL primitive | Contract |
+|---|---|
+| `outbox_enqueue(kind, aggregate, revision, recipient)` | In the same transaction as the domain mutation/operation/receipt. Return stable event UUID, with original recipient epoch; duplicate logical event does not re-arm or rewrite it. New logical revision needs a new identity. Server-owned event-kind constant; no user text or addresses. |
+| `outbox_claim(lease_seconds)` | Standalone short transaction, ordered available rows with `FOR UPDATE SKIP LOCKED`; returns ID, aggregate, recipient epoch, new UUID fence and whether result is already committed. Commit before work. Expired lease reclaim increments attempts and rotates fence. |
+| `outbox_reauthorize(id,fence)` | Advisory preflight; guard + current epoch + current profile capability + live uncommitted lease. Not a permission grant to cache. |
+| `outbox_commit_local(id,fence,result,retry_seconds)` | Lock recipient guard then row, recheck lease/fence/epoch/current account access. Stale returns false and changes nothing. Unauthorized becomes terminal without effect. Accepted atomically inserts one fake effect keyed by event UUID and commits result. Unknown/transient releases lease and schedules same event; rejected commits permanent failure. No real external call while locks held. |
+| `outbox_ack(id,fence)` | Separate transaction AFTER result commit; live fence, committed result required. Ack-only reclaim after crash cannot commit another effect. Claim/result transaction IDs enforce separation, including rejection of same-TX ack. |
+
+`LocalWorkerPort` implements the existing `WorkerPort` through injected
+private transactions; `runLocalWorkerOnce` is a deterministic local driver.
+It maps unknown to retry, accepted/rejected to terminal processing; SQL also
+accepts transient explicitly. If authorization changes on an unknown result,
+the committed unauthorized result is ack-only recoverable after lease expiry.
+The fake effect is **not** a sent SMS/Push fact or externally exactly-once
+delivery. DB transaction IDs are internal enforcement metadata, not API fields.
+No daemon, credential, public RPC, Edge function, actual provider or scheduling
+service. No retry cap, TTL, retention, automatic purge or production lease/
+backoff values selected. Lease and retry inputs are local technical settings,
+test fixtures use 60s/0s or 60s delay with deterministic past timestamps.
+
+### Lock order / errors
+
+- App writes: live Auth session -> complete sorted domain account guards
+  (UPDATE for eligibility/slot mutations) -> actual domain rows
+  (batch/invitation/acceptance/team) -> token row -> receipt -> outbox.
+  Existing R1-A/B receipt, typed payload hash and operation identity remain
+  the authority; never accept an actor/hash or secret from client metadata.
+  Check current authorization before receipt replay. Internal helpers
+  re-lock participating guards; caller must already hold the complete sorted
+  set before taking domain locks. Never first use a single-account guard in
+  a multi-account action. Keep all effects in the same transaction.
+- Worker claim and ack take outbox row only, in standalone transactions.
+  Worker preflight/commit lock recipient guard SHARE before outbox row.
+  No domain locks after outbox lock. R2-A-specific worker wrapper must take
+  all relevant guards and domain locks first, validate current invitation/
+  relationship/generation/channel authorization, then use these primitives;
+  account access alone is NOT Formation relationship authorization.
+  Revocation first -> no local effect; already committed effects are not
+  retractable. Real providers must run outside DB locks and reconcile
+  unknown delivery using stable dedupe/operation key. Preflight alone cannot
+  prevent external delivery racing a later revocation.
+- Only DB owner/trusted internal caller can invoke primitives. No schema/
+  DML/execute grants to anon, authenticated or service_role. RLS enabled on
+  new tables. Future service identity and least privilege are B3/B6 work.
+- Internal false/null are generic invalid/stale results, not public errors;
+  future public RPCs follow R1 PTnnn + RTD-03 current-auth-first contract,
+  no existence/phone/other account details. Invalid runtime settings -> safe
+  PT422 VALIDATION_FAILED. No arbitrary user error strings are persisted.
+
+## Token primitive (Q1-A / Q2-B)
+
+`invitation_token` stores invitation UUID, issuer domain UUID, generation,
+SHA-256 digest, expiry and terminal state, with UUID binding on explicit
+consume. 32 bytes pgcrypto CSPRNG encoded as 64 lowercase hex chars; no raw
+token/phone columns. Single current digest globally unique. No telephone
+matching requirement; phone invite links are bearer links like other links.
+
+- `invitation_token_issue(invitation, issuer)`: only currently formation-
+  allowed issuer. New invitation UUID required. Returns raw token once to
+  trusted caller, or null; expire after exactly 168 hours from DB clock.
+  Existing invitation is not silently overwritten.
+- `invitation_token_hint(token)`: private nonlocking ID/issuer hint only for
+  building sorted guard set; no exposure to clients. Revalidate after locks.
+- `invitation_token_preview(token)`: only valid/expired/invalid; cancellation,
+  consumption, old generation, malformed/nonexistent and unavailable issuer
+  are uniformly invalid. No identifiers or profile fields, no binding or
+  mutation. The future anon projection may add **nickname only** on valid,
+  under domain/relationship reauthorization and abuse controls. Viewing,
+  opening/deep-link handoff or registration must not call consume.
+- `invitation_token_consume(invitation,token,acceptor)`: explicit acceptance
+  only. Caller resolves live authenticated domain account, checks invitation
+  lifecycle, self/pair, block and existing acceptance rules under full locks.
+  Primitive checks issuer/acceptor current Formation capability and distinct
+  accounts; locks token row then compares current digest and DB clock.
+  One winner, binds acceptor and clears digest. Return false uniformly on
+  invalid. Rollback if acceptance write fails. For replay after success,
+  authorize/read the actual domain acceptance using existing operation and
+  receipt before attempting consumption; receipt must not contain token.
+- `invitation_token_reissue(invitation,issuer)`: only valid active token,
+  rotate digest + generation atomically, previous token immediately invalid.
+  Preserves original expiry (does not implicitly extend the seven-day
+  invitation); new invitation uses new ID. No revival after cancel/consume/
+  expire. This is a conservative local interpretation; confirm if a future
+  reissue should extend invitation lifetime. `invitation_token_cancel` marks
+  terminal and removes digest; already consumed is not cancelled here.
+  Actual selection waiting (separate 7d), acceptance withdrawal, decline
+  and invitation cancel/selection-state separation are R2-A domain rules.
+
+### Transport and secret store boundary
+
+Only return raw issuance/reissue secret over a trusted response **after
+commit**; never put it in receipt, ordinary outbox, notification, arbitrary
+log, DB statement literal, URL query or request analytics. Use bound SQL
+parameters and suppress parameter/error logging; local test uses psql extended
+protocol with `log_parameter_max_length=0` and
+`log_parameter_max_length_on_error=0`, never prints tokens. No public URI/
+HTTP/landing path is installed, so exact fragment/deep-link transport still
+needs owner/technical approval (#87 §3.2). Raw token is not recoverable
+from digest; lost issuance response requires explicitly authorized reissue,
+not returning a raw secret from a receipt. Reissue is not the same as
+resending the same link.
+
+Ordinary outbox contains only typed identifiers and epochs. For future
+same-link resend, SMS/nonmember recipient and actual delivery use a **separate
+protected, encrypted delivery-intent secret store** (opaque reference only
+in outbox), with narrowly authorized access, expiry/cancel/consume cleanup
+and access logging without values. Its encryption/key rotation, retention,
+opaque non-account destination model, and resend lifecycle/rate limits must
+be reviewed before implementing R2-A delivery. No phone number is collected,
+no raw token is persisted here; current account-recipient FK intentionally
+does not pretend a nonmember phone number is an account. An actual phone
+delivery intent, E.164 normalization/dedupe and 3-minute resend enforcement
+are not implemented. No anonymous lookup endpoint or enumeration load/rate
+test yet; uniform internal invalid states and private grants are the minimum.
+
+## Execution and remaining dependencies
+
+```sh
+bash infrastructure/foundation/local.sh start
+bash infrastructure/foundation/local.sh reset
+bash infrastructure/foundation/local.sh test
+# Immediate predecessor plus preexisting synthetic outbox row preservation
+bash infrastructure/foundation/local.sh upgrade-r2-foundation
+bash infrastructure/foundation/local.sh test
+bash infrastructure/foundation/local.sh stop
+```
+
+Requires pinned CLI/local Docker + PostgreSQL client >=16 (psql bind).
+Backend foundation CI additionally retains all previous .001/.002/.003
+upgrade and R1 SQL/real JWT/Storage checks. The new real-DB suite covers
+rollback/dedupe; two-session SKIP LOCKED; transaction separation;
+lease reclaim/stale commit and ack; ack-only recovery; unknown/transient vs
+permanent failure; account epoch/revocation; expiration/reissue/cancel,
+preview/consume rollback/concurrent consume, permissions and storage
+nonexposure. No provider or product domain fixture endpoints.
+
+At submission: Node shared/PNG tests 40/40 PASS; shell and Node syntax checks
+PASS. Local preflight lacks psql, pinned CLI/Docker; isolated CI results not
+yet observed. New DB scenarios and clean/upgrade regressions are **pending**,
+not PASS. Confirm exact PR head CI (Backend foundation, app-checks, ios-app)
+before merge or consuming the primitives for R2-A.
+
+Remaining blockers: R1 LOCAL_COMPLETE; B6 local contract review, domain
+authorization/delivery intent/nonmember recipient, token transport/secret
+store, public anti-enumeration rate limit and operational policies above;
+formal worker identity/recovery/APNs installation fence (B3/B6/R8),
+retention (B9), and actual providers (R8). Inbox/notification destination
+allowlist, full invitation/selection/team/safety domains and UI are separate
+R2 tasks. No official B6/Gate completion or automatic merge.

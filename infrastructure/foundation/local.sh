@@ -36,6 +36,18 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select count(*) from reel_private.consent_record where account_id='a2222222-2222-4222-8222-222222222222' and policy_id='terms' and granted")" == 1 ]] || exit 1
     [[ "$("${pg[@]}" -qAt -c "select count(*) from reel_private.policy_version where policy_id='disclosure' and active and required")" == 1 ]] || exit 1
     ;;
+  upgrade-r2-foundation)
+    # R1-B + Owner decisions (.004) is the immediate predecessor.
+    "${cli[@]}" db reset --local --version 202612210004
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.deletion_request') is not null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id,epoch) values ('a3333333-3333-4333-8333-333333333333',7); insert into reel_private.user_account(id) values ('a3333333-3333-4333-8333-333333333333'); insert into reel_private.outbox(id,event_type,aggregate_id,revision,recipient,recipient_epoch) values ('a4444444-4444-4444-8444-444444444444','upgrade','a5555555-5555-4555-8555-555555555555',2,'a3333333-3333-4333-8333-333333333333',7)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select count(*) from reel_private.outbox where id='a4444444-4444-4444-8444-444444444444' and event_type='upgrade' and revision=2 and recipient_epoch=7 and fence is null and outcome is null and acked_at is null and attempts=0")" == 1 ]] || exit 1
+    # Remove only the explicitly inserted disposable fixture to keep the
+    # preexisting R1 suite's exact row-count assertions unchanged.
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "delete from reel_private.outbox where id='a4444444-4444-4444-8444-444444444444'; delete from reel_private.user_account where id='a3333333-3333-4333-8333-333333333333'; delete from reel_private.account_guard where principal_id='a3333333-3333-4333-8333-333333333333'"
+    ;;
   stop) "${cli[@]}" stop ;;
   test)
     # Fixed local host/port; no URL or remote credentials accepted.
@@ -47,7 +59,8 @@ case "${1:-}" in
     node --test tests/shared.test.ts tests/png-validation.test.ts
     node tests/http-smoke.mjs
     node tests/profile-http.mjs
+    node tests/formation-db.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|test|stop}" >&2; exit 2 ;;
 esac
 
