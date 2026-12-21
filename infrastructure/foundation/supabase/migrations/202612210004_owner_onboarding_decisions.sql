@@ -55,10 +55,11 @@ create function reel_private.grapheme_count(s text) returns integer language plp
 declare n integer:=0; cp integer; g integer; ic integer; ep integer; prev integer:=-1; ri integer:=0;
  pict boolean:=false; zwj_pict boolean:=false; indic integer:=0; br boolean; i integer;
 begin
+ if s is null then return 0; end if;
  if char_length(s)>4096 then return 4097; end if;
  for i in 1..char_length(s) loop
   cp:=ascii(substr(s,i,1));
-  select p.gcb,p.incb,p.ep into g,ic,ep from reel_private.grapheme_property p where p.lo<=cp and p.hi>=cp order by p.lo desc limit 1;
+  select case when q.hi>=cp then q.gcb else 0 end,case when q.hi>=cp then q.incb else 0 end,case when q.hi>=cp then q.ep else 0 end into g,ic,ep from (select * from reel_private.grapheme_property p where p.lo<=cp order by p.lo desc limit 1) q;
   g:=coalesce(g,0);ic:=coalesce(ic,0);ep:=coalesce(ep,0);
   br:=case
    when prev=-1 then true
@@ -94,8 +95,8 @@ $$;
 create or replace function reel_private.profile_missing(a uuid) returns jsonb language sql stable set search_path='' as $$
  select to_jsonb(array_remove(array[
  case when exists(select 1 from jsonb_array_elements(reel_private.current_consents(a)) c where (c->>'required')::boolean and not (c->>'granted')::boolean) then 'CONSENT_REQUIRED' end,
- case when p->>'nickname' is null then 'NICKNAME_REQUIRED' end,
- case when p->>'intro' is null then 'INTRO_REQUIRED' end,
+ case when p->>'nickname' is null or reel_private.grapheme_count(p->>'nickname') not between 1 and 24 then 'NICKNAME_REQUIRED' end,
+ case when p->>'intro' is null or reel_private.grapheme_count(p->>'intro') not between 5 and 100 then 'INTRO_REQUIRED' end,
  case when p->>'region' is null then 'REGION_REQUIRED' end,
  case when jsonb_array_length(p->'interestIds')<3 then 'INTERESTS_REQUIRED' end,
  case when not reel_private.has_valid_profile_photo(a) then 'PHOTO_REQUIRED' end],null))
@@ -246,8 +247,7 @@ end;
 $$;
 
 
--- Share guard and domain lock via profile_actor. Capability reads serialize
--- on the same guard for this eligibility-changing write: use registration_actor.
+-- Capability readers serialize on the exclusive account guard for this eligibility-changing write.
 create function public.candidate_photo_disclosure_set(p_enabled boolean,p_idempotency_key uuid) returns jsonb
 language plpgsql volatile security definer set search_path='' as $$
 declare a uuid:=reel_private.registration_actor(); replay jsonb; canon text;
