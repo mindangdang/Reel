@@ -215,7 +215,8 @@ private struct ProfileCardScene: UIViewRepresentable {
         // 꾹 누르기: 누르는 동안 카드가 살짝 눌려 들어가고, 끝까지 채우면 톡 튀어나오며 도장이 찍힌다.
         var onHold: (() -> Void)?
         /// 다 채우는 데 걸리는 시간(초). 손을 댄 뒤 알아채는 시간은 따로 더해진다.
-        private static let holdTime = 0.4
+        /// 테두리가 카드를 한 바퀴 도는 것이 눈에 보일 만큼 둔다.
+        private static let holdTime = 0.5
         private var isPressing = false
         private var pressedFor = 0.0
         private var pressStart = CGPoint.zero
@@ -229,6 +230,17 @@ private struct ProfileCardScene: UIViewRepresentable {
         private var isMarked = false
         /// 도장이 찍힌 정도 (0…1)
         private var stamped = 0.0
+        // 꾹 누르면 둘러지는 파란 테두리 (2026-12-20 밤 사용자: "꾹 누르면 카드 윤곽에 파란게 둘러지는 느낌")
+        private let rim = SCNMaterial()
+        /// 테두리가 둘러진 정도 (0…1). 위 가운데에서 시작해 시계 방향으로 돈다.
+        private var rimShown = 0.0
+        private var toldRim = -1.0
+
+        private func showRim() {
+            guard rimShown != toldRim else { return }
+            toldRim = rimShown
+            rim.setValue(NSNumber(value: Float(rimShown)), forKey: "sweep")
+        }
 
         func makeScene() -> SCNScene {
             let scene = SCNScene()
@@ -331,6 +343,24 @@ private struct ProfileCardScene: UIViewRepresentable {
                 }
                 node.renderingOrder = 10
                 node.opacity = 0
+                card.addChildNode(node)
+            }
+
+            // 꾹 누르면 둘러지는 테두리: 카드 가장자리에 딱 붙은 파란 선 (2026-12-20 밤 사용자: "카드에 딱 달라붙어 있었으면").
+            // 앞면과 뒷면 바로 위에 하나씩 얹어 카드의 까만 가장자리를 덮는다. 앞에서도 뒤에서도 위 가운데에서 시계 방향으로 돈다.
+            rim.lightingModel = .constant
+            rim.blendMode = .alpha
+            rim.writesToDepthBuffer = false
+            rim.diffuse.contents = CardArt.render(CardRim(), scale: 2)
+            rim.shaderModifiers = [.surface: CardArt.rimShader]
+            rim.setValue(NSNumber(value: Float(0)), forKey: "sweep")
+            for side in 0..<2 {
+                let plane = SCNPlane(width: CardRim.plane.width / CardLayout.face.width, height: CardRim.plane.height / CardLayout.face.width)
+                plane.materials = [rim]
+                let node = SCNNode(geometry: plane)
+                node.position.z = Float(depth / 2 + 0.0065) * (side == 0 ? 1 : -1)
+                if side == 1 { node.eulerAngles.y = .pi }
+                node.renderingOrder = 11
                 card.addChildNode(node)
             }
 
@@ -446,6 +476,8 @@ private struct ProfileCardScene: UIViewRepresentable {
             isMarked = isOn
             if isInstant || isPaused || isStill {
                 stamped = isOn ? 1 : 0
+                rimShown = isOn ? 1 : 0
+                showRim()
                 turn()
             }
         }
@@ -526,6 +558,13 @@ private struct ProfileCardScene: UIViewRepresentable {
                     onHold?()
                 }
             }
+            // 테두리: 누르는 동안 손가락을 따라 카드 둘레를 돈다. 고른 카드는 한 바퀴 다 둘러져 있고,
+            // 고른 카드를 꾹 누르면 거꾸로 풀린다(취소). 중간에 손을 떼면 빠르게 되감긴다.
+            let filled = min(1, pressedFor / Self.holdTime)
+            let wanted = isPressing ? (isMarked ? 1 - filled : filled) : (isMarked ? 1 : 0)
+            rimShown += (wanted - rimShown) * (isPressing ? 1 : min(1, delta * (isMarked ? 14 : 18)))
+            if abs(rimShown - wanted) < 0.002 { rimShown = wanted }
+            showRim()
             press += ((isPressing ? 1 : 0) - press) * min(1, delta * (isPressing ? 7 : 16))
             bumpSpeed += (-bump * 210 - bumpSpeed * 17) * delta
             bump += bumpSpeed * delta
@@ -673,6 +712,20 @@ private enum CardArt {
 
     /// 앞면 유리에 스치는 빛. 평소에는 거의 보이지 않다가 카드를 기울이면 비스듬한 빛 한 줄기가 지나가고, 가장자리가 은은하게 밝아진다.
     /// 평면은 네모라서, 카드의 둥근 모서리 밖은 아예 그리지 않는다 (그리면 투명한 바탕에 까만 귀퉁이가 생긴다).
+    /// 테두리를 위 가운데부터 시계 방향으로 `sweep`(0…1)만큼만 보인다. 앞 끝은 살짝 부드럽게.
+    static let rimShader = """
+    #pragma arguments
+    float sweep;
+    #pragma transparent
+    #pragma body
+    float2 rimUV = _surface.diffuseTexcoord - float2(0.5);
+    rimUV.y *= 1.385;
+    float rimT = atan2(rimUV.x, -rimUV.y) / 6.2831853;
+    if (rimT < 0.0) { rimT += 1.0; }
+    float rimMask = sweep >= 0.999 ? 1.0 : (1.0 - smoothstep(sweep - 0.012, sweep, rimT)) * step(0.001, sweep);
+    _surface.diffuse *= rimMask;
+    """
+
     static let glassShader = """
     #pragma transparent
     #pragma body
@@ -871,6 +924,20 @@ private struct CardPrint: View {
 }
 
 /// "골랐어요" 도장: 강조색 원에 흰 체크.
+/// 꾹 누르면 둘러지는 테두리의 그림. 카드 면(300×420)과 같은 눈금으로, 카드 가장자리 선 위에 6pt 굵기로 얹힌다
+/// (안쪽 3pt는 카드의 까만 가장자리를 덮고, 바깥 3pt는 카드 밖으로 살짝 나온다). 모서리는 카드와 같은 연속 곡률이다.
+private struct CardRim: View {
+    /// 테두리를 담는 평면의 크기(카드 면 눈금). 카드보다 사방 6pt 크다.
+    static let plane = CGSize(width: 312, height: 432)
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: CardLayout.radius, style: .continuous)
+            .stroke(ReelBrand.accent, lineWidth: 6)
+            .frame(width: CardLayout.face.width, height: CardLayout.face.height)
+            .frame(width: Self.plane.width, height: Self.plane.height)
+    }
+}
+
 private struct CardStamp: View {
     var body: some View {
         Image(systemName: "checkmark")

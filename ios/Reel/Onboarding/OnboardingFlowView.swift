@@ -46,6 +46,8 @@ private struct IdentityStepView: View {
     @State private var failure: OnboardingFailure?
     /// 화면이 나타났다. 그때부터 약속 세 가지가 차례로 떠오른다.
     @State private var factsShown = false
+    /// 이 화면에서 방금 인증을 마쳤다. 이미 마친 채로 다시 들어온 경우에는 축하 동작을 하지 않는다.
+    @State private var celebrates = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -54,11 +56,12 @@ private struct IdentityStepView: View {
             // 상태가 바뀌면 방패 안의 그림만 바뀐다 (확인 → 체크, 실패 → 느낌표, 미성년 → 손바닥). 인증을 마치면 방패가 강조색으로 찬다.
             // 처음 화면에서는 그 아래에 약속 세 가지를 나란히 놓는다. 글을 줄줄이 쌓지 않고 한눈에 보이게 (2026-12-18 사용자 요청).
             VStack(spacing: 34) {
-                IdentityBadge(symbol: symbol, isVerified: phase == .verified,
-                              color: phase == .verified ? .white : showsFacts ? ReelBrand.accent : .primary)
+                IdentityBadge(symbol: symbol, isVerified: phase == .verified, celebrates: celebrates,
+                              color: phase == .underage ? .primary : ReelBrand.accent)
 
                 if showsFacts {
                     // 방패가 자리 잡은 뒤, 약속 세 가지가 왼쪽부터 하나씩 떠오른다.
+                    // 인증을 마치면 이 줄은 그대로 두고 그림만 왼쪽부터 체크로 바뀐다: 세 가지가 다 확인됐다는 뜻이고, 화면이 출렁이지 않는다.
                     HStack(alignment: .top, spacing: 10) {
                         promise("19.circle.fill", tr("만 19세 이상만"), tr("PASS에 등록된 생년월일로 확인해요."), order: 0)
                         promise("person.crop.circle.badge.checkmark", tr("한 사람 한 계정"), tr("가짜 계정 없이 진짜 사람만 만나요."), order: 1)
@@ -87,9 +90,11 @@ private struct IdentityStepView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .opacity(phase == .checking ? 0 : 1)
-                .disabled(phase == .checking)
-                .accessibilityHidden(phase == .checking)
+                // 인증하는 동안과 마친 뒤에는 자리는 그대로 두고 감춘다(없애면 아래 단추 묶음 높이가 바뀌어 화면이 출렁인다).
+                .opacity(phase == .checking || phase == .verified ? 0 : 1)
+                .animation(.smooth(duration: 0.3), value: phase)
+                .disabled(phase == .checking || phase == .verified)
+                .accessibilityHidden(phase == .checking || phase == .verified)
                 .accessibilityLabel(tr("전화번호로 인증하기"))
                 .accessibilityHint(tr("여성·남성이 아닌 성별로 가입한다면"))
             }
@@ -112,15 +117,20 @@ private struct IdentityStepView: View {
         .onAppear {
             factsShown = true
             // PASS에서 미성년으로 나온 기록이 있으면 처음으로 돌아갔다 와도 그대로 막는다.
-            if model.isUnderageByPass {
-                phase = .underage
-            } else if model.verifiedAge != nil, !model.ageIsSelfReported {
-                phase = .verified
+            // 이미 정해진 상태는 움직임 없이 바로 보인다(안내 링크가 잠깐 보였다 사라지거나 방패가 다시 축하하지 않게).
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                if model.isUnderageByPass {
+                    phase = .underage
+                } else if model.verifiedAge != nil, !model.ageIsSelfReported {
+                    phase = .verified
+                }
             }
         }
     }
 
-    private var showsFacts: Bool { phase != .verified && phase != .underage }
+    private var showsFacts: Bool { phase != .underage }
 
     private var title: String {
         switch phase {
@@ -164,6 +174,7 @@ private struct IdentityStepView: View {
             var result = Phase.verified
             do {
                 model.applyPass(try await model.service.verifyIdentity())
+                celebrates = true
                 Haptic.success()
             } catch {
                 failure = error.onboardingFailure
@@ -178,11 +189,15 @@ private struct IdentityStepView: View {
     /// 가운데 정렬: 작은 그림과 굵은 한 줄이 나란히, 그 아래 옅은 설명 한 줄. 선이나 상자는 쓰지 않는다.
     /// 약속 하나: 작은 그림 위에 짧은 두 줄. 자세한 설명은 화면 읽기(VoiceOver)로만 읽어 준다.
     private func promise(_ symbol: String, _ title: String, _ detail: String, order: Int) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: symbol)
+        let isDone = phase == .verified
+        return VStack(spacing: 10) {
+            Image(systemName: isDone ? "checkmark.circle.fill" : symbol)
                 .font(.system(size: 26, weight: .semibold))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(ReelBrand.accent)
+                .contentTransition(.symbolEffect(.replace))
+                // 방패에 체크가 그어지는 동안 왼쪽부터 하나씩 바뀐다.
+                .animation(reduceMotion ? nil : .smooth(duration: 0.35).delay(isDone ? 0.3 + 0.12 * Double(order) : 0), value: isDone)
                 .frame(height: 30)
             Text(title)
                 .font(.subheadline.weight(.semibold))
@@ -199,82 +214,91 @@ private struct IdentityStepView: View {
 
 }
 
-/// 본인인증 화면의 유리 방패. 가만히 놓여 있지 않고 움직인다 (2026-12-20 밤 사용자 요청).
-///   - 나올 때: 방패가 옆으로 돌아선 채 있다가 이쪽으로 돌아서며 나타나고, 이어서 체크가 펜으로 긋듯 그려진다.
-///   - 인증을 마쳤을 때: 방패가 제자리에서 한 바퀴 돌면서 강조색으로 차고, 다 돌아서면 체크가 흰색으로 다시 그려진다.
-/// 바깥으로 퍼지는 윤곽(파동)은 쓰지 않는다 (사용자 지적: 이상한 파동 말고 방패가 회전하면서 등장해 체크되게).
+/// 본인인증 화면의 유리 방패 (2026-12-20 밤 사용자: 회전·파동 모션이 "진짜 너무 구림" → 다시 만듦).
+/// 원칙: 화면 배치는 꿈쩍하지 않고, 움직임은 짧고 조용하게, 튀지 않게(되돌아오는 출렁임 없는 스프링).
+///   - 나올 때: 방패가 살짝 비스듬히 선 채 조금 작게 있다가, 이쪽으로 돌아서며 제 크기로 선다(0.6초). 이어서 체크가 펜으로 긋듯 그려진다.
+///     크게 한 바퀴 도는 회전은 쓰지 않는다: 평평한 유리를 크게 돌리면 종이를 돌리는 것처럼 얇고 어둡게 보였다.
+///   - 인증을 마쳤을 때: 유리에 강조색이 스며들며 방패가 한 번 숨을 들이쉬듯 살짝 커졌다 가라앉고, 그 사이 흰 체크가 파란 체크 위를 다시 긋는다.
+///     파란 체크는 지우지 않고 흰 체크 아래로 스르륵 사라진다(체크가 툭 꺼졌다 켜지지 않게).
+/// 바깥으로 퍼지는 윤곽(파동)은 쓰지 않는다.
 private struct IdentityBadge: View {
     /// 방패 안의 그림. "checkmark"면 직접 그리는 체크, 아니면 그 이름의 시스템 그림.
     let symbol: String
     let isVerified: Bool
+    /// 인증을 방금 마쳤을 때만 축하 동작을 한다.
+    let celebrates: Bool
+    /// 시스템 그림(느낌표·손바닥)의 색
     let color: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
-    /// 체크가 그려진 정도 (0…1)
+    /// 파란 체크가 그려진 정도 (0…1)
     @State private var drawn: CGFloat = 0
-    /// 세로축으로 돈 각도. 옆으로 돌아선 데서 시작한다.
-    @State private var spin = -120.0
-    /// 도는 동안 조금 다가왔다가 물러난다.
+    /// 인증을 마친 뒤 흰 체크가 그려진 정도 (0…1)
+    @State private var inked: CGFloat = 0
     @State private var lifts = false
 
     private let size = CGSize(width: 122, height: 142)
+    private static let pen = Animation.timingCurve(0.6, 0, 0.3, 1, duration: 0.5)
 
     var body: some View {
         ZStack {
             if symbol == "checkmark" {
-                CheckShape()
-                    .trim(from: 0, to: drawn)
-                    .stroke(color, style: StrokeStyle(lineWidth: 8.5, lineCap: .round, lineJoin: .round))
-                    .frame(width: 46, height: 40)
-                    .transition(.opacity)
+                ZStack {
+                    CheckShape()
+                        .trim(from: 0, to: drawn)
+                        .stroke(ReelBrand.accent, style: StrokeStyle(lineWidth: 8.5, lineCap: .round, lineJoin: .round))
+                        .opacity(isVerified ? 0 : 1)
+                    CheckShape()
+                        .trim(from: 0, to: inked)
+                        .stroke(.white, style: StrokeStyle(lineWidth: 8.5, lineCap: .round, lineJoin: .round))
+                }
+                .frame(width: 46, height: 40)
+                .transition(.opacity)
             } else {
                 Image(systemName: symbol)
                     .font(.system(size: 50, weight: .bold))
                     .foregroundStyle(color)
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
             }
         }
         .offset(y: -5)
         .frame(width: size.width, height: size.height)
         .modifier(BadgeGlass(tint: isVerified ? ReelBrand.accent : nil))
-        .rotation3DEffect(.degrees(spin), axis: (x: 0, y: 1, z: 0), perspective: 0.3)
-        .scaleEffect(shown ? (lifts ? 1.08 : 1) : 0.72)
+        .scaleEffect(shown ? (lifts ? 1.05 : 1) : 0.88)
+        .rotation3DEffect(.degrees(shown ? 0 : -24), axis: (x: 0.1, y: 1, z: 0), perspective: 0.5)
         .opacity(shown ? 1 : 0)
         .accessibilityHidden(true)
         .onAppear {
             guard !shown else { return }
-            if reduceMotion {
+            if reduceMotion || isVerified {
                 shown = true
-                spin = 0
                 drawn = 1
+                inked = isVerified ? 1 : 0
                 return
             }
-            withAnimation(.easeOut(duration: 0.3)) { shown = true }
-            withAnimation(.spring(response: 0.8, dampingFraction: 0.82)) { spin = 0 }
-            withAnimation(.easeOut(duration: 0.42).delay(0.5)) { drawn = 1 }
+            withAnimation(.spring(duration: 0.6, bounce: 0)) { shown = true }
+            withAnimation(Self.pen.delay(0.32)) { drawn = 1 }
         }
         .onChange(of: isVerified) { _, done in
-            guard done, !reduceMotion else { return }
-            celebrate()
+            guard done else {
+                inked = 0
+                return
+            }
+            if reduceMotion || !celebrates {
+                inked = 1
+                return
+            }
+            drawn = 1
+            withAnimation(.spring(duration: 0.28, bounce: 0)) { lifts = true }
+            withAnimation(Self.pen.delay(0.1)) { inked = 1 }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(0.28))
+                withAnimation(.spring(duration: 0.7, bounce: 0)) { lifts = false }
+            }
         }
         .onChange(of: symbol) { _, new in
             // 실패했다가 다시 인증하면 체크가 다시 그려져 있어야 한다.
             if new == "checkmark", !isVerified { drawn = 1 }
-        }
-    }
-
-    private func celebrate() {
-        var still = Transaction()
-        still.disablesAnimations = true
-        withTransaction(still) { drawn = 0 }
-        Task { @MainActor in
-            // 한 바퀴 돈다. 돌아서 있는 동안 색이 바뀌므로, 다시 이쪽을 볼 때는 이미 파랗다.
-            withAnimation(.spring(response: 0.95, dampingFraction: 0.84)) { spin += 360 }
-            withAnimation(.easeOut(duration: 0.3)) { lifts = true }
-            try? await Task.sleep(for: .seconds(0.34))
-            withAnimation(.smooth(duration: 0.55)) { lifts = false }
-            try? await Task.sleep(for: .seconds(0.16))
-            withAnimation(.easeOut(duration: 0.4)) { drawn = 1 }
         }
     }
 

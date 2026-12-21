@@ -105,8 +105,9 @@ struct TeamWaitingView: View {
         let seated = pick ?? (friends.count == 1 ? friends.first : nil)
         return TimelineView(.animation(paused: reduceMotion || seated?.hasAccepted != false || seated?.hasDeclined == true)) { context in
             let breath = reduceMotion ? 1 : 0.5 + 0.5 * sin(context.date.timeIntervalSinceReferenceDate * 2.2)
-            GlassGroup(spacing: 24) {
-                HStack(spacing: -14) {
+            // 두 얼굴은 겹치지 않는다(사진이 옆 유리 테두리를 덮지 않게). 유리끼리만 가까워 하나로 이어진다.
+            GlassGroup(spacing: 30) {
+                HStack(spacing: 2) {
                     TeamFace(photo: me, size: 104).padding(7).onboardingGlass(in: Circle()).zIndex(1)
                     Group {
                         if let seated {
@@ -144,13 +145,7 @@ struct TeamWaitingView: View {
                 if let onCard { WaitAction(symbol: "person.crop.rectangle", title: tr("내 프로필 카드 보기"), action: onCard) }
                 if let onInvite { WaitAction(symbol: "person.badge.plus", title: tr("친구 더 초대하기"), action: onInvite) }
             }
-            VStack(spacing: 14) {
-                Text(tr("이렇게 진행돼요"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .accessibilityAddTraits(.isHeader)
-                TeamHowItWorks()
-            }
+            TeamHowItWorks(title: tr("이렇게 진행돼요"))
         }
         .frame(maxWidth: 330)
         .padding(.top, 8)
@@ -306,6 +301,9 @@ struct MyCardSheet: View {
 /// 초대한 친구가 없을 때 보여 주는 진행 순서 (2026-12-19 사용자 요청: "아무것도 없으니까 뭐가 어떻게 진행되는 건지 모르겠어").
 /// 지금 할 차례인 첫 단계만 강조색이다.
 private struct TeamHowItWorks: View {
+    /// 목록 위에 작게 붙는 제목. 비어 있으면 붙이지 않는다.
+    var title = ""
+
     private var steps: [(title: String, detail: String)] {
         [
             (tr("친구 초대"), tr("친구 한 명과 둘이서 한 팀이 돼요.")),
@@ -314,27 +312,57 @@ private struct TeamHowItWorks: View {
         ]
     }
 
+    /// 단계 번호 동그라미의 지름. 큰 글자 설정에서는 함께 커진다.
+    @ScaledMetric(relativeTo: .caption2) private var dot: CGFloat = 20
+
+    /// 작은 번호와 가는 선으로 이은 세로 목록 (2026-12-20 밤 사용자: "더 심플하게 정돈, 특히 숫자가 너무 큼").
+    /// 지금 단계(1)만 강조색으로 채우고, 나머지는 옅게 둔다. 유리·큰 동그라미는 쓰지 않는다.
     var body: some View {
-        GlassGroup(spacing: 12) {
-            VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 12) {
+            if !title.isEmpty {
+                Text(title)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                    HStack(spacing: 16) {
+                    let isNow = index == 0, isLast = index == steps.count - 1
+                    HStack(alignment: .top, spacing: 12) {
                         Text(verbatim: "\(index + 1)")
-                            .font(.title3.weight(.bold))
+                            .font(.caption2.weight(.bold))
                             .monospacedDigit()
-                            .foregroundStyle(index == 0 ? .white : .primary)
-                            .frame(width: 50, height: 50)
-                            .onboardingGlass(in: Circle(), selected: index == 0)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(step.title).font(.headline)
-                            Text(step.detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .foregroundStyle(isNow ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                            .frame(width: dot, height: dot)
+                            .background(isNow ? AnyShapeStyle(ReelBrand.accent) : AnyShapeStyle(Color.primary.opacity(0.1)), in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(step.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(isNow ? .primary : .secondary)
+                            Text(step.detail)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.top, 1)
+                        .padding(.bottom, isLast ? 0 : 16)
+                    }
+                    // 다음 번호까지 잇는 가는 선. 이 줄의 높이만큼만 그린다.
+                    .background(alignment: .topLeading) {
+                        if !isLast {
+                            Capsule()
+                                .fill(Color.primary.opacity(0.12))
+                                .frame(width: 1.5)
+                                .padding(.top, dot + 4)
+                                .padding(.bottom, 4)
+                                .padding(.leading, dot / 2 - 0.75)
                         }
                     }
                     .accessibilityElement(children: .combine)
                 }
             }
         }
-        .frame(maxWidth: 330)
+        .frame(maxWidth: 300, alignment: .leading)
     }
 }
 
