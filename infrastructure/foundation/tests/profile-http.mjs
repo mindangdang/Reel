@@ -58,6 +58,8 @@ const rk=key(),id=await reserve(t,rk);assert.equal(await reserve(t,rk),id);
 await no(await commit(id,t),409,'INVALID_STATE');await no(await photo(id,u,png),404);
 await no(await photo(id,t),404);await no(await photo(id,t,Buffer.from('not png')),422);
 await ok(await photo(id,t,png),'upload');await ok(await photo(id,t,png),'retry upload');await no(await photo(id,t),404);
+const different=Buffer.from(png);different[different.length-1]^=1;
+await no(await photo(id,t,different),422,'IDEMPOTENCY_KEY_CONFLICT');
 const pk=key();await ok(await commit(id,t,pk),'commit');await ok(await commit(id,t,pk),'commit retry');
 const read=await photo(id,t);assert.ok(read.ok);assert.deepEqual(Buffer.from(await read.arrayBuffer()),png);
 await no(await photo(id,u),404);await no(await commit(id,u),404);await no(await remove(id,u),404);
@@ -66,6 +68,7 @@ await no(await req('/storage/v1/object/authenticated/reel-profile-photos/'+objec
 await no(await req('/storage/v1/object/sign/reel-profile-photos/'+object,t,{expiresIn:3600}));
 await no(await req('/storage/v1/object/reel-profile-photos/'+a.id+'/'+key()+'.png',t,png,'POST','image/png'));
 await no(await req('/storage/v1/object/public/reel-profile-photos/'+object,null,undefined,'GET'));
+assert.ok((await req('/storage/v1/object/reel-verification-originals/'+object,admin,png,'POST','image/png',admin)).ok,'trusted original fixture');
 await no(await req('/storage/v1/object/reel-verification-originals/'+object,t,png,'POST','image/png'));
 await no(await req('/storage/v1/object/authenticated/reel-verification-originals/'+object,t,undefined,'GET'));
 const replacement=await reserve(t);await ok(await photo(replacement,t,png),'replacement upload');
@@ -81,5 +84,8 @@ execFileSync('psql',['-X','-h','127.0.0.1','-p','55322','-U','postgres','-d','po
  input:"select reel_private.change_account_guard('"+a.id+"',true);",stdio:['pipe','ignore','ignore']
 });
 await no(await save(t,patch,0,sk),404);await no(await complete(t,regkey),404);await no(await photo(final,t),404);
+// Same revision, different requests: exactly one commits.
+const race=await Promise.all([save(u,patch,0),save(u,{...patch,nickname:'경합'},0)]);
+assert.equal(race.filter(r=>r.ok).length,1);assert.equal(race.filter(r=>r.status===409).length,1);
 await ok(await rpc('identity_end_session',u),'end session');await no(await resume(u),401);await no(await save(u,patch,0),401);
 console.log('R1-B real JWT consent/profile/registration/private media/revoke PASS');
