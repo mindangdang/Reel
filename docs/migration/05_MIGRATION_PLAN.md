@@ -187,7 +187,7 @@ Phase 1.5에도 실행 단위 task 표를 둔다. T-003/T-004/T-005/T-006/T-008�
 
 **2B의 범위는 횡단 규칙 + 계약 골격이다.** 전 도메인 ERD·전 액션 계약·전 상태머신을 2B에서 확정하지 않는다. 도메인 상세(스키마·계약·전이)는 각 Phase 3~6 슬라이스의 첫 단계(Contract)에서 2B 횡단 규칙을 전제로 확정한다. 2B 산출물이 실행 그래프에서 고립되지 않도록 후속 슬라이스가 2B-02/2B-05/2B-06/2B-09에 명시 의존한다(2B-02→5-1/5-3/6-3, 2B-05→2C-04/6-4, 2B-06→2C-07, 2B-09→2C-03/3-6/3-7). 전 task는 OD-23 결정(2A-11) 후에만 착수한다.
 
-진행 상태(main `71a6466`, PR #79 병합 기준): Q11~Q13 B2/B5 공동 TX 및 B4 Delta 설계 수정안은 PR #76으로 병합됐고, Gate 2a 격리 로컬 foundation은 PR #78로 병합됐다. B4 COMPLETE/Gate 2 GO 아님. [검증 명세](phase2b/state-concurrency/concurrency-test-matrix.md), [RTD](phase2b/api-contracts/remaining-technical-decisions.md), [PD/blocker](phase2b/matching-policy-delta/pending-decisions.md). B3 DRAFT, B4 FREEZE_PENDING, B5 PARTIAL, B9 PARTIAL/REVIEW를 유지하며 B6/B7/B8 잔여 설계, R-04/GAP-027 실제 폐쇄 증거, R-24 동결 조건, 운영 UNKNOWN 5건 이관은 관련 R Slice에서 닫는다.
+진행 상태(main `daeb117`, PR #81 병합 기준; 상세·CI 증거는 [06 §2](06_EXECUTION_ROADMAP.md)): Q11~Q13 B2/B5 공동 TX 및 B4 Delta 설계 수정안은 PR #76으로, Gate 2a 격리 로컬 foundation은 PR #78로, R1-A 내부 계정·Auth·Swift 세션은 PR #81로 병합됐다. R1-B는 진행 중이고 R1-C는 그 병합 이후 착수하며, 로컬 완료와 공식 Phase/Gate 완료는 §1.2대로 분리한다. B4 COMPLETE/Gate 2 GO 아님. [검증 명세](phase2b/state-concurrency/concurrency-test-matrix.md), [RTD](phase2b/api-contracts/remaining-technical-decisions.md), [PD/blocker](phase2b/matching-policy-delta/pending-decisions.md). B3 DRAFT, B4 FREEZE_PENDING, B5 PARTIAL, B9 PARTIAL/REVIEW를 유지하며 B6/B7/B8 잔여 설계, R-04/GAP-027 실제 폐쇄 증거, R-24 동결 조건, 운영 UNKNOWN 5건 이관은 관련 R Slice에서 닫는다.
 
 | Task ID | Phase | Goal | Target Files/Symbols | Implementation Method | Dependencies | Tests | Acceptance Criteria | Rollback | Priority |
 |---|---|---|---|---|---|---|---|---|---|
