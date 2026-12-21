@@ -2,7 +2,7 @@
 import {execFileSync} from 'node:child_process';
 import {randomUUID as key} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {fixturePNG} from './png-fixture.mjs';
+import {fixturePNG,invalidPNGs,swiftPNG} from './png-fixture.mjs';
 const cfg=JSON.parse(execFileSync('npm',['exec','--offline','--package=supabase@3.5.0','--','supabase','--workdir',process.cwd(),'status','-o','json'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}));
 const base='http://127.0.0.1:55321';
 assert.equal(cfg.API_URL,base);
@@ -71,10 +71,31 @@ const reserve=async(t,id=key())=>(await ok(await rpc('profile_photo_reserve',t,{
 const photo=(id,t,body)=>req('/functions/v1/profile-photo?photoId='+id,t,body,body?'POST':'GET','image/png');
 const commit=(id,t,k=key())=>rpc('profile_photo_commit',t,{p_photo_id:id,p_idempotency_key:k});
 const remove=(id,t,k=key())=>rpc('profile_photo_delete',t,{p_photo_id:id,p_idempotency_key:k});
-const png=fixturePNG();
+const png=swiftPNG();
 const rk=key(),id=await reserve(t,rk);assert.equal(await reserve(t,rk),id);
 await no(await commit(id,t),409,'INVALID_STATE');await no(await photo(id,u,png),404);
 await no(await photo(id,t),404);await no(await photo(id,t,Buffer.from('not png')),422);
+for(const [name,bytes] of Object.entries(invalidPNGs())){
+ const response=await photo(id,t,bytes);
+ assert.equal(response.status,422,name);
+ await no(response,422,'VALIDATION_FAILED');
+}
+await no(await commit(id,t),409,'INVALID_STATE');
+// All other registration prerequisites satisfied: invalid bytes and even a
+// trusted direct Storage write must not create a valid photo attestation.
+const c=await account();
+for(const policy of ['terms','privacy','location','disclosure'])await ok(await consent(c.token,policy),'photo gate consent');
+await ok(await save(c.token,patch,0),'photo gate profile');
+const badId=await reserve(c.token),badPNG=invalidPNGs()['indexed without PLTE'];
+await no(await photo(badId,c.token,badPNG),422,'VALIDATION_FAILED');
+await no(await req('/storage/v1/object/authenticated/reel-profile-photos/'+c.id+'/'+badId+'.png',admin,undefined,'GET','image/png',admin));
+assert.ok((await ok(await resume(c.token),'missing verified photo')).missingItems.includes('PHOTO_REQUIRED'));
+await no(await commit(badId,c.token),409,'INVALID_STATE');
+await no(await complete(c.token),403,'REGISTRATION_INCOMPLETE');
+assert.ok((await req('/storage/v1/object/reel-profile-photos/'+c.id+'/'+badId+'.png',admin,badPNG,'POST','image/png',admin)).ok);
+await no(await commit(badId,c.token),409,'INVALID_STATE');
+await no(await complete(c.token),403,'REGISTRATION_INCOMPLETE');
+assert.equal((await ok(await resume(c.token),'unverified photo cannot register')).capability.registrationComplete,false);
 // Metadata/bytes uploaded directly by trusted fixture is NOT an attestation.
 const untrustedName=a.id+'/'+id+'.png';
 assert.ok((await req('/storage/v1/object/reel-profile-photos/'+untrustedName,admin,png,'POST','image/png',admin)).ok);
@@ -112,9 +133,10 @@ await no(await req('/storage/v1/object/public/reel-profile-photos/'+object,null,
 assert.ok((await req('/storage/v1/object/reel-verification-originals/'+object,admin,png,'POST','image/png',admin)).ok,'trusted original fixture');
 await no(await req('/storage/v1/object/reel-verification-originals/'+object,t,png,'POST','image/png'));
 await no(await req('/storage/v1/object/authenticated/reel-verification-originals/'+object,t,undefined,'GET'));
-const replacement=await reserve(t);await ok(await photo(replacement,t,png),'replacement upload');
+const replacement=await reserve(t),replacementPNG=swiftPNG(false);await ok(await photo(replacement,t,replacementPNG),'replacement upload');
 assert.ok((await photo(id,t)).ok,'old remains readable until activation');
 await ok(await commit(replacement,t),'replacement commit');await no(await photo(id,t),404);
+const replaced=await photo(replacement,t);assert.ok(replaced.ok);assert.deepEqual(Buffer.from(await replaced.arrayBuffer()),replacementPNG);
 await ok(await remove(replacement,t),'delete');await no(await photo(replacement,t),404);
 const orphan=await reserve(t);await ok(await photo(orphan,t,png),'orphan upload');
 await ok(await remove(orphan,t),'cancel');await no(await commit(orphan,t),404);await no(await photo(orphan,t),404);
