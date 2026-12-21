@@ -54,7 +54,7 @@ enum LocalProfilePNG {
             let type = String(decoding: bytes[(offset+4)..<(offset+8)], as: UTF8.self)
             let next = offset + 12 + length
             if offset == 8 {
-                guard type == "IHDR", length == 13, [2,6].contains(bytes[offset+17]),
+                guard type == "IHDR", length == 13, [0,2,4,6].contains(bytes[offset+17]),
                       bytes[offset+16] == 8, bytes[offset+20] == 0 else { throw FoundationAPIError.invalidResponse }
             }
             if ["IHDR", "IDAT", "IEND"].contains(type) { result.append(contentsOf: bytes[offset..<next]) }

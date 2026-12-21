@@ -179,11 +179,7 @@ struct LocalOnboardingRoot: View {
             if controller.hasUnconfirmedPhoto || controller.intent?.profile.pendingPhotoId != nil {
                 Text("중단된 업로드가 있어요. 다시 완료하거나 취소할 수 있어요.").font(.footnote)
                 Button("업로드 다시 완료") { controller.uploadPending() }
-                if let id = controller.intent?.profile.pendingPhotoId {
-                    Button("중단된 사진 취소", role: .destructive) { controller.deletePhoto(id) }
-                } else {
-                    Button("서버 상태 다시 확인") { controller.refresh() }
-                }
+                Button("중단된 사진 취소", role: .destructive) { controller.cancelUnconfirmedPhoto() }
             } else {
                 PhotosPicker(selection: $selection, matching: .images) {
                     OnboardingSecondaryLabel(title: "사진 선택", isWide: true)

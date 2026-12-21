@@ -20,6 +20,85 @@ private actor OnboardingResponseGate {
 
 private struct OnboardingTestEnvelope<T: Encodable>: Encodable { let data: T }
 
+private actor PhotoRetryFixture {
+    let account = UUID()
+    let old = UUID()
+    let replacement = UUID()
+    let oldPNG: Data
+    let catalog: [String]
+    private var reserved = false
+    private var committed = false
+    private var attemptedBytes: Data?
+    private(set) var reserveCount = 0
+    private(set) var uploadCount = 0
+
+    init(oldPNG: Data, catalog: [String]) { self.oldPNG = oldPNG; self.catalog = catalog }
+
+    private func envelope<T: Encodable>(_ value: T) throws -> Data {
+        try JSONEncoder().encode(OnboardingTestEnvelope(data: value))
+    }
+
+    func respond(_ request: URLRequest) throws -> (Data, URLResponse) {
+        let url = try XCTUnwrap(request.url)
+        var status = 200
+        var headers: [String: String] = [:]
+        let cap = IdentityCapability(accountId: account, authTier: "user", registrationComplete: true,
+            passStatus: "not_started", faceStatus: "not_started", accountState: "normal", profileAllowed: true,
+            formationAllowed: true, matchingEligible: false, missingItems: ["PASS_REQUIRED"])
+        let profile = FoundationProfile(nickname: "합성", intro: "합성 테스트 프로필", region: "마포구",
+            age: nil, gender: nil, verifiedAge: nil, verifiedGender: nil, candidatePhotoDisclosure: true,
+            revision: 1, interestIds: ["coffee", "book", "run"], photoId: committed ? replacement : old,
+            pendingPhotoId: reserved && !committed ? replacement : nil)
+        let data: Data
+        switch url.path {
+        case "/auth/v1/token":
+            data = try JSONSerialization.data(withJSONObject: ["access_token":"synthetic", "refresh_token":"refresh",
+                "expires_at":Date().addingTimeInterval(3600).timeIntervalSince1970, "user":["id":account.uuidString]])
+        case "/rest/v1/rpc/account_status_get":
+            data = Data(#"{"data":{"accountState":"normal","deletionRequested":false}}"#.utf8)
+        case "/rest/v1/rpc/identity_ensure_account", "/rest/v1/rpc/identity_context":
+            data = try envelope(cap)
+        case "/rest/v1/rpc/interest_catalog":
+            data = try envelope(catalog)
+        case "/rest/v1/rpc/policy_consent_get":
+            data = Data(#"{"data":[]}"#.utf8)
+        case "/rest/v1/rpc/profile_get":
+            data = try envelope(profile)
+        case "/rest/v1/rpc/registration_intent_get":
+            data = try envelope(RegistrationIntent(capability: cap, consents: [], profile: profile, missingItems: []))
+        case "/rest/v1/rpc/profile_photo_reserve":
+            reserveCount += 1
+            reserved = true
+            data = try envelope(["photoId":replacement])
+        case "/functions/v1/profile-photo":
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer synthetic")
+            let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value
+            if request.httpMethod == "POST" {
+                XCTAssertEqual(id, replacement.uuidString.lowercased())
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "image/png")
+                let bytes = try XCTUnwrap(request.httpBody)
+                uploadCount += 1
+                if let attemptedBytes { XCTAssertEqual(bytes, attemptedBytes) } else { attemptedBytes = bytes }
+                if uploadCount == 1 {
+                    status = 503
+                    data = Data(#"{"error":{"code":"PROVIDER_UNAVAILABLE","message":"redacted"}}"#.utf8)
+                } else { data = Data(#"{"data":{"uploaded":true}}"#.utf8) }
+            } else {
+                XCTAssertEqual(id, (committed ? replacement : old).uuidString.lowercased())
+                headers = ["Content-Type":"image/png"]
+                if committed { data = try XCTUnwrap(attemptedBytes) } else { data = oldPNG }
+            }
+        case "/rest/v1/rpc/profile_photo_commit":
+            XCTAssertEqual(uploadCount, 2)
+            committed = true
+            data = Data(#"{"data":{"committed":true}}"#.utf8)
+        default:
+            XCTFail("Unexpected path: " + url.path); throw FoundationAPIError.invalidResponse
+        }
+        return (data, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers)))
+    }
+}
+
 @MainActor
 final class LocalOnboardingIntegrationTests: XCTestCase {
     private func domain(_ name: String = UUID().uuidString) -> UserDefaults {
@@ -208,6 +287,37 @@ final class LocalOnboardingIntegrationTests: XCTestCase {
         XCTAssertEqual(controller.form.nickname, "")
         XCTAssertNil(controller.photoBytes)
         XCTAssertNil(controller.form.photo)
+    }
+
+    func testFailedReplacementKeepsActiveAndRetriesSameReservation() async throws {
+        let oldPNG = try LocalProfilePNG.encode(UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { ctx in
+            UIColor.red.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        })
+        let newImage = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { ctx in
+            UIColor.green.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+        let fixture = PhotoRetryFixture(oldPNG: oldPNG, catalog: InterestCategory.all.flatMap(\.items))
+        let environment = try FoundationAPIEnvironment(baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")), publicKey: "sb_publishable_mock")
+        let controller = try LocalOnboardingController(environment: environment, transport: { request in
+            try await fixture.respond(request)
+        }, store: OnboardingMemoryStore(), defaults: domain())
+        controller.signIn(email: "synthetic@example.invalid", password: "synthetic"); try await wait(controller)
+        let oldID = try XCTUnwrap(controller.intent?.profile.photoId)
+        XCTAssertEqual(controller.photoBytes, oldPNG)
+        controller.edit(.step(.face))
+        controller.upload(newImage); try await wait(controller)
+        XCTAssertEqual(controller.intent?.profile.photoId, oldID)
+        let pending = try XCTUnwrap(controller.intent?.profile.pendingPhotoId)
+        XCTAssertEqual(controller.photoBytes, oldPNG)
+        controller.edit(.step(.face))
+        controller.uploadPending(); try await wait(controller)
+        XCTAssertEqual(controller.intent?.profile.photoId, pending)
+        XCTAssertNil(controller.intent?.profile.pendingPhotoId)
+        XCTAssertNotEqual(controller.photoBytes, oldPNG)
+        let reserves = await fixture.reserveCount
+        let uploads = await fixture.uploadCount
+        XCTAssertEqual(reserves, 1)
+        XCTAssertEqual(uploads, 2)
     }
 
     private func wait(_ controller: LocalOnboardingController) async throws {

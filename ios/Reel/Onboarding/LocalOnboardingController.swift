@@ -158,6 +158,13 @@ final class LocalOnboardingController {
                 guard generation == epoch, !Task.isCancelled else { return }
                 let detail = Self.safeMessage(error)
                 let beforeStage = stage
+                let preserveDraft: Bool
+                switch error as? FoundationAPIError {
+                case .transientTransport, .transport, .server("VALIDATION_FAILED", 422),
+                     .server("PROVIDER_UNAVAILABLE", 503), .server("RATE_LIMITED", 429):
+                    preserveDraft = true
+                default: preserveDraft = false
+                }
                 let beforeRevision = intent?.profile.revision
                 let draftName = form.nickname, draftBio = form.bio, draftRegion = form.region, draftInterests = form.interests
                 if reconcile {
@@ -168,7 +175,7 @@ final class LocalOnboardingController {
                         // the same payload and UUID. Conflicts show server data.
                         if case .step(let step) = beforeStage,
                            [.nickname, .bio, .region, .interests].contains(step),
-                           (error as? FoundationAPIError) == .transientTransport,
+                           preserveDraft,
                            intent?.profile.revision == beforeRevision, intent != nil {
                             route(beforeStage)
                             form.nickname = draftName
@@ -368,6 +375,26 @@ final class LocalOnboardingController {
             self.pendingBytes = nil
             self.pendingID = nil
             try await self.reload(epoch)
+        }
+    }
+
+    func cancelUnconfirmedPhoto() {
+        guard hasUnconfirmedPhoto else { return }
+        run { epoch in
+            // An ambiguous reserve may already exist on the server. Requery
+            // first and retire it before allowing a different image.
+            try await self.reload(epoch)
+            guard let account = self.account else { throw SessionFailure.authentication }
+            if let id = self.pendingID {
+                let result = try await self.write("profile_photo_delete", FoundationOnboardingAPI.PhotoID(p_photo_id: id),
+                                                  FoundationOnboardingAPI.Deleted.self, epoch)
+                guard result.deleted else { throw FoundationAPIError.invalidResponse }
+            }
+            LocalMutationJournal(defaults: self.defaults, account: account).finish("profile_photo_reserve")
+            self.pendingID = nil
+            self.pendingBytes = nil
+            try await self.reload(epoch)
+            if self.intent != nil { self.route(.step(.face)) }
         }
     }
 

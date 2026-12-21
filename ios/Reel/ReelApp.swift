@@ -66,8 +66,11 @@ private struct StandardReelRoot: View {
         }
         #endif
         let onboarding = OnboardingModel()
-        // 가입하다 만 것이 남아 있으면 시작 화면 대신 하던 단계부터 이어서 보여 준다.
+        // Demo draft can contain synthetic verification results. Release
+        // must not project those flags, even over an existing Debug install.
+        #if DEBUG || REEL_DEMO
         if store.phase == .welcome, onboarding.restoreDraft() { store.phase = .signup }
+        #endif
         _store = State(initialValue: store)
         _onboarding = State(initialValue: onboarding)
     }
