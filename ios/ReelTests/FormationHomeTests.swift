@@ -28,11 +28,11 @@ private func http(_ request: URLRequest, _ status: Int = 200,
 
 @MainActor
 final class FormationHomeTests: XCTestCase {
-    private let teamId = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
-    private let batchId = UUID(uuidString: "22222222-2222-4222-8222-222222222222")!
-    private let partnerRef = UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
-    private let photoRef = UUID(uuidString: "44444444-4444-4444-8444-444444444444")!
-    private let eventId = UUID(uuidString: "55555555-5555-4555-8555-555555555555")!
+    private nonisolated let teamId = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
+    private nonisolated let batchId = UUID(uuidString: "22222222-2222-4222-8222-222222222222")!
+    private nonisolated let partnerRef = UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
+    private nonisolated let photoRef = UUID(uuidString: "44444444-4444-4444-8444-444444444444")!
+    private nonisolated let eventId = UUID(uuidString: "55555555-5555-4555-8555-555555555555")!
 
     private func makeAPI(
         _ handler: @escaping @Sendable (URLRequest) throws -> (Data, URLResponse)
@@ -256,12 +256,17 @@ final class FormationHomeTests: XCTestCase {
             (.server(code: "INVITE_INVALID", status: 404), .inviteInvalid),
             (.server(code: "TEAM_LIMIT_REACHED", status: 409), .teamLimitReached),
             (.transientTransport, .unknownOutcome),
-            (.server(code: "SOMETHING_NEW", status: 500), .generic),
+            (.server(code: "SOMETHING_NEW", status: 500), .unknownOutcome),
+            (.server(code: "INTERNAL", status: 500), .unknownOutcome),
+            (.server(code: "PROVIDER_UNAVAILABLE", status: 503), .providerUnavailable),
         ]
         for (input, expected) in cases {
             XCTAssertEqual(FormationFailure(input), expected)
             XCTAssertFalse(expected.allowsAutomaticRetry)
         }
+        XCTAssertEqual(FormationFailure(SessionFailure.authentication), .unauthenticated)
+        XCTAssertEqual(FormationFailure(SessionFailure.sessionChanged), .unauthenticated)
+        XCTAssertEqual(FormationFailure(SessionFailure.network), .unknownOutcome)
         XCTAssertTrue(FormationFailure.versionConflict.requiresRefresh)
         XCTAssertTrue(FoundationAPIError.transientTransport.isUnknownOutcome)
         XCTAssertFalse(FoundationAPIError.server(code: "INVALID_STATE", status: 409).isUnknownOutcome)
@@ -304,10 +309,12 @@ final class FormationHomeTests: XCTestCase {
         let store = try homeStore(teams: myTeamsJSON(count: 1))
         struct Payload: Encodable { let value: Int }
         let gate = AsyncGate()
+        let keyBox = KeyBox()
         let first = Task {
-            try await store.performMutation(slot: "safety_block:\(partnerRef)", payload: Payload(value: 1)) { _ in
+            try await store.performMutation(slot: "safety_block:\(partnerRef)", payload: Payload(value: 1)) { key in
+                keyBox.append(key)
                 await gate.hold()
-                return 1
+                throw FoundationAPIError.transientTransport
             }
         }
         for _ in 0..<200 {
@@ -315,13 +322,27 @@ final class FormationHomeTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(5))
         }
         do {
-            _ = try await store.performMutation(slot: "safety_block:\(partnerRef)", payload: Payload(value: 1)) { _ in 2 }
+            // A different payload while in flight must not clobber the
+            // in-flight intent's journal key.
+            _ = try await store.performMutation(slot: "safety_block:\(partnerRef)", payload: Payload(value: 2)) { _ in 2 }
             XCTFail("duplicate in-flight mutation must be dropped")
         } catch let failure as FormationFailure {
             XCTAssertEqual(failure, .invalidState)
         }
         await gate.release()
-        _ = try await first.value
+        do {
+            _ = try await first.value
+            XCTFail("expected unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        // Retry of the original intent reuses the original key.
+        _ = try await store.performMutation(slot: "safety_block:\(partnerRef)", payload: Payload(value: 1)) { key in
+            keyBox.append(key)
+            return 1
+        }
+        XCTAssertEqual(keyBox.all.count, 2)
+        XCTAssertEqual(keyBox.all[0], keyBox.all[1])
 
         // Purge during refresh discards the late response.
         await store.refresh()
@@ -369,9 +390,10 @@ final class FormationHomeTests: XCTestCase {
     // E1A-12: inbox read marking only after server confirmation
     func testE1A12InboxMarkRead() async throws {
         let markStatus = StatusBox()
+        let emptyTeams = myTeamsJSON(count: 0)
         let api = try makeAPI { request in
             switch request.url?.path {
-            case "/rest/v1/rpc/my_teams": return try http(request, 200, myTeamsJSON(count: 0))
+            case "/rest/v1/rpc/my_teams": return try http(request, 200, emptyTeams)
             case "/rest/v1/rpc/invite_batches": return try http(request, 200, #"{"data":{"batches":[]}}"#)
             case "/rest/v1/rpc/formation_inbox_list":
                 return try http(request, 200, """

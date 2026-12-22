@@ -227,7 +227,7 @@ private struct ServerTeamRow: View {
     private var status: (text: String, needsMe: Bool) {
         switch team.conditionState {
         case .none: (tr("약속 조건을 정해 주세요"), true)
-        case .awaitingPeer: (tr("팀원의 답을 기다리고 있어요"), false)
+        case .awaitingPeer: (tr("조건 승인을 기다리고 있어요"), false)
         case .approved: (tr("약속 조건이 정해졌어요"), false)
         case .rejected: (tr("약속 조건을 다시 정해 주세요"), true)
         case .unknown: (tr("팀이 이어졌어요"), false)

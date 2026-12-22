@@ -39,6 +39,7 @@ final class FormationHomeStore {
     private var generation = UUID()
     private var refreshSequence = 0
     private var refreshTask: Task<Void, Never>?
+    private var refreshQueued = false
 
     init(api: FormationAPI, accountId: UUID, defaults: UserDefaults = .standard) {
         self.api = api
@@ -80,6 +81,10 @@ final class FormationHomeStore {
     /// response (generation + sequence guard on every section apply).
     func refresh() async {
         if isRefreshing, let refreshTask {
+            // Never hand back a hydration that started before the
+            // caller's trigger (mutation, foreground, pull): queue one
+            // follow-up pass so the final state is post-trigger.
+            refreshQueued = true
             await refreshTask.value
             return
         }
@@ -88,6 +93,10 @@ final class FormationHomeStore {
         refreshTask = task
         await task.value
         if refreshTask == task { refreshTask = nil }
+        if refreshQueued {
+            refreshQueued = false
+            await refresh()
+        }
     }
 
     private func performRefresh() async {
@@ -160,12 +169,24 @@ final class FormationHomeStore {
         photoData = photoData.filter { refs.contains($0.key) }
         for ref in refs where photoData[ref] == nil {
             guard generation == epoch, refreshSequence == sequence, !Task.isCancelled else { return }
-            if let data = try? await api.profilePhotoData(photoRef: ref) {
+            do {
+                let data = try await api.profilePhotoData(photoRef: ref)
                 guard generation == epoch, refreshSequence == sequence else { return }
                 // Only cache if the relation is still in the projection.
                 if activeTeams.contains(where: { $0.partnerSummary.photoRef == ref }) {
                     photoData[ref] = data
                 }
+            } catch is CancellationError {
+                return
+            } catch {
+                guard generation == epoch, refreshSequence == sequence else { return }
+                let failure = FormationFailure(error)
+                if failure == .unauthenticated || failure == .accountRestricted
+                    || failure == .registrationIncomplete {
+                    sessionFailure = failure
+                    return
+                }
+                // A revoked photo simply stays uncached (placeholder).
             }
         }
     }
@@ -213,6 +234,8 @@ final class FormationHomeStore {
                     createdAt: old.createdAt, readAt: Date())
                 inbox.value = events
             }
+        } catch is CancellationError {
+            return
         } catch {
             guard generation == epoch else { return }
             let failure = FormationFailure(error)
@@ -237,14 +260,30 @@ final class FormationHomeStore {
         operation: @escaping @Sendable (UUID) async throws -> Value
     ) async throws -> Value {
         let epoch = generation
-        let journal = MutationJournal(defaults: defaults, account: accountId)
-        let key = try journal.key(slot, payload)
+        // Guard first: a rejected duplicate must never overwrite the
+        // in-flight intent's journal key.
         guard mutations.begin(slot) else { throw FormationFailure.invalidState }
+        let journal = MutationJournal(defaults: defaults, account: accountId)
+        let key: UUID
+        do {
+            key = try journal.key(slot, payload)
+        } catch {
+            mutations.end(slot, failure: .generic)
+            throw FormationFailure.generic
+        }
         do {
             let value = try await operation(key)
             mutations.end(slot, failure: nil)
-            if generation == epoch { journal.finish(slot) }
+            // Logout/account switch mid-mutation: never hand the old
+            // account's result to a caller of the new session. The
+            // journal was already purged with the session.
+            guard generation == epoch else { throw FormationFailure.unauthenticated }
+            journal.finish(slot)
             return value
+        } catch let failure as FormationFailure where failure == .unauthenticated
+            && generation != epoch {
+            mutations.end(slot, failure: failure)
+            throw failure
         } catch {
             // Cancellation mid-mutation is also an unknown outcome: the
             // request may have committed, so the key is retained.
@@ -275,7 +314,10 @@ final class FormationHomeStore {
         isRefreshing = false
         hasLoadedOnce = false
         sessionFailure = nil
-        mutations.reset()
+        refreshQueued = false
+        // In-flight slots stay guarded until their operation ends;
+        // only the unknown-outcome marks are session-scoped.
+        mutations.clearUnknownOutcomes()
         if clearJournal {
             MutationJournal(defaults: defaults, account: accountId).clear()
         }

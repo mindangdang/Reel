@@ -678,6 +678,14 @@ enum FormationFailure: Error, Equatable, Sendable {
         if error is CancellationError { self = .generic; return }
         if error is FormationClientError { self = .validation; return }
         if let failure = error as? FormationFailure { self = failure; return }
+        if let session = error as? SessionFailure {
+            switch session {
+            case .authentication, .sessionChanged: self = .unauthenticated
+            case .network, .invalidResponse: self = .unknownOutcome
+            case .storage, .storageAndRevocation, .configuration: self = .generic
+            }
+            return
+        }
         guard let api = error as? FoundationAPIError else { self = .generic; return }
         switch api {
         case .authentication: self = .unauthenticated
@@ -686,7 +694,14 @@ enum FormationFailure: Error, Equatable, Sendable {
         case .retryAfter(let code, _, let seconds):
             self = code == "INVITE_RESEND_TOO_SOON" || code == "RATE_LIMITED"
                 ? .rateLimited(retryAfterSeconds: seconds) : .generic
-        case .server(let code, _):
+        case .server(let code, let status):
+            // A 5xx may have committed server-side; it is never a
+            // confirmed failure (provider-unavailable is the exception:
+            // the server definitively did not dispatch).
+            if status >= 500, code != "PROVIDER_UNAVAILABLE" {
+                self = .unknownOutcome
+                return
+            }
             switch code {
             case "UNAUTHENTICATED", "SESSION_EXPIRED": self = .unauthenticated
             case "ACCOUNT_RESTRICTED": self = .accountRestricted
@@ -776,13 +791,13 @@ struct FormationAPI: Sendable {
     private func read<Body: Encodable, Response: Decodable>(
         _ name: String, _ body: Body, _ type: Response.Type
     ) async throws -> Response {
-        try await client.rpc(name, body: body, bearer: tokenProvider(), response: type)
+        try await client.rpc(name, body: body, bearer: try await tokenProvider(), response: type)
     }
 
     private func mutate<Body: Encodable, Response: Decodable>(
         _ name: String, _ body: Body, key: UUID, _ type: Response.Type
     ) async throws -> Response {
-        try await client.rpc(name, body: body, bearer: tokenProvider(),
+        try await client.rpc(name, body: body, bearer: try await tokenProvider(),
                              idempotencyKey: key, idempotencyParameter: "p_idempotency_key",
                              response: type)
     }
@@ -796,7 +811,7 @@ struct FormationAPI: Sendable {
     func createInviteLink(idempotencyKey: UUID) async throws -> FormationCreatedLink {
         try await client.edgeInvitation(
             body: CreateLinkBody(idempotencyKey: idempotencyKey.uuidString.lowercased()),
-            bearer: tokenProvider(), response: FormationCreatedLink.self)
+            bearer: try await tokenProvider(), response: FormationCreatedLink.self)
     }
 
     private struct SendPhonesBody: Encodable {
@@ -806,13 +821,15 @@ struct FormationAPI: Sendable {
         let idempotencyKey: String
     }
     func sendPhoneInvites(phones: [String], idempotencyKey: UUID) async throws -> FormationSendPhonesResult {
-        guard (1...5).contains(phones.count), phones.allSatisfy({ !$0.isEmpty && $0.count <= 32 }) else {
+        guard (1...5).contains(phones.count), Set(phones).count == phones.count,
+              phones.allSatisfy({ $0.range(of: "^\\+[1-9][0-9]{7,14}$",
+                                            options: .regularExpression) != nil }) else {
             throw FormationClientError.validation
         }
         return try await client.edgeInvitation(
             body: SendPhonesBody(targets: phones.map { .init(phone_e164: $0) },
                                  idempotencyKey: idempotencyKey.uuidString.lowercased()),
-            bearer: tokenProvider(), response: FormationSendPhonesResult.self)
+            bearer: try await tokenProvider(), response: FormationSendPhonesResult.self)
     }
 
     private struct PreviewBody: Encodable { let p_invite_token: String }
@@ -891,6 +908,9 @@ struct FormationAPI: Sendable {
     }
     func manageInvite(action: InviteManageAction, batchId: UUID, invitationId: UUID?,
                       expectedRevision: Int?, idempotencyKey: UUID) async throws -> FormationManageResult {
+        if action == .cancelInvitation, invitationId == nil {
+            throw FormationClientError.validation
+        }
         if action.requiresEdge {
             guard let invitationId else { throw FormationClientError.validation }
             return try await client.edgeInvitation(
@@ -899,7 +919,7 @@ struct FormationAPI: Sendable {
                                      invitationId: invitationId.uuidString.lowercased(),
                                      expectedRevision: FormationNullable(expectedRevision),
                                      idempotencyKey: idempotencyKey.uuidString.lowercased()),
-                bearer: tokenProvider(), response: FormationManageResult.self)
+                bearer: try await tokenProvider(), response: FormationManageResult.self)
         }
         return try await mutate("invite_manage",
                                 ManageRPCBody(p_action: action.rawValue,
@@ -965,7 +985,12 @@ struct FormationAPI: Sendable {
                            schedule: FormationConditionSchedule, activities: [String],
                            regionCode: String?, anywhere: Bool,
                            idempotencyKey: UUID) async throws -> FormationConditionResult {
-        try await mutate("team_condition_save",
+        guard FormationConditionValidation.isSubmittable(
+            schedule: schedule, activities: activities,
+            regionCode: regionCode, anywhere: anywhere) else {
+            throw FormationClientError.validation
+        }
+        return try await mutate("team_condition_save",
                          ConditionSaveBody(p_team_id: teamId,
                                            p_expected_base_version: expectedBaseVersion,
                                            p_schedule: schedule, p_activities: activities,
@@ -1054,6 +1079,6 @@ struct FormationAPI: Sendable {
 
     // Relation profile photo bytes (Edge re-authorizes every read).
     func profilePhotoData(photoRef: UUID) async throws -> Data {
-        try await client.profilePhoto(photoRef, bearer: tokenProvider())
+        try await client.profilePhoto(photoRef, bearer: try await tokenProvider())
     }
 }

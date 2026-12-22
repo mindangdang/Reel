@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Security
 
 /// Idempotency-key journal: one key per user intent, persisted across
 /// process death so a lost response can be retried with the identical key
@@ -27,13 +28,44 @@ struct MutationJournal {
             .flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
     }
 
+    /// Random per-account HMAC key in the Keychain. Payloads can be
+    /// low-entropy (phone numbers, short statements), so a plain digest
+    /// of account+payload would be brute-forceable from the defaults
+    /// plist alone; the key never leaves the Keychain.
+    private func hmacKey() throws -> SymmetricKey {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "reel.foundation.mutations.hmac",
+            kSecAttrAccount as String: account.uuidString,
+        ]
+        var read = query
+        read[kSecReturnData as String] = true
+        read[kSecMatchLimit as String] = kSecMatchLimitOne
+        var value: CFTypeRef?
+        let status = SecItemCopyMatching(read as CFDictionary, &value)
+        if status == errSecSuccess, let data = value as? Data, data.count == 32 {
+            return SymmetricKey(data: data)
+        }
+        guard status == errSecItemNotFound else { throw FormationFailure.generic }
+        let key = SymmetricKey(size: .bits256)
+        let data = key.withUnsafeBytes { Data($0) }
+        let attrs: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+        ]
+        let added = SecItemAdd(query.merging(attrs) { _, new in new } as CFDictionary, nil)
+        if added == errSecDuplicateItem { return try hmacKey() }
+        guard added == errSecSuccess else { throw FormationFailure.generic }
+        return key
+    }
+
     func key<Payload: Encodable>(_ slot: String, _ payload: Payload) throws -> UUID {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        // Account-scoped digest input; the raw payload is never stored.
         var material = Data(account.uuidString.utf8)
         material.append(try encoder.encode(payload))
-        let digest = Data(SHA256.hash(data: material)).base64EncodedString()
+        let digest = Data(HMAC<SHA256>.authenticationCode(
+            for: material, using: try hmacKey())).base64EncodedString()
         var saved = entries()
         if let entry = saved[slot], entry.digest == digest { return entry.key }
         let key = UUID()
@@ -50,7 +82,16 @@ struct MutationJournal {
         defaults.set(try? JSONEncoder().encode(saved), forKey: namespace)
     }
 
-    func clear() { defaults.removeObject(forKey: namespace); defaults.removeObject(forKey: legacyNamespace) }
+    func clear() {
+        defaults.removeObject(forKey: namespace)
+        defaults.removeObject(forKey: legacyNamespace)
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "reel.foundation.mutations.hmac",
+            kSecAttrAccount as String: account.uuidString,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
 }
 
 /// In-flight mutation guard + unknown-outcome key retention for one
@@ -83,6 +124,12 @@ final class MutationIntentTracker {
 
     func reset() {
         inFlight = []
+        unknownOutcomeSlots = []
+    }
+
+    /// Session purge: unknown-outcome marks are dropped, but slots with
+    /// an operation still running stay guarded until it ends.
+    func clearUnknownOutcomes() {
         unknownOutcomeSlots = []
     }
 }
