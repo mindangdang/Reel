@@ -267,7 +267,9 @@ function restoreRates() {
         when 'invite_respond_global' then 600
         when 'invite_create_actor' then 30
         when 'invite_phone_actor' then 30
-        when 'invite_manage_actor' then 120 end;
+        when 'invite_manage_actor' then 120
+        when 'safety_block_actor' then 60
+        when 'safety_report_actor' then 30 end;
     delete from reel_private.formation_rate_bucket`);
 }
 
