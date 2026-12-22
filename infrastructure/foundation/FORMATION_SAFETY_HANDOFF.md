@@ -2,9 +2,11 @@
 
 Baseline: `main` `a5f1bd5b5707b40dfb08d40e9292a1f124b2a5cd` (PR #94 and
 PR #95 merged; R1, R2-0, R2-A, R2-B and R2-C `LOCAL_COMPLETE`).
-Branch: `phase4/formation-safety`. Migration:
-`supabase/migrations/202612220013_formation_safety.sql` (forward-only;
-`.001`~`.012` unmodified). Tests: `tests/safety-db.mjs` (21 checks),
+Branch: `phase4/formation-safety`. Migrations:
+`supabase/migrations/202612220013_formation_safety.sql` +
+`202612220014_formation_safety_review_hardening.sql` (forward-only;
+`.001`~`.012` unmodified; `.014` is the independent-review fix for
+the suppressed-invitation dispatch-state oracle). Tests: `tests/safety-db.mjs` (21 checks),
 `tests/safety-http.mjs`, `local.sh upgrade-r2d`.
 
 This is Gate 2a isolated local implementation only. Fake/local delivery
@@ -123,9 +125,12 @@ message, matching the existing Foundation convention.
   RLS enabled, no policies; no client-role grants on either table.
   The statement is stored only as private operations evidence: it is
   absent from receipts (the canonical carries only a statement
-  fingerprint keyed by the caller-held idempotency UUID, so the
-  stored unsalted receipt hash cannot be dictionary-attacked against
-  the statement), outbox, inbox and every projection. Deployment
+  fingerprint keyed by the idempotency UUID), outbox, inbox and
+  every projection. Note the idempotency UUID is itself stored in
+  the receipt/operation rows, so a leaked receipt still allows
+  guessing short statements against the fingerprint
+  (SAFE-R2D-11); the statement row is the primary evidence either
+  way. Deployment
   must keep log-parameter redaction (`log_parameter_max_length=0`)
   so statements do not reach server logs (SAFE-R2D-03). Retention/deletion policy is undecided
   (SAFE-R2D-03).
@@ -170,19 +175,31 @@ the block row and receipt; the same idempotency key retries cleanly
 (forced-failure DB check).
 
 Phone invitation to a known blocked member: stored suppressed-open
-with an internal `suppressed` marker — state stays `open` so batch/
-invitation projections, duplicate detection (`DUPLICATE_REQUEST`)
-and inviter cancel (revision parity) are uniform, while the token is
-cancelled, the secret deleted, and no delivery intent or inbox
-projection exists. Steady-state dispatch projection is masked to
-`sent`; the send/replay projection stays `open`/`queued`/attempt 1.
+with an internal `suppressed_at` marker column (`.014`; `.013` used
+`terminal_reason`, which termination transitions overwrote) — state
+stays `open` so batch/invitation projections, duplicate detection
+(`DUPLICATE_REQUEST`) and inviter cancel (revision parity) are
+uniform, while the token is cancelled, the secret deleted, and no
+delivery intent or inbox projection exists. Dispatch projection
+mimics normal worker latency: `queued` for 5 seconds after each
+(mimicked) dispatch attempt, then `sent`, so send/resend/reissue
+responses and immediate batch projections match a normal invitation
+whose worker has not committed yet; the marker survives
+cancel/expire/close, so the delivered `sent` state also survives
+termination. A residual timing difference remains if the real
+worker commits materially faster or slower than the window.
 `invite_manage` resend/reissue mimic the normal too-soon/attempt/
 revision progression without creating a token, secret, intent or
 inbox row, even after unblock, so the invitation can never revive;
 respond requires a live token digest and stays `INVITE_INVALID`.
-The marker is never projected. (Independent review P1: the earlier
-stored-cancelled design leaked the block through batch projection,
-duplicate-send and resend surfaces.)
+The marker is never projected, and the block cascade (including
+duplicate-block heal) does not terminate suppressed invitations,
+whose state change would reveal the block. (Independent review P1s:
+the earlier stored-cancelled design leaked the block through batch
+projection, duplicate-send and resend surfaces; the `.013`
+suppressed-open design still leaked it through instant `sent`
+dispatch state, marker loss on termination, and heal-cascade
+cancellation — all fixed in `.014` with regression assertions.)
 
 ## Relation authorization, inbox and worker revalidation
 
@@ -238,8 +255,8 @@ migrations `.001`~`.013` applied to a disposable instance):
 
 - `tests/foundation.sql`: PASS. `tests/identity.sql`: PASS.
 - `tests/invitation-db.mjs`: 22/22 PASS (one assertion strengthened:
-  blocked phone send now has no secret/token and a terminated stored
-  invitation; uniform response and no-intent assertions preserved).
+  blocked phone send now has no secret/token and a suppressed-open
+  stored invitation; uniform response and no-intent assertions preserved).
 - `tests/team-db.mjs`: 22/22 PASS.
 - `tests/team-condition-db.mjs`: 28/28 PASS.
 - `tests/safety-db.mjs`: 21/21 PASS — grants/RLS, directional and
@@ -248,17 +265,31 @@ migrations `.001`~`.013` applied to a disposable instance):
   re-formation, suppressed-send uniformity, report independence and
   privacy, inbox backstop, worker claim-then-block revalidation,
   forced-failure atomic rollback, rate bounds, and real block-writer
-  races in both linearization orders (issue, reissue/resend, accept,
+  races using independent connections with lock barriers. Both
+  linearization orders are staged for issue, reissue, accept,
   withdraw, choose, leave, profile save, condition save, approve,
-  reject, photo, detail, replay, mutual block, block/unblock toggle,
-  concurrent duplicates, revoke, report) using independent
-  connections with lock barriers.
+  photo, mutual block, block/unblock toggle, same-key concurrent
+  duplicates, revoke and report; reject and detail are staged in
+  one order with the reverse covered sequentially, and resend,
+  replay and worker claim-then-block are sequential checks (the
+  resend path shares the reissue lock discipline).
 - Node unit suites (`shared`, `png-validation`, `pg-diagnostic`,
   `local-worker`, `invitation-worker`): 46/46 PASS.
 - Direct `.012` → `.013` upgrade on the isolated instance with a
   pre-existing active Team and approved condition: block cascade
   dissolved the Team (`block_cascade`), registry empty, condition
   state/approvals preserved, report submit worked. PASS.
+- Independent review of PR #96 (`.014`): reproduced the
+  dispatch-state oracle and unblock-resurrection boundary against
+  `.013`, fixed them in `.014`, and re-ran on isolated PostgreSQL
+  16: clean `.001`~`.014`, invitation-db 22/22, team-db 22/22,
+  team-condition-db 28/28, safety-db 21/21 (with the new oracle/
+  heal assertions), foundation/identity SQL PASS, `.012`→`.014`
+  upgrade replica with a pre-existing block row (reconciliation
+  dissolved the Team, registry empty, approved condition and
+  selected acceptance preserved), and `.013`→`.014` suppressed
+  marker backfill. `local.sh upgrade-r2d` now seeds the pre-existing
+  block row so the reconciliation itself is asserted when run.
 - `tests/safety-http.mjs` is wired into `local.sh test` and passed in
   CI (PR #96 `foundation` job, real Auth/PostgREST/Edge stack,
   `local.sh test` five times across clean/upgrade resets), as did
@@ -303,6 +334,9 @@ migrations `.001`~`.013` applied to a disposable instance):
 | SAFE-R2D-04 | P2 | migration `.013`: SAFETY RPC capability | Decided safety access for restricted/underage/deletion-pending accounts | Same `formation_require_formation` denial as other R2 writers (`ACCOUNT_RESTRICTED`) | Restrict actor, call `safety_block` → `PT403` | Owner decision on safety exception vs R1 Q6-B | Capability-boundary check in `safety-db` |
 | SAFE-R2D-05 | P2 | migration `.013`: rate config | PSD-07 policy numbers for block/report abuse bounds | Local technical bounds 60/h block+unblock, 30/h report | Inspect `formation_rate_config` safety scopes | PSD-07 decision; adjust config only | Rate-bound check in `safety-db` |
 | SAFE-R2D-06 | P2 | Edge `profile-photo` | Recall of already-delivered photo bytes after block | Reauthorization before/after download, `private, no-store`; delivered bytes cannot be recalled | Fetch photo, block, bytes already on device remain | Accept residual risk or product decision on client cache purge (R2-E) | Photo race checks in `safety-db` |
-| SAFE-R2D-08 | P2 | migration `.013`:`safety_terminate_pair` | Block terminates pair invitations issued before the target registered | Phone invitation with `target_account=null` is not matched by the cascade; respond is blocked only while the block exists and the token can revive after unblock | Send SMS to unregistered phone, register target with that phone, block, unblock, respond with original token | Canonical phone identity (Gate 2/R8) or secret-key digest resolution at block/respond/dispatch; terminate or mark non-revivable | New safety-db check once identity resolution exists |
+| SAFE-R2D-08 | P1 (transferred) | migration `.013`:`safety_terminate_pair` | Block terminates pair invitations issued before the target registered | Phone invitation with `target_account=null` is not matched by the cascade; respond is blocked only while the block exists and the token can revive after unblock | Send SMS to unregistered phone, register target with that phone within the 7-day token life, block: resend/reissue or a delayed worker dispatch still sends SMS to the blocked party (dispatch checks require target_account), and after unblock respond with the original token succeeds | Canonical phone identity (Gate 2/R8); partial secret-key phone re-resolution in invite_manage/worker is possible under the current contract but leaves the unblock-revival path and needs a new safety Edge surface for block-time termination, so it was not half-implemented in R2-D. Blocks real SMS activation and any Gate 2 claim; does not block the R2-D local merge as an explicit P1 transfer (INV-R2A-02 boundary) | New safety-db check once identity resolution exists |
 | SAFE-R2D-09 | P2 | migration `.013`:`safety_block`/`safety_blocks_reports` | No account-existence/nickname oracle for arbitrary UUIDs | Nonexistent target `PT404` vs existing success; own block list returns current nickname without prior relation | Block a known-but-unrelated account UUID, read SAFETY-03 | B4/privacy decision: relation-gated target refs or uniform nonexistent response; record residual | Contract test per decided behavior |
 | SAFE-R2D-07 | P2 | migration `.013`:`safety_blocks_reports` | Decided block-list disclosure (nickname) | Own blocks list shows target nickname, no photo | Call SAFETY-03 after block | B4/privacy review confirmation | List checks in `safety-db`/`safety-http` |
+| SAFE-R2D-10 | P2 | migration `.013`:`safety_block`/`safety_unblock` duplicate path | Abuse bounds cover duplicate requests | Duplicate block/unblock consume no rate budget (heal must not be rate-limited) but each new key writes receipt+operation rows and re-runs cascade locks, so receipt storage and pair lock contention are unbounded | Block, then duplicate-block with 1000 fresh keys; receipt rows grow, bucket unchanged | PSD-07 decision: separate generous duplicate bucket or no-op-duplicate receipt elision with replay semantics preserved | Rate-bound check in `safety-db` |
+| SAFE-R2D-11 | P2 | migration `.013`:`safety_report_submit` fingerprint | Receipt leak does not enable statement guessing | Fingerprint is keyed by the idempotency UUID, which is stored in the receipt/operation rows, so short statements are guessable from a leaked receipt | Submit report, recompute fingerprint from stored key, match payload hash | Server-secret HMAC fingerprint or direct statement comparison on replay (needs secret plumbing decision) | Report idempotency checks in `safety-db` |
+| SAFE-R2D-12 | P2 | migration `.013` upgrade reconciliation DO block | Online-safe lock ordering during migration | Pair advisories/guards accumulate in one transaction in pair order, not global sorted order, so a concurrent live block writer can deadlock with the migration; a missing guard row aborts it fail-closed | Pre-existing pairs (1,100),(2,3) plus concurrent safety_block(2,3) during migration | Run in a maintenance window (current assumption), or pre-acquire all advisories/guards sorted in a future reconciliation | `local.sh upgrade-r2d` replica |

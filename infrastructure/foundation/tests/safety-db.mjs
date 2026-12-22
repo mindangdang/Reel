@@ -809,6 +809,16 @@ await check('unblock non-restoration and explicit re-formation', () => {
   assert.equal(teamRow(teamId).state, 'disbanded');
   assert.equal(teamRow(chosen.team.teamId).state, 'active');
   leave(A, chosen.team.teamId);
+  // A block row that never cascaded (direct SQL/fixture boundary) must
+  // not resurrect the live Team on unblock: unblock heals the cascade
+  // before removing the directional row.
+  const heal = freshTeam('UnblockHeal');
+  sql(`insert into reel_private.formation_block(blocker, blocked)
+    values ($1::uuid, $2::uuid)`, [heal.A.id, heal.B.id]);
+  assert.equal(teamRow(heal.teamId).state, 'active');
+  unblock(heal.A, heal.B);
+  assert.equal(teamRow(heal.teamId).state, 'disbanded');
+  assert.equal(blockRow(heal.A, heal.B), false);
 });
 
 await check('send to blocked member is uniform and never revives', () => {
@@ -829,12 +839,28 @@ await check('send to blocked member is uniform and never revives', () => {
   assert.equal(intentCount(invite.invitationId), 0);
   assert.equal(inboxEvents(B, 'formation.delivery.member_push')
     .filter(e => e.destinationId === invite.invitationId).length, 0);
-  // Batch projection is uniform too: open batch, open invitation,
-  // steady-state dispatch state.
+  // Batch projection is uniform too: open batch, open invitation, and
+  // dispatch state still queued immediately after send, exactly like a
+  // normal invitation whose worker has not committed yet. An instant
+  // 'sent' here would reveal the block.
   const projected = batches(A, sent.inviteBatchId)[0];
   assert.equal(projected.state, 'open');
   assert.equal(projected.invitations[0].state, 'open');
-  assert.equal(projected.invitations[0].dispatchState, 'sent');
+  assert.equal(projected.invitations[0].dispatchState, 'queued');
+  // Steady state mimics a delivered invitation once the normal worker
+  // latency has passed.
+  sql(`update reel_private.invitation
+    set last_dispatch_at=clock_timestamp()-interval '1 minute'
+    where id=$1::uuid`, [invite.invitationId]);
+  assert.equal(batches(A, sent.inviteBatchId)[0]
+    .invitations[0].dispatchState, 'sent');
+  // A duplicate block (heal cascade) must not terminate the suppressed
+  // invitation or change its projection: that state change would
+  // reveal the block to the inviter.
+  block(B, A);
+  assert.equal(invitationRow(invite.invitationId).state, 'open');
+  assert.equal(batches(A, sent.inviteBatchId)[0].invitations[0].state,
+    'open');
   // Same-key replay stays uniform and creates nothing new.
   const replay = sendPhones(A, [B.phone], sendKey);
   assert.equal(replay.results[0].invitationId, invite.invitationId);
@@ -857,6 +883,9 @@ await check('send to blocked member is uniform and never revives', () => {
   const resent = manage(A, 'resend', sent.inviteBatchId,
     invite.invitationId);
   assert.equal(resent.invitation.state, 'open');
+  // The resend response itself must look like a fresh queued attempt,
+  // not an already-delivered one.
+  assert.equal(resent.invitation.dispatchState, 'queued');
   assert.equal(resent.invitation.dispatchAttempt, 2);
   assert.equal(tokenDigest(invite.invitationId), 'null');
   assert.equal(secretCount(invite.invitationId), 0);
@@ -864,6 +893,7 @@ await check('send to blocked member is uniform and never revives', () => {
   const reissued = manage(A, 'reissue', sent.inviteBatchId,
     invite.invitationId);
   assert.equal(reissued.invitation.state, 'open');
+  assert.equal(reissued.invitation.dispatchState, 'queued');
   assert.equal(reissued.linkAvailable, false);
   assert.equal(tokenDigest(invite.invitationId), 'null');
   assert.equal(intentCount(invite.invitationId), 0);
@@ -882,11 +912,19 @@ await check('send to blocked member is uniform and never revives', () => {
   assert.equal(intentCount(invite.invitationId), 0);
   assert.equal(inboxEvents(B, 'formation.delivery.member_push')
     .filter(e => e.destinationId === invite.invitationId).length, 0);
-  // Inviter cancel has normal revision parity.
+  // Inviter cancel has normal revision parity, and the delivered
+  // dispatch state survives termination exactly like a normal
+  // invitation cancelled after worker commit (no sent->queued oracle).
+  sql(`update reel_private.invitation
+    set last_dispatch_at=clock_timestamp()-interval '1 minute'
+    where id=$1::uuid`, [invite.invitationId]);
+  assert.equal(batches(A, sent.inviteBatchId)[0]
+    .invitations[0].dispatchState, 'sent');
   const beforeCancel = invitationRow(invite.invitationId);
   const cancelled = manage(A, 'cancel_invitation', sent.inviteBatchId,
     invite.invitationId);
   assert.equal(cancelled.invitation.state, 'cancelled');
+  assert.equal(cancelled.invitation.dispatchState, 'sent');
   assert.equal(cancelled.invitation.revision, beforeCancel.revision + 1);
   // After cancel a fresh send is a new, live invitation.
   const fresh = sendPhones(A, [B.phone]);
