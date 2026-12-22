@@ -5,6 +5,11 @@
 > 파일 경로 기반 구현 순서와 R2-F 인수 시나리오를 정의한다. 공식 B4/B6 완료,
 > Gate 2/3 GO, R2 전체 완료 선언이 아니다. `ios/` 디자인 정본(OD-17)을
 > 유지하고, Release fake 성공 경로를 만들지 않는다.
+>
+> R2-E Owner Decision Q1~Q7은 2026-12-22 확정됐다(계약 §7). backend
+> 수정이 필요한 Q5(관계 기반 차단 인가)·Q6(제한 계정 안전 기능 예외)는
+> **R2-E-0b** 선행 Slice로 분리하며 §6이 그 구현 계약이다. R2-E-0b
+> 완료가 관련 SwiftUI 기능 연결의 선행 조건이다.
 
 ## 1. 기존 SwiftUI 분석 요약
 
@@ -41,27 +46,31 @@
 ## 3. R2-E-1 구현 순서
 
 각 작업은 독립 PR 단위로 나눌 수 있으나 migration·backend·workflow 수정은
-범위 밖이다. §7 Owner 결정(계약 문서)에 걸린 화면은 결정 전 현행 동작
-소비 또는 비활성으로 두고, 결정 후 활성화한다.
+범위 밖이다. R2-E Q1~Q7은 확정됐으므로 해당 화면은 확정 정책대로
+구현한다. 단 Q5·Q6 backend 동작은 R2-E-0b(§6) 완료 전까지 현행
+인가·현행 거부를 유지하므로, 관련 연결(E1-6 제한 계정 탈퇴, E1-7
+차단·신고)은 0b 완료를 선행 조건으로 활성화한다. 그 외 Task는 0b와
+병행 가능하다.
 
 | Task | Files | Dependencies | Expected behavior | Tests | Acceptance criteria |
 |---|---|---|---|---|---|
 | E1-1 Composition root 통합 | `ios/Reel/ReelApp.swift`, `OnboardingHost.swift`, `Onboarding/LocalOnboardingRoot.swift` | 없음 | 표준 루트에 SessionFoundation+FormationAPI 연결, `.ready`→Home 전이, Demo 격리 유지 | 기존 단위/UI 테스트, Release Demo 문자열 부재 | 로컬 스택에서 가입 완료 후 Home 진입, Release fail-closed 유지 |
-| E1-2 FormationAPI + DTO | `ios/Reel/Networking/` 신규 FormationAPI·DTO 파일 | E1-1 | 계약 §1.1·§1.2 API 25개(Formation/Inbox 13 + Team/Condition 8 + Safety 4, Edge invitation 포함) 타입 호출, Edge invitation·anon preview 포함, 날짜·nullable 디코딩 | DTO 디코딩 계약 테스트(고정 JSON fixture로 필드·타입·nullability pin) | 계약 표 전 API 호출 가능, 미구현 API 호출 없음 |
-| E1-3 오류·멱등 계층 | `Networking/FoundationAPIClient.swift`, journal 승격 파일 | E1-2 | 계약 §3 오류 매핑 전수, unknown outcome 같은 키 유지, slot 분리, RATE_LIMITED 자동 retry 금지 | 오류 코드 매핑 테스트, journal slot·계정 분리 테스트 | 계약 §3 표의 코드가 generic으로 뭉개지지 않음(도달 불가 5종은 allowlist 포함 확인), 재탭 중복 효과 없음 |
+| E1-2 FormationAPI + DTO | `ios/Reel/Networking/` 신규 FormationAPI·DTO 파일 | E1-1 | 계약 §1.1·§1.2 API 25개(Formation/Inbox 13 + Team/Condition 8 + Safety 4, Edge invitation 포함) 타입 호출, Edge invitation·anon preview 포함, 날짜·nullable 디코딩. Q1 신고 reason enum 5종, Q2 지역 목록/anywhere, Q4 차단 목록 닉네임 projection 포함 | DTO 디코딩 계약 테스트(고정 JSON fixture로 필드·타입·nullability pin) | 계약 표 전 API 호출 가능, 미구현 API 호출 없음 |
+| E1-3 오류·멱등 계층 | `Networking/FoundationAPIClient.swift`, journal 승격 파일 | E1-2 | 계약 §3 오류 매핑 전수, unknown outcome 같은 키 유지, slot 분리, RATE_LIMITED 자동 retry 금지. Q7 동일 terminal decision 반복은 오류가 아닌 멱등 성공 경로로 처리, Q5 비관계 차단 균일 PT404는 unavailable로 처리 | 오류 코드 매핑 테스트, journal slot·계정 분리 테스트, 동일 결정 재탭 테스트 | 계약 §3 표의 코드가 generic으로 뭉개지지 않음(도달 불가 5종은 allowlist 포함 확인), 재탭 중복 효과 없음 |
 | E1-4 Home hydration | `ios/Reel/Home/HomeView.swift`, `NoticesView.swift`, 상태 모델 | E1-2, E1-3 | my_teams+batches+inbox 합성, 상한·대기 카운트 서버 정본, 회수 알림 제거, 단건 읽음 | hydration·inbox 합병 테스트 | 재실행 후 상태 복원, 끝난 행 generic 표시 |
-| E1-5 초대 흐름 | `ios/Reel/Team/TeamWaitingViews.swift`, `Onboarding/FriendStepView.swift`, 딥링크 신규 | E1-2~E1-4 | 링크 발급·공유·재발급 안내, 전화 초대(회원 조회 UI 제거), preview, 수락·거절·철회, 선택 대기, 팀원 선택 | fragment 파싱, 발급 응답 유실, 상태 전이 UI 테스트 | 계약 §4.2 전 상태 도달 가능, 토큰 query·로그 노출 없음 |
-| E1-6 팀·조건 흐름 | `ios/Reel/Team/TeamPlanViews.swift`, `TeamPhotoViews.swift`, 승인 화면 신규 | E1-4 | 팀 프로필 CAS 편집, 조건 작성·승인·반려·새 버전, stale 재조회, 탈퇴, unavailable 종료. 팀 사진 UI 비활성 | 조건 상태 전이, VERSION_CONFLICT 복원 테스트 | 계약 §4.3 전 상태, 승인≠매칭 시작 표시 없음 |
-| E1-7 Safety 흐름 | `ios/Reel/Home/MeView.swift`, Formation 진입점 신규, 신고 시트 | E1-4, 계약 §7 결정 | 차단 확인·완료 후 화면 종료, 해제 비복원 안내, 신고 제출, 본인 목록 | 차단 후 캐시 정리, unavailable 처리 테스트 | 계약 §4.4, 차단 비노출 문구 검수 |
+| E1-5 초대 흐름 | `ios/Reel/Team/TeamWaitingViews.swift`, `Onboarding/FriendStepView.swift`, 딥링크 신규 | E1-2~E1-4 | 링크 발급·공유·재발급 안내, 전화 초대(회원 조회 UI 제거), preview, 수락·거절·철회, 선택 대기, 팀원 선택. Q3: waiting 보유 중 다른 초대 거절 시 기존 waiting 화면·만료·선택 권한 유지 | fragment 파싱, 발급 응답 유실, 상태 전이 UI 테스트, waiting 중 거절 시나리오 | 계약 §4.2 전 상태 도달 가능, 토큰 query·로그 노출 없음 |
+| E1-6 팀·조건 흐름 | `ios/Reel/Team/TeamPlanViews.swift`, `TeamPhotoViews.swift`, 승인 화면 신규 | E1-4 (제한 계정 탈퇴 연결은 R2-E-0b 선행) | 팀 프로필 CAS 편집, 조건 작성·승인·반려·새 버전, stale 재조회, 탈퇴, unavailable 종료. 팀 사진 UI 비활성. Q2 조건 입력 검증(최소 1일·미래 슬롯 1개 Asia/Seoul, 활동 0~5개·각 20자, 프로필 지역 목록+anywhere), Q7 승인·반려 재탭 멱등 성공 | 조건 상태 전이, VERSION_CONFLICT 복원, 조건 최소값 검증 테스트 | 계약 §4.3 전 상태, 승인≠매칭 시작 표시 없음, 빈 일정 제출 불가 |
+| E1-7 Safety 흐름 | `ios/Reel/Home/MeView.swift`, Formation 진입점 신규, 신고 시트 | E1-4. Q1 신고 시트·Q4 목록은 0b 없이 진행 가능, 차단 인가·제한 계정 예외 연결만 R2-E-0b 선행 | 차단 확인·완료 후 화면 종료, 해제 비복원 안내, 신고 제출, 본인 목록. Q1 신고 시트(사유 5종 1개 필수, 상세 선택·other 필수, 차단과 독립), Q4 차단 목록 닉네임 표시, Q5 차단 진입점은 관계 화면(활성 팀·차단 목록)에서만, Q6 제한 계정 block/report 접근 경로(0b 후) | 차단 후 캐시 정리, unavailable 처리, 신고 입력 검증 테스트 | 계약 §4.4, 차단 비노출 문구 검수, 임의 UUID 차단 UI 없음 |
 | E1-8 사진 로더·privacy | 사진 로더 신규, 도메인 모델 `UIImage?` 교체 | E1-2 | photoRef 기반 로딩, 단계별 표시 범위, 종료·차단·계정 전환 시 purge | 캐시 무효화, 계정 전환 늦은 응답 폐기 테스트 | 계약 §5 전 항목 |
 | E1-9 계약·회귀 테스트 정리 | `ios/ReelTests/`, `ios/ReelUITests/` | E1-5~E1-8 | Demo 동작 테스트를 실제 계약 기준으로 갱신, R1 이관 UI 검증 준비 | 전체 XCTest/XCUITest | CI ios-app green, NOT_RUN 명시 |
 
 변경 범위: `ios/` 내부만. backend·migration·workflow·Expo 수정 금지.
-단 계약 §7 권고안 중 SAFE-R2D-09(a) 관계 게이트, SAFE-R2D-04(a) 안전 기능
-예외, TEAM-R2B-02(c) 탈퇴 예외는 backend 수정을 요구한다. Owner가 이를
-택하면 별도 backend 작업 단위(전진 migration+테스트, 소유자는 해당 Slice
-구현자)를 먼저 완료한 뒤 E1-6/E1-7 해당 화면을 활성화하며, 그 전까지 해당
-화면·진입점은 현행 동작 소비 또는 비활성으로 둔다.
+R2-E Q5 관계 게이트(SAFE-R2D-09)와 Q6 안전 기능 예외(SAFE-R2D-04,
+TEAM-R2B-02)의 backend 수정은 R2-E-0b(§6)로 분리된 별도 PR에서
+수행한다. **R2-E-0b 완료가 E1-6 제한 계정 탈퇴와 E1-7 차단·신고
+연결의 선행 조건**이며, 그 전까지 해당 진입점은 현행 동작 소비 또는
+비활성으로 둔다. 기존 Demo/local 화면을 실제 backend와 연결하는 원칙과
+mock isolation(Demo 격리, Release fail-closed)은 유지한다.
 실제 provider 연결·원격 배포 금지. 로컬 스택(격리 Supabase) 연동까지가
 범위이며 실 SMS/APNs/PASS는 R8이다.
 
@@ -77,11 +86,11 @@ mock·CI 결과만으로 provider·staging·device 검증을 주장하지 않는
 | F-03 | 동일 batch 수락자 3명 중 2명 순차 선택 | 팀 2개, batch 유지, 미선택 통지 없음. 마감 시 1회 통지 |
 | F-04 | 활성 팀 4개에서 5번째 선택, 상대 상한 선택 | 본인 `TEAM_LIMIT_REACHED`, 상대는 generic `INVALID_STATE` |
 | F-05 | PASS·얼굴 미완료 양쪽 초대·수락·팀·조건 승인 | 성공, `matchingEligible=false` 유지 |
-| F-06 | 조건 v1 작성→상대 승인→수정 v2→반려→v3 | 승인 무효화, 반려 버전 종단, 라운드·예치 없음 |
+| F-06 | 조건 v1 작성→상대 승인→수정 v2→반려→v3. 빈 일정·과거 슬롯만으로 제출 시도, 동일 결정 재탭 | 승인 무효화, 반려 버전 종단, 라운드·예치 없음. UI 최소값(Q2) 미달 제출 차단, 동일 결정 반복 멱등 성공(Q7) |
 | F-07 | 팀 탈퇴→해체→같은 구성원 재구성 | 상한 해제, 상세 404 unavailable, 재구성 가능 |
 | F-08 | waiting 중 차단, 승인 조건 있는 팀 차단 | 대기 종료 generic, 팀 해체, 사진·상세 접근 종료, 차단 비노출 |
 | F-09 | unblock 후 기존 초대·팀 확인 | 복원 없음, 새 초대만 가능. 단 미가입 번호 초대 예외(SAFE-R2D-08)는 현행 동작으로 기록하고 PASS로 주장하지 않음 |
-| F-10 | 신고 제출→본인 목록 조회 | 대상 통지·제재 없음, statement 비노출 |
+| F-10 | 신고 제출(사유 5종, other 상세 필수 검증)→본인 목록 조회 | 대상 통지·제재 없음, statement 비노출, 사유 미선택·other 상세 누락 제출 차단(Q1) |
 | F-11 | 발급 응답 유실 시뮬레이션(전송 중단) | 같은 키 재시도→재발급 안내, 중복 batch 없음 |
 | F-12 | mutation 응답 유실·네트워크 끊김·앱 재실행 | 같은 키 복원, 중복 효과 없음 (R1 이관) |
 | F-13 | revision 충돌(동시 편집), JWT 만료 | 재조회 후 재입력, 재인증 후 stale 폐기 (R1 이관) |
@@ -89,10 +98,12 @@ mock·CI 결과만으로 provider·staging·device 검증을 주장하지 않는
 | F-15 | 계정 전환·로그아웃 | 이전 계정 팀·초대·사진·journal 잔존 없음, 늦은 응답 폐기 |
 | F-16 | 딥링크 fragment 진입(가입 전/후) | 큐 보관 후 한 번만 소비, 서버 재조회 후 수락 화면, 토큰 로그 없음 |
 | F-17 | inbox 수신→목적지 이동→읽음, 관계 소멸 후 inbox | destination 재조회 합성, 회수 알림 제거 |
-| F-18 | 제한 계정 진입 | 상태 안내+탈퇴 경로, Formation 거부, 안전 기능은 §7 결정대로 |
+| F-18 | 제한 계정 진입 | 상태 안내+탈퇴 경로, 일반 Formation 거부. R2-E-0b 후 최소 projection으로 대상을 식별해 block/report/team leave만 성공(R2-E Q6), 철회 세션은 거부 유지 |
 | F-19 | 동시 선택 경합(상한·동일 쌍·차단) | 정확히 1건 성공, 패자는 generic 오류, 차단 선행 시 팀 0건 |
 | F-20 | reissue 후 구 토큰 respond, withdraw, cancel_invitation vs close_unselected 구분, 해체↔재구성 경합 | 구 토큰 `INVITE_INVALID`, waiting 종료는 batch 마감·취소·만료로만, 경합 시 활성 팀 최대 1개 |
 | F-21 | Release 빌드 점검 | Demo/fake 성공 경로 없음, 미연동 시 fail-closed |
+| F-22 | waiting 보유 중 다른 초대 거절 | 별도 declined 기록+초대자 통지, 기존 waiting·만료·선택 권한 불변(R2-E Q3) |
+| F-23 | 관계 없는 UUID·없는 UUID로 차단 시도, 활성 팀 상대 차단, 중복 차단·unblock replay | 비관계·부재 대상 균일 PT404로 존재·닉네임 조회 불가, 인가 관계 차단 성공, 중복·replay 멱등(R2-E Q5, R2-E-0b 후) |
 
 직접 upgrade CI 미실행 항목(INV-R2A-16, TEAM-R2B-03, COND-R2C-07,
 SAFE-R2D-01)은 R2-F에서 CI 실행 증거를 확인하거나 NOT_RUN으로 명시한다.
@@ -110,3 +121,109 @@ SAFE-R2D-01)은 R2-F에서 CI 실행 증거를 확인하거나 NOT_RUN으로 명
 - R2-E-1/R2-F 완료는 R2 `LOCAL_COMPLETE` 주장의 필요조건일 뿐이며, 공식
   Phase 4·B6·Gate 2/3 완료가 아니다. 실제 SMS/APNs·실기기·공식 인수는
   R8/R9다.
+
+## 6. R2-E-0b Backend Hardening handoff (R2-E-1 선행 Slice)
+
+R2-E Q5·Q6 확정 정책의 backend 구현 계약이다. 정책은 확정됐고 구현은
+아직 없다(`DECISION_RESOLVED_IMPLEMENTATION_PENDING`). 별도 PR에서
+Muse가 구현하고 Codex 독립 검토를 거친다. 신규 migration은 `.015`
+또는 실제 최신 순번 다음을 사용하며 `.001`~`.014`는 보존한다.
+공식 B4/B6 완료, R2 전체 완료, Gate 2/3 GO 승격이 아니다.
+
+### 6.1 Required scope
+
+1. SAFE-R2D-09: 관계 기반 block target authorization.
+2. SAFE-R2D-04: 제한 계정의 block/report capability 예외(기존 차단
+   조회·해제 포함, 계약 §7.1).
+3. TEAM-R2B-02: 제한 계정의 Team leave capability 예외.
+   2·3의 실행에 필요한 제한 계정용 최소 읽기 projection(본인 활성 팀
+   teamId·partnerUserRef·partnerNickname만)을 함께 제공한다. 일반
+   Formation 조회(my_teams·team_detail)는 계속 거부한다.
+4. COND-R2C-03: 현행 구현이 Q7 확정 정책과 일치함을 확인했으므로
+   수정 범위에서 제외한다(계약 §7 단서 포함). 단 0b 회귀 테스트에
+   동일 결정 반복·반대 결정·stale·같은 키 다른 payload 케이스를
+   포함해 일치를 고정한다.
+
+### 6.2 Architecture analysis (현행 근거)
+
+- Capability/lifecycle: `account_state`는
+  `normal|restricted|underage|deletion_pending` 상태 플래그이며
+  `formationAllowed`는 가입 완료+normal+not revoked다. 제한·미성년
+  전이 writer는 migration에 없고(운영/R8 UNKNOWN), 삭제 요청 경로는
+  access 철회+전 세션 폐기를 동반한다. 예외는 `formationAllowed`를
+  풀지 않고 safety/leave 전용 actor predicate로 좁힌다.
+- 대상 함수: `safety_block`·`safety_unblock`(`.014` 최종본),
+  `safety_report_submit`·`safety_blocks_reports`(`.013`),
+  `team_leave`(`.009`), `formation_team_dissolve_internal` 재사용.
+- userRef 노출 경로는 활성 팀 상대(`partnerUserRef`, `members[].userRef`,
+  `authorRef`, `updatedBy`)와 본인 차단 목록(`targetUserRef`)뿐이다.
+  waiting·초대·inbox·신고 목록은 userRef를 제공하지 않는다.
+- Operation/receipt/replay: scope=(actor, action, target, key).
+  block 같은 key replay는 cascade heal+현재 projection, unblock 후
+  replay는 재차단 없이 현재 상태 반환. 새 key 중복 block은 멱등
+  성공+원래 blockedAt 유지+rate 미소모. 제한 상태에서는 현재 replay도
+  게이트에서 거부되므로 예외 predicate가 replay 경로를 포함해야 한다.
+- Lock order(현행 정본 유지): live actor session → 양쪽 inviter
+  advisory(정렬) → 양쪽 account guard UPDATE(정렬) → capability/관계
+  재검증 → domain 행(batch→invitation→acceptance→token→team, id 정렬)
+  → receipt/operation/outbox/inbox. 관계 predicate는 양쪽 advisory
+  보유 후 domain lock 전에 평가한다.
+- 보안 경계: 공개 RPC는 `security definer set search_path=''`,
+  `reel_private` revoke 후 authenticated grant만, 전 private 테이블
+  RLS enable+정책 없음. 0b 신규 함수·predicate도 같은 경계를 따른다.
+
+### 6.3 항목별 구현 계약
+
+| Issue | Current behavior | Required behavior | Affected functions | Reusable primitives | Required changes | Regression tests |
+|---|---|---|---|---|---|---|
+| SAFE-R2D-09 (Q5) | 존재하는 임의 UUID 차단 가능. 없는 대상 PT404 vs 있는 대상 성공, 차단 후 목록에서 현재 닉네임 조회 가능. 제한 actor는 guard lock 순서 때문에 없는 대상 404/있는 대상 403으로 갈리고, rate 소진 시 429/404로 갈림 | 활성 Team 상대와 활성 본인 차단 상대만 차단 허용. 같은 key replay는 현재 projection만 반환(block·unblock 공통). 없는 계정·관계 없는 계정·역방향 차단만 있는 상대는 균일 PT404. unblock은 활성 본인 차단이 있을 때만 성공, 그 외 균일 PT404(새 key 중복 unblock 포함). unblock 후 재차단은 새 인가 관계가 있을 때만 허용. rate는 게이트 통과+신규 차단일 때만 소모 | `safety_block`, `safety_unblock`, guard lock 변형, 신규 relation predicate | `formation_pair_blocked`, `formation_same_active_team`, `formation_active_team_pair`, receipt/replay, cascade heal | relation predicate 신설(활성 팀 쌍 또는 기존 본인 차단), 존재 검사를 predicate에 흡수, 대상 guard 부재 시 던지지 않는 lock 변형으로 actor capability→predicate 순서 고정, unblock 자격 검사, rate 소모 시점 이동. waiting·종료 관계 진입점과 신고 관계 게이트는 범위 밖(계약 §7.2 잔여 결정) | §6.4 1~5, 10~12 |
+| SAFE-R2D-04 (Q6) | 제한·미성년·삭제대기 계정은 block/report/unblock/목록 전부 `ACCOUNT_RESTRICTED`(삭제 실제 경로는 세션 폐기로 PT401/PT404). replay도 거부. `my_teams`·`team_detail`도 거부라 대상 ID 획득 경로 없음 | live session+not revoked+가입 완료인 `restricted`/`underage` 계정은 block/report/기존 차단 조회·해제 허용. 본인 활성 팀 최소 projection(teamId·partnerUserRef·partnerNickname만) 조회 허용. 일반 Formation은 계속 거부. 철회 세션·타인 actor 거부 유지. 관계 인가(Q5 predicate)와 rate 유지 | `safety_block`, `safety_unblock`, `safety_report_submit`, `safety_blocks_reports`, 신규 safety actor predicate, 신규 최소 projection RPC | `formation_actor_account`/`live_subject`, guard lock, receipt/replay, `formation_active_team_pair` | `formation_require_formation`과 분리된 safety 전용 predicate 신설(상태 검사만 완화, session·revoked·가입 완료 검사는 유지), 4개 RPC 게이트 교체, replay 경로 포함, 최소 projection RPC 신설(프로필·사진·조건·초대 정보 제외). `formationAllowed` 자체는 변경 금지 | §6.4 6~12 |
+| TEAM-R2B-02 (Q6) | 제한 구성원은 본인 `team_leave` 불가, 상대 탈퇴로만 해체 | 위와 같은 제한 계정은 기존 Team 탈퇴 허용. 해체·registry 삭제 원자성, 상대 generic 통지, 비복원 유지. 새 팀 생성·조건 수정 등 일반 기능은 계속 거부 | `team_leave`, `formation_team_dissolve_internal` | safety actor predicate(공유), active-pair registry, receipt/replay | `team_leave` 게이트를 safety/leave predicate로 교체. 멤버 확인·활성·비차단 재검증과 lock order 유지 | §6.4 6~12 |
+| COND-R2C-03 (Q7) | 동일 결정 반복 멱등 성공, approval/outbox 중복 없음, 반대 결정 `INVALID_STATE`, stale `VERSION_CONFLICT`, 같은 키 다른 payload conflict | 현행 유지(수정 없음). 새 키 중복 시 receipt/operation 감사 행 생성은 approval evidence가 아님을 테스트로 고정 | `team_condition_decide`(무수정) | 기존 receipt·approval PK·outbox unique backstop | 없음. 회귀 케이스만 추가 | §6.4 11 |
+
+기존 임의 차단 행은 출시 전 로컬 데이터뿐이므로 grandfathering 정책을
+새로 만들지 않는다. 0b migration은 기존 차단 행을 삭제하지 않으며,
+목록 닉네임은 본인 차단 기록 범위(Q4)로 유지한다.
+
+### 6.4 Acceptance tests
+
+1. 인가된 관계(활성 Team 상대) 차단 성공과 기존 cascade(대기 종료,
+   초대 취소, 팀 해체, inbox 회수) 불변.
+2. 관계 없는 UUID와 존재하지 않는 UUID의 차단 응답이 동일
+   PT404이며, 어느 쪽으로도 계정 존재·닉네임을 조회할 수 없음.
+   제한 actor와 rate 소진 상태에서도 응답이 갈리지 않음.
+3. 역방향 차단만 있는 상대, 본인 신고 이력만 있는 상대는 차단 자격이
+   되지 않음(균일 PT404).
+4. 차단 후 기존 block 조회(SAFETY-03)와 unblock 성공. 비차단 대상
+   unblock은 균일 PT404. unblock 후 기존 팀·대기·조건 비복원.
+5. 같은 key replay(block·unblock 모두 현재 상태 반환, 재차단·재실행
+   없음), 새 key 중복 block 멱등 성공+blockedAt 유지+rate 미소모,
+   새 key 중복 unblock 균일 PT404, unblock 후 관계 없는 재차단
+   균일 PT404.
+6. 제한 계정(`restricted`/`underage`, live session)의 block, report,
+   기존 차단 조회·해제, Team leave 성공. 최소 projection으로 본인
+   활성 팀 teamId·partnerUserRef를 얻어 실행할 수 있고, 그 외 프로필·
+   사진·조건 정보는 반환되지 않음.
+7. 제한 계정의 일반 Formation(초대 생성·수락·선택·팀 프로필·조건
+   저장/결정·사진 접근)은 계속 `ACCOUNT_RESTRICTED` 거부.
+8. 철회된 session, 삭제 요청 후 세션, 타인 actor 위조 요청 거부.
+   가입 미완료 계정은 `REGISTRATION_INCOMPLETE` 유지.
+9. 제한 계정 Team leave와 active-pair registry 삭제의 원자성,
+   상대 슬롯 해제, 해체 통지 generic 유지.
+10. Block/leave/revoke/choose 경합과 상호 차단·toggle 경합에서 기존
+    cascade·비노출·단일 성공 불변조건 보존. deadlock 없음.
+11. 기존 R1/R2-A/B/C/D DB·HTTP 회귀 전체, Q7 decide 반복 케이스
+    포함: 동일 결정 멱등 성공, 반대 결정 `INVALID_STATE`, stale
+    `VERSION_CONFLICT`, 같은 키 다른 payload conflict, 해체·차단 후
+    같은 키 replay는 현재 관계 재인가로 PT404, 제한 후 replay는
+    PT403(안전 기능 예외 대상 아님).
+12. Clean migration(`.001`~신규) 설치와 직접 upgrade(직전 버전→신규)
+    검증. upgrade 직접 실행 증거가 CI에서 NOT_RUN이면 그 사실을
+    명시하고 PASS로 기록하지 않음.
+
+### 6.5 완료 경계
+
+R2-E-0b 완료는 Q5·Q6 backend 동작의 로컬 구현 완료일 뿐이다.
+SAFE-R2D-08 P1, INV-R2A-01/02, suppressed dispatch masking 잔여,
+직접 upgrade CI NOT_RUN, 실제 provider/staging/device 미검증은
+그대로 유지되며 Gate blocker를 해제하지 않는다(§5).

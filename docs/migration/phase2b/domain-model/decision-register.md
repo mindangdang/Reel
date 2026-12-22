@@ -567,3 +567,71 @@ PARTIALLY_RESOLVED 18/OPEN 2/DEFERRED 1, INV-01~33. 재정의와
   SAFETY-01~03, [06 Gate 2](../../06_EXECUTION_ROADMAP.md),
   [provider-integration-inventory](../../provider-integration-inventory.md)
   초대 SMS 행.
+
+## 13. R2-E Owner Decision Q1~Q7 (2026-12-22 확정)
+
+R2-E SwiftUI 구현(R2-E-1) 착수를 위해 확정한 결정 집합이다.
+2026-12-20 Q1~Q13(§6·§7), R1 Q1~Q6(§9), R2 Q1~Q7(§10)과 별개이며
+명칭 충돌을 피하기 위해 "R2-E Q1~Q7"로 표기한다. 상세 계약과 구현
+상태 대조는 [r2-client-contract.md](../../r2-client-contract.md) §7,
+backend 보완 Slice는
+[r2-client-implementation-handoff.md](../../r2-client-implementation-handoff.md)
+§6(R2-E-0b)이 정본이다. 정책 확정과 구현 완료를 구분한다.
+
+- **R2-E Q1 (SAFE-R2D-03) 신고 taxonomy**: 기존 Demo 5개 reason code를
+  local client contract로 채택하고 표시 라벨은 아래 확정 문구를 쓴다
+  (Demo 표시 문구는 교체) — `rude` 욕설 및 불쾌한 언행,
+  `fake` 허위 프로필 및 사칭, `unsafe` 위협 및 안전 문제, `spam` 광고
+  및 스팸, `other` 기타. 사유 1개 필수, 상세 설명 선택(`other` 필수).
+  신고와 차단은 독립이며 신고만으로 자동 차단·해체·제재하지 않는다.
+  첨부·moderation 심사는 후속 범위이고, 서버 taxonomy 강제는 별도
+  이관(R-36/B4)이다. 현재 서버는 형식만 검증하므로 구현 상태는
+  `DECISION_RESOLVED_IMPLEMENTATION_PENDING`(클라이언트 E1-7)이다.
+- **R2-E Q2 (COND-R2C-09) 조건 최소값·지역**: UI에서 최소 1일·미래
+  시간 슬롯 1개(Asia/Seoul)를 요구한다. 활동 0~5개·각 최대 20자,
+  기존 프로필 지역 목록 재사용, anywhere 허용. 서버 상한·validation과
+  draft 저장 정책은 유지하며 UI 입력 제약과 서버 불변조건을 구분한다.
+  R4 Matching 시작 시 일정 유효성·승인 조건을 서버에서 재검증한다.
+  `RESOLVED`.
+- **R2-E Q3 (INV-R2A-15) waiting 중 다른 초대 거절**: 현행 동작 확정.
+  새 초대에 대한 별도 declined 기록·통지를 만들고 기존 waiting
+  acceptance·만료·선택 권한은 유지한다. `RESOLVED`.
+- **R2-E Q4 (SAFE-R2D-07) 차단 목록 닉네임**: 본인이 차단한 사용자의
+  닉네임 표시를 허용한다. 해제 대상 식별을 위한 SAFETY-03 projection
+  한정이며 다른 프로필 정보 접근으로 확대하지 않는다. 관계 사진·
+  민감정보 비노출은 유지한다. `RESOLVED`.
+- **R2-E Q5 (SAFE-R2D-09) 차단 대상 인가**: 임의 UUID 지식만으로
+  차단 대상에 접근하는 방식을 허용하지 않는다. 서버가 인가한 관계에
+  근거해 제공한 userRef만 차단 대상으로 허용하며, 클라이언트 필터링
+  으로 인가를 대체하지 않는다. 계정 존재·닉네임 oracle 방지, 기존
+  차단 조회·해제 보존, 중복 block·replay 안전성, cascade·비복원
+  불변조건 유지를 포함한다. backend 수정이 필요하므로
+  `DECISION_RESOLVED_IMPLEMENTATION_PENDING`이며 R2-E-0b에서 구현한다.
+  waiting·종료 관계 차단 진입점과 신고 관계 게이트 범위는 잔여
+  `OWNER_DECISION_REQUIRED`로 분리한다(계약 §7.2).
+- **R2-E Q6 (SAFE-R2D-04, TEAM-R2B-02) 제한 계정 안전 기능**: 제한
+  계정도 block, report, 기존 Team 탈퇴를 할 수 있다. 이는 일반
+  Formation capability 복구가 아니며 새 초대·수락·Team 생성·조건
+  수정·매칭 권한을 부여하지 않는다. Live session·본인 actor 확인,
+  관계 인가, privacy 정책을 유지하고 철회된 세션을 재허용하지 않는다.
+  R1 Q6-B(§9)를 부분 supersede한다. backend 수정이 필요하므로
+  `DECISION_RESOLVED_IMPLEMENTATION_PENDING`이며 R2-E-0b에서 구현한다.
+  적용 범위(live session·not revoked·가입 완료인 restricted/underage,
+  기존 차단 조회·해제 포함)는 계약 §7.1을 따른다.
+- **R2-E Q7 (COND-R2C-03) 동일 승인·거절 반복**: 동일 condition
+  version에 대한 동일 terminal decision 반복 요청은 멱등 성공으로
+  처리한다. 중복 approval evidence·notification·outbox 생성 금지,
+  다른 version stale 요청은 `VERSION_CONFLICT` 유지, 반대 decision은
+  동일 요청으로 간주하지 않으며, 동일 idempotency key의 다른 payload는
+  기존 conflict 정책을 유지한다. 현재 관계·capability 기반 replay
+  인가를 유지한다. 현행 backend와 일치해 `RESOLVED`다(단서는 계약 §7).
+- 이관 총량: 미해결 38건 중 Q2·Q3·Q4·Q7 관련 4건이 닫혀 34건이
+  남는다. Q5·Q6은 R2-E-0b 구현 전까지, Q1 서버 강제는 R-36/B4까지
+  이관을 유지한다. COND-R2C-06 공통 Unicode 텍스트 정책은 기존 이관
+  상태를 유지한다. SAFE-R2D-08(P1), INV-R2A-01/02(P1), suppressed
+  dispatch masking 잔여 등 Gate blocker는 이 결정으로 해제되지 않는다.
+- 영향: SAFETY-01~03, COND-01/03, TEAM-04/12,
+  [r2-client-contract.md](../../r2-client-contract.md) §1·§4·§6·§7·§8,
+  [r2-client-implementation-handoff.md](../../r2-client-implementation-handoff.md)
+  §3·§4·§6, [06 실행 로드맵](../../06_EXECUTION_ROADMAP.md) R2 행.
+  api-catalog 후보 계약 반영은 공식 B4 동결 시 재검토한다.
