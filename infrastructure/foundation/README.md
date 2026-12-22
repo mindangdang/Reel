@@ -40,6 +40,12 @@ consumption contracts and unresolved issues are in
 [FORMATION_SAFETY_HANDOFF.md](FORMATION_SAFETY_HANDOFF.md); use
 `bash infrastructure/foundation/local.sh upgrade-r2d` for the `.012` to
 latest forward-upgrade check with a pre-existing approved condition.
+R2-E-0b relation-authorized block, restricted-account safety/leave
+capability and the minimal safety Team projection are in
+[FORMATION_CLIENT_HARDENING_HANDOFF.md](FORMATION_CLIENT_HARDENING_HANDOFF.md);
+use `bash infrastructure/foundation/local.sh upgrade-r2e0b` for the
+`.014` to latest forward-upgrade check with pre-existing Teams, an
+approved condition, a block row and a restricted member.
 `pgcrypto` is the sole added extension; verify its installed version with
 `select extversion from pg_extension where extname='pgcrypto';` on the local DB.
 

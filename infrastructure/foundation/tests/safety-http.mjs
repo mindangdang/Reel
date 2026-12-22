@@ -233,6 +233,9 @@ await no(await rpc(null, 'safety_block',
 await no(await rawRequest('/rest/v1/rpc/safety_block', admin,
   {p_target_user_ref: B.id, p_idempotency_key: key()},
   'POST', 'application/json', admin));
+await no(await rpc(null, 'safety_team_targets', {}));
+await no(await rawRequest('/rest/v1/rpc/safety_team_targets', admin,
+  {}, 'POST', 'application/json', admin));
 
 // Build an active Team with an approved condition over real HTTP.
 const link = await ok(await edge(A,
@@ -287,6 +290,14 @@ await no(await rpc(A, 'safety_block',
   422, 'VALIDATION_FAILED');
 await no(await rpc(A, 'safety_block',
   {p_target_user_ref: key(), p_idempotency_key: key()}),
+  404, 'RESOURCE_NOT_FOUND');
+// An unrelated existing account is the same uniform 404 (Q5 oracle
+// closure over HTTP), as is a fresh unblock with no own block row.
+await no(await rpc(A, 'safety_block',
+  {p_target_user_ref: C.id, p_idempotency_key: key()}),
+  404, 'RESOURCE_NOT_FOUND');
+await no(await rpc(A, 'safety_unblock',
+  {p_target_user_ref: C.id, p_idempotency_key: key()}),
   404, 'RESOURCE_NOT_FOUND');
 await no(await rpc(A, 'safety_report_submit', {
   p_target_user_ref: C.id, p_reason_code: 'harassment',
@@ -355,8 +366,52 @@ const chosen2 = await ok(await rpc(A, 'team_choose_teammate', {
   p_acceptance_id: accepted2.acceptanceId, p_idempotency_key: key(),
 }), 'choose teammate 2');
 assert.notEqual(chosen2.team.teamId, teamId);
-await ok(await rpc(B, 'team_leave',
-  {p_team_id: chosen2.team.teamId, p_idempotency_key: key()}), 'leave');
+
+// Q6 over HTTP: restrict B; the minimal projection identifies the
+// Team, general Formation stays denied, and report/block/list/
+// unblock/leave succeed through the safety exception.
+sql(`begin;
+  select reel_private.change_account_guard('${B.id}', false);
+  update reel_private.user_account set account_state='restricted'
+  where id='${B.id}';
+  commit;`);
+const targets = await ok(await rpc(B, 'safety_team_targets', {}),
+  'restricted safety targets');
+assert.deepEqual(targets.teams, [{
+  teamId: chosen2.team.teamId, partnerUserRef: A.id,
+  partnerNickname: A.nickname}]);
+await no(await rpc(B, 'my_teams', {}), 403, 'ACCOUNT_RESTRICTED');
+await no(await rpc(B, 'team_detail', {p_team_id: chosen2.team.teamId}),
+  403, 'ACCOUNT_RESTRICTED');
+const restrictedReport = await ok(await rpc(B, 'safety_report_submit', {
+  p_target_user_ref: A.id, p_reason_code: 'harassment',
+  p_context: {team_id: chosen2.team.teamId}, p_statement: null,
+  p_idempotency_key: key(),
+}), 'restricted report');
+assert.equal(restrictedReport.report.state, 'submitted');
+const restrictedBlock = await ok(await rpc(B, 'safety_block',
+  {p_target_user_ref: A.id, p_idempotency_key: key()}),
+  'restricted block');
+assert.equal(restrictedBlock.block.state, 'blocked');
+assert.deepEqual((await ok(await rpc(B, 'safety_team_targets', {}),
+  'restricted targets after block')).teams, []);
+assert.equal((await ok(await rpc(B, 'safety_blocks_reports', {}),
+  'restricted safety list')).blocks.length, 1);
+await ok(await rpc(B, 'safety_unblock',
+  {p_target_user_ref: A.id, p_idempotency_key: key()}),
+  'restricted unblock');
+await no(await rpc(B, 'safety_block',
+  {p_target_user_ref: A.id, p_idempotency_key: key()}),
+  404, 'RESOURCE_NOT_FOUND');
+const restrictedLeave = await ok(await rpc(B, 'team_leave',
+  {p_team_id: chosen2.team.teamId, p_idempotency_key: key()}),
+  'restricted leave');
+assert.equal(restrictedLeave.team.state, 'disbanded');
+sql(`begin;
+  select reel_private.change_account_guard('${B.id}', false);
+  update reel_private.user_account set account_state='normal'
+  where id='${B.id}';
+  commit;`);
 
 sql(`update reel_private.formation_rate_config set
     window_seconds=case scope
@@ -374,4 +429,4 @@ sql(`update reel_private.formation_rate_config set
         when 'safety_report_actor' then 30 end;
   delete from reel_private.formation_rate_bucket`);
 await drainWorker();
-console.log('R2-D safety real JWT/PostgREST/Edge PASS');
+console.log('R2-D/R2-E-0b safety real JWT/PostgREST/Edge PASS');

@@ -713,12 +713,12 @@ await check('restricted, underage, deletion-pending and incomplete accounts', ()
   assert.equal(replay.team.state, 'active');
   assert.equal('members' in replay.team, false);
   assert.equal('partnerProfileSummary' in replay.team, false);
-  // A restricted member cannot leave via the public API, but the other
-  // member's leave still dissolves the Team.
-  leaveError(B, team.teamId, 'PT403', 'ACCOUNT_RESTRICTED');
+  // General Formation reads stay denied for a restricted member, but
+  // the R2-E Q6 safety exception lets them leave their existing Team.
   attemptError(B, 'public.my_teams()', 'PT403', 'ACCOUNT_RESTRICTED');
   detailError(B, team.teamId, 'PT403', 'ACCOUNT_RESTRICTED');
-  assert.equal(leave(A, team.teamId).team.state, 'disbanded');
+  assert.equal(leave(B, team.teamId).team.state, 'disbanded');
+  assert.equal(pairRegistry(A, B), 0);
   setAccountState(B, 'normal');
 
   // Registration-incomplete accounts cannot reach a waiting acceptance
