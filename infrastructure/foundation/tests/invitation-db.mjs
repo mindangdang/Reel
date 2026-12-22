@@ -51,6 +51,96 @@ const syntheticPhone = offset => '+8210' + String(phoneBase + offset).padStart(8
 const check = (name, action) => Promise.resolve().then(action)
   .then(() => console.log('PASS invitation: ' + name));
 
+// R2-B (.009/.010): a registry row must reference a real Team whose source
+// acceptance is selected for that Team, so same-team/limit fixtures build
+// the whole batch->invitation->acceptance->team->registry chain in one
+// transaction instead of inserting a synthetic registry row.
+function insertActiveTeamFixture(inviter, accepter) {
+  const fixture = {
+    batchId: id(), invitationId: id(), acceptanceId: id(), teamId: id(),
+  };
+  sql(`begin;
+    insert into reel_private.invite_batch(id,inviter,kind)
+      values ('${fixture.batchId}','${inviter.id}','link');
+    insert into reel_private.invitation_token(
+      invitation_id,issuer,digest,expires_at)
+      values ('${fixture.invitationId}','${inviter.id}',
+        extensions.digest(convert_to('${fixture.teamId}','UTF8'),'sha256'),
+        clock_timestamp()+interval '1 day');
+    insert into reel_private.invitation(
+      id,batch_id,inviter,kind,channel,state,expires_at,terminal_at,
+      acceptance_id)
+      values ('${fixture.invitationId}','${fixture.batchId}',
+        '${inviter.id}','link','link_share','selected',
+        clock_timestamp()+interval '1 day',clock_timestamp(),
+        '${fixture.acceptanceId}');
+    insert into reel_private.invite_acceptance(
+      id,batch_id,invitation_id,inviter,accepter,state,wait_expires_at)
+      values ('${fixture.acceptanceId}','${fixture.batchId}',
+        '${fixture.invitationId}','${inviter.id}','${accepter.id}',
+        'waiting',clock_timestamp()+interval '7 days');
+    insert into reel_private.team(
+      id,inviter,accepter,account_low,account_high,source_batch_id,
+      source_acceptance_id)
+      values ('${fixture.teamId}','${inviter.id}','${accepter.id}',
+        least('${inviter.id}'::uuid,'${accepter.id}'::uuid),
+        greatest('${inviter.id}'::uuid,'${accepter.id}'::uuid),
+        '${fixture.batchId}','${fixture.acceptanceId}');
+    insert into reel_private.formation_active_team_pair(
+      account_low,account_high,team_id)
+      values (least('${inviter.id}'::uuid,'${accepter.id}'::uuid),
+        greatest('${inviter.id}'::uuid,'${accepter.id}'::uuid),
+        '${fixture.teamId}');
+    update reel_private.invite_acceptance
+      set state='selected', selected_team_id='${fixture.teamId}'
+      where id='${fixture.acceptanceId}';
+    commit;`);
+  return fixture;
+}
+function removeActiveTeamFixture(fixture) {
+  sql(`begin;
+    delete from reel_private.formation_active_team_pair
+      where team_id='${fixture.teamId}';
+    update reel_private.invite_acceptance
+      set state='not_selected', terminal_at=clock_timestamp(),
+        selected_team_id=null
+      where id='${fixture.acceptanceId}';
+    delete from reel_private.team where id='${fixture.teamId}';
+    update reel_private.invitation set acceptance_id=null
+      where id='${fixture.invitationId}';
+    delete from reel_private.invite_acceptance
+      where id='${fixture.acceptanceId}';
+    delete from reel_private.invitation where id='${fixture.invitationId}';
+    delete from reel_private.invitation_token
+      where invitation_id='${fixture.invitationId}';
+    delete from reel_private.invite_batch where id='${fixture.batchId}';
+    commit;`);
+}
+// Dissolution-shaped cleanup for a Team created through the consume
+// primitive: disband + registry delete in one transaction, acceptance
+// stays selected (photo access then fails closed on the missing registry).
+function dissolveTeamFixture(teamId, actor) {
+  sql(`begin;
+    update reel_private.team
+      set state='disbanded', disbanded_at=clock_timestamp(),
+        disbanded_by='${actor.id}', disband_reason='member_leave',
+        revision=revision+1
+      where id='${teamId}';
+    delete from reel_private.formation_active_team_pair
+      where team_id='${teamId}';
+    commit;`);
+}
+// The consume contract requires the caller to create the Team row in the
+// same transaction; .010 makes a synthetic team id fail at the registry FK.
+const insertTeamRow = (teamId, inviter, accepter, batchId, acceptanceId) =>
+  `insert into reel_private.team(
+      id,inviter,accepter,account_low,account_high,source_batch_id,
+      source_acceptance_id)
+    values ('${teamId}','${inviter.id}','${accepter.id}',
+      least('${inviter.id}'::uuid,'${accepter.id}'::uuid),
+      greatest('${inviter.id}'::uuid,'${accepter.id}'::uuid),
+      '${batchId}','${acceptanceId}');`;
+
 function claimsPrefix(account) {
   if (!account) {
     return `begin;
@@ -650,16 +740,11 @@ await check('phone resend/reissue, blocked target and same-team boundary', async
   manage(A, 'cancel_batch', blockedSent.inviteBatchId);
   await drainWorker();
 
-  const teamId = id();
-  sql(`insert into reel_private.formation_active_team_pair(
-      account_low,account_high,team_id)
-    values (least('${A.id}'::uuid,'${C.id}'::uuid),
-      greatest('${A.id}'::uuid,'${C.id}'::uuid),'${teamId}')`);
+  const sameTeam = insertActiveTeamFixture(A, C);
   const sameTeamLink = createLink();
   assert.equal(respondRaw(C, tokenFromLink(sameTeamLink.linkUrl), 'accept')
     .envelope.error.code, 'INVITE_INVALID');
-  sql(`delete from reel_private.formation_active_team_pair
-    where team_id='${teamId}'`);
+  removeActiveTeamFixture(sameTeam);
   manage(A, 'cancel_batch', sameTeamLink.inviteBatchId);
   await drainWorker();
 });
@@ -679,20 +764,13 @@ await check('capability, restricted issuer and limit warning', async () => {
   assert.equal(preview(token).state, 'valid');
   manage(A, 'cancel_batch', link.inviteBatchId);
 
-  const dummies = [B, C, D, E];
-  for (const dummy of dummies) {
-    sql(`insert into reel_private.formation_active_team_pair(
-        account_low,account_high,team_id)
-      values (least('${A.id}'::uuid,'${dummy.id}'::uuid),
-        greatest('${A.id}'::uuid,'${dummy.id}'::uuid),'${id()}')
-      on conflict do nothing`);
-  }
+  const dummyTeams = [B, C, D, E].map(dummy =>
+    insertActiveTeamFixture(A, dummy));
   const warned = createLink();
   assert.equal(warned.limitWarning.limit, 4);
   assert.ok(warned.limitWarning.activeTeamCount >= 4);
   manage(A, 'cancel_batch', warned.inviteBatchId);
-  sql(`delete from reel_private.formation_active_team_pair
-    where account_low='${A.id}' or account_high='${A.id}'`);
+  for (const fixture of dummyTeams) removeActiveTeamFixture(fixture);
   await drainWorker();
 });
 
@@ -779,6 +857,8 @@ await check('selection consumes one acceptance and batch remains open', async ()
       array['${A.id}'::uuid,'${B.id}'::uuid], true);
     select 1 from reel_private.invite_batch
       where id='${sent.inviteBatchId}' for update;
+    ${insertTeamRow(teamId, A, B, sent.inviteBatchId,
+      firstAccepted.acceptanceId)}
     select reel_private.formation_acceptance_consume_selection(
       '${sent.inviteBatchId}','${firstAccepted.acceptanceId}',
       '${A.id}','${B.id}','${teamId}');
@@ -791,8 +871,7 @@ await check('selection consumes one acceptance and batch remains open', async ()
   manage(A, 'close_unselected', sent.inviteBatchId);
   assert.equal(acceptanceRow(firstAccepted.acceptanceId).state, 'selected');
   assert.equal(acceptanceRow(secondAccepted.acceptanceId).state, 'not_selected');
-  sql(`delete from reel_private.formation_active_team_pair
-    where team_id='${teamId}'`);
+  dissolveTeamFixture(teamId, A);
   await drainWorker();
 });
 
@@ -946,6 +1025,8 @@ await check('withdraw versus selection and revoke versus accept serialize', asyn
         array['${A.id}'::uuid,'${B.id}'::uuid], true);
       select 1 from reel_private.invite_batch
         where id='${link.inviteBatchId}' for update;
+      ${insertTeamRow(teamId, A, B, link.inviteBatchId,
+        accepted.acceptanceId)}
       select reel_private.formation_acceptance_consume_selection(
         '${link.inviteBatchId}','${accepted.acceptanceId}',
         '${A.id}','${B.id}','${teamId}')`);
@@ -1042,14 +1123,15 @@ await check('review regressions: duplicate terminal, receipt, selected disclosur
       array['${A.id}'::uuid,'${C.id}'::uuid], true);
     select 1 from reel_private.invite_batch
       where id='${selectedLink.inviteBatchId}' for update;
+    ${insertTeamRow(teamId, A, C, selectedLink.inviteBatchId,
+      selected.acceptanceId)}
     select reel_private.formation_acceptance_consume_selection(
       '${selectedLink.inviteBatchId}','${selected.acceptanceId}',
       '${A.id}','${C.id}','${teamId}');
     commit;`);
   assert.equal(waitStatus(C, selectedLink.inviteBatchId)
     .inviterProfileSummary.photoRef, A.photoId);
-  sql(`delete from reel_private.formation_active_team_pair
-    where team_id='${teamId}'`);
+  dissolveTeamFixture(teamId, A);
   const dissolved = waitStatus(C, selectedLink.inviteBatchId);
   assert.equal(dissolved.inviterProfileSummary.photoRef, null);
   assert.equal('age' in dissolved.inviterProfileSummary, false);
@@ -1180,8 +1262,5 @@ await drainWorker();
 restoreRates();
 sql(`delete from reel_private.formation_block
   where blocker in ('${A.id}','${B.id}','${C.id}','${D.id}')
-     or blocked in ('${A.id}','${B.id}','${C.id}','${D.id}');
-  delete from reel_private.formation_active_team_pair
-  where account_low in ('${A.id}','${B.id}','${C.id}','${D.id}','${E.id}','${F.id}')
-     or account_high in ('${A.id}','${B.id}','${C.id}','${D.id}','${E.id}','${F.id}')`);
+     or blocked in ('${A.id}','${B.id}','${C.id}','${D.id}')`);
 console.log('R2-A invitation DB functional/security/concurrency PASS');

@@ -28,8 +28,8 @@ Use `bash infrastructure/foundation/local.sh upgrade-r2a` for the immediate
 `.006` to `.007` forward-upgrade check. R2-B team formation
 (TEAM-07/09/10/12), its lock order, R2-C/R2-D consumption contracts and
 unresolved issues are in [TEAM_FORMATION_HANDOFF.md](TEAM_FORMATION_HANDOFF.md);
-use `bash infrastructure/foundation/local.sh upgrade-r2b` for the immediate
-`.008` to `.009` forward-upgrade check.
+use `bash infrastructure/foundation/local.sh upgrade-r2b` for the
+`.008` to latest (`.009`/`.010`) forward-upgrade check.
 `pgcrypto` is the sole added extension; verify its installed version with
 `select extversion from pg_extension where extname='pgcrypto';` on the local DB.
 

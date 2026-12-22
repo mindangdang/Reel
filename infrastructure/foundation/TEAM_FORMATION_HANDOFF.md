@@ -1,9 +1,10 @@
 # R2-B Team Formation Backend Handoff
 
 Baseline: `main` `83efe9e` (PR #91 merged; R2-A `LOCAL_COMPLETE`).
-Branch: `phase4/team-formation`. Migration:
-`supabase/migrations/202612220009_team_formation.sql` (forward-only;
-`.001`~`.008` unmodified).
+Branch: `phase4/team-formation`. Migrations:
+`supabase/migrations/202612220009_team_formation.sql` plus review
+hardening `202612220010_team_registry_integrity.sql` (forward-only;
+`.001`~`.009` unmodified by the hardening).
 
 This is Gate 2a isolated local implementation only. Fake/local delivery is
 not SMS, APNs, PASS, staging, device, provider, B3/B4/B6/B9, or official
@@ -114,16 +115,25 @@ DB-enforced invariants:
   `(low, high, team_id=id)`, and a disbanded Team must have no registry
   row. Deleting or repointing only the registry row, deleting only the
   Team row, or re-attaching a registry row to a disbanded Team cannot
-  commit. Violations raise SQLSTATE `23514` `TEAM_REGISTRY_DRIFT`. This
-  makes Team/registry drift impossible for any writer.
-- There is deliberately **no** FK from
-  `formation_active_team_pair.team_id` to `team(id)` and none from
-  `invite_acceptance.selected_team_id` to `team(id)`: R2-A boundary
-  fixtures insert registry rows and call the consume primitive with
-  synthetic team ids directly, and the 22 invitation checks must keep
-  passing unmodified. The deferred triggers provide the drift guarantee
-  for every registry row that references a real Team without breaking
-  that boundary.
+  commit. Violations raise SQLSTATE `23514` `TEAM_REGISTRY_DRIFT`.
+- Migration `.010` (independent-review fix): FKs
+  `formation_active_team_pair.team_id -> team(id)` and
+  `invite_acceptance.selected_team_id -> team(id)`, plus deferred
+  acceptance-leg triggers (`team_acceptance_consistency`,
+  `invite_acceptance_team_consistency`, SQLSTATE `23514`
+  `TEAM_ACCEPTANCE_DRIFT`): a Team's source acceptance must be `selected`
+  with `selected_team_id` naming that Team, and an acceptance carrying
+  `selected_team_id` must be that Team's selected source acceptance.
+  `.009` had deliberately omitted these FKs so R2-A fixtures could use
+  synthetic team ids; that weakened the production invariant for test
+  compatibility (phantom registry rows and dangling selected acceptances
+  could commit) and was removed. Fixtures now build real
+  batch/invitation/acceptance/Team/registry chains; the 22 invitation
+  checks and their assertions are preserved. Together with the `.009`
+  triggers, no writer -- public RPC, internal primitive or direct SQL --
+  can commit a partial Team/registry/acceptance state. `.010` fails
+  closed if a disposable local database already contains phantom rows;
+  reset or clean it before upgrading.
 - The four-team limit is enforced by the guard-lock discipline below
   plus the consume primitive's recount under those locks; it is not a
   bare COUNT pre-check. Registry rows are the count authority
@@ -253,9 +263,13 @@ list the notice id; no profile data is exposed.
 - Dissolution and registry deletion are one inseparable writer
   (`formation_team_dissolve_internal`), shared by TEAM-12 and reserved
   for the R2-D block cascade.
-- Deferred trigger makes Team/registry drift uncommittable, including
-  for direct SQL writers (tested: active Team without registry,
-  disband-without-registry-delete, mismatched-pair source FK).
+- Deferred triggers plus `.010` FKs make Team/registry/acceptance drift
+  uncommittable, including for direct SQL writers (tested: active Team
+  without registry, disband-without-registry-delete, mismatched-pair
+  source FK, phantom registry row, consume with a synthetic team id,
+  Team+registry without consumption, selected-acceptance repointing to a
+  phantom or another Team, unselecting while the Team exists, waiting
+  acceptance carrying a foreign `selected_team_id`).
 - DB checks: selection at the four-team limit (own and partner,
   sequential and concurrent), duplicate canonical pair (sequential and
   reverse-pair concurrent), dissolve/re-form, withdraw-versus-choose
@@ -286,9 +300,18 @@ list the notice id; no profile data is exposed.
 ## R2-D consumption contract
 
 - Block writer inserts into `reel_private.formation_block` and cascades
-  under the canonical lock order. For each active two-person Team of
-  the pair, call `formation_team_dissolve_internal(team, blocker,
-  'block_cascade')` while holding both members' guards UPDATE.
+  under the canonical lock order: advisory inviter lock(s) first, then
+  the complete sorted guard set UPDATE for every account the cascade
+  touches, then the block row insert, then re-read the pair's active
+  Team under those locks, then call
+  `formation_team_dissolve_internal(team, blocker, 'block_cascade')`.
+  Reading the active Team or inserting the block row before holding both
+  guards can miss a concurrently committed choose and leave a blocked
+  pair with an active Team. Multi-Team cascades must acquire the whole
+  sorted guard set once and lock Team rows in a deterministic order;
+  acquiring guards Team-by-Team can deadlock against `my_teams` SHARE
+  sets and `invite_manage` multi-account guard sets. The primitive
+  cannot verify caller-held guards, so this order is contractual.
 - R2-B already enforces the read/choose boundaries against
   `formation_block` rows (choose generic `INVALID_STATE`, detail/photo
   404, summary nulling, replay minimal). What does not exist yet is the
@@ -307,26 +330,29 @@ Local isolated PostgreSQL 16.16 with Supabase auth/storage stubs
 Supabase stack unavailable locally, so real Auth/PostgREST/Edge/Storage
 HTTP evidence is CI-only and not claimed here.
 
-- Clean migration application `.001` through `.009`: PASS.
+- Clean migration application `.001` through `.010`: PASS.
 - `tests/foundation.sql`, `tests/identity.sql`: PASS.
-- `tests/invitation-db.mjs` with `.009` applied: 22/22 PASS
-  (R2-A checks unmodified).
-- `tests/team-db.mjs`: 20/20 PASS, in `local.sh test` order after the
+- `tests/invitation-db.mjs` with `.009`+`.010` applied: 22/22 PASS
+  (check count and assertions preserved; same-team/limit/consume fixtures
+  now create real Team rows instead of synthetic registry rows).
+- `tests/team-db.mjs`: 22/22 PASS, in `local.sh test` order after the
   invitation DB suite. Checks: grants/RLS/privileges; choose +
   disclosure; same-batch multiple Teams; leave/disband/notice-once;
   re-formation; duplicate pair; own/partner limits; terminal/expired/
   closed-batch rejection; nonmember authorization; restricted/underage/
   deletion-pending/incomplete; block fixture; receipt replay/conflicts;
   forced rollback + drift trigger + internal dissolve primitive;
+  phantom team references + acceptance drift (`.010`);
   concurrent same acceptance; concurrent reverse pair; concurrent
   4th/5th limit; concurrent partner limit; withdraw/close versus
   choose; concurrent leave; dissolution versus re-formation; revoke
   versus choose. Concurrency checks use independent psql sessions with
   a lock barrier (`pg_stat_activity` wait state), not sequential calls.
-- `.008` → `.009` upgrade with a seeded waiting acceptance, TEAM-07
-  choose on the upgraded DB, and fixture cleanup (the
-  `local.sh upgrade-r2b` logic, extracted against the isolated cluster):
-  PASS. Direct CI execution of `local.sh upgrade-r2b` is NOT_RUN
+- `.008` → `.010` upgrade with a seeded waiting acceptance, TEAM-07
+  choose on the upgraded DB, acceptance `selected`/`selected_team_id`
+  assertion, and fixture cleanup (the `local.sh upgrade-r2b` logic,
+  extracted against the isolated cluster): PASS. `.009` → `.010` upgrade
+  with an existing active Team also PASS. Direct CI execution of `local.sh upgrade-r2b` is NOT_RUN
   (workflow does not run it; same boundary as INV-R2A-16,
   TEAM-R2B-03). The workflow was not edited.
 - `tests/formation-db.mjs`: NOT_RUN locally beyond its probe (psql
@@ -346,10 +372,13 @@ HTTP evidence is CI-only and not claimed here.
 |---|---|---|---|---|---|---|---|
 | TEAM-R2B-01 | P1 | migration `.009`: `team_choose_teammate`, `formation_team_dissolve_internal`; `.007`: `formation_block` | R2-D block writer races safely with choose/detail/photo/inbox and cascades Teams | R2-B enforces boundaries against block rows and provides the dissolution primitive, but no block writer exists; block-versus-choose verified with fixture rows only | Insert a `formation_block` row for a waiting/active pair: choose/detail/photo are denied, but the acceptance stays `waiting` and the Team stays `active` until leave/expiry | R2-D implements SAFETY writer/cascade under canonical locks, calling `formation_team_dissolve_internal(..., 'block_cascade')`; no restore on unblock | Concurrent block vs choose, block during waiting/active Team, photo/inbox revocation, exactly one disband notice |
 | TEAM-R2B-02 | P2 | migration `.009`: `team_leave` | Restricted/underage/deletion-pending member's Teams have a defined cascade | Public leave requires Formation capability (consistent with `invite_withdraw`); the partner can still leave and dissolve. No account-restriction cascade exists | Restrict a Team member; their `team_leave` returns `ACCOUNT_RESTRICTED`, Team remains active until partner leaves | Owner/B6 decision on restriction/deletion cascade for Teams, then implement under canonical locks | Restrict/delete-pending each member; Team state, slots, notices, photo access |
-| TEAM-R2B-03 | P2 | `local.sh` `upgrade-r2b`; `.github/workflows/backend-foundation.yml` | CI directly verifies `.008` → `.009` upgrade | `upgrade-r2b` exists and its logic passed against isolated PostgreSQL; the workflow runs clean and earlier forward-upgrade paths to `.009` but does not run `upgrade-r2b` (same as INV-R2A-16) | Inspect workflow; no `upgrade-r2b` step | Add workflow step through an authorized workflow change, or record an equivalence decision | CI `.008` waiting-acceptance fixture to `.009`, then team DB/HTTP tests |
-| TEAM-R2B-04 | P2 | migration `.009`: DTO projections | Client DTO naming is frozen before R2-E connects UI | camelCase DTO with `waitingChoiceCount`/`partnerSummary`/`userRef`; api-catalog snake_case names not adopted or translated | Compare `my_teams()` output with api-catalog TEAM-09 fields | R2-E/B4 freeze or add translation layer with contract tests (shared with R2-A DTO boundary) | Contract test pinning every TEAM-07/09/10/12 field name and type |
+| TEAM-R2B-03 | P2 | `local.sh` `upgrade-r2b`; `.github/workflows/backend-foundation.yml` | CI directly verifies `.008` → `.010` upgrade | `upgrade-r2b` exists and its logic passed against isolated PostgreSQL; the workflow runs clean and earlier forward-upgrade paths to `.009` but does not run `upgrade-r2b` (same as INV-R2A-16) | Inspect workflow; no `upgrade-r2b` step | Add workflow step through an authorized workflow change, or record an equivalence decision | CI `.008` waiting-acceptance fixture to `.010`, then team DB/HTTP tests |
+| TEAM-R2B-04 | P2 | migration `.009`: DTO projections and error contract | Client DTO naming and error semantics are frozen before R2-E connects UI | camelCase DTO with `waitingChoiceCount`/`partnerSummary`/`userRef`; api-catalog snake_case names not adopted or translated; catalog `BLOCKED_RELATION`/`INVITE_EXPIRED`/`NOT_TEAM_MEMBER`/`ACCESS_REVOKED` are deliberately collapsed to generic `INVALID_STATE`/`RESOURCE_NOT_FOUND` for block/existence non-disclosure, but that deviation is not yet frozen in the catalog | Compare `my_teams()` output and choose/detail/leave error codes with api-catalog TEAM-07/09/10/12 | R2-E/B4 freeze naming and the non-disclosure error mapping, or add a translation layer with contract tests (shared with R2-A DTO boundary) | Contract test pinning every TEAM-07/09/10/12 field name, type and error code |
 | TEAM-R2B-05 | P2 | migration `.009`: `team_leave` `preserved` | Leave response reports actually preserved Groups/Appointments | `preserved` is always empty arrays because no Group/Appointment producer exists (R5); dissolution has no Group cascade code | Leave a Team; `preserved.groupIds` is `[]` regardless of future Group state | R5 defines Group/Appointment preservation semantics and fills this field; until then clients must not treat empty as proof | Leave with an active Group/Appointment; preserved ids match surviving rows |
-| TEAM-R2B-06 | P2 | migration `.009`: `my_teams` waiting counts | Waiting counts are snapshot-consistent with the Team list | Team list is guard-locked, but waiting counts read acceptance rows without counterparty guard locks; a concurrent accept/withdraw can make counts differ from the list snapshot | Concurrent withdraw while listing; `waitingChoiceCount` may include the withdrawn wait | Decide whether counts are informational (document) or lock waiting counterparties' guards like `invite_acceptances` | Concurrent accept/withdraw/choose versus `my_teams` count assertions |
+| TEAM-R2B-06 | P2 | migration `.009`: `my_teams` partner guard set | Partner summaries are read under the same guard snapshot as the Team list | The partner account set is computed before guard SHARE locks; a Team created after that snapshot is listed (the actor guard SHARE freezes the actor's Team set and waiting counts), but the new partner's guard is not held, so a concurrent partner restriction/block commit can interleave with that partner's summary projection | Choose commits a new Team for the actor between `my_teams` partner-set computation and guard acquisition, then the partner is restricted before the list query | Recompute-and-retry when the partner set grows after locking (never lock additional guards out of sorted order), or document the summary as point-in-time per partner | Concurrent choose + partner restriction versus `my_teams` summary assertions |
+| TEAM-R2B-07 | P2 | migration `.009`: `team_projection`, `formation_team_dissolve_internal`, `team_profile_summary` | Internal primitives fail closed on NULL arguments | `p_viewer not in (inviter, accepter)` and `p_reason not in (...)` are NULL (not true) for NULL input, so the membership/reason checks are skipped; dissolve then aborts on the disband-field consistency check, and projection would return the full member view to a NULL viewer. No public path reaches these with NULL (actor is session-derived and arguments are PT422-checked, internal functions are revoked from client roles), but R2-C/R2-D will consume these primitives | Direct internal call `team_projection(team, null)` as a privileged role returns the full projection | Add explicit `is null` checks (forward migration) before R2-C consumes `team_projection` or R2-D consumes the dissolve primitive | NULL viewer/reason internal-call regression checks |
+| TEAM-R2B-08 | P3 | migration `.009`: `formation_team_dissolve_internal` inbox revocation | Dissolution revokes prior relation notices | Only `team`-destination inbox projections are revoked; the `formation.invitation.selected` notice (`invitation_batch` destination) remains listable/markable by the accepter after dissolution or block. It exposes only event type, destination id and timestamps the accepter already knows | Choose, then leave; accepter lists inbox and still sees the selected notice | R2-D decides inbox revocation scope for block cascade and applies it to dissolution consistently | Dissolve/block, then inbox list assertions for both destinations |
+| TEAM-R2B-09 | P2 | `tests/team-db.mjs` dissolution-versus-re-formation check | Active-Team dissolution races re-formation choose in both orders | The check pre-dissolves the old Team, then races a duplicate leave against the new choose; choose-first (`DUPLICATE_TEAM`) versus leave-first (choose succeeds) ordering against an active Team is not reproduced, though duplicate pair, concurrent leave and sequential re-formation are each covered | Inspect the check: `leave(A, old.teamId)` runs before the race starts | Add a staged race holding the leave transaction open while choose waits on guards, and the reverse | Both orderings assert exactly one active Team and the loser's code/state |
 
 No unresolved R2-B-owned P0/P1 remains. TEAM-R2B-01 is the transferred
 R2-D boundary (INV-R2A-03); it blocks R2-D completion and any claim

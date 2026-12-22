@@ -862,7 +862,7 @@ await check('forced failure rollback and registry drift trigger', () => {
   assert.equal(pairRegistry(A, B), 1);
   expectSqlState(() => sql(`begin;
     delete from reel_private.team where id='${team.teamId}';
-    commit;`), '23514');
+    commit;`), '23503');
   assert.equal(teamRow(team.teamId).state, 'active');
   assert.equal(pairRegistry(A, B), 1);
 
@@ -888,6 +888,83 @@ await check('forced failure rollback and registry drift trigger', () => {
   assert.equal(again.alreadyDisbanded, true);
   assert.equal(outboxCount('formation.team.disbanded', team.teamId, B), 1);
   assert.equal(outboxCount('formation.team.disbanded', team.teamId, A), 0);
+});
+
+await check('phantom team references and acceptance drift cannot commit', () => {
+  const A = makeAccount('PhantomInviter', {photo: true});
+  const B = makeAccount('PhantomAccepter', {photo: true});
+  const C = makeAccount('PhantomOther', {photo: true});
+  const phantom = id();
+  // Registry row naming a nonexistent Team (the pre-.010 synthetic
+  // fixture shape) violates the team FK.
+  expectSqlState(() => sql(`insert into
+      reel_private.formation_active_team_pair(account_low,account_high,team_id)
+    values (least('${A.id}'::uuid,'${B.id}'::uuid),
+      greatest('${A.id}'::uuid,'${B.id}'::uuid),'${phantom}')`), '23503');
+  assert.equal(pairRegistry(A, B), 0);
+
+  const w = waiting(A, B);
+  // Consume without creating the Team row first cannot commit a phantom
+  // registry row or a dangling selected acceptance.
+  expectSqlState(() => sql(`begin;
+    select reel_private.formation_advisory_inviter('${A.id}');
+    select reel_private.formation_lock_guards(
+      array['${A.id}'::uuid,'${B.id}'::uuid], true);
+    select 1 from reel_private.invite_batch
+      where id='${w.batch}' for update;
+    select reel_private.formation_acceptance_consume_selection(
+      '${w.batch}','${w.acceptance}','${A.id}','${B.id}','${phantom}');
+    commit;`), '23503');
+  assert.equal(acceptanceRow(w.acceptance).state, 'waiting');
+  assert.equal(pairRegistry(A, B), 0);
+  assert.equal(teamCountForAcceptance(w.acceptance), 0);
+
+  // Team + registry without consuming the acceptance is acceptance drift.
+  const unselectedTeamId = id();
+  expectSqlState(() => sql(`begin;
+    insert into reel_private.team(
+      id,inviter,accepter,account_low,account_high,
+      source_batch_id,source_acceptance_id)
+    values ('${unselectedTeamId}','${A.id}','${B.id}',
+      least('${A.id}'::uuid,'${B.id}'::uuid),
+      greatest('${A.id}'::uuid,'${B.id}'::uuid),
+      '${w.batch}','${w.acceptance}');
+    insert into reel_private.formation_active_team_pair(
+      account_low,account_high,team_id)
+    values (least('${A.id}'::uuid,'${B.id}'::uuid),
+      greatest('${A.id}'::uuid,'${B.id}'::uuid),'${unselectedTeamId}');
+    commit;`), '23514');
+  assert.equal(teamRow(unselectedTeamId), null);
+  assert.equal(acceptanceRow(w.acceptance).state, 'waiting');
+  assert.equal(pairRegistry(A, B), 0);
+
+  const team = choose(A, w.batch, w.acceptance).team;
+  const w2 = waiting(A, C);
+  const team2 = choose(A, w2.batch, w2.acceptance).team;
+  // Repointing the selected acceptance at a phantom or at another Team,
+  // or unselecting it while its Team exists, cannot commit.
+  expectSqlState(() => sql(`update reel_private.invite_acceptance
+    set selected_team_id='${phantom}' where id='${w.acceptance}'`), '23503');
+  expectSqlState(() => sql(`begin;
+    update reel_private.invite_acceptance
+    set selected_team_id='${team2.teamId}' where id='${w.acceptance}';
+    commit;`), '23514');
+  expectSqlState(() => sql(`begin;
+    update reel_private.invite_acceptance
+    set state='waiting', selected_team_id=null where id='${w.acceptance}';
+    commit;`), '23514');
+  // A waiting acceptance may not carry another Team's id either.
+  const w3 = waiting(B, C);
+  expectSqlState(() => sql(`begin;
+    update reel_private.invite_acceptance
+    set selected_team_id='${team.teamId}' where id='${w3.acceptance}';
+    commit;`), '23514');
+  assert.equal(acceptanceRow(w.acceptance).state, 'selected');
+  assert.equal(acceptanceRow(w.acceptance).teamId, team.teamId);
+  assert.equal(acceptanceRow(w3.acceptance).state, 'waiting');
+  assert.equal(pairRegistry(A, B), 1);
+  leave(A, team.teamId);
+  leave(A, team2.teamId);
 });
 
 await check('concurrent same acceptance: same key replays, other key loses', async () => {
