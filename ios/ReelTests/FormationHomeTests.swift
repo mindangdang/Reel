@@ -357,10 +357,10 @@ final class FormationHomeTests: XCTestCase {
     func testE1A10PurgeClearsAccountState() async throws {
         let store = try homeStore(teams: myTeamsJSON(count: 1),
                                   inbox: """
-                                  {"data":{"events":[{"eventId":"\(eventId.uuidString)",
+                                  {"data":{"events":[{"eventId":"\(self.eventId.uuidString)",
                                   "eventType":"formation.invitation.selected",
                                   "destinationKind":"invitation_batch",
-                                  "destinationId":"\(batchId.uuidString)",
+                                  "destinationId":"\(self.batchId.uuidString)",
                                   "createdAt":"2026-12-22T00:00:00+00:00","readAt":null}]}}
                                   """)
         await store.refresh()
@@ -377,7 +377,7 @@ final class FormationHomeTests: XCTestCase {
         let store = try homeStore(
             teams: myTeamsJSON(count: 0),
             inbox: """
-            {"data":{"events":[{"eventId":"\(eventId.uuidString)",
+            {"data":{"events":[{"eventId":"\(self.eventId.uuidString)",
             "eventType":"formation.team.disbanded","destinationKind":"team",
             "destinationId":"\(teamId.uuidString)",
             "createdAt":"2026-12-22T00:00:00+00:00","readAt":null}]}}
@@ -397,9 +397,9 @@ final class FormationHomeTests: XCTestCase {
             case "/rest/v1/rpc/invite_batches": return try http(request, 200, #"{"data":{"batches":[]}}"#)
             case "/rest/v1/rpc/formation_inbox_list":
                 return try http(request, 200, """
-                {"data":{"events":[{"eventId":"\(eventId.uuidString)",
+                {"data":{"events":[{"eventId":"\(self.eventId.uuidString)",
                 "eventType":"formation.invitation.accepted","destinationKind":"invitation_batch",
-                "destinationId":"\(batchId.uuidString)",
+                "destinationId":"\(self.batchId.uuidString)",
                 "createdAt":"2026-12-22T00:00:00+00:00","readAt":null}]}}
                 """)
             case "/rest/v1/rpc/formation_inbox_mark_read":

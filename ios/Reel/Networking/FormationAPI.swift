@@ -29,7 +29,7 @@ extension FormationStateEnum {
     }
 }
 
-enum InvitationKind: FormationStateEnum {
+enum InvitationKind: FormationStateEnum, Equatable, Hashable {
     case link, phone, unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -43,7 +43,7 @@ enum InvitationKind: FormationStateEnum {
     }
 }
 
-enum InvitationState: FormationStateEnum {
+enum InvitationState: FormationStateEnum, Equatable, Hashable {
     case open, accepted, declined, cancelled, expired, withdrawn, notSelected, selected, unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -74,7 +74,7 @@ enum InvitationState: FormationStateEnum {
     }
 }
 
-enum DispatchState: FormationStateEnum {
+enum DispatchState: FormationStateEnum, Equatable, Hashable {
     case queued, sent, failed, unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -89,7 +89,7 @@ enum DispatchState: FormationStateEnum {
     }
 }
 
-enum BatchState: FormationStateEnum {
+enum BatchState: FormationStateEnum, Equatable, Hashable {
     case open, closed, cancelled, expired, unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -108,7 +108,7 @@ enum BatchState: FormationStateEnum {
     }
 }
 
-enum AcceptanceState: FormationStateEnum {
+enum AcceptanceState: FormationStateEnum, Equatable, Hashable {
     case waiting, declined, withdrawn, expired, notSelected, selected, unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -130,7 +130,7 @@ enum AcceptanceState: FormationStateEnum {
     }
 }
 
-enum TeamState: FormationStateEnum {
+enum TeamState: FormationStateEnum, Equatable, Hashable {
     case active, disbanded, unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -144,7 +144,7 @@ enum TeamState: FormationStateEnum {
     }
 }
 
-enum ConditionState: FormationStateEnum {
+enum ConditionState: FormationStateEnum, Equatable, Hashable {
     case awaitingPeer, approved, rejected, unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -162,7 +162,7 @@ enum ConditionState: FormationStateEnum {
     }
 }
 
-enum ConditionDecision: FormationStateEnum {
+enum ConditionDecision: FormationStateEnum, Equatable, Hashable {
     case approved, rejected, unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -176,7 +176,7 @@ enum ConditionDecision: FormationStateEnum {
     }
 }
 
-enum BlockState: FormationStateEnum {
+enum BlockState: FormationStateEnum, Equatable, Hashable {
     case blocked, unblocked, unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -190,7 +190,7 @@ enum BlockState: FormationStateEnum {
     }
 }
 
-enum ReportState: FormationStateEnum {
+enum ReportState: FormationStateEnum, Equatable, Hashable {
     case submitted, underReview, resolved, rejected, unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -209,7 +209,7 @@ enum ReportState: FormationStateEnum {
     }
 }
 
-enum PreviewState: FormationStateEnum {
+enum PreviewState: FormationStateEnum, Equatable, Hashable {
     case valid, expired, unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -223,7 +223,7 @@ enum PreviewState: FormationStateEnum {
     }
 }
 
-enum InboxDestinationKind: FormationStateEnum {
+enum InboxDestinationKind: FormationStateEnum, Equatable, Hashable {
     case invitation, invitationBatch, team, unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -244,7 +244,7 @@ enum InboxDestinationKind: FormationStateEnum {
 /// R2-E Q1 report taxonomy. The server only validates the reason format;
 /// this client enum is the taxonomy enforcement (server allowlist is
 /// deferred to R-36/B4).
-enum ReportReason: String, CaseIterable, Codable, Equatable, Sendable {
+enum FormationReportReason: String, CaseIterable, Codable, Equatable, Sendable {
     case rude, fake, unsafe, spam, other
     var label: String {
         switch self {
@@ -1042,7 +1042,7 @@ struct FormationAPI: Sendable {
         let p_context: FormationNullable<ReportContext>
         let p_statement: FormationNullable<String>
     }
-    func submitReport(targetUserRef: UUID, reason: ReportReason, teamId: UUID?,
+    func submitReport(targetUserRef: UUID, reason: FormationReportReason, teamId: UUID?,
                       statement: String?, idempotencyKey: UUID) async throws -> FormationReportResult {
         let trimmed = statement?.trimmingCharacters(in: .whitespacesAndNewlines)
         if reason == .other, trimmed?.isEmpty != false { throw FormationClientError.validation }
