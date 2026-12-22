@@ -675,7 +675,9 @@ enum FormationFailure: Error, Equatable, Sendable {
     case generic
 
     init(_ error: Error) {
-        if error is CancellationError { self = .generic; return }
+        // Cancellation after dispatch is an unknown outcome, never a
+        // confirmed failure: the request may have committed.
+        if error is CancellationError { self = .unknownOutcome; return }
         if error is FormationClientError { self = .validation; return }
         if let failure = error as? FormationFailure { self = failure; return }
         if let session = error as? SessionFailure {
@@ -756,7 +758,9 @@ enum FormationFailure: Error, Equatable, Sendable {
     var requiresRefresh: Bool {
         switch self {
         case .versionConflict, .unavailable, .invalidState, .duplicate,
-             .teamLimitReached, .alreadyResponded, .unknownOutcome: true
+             .teamLimitReached, .alreadyResponded, .unknownOutcome,
+             .forbidden, .idempotencyConflict, .rateLimited,
+             .providerUnavailable: true
         default: false
         }
     }
@@ -820,14 +824,35 @@ struct FormationAPI: Sendable {
         let targets: [Target]
         let idempotencyKey: String
     }
+    /// Mirrors the server normalization (formation_phone_normalize):
+    /// separators stripped, 00 prefix, domestic 01x to +82. The journal
+    /// payload must be the normalized form so the same intent typed two
+    /// ways keeps one idempotency key.
+    static func normalizePhone(_ raw: String) -> String? {
+        guard raw.count <= 32 else { return nil }
+        var phone = raw.trimmingCharacters(in: .whitespaces)
+            .filter { !$0.isWhitespace && !"().-".contains($0) }
+        if phone.hasPrefix("00") {
+            phone = "+" + phone.dropFirst(2)
+        } else if phone.range(of: "^01[016789][0-9]{7,8}$",
+                              options: .regularExpression) != nil {
+            phone = "+82" + phone.dropFirst()
+        }
+        guard phone.range(of: "^\\+[1-9][0-9]{6,14}$",
+                          options: .regularExpression) != nil else { return nil }
+        return phone
+    }
+
     func sendPhoneInvites(phones: [String], idempotencyKey: UUID) async throws -> FormationSendPhonesResult {
-        guard (1...5).contains(phones.count), Set(phones).count == phones.count,
-              phones.allSatisfy({ $0.range(of: "^\\+[1-9][0-9]{7,14}$",
-                                            options: .regularExpression) != nil }) else {
+        let normalized = phones.map(Self.normalizePhone)
+        guard (1...5).contains(phones.count),
+              normalized.allSatisfy({ $0 != nil }),
+              Set(normalized.compactMap { $0 }).count == phones.count else {
             throw FormationClientError.validation
         }
         return try await client.edgeInvitation(
-            body: SendPhonesBody(targets: phones.map { .init(phone_e164: $0) },
+            body: SendPhonesBody(targets: normalized.compactMap { $0 }
+                                     .map { .init(phone_e164: $0) },
                                  idempotencyKey: idempotencyKey.uuidString.lowercased()),
             bearer: try await tokenProvider(), response: FormationSendPhonesResult.self)
     }
@@ -985,11 +1010,11 @@ struct FormationAPI: Sendable {
                            schedule: FormationConditionSchedule, activities: [String],
                            regionCode: String?, anywhere: Bool,
                            idempotencyKey: UUID) async throws -> FormationConditionResult {
-        guard FormationConditionValidation.isSubmittable(
-            schedule: schedule, activities: activities,
-            regionCode: regionCode, anywhere: anywhere) else {
-            throw FormationClientError.validation
-        }
+        // No time-dependent client gate here: the Q2 minimum is a UI
+        // submission constraint (FormationConditionValidation), and the
+        // server deliberately replays a same-key retry after its slot
+        // has passed. Gating in the API layer would block that replay
+        // and finish the journal key as a confirmed failure.
         return try await mutate("team_condition_save",
                          ConditionSaveBody(p_team_id: teamId,
                                            p_expected_base_version: expectedBaseVersion,

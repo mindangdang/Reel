@@ -56,6 +56,7 @@ struct LocalOnboardingRoot: View {
             if let failure { controller.handleHomeSessionFailure(failure) }
         }
         .onChange(of: controller.stage) { _, stage in
+            if stage == .ready { controller.processPendingHomeSessionFailure() }
             if stage != .step(.face) { selection = nil }
             if stage == .login { clearCredentials() }
             if stage == .consent { resetConsents() }

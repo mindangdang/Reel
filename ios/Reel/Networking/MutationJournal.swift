@@ -82,6 +82,11 @@ struct MutationJournal {
         defaults.set(try? JSONEncoder().encode(saved), forKey: namespace)
     }
 
+    /// Slots with an unfinished intent (unknown outcome or process
+    /// death mid-mutation). Used to restore unknown-outcome marks
+    /// after relaunch; the key itself is reused via `key(_:_:)`.
+    func pendingSlots() -> Set<String> { Set(entries().keys) }
+
     func clear() {
         defaults.removeObject(forKey: namespace)
         defaults.removeObject(forKey: legacyNamespace)
@@ -121,6 +126,10 @@ final class MutationIntentTracker {
 
     func isInFlight(_ slot: String) -> Bool { inFlight.contains(slot) }
     func hasUnknownOutcome(_ slot: String) -> Bool { unknownOutcomeSlots.contains(slot) }
+
+    func seedUnknownOutcomes(_ slots: Set<String>) {
+        unknownOutcomeSlots.formUnion(slots)
+    }
 
     func reset() {
         inFlight = []

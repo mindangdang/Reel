@@ -47,6 +47,7 @@ final class LocalOnboardingController {
     private var pendingBytes: Data?
     private var pendingID: UUID?
     var hasUnconfirmedPhoto: Bool { pendingBytes != nil || pendingID != nil }
+    private var pendingHomeSessionFailure: FormationFailure?
     private var withdrawalChallenge: UUID?
     private var withdrawalKey: UUID?
     private var photoCacheID: UUID?
@@ -100,6 +101,7 @@ final class LocalOnboardingController {
     }
 
     private func clearScreen(clearJournal: Bool) {
+        pendingHomeSessionFailure = nil
         homeStore?.purge(clearJournal: clearJournal)
         homeStore = nil
         if clearJournal, let account { LocalMutationJournal(defaults: defaults, account: account).clear() }
@@ -133,7 +135,12 @@ final class LocalOnboardingController {
         message = nil
         let epoch = generation
         operation = Task {
-            defer { if generation == epoch { busy = false; operation = nil } }
+            defer {
+                if generation == epoch {
+                    busy = false; operation = nil
+                    processPendingHomeSessionFailure()
+                }
+            }
             do { try await action(epoch) }
             catch {
                 guard generation == epoch, !Task.isCancelled else { return }
@@ -298,24 +305,47 @@ final class LocalOnboardingController {
             homeStore = nil
             return
         }
-        if homeStore?.accountId == account { return }
-        homeStore?.purge()
         let sessionEpoch = await session.currentGeneration()
         guard epoch == generation else { return }
+        // Reauthentication rotates the session generation; a store
+        // bound to the old one would fail every call as unauthenticated
+        // and force a logout of a valid session. Recreate it (the
+        // account-scoped journal is preserved).
+        if homeStore?.accountId == account,
+           homeStore?.sessionGeneration == sessionEpoch { return }
+        homeStore?.purge(clearJournal: false)
         let session = self.session
         let api = FormationAPI(
             client: FoundationAPIClient(environment: environment, transport: transport),
             tokenProvider: { try await session.accessToken(generation: sessionEpoch) })
-        homeStore = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        homeStore = FormationHomeStore(api: api, accountId: account, defaults: defaults,
+                                       sessionGeneration: sessionEpoch)
     }
 
     func handleHomeSessionFailure(_ failure: FormationFailure) {
-        guard stage == .ready, homeStore != nil else { return }
+        // A failure raised while editing/withdrawal is in progress, or
+        // while another operation holds `busy`, must not be dropped:
+        // onChange will not refire for the same value. Queue it and
+        // process it when Home is visible and idle again.
+        guard stage == .ready, homeStore != nil, !busy else {
+            pendingHomeSessionFailure = failure
+            return
+        }
+        pendingHomeSessionFailure = nil
         switch failure {
         case .unauthenticated: signOut()
         case .accountRestricted, .registrationIncomplete: refresh()
         default: break
         }
+    }
+
+    func processPendingHomeSessionFailure() {
+        guard let failure = pendingHomeSessionFailure,
+              homeStore?.sessionFailure == failure else {
+            pendingHomeSessionFailure = nil
+            return
+        }
+        handleHomeSessionFailure(failure)
     }
 
     func saveConsents(_ selected: Set<String>) {

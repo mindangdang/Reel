@@ -20,6 +20,10 @@ final class FormationHomeStore {
     }
 
     let accountId: UUID
+    /// Session generation the token provider is bound to. Reauthenti-
+    /// cation rotates it; a store bound to a stale generation must be
+    /// recreated or every call fails as unauthenticated.
+    let sessionGeneration: UUID?
     private let api: FormationAPI
     private let defaults: UserDefaults
     let mutations = MutationIntentTracker()
@@ -40,11 +44,18 @@ final class FormationHomeStore {
     private var refreshSequence = 0
     private var refreshTask: Task<Void, Never>?
     private var refreshQueued = false
+    private var locallyRemovedEventIds: Set<UUID> = []
 
-    init(api: FormationAPI, accountId: UUID, defaults: UserDefaults = .standard) {
+    init(api: FormationAPI, accountId: UUID, defaults: UserDefaults = .standard,
+         sessionGeneration: UUID? = nil) {
         self.api = api
         self.accountId = accountId
         self.defaults = defaults
+        self.sessionGeneration = sessionGeneration
+        // Restore unknown-outcome marks for intents left unfinished by
+        // process death; their journal keys are reused on retry.
+        mutations.seedUnknownOutcomes(
+            MutationJournal(defaults: defaults, account: accountId).pendingSlots())
     }
 
     // MARK: Derived server state
@@ -80,22 +91,23 @@ final class FormationHomeStore {
     /// started after an account switch can never apply the old account's
     /// response (generation + sequence guard on every section apply).
     func refresh() async {
-        if isRefreshing, let refreshTask {
-            // Never hand back a hydration that started before the
-            // caller's trigger (mutation, foreground, pull): queue one
-            // follow-up pass so the final state is post-trigger.
-            refreshQueued = true
-            await refreshTask.value
-            return
-        }
-        isRefreshing = true
-        let task = Task { await self.performRefresh() }
-        refreshTask = task
-        await task.value
-        if refreshTask == task { refreshTask = nil }
-        if refreshQueued {
+        let epoch = generation
+        while generation == epoch {
+            if isRefreshing, let refreshTask {
+                // Never hand back a hydration that started before the
+                // caller's trigger (mutation, foreground, pull): queue
+                // one follow-up pass and wait for it, whoever runs it.
+                refreshQueued = true
+                await refreshTask.value
+                continue
+            }
             refreshQueued = false
-            await refresh()
+            isRefreshing = true
+            let task = Task { await self.performRefresh() }
+            refreshTask = task
+            await task.value
+            if refreshTask == task { refreshTask = nil }
+            if !refreshQueued { return }
         }
     }
 
@@ -126,7 +138,30 @@ final class FormationHomeStore {
         guard generation == epoch, refreshSequence == sequence, !Task.isCancelled else { return }
         apply(teamsOutcome, to: \.teams) { $0 }
         apply(batchesOutcome, to: \.batches) { $0.batches }
-        apply(inboxOutcome, to: \.inbox) { $0.events }
+        // A markRead confirmed while this refresh was in flight must
+        // not be undone by the older inbox snapshot; read state is
+        // monotonic and local removal only follows a server 404.
+        let localReadAt: [UUID: Date] = Dictionary(
+            uniqueKeysWithValues: (inbox.value ?? []).compactMap { event in
+                event.readAt.map { (event.eventId, $0) }
+            })
+        let locallyRemoved = locallyRemovedEventIds
+        apply(inboxOutcome, to: \.inbox) { result in
+            result.events.compactMap { event in
+                if locallyRemoved.contains(event.eventId) { return nil }
+                if event.readAt == nil, let readAt = localReadAt[event.eventId] {
+                    return FormationInboxEvent(
+                        eventId: event.eventId, eventType: event.eventType,
+                        destinationKind: event.destinationKind,
+                        destinationId: event.destinationId,
+                        createdAt: event.createdAt, readAt: readAt)
+                }
+                return event
+            }
+        }
+        if case .success(let result) = inboxOutcome {
+            locallyRemovedEventIds.formIntersection(result.events.map(\.eventId))
+        }
         hasLoadedOnce = true
         updateSessionFailure()
         await loadPartnerPhotos(epoch: epoch, sequence: sequence)
@@ -241,6 +276,7 @@ final class FormationHomeStore {
             let failure = FormationFailure(error)
             if failure == .unavailable {
                 // Relation revoked server-side: drop the event locally.
+                locallyRemovedEventIds.insert(event.eventId)
                 inbox.value?.removeAll { $0.eventId == event.eventId }
             } else {
                 inbox.failure = failure
@@ -289,7 +325,9 @@ final class FormationHomeStore {
             // request may have committed, so the key is retained.
             let failure = error is CancellationError
                 ? FormationFailure.unknownOutcome : FormationFailure(error)
-            mutations.end(slot, failure: failure)
+            // After purge the store belongs to a dead session; do not
+            // leave an unknown-outcome mark behind for a later reuse.
+            mutations.end(slot, failure: generation == epoch ? failure : nil)
             if generation == epoch,
                failure != .unknownOutcome, failure != .providerUnavailable {
                 journal.finish(slot)
@@ -315,6 +353,7 @@ final class FormationHomeStore {
         hasLoadedOnce = false
         sessionFailure = nil
         refreshQueued = false
+        locallyRemovedEventIds = []
         // In-flight slots stay guarded until their operation ends;
         // only the unknown-outcome marks are session-scoped.
         mutations.clearUnknownOutcomes()

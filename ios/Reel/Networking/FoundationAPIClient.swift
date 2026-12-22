@@ -212,7 +212,12 @@ struct FoundationAPIClient: Sendable {
         guard let http = rawResponse as? HTTPURLResponse else { throw FoundationAPIError.invalidResponse }
         let decoder = FoundationJSON.decoder()
         if let envelope = try? decoder.decode(FoundationEnvelopeError.self, from: data) {
-            let code = Self.safeCode(envelope.error.code)
+            // An unrecognized code is not a confirmed failure: only a
+            // known server error code confirms the outcome. Anything
+            // else is malformed and must keep the idempotency key.
+            guard let code = Self.knownCode(envelope.error.code) else {
+                throw FoundationAPIError.invalidResponse
+            }
             let status = Self.logicalStatus(code, fallback: http.statusCode)
             if let seconds = envelope.error.retryAfterSeconds {
                 throw FoundationAPIError.retryAfter(code: code, status: status, seconds: max(seconds, 1))
@@ -222,8 +227,16 @@ struct FoundationAPIClient: Sendable {
         if !(200..<300).contains(http.statusCode) {
             let rpc = try? decoder.decode(FoundationRPCError.self, from: data)
             let code = rpc?.code == "PT\(http.statusCode)" ? rpc?.message : nil
-            let fallback = [401: "UNAUTHENTICATED", 404: "RESOURCE_NOT_FOUND", 429: "RATE_LIMITED", 503: "PROVIDER_UNAVAILABLE"][http.statusCode] ?? "INTERNAL"
-            throw FoundationAPIError.server(code: Self.safeCode(code ?? fallback), status: http.statusCode)
+            if let code, let known = Self.knownCode(code) {
+                throw FoundationAPIError.server(code: known, status: http.statusCode)
+            }
+            // Bare status mapping only where the status alone is
+            // unambiguous; a malformed 4xx (proxy HTML, gateway error)
+            // does not prove the mutation did not commit.
+            guard let fallback = [401: "UNAUTHENTICATED", 404: "RESOURCE_NOT_FOUND",
+                                  429: "RATE_LIMITED", 503: "PROVIDER_UNAVAILABLE"][http.statusCode]
+            else { throw FoundationAPIError.invalidResponse }
+            throw FoundationAPIError.server(code: fallback, status: http.statusCode)
         }
         guard let decoded = try? decoder.decode(FoundationData<Response>.self, from: data) else {
             throw FoundationAPIError.invalidResponse
@@ -293,6 +306,10 @@ struct FoundationAPIClient: Sendable {
     }
 
     private static func safeCode(_ code: String) -> String {
+        knownCode(code) ?? "INTERNAL"
+    }
+
+    private static func knownCode(_ code: String) -> String? {
         // Never forward server text (which may include a secret or PII).
         let known = ["UNAUTHENTICATED", "RESOURCE_NOT_FOUND", "VALIDATION_FAILED",
                      "IDEMPOTENCY_KEY_CONFLICT", "INVALID_STATE", "PROVIDER_UNAVAILABLE",
@@ -302,7 +319,7 @@ struct FoundationAPIClient: Sendable {
                      "CANDIDATE_PHOTO_DISCLOSURE_REQUIRED", "CONSENT_VERSION_STALE", "DEMOGRAPHICS_CHANGE_PENDING",
                      "INVITE_INVALID", "INVITE_EXPIRED", "INVITE_ALREADY_RESPONDED", "INVITE_RESEND_TOO_SOON",
                      "TEAM_LIMIT_REACHED", "DUPLICATE_TEAM", "DUPLICATE_REQUEST", "ALREADY_SELECTED"]
-        return known.contains(code) ? code : "INTERNAL"
+        return known.contains(code) ? code : nil
     }
 }
 

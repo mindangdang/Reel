@@ -35,7 +35,7 @@ final class FormationHomeTests: XCTestCase {
     private nonisolated let eventId = UUID(uuidString: "55555555-5555-4555-8555-555555555555")!
 
     private func makeAPI(
-        _ handler: @escaping @Sendable (URLRequest) throws -> (Data, URLResponse)
+        _ handler: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)
     ) throws -> FormationAPI {
         let environment = try FoundationAPIEnvironment(
             baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")),
@@ -439,6 +439,147 @@ final class FormationHomeTests: XCTestCase {
         XCTAssertNotNil(renderer.cgImage)
     }
 
+    // Review fix: a same-key condition-save retry must reach the server
+    // even after its slot has passed (server replay contract); the Q2
+    // future-slot minimum is a UI submission gate, not an API gate.
+    func testConditionSaveReplayNotBlockedByClientClock() async throws {
+        let box = RequestBox()
+        let api = try makeAPI { request in
+            box.append(request)
+            throw FoundationAPIError.transientTransport
+        }
+        let past = FormationConditionSchedule(
+            timezone: "Asia/Seoul",
+            days: [.init(date: "2020-01-01", hourSlots: [10])])
+        XCTAssertFalse(FormationConditionValidation.isSubmittable(
+            schedule: past, activities: [], regionCode: nil, anywhere: true))
+        do {
+            _ = try await api.saveTeamCondition(
+                teamId: teamId, expectedBaseVersion: 1, schedule: past,
+                activities: [], regionCode: nil, anywhere: true,
+                idempotencyKey: UUID())
+            XCTFail("expected transport failure")
+        } catch let error as FoundationAPIError {
+            XCTAssertEqual(error, .transientTransport)
+        }
+        XCTAssertEqual(box.all.count, 1)
+        XCTAssertEqual(box.all[0].url?.path, "/rest/v1/rpc/team_condition_save")
+    }
+
+    // Review fix: phone invites accept the contract input forms and
+    // normalize exactly like the server before dispatch.
+    func testPhoneInviteNormalization() async throws {
+        let box = RequestBox()
+        let api = try makeAPI { request in
+            box.append(request)
+            return try http(request, 200, """
+            {"data":{"inviteBatchId":"\(self.batchId.uuidString)","results":[]}}
+            """)
+        }
+        _ = try await api.sendPhoneInvites(
+            phones: ["010-1234-5678", "+1 (415) 555-0132"],
+            idempotencyKey: UUID())
+        let targets = box.body(of: box.all[0])["targets"] as? [[String: Any]]
+        XCTAssertEqual(targets?.compactMap { $0["phone_e164"] as? String },
+                       ["+821012345678", "+14155550132"])
+        // Same number in two forms is one intent target, not two.
+        do {
+            _ = try await api.sendPhoneInvites(
+                phones: ["01012345678", "+821012345678"],
+                idempotencyKey: UUID())
+            XCTFail("normalized duplicate must be rejected")
+        } catch let error as FormationClientError {
+            XCTAssertEqual(error, .validation)
+        }
+        XCTAssertEqual(box.all.count, 1)
+    }
+
+    // Review fix: malformed / unknown-code 4xx is not a confirmed
+    // failure, so the idempotency key must be retained.
+    func testMalformedErrorIsUnknownOutcome() async throws {
+        let htmlAPI = try makeAPI { request in
+            try http(request, 409, "<html>proxy error</html>")
+        }
+        do {
+            _ = try await htmlAPI.leaveTeam(teamId: teamId, idempotencyKey: UUID())
+            XCTFail("expected failure")
+        } catch let error as FoundationAPIError {
+            XCTAssertEqual(error, .invalidResponse)
+            XCTAssertEqual(FormationFailure(error), .unknownOutcome)
+        }
+        let unknownCodeAPI = try makeAPI { request in
+            try http(request, 409, #"{"error":{"code":"SOME_FUTURE_CODE","message":"x"}}"#)
+        }
+        do {
+            _ = try await unknownCodeAPI.leaveTeam(teamId: teamId, idempotencyKey: UUID())
+            XCTFail("expected failure")
+        } catch let error as FoundationAPIError {
+            XCTAssertEqual(FormationFailure(error), .unknownOutcome)
+        }
+        XCTAssertEqual(FormationFailure(CancellationError()), .unknownOutcome)
+        XCTAssertTrue(FormationFailure.idempotencyConflict.requiresRefresh)
+        XCTAssertTrue(FormationFailure.providerUnavailable.requiresRefresh)
+    }
+
+    // Review fix: a queued refresh caller waits for the follow-up pass
+    // instead of returning the pre-trigger hydration.
+    func testQueuedRefreshWaitsForFollowUpPass() async throws {
+        let gate = AsyncGate()
+        let calls = KeyBox()
+        let emptyTeams = myTeamsJSON(count: 0)
+        let api = try makeAPI { request in
+            switch request.url?.path {
+            case "/rest/v1/rpc/my_teams":
+                calls.append(UUID())
+                if calls.all.count == 1 { await gate.hold() }
+                return try http(request, 200, emptyTeams)
+            case "/rest/v1/rpc/invite_batches":
+                return try http(request, 200, #"{"data":{"batches":[]}}"#)
+            case "/rest/v1/rpc/formation_inbox_list":
+                return try http(request, 200, #"{"data":{"events":[]}}"#)
+            default:
+                return try http(request, 404, #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
+        }
+        let store = FormationHomeStore(
+            api: api, accountId: UUID(),
+            defaults: UserDefaults(suiteName: "reel.tests.formation.\(UUID())")!)
+        let first = Task { await store.refresh() }
+        for _ in 0..<200 {
+            if await gate.isWaiting { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let second = Task { await store.refresh() }
+        try await Task.sleep(for: .milliseconds(50))
+        await gate.release()
+        await second.value
+        // The queued caller returns only after its follow-up pass ran.
+        XCTAssertGreaterThanOrEqual(calls.all.count, 2)
+        await first.value
+    }
+
+    // Review fix: unknown-outcome marks survive relaunch via the journal.
+    func testUnknownOutcomeRestoredFromJournal() async throws {
+        let defaults = UserDefaults(suiteName: "reel.tests.formation.\(UUID())")!
+        let account = UUID()
+        let api = try makeAPI { request in
+            try http(request, 404, #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+        }
+        struct Payload: Encodable { let value: Int }
+        let store = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        do {
+            _ = try await store.performMutation(
+                slot: "team_leave:\(teamId)", payload: Payload(value: 1)) { _ in
+                throw FoundationAPIError.transientTransport
+            }
+            XCTFail("expected unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        let relaunched = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        XCTAssertTrue(relaunched.mutations.hasUnknownOutcome("team_leave:\(teamId)"))
+    }
+
     // Q1/Q2 client validation contracts used by E1b/E1c
     func testReportAndConditionValidation() async throws {
         let api = try makeAPI { request in
@@ -580,6 +721,95 @@ final class FormationHomeRoutingTests: XCTestCase {
         await home.refresh()
         XCTAssertTrue(home.isEmpty)
         XCTAssertNil(home.sessionFailure)
+    }
+
+    // Review fix: reauthentication rotates the session generation; the
+    // Home store must be rebound instead of failing every call as
+    // unauthenticated and forcing a logout of a valid session.
+    func testReauthenticationRebindsHomeStore() async throws {
+        let account = UUID()
+        let catalog = InterestCategory.all.flatMap(\.items)
+        let environment = try FoundationAPIEnvironment(
+            baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")),
+            publicKey: "sb_publishable_mock")
+        struct Envelope<T: Encodable>: Encodable { let data: T }
+        let capability = IdentityCapability(
+            accountId: account, authTier: "user", registrationComplete: true,
+            passStatus: "not_started", faceStatus: "not_started", accountState: "normal",
+            profileAllowed: true, formationAllowed: true, matchingEligible: false,
+            missingItems: [])
+        let profile = FoundationProfile(
+            nickname: "합성", intro: "합성 테스트 프로필", region: "마포구",
+            age: nil, gender: nil, verifiedAge: nil, verifiedGender: nil,
+            candidatePhotoDisclosure: true, revision: 1,
+            interestIds: ["coffee", "book", "run"], photoId: nil, pendingPhotoId: nil)
+        let controller = try LocalOnboardingController(
+            environment: environment,
+            transport: { request in
+                let path = try XCTUnwrap(request.url?.path)
+                let data: Data
+                switch path {
+                case "/auth/v1/token":
+                    data = try JSONSerialization.data(withJSONObject: [
+                        "access_token": "synthetic", "refresh_token": "refresh",
+                        "expires_at": Date().addingTimeInterval(3600).timeIntervalSince1970,
+                        "user": ["id": account.uuidString]])
+                case "/rest/v1/rpc/account_status_get":
+                    data = Data(#"{"data":{"accountState":"normal","deletionRequested":false}}"#.utf8)
+                case "/rest/v1/rpc/identity_ensure_account", "/rest/v1/rpc/identity_context":
+                    data = try JSONEncoder().encode(Envelope(data: capability))
+                case "/rest/v1/rpc/interest_catalog":
+                    data = try JSONEncoder().encode(Envelope(data: catalog))
+                case "/rest/v1/rpc/policy_consent_get":
+                    data = Data(#"{"data":[]}"#.utf8)
+                case "/rest/v1/rpc/profile_get":
+                    data = try JSONEncoder().encode(Envelope(data: profile))
+                case "/rest/v1/rpc/registration_intent_get":
+                    data = try JSONEncoder().encode(Envelope(data: RegistrationIntent(
+                        capability: capability, consents: [], profile: profile, missingItems: [])))
+                case "/rest/v1/rpc/account_deletion_prepare":
+                    data = Data("""
+                    {"data":{"challengeId":"\(UUID().uuidString)",
+                    "reauthenticationRequired":true,"deletionRequested":false}}
+                    """.utf8)
+                case "/rest/v1/rpc/account_deletion_request":
+                    // Confirmed failure after reauthentication succeeded.
+                    data = Data(#"{"error":{"code":"INVALID_STATE","message":"INVALID_STATE"}}"#.utf8)
+                case "/rest/v1/rpc/my_teams":
+                    data = Data(#"{"data":{"teams":[],"activeCount":0,"limit":4,"waitingChoiceCount":0,"waitingSelectionCount":0}}"#.utf8)
+                case "/rest/v1/rpc/invite_batches":
+                    data = Data(#"{"data":{"batches":[]}}"#.utf8)
+                case "/rest/v1/rpc/formation_inbox_list":
+                    data = Data(#"{"data":{"events":[]}}"#.utf8)
+                default:
+                    XCTFail("Unexpected path: " + path)
+                    throw FoundationAPIError.invalidResponse
+                }
+                return (data, try XCTUnwrap(HTTPURLResponse(
+                    url: XCTUnwrap(request.url), statusCode: 200,
+                    httpVersion: nil, headerFields: nil)))
+            },
+            store: HomeMemoryStore(),
+            defaults: UserDefaults(suiteName: "reel.tests.home.\(UUID())")!)
+        controller.signIn(email: "synthetic@example.invalid", password: "synthetic")
+        try await wait(controller)
+        XCTAssertEqual(controller.stage, .ready)
+        let firstHome = try XCTUnwrap(controller.homeStore)
+
+        controller.prepareWithdrawal()
+        try await wait(controller)
+        XCTAssertEqual(controller.stage, .withdrawal)
+        controller.withdraw(email: "synthetic@example.invalid", password: "synthetic")
+        try await wait(controller)
+        // Deletion did not happen; cancelling returns to a working Home.
+        controller.refresh()
+        try await wait(controller)
+        XCTAssertEqual(controller.stage, .ready)
+        let reboundHome = try XCTUnwrap(controller.homeStore)
+        XCTAssertFalse(reboundHome === firstHome)
+        await reboundHome.refresh()
+        XCTAssertNil(reboundHome.sessionFailure)
+        XCTAssertTrue(reboundHome.isEmpty)
     }
 
     func testE1A13RestrictedAccountGetsNoHome() async throws {
