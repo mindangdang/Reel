@@ -407,6 +407,13 @@ const unblock = (actor, target, k = key()) =>
 const blockError = (actor, target, sqlstate, message, k = key()) =>
   attemptError(actor, blockExpr(target, k), sqlstate, message);
 const safetyList = actor => rpc(actor, 'select public.safety_blocks_reports()');
+const safetyTargets = actor =>
+  rpc(actor, 'select public.safety_team_targets()').teams;
+const unblockError = (actor, target, sqlstate, message, k = key()) =>
+  attemptError(actor, unblockExpr(target, k), sqlstate, message);
+const insertBlockRow = (a, b) => sql(
+  `insert into reel_private.formation_block(blocker,blocked)
+   values ($1::uuid,$2::uuid)`, [a.id, b.id]);
 const reportExpr = (target, reason, context, statement, k) =>
   `public.safety_report_submit(${uuidLiteral(target.id ?? target)},` +
   `${lit(reason)},${jsonLit(context)},${lit(statement)},${uuidLiteral(k)})`;
@@ -520,7 +527,8 @@ await check('grants, RLS and RPC privileges', () => {
     'public.safety_block(uuid,uuid)',
     'public.safety_unblock(uuid,uuid)',
     'public.safety_report_submit(uuid,text,jsonb,text,uuid)',
-    'public.safety_blocks_reports()']) {
+    'public.safety_blocks_reports()',
+    'public.safety_team_targets()']) {
     assert.equal(bool(`select has_function_privilege(
       'authenticated','${fn}','EXECUTE')
       and not has_function_privilege('anon','${fn}','EXECUTE')
@@ -539,7 +547,12 @@ await check('grants, RLS and RPC privileges', () => {
     `reel_private.formation_team_dissolve_internal(${uuidLiteral(id())},` +
       `${uuidLiteral(A.id)},'block_cascade')`,
     `reel_private.safety_revoke_relation_inbox(${uuidLiteral(A.id)},` +
-      `${uuidLiteral(B.id)})`]) {
+      `${uuidLiteral(B.id)})`,
+    `reel_private.formation_require_safety(${uuidLiteral(A.id)})`,
+    `reel_private.safety_block_authorized(${uuidLiteral(A.id)},` +
+      `${uuidLiteral(B.id)})`,
+    `reel_private.formation_lock_guards_present(` +
+      `array[${uuidLiteral(A.id)}],true)`]) {
     const result = attempt(A, expr);
     assert.equal(result.ok, false, expr);
     assert.equal(result.sqlstate, '42501', expr);
@@ -548,40 +561,48 @@ await check('grants, RLS and RPC privileges', () => {
   assert.equal(attempt(null, blockExpr(B, key())).sqlstate, '42501');
   assert.equal(attempt(null, 'public.safety_blocks_reports()').sqlstate,
     '42501');
+  assert.equal(attempt(null, 'public.safety_team_targets()').sqlstate,
+    '42501');
 });
 
 await check('block/unblock directional, duplicate and list semantics', () => {
-  const {A, B} = freshPair('Basic');
+  const {A, B, teamId} = freshTeam('Basic');
   const blockKey = key();
   const first = block(A, B, blockKey);
   assert.equal(first.state, 'blocked');
   assert.equal(first.targetUserRef, B.id);
   assert.ok(first.blockedAt);
+  assert.equal(teamRow(teamId).state, 'disbanded');
   // Same-key replay and new-key duplicate are idempotent successes with
   // the original blockedAt and exactly one directional row.
   assert.equal(block(A, B, blockKey).blockedAt, first.blockedAt);
   assert.equal(block(A, B).blockedAt, first.blockedAt);
   assert.equal(scalar(`select count(*) from reel_private.formation_block
     where blocker=$1::uuid and blocked=$2::uuid`, [A.id, B.id]), '1');
-  // The target's own list does not reveal the incoming block.
+  // The target's own list does not reveal the incoming block, and a
+  // reverse-block-only relation does not authorize B to block back:
+  // the response is the uniform PT404.
   assert.deepEqual(safetyList(B).blocks, []);
+  blockError(B, A, 'PT404', 'RESOURCE_NOT_FOUND');
   const listA = safetyList(A);
   assert.equal(listA.blocks.length, 1);
   assert.equal(listA.blocks[0].targetUserRef, B.id);
   assert.equal(listA.blocks[0].nickname, B.nickname);
   assert.equal('photoRef' in listA.blocks[0], false);
-  // Reverse block is an independent directional relation.
-  assert.equal(block(B, A).state, 'blocked');
+  // A pre-existing reverse row (fixture boundary) is preserved by A's
+  // unblock and never revealed in A's projection or list.
+  insertBlockRow(B, A);
   assert.equal(unblock(A, B).state, 'unblocked');
   assert.equal(blockRow(A, B), false);
   assert.equal(blockRow(B, A), true);
-  // Duplicate unblock is a safe idempotent success; the reverse block
-  // is still not revealed in A's projection or list.
-  assert.equal(unblock(A, B).state, 'unblocked');
+  // New-key duplicate unblock is the uniform PT404, not a success.
+  unblockError(A, B, 'PT404', 'RESOURCE_NOT_FOUND');
   assert.deepEqual(safetyList(A).blocks, []);
-  // Replay of the original block key reports current directional state.
+  // Replay of the original block key reports current directional state
+  // without re-blocking; a fresh block now needs a new relation.
   assert.equal(block(A, B, blockKey).state, 'unblocked');
   assert.equal(blockRow(A, B), false);
+  blockError(A, B, 'PT404', 'RESOURCE_NOT_FOUND');
   unblock(B, A);
 });
 
@@ -592,33 +613,108 @@ await check('self, null, nonexistent and capability boundaries', () => {
     'PT422', 'VALIDATION_FAILED');
   attemptError(A, `public.safety_block(${uuidLiteral(B.id)},null)`,
     'PT422', 'VALIDATION_FAILED');
+  // An unrelated existing account and a nonexistent UUID are the same
+  // uniform PT404 for block and unblock (Q5 existence non-oracle).
+  blockError(A, B, 'PT404', 'RESOURCE_NOT_FOUND');
   blockError(A, id(), 'PT404', 'RESOURCE_NOT_FOUND');
+  unblockError(A, B, 'PT404', 'RESOURCE_NOT_FOUND');
   attemptError(A, unblockExpr(id(), key()), 'PT404', 'RESOURCE_NOT_FOUND');
-  // Restricted, underage, deletion-pending and registration-incomplete
-  // actors get the same Formation capability denial as every R2 writer
-  // (SAFETY-03 catalog ACCOUNT_RESTRICTED); a revoked actor is 404.
-  for (const state of ['restricted', 'underage', 'deletion_pending']) {
+  // Restricted/underage actors keep the safety surface (Q6): minimal
+  // projection, report, block, list, unblock and repeat leave succeed
+  // against their own existing Team.
+  for (const state of ['restricted', 'underage']) {
     const R = makeAccount('Cap' + state, {photo: true});
+    const team = makeTeam(R, B);
     setAccountState(R, state);
-    blockError(R, B, 'PT403', 'ACCOUNT_RESTRICTED');
-    reportError(R, B, 'harassment', null, null,
-      'PT403', 'ACCOUNT_RESTRICTED');
-    attemptError(R, 'public.safety_blocks_reports()',
-      'PT403', 'ACCOUNT_RESTRICTED');
+    assert.deepEqual(safetyTargets(R), [{
+      teamId: team.teamId, partnerUserRef: B.id,
+      partnerNickname: B.nickname}]);
+    assert.equal(report(R, B, 'harassment', {team_id: team.teamId}).state,
+      'submitted');
+    assert.equal(block(R, B).state, 'blocked');
+    assert.equal(teamRow(team.teamId).state, 'disbanded');
+    assert.deepEqual(safetyTargets(R), []);
+    assert.equal(safetyList(R).blocks.length, 1);
+    assert.equal(unblock(R, B).state, 'unblocked');
+    blockError(R, B, 'PT404', 'RESOURCE_NOT_FOUND');
+    assert.equal(leave(R, team.teamId).team.state, 'disbanded');
+    setAccountState(R, 'normal');
   }
+  // Deletion-pending gets no new safety path.
+  const D = makeAccount('CapDeletion', {photo: true});
+  const dTeam = makeTeam(D, B);
+  setAccountState(D, 'deletion_pending');
+  blockError(D, B, 'PT403', 'ACCOUNT_RESTRICTED');
+  unblockError(D, B, 'PT403', 'ACCOUNT_RESTRICTED');
+  reportError(D, B, 'harassment', null, null,
+    'PT403', 'ACCOUNT_RESTRICTED');
+  attemptError(D, 'public.safety_blocks_reports()',
+    'PT403', 'ACCOUNT_RESTRICTED');
+  attemptError(D, 'public.safety_team_targets()',
+    'PT403', 'ACCOUNT_RESTRICTED');
+  leaveError(D, dTeam.teamId, 'PT403', 'ACCOUNT_RESTRICTED');
+  assert.equal(teamRow(dTeam.teamId).state, 'active');
+  setAccountState(D, 'normal');
+  leave(D, dTeam.teamId);
+  // Registration-incomplete: the capability error precedes target
+  // existence, so existent and nonexistent targets do not split.
   const incomplete = makeAccount('CapIncomplete',
     {photo: true, registration: false});
   blockError(incomplete, B, 'PT403', 'REGISTRATION_INCOMPLETE');
+  blockError(incomplete, id(), 'PT403', 'REGISTRATION_INCOMPLETE');
+  unblockError(incomplete, B, 'PT403', 'REGISTRATION_INCOMPLETE');
+  const restrictedIncomplete = makeAccount('CapRestrictedIncomplete',
+    {photo: true, registration: false, state: 'restricted'});
+  blockError(restrictedIncomplete, B, 'PT403', 'REGISTRATION_INCOMPLETE');
+  const deletionIncomplete = makeAccount('CapDeletionIncomplete',
+    {photo: true, registration: false, state: 'deletion_pending'});
+  blockError(deletionIncomplete, B, 'PT403', 'ACCOUNT_RESTRICTED');
+  const incompleteMember = makeAccount('CapIncompleteMember',
+    {photo: true});
+  const incompleteTeam = makeTeam(incompleteMember, B);
+  sql(`update reel_private.user_account set registration_complete=false
+    where id=$1::uuid`, [incompleteMember.id]);
+  leaveError(incompleteMember, incompleteTeam.teamId,
+    'PT403', 'REGISTRATION_INCOMPLETE');
+  sql(`update reel_private.user_account set registration_complete=true
+    where id=$1::uuid`, [incompleteMember.id]);
+  leave(incompleteMember, incompleteTeam.teamId);
+  reportError(incomplete, B, 'harassment', null, null,
+    'PT403', 'REGISTRATION_INCOMPLETE');
+  attemptError(incomplete, 'public.safety_blocks_reports()',
+    'PT403', 'REGISTRATION_INCOMPLETE');
+  attemptError(incomplete, 'public.safety_team_targets()',
+    'PT403', 'REGISTRATION_INCOMPLETE');
+  // A revoked guard is never re-admitted to the safety surface.
   const revoked = makeAccount('CapRevoked', {photo: true});
+  const rTeam = makeTeam(revoked, B);
   setAccountState(revoked, 'normal', true);
   blockError(revoked, B, 'PT404', 'RESOURCE_NOT_FOUND');
-  // Blocking a restricted or revoked target still records the relation
-  // and cascades; the target state is not revealed to the blocker.
+  unblockError(revoked, B, 'PT404', 'RESOURCE_NOT_FOUND');
+  reportError(revoked, B, 'harassment', null, null,
+    'PT404', 'RESOURCE_NOT_FOUND');
+  attemptError(revoked, 'public.safety_blocks_reports()',
+    'PT404', 'RESOURCE_NOT_FOUND');
+  attemptError(revoked, 'public.safety_team_targets()',
+    'PT404', 'RESOURCE_NOT_FOUND');
+  leaveError(revoked, rTeam.teamId, 'PT404', 'RESOURCE_NOT_FOUND');
+  setAccountState(revoked, 'normal', false);
+  sql(`insert into reel_private.revoked_session(session_id)
+    values ($1::uuid)`, [revoked.sessionId]);
+  attemptError(revoked, 'public.safety_team_targets()',
+    'PT401', 'UNAUTHENTICATED');
+  sql(`delete from reel_private.revoked_session
+    where session_id=$1::uuid`, [revoked.sessionId]);
+  leave(revoked, rTeam.teamId);
+  // Blocking a restricted or revoked Team partner still records the
+  // relation and cascades; the target state is not revealed.
   const restrictedTarget = makeAccount('CapTarget', {photo: true});
+  makeTeam(A, restrictedTarget);
   setAccountState(restrictedTarget, 'restricted');
   assert.equal(block(A, restrictedTarget).state, 'blocked');
   unblock(A, restrictedTarget);
   const revokedTarget = makeAccount('CapTargetRevoked', {photo: true});
+  makeTeam(A, revokedTarget);
   setAccountState(revokedTarget, 'normal', true);
   assert.equal(block(A, revokedTarget).state, 'blocked');
   unblock(A, revokedTarget);
@@ -628,11 +724,14 @@ await check('open invitation cascade preserves other recipients', async () => {
   const {A, B} = freshPair('OpenInv');
   const C = makeAccount('OpenInvC', {photo: true, phone: nextPhone()});
   // A -> B and B -> A member invitations, plus A -> C in the same batch.
+  // The authorizing Team is formed afterwards (reverse direction) so
+  // the open member invitations survive until the block cascade.
   const sentAB = sendPhones(A, [B.phone, C.phone]);
   const inviteB = sentAB.results[0], inviteC = sentAB.results[1];
   assert.equal(invitationRow(inviteB.invitationId).channel, 'member_push');
   const sentBA = sendPhones(B, [A.phone]);
   const inviteA = sentBA.results[0];
+  makeTeam(B, A);
   assert.equal(inboxEvents(B, 'formation.delivery.member_push').length, 1);
   block(A, B);
   for (const invitation of [inviteB.invitationId, inviteA.invitationId]) {
@@ -674,6 +773,8 @@ await check('waiting acceptance cascade, notice once, summaries nulled', () => {
   const C = makeAccount('WaitC', {photo: true});
   const wB = waiting(A, B);
   const wC = waiting(A, C);
+  // Authorizing Team in the reverse direction; wB stays waiting.
+  makeTeam(B, A);
   assert.equal(photoAccess(A, B.photoId).ok, true);
   block(A, B);
   assert.equal(acceptanceRow(wB.acceptance).state, 'not_selected');
@@ -707,9 +808,11 @@ await check('waiting acceptance cascade, notice once, summaries nulled', () => {
     wB.acceptance, B), 1);
   unblock(A, B);
   assert.equal(acceptanceRow(wB.acceptance).state, 'not_selected');
-  // Reverse direction: accepter blocks inviter; wait ends the same way
+  // Reverse direction: a new waiting acceptance plus a reverse Team,
+  // then the accepter blocks the inviter; the wait ends the same way
   // and no notice reveals who blocked.
   const w2 = waiting(A, B);
+  makeTeam(B, A);
   block(B, A);
   assert.equal(acceptanceRow(w2.acceptance).state, 'not_selected');
   assert.equal(outboxCount('formation.invitation.not_selected',
@@ -794,8 +897,10 @@ await check('unblock non-restoration and explicit re-formation', () => {
   assert.equal(previewRaw(B, token).result.error.code, 'INVITE_INVALID');
   assert.equal(respondRaw(B, token, 'accept').result.error.code,
     'INVITE_INVALID');
-  // Reverse block alone also prevents re-formation after A unblocks.
-  block(B, A);
+  // A reverse block row alone also prevents re-formation after A
+  // unblocks (fixture row: B has no authorized relation to create it
+  // through the public RPC once the Team is dissolved).
+  insertBlockRow(B, A);
   unblock(A, B);
   assert.equal(respondRaw(B, token, 'accept').result.error.code,
     'INVITE_INVALID');
@@ -823,7 +928,7 @@ await check('unblock non-restoration and explicit re-formation', () => {
 
 await check('send to blocked member is uniform and never revives', () => {
   const {A, B} = freshPair('Suppressed');
-  block(B, A);
+  insertBlockRow(B, A);
   const sendKey = key();
   const sent = sendPhones(A, [B.phone], sendKey);
   const invite = sent.results[0];
@@ -1001,10 +1106,10 @@ await check('report independence, privacy and validation', () => {
   // works as evidence; block and report remain independent both ways.
   assert.equal(report(B, A, 'harassment', {team_id: teamId}).state,
     'submitted');
-  block(A, B);
+  // Report history alone is not a block-authorized relation (Q5).
+  blockError(A, B, 'PT404', 'RESOURCE_NOT_FOUND');
   assert.equal(report(A, B, 'spam').state, 'submitted');
   assert.equal(safetyList(A).reports.length, 3);
-  unblock(A, B);
   assert.equal(batch.length, 36);
 });
 
@@ -1055,6 +1160,7 @@ await check('worker claim then block: dispatch revalidation', async () => {
   };
   const {A, B} = freshPair('Worker');
   const sent = sendPhones(A, [B.phone]);
+  makeTeam(B, A);
   const invitation = sent.results[0].invitationId;
   const deliveryEvent = scalar(
     `select event_id from reel_private.invitation_delivery_intent
@@ -1167,8 +1273,152 @@ await check('cascade forced failure rolls back the whole block', () => {
   unblock(A, B);
 });
 
+await check('relation authorization oracle matrix', () => {
+  const A = makeAccount('OracleA', {photo: true, phone: nextPhone()});
+  const unrelated = makeAccount('OracleUnrelated', {photo: true});
+  const reverseOnly = makeAccount('OracleReverse', {photo: true});
+  insertBlockRow(reverseOnly, A);
+  const reportOnly = makeAccount('OracleReport', {photo: true});
+  report(A, reportOnly, 'spam');
+  const waitingOnly = makeAccount('OracleWaiting', {photo: true});
+  const w = waiting(A, waitingOnly);
+  const inviteOnly = makeAccount('OracleInvite',
+    {photo: true, phone: nextPhone()});
+  const sent = sendPhones(A, [inviteOnly.phone]);
+  const ended = makeAccount('OracleEnded', {photo: true});
+  const endedTeam = makeTeam(A, ended);
+  leave(A, endedTeam.teamId);
+  // Every non-authorized relation class and a nonexistent UUID return
+  // the identical PT404 for block and unblock, with no receipt,
+  // operation or block row written by the denied attempts.
+  for (const target of [unrelated, reverseOnly, reportOnly, waitingOnly,
+    inviteOnly, ended, id()]) {
+    blockError(A, target, 'PT404', 'RESOURCE_NOT_FOUND');
+    unblockError(A, target, 'PT404', 'RESOURCE_NOT_FOUND');
+  }
+  assert.deepEqual(safetyList(A).blocks, []);
+  assert.deepEqual(safetyTargets(A), []);
+  assert.equal(scalar(`select count(*) from reel_private.receipt
+    where principal_id=$1::uuid and action in
+      ('safety_block','safety_unblock')`, [A.id]), '0');
+  assert.equal(scalar(`select count(*) from reel_private.operation
+    where action in ('safety_block','safety_unblock')
+      and target_id in ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,
+        $6::uuid)`,
+    [unrelated.id, reverseOnly.id, reportOnly.id, waitingOnly.id,
+     inviteOnly.id, ended.id]), '0');
+  assert.equal(acceptanceRow(w.acceptance).state, 'waiting');
+  assert.equal(invitationRow(sent.results[0].invitationId).state, 'open');
+  manage(A, 'cancel_batch', w.batch);
+  manage(A, 'cancel_batch', sent.inviteBatchId);
+  unblock(reverseOnly, A);
+});
+
+await check('restricted safety surface, projection privacy, general denial', () => {
+  const R = makeAccount('RestrictedR', {photo: true, phone: nextPhone()});
+  const B = makeAccount('RestrictedB', {photo: true, phone: nextPhone()});
+  const C = makeAccount('RestrictedC', {photo: true});
+  const D = makeAccount('RestrictedD', {photo: true});
+  const teamB = makeTeam(R, B);
+  const teamC = makeTeam(R, C);
+  const pending = waiting(R, D);
+  const otherLink = createLink(B);
+  saveProfile(R, teamB.teamId, '제한팀', 0);
+  const saved = saveCondition(R, teamB.teamId, 0);
+  const before = conditionCounts(teamB.teamId);
+  setAccountState(R, 'restricted');
+  // Minimal projection: own active Teams only, exactly three fields.
+  const targets = safetyTargets(R);
+  assert.equal(targets.length, 2);
+  for (const target of targets) {
+    assert.deepEqual(Object.keys(target).sort(),
+      ['partnerNickname', 'partnerUserRef', 'teamId']);
+  }
+  assert.deepEqual(targets.map(t => t.teamId).sort(),
+    [teamB.teamId, teamC.teamId].sort());
+  assert.equal(targets.find(t => t.teamId === teamB.teamId)
+    .partnerNickname, B.nickname);
+  // General Formation capability is not restored.
+  attemptError(R, 'public.my_teams()', 'PT403', 'ACCOUNT_RESTRICTED');
+  detailError(R, teamB.teamId, 'PT403', 'ACCOUNT_RESTRICTED');
+  attemptError(R, profileExpr(teamB.teamId, '새이름', 1, key()),
+    'PT403', 'ACCOUNT_RESTRICTED');
+  attemptError(R, conditionExpr(teamB.teamId, 1, key()),
+    'PT403', 'ACCOUNT_RESTRICTED');
+  attemptError(R, `public.team_condition_get(${uuidLiteral(teamB.teamId)})`,
+    'PT403', 'ACCOUNT_RESTRICTED');
+  attemptError(R, decideExpr(teamB.teamId,
+    saved.condition.conditionVersionId, 1, 'approve', key()),
+    'PT403', 'ACCOUNT_RESTRICTED');
+  attemptError(R, `public.invite_link_create(${uuidLiteral(key())},` +
+    `${lit(secretKey)})`, 'PT403', 'ACCOUNT_RESTRICTED');
+  attemptError(R, `public.invite_send_phones(jsonb_build_array(` +
+    `jsonb_build_object('phone_e164',${lit(B.phone)})),` +
+    `${uuidLiteral(key())},${lit(secretKey)})`,
+    'PT403', 'ACCOUNT_RESTRICTED');
+  chooseError(R, pending.batch, pending.acceptance,
+    'PT403', 'ACCOUNT_RESTRICTED');
+  assert.equal(respondRaw(R, tokenFromLink(otherLink.linkUrl), 'accept')
+    .message, 'ACCOUNT_RESTRICTED');
+  assert.equal(photoAccess(R, B.photoId).ok, false);
+  // Safety actions and leave still work and stay atomic.
+  assert.equal(report(R, B, 'harassment', {team_id: teamB.teamId}).state,
+    'submitted');
+  assert.equal(block(R, B).state, 'blocked');
+  assert.deepEqual(safetyTargets(R).map(t => t.teamId), [teamC.teamId]);
+  assert.deepEqual(conditionCounts(teamB.teamId), before);
+  assert.equal(acceptanceRow(teamB.acceptance).state, 'selected');
+  assert.equal(unblock(R, B).state, 'unblocked');
+  assert.equal(leave(R, teamC.teamId).team.state, 'disbanded');
+  assert.deepEqual(safetyTargets(R), []);
+  assert.equal(registryCount(R), 0);
+  assert.equal(outboxCount('formation.team.disbanded', teamC.teamId, C), 1);
+  setAccountState(R, 'normal');
+  manage(R, 'cancel_batch', pending.batch);
+  manage(B, 'cancel_batch', otherLink.inviteBatchId);
+});
+
+await check('Q7 terminal decision repeat regression', () => {
+  const {A, B, teamId} = freshTeam('Q7');
+  const saved = saveCondition(A, teamId, 0);
+  const decideKey = key();
+  assert.equal(decide(B, teamId, saved.condition, 'approve', decideKey)
+    .condition.state, 'approved');
+  // Same-key replay and new-key repeat are idempotent successes with
+  // no new approval evidence or notification.
+  assert.equal(decide(B, teamId, saved.condition, 'approve', decideKey)
+    .condition.state, 'approved');
+  assert.equal(decide(B, teamId, saved.condition, 'approve')
+    .condition.state, 'approved');
+  assert.equal(conditionCounts(teamId).approvals, 2);
+  assert.equal(outboxCount('formation.team.condition_approved', teamId, A), 1);
+  // Opposite decision, same-key different payload and stale version
+  // stay distinct errors.
+  attemptError(B, decideExpr(teamId, saved.condition.conditionVersionId,
+    1, 'reject', key()), 'PT409', 'INVALID_STATE');
+  attemptError(B, decideExpr(teamId, saved.condition.conditionVersionId,
+    1, 'reject', decideKey), 'PT422', 'IDEMPOTENCY_KEY_CONFLICT');
+  const v2 = saveCondition(A, teamId, 1).condition;
+  attemptError(B, decideExpr(teamId, saved.condition.conditionVersionId,
+    1, 'approve', key()), 'PT409', 'VERSION_CONFLICT');
+  assert.equal(decide(B, teamId, v2, 'approve').condition.state, 'approved');
+  // Replay authorization is current: restricted replay is PT403 (the
+  // safety exception does not cover condition decide), and after a
+  // block dissolves the Team the same key is PT404.
+  setAccountState(B, 'restricted');
+  attemptError(B, decideExpr(teamId, saved.condition.conditionVersionId,
+    1, 'approve', decideKey), 'PT403', 'ACCOUNT_RESTRICTED');
+  setAccountState(B, 'normal');
+  block(A, B);
+  attemptError(B, decideExpr(teamId, saved.condition.conditionVersionId,
+    1, 'approve', decideKey), 'PT404', 'RESOURCE_NOT_FOUND');
+  unblock(A, B);
+});
+
 await check('block and report rate limits are bounded', () => {
-  const {A, B} = freshPair('Rate');
+  const {A, B} = freshTeam('Rate');
+  const C = makeAccount('RateC', {photo: true});
+  const otherTeam = makeTeam(A, C);
   sql(`update reel_private.formation_rate_config
     set window_seconds=60, max_attempts=2
     where scope in ('safety_block_actor','safety_report_actor');
@@ -1176,13 +1426,18 @@ await check('block and report rate limits are bounded', () => {
   try {
     assert.equal(block(A, B).state, 'blocked');
     assert.equal(unblock(A, B).state, 'unblocked');
-    const limited = attempt(A, blockExpr(B, key()));
+    // Unauthorized targets are PT404 even with the budget exhausted:
+    // the relation gate precedes rate consumption (no oracle).
+    blockError(A, B, 'PT404', 'RESOURCE_NOT_FOUND');
+    blockError(A, id(), 'PT404', 'RESOURCE_NOT_FOUND');
+    // An authorized new block at the limit is RATE_LIMITED.
+    const limited = attempt(A, blockExpr(C, key()));
     assert.equal(limited.result.error.code, 'RATE_LIMITED');
-    assert.equal(blockRow(A, B), false);
+    assert.equal(blockRow(A, C), false);
+    assert.equal(teamRow(otherTeam.teamId).state, 'active');
     // A pre-existing block row heals without consuming rate budget:
     // duplicate block at the limit still cascades.
-    sql(`insert into reel_private.formation_block(blocker,blocked)
-      values ($1::uuid,$2::uuid)`, [A.id, B.id]);
+    insertBlockRow(A, B);
     assert.equal(block(A, B).state, 'blocked');
     sql(`delete from reel_private.formation_block
       where blocker=$1::uuid and blocked=$2::uuid`, [A.id, B.id]);
@@ -1196,6 +1451,7 @@ await check('block and report rate limits are bounded', () => {
   } finally {
     highRates();
   }
+  leave(A, otherTeam.teamId);
 });
 
 // ---- Concurrency: real block writer, independent connections, lock
@@ -1212,7 +1468,7 @@ const manageExpr = (action, batch, invitation, k = key()) =>
 
 await check('race: block vs invite issue, both orders', async () => {
   // Issue first: the block cascade terminates the issued invitation.
-  const one = freshPair('RaceIssueOne');
+  const one = freshTeam('RaceIssueOne');
   const issued = await stagedRace('reel-safety-issue-first',
     {account: one.A, expression: sendExpr(one.B.phone)},
     {account: one.B, expression: blockExpr(one.A, key())});
@@ -1222,7 +1478,7 @@ await check('race: block vs invite issue, both orders', async () => {
   assert.equal(tokenDigest(issuedInvite), 'null');
   unblock(one.B, one.A);
   // Block first: issue creates no valid invitation, response uniform.
-  const two = freshPair('RaceIssueTwo');
+  const two = freshTeam('RaceIssueTwo');
   const blockedFirst = await stagedRace('reel-safety-block-first-issue',
     {account: two.B, expression: blockExpr(two.A, key())},
     {account: two.A, expression: sendExpr(two.B.phone)});
@@ -1240,6 +1496,7 @@ await check('race: block vs invite issue, both orders', async () => {
 await check('race: block vs token reissue/resend, both orders', async () => {
   const one = freshPair('RaceReissueOne');
   const sentOne = sendPhones(one.A, [one.B.phone]);
+  makeTeam(one.B, one.A);
   const inviteOne = sentOne.results[0].invitationId;
   const reissued = await stagedRace('reel-safety-reissue-first',
     {account: one.A,
@@ -1252,6 +1509,7 @@ await check('race: block vs token reissue/resend, both orders', async () => {
   unblock(one.B, one.A);
   const two = freshPair('RaceReissueTwo');
   const sentTwo = sendPhones(two.A, [two.B.phone]);
+  makeTeam(two.B, two.A);
   const inviteTwo = sentTwo.results[0].invitationId;
   sql(`update reel_private.invitation
     set last_dispatch_at=clock_timestamp()-interval '4 minutes',
@@ -1272,31 +1530,31 @@ await check('race: block vs token reissue/resend, both orders', async () => {
 });
 
 await check('race: block vs accept and withdraw, both orders', async () => {
+  // Accept first: the waiting relation alone does not authorize a
+  // block, so the block is PT404 and the wait is preserved.
   const one = freshPair('RaceAcceptOne');
   const linkOne = createLink(one.A);
   const accepted = await stagedRace('reel-safety-accept-first',
     {account: one.B,
      expression: respondExpr(tokenFromLink(linkOne.linkUrl), 'accept')},
     {account: one.A, expression: blockExpr(one.B, key())});
-  assert.equal(accepted.secondError, null);
+  assert.match(String(accepted.secondError?.message), /SQLSTATE=PT404/);
   assert.equal(acceptanceRow(accepted.firstResult.data.acceptanceId).state,
-    'not_selected');
-  assert.equal(teamCountForAcceptance(
-    accepted.firstResult.data.acceptanceId), 0);
-  unblock(one.A, one.B);
+    'waiting');
+  assert.equal(blockRow(one.A, one.B), false);
+  manage(one.A, 'cancel_batch', linkOne.inviteBatchId);
+  // Block first: denied for the same reason; the accept then succeeds.
   const two = freshPair('RaceAcceptTwo');
   const linkTwo = createLink(two.A);
-  const blockedFirst = await stagedRace('reel-safety-block-first-accept',
-    {account: two.A, expression: blockExpr(two.B, key())},
-    {account: two.B,
-     expression: respondExpr(tokenFromLink(linkTwo.linkUrl), 'accept')});
-  assert.equal(blockedFirst.secondResult.error.code, 'INVITE_INVALID');
-  assert.equal(scalar(`select count(*) from reel_private.invite_acceptance
-    where batch_id=$1::uuid`, [linkTwo.inviteBatchId]), '0');
-  unblock(two.A, two.B);
+  blockError(two.A, two.B, 'PT404', 'RESOURCE_NOT_FOUND');
+  const acceptedTwo = respond(two.B, tokenFromLink(linkTwo.linkUrl),
+    'accept');
+  assert.equal(acceptedTwo.state, 'waiting');
+  manage(two.A, 'cancel_batch', linkTwo.inviteBatchId);
   // Withdraw first: withdrawn state is preserved, no not_selected.
   const three = freshPair('RaceWithdrawOne');
   const wThree = waiting(three.A, three.B);
+  makeTeam(three.B, three.A);
   const withdrawn = await stagedRace('reel-safety-withdraw-first',
     {account: three.B,
      expression: `public.invite_withdraw(${uuidLiteral(wThree.acceptance)},` +
@@ -1312,6 +1570,7 @@ await check('race: block vs accept and withdraw, both orders', async () => {
   // Block first: withdraw is the uniform invalid response.
   const four = freshPair('RaceWithdrawTwo');
   const wFour = waiting(four.A, four.B);
+  makeTeam(four.B, four.A);
   const blockFirst = await stagedRace('reel-safety-block-first-withdraw',
     {account: four.A, expression: blockExpr(four.B, key())},
     {account: four.B,
@@ -1325,6 +1584,8 @@ await check('race: block vs accept and withdraw, both orders', async () => {
 });
 
 await check('race: block vs choose and leave, both orders', async () => {
+  // Choose first: the new Team authorizes the partner block, which
+  // dissolves it in the same linearization.
   const one = freshPair('RaceChooseOne');
   const wOne = waiting(one.A, one.B);
   const chosen = await stagedRace('reel-safety-choose-first',
@@ -1338,37 +1599,70 @@ await check('race: block vs choose and leave, both orders', async () => {
   assert.equal(pairRegistry(one.A, one.B), 0);
   assert.equal(outboxCount('formation.team.disbanded', chosenTeam, one.A), 1);
   unblock(one.B, one.A);
+  // Block first: a waiting relation alone does not authorize a block
+  // (Q5), so the block is the uniform PT404 and choose then succeeds.
+  // The denied block transaction holds the pair advisories while the
+  // choose waits on the lock barrier.
   const two = freshPair('RaceChooseTwo');
   const wTwo = waiting(two.A, two.B);
-  const blockedFirst = await stagedRace('reel-safety-block-first-choose',
-    {account: two.B, expression: blockExpr(two.A, key())},
-    {account: two.A,
-     expression: chooseExpr(wTwo.batch, wTwo.acceptance, key())});
-  assert.match(String(blockedFirst.secondError?.message), /SQLSTATE=PT409/);
-  assert.equal(teamCountForAcceptance(wTwo.acceptance), 0);
-  assert.equal(acceptanceRow(wTwo.acceptance).state, 'not_selected');
-  unblock(two.B, two.A);
-  // Leave first: member_leave wins, block adds no second notice.
+  const blockSession = await actorSession('reel-safety-block-first-choose',
+    two.B);
+  const chooseSession = await actorSession('reel-safety-choose-after-block',
+    two.A);
+  try {
+    const denied = JSON.parse(await blockSession.send(
+      `do $$ declare r jsonb; begin
+         begin
+           r := (${blockExpr(two.A, key())});
+           raise exception 'unauthorized block succeeded';
+         exception when sqlstate 'PT404' then null;
+         end;
+       end $$;
+       select jsonb_build_object('denied', true)`));
+    assert.equal(denied.denied, true);
+    // The denied RPC's subtransaction released its locks; re-acquire
+    // the pair advisories in the same transaction so the choose below
+    // provably waits on the lock barrier until the block commits.
+    await blockSession.send(
+      `select pg_advisory_xact_lock(hashtextextended(` +
+      `'formation-inviter:' || '${two.A.id}', 0)), ` +
+      `pg_advisory_xact_lock(hashtextextended(` +
+      `'formation-inviter:' || '${two.B.id}', 0))`);
+    const choosePromise = chooseSession.send(
+      `select (${chooseExpr(wTwo.batch, wTwo.acceptance, key())})`);
+    choosePromise.catch(() => {});
+    await blocked('reel-safety-choose-after-block');
+    await blockSession.send('commit');
+    const chooseResult = JSON.parse(await choosePromise);
+    await chooseSession.send('commit');
+    assert.equal(chooseResult.data.team.state, 'active');
+    leave(two.A, chooseResult.data.team.teamId);
+  } finally {
+    await blockSession.close(); await chooseSession.close();
+  }
+  assert.equal(blockRow(two.B, two.A), false);
+  // Leave first: member_leave wins and the later block has no
+  // authorized relation left, so it is PT404 with no second notice.
   const three = freshTeam('RaceLeaveOne');
   const left = await stagedRace('reel-safety-leave-first',
     {account: three.A, expression: leaveExpr(three.teamId, key())},
     {account: three.B, expression: blockExpr(three.A, key())});
-  assert.equal(left.secondError, null);
+  assert.match(String(left.secondError?.message), /SQLSTATE=PT404/);
   assert.equal(teamRow(three.teamId).disbandReason, 'member_leave');
+  assert.equal(blockRow(three.B, three.A), false);
   assert.equal(outboxCount('formation.team.disbanded', three.teamId,
     three.B), 1);
   assert.equal(outboxCount('formation.team.disbanded', three.teamId,
     three.A), 0);
   assert.equal(pairRegistry(three.A, three.B), 0);
-  unblock(three.B, three.A);
   // Block first: leave is the idempotent already-disbanded success,
   // slots are returned exactly once.
   const four = freshTeam('RaceLeaveTwo');
-  const blocked = await stagedRace('reel-safety-block-first-leave',
+  const blockedRace = await stagedRace('reel-safety-block-first-leave',
     {account: four.A, expression: blockExpr(four.B, key())},
     {account: four.B, expression: leaveExpr(four.teamId, key())});
-  assert.equal(blocked.secondError, null);
-  assert.equal(blocked.secondResult.data.team.state, 'disbanded');
+  assert.equal(blockedRace.secondError, null);
+  assert.equal(blockedRace.secondResult.data.team.state, 'disbanded');
   assert.equal(teamRow(four.teamId).disbandReason, 'block_cascade');
   assert.equal(outboxCount('formation.team.disbanded', four.teamId,
     four.B), 1);
@@ -1489,27 +1783,33 @@ await check('race: block vs photo/detail/replay authorization', async () => {
 });
 
 await check('race: mutual block, block vs unblock, duplicates', async () => {
+  // Mutual block race: the first block dissolves the Team, so the
+  // second has no authorized relation and is the uniform PT404.
+  // Exactly one directional row and one disbanded notice result.
   const one = freshTeam('RaceMutual');
   const mutual = await stagedRace('reel-safety-mutual-block',
     {account: one.A, expression: blockExpr(one.B, key())},
     {account: one.B, expression: blockExpr(one.A, key())});
-  assert.equal(mutual.secondError, null);
+  assert.match(String(mutual.secondError?.message), /SQLSTATE=PT404/);
   assert.equal(blockRow(one.A, one.B), true);
-  assert.equal(blockRow(one.B, one.A), true);
+  assert.equal(blockRow(one.B, one.A), false);
   assert.equal(teamRow(one.teamId).state, 'disbanded');
   assert.equal(outboxCount('formation.team.disbanded', one.teamId, one.B), 1);
   assert.equal(outboxCount('formation.team.disbanded', one.teamId, one.A), 0);
   unblock(one.A, one.B);
-  unblock(one.B, one.A);
-  // Unblock first, then block: final state blocked.
-  const two = freshPair('RaceToggleOne');
+  // Unblock first, then block: no relation remains, so the block is
+  // PT404 and the final state stays unblocked.
+  const two = freshTeam('RaceToggleOne');
   block(two.A, two.B);
   const unblockFirst = await stagedRace('reel-safety-unblock-first',
     {account: two.A, expression: unblockExpr(two.B, key())},
     {account: two.A, expression: blockExpr(two.B, key())});
-  assert.equal(unblockFirst.secondError, null);
-  assert.equal(blockRow(two.A, two.B), true);
+  assert.match(String(unblockFirst.secondError?.message),
+    /SQLSTATE=PT404/);
+  assert.equal(blockRow(two.A, two.B), false);
   // Block (duplicate) first, then unblock: final state unblocked.
+  makeTeam(two.A, two.B);
+  block(two.A, two.B);
   const blockFirst = await stagedRace('reel-safety-block-first-unblock',
     {account: two.A, expression: blockExpr(two.B, key())},
     {account: two.A, expression: unblockExpr(two.B, key())});
@@ -1527,6 +1827,19 @@ await check('race: mutual block, block vs unblock, duplicates', async () => {
   assert.equal(outboxCount('formation.team.disbanded', three.teamId,
     three.B), 1);
   unblock(three.A, three.B);
+  // Concurrent duplicate leave, same key: one dissolution, one notice.
+  const dupLeaveTeam = freshTeam('RaceDupLeave');
+  const leaveKey = key();
+  const dupLeave = await stagedRace('reel-safety-dup-leave',
+    {account: dupLeaveTeam.A,
+     expression: leaveExpr(dupLeaveTeam.teamId, leaveKey)},
+    {account: dupLeaveTeam.A,
+     expression: leaveExpr(dupLeaveTeam.teamId, leaveKey)});
+  assert.equal(dupLeave.secondError, null);
+  assert.equal(dupLeave.secondResult.data.team.state, 'disbanded');
+  assert.equal(outboxCount('formation.team.disbanded',
+    dupLeaveTeam.teamId, dupLeaveTeam.B), 1);
+  assert.equal(pairRegistry(dupLeaveTeam.A, dupLeaveTeam.B), 0);
   // Concurrent duplicate report, same key: one report row.
   const four = freshPair('RaceDupReport');
   const reportKey = key();
@@ -1545,7 +1858,7 @@ await check('race: mutual block, block vs unblock, duplicates', async () => {
 
 await check('race: block vs revoke and report independence', async () => {
   // Actor revoke first: the block writer observes the revoked guard.
-  const one = freshPair('RaceRevokeOne');
+  const one = freshTeam('RaceRevokeOne');
   const revokeSession = session('reel-safety-revoke-first');
   const blockSession = await actorSession('reel-safety-block-after-revoke',
     one.A);
@@ -1566,7 +1879,7 @@ await check('race: block vs revoke and report independence', async () => {
   sql(`select reel_private.change_account_guard($1::uuid,false)`, [one.A.id]);
   // Block first: a concurrent target revoke linearizes after it and
   // the block relation stands.
-  const two = freshPair('RaceRevokeTwo');
+  const two = freshTeam('RaceRevokeTwo');
   const blockFirst = await actorSession('reel-safety-block-first-revoke',
     two.A);
   const revokeSecond = session('reel-safety-revoke-after-block');
@@ -1607,5 +1920,166 @@ await check('race: block vs revoke and report independence', async () => {
   unblock(four.A, four.B);
 });
 
+await check('race: minimal projection vs block, dissolve and revoke', async () => {
+  // Projection first: it linearizes before the block and returns the
+  // exact three-field target; afterwards the Team never reappears.
+  const one = freshTeam('RaceTargetsOne');
+  const targetsFirst = await stagedRace('reel-safety-targets-first',
+    {account: one.B, expression: 'public.safety_team_targets()'},
+    {account: one.A, expression: blockExpr(one.B, key())});
+  assert.equal(targetsFirst.secondError, null);
+  assert.deepEqual(targetsFirst.firstResult.data.teams, [{
+    teamId: one.teamId, partnerUserRef: one.A.id,
+    partnerNickname: one.A.nickname}]);
+  assert.deepEqual(safetyTargets(one.B), []);
+  unblock(one.A, one.B);
+  // Block first: the waiting projection re-reads after the guard lock
+  // and returns no stale Team.
+  const two = freshTeam('RaceTargetsTwo');
+  const blockFirst = await stagedRace('reel-safety-block-first-targets',
+    {account: two.A, expression: blockExpr(two.B, key())},
+    {account: two.B, expression: 'public.safety_team_targets()'});
+  assert.equal(blockFirst.secondError, null);
+  assert.deepEqual(blockFirst.secondResult.data.teams, []);
+  unblock(two.A, two.B);
+  // Dissolve (leave) first: same non-stale projection.
+  const three = freshTeam('RaceTargetsThree');
+  const leaveFirst = await stagedRace('reel-safety-leave-first-targets',
+    {account: three.A, expression: leaveExpr(three.teamId, key())},
+    {account: three.B, expression: 'public.safety_team_targets()'});
+  assert.equal(leaveFirst.secondError, null);
+  assert.deepEqual(leaveFirst.secondResult.data.teams, []);
+  // Revoke first: the projection waits on the actor guard and is then
+  // denied; no stale projection is returned.
+  const four = freshTeam('RaceTargetsFour');
+  const revokeSession = session('reel-safety-revoke-first-targets');
+  const targetsSession = await actorSession(
+    'reel-safety-targets-after-revoke', four.B);
+  try {
+    await revokeSession.send('begin');
+    await revokeSession.send(
+      `select reel_private.change_account_guard($1::uuid,true)`,
+      [four.B.id]);
+    const targetsPromise = targetsSession.send(
+      'select (public.safety_team_targets())');
+    targetsPromise.catch(() => {});
+    await blocked('reel-safety-targets-after-revoke');
+    await revokeSession.send('commit');
+    await assert.rejects(targetsPromise, /SQLSTATE=PT404/);
+  } finally {
+    await revokeSession.close(); await targetsSession.close();
+  }
+  sql(`select reel_private.change_account_guard($1::uuid,false)`,
+    [four.B.id]);
+  leave(four.A, four.teamId);
+});
+
+await check('race: safety actions vs restriction transition and revoke', async () => {
+  // Restriction transition first (guard writer holds the actor guard):
+  // the waiting block then succeeds under the Q6 safety exception.
+  const one = freshTeam('RaceRestrictOne');
+  const restrictSession = session('reel-safety-restrict-first');
+  const blockSession = await actorSession(
+    'reel-safety-block-after-restrict', one.A);
+  try {
+    await restrictSession.send('begin');
+    await restrictSession.send(
+      `select reel_private.change_account_guard($1::uuid,false)`,
+      [one.A.id]);
+    await restrictSession.send(
+      `update reel_private.user_account set account_state='restricted'
+       where id=$1::uuid`, [one.A.id]);
+    const blockPromise = blockSession.send(
+      `select (${blockExpr(one.B, key())})`);
+    blockPromise.catch(() => {});
+    await blocked('reel-safety-block-after-restrict');
+    await restrictSession.send('commit');
+    const blockResult = JSON.parse(await blockPromise);
+    await blockSession.send('commit');
+    assert.equal(blockResult.data.block.state, 'blocked');
+  } finally {
+    await restrictSession.close(); await blockSession.close();
+  }
+  assert.equal(safetyList(one.A).blocks.length, 1);
+  unblock(one.A, one.B);
+  setAccountState(one.A, 'normal');
+  // Block first, restriction second: the block linearizes as a normal
+  // actor and the restriction applies afterwards without undoing it.
+  const two = freshTeam('RaceRestrictTwo');
+  const blockFirst = await actorSession('reel-safety-block-first-restrict',
+    two.A);
+  const restrictSecond = session('reel-safety-restrict-after-block');
+  try {
+    await blockFirst.send(`select (${blockExpr(two.B, key())})`);
+    const restrictPromise = restrictSecond.send(
+      `begin;
+       select reel_private.change_account_guard('${two.A.id}', false);
+       update reel_private.user_account set account_state='restricted'
+       where id='${two.A.id}';
+       commit;`);
+    restrictPromise.catch(() => {});
+    await blocked('reel-safety-restrict-after-block');
+    await blockFirst.send('commit');
+    await restrictPromise;
+  } finally {
+    await blockFirst.close(); await restrictSecond.close();
+  }
+  assert.equal(blockRow(two.A, two.B), true);
+  assert.equal(safetyList(two.A).blocks.length, 1);
+  unblock(two.A, two.B);
+  setAccountState(two.A, 'normal');
+  // Leave vs restriction transition: restriction first, the waiting
+  // restricted leave still dissolves atomically.
+  const three = freshTeam('RaceRestrictLeave');
+  const restrictLeave = session('reel-safety-restrict-first-leave');
+  const leaveSession = await actorSession(
+    'reel-safety-leave-after-restrict', three.A);
+  try {
+    await restrictLeave.send('begin');
+    await restrictLeave.send(
+      `select reel_private.change_account_guard($1::uuid,false)`,
+      [three.A.id]);
+    await restrictLeave.send(
+      `update reel_private.user_account set account_state='restricted'
+       where id=$1::uuid`, [three.A.id]);
+    const leavePromise = leaveSession.send(
+      `select (${leaveExpr(three.teamId, key())})`);
+    leavePromise.catch(() => {});
+    await blocked('reel-safety-leave-after-restrict');
+    await restrictLeave.send('commit');
+    const leaveResult = JSON.parse(await leavePromise);
+    await leaveSession.send('commit');
+    assert.equal(leaveResult.data.team.state, 'disbanded');
+  } finally {
+    await restrictLeave.close(); await leaveSession.close();
+  }
+  assert.equal(pairRegistry(three.A, three.B), 0);
+  setAccountState(three.A, 'normal');
+  // Report vs revoke, both orders: revoke first denies the report;
+  // report first stands and the revoke linearizes after it.
+  const four = freshTeam('RaceReportRevoke');
+  const revokeFirst = session('reel-safety-revoke-first-report');
+  const reportSession = await actorSession(
+    'reel-safety-report-after-revoke', four.A);
+  try {
+    await revokeFirst.send('begin');
+    await revokeFirst.send(
+      `select reel_private.change_account_guard($1::uuid,true)`,
+      [four.A.id]);
+    const reportPromise = reportSession.send(
+      `select (${reportExpr(four.B, 'spam', null, null, key())})`);
+    reportPromise.catch(() => {});
+    await blocked('reel-safety-report-after-revoke');
+    await revokeFirst.send('commit');
+    await assert.rejects(reportPromise, /SQLSTATE=PT404/);
+  } finally {
+    await revokeFirst.close(); await reportSession.close();
+  }
+  sql(`select reel_private.change_account_guard($1::uuid,false)`,
+    [four.A.id]);
+  assert.equal(report(four.A, four.B, 'spam').state, 'submitted');
+  leave(four.A, four.teamId);
+});
+
 restoreRates();
-console.log('R2-D safety DB functional/security/concurrency PASS');
+console.log('R2-D/R2-E-0b safety DB functional/security/concurrency PASS');
