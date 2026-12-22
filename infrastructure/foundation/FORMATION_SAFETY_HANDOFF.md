@@ -259,12 +259,15 @@ migrations `.001`~`.013` applied to a disposable instance):
   pre-existing active Team and approved condition: block cascade
   dissolved the Team (`block_cascade`), registry empty, condition
   state/approvals preserved, report submit worked. PASS.
-- `tests/safety-http.mjs` and `local.sh upgrade-r2d` are wired into
-  `local.sh test` / usage and run in CI with the real
-  Auth/PostgREST/Edge stack; they are NOT_RUN in this Docker-less
-  environment and must not be claimed as local PASS.
-- `tests/formation-db.mjs` remains CI-only locally (Docker log
-  inspection); NOT_RUN here.
+- `tests/safety-http.mjs` is wired into `local.sh test` and passed in
+  CI (PR #96 `foundation` job, real Auth/PostgREST/Edge stack,
+  `local.sh test` five times across clean/upgrade resets), as did
+  `tests/formation-db.mjs`. Both were NOT_RUN in the Docker-less
+  local environment and are not claimed as local PASS.
+- `local.sh upgrade-r2d` is wired into usage but, like
+  `upgrade-r2a`/`upgrade-r2b`/`upgrade-r2c`, is not executed by the
+  current foundation workflow; the isolated-PG replica above is the
+  upgrade evidence (SAFE-R2D-01).
 
 ## R2-E / R2-F consumption contract
 
