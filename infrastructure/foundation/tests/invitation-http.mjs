@@ -174,7 +174,7 @@ async function makeAccount(nickname, options = {}) {
   }
   await ok(await rpc(account, 'profile_save', {
     p_patch: {
-      nickname, intro: 'synthetic invitation profile', region: 'Mapo',
+      nickname, intro: 'synthetic invitation profile', region: '마포구',
       interestIds: ['coffee', 'run', 'book'],
       age: options.declaredAge ?? 25,
       gender: options.declaredGender ?? 'male',
