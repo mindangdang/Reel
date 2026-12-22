@@ -75,6 +75,30 @@ Release 빌드는 서버가 없으면 로그인에서 막히므로 실기기 확
 
 시연용 코드(`OnboardingDemoService.swift`, 실패 고르기 메뉴, `-step` 건너뛰기, 팀 흐름 끝의 "처음으로" 버튼)는 `#if DEBUG || REEL_DEMO` 안에, 확인용 인자(위 표의 `-teamstage` 등)는 `#if DEBUG` 안에 있어서 Release 빌드에는 아예 들어가지 않습니다. CI가 Release 결과물에 `DemoOnboardingService`라는 이름이 없는지 확인합니다.
 
+## 서버 Home (R2-E-1a)
+
+DEBUG 로컬 경로(`-foundation-local`)에서 가입이 완료되고 서버 capability의
+`formationAllowed`가 참이면 `.ready`에서 기존 SwiftUI Home 디자인의 서버
+Home(`Home/ServerHomeView.swift`)으로 들어갑니다. PASS·얼굴 미완료는
+Formation 진입을 막지 않습니다(매칭 게이트). 제한·미성년 계정은 일반
+Formation Home에 들어가지 못하고 기존 제한 안내·탈퇴 경로를 유지합니다.
+
+- `Networking/FormationAPI.swift`: 초대·팀·조건·안전·인박스·관계 사진
+  API 26행(전송 연산 27개)의 typed client와 DTO, 오류 매핑
+  (`FormationFailure`), 초대 토큰 fragment 처리. `formation_photo_access`는
+  직접 호출하지 않고 사진 바이트는 profile-photo Edge로만 받습니다.
+- `Networking/MutationJournal.swift`: 사용자 의도당 idempotency key 하나를
+  계정 namespace로 보관합니다. 응답 유실(unknown outcome)에서는 같은 키를
+  유지하고, 확정 결과에서만 intent를 끝냅니다.
+- `Home/FormationHomeStore.swift`: `my_teams`+`invite_batches`+
+  `formation_inbox_list` hydration. 부분 실패를 빈 데이터로 위장하지 않고,
+  로그아웃·계정 전환 시 세대(generation) 검사로 늦은 응답을 버리며
+  사진 캐시를 비웁니다. 인박스 읽음은 이벤트 단위로 서버 확인 후에만
+  표시합니다.
+- 초대·팀 형성 화면(E1b)과 조건·안전 화면(E1c)은 아직 연결되지 않아
+  해당 진입점은 안전하게 제한되어 있습니다. Demo 상태(`AppStore`)는
+  서버 Home에 들어가지 않으며 Release fail-closed 경계는 그대로입니다.
+
 ## 화면 순서와 넘기는 값
 
 | 순서 | 화면 | 파일 | 값 |

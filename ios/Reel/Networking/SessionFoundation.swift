@@ -222,6 +222,18 @@ actor SessionFoundation {
         if clearLocal().failed { throw SessionFailure.storage }
     }
 
+    func currentGeneration() -> UUID { generation }
+
+    /// Token bound to a session generation: after logout or account
+    /// switch the generation changes and a late caller can no longer
+    /// obtain the new account's token for the old account's work.
+    func accessToken(generation expected: UUID) async throws -> String {
+        try check(expected)
+        let token = try await accessToken()
+        try check(expected)
+        return token
+    }
+
     func accessToken() async throws -> String {
         let epoch = generation
         _ = try await validatedContext()

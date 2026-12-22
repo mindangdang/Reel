@@ -1,5 +1,4 @@
 #if DEBUG
-import CryptoKit
 import SwiftUI
 
 enum LocalOnboardingStage: Hashable {
@@ -18,34 +17,7 @@ enum LocalOnboardingStage: Hashable {
     }
 }
 
-// Only UUIDs and a payload digest (no raw profile, token or image) persist.
-// The journal is namespaced to the domain account and discarded on switch.
-struct LocalMutationJournal {
-    struct Entry: Codable { let digest: String; let key: UUID }
-    let defaults: UserDefaults
-    let account: UUID
-    private var namespace: String { "reel.foundation.local.mutations." + account.uuidString }
-    private func entries() -> [String: Entry] {
-        defaults.data(forKey: namespace).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
-    }
-    func key<B: Encodable>(_ slot: String, _ payload: B) throws -> UUID {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let digest = Data(SHA256.hash(data: try encoder.encode(payload))).base64EncodedString()
-        var saved = entries()
-        if let entry = saved[slot], entry.digest == digest { return entry.key }
-        let key = UUID()
-        saved[slot] = Entry(digest: digest, key: key)
-        defaults.set(try encoder.encode(saved), forKey: namespace)
-        return key
-    }
-    func finish(_ slot: String) {
-        var saved = entries()
-        saved.removeValue(forKey: slot)
-        defaults.set(try? JSONEncoder().encode(saved), forKey: namespace)
-    }
-    func clear() { defaults.removeObject(forKey: namespace) }
-}
+typealias LocalMutationJournal = MutationJournal
 
 @MainActor
 @Observable
@@ -56,7 +28,12 @@ final class LocalOnboardingController {
     private let auth: LocalAuthService
     private let session: SessionFoundation
     private let api: FoundationOnboardingAPI
+    private let environment: FoundationAPIEnvironment
+    private let transport: FoundationAPIClient.Transport?
     private let defaults: UserDefaults
+    /// Server-backed Home store; exists only while the server capability
+    /// says registration is complete and Formation is allowed.
+    private(set) var homeStore: FormationHomeStore?
 
     private(set) var stage: LocalOnboardingStage = .loading
     private(set) var intent: RegistrationIntent?
@@ -80,6 +57,8 @@ final class LocalOnboardingController {
         self.auth = auth
         self.session = SessionFoundation(auth: auth, store: store ?? KeychainSessionStore(service: "app.reel.foundation.local.55321"), clearAccountCache: {})
         self.api = FoundationOnboardingAPI(client: FoundationAPIClient(environment: environment, transport: transport))
+        self.environment = environment
+        self.transport = transport
         self.defaults = defaults
         form.serverAdvance = { [weak self] step in self?.saveStep(step) }
     }
@@ -121,6 +100,8 @@ final class LocalOnboardingController {
     }
 
     private func clearScreen(clearJournal: Bool) {
+        homeStore?.purge(clearJournal: clearJournal)
+        homeStore = nil
         if clearJournal, let account { LocalMutationJournal(defaults: defaults, account: account).clear() }
         account = nil
         intent = nil
@@ -161,7 +142,8 @@ final class LocalOnboardingController {
                 let preserveDraft: Bool
                 switch error as? FoundationAPIError {
                 case .transientTransport, .transport, .server("VALIDATION_FAILED", 422),
-                     .server("PROVIDER_UNAVAILABLE", 503), .server("RATE_LIMITED", 429):
+                     .server("PROVIDER_UNAVAILABLE", 503), .server("RATE_LIMITED", 429),
+                     .retryAfter(_, _, _):
                     preserveDraft = true
                 default: preserveDraft = false
                 }
@@ -300,7 +282,39 @@ final class LocalOnboardingController {
                 form.photo = image
                 photoCacheID = id
             }
+            await syncHomeStore(capability: value.capability, epoch: epoch)
+            try check(epoch)
             route(LocalOnboardingStage.from(value))
+        }
+    }
+
+    /// 가입 완료 + formationAllowed일 때만 서버 Home을 연다. PASS·얼굴
+    /// 미완료는 Formation을 막지 않는다(매칭 게이트). 제한·미완료·철회
+    /// 상태에서는 Home 스토어를 만들지 않고 기존 경로를 유지한다.
+    private func syncHomeStore(capability: IdentityCapability, epoch: UUID) async {
+        guard capability.registrationComplete, capability.formationAllowed,
+              capability.accountState == "normal", let account else {
+            homeStore?.purge(clearJournal: false)
+            homeStore = nil
+            return
+        }
+        if homeStore?.accountId == account { return }
+        homeStore?.purge()
+        let sessionEpoch = await session.currentGeneration()
+        guard epoch == generation else { return }
+        let session = self.session
+        let api = FormationAPI(
+            client: FoundationAPIClient(environment: environment, transport: transport),
+            tokenProvider: { try await session.accessToken(generation: sessionEpoch) })
+        homeStore = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+    }
+
+    func handleHomeSessionFailure(_ failure: FormationFailure) {
+        guard stage == .ready, homeStore != nil else { return }
+        switch failure {
+        case .unauthenticated: signOut()
+        case .accountRestricted, .registrationIncomplete: refresh()
+        default: break
         }
     }
 
@@ -471,6 +485,10 @@ final class LocalOnboardingController {
 
     static func safeMessage(_ error: Error) -> String {
         switch error as? FoundationAPIError {
+        case .retryAfter(_, _, _), .server("RATE_LIMITED", _), .server("INVITE_RESEND_TOO_SOON", _):
+            return "잠시 후 다시 시도해 주세요."
+        case .server("ACCOUNT_RESTRICTED", _): return "계정 이용이 제한됐어요."
+        case .server("REGISTRATION_INCOMPLETE", _): return "가입을 먼저 마쳐 주세요."
         case .server("CONSENT_VERSION_STALE", _): return "동의 문서 버전이 바뀌었어요. 다시 확인해 주세요."
         case .server("VERSION_CONFLICT", _): return "다른 변경이 있어 최신 프로필을 불러왔어요. 내용을 확인하고 다시 저장해 주세요."
         case .server("VALIDATION_FAILED", _): return "입력값 또는 사진 형식을 확인해 주세요."

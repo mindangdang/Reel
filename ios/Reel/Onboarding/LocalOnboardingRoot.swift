@@ -21,7 +21,10 @@ struct LocalOnboardingRoot: View {
                 .id(controller.stage)
                 .disabled(controller.busy)
                 .toolbar {
-                    if controller.stage != .login && controller.stage != .loading {
+                    // Server Home carries its own sign-out/withdrawal in
+                    // the Me tab; keep the onboarding toolbar off it.
+                    if controller.stage != .login && controller.stage != .loading &&
+                        !(controller.stage == .ready && controller.homeStore != nil) {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button("로그아웃") { clearCredentials(); controller.signOut() }
                         }
@@ -49,6 +52,9 @@ struct LocalOnboardingRoot: View {
         }
         .environment(controller.form)
         .task { controller.restore() }
+        .onChange(of: controller.homeStore?.sessionFailure) { _, failure in
+            if let failure { controller.handleHomeSessionFailure(failure) }
+        }
         .onChange(of: controller.stage) { _, stage in
             if stage != .step(.face) { selection = nil }
             if stage == .login { clearCredentials() }
@@ -84,7 +90,18 @@ struct LocalOnboardingRoot: View {
         case .review:
             profileSummary(completed: false)
         case .ready:
-            profileSummary(completed: true)
+            if let homeStore = controller.homeStore {
+                ServerHomeView(store: homeStore,
+                               profile: controller.intent?.profile,
+                               capability: controller.intent?.capability,
+                               myPhoto: controller.form.photo,
+                               onEditProfile: { controller.edit(.review) },
+                               onToggleDisclosure: { controller.setDisclosure($0) },
+                               onSignOut: { clearCredentials(); controller.signOut() },
+                               onWithdraw: { controller.prepareWithdrawal() })
+            } else {
+                profileSummary(completed: true)
+            }
         case .restricted:
             restricted
         case .withdrawal:
@@ -238,7 +255,7 @@ struct LocalOnboardingRoot: View {
         let profile = controller.intent?.profile
         let capability = controller.intent?.capability
         return OnboardingPage(title: completed ? "가입을 완료했어요" : "프로필을 확인해 주세요",
-                              subtitle: "PASS · 얼굴 확인 · 초대 · 팀 매칭은 아직 연결되지 않았어요.", progress: 1) {
+                              subtitle: completed ? "PASS · 얼굴 확인은 매칭 전에 필요해요." : "PASS · 얼굴 확인 · 초대 · 팀 매칭은 아직 연결되지 않았어요.", progress: 1) {
             VStack(spacing: 14) {
                 OnboardingPhoto(size: 116)
                 Text(profile?.nickname ?? "").font(.title2.bold())
@@ -271,7 +288,9 @@ struct LocalOnboardingRoot: View {
             }
             .padding(18).onboardingGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         } footer: {
-            if !completed {
+            if !completed, controller.intent?.capability.registrationComplete == true {
+                OnboardingPrimaryButton(title: "홈으로", isBusy: controller.busy) { controller.refresh() }
+            } else if !completed {
                 OnboardingPrimaryButton(title: "가입 완료", isBusy: controller.busy) { controller.complete() }
                     .accessibilityIdentifier("foundation-complete")
             } else {

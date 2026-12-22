@@ -134,7 +134,7 @@ struct LocalAuthService: AuthService {
         case .authentication: return SessionFailure.authentication
         case .server(_, let status) where [401,403,404].contains(status): return SessionFailure.authentication
         case .server(_, let status) where status == 429 || status >= 500: return SessionFailure.network
-        case .transport, .transientTransport: return SessionFailure.network
+        case .transport, .transientTransport, .retryAfter: return SessionFailure.network
         case .configuration: return SessionFailure.configuration
         default: return SessionFailure.invalidResponse
         }

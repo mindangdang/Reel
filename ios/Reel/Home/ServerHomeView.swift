@@ -1,0 +1,543 @@
+import SwiftUI
+
+// Server-backed Home (R2-E-1a). Visual structure mirrors the existing
+// SwiftUI Home (HomeView/NoticesView/MeView): same tabs, card radius,
+// spacing, FacePair avatars, notice grouping and typography. Data comes
+// only from FormationHomeStore server projections; Demo state is isolated
+// in AppStore and never reaches this view. Invite/team/condition actions
+// arrive in E1b/E1c, so those entry points are visibly limited here
+// instead of running Demo behavior.
+
+struct ServerHomeView: View {
+    @Bindable var store: FormationHomeStore
+    let profile: FoundationProfile?
+    let capability: IdentityCapability?
+    let myPhoto: UIImage?
+    let onEditProfile: () -> Void
+    let onToggleDisclosure: (Bool) -> Void
+    let onSignOut: () -> Void
+    let onWithdraw: () -> Void
+    @State private var tab = 0
+
+    var body: some View {
+        TabView(selection: $tab) {
+            ServerTeamsTab(store: store, myPhoto: myPhoto)
+                .tint(.primary)
+                .tabItem { Label(tr("팀"), systemImage: "person.2.fill") }
+                .tag(0)
+            ServerMeTab(store: store, profile: profile, capability: capability,
+                        myPhoto: myPhoto, onEditProfile: onEditProfile,
+                        onToggleDisclosure: onToggleDisclosure,
+                        onSignOut: onSignOut, onWithdraw: onWithdraw)
+                .tint(.primary)
+                .tabItem { Label(tr("나"), systemImage: "person.crop.circle.fill") }
+                .tag(1)
+        }
+        .tint(ReelBrand.accent)
+        .task { await store.refresh() }
+    }
+}
+
+// MARK: - 팀 탭
+
+private struct ServerTeamsTab: View {
+    @Bindable var store: FormationHomeStore
+    let myPhoto: UIImage?
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var notice: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 14) {
+                    if let notice { OnboardingCaption(text: notice, isWarning: true) }
+                    if store.hasPartialFailure, store.hasLoadedOnce {
+                        failureBanner
+                    }
+                    if store.isInitialLoading {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 40)
+                        OnboardingCaption(text: tr("내 팀을 불러오고 있어요"))
+                    } else if !store.hasLoadedOnce, store.hasPartialFailure {
+                        ContentUnavailableView {
+                            Label(tr("불러오지 못했어요"), systemImage: "wifi.exclamationmark")
+                        } description: {
+                            Text(tr("연결을 확인하고 다시 시도해 주세요."))
+                        } actions: {
+                            Button(tr("다시 시도")) { Task { await store.refresh() } }
+                                .buttonStyle(.bordered)
+                        }
+                    } else {
+                        if store.isEmpty {
+                            emptyState
+                        }
+                        ForEach(store.activeTeams) { team in
+                            ServerTeamRow(team: team, me: myPhoto,
+                                          partnerPhoto: store.photo(for: team.partnerSummary)
+                                              .flatMap(UIImage.init(data:))) {
+                                notice = tr("팀 화면은 아직 열리지 않았어요.")
+                            }
+                        }
+                        if store.waitingChoiceCount > 0 || store.waitingSelectionCount > 0 {
+                            waitingCard
+                        }
+                        ForEach(store.openBatches) { batch in
+                            ServerBatchRow(batch: batch) {
+                                notice = tr("초대 화면은 아직 열리지 않았어요.")
+                            }
+                        }
+                        if store.canAddTeam {
+                            addTeamCard
+                        } else if store.teams.hasLoaded {
+                            OnboardingCaption(text: tr("팀은 \(store.teamLimit)개까지 만들 수 있어요."))
+                        }
+                    }
+                }
+                .frame(maxWidth: 520)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+            }
+            .background(ReelBrand.background.ignoresSafeArea())
+            .navigationTitle(tr("내 팀"))
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        ServerNoticesView(store: store)
+                    } label: {
+                        Image(systemName: "bell")
+                            .overlay(alignment: .topTrailing) {
+                                if store.unreadCount > 0 {
+                                    Circle()
+                                        .fill(ReelBrand.accent)
+                                        .frame(width: 9, height: 9)
+                                        .offset(x: 3, y: -1)
+                                        .transition(.scale.combined(with: .opacity))
+                                }
+                            }
+                            .animation(.rState, value: store.unreadCount > 0)
+                    }
+                    .accessibilityLabel(tr("알림"))
+                    .accessibilityValue(store.unreadCount > 0 ? tr("새 알림 \(store.unreadCount)개") : "")
+                }
+            }
+            .refreshable { await store.refresh() }
+        }
+        .announcesWarning(notice)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await store.refresh() } }
+        }
+    }
+
+    private var failureBanner: some View {
+        HStack(spacing: 8) {
+            OnboardingCaption(text: tr("일부 정보를 불러오지 못했어요."), isWarning: true)
+            WaitAction(symbol: "", title: tr("다시 시도")) {
+                Task { await store.refresh() }
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            FacePair(size: 56) { TeamFace(photo: myPhoto, size: $0) } front: { size in
+                Image(systemName: "questionmark")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: size, height: size)
+                    .background(Color.primary.opacity(0.08), in: Circle())
+                    .accessibilityHidden(true)
+            }
+            Text(tr("아직 팀이 없어요")).font(.headline)
+            Text(tr("친구를 초대하면 여기에 팀이 보여요."))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var waitingCard: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if store.waitingChoiceCount > 0 {
+                Text(tr("수락한 친구가 있어요. 팀원을 골라 주세요"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ReelBrand.accent)
+            }
+            if store.waitingSelectionCount > 0 {
+                Text(tr("초대한 친구가 팀을 정하면 알려 드려요"))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Color.primary.opacity(0.05),
+                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var addTeamCard: some View {
+        Button {
+            notice = tr("초대 화면은 아직 열리지 않았어요.")
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "plus")
+                    .font(.body.weight(.bold))
+                    .frame(width: 44, height: 44)
+                    .background(Color.primary.opacity(0.07), in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tr("새 팀 만들기")).font(.headline)
+                    Text(tr("다른 친구와도 팀을 할 수 있어요. 팀은 \(store.teamLimit)개까지예요."))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(16)
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.12),
+                                  style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
+            }
+        }
+        .buttonStyle(TapStyle(scale: 0.98))
+        .foregroundStyle(.primary)
+    }
+}
+
+private struct ServerTeamRow: View {
+    let team: FormationMyTeam
+    let me: UIImage?
+    let partnerPhoto: UIImage?
+    let onOpen: () -> Void
+
+    private var title: String {
+        if let nickname = team.partnerSummary.nickname, !nickname.isEmpty {
+            return tr("\(nickname) 님과의 팀")
+        }
+        return tr("내 팀")
+    }
+
+    private var status: (text: String, needsMe: Bool) {
+        switch team.conditionState {
+        case .none: (tr("약속 조건을 정해 주세요"), true)
+        case .awaitingPeer: (tr("팀원의 답을 기다리고 있어요"), false)
+        case .approved: (tr("약속 조건이 정해졌어요"), false)
+        case .rejected: (tr("약속 조건을 다시 정해 주세요"), true)
+        case .unknown: (tr("팀이 이어졌어요"), false)
+        }
+    }
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 14) {
+                FacePair(size: 56) { TeamFace(photo: me, size: $0) } front: { size in
+                    TeamFace(photo: partnerPhoto, size: size)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline).lineLimit(1)
+                    Text(status.text)
+                        .font(.subheadline.weight(status.needsMe ? .semibold : .regular))
+                        .foregroundStyle(status.needsMe ? AnyShapeStyle(ReelBrand.accent)
+                                         : AnyShapeStyle(.secondary))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(16)
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .buttonStyle(TapStyle(scale: 0.98))
+        .foregroundStyle(.primary)
+        .background(Color.primary.opacity(0.05),
+                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ServerBatchRow: View {
+    let batch: FormationInviteBatch
+    let onOpen: () -> Void
+
+    private var status: String {
+        if batch.waitingAcceptancesCount > 0 {
+            return tr("수락한 친구가 있어요. 팀원을 골라 주세요")
+        }
+        return tr("친구 답장을 기다리고 있어요")
+    }
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 14) {
+                FacePair(size: 56) { TeamFace(photo: nil, size: $0) } front: { size in
+                    Image(systemName: "questionmark")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: size, height: size)
+                        .background(Color.primary.opacity(0.08), in: Circle())
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tr("보낸 초대")).font(.headline).lineLimit(1)
+                    Text(status)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(16)
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .buttonStyle(TapStyle(scale: 0.98))
+        .foregroundStyle(.primary)
+        .background(Color.primary.opacity(0.05),
+                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - 알림함
+
+struct ServerNoticesView: View {
+    @Bindable var store: FormationHomeStore
+    @State private var notice: String?
+
+    var body: some View {
+        content
+            .navigationTitle(tr("알림"))
+            .background(ReelBrand.background.ignoresSafeArea())
+            .task { await store.refresh() }
+        // Leaving the screen marks nothing read; only tapping an event
+        // sends the server read marking for that event ID.
+    }
+
+    @ViewBuilder private var content: some View {
+        let events = store.inbox.value ?? []
+        if events.isEmpty {
+            if store.inbox.isLoading, !store.inbox.hasLoaded {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if store.inbox.failure != nil {
+                ContentUnavailableView {
+                    Label(tr("알림을 불러오지 못했어요"), systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(tr("연결을 확인하고 다시 시도해 주세요."))
+                } actions: {
+                    Button(tr("다시 시도")) { Task { await store.refresh() } }
+                        .buttonStyle(.bordered)
+                }
+            } else {
+                ContentUnavailableView {
+                    Label(tr("아직 알림이 없어요"), systemImage: "bell")
+                } description: {
+                    Text(tr("친구가 초대에 답하면 여기에 모여요."))
+                }
+            }
+        } else {
+            List {
+                if let notice {
+                    Text(notice)
+                        .font(.footnote)
+                        .foregroundStyle(ReelBrand.warning)
+                        .listRowBackground(Color.clear)
+                }
+                if store.inbox.failure != nil {
+                    Text(tr("새 알림을 불러오지 못했어요. 아래로 당겨 다시 시도해 주세요."))
+                        .font(.footnote)
+                        .foregroundStyle(ReelBrand.warning)
+                        .listRowBackground(Color.clear)
+                }
+                ForEach(sections, id: \.title) { section in
+                    Section {
+                        ForEach(section.events) { event in
+                            ServerNoticeRow(event: event,
+                                            canOpen: store.availability(of: event) == .available) {
+                                open(event)
+                            }
+                            .listRowBackground(Color.primary.opacity(0.05))
+                        }
+                    } header: {
+                        Text(section.title)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .refreshable { await store.refresh() }
+        }
+    }
+
+    private var sections: [(title: String, events: [FormationInboxEvent])] {
+        let calendar = Calendar.current
+        let weekAgo = calendar.date(byAdding: .day, value: -7,
+                                    to: calendar.startOfDay(for: .now)) ?? .distantPast
+        let events = store.inbox.value ?? []
+        let today = events.filter { calendar.isDateInToday($0.createdAt) }
+        let week = events.filter { !calendar.isDateInToday($0.createdAt) && $0.createdAt >= weekAgo }
+        let older = events.filter { $0.createdAt < weekAgo }
+        return [(tr("오늘"), today), (tr("최근 7일"), week), (tr("이전"), older)]
+            .filter { !$0.1.isEmpty }
+    }
+
+    private func open(_ event: FormationInboxEvent) {
+        let available = store.availability(of: event) == .available
+        Task { await store.markRead(event) }
+        // Destination screens arrive in E1b/E1c; an ended relation is
+        // unavailable and only the generic notice remains.
+        notice = available ? nil : tr("더 이상 이용할 수 없어요")
+    }
+}
+
+private struct ServerNoticeRow: View {
+    let event: FormationInboxEvent
+    let canOpen: Bool
+    let onOpen: () -> Void
+
+    private var text: String {
+        switch event.eventType {
+        case "formation.delivery.member_push": tr("팀원으로 초대했어요")
+        case "formation.invitation.accepted": tr("초대를 수락했어요")
+        case "formation.invitation.declined": tr("초대에 답했어요")
+        case "formation.invitation.withdrawn": tr("수락이 취소됐어요")
+        case "formation.invitation.not_selected": tr("이번 초대는 마무리됐어요")
+        case "formation.invitation.selected": tr("팀이 됐어요")
+        case "formation.team.disbanded": tr("팀이 끝났어요")
+        case "formation.team.profile_updated": tr("팀 프로필이 바뀌었어요")
+        case "formation.team.condition_saved": tr("약속 조건이 올라왔어요")
+        case "formation.team.condition_approved": tr("약속 조건이 정해졌어요")
+        case "formation.team.condition_rejected": tr("약속 조건을 다시 정해 주세요")
+        default: tr("새 알림이 있어요")
+        }
+    }
+
+    private var symbol: String {
+        switch event.eventType {
+        case "formation.team.disbanded", "formation.invitation.not_selected": "clock"
+        case "formation.invitation.selected": "person.2"
+        default: "bell"
+        }
+    }
+
+    private var isEnding: Bool {
+        ["formation.team.disbanded", "formation.invitation.not_selected",
+         "formation.invitation.withdrawn"].contains(event.eventType)
+    }
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(event.isRead ? Color.clear : ReelBrand.accent)
+                    .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+                Image(systemName: symbol)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(isEnding ? AnyShapeStyle(.secondary)
+                                     : AnyShapeStyle(ReelBrand.accent))
+                    .frame(width: 44, height: 44)
+                    .background(isEnding ? AnyShapeStyle(Color.primary.opacity(0.07))
+                                : AnyShapeStyle(ReelBrand.accent.opacity(0.12)), in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(text)
+                        .font(.subheadline.weight(event.isRead ? .regular : .semibold))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: event.createdAt.formatted(.relative(presentation: .named)))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(event.isRead ? "" : tr("읽지 않음"))
+        .accessibilityHint(canOpen ? "" : tr("더 이상 이용할 수 없어요"))
+    }
+}
+
+// MARK: - 나 탭
+
+private struct ServerMeTab: View {
+    @Bindable var store: FormationHomeStore
+    let profile: FoundationProfile?
+    let capability: IdentityCapability?
+    let myPhoto: UIImage?
+    let onEditProfile: () -> Void
+    let onToggleDisclosure: (Bool) -> Void
+    let onSignOut: () -> Void
+    let onWithdraw: () -> Void
+    @State private var asksSignOut = false
+    @State private var asksWithdraw = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 14) {
+                        TeamFace(photo: myPhoto, size: 60)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(profile?.nickname ?? tr("나"))
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(.primary)
+                            if let region = profile?.region {
+                                Text(region).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
+                    Button(tr("프로필 수정")) { onEditProfile() }
+                        .foregroundStyle(.primary)
+                }
+
+                Section {
+                    Toggle(tr("후보에게 프로필 사진 공개"),
+                           isOn: Binding(get: { profile?.candidatePhotoDisclosure ?? false },
+                                         set: onToggleDisclosure))
+                        .tint(ReelBrand.accent)
+                    if profile?.candidatePhotoDisclosure == false {
+                        Text(tr("공개 설정이 꺼져 있으면 매칭할 수 없어요."))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(capability?.matchingEligible == true
+                         ? tr("서버 매칭 자격을 갖췄어요")
+                         : tr("본인인증과 얼굴 확인을 마치면 매칭할 수 있어요"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section {
+                    Button(tr("로그아웃")) { asksSignOut = true }
+                        .foregroundStyle(.primary)
+                    Button(tr("탈퇴 요청"), role: .destructive) { asksWithdraw = true }
+                }
+            }
+            .navigationTitle(tr("나"))
+            .scrollContentBackground(.hidden)
+            .background(ReelBrand.background.ignoresSafeArea())
+            .confirmationDialog(tr("로그아웃할까요?"), isPresented: $asksSignOut,
+                                titleVisibility: .visible) {
+                Button(tr("로그아웃"), role: .destructive) { onSignOut() }
+                Button(tr("취소"), role: .cancel) {}
+            }
+            .confirmationDialog(tr("탈퇴를 요청할까요?"), isPresented: $asksWithdraw,
+                                titleVisibility: .visible) {
+                Button(tr("재인증하기"), role: .destructive) { onWithdraw() }
+                Button(tr("취소"), role: .cancel) {}
+            }
+        }
+    }
+}
