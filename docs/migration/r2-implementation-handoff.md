@@ -1,11 +1,10 @@
 # R2 팀 형성 Vertical Slice 구현 handoff
 
-> 기준선: main `fd026cc` (PR #83 R1-B 병합, 그 전에 PR #85 R1 Q1~Q6
-> Owner 확정 정책 병합, 2026-12-21). Codex는 R1-C(SwiftUI 온보딩 로컬
-> API 연결, PR #86 draft·head `1126d77`, base main `fd026cc`)를 병렬
-> 수행 중이며, 이 문서는 R1-C 작업 파일(`ios/`,
-> `infrastructure/foundation/`)을 변경하지 않는다. PR #86 완료를
-> 가정하지 않는다.
+> 기준선: main `27bca14` (PR #89 R1-D 병합, 2026-12-22 KST 조회).
+> R1-A(PR #81)·R1-B(PR #83)·R1-C(PR #86)·R1-D(PR #89)와
+> R2-0(PR #88)이 병합됐고, 이 R1-E 정합화 PR 병합 시 R1
+> `LOCAL_COMPLETE`와 R2-A 착수 게이트 충족이 성립한다
+> ([06](06_EXECUTION_ROADMAP.md) §4.9.1).
 >
 > 2026-12-21 Owner Decision R2 Q1~Q7이 확정돼 §2 BLOCKING_NOW는
 > 해소됐다. 이 문서는 확정 기록과 남은 기술 의존성을 함께 둔다.
@@ -13,16 +12,12 @@
 > 코드·SQL·Swift·CI 변경은 이 문서의 범위가 아니며, 실제 SMS/APNs 등
 > 외부 공급자 연동은 R8, 공식 Phase 4/Gate 판정은 R9다.
 >
-> **준비 판정: 정책 입력 확보, 착수 게이트는 유지.** Q1~Q7 확정으로
-> Codex는 추가 문서 통합 없이 R2 구현 입력을 갖췄다. 실제
-> R2-A~R2-E 구현 착수는 로드맵 선행 조건인 R1 `LOCAL_COMPLETE`와
-> B6 outbox·토큰 계약 확정을 모두 갖춘 뒤다
-> ([06](06_EXECUTION_ROADMAP.md) §4.9 R2 행,
-> [r1-contract-handoff.md](r1-contract-handoff.md) §6). Owner가
-> R1 완료 전 병렬 착수를 별도로 승인하면 그 승인을 이 문서에
-> 기록한 뒤에만 앞당긴다. 정책에 의존하지 않는 R2-0(§4) 준비
-> 작업은 시작할 수 있다. R1 전체 `LOCAL_COMPLETE`와 B6 공식
-> 완료를 이 문서로 승격하지 않는다.
+> **준비 판정: 착수 게이트 충족(이 R1-E PR 병합 후).** Q1~Q7 확정,
+> R1-A~R1-D 실행 증거, R2-0 B6 로컬 outbox·토큰 계약(PR #88),
+> 초대 토큰 운반 방식 A(URL fragment, 2026-12-22 Owner 확정)까지
+> 갖췄다. 이 PR 병합 후 R2-A 구현을 착수할 수 있다
+> ([06](06_EXECUTION_ROADMAP.md) §4.9 R2 행·§4.9.1). 공식 B6 완료,
+> Phase 4 진입, Gate 2/3 GO가 아니며 실제 SMS/APNs는 R8이다.
 
 읽는 법: 확정 정책의 정본은 최신 Owner Decision(D/Q/OD)과
 [01_PRODUCT_SPEC.md](01_PRODUCT_SPEC.md),
@@ -145,7 +140,7 @@ Slice에 선행 포함**하고, 명시적 매칭 시작·예치·자격 검사�
 
 ### 1.3 R1 capability·account guard 재사용
 
-새 게이트를 만들지 않는다. main `fd026cc`의 foundation 구현을
+새 게이트를 만들지 않는다. main `27bca14`의 foundation 구현을
 그대로 소비한다.
 
 - `reel_private.account_capability(account)`가 C-50 단일 출처다.
@@ -178,11 +173,15 @@ Slice에 선행 포함**하고, 명시적 매칭 시작·예치·자격 검사�
   Edge 경계에 관계 인가 투영을 추가하는 것이지 새 공개 URL
   경로를 여는 것이 아니다
   (`infrastructure/foundation/PROFILE_ONBOARDING_HANDOFF.md` Photos 절).
-- outbox 테이블(`reel_private.outbox`, recipient+epoch, unique
-  identity)은 있으나 dispatch·lease·fence·worker 인증은 비활성이다
-  (`infrastructure/foundation/README.md` Boundaries). B6 공식
-  상태는 NOT_STARTED이며, R2 생산자 전에 §4 R2-0에서 로컬 계약을
-  고정한다. 이는 Owner 정책 질문이 아니라 기술 작업이다.
+- outbox·토큰 로컬 계약은 R2-0(PR #88, head `4f91938`, 체크
+  16/16 success)으로 고정됐다: durable outbox lease·fence·ack 분리,
+  초대 토큰 digest 저장·7일·단일 소비·재발급, 암호화 전달 의도,
+  인박스 투영(`infrastructure/foundation/FORMATION_FOUNDATION_HANDOFF.md`).
+  PR #89 Foundation 업그레이드 회귀도 통과했다. 공식 B6 상태는
+  여전히 NOT_STARTED이며 worker 정식 신원·복구·APNs fence는
+  Gate 2/R8 잔여다. R2 생산자는 이 primitive를 소비하되 관계 인가
+  wrapper를 R2-A에서 구현한다(계정 접근만으로 Formation 인가가
+  되지 않는다).
 
 ### 1.4 실제 SMS/APNs 없이 테스트 가능한 초대 전달 경계
 
@@ -217,7 +216,7 @@ Slice에 선행 포함**하고, 명시적 매칭 시작·예치·자격 검사�
 
 | 충돌 | 해소 |
 |---|---|
-| [06](06_EXECUTION_ROADMAP.md) §2·§4.9.1은 R1-B 진행 중으로 기록하나 main `fd026cc`에 PR #83이 병합됐다. R1-C는 병렬 진행 중(Owner 지시) | R1-B 완료를 전제하되 R1 전체 `LOCAL_COMPLETE`는 아니다(R1-C/D/E 잔여). 이 문서가 06을 갱신하지 않으며, R1-E 정합화에서 반영한다 |
+| [06](06_EXECUTION_ROADMAP.md) 구판은 R1-B 진행 중으로 기록했으나 PR #83/#86/#89가 병합됐다 | R1-E 정합화로 해소: R1-A~R1-D 인수 충족, 이 PR 병합 시 R1 `LOCAL_COMPLETE`(06 §4.9.1). Owner 승인 잔여는 R2-E/R2-F 이관 |
 | R2 조건 범위: 05 4-4/06 R2 행은 초안까지, Owner 지시는 승인 포함 | §1.1대로 승인까지 선행 포함, 시작·예치는 R4. 공식 Task 완료로 표시하지 않는다 |
 | Swift `OnboardingService` 단일 프로토콜: `register`가 팀원을 반환하고, `member(forPhoneKey:)` 연락처 회원 조회, 전화번호를 식별자로 사용, `isMember` 노출, `teammateDays/saveMyDays` 개인 일정, `savePlan`이 상대 팀 찾기를 시작, `activityIdeas` AI 추천, `MeetingPlace` 좌표 보유 | 전부 정본과 충돌하는 교체 대상이다. R2-E에서 도메인 서비스(Invite/Team/Safety/Push)로 분리하고, 식별자는 불투명 UUID, 개인 일정·연락처 조회·AI 추천은 연결하지 않는다. 화면(UI)과 디자인은 `ios/` 정본을 유지한다(OD-17) |
 | Swift 단일 팀·호스트 plan 전제(`HostPlan`, `waitForHostPlan`)와 Home 슬롯 상태 | 복수 팀(≤4) 서버 상태 투영으로 교체한다. 팀별 단계는 서버가 반환하고 클라이언트 슬롯이 정본이 아니다 |
@@ -227,7 +226,7 @@ Slice에 선행 포함**하고, 명시적 매칭 시작·예치·자격 검사�
 | COND-01 `schedule:{...}` 미정의, `activity_ids` 전제 vs Swift 자유 입력 활동과 날짜만 선택 | R2 Q4-A/Q6-B로 날짜+1시간 단위 구간·Asia/Seoul·활동 직접 입력 최대 5개/20자·지역 코드 또는 anywhere로 고정한다. DTO는 이 의미로 정합화한다 |
 | TEAM-13은 Friendship 존재를 전제하나 Friendship 생산자는 R6(만남 확인 후 상호 호감) | R2에서는 구현하지 않는다(§3). seed fixture로만 존재하는 관계를 제품 경로로 만들지 않는다 |
 | 공식 Phase 4 진입 차단으로 남은 OD-11(AI)과 환영 크레딧 지급 Task 배치(OWNER_ACTION) | R2 로컬 Slice는 공식 Phase 4 진입이 아니므로 AI 추천·환영 크레딧을 범위에서 제외하고 차단을 완화하지 않는다([05](05_MIGRATION_PLAN.md) §7 말미). 공식 게이트 전 결정은 그대로 남는다 |
-| foundation README의 B6 GLOBAL_BLOCKER(outbox lease/fence/auth)와 R2 생산자 필요 | R2-0에서 로컬 계약만 고정하고 Gate 2 전 B6 공식 완료를 주장하지 않는다 |
+| foundation README의 B6 GLOBAL_BLOCKER(outbox lease/fence/auth)와 R2 생산자 필요 | R2-0(PR #88)으로 로컬 계약 고정 완료. Gate 2 전 B6 공식 완료를 주장하지 않으며 worker 정식 신원·복구는 잔여다 |
 
 ## 2. Owner Decision 확정 기록 (2026-12-21, BLOCKING_NOW 해소)
 
@@ -344,7 +343,7 @@ R1 Q1~Q6(2026-12-21)과 구분하며, 충돌하는 이전 제안·잔여 표기�
 | 매칭 시작·예치 승인 결합, 조건 승인 유효기간·만료 수치, 날짜·시간대 추천 알고리즘, 점수 입력 경계(목적 필드 자체는 Q4-A로 제외 확정) | R3/R4 전(OD-01/04/09) | 승인 완료 상태까지만 저장. 시작 버튼·예치 상태 없음 |
 | 환영 크레딧 지급 Task 배치, 크레딧 수치 | R3 전(OWNER_ACTION 유지) | 지급 없음. 공식 Phase 4 차단 표기 유지 |
 | AI 활동 추천·AI 사진 공개(OD-11/07) | R8 전, 공식 Phase 4 진입 전 | 연결하지 않음. 활동은 Q4-A 직접 입력만 사용 |
-| 초대 rate-limit·열거 제한 수치, 전화번호 보존 기간 수치, receipt/outbox TTL | Gate 2/R8 전(PSD-07, B9). 단 원문 저장 위치·암호화·접근 주체·삭제 트리거·열거 방지 메커니즘은 R2-A 스키마를 좌우하므로 착수 전 고정한다(r1 handoff §6) | 수치는 설정으로 분리하고 로컬 값을 제품 정책으로 승격하지 않음. 최소 경계는 §3.2 |
+| 초대 rate-limit·열거 제한 수치, 전화번호 보존 기간 수치, receipt/outbox TTL | Gate 2/R8 전(PSD-07, B9). 원문 저장 위치·암호화·삭제 트리거는 R2-0 .006 암호화 전달 의도로 고정됐고(합성 runtime key), 공개 endpoint 열거 방지·rate-limit 메커니즘 구현은 R2-A 범위다. 생산 키 보관·보존 기간·실제 수집은 Gate 2/R8 잔여 | 수치는 설정으로 분리하고 로컬 값을 제품 정책으로 승격하지 않음. 최소 경계는 §3.2 |
 | 신고 사유 분류·운영 심사 워크플로, 단일 신고 단절 범위 | 운영 콘솔 Slice 전(R-36) | 제출·본인 상태 조회까지만. 전파는 R2 Q5-B 범위만 |
 | 웹 초대 랜딩·가입·앱 핸드오프, 웹 수락 범위(OD-19) | R7 전(B7) | anon 미리보기 계약만 로컬 구현. 웹 표면 없음 |
 | 유니버설 링크·Bundle ID·APNs topic·실제 SMS/APNs | R8 프로비저닝 승인 후 | §1.4 fake 경계와 로컬 딥링크 큐까지만 |
@@ -352,28 +351,31 @@ R1 Q1~Q6(2026-12-21)과 구분하며, 충돌하는 이전 제안·잔여 표기�
 
 ### 3.2 TECHNICAL (Codex가 구현 중 결정 가능)
 
-- **B6 로컬 계약(R2-0)**: B6는 NOT_STARTED인 별도 설계
-  패키지(worker 인증·토큰·장애 복구 포함)이며 R2-0이 이를
+- **B6 로컬 계약(R2-0 완료, PR #88)**: B6는 NOT_STARTED인 별도
+  설계 패키지(worker 인증·장애 복구 포함)이며 R2-0이 이를
   대체하지 않는다. R2-0 산출물은 로컬 생산자가 소비할 최소
-  계약으로 한정한다: outbox event 종류·unique identity
-  `(event_type, aggregate_id, revision/episode, recipient)`,
-  claim lease·fence token·recipient epoch 재검사, backoff·
-  deadletter의 로컬 설정값, 인박스 투영과 목적지 허용목록,
-  fake sender 포트, 초대 토큰 운반 경계(아래). worker 인증·
-  실제 토큰·장애 복구와 APNs installation fence의 공식 설계는
-  Gate 2 전 B6에 남기고, R2-0 계약은 Owner/Codex 기술 검토를
-  거쳐 B6 입력으로 승계한다. 수치는 설정으로 분리해 제품
-  정책으로 승격하지 않는다(RTD-06).
-- **초대 토큰 운반**: 03은 토큰을 알림 페이로드/URL에 넣지
-  말라고 하고 TEAM-01/03/04는 `link_url`/`invite_token` 입력을
-  전제한다. R2-0에서 운반 경계를 하나로 고정한다(예: 링크는
-  fragment로만 토큰을 운반하고 서버 로그·referrer에 남기지
-  않으며, 앱 딥링크와 인박스 수락은 불투명 초대 ID로 서버
-  상태를 재조회한다). Codex가 이 경계를 임의로 정하지 않는다.
-- **전화번호 최소 경계**: 원문은 발송 의도 저장소에만 분리
-  보관하고 암호화·접근 주체·삭제 트리거(만료·취소·종료 후
-  삭제)를 R2-A 전에 고정한다. 열거 방지는 균일 응답과
-  rate-limit 메커니즘으로 구현하고 수치만 설정으로 미룬다.
+  계약이다: outbox unique identity·claim lease·fence·recipient
+  epoch 재검사·ack 분리, 선택적 retry cap/backoff·deadletter,
+  암호화 전달 의도(합성 runtime key, 생산 키 보관 미확정), 인박스
+  투영과 목적지 허용목록, 초대 토큰 digest·세대·단일 소비.
+  worker 정식 신원·장애 복구와 APNs installation fence의 공식
+  설계는 Gate 2 전 B6에 남기고, R2-0 계약은 B6 입력으로
+  승계한다. 수치는 설정으로 분리해 제품 정책으로 승격하지
+  않는다(RTD-06). 공개 미리보기/수락 endpoint의 rate-limit·열거
+  방지 메커니즘 구현과 실행 검증은 R2-A 범위다.
+- **초대 토큰 운반 A(URL fragment, 2026-12-22 Owner 확정)**:
+  토큰은 초대 링크의 fragment로만 운반하고 path/query·알림
+  페이로드·서버 로그·referrer에 남기지 않는다. 클라이언트가
+  fragment를 추출해 보호된 요청 본문으로만 제출하며(명시적
+  수락은 인증된 요청), 앱 딥링크와 인박스 수락은 불투명 초대
+  ID로 서버 상태를 재조회한다. TEAM-01 `link_url`은 fragment를
+  포함한 링크, TEAM-03/04 `invite_token`은 본문 제출 값을 뜻한다.
+- **전화번호 최소 경계**: 원문은 R2-0 암호화 전달 의도 저장소에만
+  분리 보관한다(토큰과 함께 암호화, 세대 바인딩, 회전·취소·소비·
+  만료 시 삭제). 접근 주체는 R2-A 관계 인가 wrapper가 집행하고,
+  열거 방지는 균일 응답과 rate-limit 메커니즘으로 R2-A에서
+  구현하며 수치만 설정으로 미룬다. 생산 키 보관·보존 기간·실제
+  번호 수집은 Gate 2/R8 잔여다.
 - **토큰·대상 보호**: 초대 토큰 엔트로피·해시 저장·세대
   (generation) 교체, 전화번호 E.164 정규화·dedupe, 발송 의도
   저장소 분리, 응답 균일화와 rate-limit 메커니즘(T-08/T-10).
@@ -395,8 +397,8 @@ R1 Q1~Q6(2026-12-21)과 구분하며, 충돌하는 이전 제안·잔여 표기�
   서버 상태 재조회로 화면 복원. 디자인은 `ios/` 정본 유지.
 - **마이그레이션·테스트 기반**: R1-B migration 뒤 순차 번호,
   클린 설치와 전진 업그레이드 양쪽 검증, synthetic fixture와
-  test clock, 두 connection 동시성 barrier. R1-C 파일과 겹치는
-  `FoundationAPIClient`/세션 경계는 R1-C 병합 후에만 수정한다.
+  test clock, 두 connection 동시성 barrier. R1-C는 병합 완료라
+  `FoundationAPIClient`/세션 경계 수정 전제는 해소됐다.
 
 ## 4. Codex 작업 분할 및 의존성
 
@@ -410,24 +412,22 @@ R2-C→R2-D 순서의 stacked PR로만 발급하고, 병렬 작업은 코드
 
 | 패키지 | 내용 | 선행 | 병렬 가능 |
 |---|---|---|---|
-| R2-0 전달·인박스 경계 | outbox 생산자 계약, fake sender, 인박스 투영·읽음·목적지 검증, 오류/receipt 정합화 | 없음(정책 무관 부분) | 지금 시작 가능. R1-C와 파일 분리 |
-| R2-A 초대 | TEAM-01~06/08: 배치·링크·전화 발송 의도·미리보기·수락/거절·취소/재발송·수락자 목록·대기 조회 | R2 Q1-A/Q2-B/Q3-B+/Q7-B, R2-0, 착수 게이트 | R2-D와 병렬 가능(guard 잠금 규약 공유) |
+| R2-0 전달·인박스 경계 (**완료, PR #88 병합**) | outbox 생산자 계약, fake sender 경계, 인박스 투영·읽음·목적지 검증, 토큰 primitive | 없음 | 완료. 후속 패키지는 이 계약만 소비 |
+| R2-A 초대 (**착수 가능, 이 R1-E PR 병합 후**) | TEAM-01~06/08: 배치·링크(fragment 운반)·전화 발송 의도·미리보기·수락/거절·취소/재발송·수락자 목록·대기 조회, 공개 endpoint rate-limit·열거 방지, 관계 인가 wrapper | R2 Q1-A/Q2-B/Q3-B+/Q7-B, 토큰 운반 A, R2-0, R1 `LOCAL_COMPLETE` | R2-D와 병렬 가능(guard 잠금 규약 공유) |
 | R2-B 팀 형성·관리 | TEAM-07/09/10/12: 선택·복수 팀·목록·상세·탈퇴/해체 | R2-A 스키마, R2 Q3-B+/Q5-B/Q7-B | R2-C와 DTO 계약만 맞추면 병렬 가능하나 migration은 순차 |
 | R2-C 팀 프로필·조건 | TEAM-11, COND-01~03: 프로필, 조건 버전·승인/반려 | R2-B 팀 존재, R2 Q4-A/Q6-B | R2-D와 병렬 가능 |
 | R2-D 안전 | SAFETY-01~03: 신고·차단/해제·목록, Formation 가드 연결, 차단 시 기존 팀 자동 해체 | R2 Q5-B, R2-0, 착수 게이트 | R2-A와 병렬 가능. 가드 연결 지점은 R2-A/B와 합류 |
-| R2-E SwiftUI 연동 | Invite/Team/Safety/Push 서비스, Team/Home 화면 연결, 딥링크 큐 | R1-C 병합, R2-A~D DTO 동결 | 백엔드 진행 중 DTO mock으로 화면 상태 작업 가능 |
-| R2-F 통합 검증 | 로컬 E2E, 동시성·보안·회귀, 삭제 연쇄 결정 후 4-11 내부 부분 | R2-A~E | 없음(마지막) |
+| R2-E SwiftUI 연동 | Invite/Team/Safety/Push 서비스, Team/Home 화면 연결(일반 Home 연결 포함), 딥링크 큐, 사진 중단·응답 유실·네트워크 끊김 상태 반영 | R1-C 병합(완료), R2-A~D DTO 동결 | 백엔드 진행 중 DTO mock으로 화면 상태 작업 가능 |
+| R2-F 통합 검증 | 로컬 E2E, 동시성·보안·회귀, R1 이관 실제 UI 검증(사진 중단·응답 유실·revision 충돌·JWT 만료·네트워크 끊김), 삭제 연쇄 결정 후 4-11 내부 부분 | R2-A~E | 없음(마지막) |
 
 의존성 메모:
 
-- R1-B 병합으로 capability·guard·프로필 사진 경계는 사용
-  가능하다. Q1~Q7 정책 입력은 확보됐으나, 로드맵 선행 조건상
-  R2-A~R2-E 착수는 R1 `LOCAL_COMPLETE`와 B6 계약 확정 이후다.
-  Owner 병렬 착수 승인이 있으면 그 기록을 근거로 앞당기고,
-  PR 설명에 어느 게이트로 착수했는지 명시한다.
-- R2-E는 R1-C가 수정 중인 온보딩·세션 파일과 겹치므로 R1-C
-  병합 전에는 같은 파일을 수정하지 않는다. 백엔드 DTO가 바뀌면
-  R2-E mock을 함께 갱신한다.
+- 착수 게이트는 이 R1-E PR 병합으로 충족된다: R1
+  `LOCAL_COMPLETE`, R2-0 B6 로컬 계약, 토큰 운반 A. R2-A PR
+  설명에 이 게이트 근거를 명시한다. 공식 B6·Phase 4·Gate
+  완료로 표시하지 않는다.
+- R1-C는 병합 완료(PR #86)라 R2-E 파일 충돌 전제는 해소됐다.
+  백엔드 DTO가 바뀌면 R2-E mock을 함께 갱신한다.
 - 각 패키지는 독립 PR로 나누되 자동 병합하지 않는다. PR마다
   실행한 테스트와 실행하지 않은 것(실제 SMS/APNs, 실기기,
   공식 Gate)을 분리해 보고한다.
@@ -544,7 +544,7 @@ connection과 deterministic barrier로 양방향 순서를 모두
 
 - T-R2-23 초대 수신 딥링크가 가입 전후 phase에서 큐에 보관됐다가
   적절한 화면에서 한 번만 소비되고, 서버 상태 재조회 후에만
-  수락 화면을 보여준다. 토큰 운반은 R2-0에서 고정한 경계(fragment 등)만 따르고 전화번호를 URL·알림 페이로드에 싣지 않는다.
+  수락 화면을 보여준다. 토큰 운반은 확정된 fragment 방식만 따르고(path/query·로그·referrer 금지, 본문 제출) 전화번호를 URL·알림 페이로드에 싣지 않는다.
 - T-R2-24 복수 팀 목록·전환, 팀별 상태 표시, 수락자 선택,
   조건 승인 대기 상태가 서버 투영과 일치한다. 앱 재시작·
   재연결 후 복원된다.
@@ -554,13 +554,10 @@ connection과 deterministic barrier로 양방향 순서를 모두
 
 ## 6. 잔여 위험
 
-- **착수 게이트**: Q1~Q7 정책 입력은 확보됐으나 R1
-  `LOCAL_COMPLETE`와 B6 계약이 남았다. 게이트 전에는 R2-0과
-  DTO mock까지만 진행하고, §3 잔여 미결정 분기를 기본값으로
-  활성화하지 않는다.
-- **R1-C와의 충돌**: R1-C 병합 전 Swift 파일 동시 수정, DTO
-  변경으로 인한 재작업. R2-E 착수 시점을 R1-C 병합 뒤로 고정해
-  완화한다.
+- **착수 게이트**: 이 R1-E PR 병합으로 충족된다. §3 잔여
+  미결정 분기는 기본값으로 활성화하지 않는다.
+- **R1 이관 항목**: 일반 Home 연결과 중단·응답 유실 등 실제 UI
+  검증은 R2-E/R2-F 범위이며, 수행 전에는 완료로 표시하지 않는다.
 - **B3/B4/B9 미동결**: 관계 인가·오류 투영·사진 공개는 Gate 2
   전 최종 검토에서 바뀔 수 있다. R2 구현을 B4 동결이나 B3/B9
   완료 증거로 표시하지 않는다.

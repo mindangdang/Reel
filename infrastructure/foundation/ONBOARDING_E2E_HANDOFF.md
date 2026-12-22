@@ -1,5 +1,11 @@
 # R1-D → R1-E 실행 인수인계 (PARTIAL)
 
+> **R1-E 판정 메모 (2026-12-22):** 아래 실행 기록은 그대로 유지한다.
+> PARTIAL 항목(일반 Home 미연동, 중단·응답 유실 등 실제 UI 검증
+> NOT_RUN)은 Owner 승인으로 R2-E/R2-F에 이관됐고, R1 판정은
+> `docs/migration/06_EXECUTION_ROADMAP.md` §4.9.1을 따른다(이
+> R1-E PR 병합 시 R1 `LOCAL_COMPLETE`). 이관 항목은 PASS가 아니다.
+
 PR #89, main 기준 `3ef6fac99c9e4730d7c559ce0cb59f6e08e4726e` (#88).
 Owner Mac(macOS arm64)에서 Docker Engine 29.10.2, Supabase CLI 3.5.0, Xcode 27.3
 (`27C47`), iPhone 17 Simulator 및 iOS 27.3 (`24C64`)을 사용했다.
