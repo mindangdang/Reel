@@ -377,12 +377,14 @@ Local isolated PostgreSQL 16 with Supabase auth/storage stubs (roles
 unavailable locally, so real Auth/PostgREST/Edge HTTP evidence is
 CI-only and not claimed here.
 
-- Clean migration application `.001` through `.011`: PASS.
+- Clean migration application `.001` through `.012`: PASS (independent
+  PR #94 review re-ran clean, foundation/identity, and all DB suites).
 - `tests/foundation.sql`, `tests/identity.sql`: PASS.
 - `tests/invitation-db.mjs` with `.011` applied: 22/22 PASS (check
   count and assertions preserved).
 - `tests/team-db.mjs`: 22/22 PASS, after the invitation DB suite.
-- `tests/team-condition-db.mjs`: 27/27 PASS, after `team-db.mjs` (the
+- `tests/team-condition-db.mjs`: 28/28 PASS (27 at PR head plus the
+  `.012` review regression check), after `team-db.mjs` (the
   `local.sh test` order). Checks: grants/RLS/RPC privileges;
   TEAM-R2B-07 NULL hardening + anon preview; profile first
   write/projection/notify/both-member edit; profile CAS + grapheme
@@ -448,7 +450,11 @@ CI-only and not claimed here.
 | COND-R2C-08 | P2 | migration `.011`: block boundary; `.007` `formation_block` | Real R2-D block writer races safely with condition save/decide/read and cascades the Team | R2-C enforces denial/replay boundaries against block rows and the dissolve primitive revokes R2-C notices, but no block writer exists; block races verified with fixture rows under canonical guard locks only (transferred TEAM-R2B-01 boundary) | Insert a `formation_block` row for an active pair: R2-C access is denied, but the Team stays `active` until leave | R2-D implements SAFETY writer/cascade under the lock order in the R2-D contract above; no restore on unblock | Concurrent block vs save/decide/get, block during awaiting/approved, inbox revocation, exactly one disband notice |
 | COND-R2C-09 | P2 | migration `.011`: schedule/region/activity validation | Canonical region list, schedule bounds and minimums are product-frozen | Technical contracts only: region shape + broad exclusion (province `도` codes rejected), 31 dates/744 slots/today+366 bounds, current-hour slot counts as past, zero activities and empty day list storable. None is canonical policy | Save a condition with `days:[]`, zero activities, or a `경기도` region and observe the technical-contract outcome | R2-E/B4 (with Q13 recommendation policy) freezes region codes, schedule range/minimums and activity minimum, then replaces the bounds in a forward migration if they change | Boundary checks updated to the frozen values; R4 matching-start revalidation of empty/all-past schedules |
 
-No unresolved R2-C-owned P0/P1 remains. COND-R2C-04 was the only P1
-found in independent review and is fixed in `.011` with regression
+| COND-R2C-10 | P1 | migration `.011`: `team_condition_consistent` (PR #94 review finding, FIXED in `.012`) | Deferred consistency judges every affected Team; a state row never moves Teams | Direct SQL moved `team_condition_state` to another Team (version prepared there) and committed, leaving the source Team with versions but no state row and permanently breaking its condition writes. The deferred trigger judged only the NEW Team | Insert version+author approval for Team B, update Team A's state row to `team_id=B`; commit succeeded pre-fix | FIXED in `.012`: deferred trigger judges OLD and NEW Teams; write guard rejects state `team_id` change | DB suite review check asserts 23514 and source state intact; PASS |
+| COND-R2C-11 | P1 | migration `.011`: `team_condition_write_guard` + `team_condition_consistent` (PR #94 review finding, FIXED in `.012`) | No approval evidence can be fabricated for a superseded version, including under concurrency | A peer approval inserted by a direct writer while v1 was latest committed after a concurrent transaction committed v2, completing approval evidence for superseded v1 (statement-time latest check TOCTOU) | Session 1 inserts peer approval on v1 and holds the transaction; session 2 saves v2 and commits; session 1 commits successfully pre-fix | FIXED in `.012`: deferred trigger re-checks at commit that an inserted approval still belongs to the maximum version; public decide is lock-serialized and unaffected | DB suite review check reproduces the interleaving and asserts commit 23514 with v1 approvals unchanged; PASS |
+
+No unresolved R2-C-owned P0/P1 remains. COND-R2C-04 was fixed in `.011`, and the
+PR #94 independent review found COND-R2C-10/11 in the same class,
+fixed forward-only in `.012` (`.001`~`.011` unchanged) with regression
 checks; COND-R2C-08 is the transferred R2-D boundary and blocks R2-D
 completion, not R2-C local completion.

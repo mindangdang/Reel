@@ -1436,5 +1436,54 @@ await check('race: response-loss retry and concurrent same-key save', async () =
   leave(A, teamId);
 });
 
+// Review hardening (.012): the deferred consistency trigger judges
+// both Teams of a state-row move, and an approval inserted while its
+// version was latest cannot commit after a newer version supersedes it.
+await check('review: state cannot move teams, superseded approval cannot commit', async () => {
+  const {A, B, teamId} = freshTeam('ReviewMove');
+  const C = makeAccount('ReviewMovePartner', {photo: true});
+  const otherTeamId = makeTeam(A, C).teamId;
+  const v1 = saveCondition(A, teamId, 0).condition;
+  // Moving the state row to another Team (with a version prepared
+  // there) must not leave the source Team with versions but no state.
+  const movedId = id();
+  expectSqlState(() => sql(`begin;
+    insert into reel_private.team_condition_version(
+      id,team_id,version,author,schedule,activities,region_code,anywhere)
+    values ('${movedId}','${otherTeamId}',1,'${A.id}',
+      ${jsonLit(schedule())},'[]'::jsonb,null,true);
+    insert into reel_private.team_condition_approval(
+      condition_version_id,team_id,member,decision)
+    values ('${movedId}','${otherTeamId}','${A.id}','approved');
+    update reel_private.team_condition_state
+      set team_id='${otherTeamId}', current_version_id='${movedId}'
+      where team_id='${teamId}';
+    commit;`), '23514');
+  assert.equal(conditionRow(teamId).version, 1);
+  assert.equal(conditionRow(teamId).state, 'awaiting_peer');
+  assert.equal(conditionRow(otherTeamId), null);
+  // A peer approval inserted by a direct writer while v1 is latest
+  // cannot commit after the author saves v2: no fabricated approval
+  // evidence for the superseded version.
+  const direct = session('reel-cond-superseded-approval');
+  try {
+    await direct.send('begin');
+    await direct.send(`insert into reel_private.team_condition_approval(
+      condition_version_id,team_id,member,decision)
+      values ('${v1.conditionVersionId}','${teamId}','${B.id}','approved')`);
+    const v2 = saveCondition(A, teamId, 1, {activities: ['새조건']}).condition;
+    assert.equal(v2.version, 2);
+    await assert.rejects(direct.send('commit'), /SQLSTATE=23514/);
+  } finally {
+    await direct.close();
+  }
+  assert.equal(conditionRow(teamId).version, 2);
+  assert.equal(conditionRow(teamId).state, 'awaiting_peer');
+  assert.equal(conditionRow(teamId).approvals, 2);
+  assert.equal(getCondition(B, teamId).draft.myDecision, null);
+  leave(A, teamId);
+  leave(A, otherTeamId);
+});
+
 restoreRates();
 console.log('R2-C team condition DB functional/security/concurrency PASS');
