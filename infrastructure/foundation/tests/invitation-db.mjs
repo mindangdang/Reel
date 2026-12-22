@@ -435,7 +435,7 @@ await check('link create, preview, accept, disclosure, photo and withdraw', asyn
   assert.equal(respond(B, token, 'accept', acceptKey).acceptanceId,
     accepted.acceptanceId);
   assert.equal(respond(B, token, 'accept').acceptanceId, accepted.acceptanceId);
-  expectSqlState(() => respond(B, token, 'decline'), 'PT409');
+  assert.equal(respondRaw(B, token, 'decline').envelope.error.code, 'INVITE_ALREADY_RESPONDED');
   previewError(token);
 
   const listed = acceptances(A, firstLink.inviteBatchId);
@@ -464,7 +464,7 @@ await check('link create, preview, accept, disclosure, photo and withdraw', asyn
   assert.equal(waitStatus(B, firstLink.inviteBatchId).state, 'withdrawn');
   expectSqlState(() => rpc(A,
     'select public.formation_photo_access($1::uuid)', [B.photoId]), 'PT404');
-  expectSqlState(() => respond(B, token, 'accept'), 'PT409');
+  assert.equal(respondRaw(B, token, 'accept').envelope.error.code, 'INVITE_ALREADY_RESPONDED');
   await drainWorker();
 });
 
@@ -496,7 +496,7 @@ await check('decline, individual cancel, reissue, resend and expiry', async () =
   const declinedToken = tokenFromLink(declinedLink.linkUrl);
   assert.equal(respond(C, declinedToken, 'decline').state, 'declined');
   previewError(declinedToken);
-  expectSqlState(() => respond(C, declinedToken, 'accept'), 'PT409');
+  assert.equal(respondRaw(C, declinedToken, 'accept').envelope.error.code, 'INVITE_ALREADY_RESPONDED');
 
   const cancelledLink = createLink();
   const cancelledToken = tokenFromLink(cancelledLink.linkUrl);
@@ -786,8 +786,8 @@ await check('selection consumes one acceptance and batch remains open', async ()
   assert.equal(acceptanceRow(firstAccepted.acceptanceId).state, 'selected');
   assert.equal(acceptanceRow(secondAccepted.acceptanceId).state, 'waiting');
   assert.equal(batches(A, sent.inviteBatchId)[0].state, 'open');
-  expectSqlState(() => rpc(B, 'select public.invite_withdraw($1::uuid,$2::uuid)',
-    [firstAccepted.acceptanceId, key()]), 'PT409');
+  rpcError(B, 'select public.invite_withdraw($1::uuid,$2::uuid)',
+    [firstAccepted.acceptanceId, key()], 409, 'INVALID_STATE');
   manage(A, 'close_unselected', sent.inviteBatchId);
   assert.equal(acceptanceRow(firstAccepted.acceptanceId).state, 'selected');
   assert.equal(acceptanceRow(secondAccepted.acceptanceId).state, 'not_selected');
@@ -1088,12 +1088,91 @@ await check('same idempotency key with different payload conflicts', async () =>
   const token = tokenFromLink(link.linkUrl);
   const respondKey = key();
   assert.equal(respond(B, token, 'accept', respondKey).state, 'waiting');
-  expectSqlState(() => respond(B, token, 'decline', respondKey), 'PT422');
+  assert.equal(respondRaw(B, token, 'decline', respondKey).envelope.error.code,
+    'IDEMPOTENCY_KEY_CONFLICT');
 
   const manageKey = key();
   manage(A, 'close_unselected', link.inviteBatchId, null, null, manageKey);
   expectSqlState(() => manage(A, 'cancel_batch', link.inviteBatchId,
     null, null, manageKey), 'PT422');
+  await drainWorker();
+});
+
+await check('review: null action never mutates and duplicate token replay keeps acceptance DTO', async () => {
+  const first = createLink();
+  const token = tokenFromLink(first.linkUrl);
+  expectSqlState(() => rpc(B, 'select public.invite_respond($1,null,$2::uuid)',
+    [token, key()]), 'PT422');
+  expectSqlState(() => rpc(A,
+    'select public.invite_manage(null,$1::uuid,null,null,$2::uuid,$3)',
+    [first.inviteBatchId, key(), secretKey]), 'PT422');
+  assert.equal(invitationRow(first.invitationId).state, 'open');
+  assert.equal(acceptances(A, first.inviteBatchId).length, 0);
+  const original = respond(B, token, 'accept');
+  const alias = createLink();
+  const aliasToken = tokenFromLink(alias.linkUrl);
+  const aliasKey = key();
+  const initial = respond(B, aliasToken, 'accept', aliasKey);
+  assert.equal(initial.acceptanceId, original.acceptanceId);
+  assert.deepEqual(respond(B, aliasToken, 'accept', aliasKey), initial);
+  assert.equal(respond(B, aliasToken, 'accept').acceptanceId, original.acceptanceId);
+  assert.equal(respondRaw(C, aliasToken, 'accept').envelope.error.code, 'INVITE_INVALID');
+  sql(`select reel_private.change_account_guard('${A.id}', true)`);
+  try {
+    assert.equal(respondRaw(B, aliasToken, 'accept', aliasKey)
+      .envelope.error.code, 'INVITE_INVALID');
+    expectSqlState(() => rpc(B, 'select public.formation_photo_access($1::uuid)',
+      [A.photoId]), 'PT404');
+  } finally {
+    sql(`select reel_private.change_account_guard('${A.id}', false)`);
+  }
+  assert.equal(respond(B, aliasToken, 'withdraw').state, 'withdrawn');
+  assert.equal(invitationRow(first.invitationId).state, 'withdrawn');
+  assert.equal(invitationRow(alias.invitationId).state, 'withdrawn');
+  await drainWorker();
+});
+
+await check('review: blocked previews and responses, invalid member IDs and receipt conflicts are bounded', async () => {
+  const link = createLink();
+  const token = tokenFromLink(link.linkUrl);
+  sql(`insert into reel_private.formation_block(blocker,blocked)
+    values ('${B.id}','${A.id}')`);
+  try {
+    rpcError(B, 'select public.invite_preview($1)', [token], 404, 'INVITE_INVALID');
+    setRate('invite_respond_actor', 2, 60);
+    for (let i = 0; i < 2; i++)
+      assert.equal(respondRaw(B, token, 'accept').envelope.error.code, 'INVITE_INVALID');
+    assert.equal(respondRaw(B, token, 'accept').envelope.error.code, 'RATE_LIMITED');
+  } finally {
+    sql(`delete from reel_private.formation_block
+      where blocker='${B.id}' and blocked='${A.id}'`);
+    highRates();
+  }
+  setRate('invite_respond_actor', 1, 60);
+  rpcError(C, 'select public.invite_respond_member($1::uuid,$2,$3::uuid)',
+    [id(), 'accept', key()], 404, 'INVITE_INVALID');
+  assert.equal(respondRaw(C, token, 'accept').envelope.error.code, 'RATE_LIMITED');
+  highRates();
+  const receiptKey = key();
+  respond(B, token, 'accept', receiptKey);
+  setRate('invite_respond_actor', 1, 60);
+  assert.equal(respondRaw(B, token, 'decline', receiptKey)
+    .envelope.error.code, 'IDEMPOTENCY_KEY_CONFLICT');
+  assert.equal(respondRaw(B, token, 'accept', receiptKey)
+    .envelope.error.code, 'RATE_LIMITED');
+  highRates();
+  manage(A, 'cancel_batch', link.inviteBatchId);
+  await drainWorker();
+});
+
+await check('review: phone send receipt reflects terminal state', async () => {
+  const phone = syntheticPhone(16);
+  const phoneKey = key();
+  const initial = sendPhones(A, [phone], phoneKey);
+  manage(A, 'cancel_batch', initial.inviteBatchId);
+  const replay = sendPhones(A, [phone], phoneKey);
+  assert.equal(replay.results[0].invitationId, initial.results[0].invitationId);
+  assert.equal(replay.results[0].state, 'cancelled');
   await drainWorker();
 });
 
