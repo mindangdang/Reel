@@ -36,6 +36,11 @@ enabled = true
 # The function checks the actual user JWT through the live-session RPC.
 verify_jwt = false
 
+[functions.invitation]
+# The function forwards the actual user JWT to the DB RPC and only injects
+# the server runtime secret key.
+verify_jwt = false
+
 [realtime]
 enabled = false
 

@@ -21,9 +21,15 @@ Deno.serve(async(req)=>{
   if(!authorization?.startsWith("Bearer "))return err(401,"UNAUTHENTICATED");
   const base=Deno.env.get("SUPABASE_URL")!,publicKey=Deno.env.get("SUPABASE_ANON_KEY")!,service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const access=async()=>{
-   const r=await fetch(base+"/rest/v1/rpc/profile_photo_access",{method:"POST",
+   let r=await fetch(base+"/rest/v1/rpc/profile_photo_access",{method:"POST",
     headers:{apikey:publicKey,authorization,"content-type":"application/json"},
     body:JSON.stringify({p_photo_id:id,p_action:action})});
+   if(action==="read"&&r.status===404){
+    // Formation relationship read only; upload remains own-photo only.
+    r=await fetch(base+"/rest/v1/rpc/formation_photo_access",{method:"POST",
+     headers:{apikey:publicKey,authorization,"content-type":"application/json"},
+     body:JSON.stringify({p_photo_id:id})});
+   }
    if(!r.ok){
     const b=await r.json().catch(()=>({}));
     const code=["RESOURCE_NOT_FOUND","ACCOUNT_RESTRICTED","PHOTO_REAUTH_REQUIRED","UNAUTHENTICATED"].includes(b.message)
