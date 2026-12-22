@@ -25,7 +25,11 @@ another stack or set remote Docker context. Never copy local keys into git.
 invitation implementation, lock order, R2-B consumption contract, and
 unresolved issues are in [INVITATION_HANDOFF.md](INVITATION_HANDOFF.md).
 Use `bash infrastructure/foundation/local.sh upgrade-r2a` for the immediate
-`.006` to `.007` forward-upgrade check.
+`.006` to `.007` forward-upgrade check. R2-B team formation
+(TEAM-07/09/10/12), its lock order, R2-C/R2-D consumption contracts and
+unresolved issues are in [TEAM_FORMATION_HANDOFF.md](TEAM_FORMATION_HANDOFF.md);
+use `bash infrastructure/foundation/local.sh upgrade-r2b` for the immediate
+`.008` to `.009` forward-upgrade check.
 `pgcrypto` is the sole added extension; verify its installed version with
 `select extversion from pg_extension where extname='pgcrypto';` on the local DB.
 
