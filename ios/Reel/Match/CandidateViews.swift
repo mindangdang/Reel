@@ -118,7 +118,7 @@ struct CandidatesView: View {
             Button(tr("넘어가기")) { onSubmit([]) }
             Button(tr("취소"), role: .cancel) {}
         } message: {
-            Text(tr("크레딧은 줄지 않아요. 다음 후보를 다시 찾아 드려요."))
+            Text(tr("맡긴 크레딧은 그대로 있어요. 다음 후보를 다시 찾아 드려요."))
         }
         .onAppear { if shown == nil { shown = round.teams.first?.id } }
         .onChange(of: shown) {
@@ -558,17 +558,21 @@ struct MatchedView: View {
         TeamPage(title: tr("매칭됐어요!"), subtitle: tr("먼저 \(other.name) 팀의 두 사람을 만나 봐요.\n카드를 다 보면 방이 열려요."), showsText: showsText) {
             VStack(spacing: 26) {
                 ZStack {
-                    // 카드 뒤에서 번지는 색 없는 빛
-                    Circle()
-                        .fill(RadialGradient(colors: [ReelBrand.glow.opacity(0.3), ReelBrand.glow.opacity(0)], center: .center, startRadius: 0, endRadius: 190))
-                        .frame(width: 380, height: 380)
-                        .scaleEffect(blooms ? 1 : 0.5)
-                        .opacity(blooms ? 1 : 0)
                     card(photos: other.members.map(\.photo), title: other.name, turn: theirsTurn, side: 1)
                     card(photos: [me, mate], title: myTeam, turn: mineTurn, side: -1)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 270)
+                // 카드 뒤에서 번지는 색 없는 빛. 화면 안쪽 폭(354pt)보다 넓어서 뒤에 깔기만 하고 자리 계산에서는 뺀다.
+                // 같은 묶음에 넣으면 내용이 380pt로 넓어져 글과 카드가 12pt 오른쪽으로 밀린다(2026-12-22 사용자 지적, 화면으로 잼).
+                .background {
+                    Circle()
+                        .fill(RadialGradient(colors: [ReelBrand.glow.opacity(0.3), ReelBrand.glow.opacity(0)], center: .center, startRadius: 0, endRadius: 190))
+                        .frame(width: 380, height: 380)
+                        .scaleEffect(blooms ? 1 : 0.5)
+                        .opacity(blooms ? 1 : 0)
+                        .allowsHitTesting(false)
+                }
 
                 Text(verbatim: myTeam.isEmpty ? other.name : "\(myTeam) × \(other.name)")
                     .font(.title3.weight(.heavy))
@@ -635,15 +639,10 @@ struct MeetMembersView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 지금 가운데 있는 사람
     @State private var shown: String?
-    /// 옆으로 넘긴 정도 (0: 첫 사람, 1: 둘째 사람). 넘기는 중에는 소수다.
-    @State private var page: CGFloat = 0
     /// 한 번이라도 가운데에 와서 본 사람
     @State private var seen: Set<String> = []
     /// "다음 사람 보기"로 카드가 옮겨 가는 중. 그동안 단추를 한 번 더 눌러도 채팅으로 넘어가지 않는다.
     @State private var isMoving = false
-
-    /// 카드끼리 겹치는 폭 (후보 카드와 같다)
-    private static let overlap: CGFloat = 46
 
     private var current: MatchPerson? { team.members.first { $0.id == shown } ?? team.members.first }
     /// 아직 못 본 사람. 지금 가운데 있는 사람은 본 것으로 친다.
@@ -651,8 +650,6 @@ struct MeetMembersView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let cardHeight = min(430, max(250, proxy.size.height - 184))
-            let cardWidth = (cardHeight * 320 / 430).rounded()
             ScrollView {
                 VStack(spacing: 0) {
                     VStack(spacing: 10) {
@@ -665,29 +662,7 @@ struct MeetMembersView: View {
                     }
                     .padding(.horizontal, 24)
 
-                    ScrollView(.horizontal) {
-                        HStack(spacing: -Self.overlap) {
-                            ForEach(Array(team.members.enumerated()), id: \.element.id) { index, person in
-                                card(person, away: CGFloat(index) - page, isFirst: index == 0)
-                                    .frame(width: cardWidth, height: cardHeight)
-                                    .id(person.id)
-                            }
-                        }
-                        .scrollTargetLayout()
-                    }
-                    .scrollTargetBehavior(.viewAligned)
-                    .scrollPosition(id: $shown)
-                    .contentMargins(.horizontal, max(0, (proxy.size.width - cardWidth) / 2), for: .scrollContent)
-                    .scrollIndicators(.hidden)
-                    .scrollClipDisabled()
-                    .modifier(PageReader(page: $page, step: cardWidth - Self.overlap))
-
-                    VStack(spacing: 12) {
-                        if team.members.count > 1 { dots }
-                        Text(tr("톡 누르면 뒷면"))
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(.secondary)
-                    }
+                    MemberCards(team: team, width: proxy.size.width, cardHeight: min(430, max(250, proxy.size.height - 184)), shown: $shown)
                 }
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
@@ -714,8 +689,58 @@ struct MeetMembersView: View {
             .animation(.smooth(duration: 0.3), value: unseen == nil)
         }
         .onAppear { if shown == nil { shown = team.members.first?.id } }
+        .onChange(of: shown, initial: true) { _, id in if let id { seen.insert(id) } }
+    }
+}
+
+/// 상대 팀 사람들의 프로필 카드. 한 사람에 한 장이고 옆으로 밀어 오가며 본다. 톡 누르면 뒤집힌다.
+/// 방에 들어가기 전의 소개(MeetMembersView)와 방의 "프로필 보기"(MemberCardsSheet)가 함께 쓴다.
+struct MemberCards: View {
+    let team: CandidateTeam
+    /// 카드가 놓이는 자리의 너비
+    let width: CGFloat
+    let cardHeight: CGFloat
+    /// 돌면서 나타나는 카드. 처음에 가운데 서는 사람이고, 없으면 첫 사람이다.
+    var first: String?
+    /// 지금 가운데 있는 사람
+    @Binding var shown: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 옆으로 넘긴 정도 (0: 첫 사람, 1: 둘째 사람). 넘기는 중에는 소수다.
+    @State private var page: CGFloat = 0
+
+    /// 카드끼리 겹치는 폭 (후보 카드와 같다)
+    private static let overlap: CGFloat = 46
+    private var cardWidth: CGFloat { (cardHeight * 320 / 430).rounded() }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView(.horizontal) {
+                HStack(spacing: -Self.overlap) {
+                    ForEach(Array(team.members.enumerated()), id: \.element.id) { index, person in
+                        card(person, away: CGFloat(index) - page)
+                            .frame(width: cardWidth, height: cardHeight)
+                            .id(person.id)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $shown)
+            // 처음 설 자리는 이것으로 정한다: `shown`에 둘째 사람을 넣고 열어도 첫 카드 앞에 멈춰 있었다(2026-12-22 시뮬레이터에서 확인).
+            .defaultScrollAnchor(first != nil && first == team.members.last?.id ? .trailing : .leading)
+            .contentMargins(.horizontal, max(0, (width - cardWidth) / 2), for: .scrollContent)
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            .modifier(PageReader(page: $page, step: cardWidth - Self.overlap))
+
+            VStack(spacing: 12) {
+                if team.members.count > 1 { dots }
+                Text(tr("톡 누르면 뒷면"))
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
         .onChange(of: shown, initial: true) { _, id in
-            if let id { seen.insert(id) }
             // 넘긴 정도를 읽지 못하는 iOS 17에서는 멈춘 자리만 안다.
             if #unavailable(iOS 18.0), let index = team.members.firstIndex(where: { $0.id == id }) {
                 withAnimation(.smooth(duration: 0.3)) { page = CGFloat(index) }
@@ -724,11 +749,11 @@ struct MeetMembersView: View {
     }
 
     /// 한 사람의 카드. 가운데에서 멀어질수록 가운데 쪽으로 돌아서고, 조금 작고 어두워진다.
-    private func card(_ person: MatchPerson, away: CGFloat, isFirst: Bool) -> some View {
+    private func card(_ person: MatchPerson, away: CGFloat) -> some View {
         let far = min(1, abs(away))
         let turn: Double = reduceMotion ? 0 : Double(max(-1.3, min(1.3, away))) * -0.62
         return ProfileCard(info: CandidateArt.info(for: person, in: team), allowsTurning: false, yaw: turn,
-                           isPaused: abs(away) > 0.97, skipsEntrance: !isFirst)
+                           isPaused: abs(away) > 0.97, skipsEntrance: person.id != (first ?? team.members.first?.id))
             .scaleEffect(1 - far * 0.1)
             .opacity(Double(1 - far * 0.42))
             // 옆에 걸친 카드는 손을 받지 않는다. 그 자리를 끌면 그대로 넘어간다.
@@ -747,5 +772,36 @@ struct MeetMembersView: View {
         }
         .animation(.rState, value: shown)
         .accessibilityHidden(true)
+    }
+}
+
+/// 방에서 상대 팀의 프로필 카드를 본다. "프로필 보기"를 누르면 첫 사람부터, 대화나 방 정보에서 얼굴을 누르면 그 사람부터 보인다.
+struct MemberCardsSheet: View {
+    let team: CandidateTeam
+    let first: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var shown: String?
+    /// 카드 아래의 점과 "톡 누르면 뒷면"이 차지하는 높이. 글씨를 키우면 함께 커진다.
+    @ScaledMetric(relativeTo: .footnote) private var caption: CGFloat = 38
+
+    init(team: CandidateTeam, first: String) {
+        self.team = team
+        self.first = first
+        _shown = State(initialValue: first)
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            GeometryReader { proxy in
+                MemberCards(team: team, width: proxy.size.width, cardHeight: min(430, max(250, proxy.size.height - caption)), first: first, shown: $shown)
+            }
+            Button { dismiss() } label: { OnboardingSecondaryLabel(title: tr("닫기"), isWide: true) }
+                .onboardingSecondaryButton()
+                .padding(.horizontal, 24)
+        }
+        .padding(.top, 30)
+        .padding(.bottom, 12)
+        .presentationDetents([.height(580)])
+        .presentationDragIndicator(.visible)
     }
 }

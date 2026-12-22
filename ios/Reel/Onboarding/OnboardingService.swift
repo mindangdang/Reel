@@ -21,6 +21,19 @@ enum OnboardingFailure: Error, Equatable {
     case rejected
     /// 팀을 하려던 친구가 그 사이 다른 사람과 팀이 됨
     case taken
+    /// 초대가 끝남(마감·취소·7일 지남). 받은 초대는 waitForInviterChoice가, 내가 보낸 초대는 nextAcceptance가 던진다.
+    case inviteEnded(InviteEnd)
+}
+
+/// 초대가 끝난 까닭 (2026-12-21 민준님 R2 Q1-A). 초대는 7일 동안 열려 있고, 끝날 때 남은 사람에게 한 번 알린다.
+/// 첫 팀이 생긴 것만으로는 끝나지 않는다: 초대한 사람은 같은 초대에서 팀을 더 만들 수 있다.
+enum InviteEnd: String, Equatable {
+    /// 초대한 사람이 팀원 고르기를 마쳤다
+    case closed
+    /// 초대한 사람이 초대를 취소했다
+    case cancelled
+    /// 7일 동안 팀이 정해지지 않았다
+    case expired
 }
 
 /// AI 프로필 사진 결과. kept는 본인 확인 사진과 같은 사람으로 판정된 것, dropped는 얼굴이 달라져서 버린 장수.
@@ -75,18 +88,31 @@ protocol OnboardingService: AnyObject {
     /// 다른 팀이 된 친구와 초대를 거절한 친구는 돌려주지 않는다. 수락해도 바로 팀이 되지 않는다 (2026-12-19 사용자 결정):
     /// 수락한 친구들이 화면에서 켜지고, 초대한 사람이 그중 한 명을 고른다(chooseTeammate).
     /// 오래 기다리는 호출이다. 화면을 떠나면 앱이 작업을 취소하니, 취소되면 바로 멈춰야 한다(waitForInviterChoice도 같다).
+    /// 이 초대로 팀이 되지 않은 채 7일이 지나면 inviteEnded(.expired)를 던진다. 앱은 "초대 기간이 끝났어요" 화면을 보여 준다.
+    /// 친구가 모두 답한 뒤에도 앱은 이 호출로 기다린다(새 수락은 없으니 끝날 때 던지기만 하면 된다). 남은 번호가 없다고 바로 돌아오면 안 된다.
     func nextAcceptance(excluding known: Set<String>) async throws -> String
-    /// 내 초대를 거절한 친구가 새로 생길 때까지 기다렸다가 그 친구의 번호를 돌려준다 (2026-12-20). known은 앱이 이미 답을 아는 번호들이다.
-    /// 오래 기다리는 호출이고, 취소되면 바로 멈춰야 한다. 거절을 알리지 않는 서버라면 끝없이 기다리면 된다(기본 동작).
+    /// 내 초대를 거절한 친구가 새로 생길 때까지 기다렸다가 그 친구의 번호를 돌려준다 (2026-12-20). known은 앱이 이미 거절로 아는 번호들이다.
+    /// 수락했다가 수락을 취소한 친구(withdrawAcceptance, R2 Q2-B)도 여기로 알려 준다: 다시 함께하려면 새 초대가 필요하니 앱은 거절과 똑같이 보여 준다.
+    /// 그래서 known에는 수락한 친구가 들어 있지 않다. 오래 기다리는 호출이고, 취소되면 바로 멈춰야 한다.
+    /// 거절을 알리지 않는 서버라면 끝없이 기다리면 된다(기본 동작).
     func nextDecline(excluding known: Set<String>) async throws -> String
-    /// 수락한 친구 가운데 한 명을 골라 팀을 만든다. 고르지 않은 친구들에게는 서버가 "다른 친구와 팀이 됐어요"라고 알린다.
-    /// 그 사이 그 친구가 다른 팀이 됐으면 taken.
+    /// 수락한 친구 가운데 한 명을 골라 팀을 만든다. 그 사이 그 친구가 다른 팀이 됐으면 taken.
+    /// 고르지 않은 친구들에게는 바로 알리지 않는다(2026-12-21 민준님 R2 Q1-A): 그 친구들은 계속 기다리고,
+    /// 초대가 끝날 때(고르기 마감·취소·7일 지남) 한 번 알린다(waitForInviterChoice가 inviteEnded를 던진다).
     func chooseTeammate(phone: String) async throws -> OnboardingTeammate
     /// 앱 알림으로 받은 초대에 답한다. 수락하면 초대한 친구의 화면에서 내가 켜진다.
+    /// 거절하면 초대한 친구의 화면에 "어렵대요"로 보이고, 다시 함께하려면 새 초대가 필요하다(R2 Q2-B).
     func answerInvite(token: String, accept: Bool) async throws
-    /// 내가 수락한 초대의 결과를 기다린다. 초대한 친구가 나를 고르면 그 친구를 돌려주고, 다른 사람을 골랐으면 taken.
+    /// 내가 수락한 초대의 결과를 기다린다. 초대한 친구가 나를 고르면 그 친구를 돌려준다.
+    /// 초대한 친구가 다른 사람을 골라도 초대가 열려 있는 동안은 계속 기다린다. 초대가 끝나면 inviteEnded(까닭)를 던진다.
+    /// (예전 서버처럼 taken을 던지면 앱은 마감(closed)으로 본다.)
     func waitForInviterChoice(token: String) async throws -> OnboardingTeammate
-    /// 팀 프로필(이름·소개)을 저장한다.
+    /// 팀이 되기 전에 수락을 취소한다(R2 Q2-B). 초대한 친구의 화면에서 내가 빠진다. 다시 함께하려면 새 초대가 필요하다.
+    func withdrawAcceptance(token: String) async throws
+    /// 내가 보낸 초대를 모두 취소한다. phones는 sendInvites에 넘긴 번호들이다.
+    /// 아직 답하지 않은 친구의 초대 링크는 더 열리지 않고, 이미 수락한 친구에게는 "초대를 취소했어요"라고 한 번 알린다.
+    func cancelInvites(phones: [String]) async throws
+    /// 팀 프로필(이름·소개·팀 사진)을 저장한다. 사진은 넣지 않아도 된다(nil). 나중에 고치는 것은 MeetService.updateTeam이다.
     func saveTeam(_ team: TeamProfile) async throws
     /// 팀원이 이미 골라 둔 되는 날. 아직 고르지 않았으면 비어 있다.
     /// 날짜는 이 기기의 시간대에서 그날 0시(Calendar.current.startOfDay)로 맞춰서 준다. 화면이 그 값과 같은지로 견준다.
@@ -120,6 +146,9 @@ extension OnboardingService {
         try await Task.sleep(for: .seconds(86_400))
         throw OnboardingFailure.failed
     }
+    /// 아직 서버에 없는 일의 기본 동작: 연결 전 실패.
+    func withdrawAcceptance(token: String) async throws { throw OnboardingFailure.notConnected }
+    func cancelInvites(phones: [String]) async throws { throw OnboardingFailure.notConnected }
 }
 
 /// 서버 연결 전의 출시 빌드용. 가짜로 성공하는 일이 없도록 전부 막는다.

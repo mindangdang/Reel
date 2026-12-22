@@ -243,7 +243,7 @@ struct TeamSearchView: View {
 
     private var subtitle: String {
         switch pause {
-        case .missed: tr("크레딧은 줄지 않았어요.\n찾으면 알림으로 알려 드릴게요.")
+        case .missed: tr("맡긴 크레딧은 그대로 있어요.\n찾으면 알림으로 알려 드릴게요.")
         case .empty: tr("되는 날이나 만날 곳을 넓히면\n더 빨리 만날 수 있어요.")
         case nil: tr("찾으면 알림으로 알려 드릴게요.\n앱을 나가도 괜찮아요.")
         }

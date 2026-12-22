@@ -110,8 +110,13 @@ final class DemoOnboardingService: OnboardingService {
             try await Task.sleep(for: .seconds(3_600))
             throw OnboardingFailure.failed
         }
-        // 확인용: `-noaccept YES`로 실행하면 아무도 수락하지 않아서 기다리는 화면을 오래 볼 수 있다.
         #if DEBUG
+        // 확인용: `-sentend YES`로 실행하면 4초 뒤 내가 보낸 초대가 7일이 지나 끝난 것으로 본다("초대 기간이 끝났어요" 화면).
+        if UserDefaults.standard.bool(forKey: "sentend") {
+            try await Task.sleep(for: .seconds(4))
+            throw OnboardingFailure.inviteEnded(.expired)
+        }
+        // 확인용: `-noaccept YES`로 실행하면 아무도 수락하지 않아서 기다리는 화면을 오래 볼 수 있다.
         if UserDefaults.standard.bool(forKey: "noaccept") { try await Task.sleep(for: .seconds(3_600)) }
         #endif
         try await wait(known.isEmpty ? 3.5 : 3.0)
@@ -141,10 +146,29 @@ final class DemoOnboardingService: OnboardingService {
     }
 
     /// 초대한 친구가 잠시 뒤 나를 고른 것으로 본다.
+    /// 확인용: `-inviteend closed|cancelled|expired`로 실행하면 대신 그 까닭으로 초대가 끝난다("○○ 님의 초대가 끝났어요" 화면).
+    /// `-nochoice YES`로 실행하면 초대한 친구가 고르지 않아서, 수락하고 기다리는 화면(수락 취소하기)을 오래 볼 수 있다.
     func waitForInviterChoice(token: String) async throws -> OnboardingTeammate {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "nochoice") { try await Task.sleep(for: .seconds(3_600)) }
+        #endif
         try await wait(3.5)
         try Task.checkCancellation()
+        #if DEBUG
+        if let end = UserDefaults.standard.string(forKey: "inviteend").flatMap(InviteEnd.init(rawValue:)) {
+            throw OnboardingFailure.inviteEnded(end)
+        }
+        #endif
         return OnboardingTeammate(name: "")
+    }
+
+    func withdrawAcceptance(token: String) async throws {
+        try await wait(0.7)
+    }
+
+    func cancelInvites(phones: [String]) async throws {
+        try await wait(0.7)
+        invitedPhones.removeAll { phones.contains($0) }
     }
 
     func saveTeam(_ team: TeamProfile) async throws {
@@ -281,6 +305,17 @@ extension OnboardingModel {
         }
         // 확인용: `-invite 지우`로 실행하면 초대 링크로 들어온 것처럼 연다.
         if let name = UserDefaults.standard.string(forKey: "invite"), inviter == nil { inviter = OnboardingInviter(token: "demo", name: name) }
+        // 확인용: `-friends 4`로 실행하면 친구 초대 화면에 친구를 그만큼 담아 둔다(주소록을 열지 않고 보내기 효과를 본다).
+        // `-friendphoto 파일경로`를 더하면 첫 친구의 사진으로 쓴다(움직임을 화면 녹화로 잴 때).
+        if let count = Int(UserDefaults.standard.string(forKey: "friends") ?? ""), count > 0, friends.isEmpty {
+            let names = ["Kate Bell", "Anna Haro", "John Appleseed", "David Taylor", "Hank Zakroff"]
+            let photo = UserDefaults.standard.string(forKey: "friendphoto").flatMap(UIImage.init(contentsOfFile:))
+            friends = names.prefix(min(count, Self.inviteLimit)).enumerated().map { index, name in
+                let phone = "0102000000\(index + 1)"
+                return OnboardingFriend(name: name, phone: phone, phones: [phone], photo: index == 0 ? photo : nil,
+                                        member: service.member(forPhoneKey: country.key(phone)))
+            }
+        }
         guard path.isEmpty, let name = UserDefaults.standard.string(forKey: "step"),
               let target = OnboardingStep.allCases.first(where: { "\($0)" == name }) else { return }
         hasConsented = true

@@ -201,8 +201,12 @@ struct OnboardingSheet<Actions: View>: View {
 // MARK: - 약관 (시작 화면의 작은 안내 + 마지막 동의 화면, 2026-12-18 사용자 결정)
 
 /// 요약은 시연용이다. 출시 전에 전문을 연결한다.
-enum LegalDocument: String, CaseIterable, Identifiable {
+enum LegalDocument: String, Identifiable {
     case terms, privacy, location, marketing
+    /// 채팅방의 맨 위에서 연다. 읽기만 하고 동의는 받지 않는다.
+    case guidelines
+    /// 가입할 때 동의를 받는 것
+    static let consents: [LegalDocument] = [.terms, .privacy, .location, .marketing]
     static let required: Set<LegalDocument> = [.terms, .privacy, .location]
     var id: String { rawValue }
     var isRequired: Bool { Self.required.contains(self) }
@@ -212,6 +216,7 @@ enum LegalDocument: String, CaseIterable, Identifiable {
         case .privacy: tr("개인정보 수집·이용")
         case .location: tr("위치 정보 이용")
         case .marketing: tr("새 소식과 혜택 알림")
+        case .guidelines: tr("커뮤니티 가이드라인")
         }
     }
     var summary: String {
@@ -220,6 +225,8 @@ enum LegalDocument: String, CaseIterable, Identifiable {
         case .privacy: tr("생년월일은 나이 확인에, 전화번호는 중복 가입을 막는 데, 얼굴 사진과 소개는 본인 확인과 프로필에 써요. 주소록에서 고른 친구의 번호는 초대를 보내는 데만 써요. 전화번호는 다른 사람에게 보이지 않아요.")
         case .location: tr("가까운 팀을 찾고 약속 장소에 도착했는지 확인할 때 써요. 상대에게는 구 이름만 보여요.")
         case .marketing: tr("새 기능과 이벤트를 알려 드려요. 설정에서 언제든 끌 수 있어요.")
+        // 신고하는 까닭(ReportReason)과 같은 내용이다. 한쪽을 바꾸면 함께 바꾼다.
+        case .guidelines: tr("서로 존중하며 대화해 주세요.\n불쾌한 말, 거짓 프로필, 위험한 행동, 광고는 안 돼요.\n불편하면 방 정보에서 신고하거나 차단해 주세요.")
         }
     }
 }

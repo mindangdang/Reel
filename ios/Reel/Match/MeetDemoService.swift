@@ -1,4 +1,5 @@
 #if DEBUG || REEL_DEMO
+import AVFoundation
 import SwiftUI
 
 // 시연용 가짜 동작. 개발 빌드(DEBUG)와 시연 빌드(REEL_DEMO)에만 들어가고, 출시 빌드에는 이 파일의 코드가 없다.
@@ -12,11 +13,13 @@ final class DemoMeetService: MeetService {
     var pace = 1.0
     private var myPicks: Set<String> = []
     private var round: CandidateRound?
-    private var plan: MeetPlan?
-    private var question = DailyQuestion(text: "")
+    /// 열려 있는 방들. 팀이 여럿이면 방도 여럿이라, 약속과 사람을 방마다 따로 기억한다.
+    private var rooms: [String: MeetRoom] = [:]
     private var sent = 0
-    /// 방에 있는 상대 두 사람의 id
-    private var others = ["c1", "c2"]
+    /// 시연에서 한 번 실패시킨 일들(failOnce)
+    private var didFail: Set<String> = []
+    /// 방을 연 횟수
+    private var opened = 0
 
     private func wait(_ seconds: Double) async throws {
         try await Task.sleep(for: .seconds(seconds * pace))
@@ -71,17 +74,29 @@ final class DemoMeetService: MeetService {
     func roundResult(team: String) async throws -> MatchOutcome {
         try await wait(3.4)
         let teams = (round ?? Self.sampleRound()).teams
-        guard !Self.flag("nomatch"), !Self.flag("matediffers"), let team = teams.first(where: { myPicks.contains($0.id) }) else { return .missed }
-        others = team.members.map(\.id)
-        return .matched(Self.room(with: team))
+        guard !Self.flag("nomatch"), !Self.flag("matediffers"), let other = teams.first(where: { myPicks.contains($0.id) }) else { return .missed }
+        // 같은 팀과 다시 이어져도 새 방이다. 번호가 같으면 앞 방에 적던 글이 나타나고, 두 번째 모임이 "다녀온 모임"에 남지 않는다.
+        opened += 1
+        let made = Self.room(with: other, id: "room-\(other.id)-\(team.prefix(8))-\(opened)")
+        adopt(made)
+        return .matched(made)
     }
 
     // MARK: 방
 
-    func send(_ text: String, room: String) async throws -> RoomMessage {
+    func send(_ text: String, id: String, room: String) async throws -> RoomMessage {
         try await wait(0.25)
+        try failOnce("text")
         sent += 1
         return RoomMessage(id: "mine-\(sent)", sender: MeetRoom.me, text: text, date: .now)
+    }
+
+    /// 시연: 이 기기 안에서만 돌려준다.
+    func send(_ attachment: RoomAttachment, id: String, room: String) async throws -> RoomMessage {
+        try await wait(1.1)
+        try failOnce("attachment")
+        sent += 1
+        return RoomMessage(id: "mine-\(sent)", sender: MeetRoom.me, text: "", date: .now, attachment: attachment)
     }
 
     /// 시연: 정해 둔 말이 몇 초마다 하나씩 올라온다. 다 올라오면 더 오지 않는다.
@@ -89,110 +104,107 @@ final class DemoMeetService: MeetService {
         guard let next = Self.script.first(where: { !known.contains($0.id) }) else { return try await never() }
         try await wait(next.id == Self.script.first?.id ? 2.4 : 5.5)
         try Task.checkCancellation()
-        return RoomMessage(id: next.id, sender: person(next.sender), text: next.text, date: .now)
-    }
-
-    func answer(_ text: String, room: String) async throws -> DailyQuestion {
-        try await wait(0.7)
-        question = Self.sampleQuestion()
-        question.answers[MeetRoom.me] = text
-        question.answers[MeetRoom.mate] = "한강에서 치킨 먹으면서 수다 떨기요"
-        question.answers[person(0)] = "새로 생긴 카페 찾아가기!"
-        question.answers[person(1)] = "늦잠 자고 동네 산책이요"
-        return question
+        return RoomMessage(id: next.id, sender: person(next.sender, in: room), text: next.text, date: .now)
     }
 
     func postMoment(_ photo: UIImage, room: String) async throws -> [RoomMoment] {
         try await wait(0.9)
         return [RoomMoment(person: MeetRoom.me, photo: photo, caption: ""),
                 RoomMoment(person: MeetRoom.mate, photo: nil, caption: "퇴근길 노을"),
-                RoomMoment(person: person(0), photo: nil, caption: "오늘 점심은 마라탕"),
-                RoomMoment(person: person(1), photo: nil, caption: "러닝 5km 완료")]
+                RoomMoment(person: person(0, in: room), photo: nil, caption: "오늘 점심은 마라탕"),
+                RoomMoment(person: person(1, in: room), photo: nil, caption: "러닝 5km 완료")]
+    }
+
+    /// `-failsend YES`면 첫 글, 첫 사진·음성, 뭐 할지의 첫 고르기, 첫 팀 프로필 고치기, 첫 나가기가 한 번씩 실패한다(되돌리기와 다시 하기를 볼 때).
+    private func failOnce(_ what: String) throws {
+        guard Self.flag("failsend"), didFail.insert(what).inserted else { return }
+        throw OnboardingFailure.failed
     }
 
     // MARK: 약속
 
-    func propose(_ plan: MeetPlan, room: String) async throws -> MeetPlan {
-        try await wait(0.8)
-        var made = plan
-        made.version = (self.plan?.version ?? 0) + 1
-        made.agreed = [MeetRoom.me]
-        made.deposited = []
-        made.checkedIn = []
-        self.plan = made
-        return made
-    }
-
-    func agree(room: String) async throws -> MeetPlan {
-        try await wait(0.6)
-        guard var plan else { throw OnboardingFailure.failed }
-        plan.agreed.insert(MeetRoom.me)
-        self.plan = plan
-        return plan
-    }
-
-    func deposit(room: String) async throws -> MeetPlan {
-        try await wait(0.9)
-        guard var plan else { throw OnboardingFailure.failed }
-        plan.deposited.insert(MeetRoom.me)
-        self.plan = plan
-        return plan
+    func pickActivities(_ picks: Set<String>, room: String) async throws -> MeetPlan {
+        try await wait(0.4)
+        try failOnce("pick")
+        return try change(room) { plan in
+            plan.options += picks.subtracting(plan.options).sorted()
+            plan.picks[MeetRoom.me] = picks.isEmpty ? nil : picks
+        }
     }
 
     func checkIn(room: String, latitude: Double?, longitude: Double?) async throws -> MeetPlan {
         try await wait(1.1)
-        guard var plan else { throw OnboardingFailure.failed }
-        plan.checkedIn.insert(MeetRoom.me)
-        self.plan = plan
-        return plan
+        return try change(room) { $0.checkedIn.insert(MeetRoom.me) }
     }
 
-    /// 시연: 다른 세 사람이 2초쯤 간격으로 한 명씩 따라온다. 동의는 바로, 예치와 체크인은 내가 한 뒤에 따라온다.
+    /// 시연: 상대 한 명과 팀원이 몇 초 간격으로 고르고, 마지막 한 사람은 내가 고른 뒤에 같은 것을 고른다(정해지는 순간을 볼 수 있게).
+    /// 체크인도 내가 한 뒤에 한 명씩 따라온다.
     func nextPlanChange(room: String) async throws -> MeetPlan {
-        guard var plan else { return try await never() }
-        let others = [MeetRoom.mate] + self.others
-        if let next = others.first(where: { !plan.agreed.contains($0) }) {
-            try await wait(2.0)
-            plan.agreed.insert(next)
-        } else if plan.deposited.contains(MeetRoom.me), let next = others.first(where: { !plan.deposited.contains($0) }) {
-            try await wait(1.8)
-            plan.deposited.insert(next)
-        } else if plan.checkedIn.contains(MeetRoom.me), let next = others.first(where: { !plan.checkedIn.contains($0) }) {
-            try await wait(1.8)
-            plan.checkedIn.insert(next)
-        } else {
-            // 내가 다음 일을 할 때까지는 바뀔 것이 없다. 잠깐 쉬고 다시 묻게 한다.
-            try await Task.sleep(for: .seconds(1.2))
-            throw CancellationError()
+        guard let now = rooms[room] else { return try await never() }
+        let plan = now.plan, first = person(0, in: room), second = person(1, in: room)
+        if plan.picks[first] == nil {
+            try await wait(3.5)
+            return try change(room) { $0.picks[first] = Set($0.options.prefix(1)) }
         }
+        if plan.picks[MeetRoom.mate] == nil {
+            try await wait(3)
+            return try change(room) { $0.picks[MeetRoom.mate] = Set($0.options.suffix(1)) }
+        }
+        if plan.picks[second] == nil, plan.picks[MeetRoom.me] != nil {
+            try await wait(2)
+            // 그사이 내가 고른 것을 모두 껐으면 다시 기다린다.
+            return try change(room) { $0.picks[second] = $0.picks[MeetRoom.me] }
+        }
+        if plan.checkedIn.contains(MeetRoom.me), let next = now.everyone.first(where: { !plan.checkedIn.contains($0) }) {
+            try await wait(1.8)
+            return try change(room) { $0.checkedIn.insert(next) }
+        }
+        // 내가 다음 일을 할 때까지는 바뀔 것이 없다. 잠깐 쉬고 다시 묻게 한다.
+        try await Task.sleep(for: .seconds(1.2))
+        throw CancellationError()
+    }
+
+    /// 그 방의 약속을 고쳐 저장한다. 기다리는 사이에 내가 한 일이 지워지지 않게 늘 가장 나중 값을 고친다.
+    private func change(_ room: String, _ edit: (inout MeetPlan) -> Void) throws -> MeetPlan {
         try Task.checkCancellation()
-        // 그 사이 내가 한 일(예치·체크인)이 지워지지 않게 합친다.
-        if let now = self.plan, now.version == plan.version {
-            plan.agreed.formUnion(now.agreed)
-            plan.deposited.formUnion(now.deposited)
-            plan.checkedIn.formUnion(now.checkedIn)
-        } else if let now = self.plan {
-            return now
-        }
-        self.plan = plan
-        return plan
+        guard var now = rooms[room] else { throw OnboardingFailure.failed }
+        edit(&now.plan)
+        now.plan.activity = Self.decided(now)
+        rooms[room] = now
+        return now.plan
     }
 
-    /// 확인용: 방을 바로 열어 볼 때 서비스의 방과 약속도 같은 것으로 맞춘다.
-    func adopt(_ room: MeetRoom) {
-        others = room.other.members.map(\.id)
-        plan = room.plan
+    /// 네 명이 다 골랐으면 가장 많이 고른 것(같으면 보기에서 먼저 나온 것)
+    private static func decided(_ room: MeetRoom) -> String? {
+        let plan = room.plan
+        guard room.pickers == room.everyone.count else { return nil }
+        func votes(_ option: String) -> Int { plan.picks.values.filter { $0.contains(option) }.count }
+        let most = plan.options.map(votes).max()
+        return plan.options.first { votes($0) == most }
     }
 
-    /// 정해 둔 말의 n번째 상대(0, 1)나 팀원을 지금 방의 사람 id로 바꾼다.
-    private func person(_ index: Int) -> String { index < 0 ? MeetRoom.mate : others.indices.contains(index) ? others[index] : MeetRoom.mate }
+    /// 방 하나를 기억한다. 확인용으로 방을 바로 열어 볼 때도 부른다.
+    func adopt(_ room: MeetRoom) { rooms[room.id] = room }
+
+    /// 정해 둔 말의 n번째 상대(0, 1)나 팀원(-1)을 그 방의 사람 id로 바꾼다.
+    private func person(_ index: Int, in room: String) -> String {
+        let others = rooms[room]?.other.members ?? []
+        return others.indices.contains(index) ? others[index].id : MeetRoom.mate
+    }
 
     // MARK: 안전과 나가기
 
     func report(person: String, reason: ReportReason, detail: String) async throws { try await wait(0.9) }
     func block(person: String) async throws { try await wait(0.6) }
     func unblock(person: String) async throws { try await wait(0.4) }
-    func leaveRoom(_ room: String) async throws { try await wait(0.8) }
+    func leaveRoom(_ room: String) async throws {
+        try await wait(0.8)
+        try failOnce("leave")
+    }
+    func updateTeam(_ edit: TeamEdit, team: String) async throws {
+        try await wait(0.9)
+        try failOnce("team")
+    }
     func leaveTeam(_ team: String) async throws { try await wait(0.8) }
     func setWantsAgain(_ wants: Bool, room: String) async throws { try await wait(0.4) }
 
@@ -204,6 +216,18 @@ final class DemoMeetService: MeetService {
         let rest = parts.dropFirst().first.map { ", \($0) 좋아해요" } ?? ""
         return String("요즘 \(first)에 빠져 있고\(rest)".prefix(100))
     }
+
+    // MARK: 알림함
+
+    /// 시연: 새로 온 알림은 없다. 보여 줄 예시 알림은 `-home YES -teams 4 -endings YES`가 앱 상태에 미리 넣는다
+    /// (알림이 가리키는 팀 자리가 앱 안에서 만들어지기 때문이다). `-noticefail YES`면 불러오기에 실패한다.
+    func notices() async throws -> [ReelNotice] {
+        try await wait(0.6)
+        if Self.flag("noticefail") { throw OnboardingFailure.failed }
+        return []
+    }
+
+    func markNoticesRead(_ ids: [String]) async throws { try await wait(0.2) }
 
     // MARK: 예시 자료
 
@@ -227,7 +251,7 @@ final class DemoMeetService: MeetService {
             CandidateTeam(id: "team-c", name: "주말 산책", intro: "천천히 걷고 오래 얘기해요",
                           members: [MatchPerson(id: "c5", name: "단비", age: 25, bio: "필름 카메라 들고 다녀요", tags: ["사진", "산책", "전시"], colorIndex: 5),
                                     MatchPerson(id: "c6", name: "새벽", age: 24, bio: "빵집 도장 깨기 중", tags: ["디저트", "커피", "여행"], colorIndex: 2)],
-                          days: days([5, 9]), activities: ["전시 보고 저녁", "산책"], area: "용산구", reason: nil)
+                          days: days([5, 9]), activities: ["전시 보고 저녁", "산책"], area: "용산구", reason: nil, photo: DemoFace.dusk)
         ]
         // 시연에서는 후보 카드에 사진이 깔린 모습을 볼 수 있게, 그림으로 그린 얼굴을 사진 자리에 넣는다. 진짜 사진은 서버가 준다.
         let teams = plain.map { team in
@@ -243,20 +267,43 @@ final class DemoMeetService: MeetService {
         return CandidateRound(teams: teams, deadline: Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: tomorrow) ?? tomorrow)
     }
 
-    static func sampleQuestion() -> DailyQuestion { DailyQuestion(text: "쉬는 날, 제일 좋아하는 하루는?") }
-
-    static func room(with team: CandidateTeam) -> MeetRoom {
-        MeetRoom(id: "room-\(team.id)", other: team, openedAt: .now, closesAt: .now.addingTimeInterval(Double(MeetRoom.hours) * 3_600),
-                 messages: [], question: sampleQuestion(), moments: [], plan: nil)
+    /// 매칭된 방. 약속은 두 팀이 모두 되는 날 중 내일부터 가장 이른 날 저녁 7시로 잡힌다.
+    static func room(with team: CandidateTeam, id: String? = nil) -> MeetRoom {
+        let today = Calendar.current.startOfDay(for: .now)
+        let day = team.days.sorted().first { $0 > today } ?? days([3])[0]
+        // 보기: 상대 팀이 올린 것과 우리 팀이 올린 것
+        let plan = MeetPlan(day: day, place: team.area, options: team.activities + ["카페에서 수다"])
+        return MeetRoom(id: id ?? "room-\(team.id)", other: team, openedAt: .now, plan: plan)
     }
 
     /// sender는 상대 팀의 몇 번째 사람인지(0, 1)이고 -1은 내 팀원이다.
     private static let script: [(id: String, sender: Int, text: String)] = [
         ("s1", 0, "안녕하세요! 반가워요"),
         ("s2", -1, "안녕하세요~ 저희도 반가워요"),
-        ("s3", 1, "다들 성수 쪽 괜찮으세요?"),
-        ("s4", 0, "위에 있는 약속 정하기로 날짜부터 맞춰 봐요")
+        ("s3", 1, "벌써 기대돼요 ㅎㅎ"),
+        ("s4", 0, "우리 뭐 할지부터 골라 봐요!")
     ]
+}
+
+/// 시연용 소리: 크기가 오르내리는 낮고 아주 작은 음(확인하다가 놀라지 않게). 마이크 없이 음성 메시지를 확인할 때 쓴다 (출시 빌드에는 없다).
+enum DemoVoice {
+    static func make(seconds: Double) -> RoomVoice? {
+        let rate = 22_050.0
+        let count = AVAudioFrameCount(max(seconds, 0.5) * rate)
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count), let samples = buffer.floatChannelData?[0] else { return nil }
+        /// 말하는 것처럼 커졌다 작아졌다 하는 크기(0…1)
+        func level(_ time: Double) -> Double { 0.12 + 0.88 * abs(sin(time * 3.1) * sin(time * 1.3 + 0.6)) }
+        buffer.frameLength = count
+        for index in 0..<Int(count) {
+            let time = Double(index) / rate
+            samples[index] = Float(sin(2 * .pi * 220 * time) * level(time) * 0.03)
+        }
+        let url = URL.temporaryDirectory.appending(path: "demo-\(UUID().uuidString).caf")
+        do { try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer) } catch { return nil }
+        let bars = min(max(Int(seconds) + 11, 12), 30)
+        return RoomVoice(file: url, seconds: seconds, levels: (0..<bars).map { level((Double($0) + 0.5) / Double(bars) * seconds) })
+    }
 }
 
 /// 시연용 얼굴 그림. 사진이 없는 시연 자료에서 사진 자리를 채운다 (출시 빌드에는 없다).
@@ -274,6 +321,29 @@ enum DemoFace {
         (UIColor(red: 0.62, green: 0.7, blue: 0.78, alpha: 1), UIColor(red: 0.95, green: 0.8, blue: 0.4, alpha: 1), UIColor(red: 0.2, green: 0.14, blue: 0.1, alpha: 1)),
         (UIColor(red: 0.9, green: 0.74, blue: 0.5, alpha: 1), UIColor(red: 0.18, green: 0.42, blue: 0.36, alpha: 1), UIColor(white: 0.1, alpha: 1))
     ]
+
+    /// 시연용 팀 사진: 우리 팀은 한낮의 언덕, 상대 팀은 노을 진 언덕
+    static let day = scenery(sky: [UIColor(red: 0.3, green: 0.62, blue: 0.95, alpha: 1), UIColor(red: 0.68, green: 0.86, blue: 0.99, alpha: 1), .white],
+                             far: UIColor(red: 0.52, green: 0.78, blue: 0.5, alpha: 1), near: UIColor(red: 0.3, green: 0.62, blue: 0.4, alpha: 1))
+    static let dusk = scenery(sky: [UIColor(red: 0.36, green: 0.42, blue: 0.78, alpha: 1), UIColor(red: 0.98, green: 0.62, blue: 0.5, alpha: 1),
+                                    UIColor(red: 1, green: 0.84, blue: 0.6, alpha: 1)],
+                              far: UIColor(red: 0.3, green: 0.42, blue: 0.44, alpha: 1), near: UIColor(red: 0.18, green: 0.29, blue: 0.33, alpha: 1))
+
+    private static func scenery(sky: [UIColor], far: UIColor, near: UIColor) -> UIImage {
+        let size = CGSize(width: 640, height: 640)
+        return UIGraphicsImageRenderer(size: size).image { context in
+            let pen = context.cgContext
+            if let gradient = CGGradient(colorsSpace: nil, colors: sky.map(\.cgColor) as CFArray, locations: [0, 0.6, 1]) {
+                pen.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: 460), options: .drawsAfterEndLocation)
+            }
+            UIColor(red: 1, green: 0.95, blue: 0.82, alpha: 1).setFill()
+            pen.fillEllipse(in: CGRect(x: 250, y: 250, width: 140, height: 140))
+            far.setFill()
+            pen.fillEllipse(in: CGRect(x: -220, y: 380, width: 760, height: 560))
+            near.setFill()
+            pen.fillEllipse(in: CGRect(x: 160, y: 430, width: 800, height: 600))
+        }
+    }
 
     static func image(_ index: Int) -> UIImage {
         if let done = made[index] { return done }

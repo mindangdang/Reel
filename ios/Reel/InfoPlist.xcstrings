@@ -7,61 +7,61 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reel은 본인 확인 사진과 짧은 일상 영상을 찍을 때 카메라를 사용합니다."
+            "value": "Reel은 본인 확인 사진, 팀 사진, 짧은 일상 영상을 찍고, 대화에 사진을 보낼 때 카메라를 사용합니다."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reel uses the camera for your verification photo and for short video moments."
+            "value": "Reel uses the camera for your verification photo, team photo, short video moments, and photos you send in chat."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reelは本人確認の写真と短い動画を撮るときにカメラを使います。"
+            "value": "Reelは本人確認の写真やチーム写真、短い動画を撮るとき、チャットで写真を送るときにカメラを使います。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reel 在拍摄本人验证照片和日常短视频时使用相机。"
+            "value": "Reel 在拍摄本人验证照片、队伍照片和日常短视频，以及在聊天中发送照片时使用相机。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reel 在拍攝本人驗證照片和日常短影片時使用相機。"
+            "value": "Reel 在拍攝本人驗證照片、隊伍照片和日常短影片，以及在聊天中傳送照片時使用相機。"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reel usa la cámara para tu foto de verificación y para vídeos cortos."
+            "value": "Reel usa la cámara para tu foto de verificación, la foto del equipo, vídeos cortos y las fotos que envías en el chat."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reel utilise l'appareil photo pour ta photo de vérification et de courtes vidéos."
+            "value": "Reel utilise l'appareil photo pour ta photo de vérification, la photo d'équipe, de courtes vidéos et les photos envoyées dans le chat."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reel nutzt die Kamera für dein Bestätigungsfoto und kurze Videos."
+            "value": "Reel nutzt die Kamera für dein Bestätigungsfoto, das Teamfoto, kurze Videos und Fotos, die du im Chat sendest."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reel dùng camera để chụp ảnh xác minh và quay video ngắn."
+            "value": "Reel dùng camera để chụp ảnh xác minh, ảnh đội, quay video ngắn và chụp ảnh gửi trong trò chuyện."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reel ใช้กล้องเพื่อถ่ายรูปยืนยันตัวตนและวิดีโอสั้น"
+            "value": "Reel ใช้กล้องเพื่อถ่ายรูปยืนยันตัวตน รูปทีม วิดีโอสั้น และรูปที่ส่งในแชท"
           }
         }
       }
@@ -127,6 +127,71 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reel ใช้ตำแหน่งเพื่อหาทีมใกล้ ๆ คนอื่นเห็นแค่ชื่อเขตของคุณ"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel은 짧은 일상 영상의 소리를 녹음하고, 대화에 음성 메시지를 보낼 때 마이크를 사용합니다."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel uses the microphone to record sound with your video moments and to send voice messages in chat."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reelは動画の音声を録音するとき、チャットでボイスメッセージを送るときにマイクを使います。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel 在录制视频声音以及在聊天中发送语音消息时使用麦克风。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel 在錄製影片聲音以及在聊天中傳送語音訊息時使用麥克風。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel usa el micrófono para grabar el sonido de tus vídeos y enviar mensajes de voz en el chat."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel utilise le micro pour enregistrer le son de tes vidéos et envoyer des messages vocaux dans le chat."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel nutzt das Mikrofon, um den Ton deiner Videos aufzunehmen und Sprachnachrichten im Chat zu senden."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel dùng micrô để thu âm khi bạn quay video và gửi tin nhắn thoại trong trò chuyện."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reel ใช้ไมโครโฟนเพื่ออัดเสียงในวิดีโอและส่งข้อความเสียงในแชท"
           }
         }
       }

@@ -24,16 +24,16 @@ struct ConsentStepView: View {
                 Button {
                     toggleAll()
                 } label: {
-                    row(isOn: agreed.count == LegalDocument.allCases.count) { Text(tr("모두 동의해요")).font(.headline) }
+                    row(isOn: agreed.count == LegalDocument.consents.count) { Text(tr("모두 동의해요")).font(.headline) }
                         .frame(minHeight: 60)
                         .padding(.horizontal, 18)
                         .contentShape(Capsule())
                         .onboardingGlass(in: Capsule())
                 }
                 .buttonStyle(TapStyle(scale: 0.97))
-                .accessibilityAddTraits(agreed.count == LegalDocument.allCases.count ? .isSelected : [])
+                .accessibilityAddTraits(agreed.count == LegalDocument.consents.count ? .isSelected : [])
 
-                ForEach(LegalDocument.allCases) { document in
+                ForEach(LegalDocument.consents) { document in
                     HStack(spacing: 0) {
                         Button { toggle(document) } label: {
                             row(isOn: agreed.contains(document)) {
@@ -110,7 +110,7 @@ struct ConsentStepView: View {
     private func toggleAll() {
         Haptic.select()
         warning = nil
-        withAnimation(.rState) { agreed = agreed.count == LegalDocument.allCases.count ? [] : Set(LegalDocument.allCases) }
+        withAnimation(.rState) { agreed = agreed.count == LegalDocument.consents.count ? [] : Set(LegalDocument.consents) }
     }
 
     private func start() {

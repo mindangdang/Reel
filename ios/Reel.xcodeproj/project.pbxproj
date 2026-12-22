@@ -327,8 +327,9 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Reel-Debug-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Reel;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Reel은 본인 확인 사진과 짧은 일상 영상을 찍을 때 카메라를 사용합니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Reel은 본인 확인 사진, 팀 사진, 짧은 일상 영상을 찍고, 대화에 사진을 보낼 때 카메라를 사용합니다.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Reel은 가까운 팀을 찾을 때 현재 위치를 사용합니다. 다른 사람에게는 구 이름만 보입니다.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Reel은 짧은 일상 영상의 소리를 녹음하고, 대화에 음성 메시지를 보낼 때 마이크를 사용합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -356,8 +357,9 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Reel-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Reel;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Reel은 본인 확인 사진과 짧은 일상 영상을 찍을 때 카메라를 사용합니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Reel은 본인 확인 사진, 팀 사진, 짧은 일상 영상을 찍고, 대화에 사진을 보낼 때 카메라를 사용합니다.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Reel은 가까운 팀을 찾을 때 현재 위치를 사용합니다. 다른 사람에게는 구 이름만 보입니다.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Reel은 짧은 일상 영상의 소리를 녹음하고, 대화에 음성 메시지를 보낼 때 마이크를 사용합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -404,8 +406,9 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Reel-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Reel Demo";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Reel은 본인 확인 사진과 짧은 일상 영상을 찍을 때 카메라를 사용합니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Reel은 본인 확인 사진, 팀 사진, 짧은 일상 영상을 찍고, 대화에 사진을 보낼 때 카메라를 사용합니다.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Reel은 가까운 팀을 찾을 때 현재 위치를 사용합니다. 다른 사람에게는 구 이름만 보입니다.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Reel은 짧은 일상 영상의 소리를 녹음하고, 대화에 음성 메시지를 보낼 때 마이크를 사용합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;

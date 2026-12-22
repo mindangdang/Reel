@@ -105,7 +105,7 @@ struct LocalOnboardingRoot: View {
                 SecureField("비밀번호", text: $password).textContentType(.password)
                     .accessibilityIdentifier("foundation-password")
             }
-            .padding(18).onboardingGlass(in: RoundedRectangle(cornerRadius: 24))
+            .padding(18).onboardingGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         } footer: {
             OnboardingPrimaryButton(title: withdrawal ? "재인증하고 탈퇴 요청" : "로그인 / 가입",
                                     isBusy: controller.busy,
@@ -153,7 +153,7 @@ struct LocalOnboardingRoot: View {
                     .accessibilityIdentifier("foundation-consent-" + policy.id)
                 }
             }
-            .onboardingGlass(in: RoundedRectangle(cornerRadius: 24))
+            .onboardingGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         } footer: {
             OnboardingPrimaryButton(title: "다음", isBusy: controller.busy, isReady: ready) { controller.saveConsents(consentSelection) }
         }
@@ -269,7 +269,7 @@ struct LocalOnboardingRoot: View {
                     }
                 }.font(.subheadline)
             }
-            .padding(18).onboardingGlass(in: RoundedRectangle(cornerRadius: 24))
+            .padding(18).onboardingGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         } footer: {
             if !completed {
                 OnboardingPrimaryButton(title: "가입 완료", isBusy: controller.busy) { controller.complete() }

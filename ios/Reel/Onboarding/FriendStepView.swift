@@ -62,10 +62,10 @@ struct FriendStepView: View {
             let spots = Self.spots(for: faces.count)
             // 유리끼리 가까우면 물방울처럼 이어진다.
             GlassGroup(spacing: 26) {
+                // 유리 묶음 안의 유리에 크기 효과(scaleEffect)를 걸면 크기는 그대로이고 위치만 밀린다(iOS 26 시뮬레이터 녹화로 잼, 2026-12-22).
+                // 보내는 동안 내 사진이 오른쪽 아래로 4pt쯤 쏠렸다. 그래서 내 사진은 가만히 두고(사용자 요청), 친구가 통통 튀는 것은 크기 자체를 바꾼다.
                 ZStack {
                     OnboardingPhoto(size: 116).padding(8).onboardingGlass(in: Circle())
-                        .scaleEffect(flying.isEmpty ? 1 : 0.94)
-                        .anchorPreference(key: SeatKey.self, value: .center) { [SeatKey.me: $0] }
                         .offset(spots.me)
                     if faces.isEmpty {
                         Button { choose() } label: {
@@ -80,14 +80,13 @@ struct FriendStepView: View {
                         .transition(.scale.combined(with: .opacity))
                     }
                     ForEach(Array(zip(faces, spots.friends).enumerated()), id: \.element.0.id) { index, pair in
-                        bubble(pair.0, size: pair.1.size)
-                            .keyframeAnimator(initialValue: CGFloat(1), trigger: pops[pair.0.id, default: 0]) { content, scale in
-                                content.scaleEffect(scale)
-                            } keyframes: { _ in
-                                SpringKeyframe(1.14, duration: 0.14, spring: .snappy)
-                                SpringKeyframe(0.95, duration: 0.16, spring: .snappy)
-                                SpringKeyframe(1, duration: 0.34, spring: .bouncy)
-                            }
+                        KeyframeAnimator(initialValue: CGFloat(1), trigger: pops[pair.0.id, default: 0]) { scale in
+                            bubble(pair.0, size: pair.1.size * scale)
+                        } keyframes: { _ in
+                            SpringKeyframe(1.14, duration: 0.14, spring: .snappy)
+                            SpringKeyframe(0.95, duration: 0.16, spring: .snappy)
+                            SpringKeyframe(1, duration: 0.34, spring: .bouncy)
+                        }
                             .modifier(Orbit(index: index, home: pair.1.offset, center: spots.me, turns: faces.count > 1, isOn: !reduceMotion, since: orbitStart))
                             .transition(.scale(scale: 0.4).combined(with: .opacity))
                     }
@@ -111,7 +110,7 @@ struct FriendStepView: View {
             .overlayPreferenceValue(SeatKey.self) { seats in
                 GeometryReader { proxy in
                     ForEach(flying, id: \.self) { id in
-                        if id != SeatKey.me, let end = seats[id] {
+                        if let end = seats[id] {
                             SendBurst(center: proxy[end])
                         }
                     }
@@ -139,7 +138,16 @@ struct FriendStepView: View {
                 }
             }
         }
-        .onboardingBackHidden(isSending)
+        .onboardingBackHidden(isSending || model.invitesFromMain)
+        .toolbar {
+            // 가입을 마친 뒤 들어왔으면 시스템 뒤로 단추 대신 이것을 둔다: 뒤로 가면 가입 화면이 아니라 홈이나 팀 화면이 나와야 한다.
+            if model.invitesFromMain && !isSending {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: leave) { Image(systemName: "chevron.left") }
+                        .accessibilityLabel(tr("뒤로"))
+                }
+            }
+        }
         .sheet(item: $profile) { MemberProfileSheet(friend: $0) }
         .sheet(isPresented: $asksNotification) { NotificationAskSheet() }
         .confirmationDialog(
@@ -387,6 +395,25 @@ struct FriendStepView: View {
         }
     }
 
+    /// 가입을 마친 뒤 들어온 친구 고르기에서 나간다.
+    /// 이미 보낸 초대가 있으면 "시작하기"와 같다: 보낸 친구를 이 팀에 남긴다. "더 초대하기"로 더 고르기만 하고 아직 보내지 않은 친구는 버린다.
+    /// 보낸 것이 없으면 고르기만 한 친구는 버린다. 새로 만든 빈 자리였다면 지우고 홈으로 간다.
+    private func leave() {
+        guard model.invited.isEmpty else {
+            model.friends = []
+            complete()
+            return
+        }
+        model.friends = []
+        model.invitesFromMain = false
+        let isBlank = store.invited.isEmpty && store.inviter == nil && store.pendingInvite == nil && store.acceptedInvite == nil && store.ending == nil
+        if isBlank {
+            store.removeActiveTeam()
+            store.showsHome = true
+        }
+        store.phase = .main
+    }
+
     private func send() {
         guard !isSending, !model.friends.isEmpty else { return }
         let friends = model.friends
@@ -427,11 +454,10 @@ struct FriendStepView: View {
     }
 
     /// 초대가 친구에게 하나씩 톡톡 닿는다 (2026-12-18 사용자 요청: 종이비행기·물결 대신).
-    /// 내 사진이 살짝 움츠렸다가, 친구 얼굴이 차례로 통통 튀면서 반짝이 가루가 터지고 확인 표시가 붙는다.
+    /// 내 사진은 가만히 있고(2026-12-22 사용자 요청), 친구 얼굴이 차례로 통통 튀면서 반짝이 가루가 터지고 확인 표시가 붙는다.
     /// 진동: 처음에 부드럽게 한 번, 친구마다 또렷하게 한 번씩(뒤로 갈수록 조금 세게), 끝에 성공 진동.
     private func fly(to friends: [OnboardingFriend]) async {
         UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.9)
-        withAnimation(.smooth(duration: 0.18)) { flying = [SeatKey.me] }
         try? await Task.sleep(for: .milliseconds(200))
         for (index, friend) in friends.enumerated() {
             UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: min(1, 0.6 + 0.1 * CGFloat(index)))
@@ -444,9 +470,8 @@ struct FriendStepView: View {
     }
 }
 
-/// 화면 위 자리(내 사진, 친구 얼굴)의 가운데 점
+/// 화면 위 친구 얼굴의 가운데 점
 private struct SeatKey: PreferenceKey {
-    static let me = UUID()
     static let defaultValue: [UUID: Anchor<CGPoint>] = [:]
     static func reduce(value: inout [UUID: Anchor<CGPoint>], nextValue: () -> [UUID: Anchor<CGPoint>]) { value.merge(nextValue()) { $1 } }
 }

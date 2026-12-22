@@ -22,11 +22,20 @@ Xcode 26에서 `ios/Reel.xcodeproj`를 열고 `Reel` 스킴을 iPhone 시뮬레�
 
 | 인자 | 하는 일 |
 | --- | --- |
-| `-teamstage waiting\|asked\|pending\|created\|profile\|days\|hosted\|activity\|place\|ready\|candidates\|voted\|matched\|missed\|empty\|room` | 가입 뒤 팀 흐름의 그 화면부터 엽니다. 예시 친구와 이름(하늘)을 채워 둡니다. `candidates`부터는 후보 팀·매칭·방 화면입니다. |
+| `-teamstage waiting\|asked\|pending\|created\|profile\|days\|hosted\|activity\|place\|ready\|candidates\|voted\|matched\|missed\|empty\|room\|ended` | 가입 뒤 팀 흐름의 그 화면부터 엽니다. 예시 친구와 이름(하늘)을 채워 둡니다. `candidates`부터는 후보 팀·매칭·방 화면이고, `ended`는 끝난 초대·팀의 화면입니다(까닭은 `-teamend inviteClosed\|inviteCancelled\|inviteExpired\|sentExpired\|teamLeft`). |
 | `-teamguest YES` | `-teamstage`와 함께 쓰면 초대받은 쪽(호스트가 아닌 팀원)의 화면을 봅니다. |
-| `-home YES` `-teams <수>` | 홈(내 팀 목록)부터 엽니다. 팀을 그 수만큼 채워 둡니다. |
+| `-home YES` `-teams <수>` | 홈(내 팀 목록)부터 엽니다. 팀을 그 수만큼 채워 둡니다. `-endings YES`를 더하면 끝난 초대·팀과 기다리는 자리, 그 알림도 채웁니다. |
+| `-roomplan choosing\|chosen\|missed\|done\|closed` `-roomday <수>` | `-teamstage room`과 함께 쓰면 약속이 그 단계인 방을 엽니다. `-roomday`는 만나는 날이 며칠 뒤인지입니다(0은 오늘). |
+| `-roomchat YES` 또는 `media` | 방에 어제와 오늘의 대화를 채웁니다. `media`는 받은 사진과 음성도 더합니다. |
+| `-teamphoto mine\|other\|both` | 우리 팀·상대 팀에 팀 사진이 있는 방을 엽니다. 없으면 두 사람의 얼굴이 겹쳐 보입니다. |
+| `-chattheme reel\|dusk\|ocean\|forest\|berry\|mono` | 방의 대화 테마를 정합니다. |
+| `-fakemic YES` | 음성 메시지에 마이크 대신 만든 소리를 씁니다. 시뮬레이터의 마이크는 맥의 마이크입니다. |
+| `-failsend YES` `-noticefail YES` | 보내기·고르기·팀 프로필 고치기·나가기가 처음 한 번씩, 알림 불러오기가 매번 실패합니다. |
+| `-slow YES` | 방의 시연 서비스를 열 배 느리게 합니다(보내는 중인 모습을 볼 때). |
+| `-sentend YES` `-inviteend closed\|cancelled\|expired` `-nochoice YES` | 보낸 초대가 만료됨(`-teamstage waiting`), 수락한 초대가 끝남·초대한 친구가 고르지 않음(`-teamstage pending`). |
+| `-snapshot <초>` | 그만큼 뒤의 화면을 앱의 `Documents/screen.png`로 저장합니다(실기기 화면을 가져와 볼 때). |
 | `-progressiveblur YES` | Debug에서만 비공개 가장자리 흐림 효과를 명시적으로 켭니다(시각 비교용). |
-| `-plainedges YES` | 실험 옵션보다 우선하여 공개 API 기반 가장자리 흐림을 사용합니다. |
+| `-plainedges YES` | 실험 옵션보다 우선하여 공개 API 기반 가장자리 흐림을 사용합니다. 방에서는 흐림 없이 바탕색만 깝니다: 흐림의 세기를 정하느라 멈춰 둔 애니메이션을 시험 도구가 움직이는 중으로 보고 누를 때마다 1분씩 기다려서, 화면 시험이 이것을 켭니다. |
 | `-teamfriends 0…5` | `-teamstage`와 함께 쓰면 초대한 친구 수를 바꿉니다(기본 2명). |
 | `-teamcurtain YES` | `-teamstage`와 함께 쓰면 시작 애니메이션(로고가 그려지고 그 속으로 들어감)부터 보여 줍니다. 없으면 건너뜁니다. |
 | `-noaccept YES` | 시연 서비스에서 아무도 초대를 수락하지 않습니다(답장 기다리는 화면을 오래 볼 때). |
@@ -64,7 +73,7 @@ Release 빌드는 서버가 없으면 로그인에서 막히므로 실기기 확
 | Demo (시연용) | `DemoOnboardingService` | Release와 같은 최적화에 `REEL_DEMO` 조건만 더한 빌드입니다. 다른 사람에게 흐름을 보여 줄 때 씁니다. 앱 이름이 "Reel Demo"로 보입니다. |
 | Release (출시) | `UnconnectedOnboardingService` | 가짜로 성공하는 일이 없습니다. 로그인·가입을 누르면 "아직 서버에 연결되지 않은 빌드예요."로 막히고 그 뒤로 갈 수 없습니다. |
 
-시연용 코드(`OnboardingDemoService.swift`, 실패 고르기 메뉴, `-step` 건너뛰기, 팀 흐름 끝의 "처음으로" 버튼)는 `#if DEBUG || REEL_DEMO` 안에, 확인용 인자(`-teamstage` `-teamfriends` `-teamcurtain` `-noaccept` `-resendgap` `-matenodays` `-logodrawn` `-cardturn` `-cutout`)는 `#if DEBUG` 안에 있어서 Release 빌드에는 아예 들어가지 않습니다. CI가 Release 결과물에 `DemoOnboardingService`라는 이름이 없는지 확인합니다.
+시연용 코드(`OnboardingDemoService.swift`, 실패 고르기 메뉴, `-step` 건너뛰기, 팀 흐름 끝의 "처음으로" 버튼)는 `#if DEBUG || REEL_DEMO` 안에, 확인용 인자(위 표의 `-teamstage` 등)는 `#if DEBUG` 안에 있어서 Release 빌드에는 아예 들어가지 않습니다. CI가 Release 결과물에 `DemoOnboardingService`라는 이름이 없는지 확인합니다.
 
 ## 화면 순서와 넘기는 값
 
@@ -80,7 +89,7 @@ Release 빌드는 서버가 없으면 로그인에서 막히므로 실기기 확
 | 8 | 선택 정보(건너뛰기 가능) | `FinishStepViews`의 `ExtrasStepView` | `height` `mbti` `school` `major` `job` `traits` `friendsSay` `socials` `drinking` `smoking` `exercise` |
 | 9 | 카드 만드는 중(Reel 로고가 그려짐) → 로고가 카드 뒷면의 로고가 되고 카드가 한 번 돌아서며 완성 카드 | `FinishStepViews`의 `DoneStepView`, `ProfileCard.swift` | 프로필 저장(`saveProfile`) |
 | 10 | 친구 초대(마지막) | `FriendStepView` | `invited`, 가입 저장 |
-| 11 | 가입 뒤 팀 흐름(화면만) | `Team/` 아래 네 파일 | `AppStore`의 `invited` `pendingInvite` `acceptedInvite` `inviter` `team` `plan` |
+| 11 | 가입 뒤 팀 흐름(화면만) | `Team/` | `AppStore`의 `invited` `pendingInvite` `acceptedInvite` `inviter` `team` `plan` |
 
 **PASS 하나로 본인 확인을 합니다.** PASS가 전화번호·성별·생년월일·이름을 알려 주므로, 그 값을 따로 묻는 단계(전화번호, 문자 인증번호, 성별)는 꺼 두었습니다. 화면 코드(`PhoneStepView`, `CodeStepView`, `GenderStepView`)는 지우지 않았고, `OnboardingStep.asksPassInfoSeparately`를 `true`로 바꾸면 다시 켜집니다. PASS 결과는 `PassIdentity`로 받아 `OnboardingModel.applyPass`가 나이·성별·전화번호를 채웁니다. 이름은 앱에서 쓰지 않습니다(상대에게는 닉네임만 보입니다).
 
@@ -120,7 +129,7 @@ Release 빌드는 서버가 없으면 로그인에서 막히므로 실기기 확
 | 후보 팀 고르기 | `Match/CandidateViews.swift`의 `CandidatesView` | 팀마다 카드 한 장. 앞면에는 **두 사람의 프로필 사진**이 가득 깔리고 그 위에 팀 이름, 뒷면에는 겹치는 날·하고 싶은 것·동네·두 사람 소개. 꾹 눌러 고릅니다. |
 | 답 기다리기 | `VoteStatusView` | 후보 카드를 부채꼴로 펼쳐, 누가 어떤 팀을 골랐는지 보여 줍니다. |
 | 매칭됨 | `MatchedView` `MeetMembersView` | 엎어진 카드 두 장이 만나 뒤집힙니다. 버튼은 "○○ 팀 알아보기"이고, **상대 팀 두 사람의 프로필 카드를 한 명씩 다 봐야** "채팅 시작하기"로 방에 들어갑니다. |
-| 방 | `Room/RoomView.swift` `Room/RoomPlanViews.swift` | 대화, 오늘의 질문, 약속 제안 → 네 명 동의 → 만나는 날 체크인. |
+| 방 | `Room/` | 대화, 뭐 할지 고르기, 만나는 날 체크인. 2026-12-22에 새로 짰습니다(아래). |
 | 홈 | `Home/HomeView.swift` `Home/MeView.swift` | 내 팀 목록, 새 팀 만들기, 다녀온 모임, 나. |
 
 서버를 붙일 때 필요한 것:
@@ -131,7 +140,7 @@ Release 빌드는 서버가 없으면 로그인에서 막히므로 실기기 확
 
 **가장자리 흐림:** 비공개 필터(`ProgressiveBlur.swift`, `variableBlur`)는 Debug에서만 시각 비교용으로 컴파일합니다. Debug·Demo·Release는 기본적으로 공개 API 기반 `EdgeFade` 재질 흐림을 사용합니다. Debug에서 `-progressiveblur YES`로 비공개 필터를 실험할 수 있고, `-plainedges YES`가 우선합니다.
 
-이 화면들은 2026-12-20에 시뮬레이터(어두운 화면)에서 눌러 확인했고, 화면 시험(`ReelUITests`)에는 아직 들어 있지 않습니다. 밝은 화면·작은 화면·움직임 줄이기는 이번에 다시 보지 않았습니다.
+이 화면들은 2026-12-20에 시뮬레이터(어두운 화면)에서 눌러 확인했습니다. 화면 시험(`ReelUITests`)에는 방만 들어 있고(2026-12-22), 후보·홈은 아직 없습니다.
 
 ### 2026-12-21에 다듬은 것 (화면만)
 
@@ -146,6 +155,35 @@ Release 빌드는 서버가 없으면 로그인에서 막히므로 실기기 확
 | 매칭 뒤 팀원 카드 | `MeetMembersView` | 옆으로 밀어 두 사람을 자유롭게 오갑니다. 둘 다 본 뒤에만 "채팅 시작하기", 그 전에는 "다음 사람 보기". |
 
 로그인 버튼 모양은 애플(Sign in with Apple)과 구글의 버튼 규칙(정해진 색·테두리)과 다릅니다. 앱 심사나 구글 로그인 연동 전에 그대로 써도 되는지 확인이 필요합니다.
+
+### 2026-12-22에 바뀐 것 (화면만, 시연 자료로 동작)
+
+| 화면 | 파일 | 바뀐 것 |
+| --- | --- | --- |
+| 방 | `Room/RoomView.swift` `ChatIntro` `ChatComposer` `ChatGlass` `ChatEdge` `ChatIcons` | 인스타그램 DM과 같은 구성으로 새로 짰습니다. 위에는 뒤로·상대 팀(누르면 방 정보)·약속·오늘의 일상, 아래에는 메시지 앱과 같은 입력창(더하기·글칸·음성). 대화 맨 위에는 상대 팀 사진과 이름, "프로필 보기"·"약속 보기", 커뮤니티 가이드라인 한마디. |
+| 보내기 | `Room/ChatOutbox.swift` `Room/ChatMedia.swift` | 글·사진·음성(1분까지)을 보냅니다. 못 보낸 말은 그 자리에 남아 다시 보내거나 지울 수 있고, 보내는 사이 홈에 다녀와도 사라지지 않습니다. |
+| 약속 | `Room/RoomPlanViews.swift` | **날짜·시간·동네는 매칭될 때 이미 잡혀 있고, 방에서는 뭐 할지만 고릅니다.** 약속 제안 → 네 명 동의 → 크레딧 맡기기 단계와 오늘의 질문은 없앴습니다. |
+| 테마 | `Room/ChatTheme.swift` | 말풍선 색과 바탕 여섯 가지. 지금은 기기에만 저장합니다. |
+| 방 정보 | `Room/RoomInfoSheet.swift` | 멤버, 우리 팀 프로필, 테마, 신고·차단·방 나가기. |
+| 팀 사진 | `Team/TeamPhotoViews.swift` | 팀 이름을 지을 때 팀 사진도 넣고, 나중에 홈의 팀 메뉴나 방 정보에서 고칩니다. 사진이 없으면 두 사람의 얼굴이 대각선으로 겹쳐 보입니다. |
+| 초대·팀의 끝맺음 | `Team/TeamEndings.swift` | 초대가 마감·취소·만료되거나 팀원이 나갔을 때의 화면(R2). 수락 취소, 초대 취소, 거절 확인도 더했습니다. |
+| 알림함 | `Home/NoticesView.swift` | 홈의 종 단추. 오늘 / 최근 7일 / 이전으로 나눠 보여 줍니다. |
+
+크레딧은 약속을 올려 매칭을 시작할 때 20을 맡기고, 만나서 체크인하면 돌려받습니다. 매칭 뒤에 나가면 48시간 전까지 모두, 24시간 전까지 절반, 그 뒤에는 돌려받지 못합니다(`MeetPlan.refund`). 셈의 정본은 서버여야 하고, 지금은 앱 안에서만 셈합니다.
+
+서버를 붙일 때 필요한 것(자세한 설명은 `MeetService`와 `OnboardingService`의 주석에 있습니다):
+
+- 매칭 결과의 방(`MeetRoom.plan`)에 날짜·시각·동네와 뭐 할지 보기(두 팀이 올린 것)를 담아 주세요. `proposePlan`·`agree`·`deposit`은 규격에서 빠지고 `pickActivities(_:room:)`이 들어왔습니다. 네 명이 다 고르면 서버가 가장 많이 고른 것으로 정합니다.
+- `send(_:id:room:)`: 말마다 앱이 번호를 붙이고, 다시 보낼 때도 같은 번호를 씁니다. 같은 번호가 또 오면 새로 저장하지 않고 처음 저장한 말을 돌려주세요. 답만 끊긴 뒤 다시 보낼 때 상대에게 두 번 가지 않게 하려는 것입니다.
+- 사진(긴 쪽 1600픽셀까지)과 음성(m4a, 1분까지, 길이와 소리 크기 막대 `levels`를 함께 보냄)을 저장할 곳. 사진은 다시 그려서 보내므로 찍은 곳 정보가 담기지 않습니다. 받은 음성은 먼저 내려받아 `RoomVoice.file`에 넣어 줘야 재생됩니다.
+- `updateTeam(_:team:)`: 팀 사진(640픽셀 정사각형)과 이름을 고칩니다. 두 사람 누구나 고칠 수 있어서 **고친 것만** 보냅니다(`TeamEdit`: 이름이 nil이면 그대로, 사진은 그대로·지움·새 사진). 보내지 않은 것은 그대로 두어야 팀원이 바꾼 것이 지워지지 않습니다. `saveTeam`의 `TeamProfile`에도 `photo`가 생겼습니다. 상대 팀의 사진은 `CandidateTeam.photo`로 받는데, 얼굴이 담겨 있을 수 있으니 멤버 사진과 같은 때에 줘야 합니다. 서버에서는 R2-B의 `team_detail`이 돌려주는 `teamProfile`(R2-C에서 채울 자리, 지금은 null)이 이 값의 자리이고, 이름과 함께 팀 사진도 담을 곳이 필요합니다.
+- `notices()`·`markNoticesRead(_:)`: R2-A 서버의 `formation_inbox_list`·`formation_inbox_mark_read` 자리입니다. 알림을 누르면 그 팀이 열리도록, 알림마다 어느 팀이나 초대의 일인지(`target`)도 필요합니다. 팀원이 나가서 팀이 끝났다는 알림(R2-B의 `formation.team.disbanded`, `team` 자리)을 받으면 앱은 "팀이 끝났어요" 화면(`TeamEnding.teamLeft`)을 엽니다.
+- `withdrawAcceptance(token:)`·`cancelInvites(phones:)`와 실패 `inviteEnded`(마감·취소·만료): R2-A 서버의 `invite_withdraw`·`invite_manage`·`invite_wait_status` 자리입니다. 앱은 아직 초대 토큰과 전화번호로 가리키므로, 붙일 때 서버의 묶음 번호와 수락 번호(`inviteBatchId`·`acceptanceId`)를 받아 넘기도록 바꿔야 합니다. 팀 네 개 상한은 앱도 실제 팀만 셉니다.
+- 팀 고르기·내 팀 목록·팀 나가기는 R2-B 서버의 `team_choose_teammate`·`my_teams`·`team_leave` 자리입니다(`OnboardingService.chooseTeammate`, 홈 목록, `MeetService.leaveTeam`). 지금 앱의 팀 번호는 기기에서 만든 것이라, 붙일 때 서버의 `teamId`로 바꿔야 합니다.
+
+아직 정하지 않은 것: 정확한 만날 장소를 정하는 법, 돌려주지 않은 크레딧이 가는 곳, 안전 때문에 차단하고 나갈 때도 크레딧을 잃는지, 테마를 네 명이 함께 볼지.
+
+카메라 권한 문구에 팀 사진과 대화 사진을 더했고, 음성 메시지 때문에 **마이크 권한 문구를 새로 넣었습니다**(`InfoPlist.xcstrings` 10개 언어, 프로젝트 설정 세 벌).
 
 ### 전화번호 인증으로 가입하는 길
 
@@ -170,7 +208,12 @@ PASS에서 만 19세 미만으로 나온 사람은 기록이 기기에 남습니
 | `Team/TeamFlowView.swift` | 가입 뒤 팀 흐름의 단계 이동, 시작 애니메이션, `TeamProfile` `TeamPlan` `TeamActivity` `MeetingPlace` `InvitedFriend`. |
 | `Team/TeamWaitingViews.swift` | 답장 기다리기, 받은 초대, 초대한 친구의 선택 기다리기, "우리 팀이 생겼어요". |
 | `Team/TeamPlanViews.swift` | 팀 이름, 되는 날, 하고 싶은 것, 장소(`AreaFinder`). |
+| `Team/TeamPhotoViews.swift` | 팀 동그라미(`TeamAvatar`), 팀 사진 고르고 맞추기, 나중에 고치는 시트. |
+| `Team/TeamEndings.swift` | 끝난 초대와 팀의 화면. |
 | `Team/TeamSearchViews.swift` | 약속 올리는 애니메이션, 상대 팀 찾는 화면, 팀원 프로필 시트. |
+| `Match/MeetService.swift` `MeetDemoService.swift` | 매칭 뒤 서버와 닿는 일의 약속(`MeetService`)과 시연용 가짜 동작. |
+| `Room/` | 방. 보내는 일은 `ChatOutbox`(방마다 하나씩 `AppStore`가 들고 있음), 약속은 `RoomPlanViews`. |
+| `Home/` | 내 팀 목록, 나, 알림함. |
 | `…StepView.swift` | 화면. 서버가 필요한 일은 `model.service`만 부릅니다. |
 | `OnboardingHost.swift` `ReelApp.swift` | 이 폴더만으로 실행하기 위한 받침(앱 상태 `AppStore`, 가입 뒤 `TeamFlowView`로 넘기기). |
 
@@ -182,10 +225,10 @@ PASS에서 만 19세 미만으로 나온 사람은 기록이 기기에 남습니
 | `sendInvites(to:)` | 초대를 보냅니다. 이미 보낸 번호로 다시 부르면 **다시 보냅니다**("초대 다시 보내기"). 앱은 3분 간격을 지키지만 서버도 번호마다 같은 간격을 지켜야 합니다. |
 | `register(_:)` | 가입을 저장합니다. 같은 계정이 다시 불러도 계정이 또 생기면 안 됩니다. 초대 링크로 가입한 사람은 가입이 곧 수락이고, 초대한 친구가 아직 고르지 않았으면 nil을 돌려줍니다. |
 | `nextAcceptance(excluding:)` | 내 초대를 새로 수락한 친구의 번호(E.164, `sendInvites`에 넘긴 그대로)를 돌려줍니다. 수락할 때까지 끝나지 않고, 취소되면 바로 멈춰야 합니다. |
-| `chooseTeammate(phone:)` | 수락한 친구 가운데 한 명을 골라 팀을 만듭니다. 고르지 않은 친구에게는 서버가 알립니다. 그 친구가 그 사이 다른 팀이 됐으면 `taken`. |
+| `chooseTeammate(phone:)` | 수락한 친구 가운데 한 명을 골라 팀을 만듭니다. 그 친구가 그 사이 다른 팀이 됐으면 `taken`. 고르지 않은 친구에게는 바로 알리지 않고, 초대가 끝날 때(마감·취소·7일 지남) 한 번 알립니다. |
 | `answerInvite(token:accept:)` | 푸시로 받은 초대에 수락·거절을 보냅니다. |
-| `waitForInviterChoice(token:)` | 내가 수락한 초대의 결과를 기다립니다. 나를 골랐으면 그 친구, 다른 사람을 골랐으면 `taken`. |
-| `saveTeam(_:)` | 팀 이름(12자)·소개(30자)를 저장합니다. |
+| `waitForInviterChoice(token:)` | 내가 수락한 초대의 결과를 기다립니다. 나를 골랐으면 그 친구를 돌려주고, 초대가 끝났으면 `inviteEnded`(마감·취소·만료)를 던집니다. 다른 사람을 골라도 초대가 열려 있으면 계속 기다립니다. |
+| `saveTeam(_:)` | 팀 이름(12자)·소개(30자)·팀 사진(없으면 nil)을 저장합니다. |
 | `teammateDays()` | 팀원이 이미 골라 둔 되는 날(없으면 빈 값). 기기 시간대의 그날 0시로 맞춰 줍니다. |
 | `activityIdeas()` | **두 사람의 관심사·성향을 AI가 분석해 고른 활동 추천**입니다(서버 구현 필요). 가장 잘 맞는 것을 맨 앞에 둡니다(입력칸의 예시로도 쓰임). 비어 있거나 실패하면 앱이 기본 보기 여섯 개(`meal` `cafe` `drinks` `activity` `culture` `walk`)를 보여 줍니다. |
 | `savePlan(_:)` | 되는 날·하고 싶은 것(추천에서 골랐으면 `ideaID`, 직접 적었으면 글자)·대략적인 장소(`MeetingPlace`)를 올립니다. 이때부터 상대 팀 찾기가 시작되고, **찾으면 서버가 푸시 알림을 보내야 합니다.** 다시 부르면 올린 약속을 새 것으로 바꿉니다. |
@@ -211,8 +254,8 @@ cd ios
 xcodebuild test -project Reel.xcodeproj -scheme Reel -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
 ```
 
-- `ReelTests` (단위 시험): 단계 이동, 뒤로가기, 입력 검증, 지역 이름과 GPS의 독립성, 시연 격리(연결 전 서비스는 새 함수까지 전부 막는지, 시연 서비스가 약속대로 움직이는지), 초대를 보낸 사람의 가입(팀원 없음 → 수락한 친구가 한 명씩 알려짐 → 고르기), 다시 보내도 친구가 겹치지 않는지, 초대 링크로 들어온 사람의 기다림, 활동 추천의 id, 가입 뒤 앱에 넘기는 초대 친구 목록, 팀원이 고른 날이 14일 안인지.
-- `ReelUITests` (화면 시험): ① 시작 → 가입 → 동의 → PASS 실패에서 다시 인증 → 얼굴 확인 → 지역 ② 선택 정보 건너뛰기 → 로고가 그려진 뒤 카드가 튀어나오며 완성 카드 → 친구 초대("나중에"가 없는지 확인) → `-teamstage waiting -teamfriends 0`으로 팀 흐름("아직 팀원이 없어요") ③ `-teamstage created`에서 팀 이름 → 되는 날 → 하고 싶은 것(추천 고르기) → 장소 → 약속 올림 → 상대 팀 찾는 화면 → 수정하기 → 취소 ④ `-teamstage waiting`에서 친구가 수락하면 그 친구를 골라 팀 만들기.
+- `ReelTests` (단위 시험): 단계 이동, 뒤로가기, 입력 검증, 지역 이름과 GPS의 독립성, 시연 격리(연결 전 서비스는 새 함수까지 전부 막는지, 시연 서비스가 약속대로 움직이는지), 초대를 보낸 사람의 가입(팀원 없음 → 수락한 친구가 한 명씩 알려짐 → 고르기), 다시 보내도 친구가 겹치지 않는지, 초대 링크로 들어온 사람의 기다림, 활동 추천의 id, 가입 뒤 앱에 넘기는 초대 친구 목록, 팀원이 고른 날이 14일 안인지. 매칭 뒤(`RoomTests`): 보내기함(차례, 실패와 다시 보내기, 다른 팀을 열어 둔 사이, 나간 뒤), 뭐 할지 정하기, 크레딧 맡기기·돌려받기, 팀 프로필은 고친 것만 바뀌는지, 알림 합치기와 읽음.
+- `ReelUITests` (화면 시험): ① 시작 → 가입 → 동의 → PASS 실패에서 다시 인증 → 얼굴 확인 → 지역 ② 선택 정보 건너뛰기 → 로고가 그려진 뒤 카드가 튀어나오며 완성 카드 → 친구 초대("나중에"가 없는지 확인) → `-teamstage waiting -teamfriends 0`으로 팀 흐름("아직 팀원이 없어요") ③ `-teamstage created`에서 팀 이름 → 되는 날 → 하고 싶은 것(추천 고르기) → 장소 → 약속 올림 → 상대 팀 찾는 화면 → 수정하기 → 취소 ④ `-teamstage waiting`에서 친구가 수락하면 그 친구를 골라 팀 만들기 ⑤ `-teamstage room`에서 말 보내기 → 뭐 할지 고르기 → 방 정보에서 팀 이름 고치기 → 방 나가기.
 
 ### CI
 
@@ -228,15 +271,15 @@ xcodebuild test … -only-testing:ReelUITests
 
 Xcode는 실행 환경에 깔린 26 계열 가운데 가장 높은 것을 고르고, 버전을 기록에 남깁니다. 화면 시험 결과(스크린샷 포함)는 `ios-ui-test-result`라는 이름으로 실행 기록에 붙습니다.
 
-내 컴퓨터에서 같은 명령을 돌린 결과(2026-12-19, Xcode 26.0.1, iOS 26.0 iPhone 17 시뮬레이터, `-retry-tests-on-failure -test-iterations 2`)는 다음과 같습니다.
+내 컴퓨터에서 같은 명령을 돌린 결과(2026-12-22, Xcode 26.0.1, iOS 26.0 시뮬레이터, 다시 시도 없이)는 다음과 같습니다.
 
 | 확인 | 결과 |
 | --- | --- |
-| Debug clean build (시뮬레이터, 서명 없음) | 성공 |
-| Release clean build (시뮬레이터, 서명 없음) | 성공 |
-| Release 결과물에 시연 코드가 없는지 | 없음(`DemoOnboardingService`, `jumpForTesting`, `미성년 기록 지우기`, `teamstage`, `teamfriends`, `teamcurtain`, `cardturn`, `cardback`, `logodrawn`, `noaccept`, `matenodays`, `resendgap` 모두 0개) |
-| 단위 시험 `ReelTests` | 51개 통과 |
-| 화면 시험 `ReelUITests` | 4개 통과(다시 시도 없이) |
+| Debug 시험용 빌드(`build-for-testing`) | 성공 |
+| Release 빌드(시뮬레이터, 서명 없음) | 성공 |
+| Release 결과물에 시연 코드가 없는지 | 없음(CI가 막는 글자와 `DemoMeetService` `DemoFace` `DemoVoice` `jumpForTesting` `미성년 기록 지우기` `teamfriends` `teamcurtain` `roomchat` `roomplan` `fakemic` `failsend` `teamphoto` `plainedges` 모두 0개). `teamstage`라는 글자만 남는데, 확인용 인자가 들어왔는지 보는 목록(`OnboardingDraft.swift`)이라 하는 일이 없습니다. |
+| 단위 시험 `ReelTests` | 87개 가운데 86개 통과, 1개 건너뜀(로컬 서버가 있어야 하는 시험) |
+| 화면 시험 `ReelUITests` | 8개 가운데 6개 통과, 2개 건너뜀(로컬 서버가 있어야 하는 시험) |
 
 ## 실제로 눌러 본 것과 못 한 것
 
@@ -264,21 +307,25 @@ Xcode는 실행 환경에 깔린 26 계열 가운데 가장 높은 것을 고르
 - 작은 화면(iPhone SE 3세대, 4.7인치)과 숫자 자판이 올라온 상태(`06`). 완성 카드가 버튼을 가리던 문제를 찾아서, 낮은 화면에서는 카드를 줄이도록 고침. 2026-12-19 밤에 새 화면들(큰 로고의 시작 화면, 돌아서는 완성 카드, 답장 기다리기 5명, 팀 생김, 팀 이름, 되는 날, 하고 싶은 것, 장소, 상대 팀 찾는 화면, 초대한 친구의 선택 기다리기)도 같은 기기에서 밝은·어두운 화면으로 다시 봤고, 이때 카드가 제목을 가리는 문제와 찾는 화면의 "수정하기"가 아래 버튼에 가리는 문제를 찾아 고침(낮은 화면에서는 카드와 두 얼굴을 줄임).
 - Release 빌드: 로그인을 누르면 "아직 서버에 연결되지 않은 빌드예요."로 막힘(`05`의 마지막).
 - PASS 실패 뒤에 다시 인증하기, 선택 정보 건너뛰기, 친구 초대를 미루고 가입 끝내기는 화면 시험이 매번 확인.
+- 채팅방(2026-12-22, 직접 눌러 봄): 글·사진 두 장·음성(만든 소리) 보내기, 못 보낸 말을 다시 보내기, 사진 크게 보기, 테마 바꾸기, 오늘의 일상 올리고 보기, 신고, 차단하고 나가기(나가기가 한 번 실패한 뒤 다시 나가기 포함), 만나는 날 "도착했어요" → 네 명 도착 → 크레딧 안내 → 모임 마치기.
+- 팀 사진(2026-12-22): 팀 이름을 지을 때 고르고 맞춰서 넣기, 홈의 팀 메뉴와 방 정보에서 바꾸고 지우기, 저장이 한 번 실패한 뒤 다시 저장하기. 사진이 없을 때 겹쳐 보이는 두 얼굴.
+- 2026-12-22에 더한 화면들의 다크·라이트 모드, 아주 큰 글씨, 10개 언어. 작은 화면(iPhone SE 3세대)에서는 방·팀 이름·매칭·홈을 띄워 보았고, 자판이 올라오면 이름 예시와 안내 글이 단추 뒤로 가려지던 것을 고침(직접 눌러 보지는 않음).
 
 확인하지 못한 것:
 
-- 실제 iPhone. 완성 카드의 기울임 센서 반응, 진동, 사람 오려 내기(Vision)는 시뮬레이터에서 볼 수 없음. 오려 내기는 실제 기기에서도 아직 확인하지 않았고, 안 되면 사진 한 장으로 보임.
+- 실제 iPhone(2026-12-22에 채팅방을 iOS 27 기기에서 띄워 본 것이 전부). 완성 카드의 기울임 센서 반응, 진동, 사람 오려 내기(Vision)는 시뮬레이터에서 볼 수 없음. 오려 내기는 실제 기기에서도 아직 확인하지 않았고, 안 되면 사진 한 장으로 보임.
 - iOS 17~18. 이 컴퓨터에는 iOS 26.0 시뮬레이터만 있어서, 리퀴드 글래스 대신 쓰는 화면(`if #available(iOS 26.0, *)`의 아래쪽)은 컴파일만 확인했고 실행해 보지 못함.
 - 새로 만든 화면들(답장 기다리기, 하고 싶은 것, 장소, 상대 팀 찾는 화면)의 아주 큰 글자와 한국어 밖의 언어 배치. 문구는 10개 언어로 들어 있지만 화면으로 보지는 않음.
 - VoiceOver로 실제로 읽어 보기. 접근성 라벨은 넣었고 화면 시험이 그 라벨로 버튼을 찾지만, 읽는 순서와 표현은 확인하지 않음.
 - 한국어·영어·일본어 밖의 7개 언어 화면, 번역 원어민 검수.
-- 카메라(시뮬레이터에는 카메라가 없어 예시 사진으로 대신함), 실제 문자·PASS·로그인.
+- 카메라(시뮬레이터에는 카메라가 없어 예시 사진으로 대신함), 실제 문자·PASS·로그인. 채팅방과 팀 사진의 "사진 찍기"도 메뉴가 보이는 데까지만 확인함.
+- 진짜 마이크로 녹음하기(만든 소리로만 확인), 네 사람의 기기가 실제로 말을 주고받기.
 
 ## 시연으로만 동작하는 것 (아직 구현되지 않은 것)
 
 - 로그인(Apple·Google), PASS(나이 24, 남성, 예시 번호를 돌려줌), 얼굴 확인, 친구 초대 문자, 가입 저장: 시연 서비스가 잠깐 기다린 뒤 성공으로 처리합니다.
 - 팀 만들기: 시연 서비스는 초대를 보낸 사람에게 약 3.5초 뒤부터 초대한 친구가 한 명씩 수락한 것으로, 초대 링크로 들어온 사람에게는 약 3.5초 뒤 초대한 친구가 골라 준 것으로 봅니다. 실제 팀 형성이 아닙니다.
-- 가입 뒤 팀 흐름의 팀 이름·약속 저장, 받은 초대에 답하기, 초대 다시 보내기, 친구가 고른 날(내일·모레·5·8·9일 뒤): 시연 서비스가 잠깐 기다린 뒤 성공으로 처리합니다. 홈 화면은 아직 없어서 상대 팀을 찾는 화면에서 끝납니다.
+- 가입 뒤 팀 흐름의 팀 이름·약속 저장, 받은 초대에 답하기, 초대 다시 보내기, 친구가 고른 날(내일·모레·5·8·9일 뒤): 시연 서비스가 잠깐 기다린 뒤 성공으로 처리합니다.
 - "우리 팀 추천" 활동 여섯 개, 예상 대기 시간(2일), 팀원 프로필 내용, 상대 팀 찾는 화면의 "AI가 살펴보고 있어요" 문구: 만든 값입니다. 실제로 상대 팀을 찾지 않습니다.
 - 장소의 동네 추천과 지도는 실제 Apple 지도 검색(MapKit)입니다.
 - 관심사 옆의 사람 수, 주소록 친구가 이미 Reel 회원인지: 만든 값입니다.
