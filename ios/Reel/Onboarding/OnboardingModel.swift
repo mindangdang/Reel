@@ -159,6 +159,9 @@ final class OnboardingModel {
     var inviter: OnboardingInviter?
     /// 가입 저장(register)이 이미 끝났는지. 끝난 뒤에는 친구 초대 화면으로 돌아와도 다시 저장하지 않는다.
     var isRegistered = false
+    /// 가입을 마친 뒤 친구 고르기에 다시 들어왔는지(새 팀 만들기·친구 더 초대하기·다시 초대하기).
+    /// 이때 뒤로 가면 가입 화면(완성 카드·약관)이 아니라 들어오기 전 화면으로 돌아간다 (2026-12-22).
+    var invitesFromMain = false
     /// 알림을 받을지 이미 물어봤는지
     var didAskNotification = false
 
@@ -227,6 +230,11 @@ final class OnboardingModel {
 
     /// 가입을 저장하고(서비스), 성공하면 적은 값을 앱에 넘긴다. 가입의 마지막 버튼이 부른다.
     func complete(into store: AppStore) async throws {
+        // 가입을 마친 뒤 팀 화면이나 홈에서 친구를 초대하러 온 사람: 가입도 프로필도 건드리지 않고 초대만 이 팀에 합친다.
+        if invitesFromMain {
+            finishInvites(into: store)
+            return
+        }
         // 가입을 마친 뒤 "친구 초대하기"로 돌아온 사람은 다시 가입시키지 않는다.
         if isRegistered {
             finish(into: store, teammate: nil)
@@ -240,6 +248,7 @@ final class OnboardingModel {
     func begin(with provider: AuthProvider) {
         self.provider = provider
         isRegistered = false
+        invitesFromMain = false
         path = []
         hasConsented = false
         country = PhoneCountry.all[0]
@@ -389,8 +398,30 @@ final class OnboardingModel {
             // 초대 링크로 가입했지만 초대한 친구가 아직 팀원을 고르지 않았다. 가입 뒤 화면에서 그 결정을 기다린다.
             store.acceptedInvite = inviter
         }
-        // 이미 수락한 친구는 수락한 채로 둔다("친구 초대하기"로 돌아왔다가 다시 끝낸 경우).
-        // 이 팀에 이미 초대해 둔 친구는 수락·거절 표시까지 그대로 두고, 새로 초대한 친구만 뒤에 붙인다.
+        mergeInvited(into: store)
+        store.createTeam(tagline: user.bio)
+        store.phase = .main
+        invitesFromMain = false
+        // 가입이 끝났으니 이어하기용으로 남겨 둔 것은 지운다.
+        clearDraft()
+        // 초대 링크는 한 번 쓰면 끝이다. 로그아웃한 뒤 시작 화면에 예전 초대가 다시 보이지 않게 지운다.
+        inviter = nil
+    }
+
+    /// 가입을 마친 사람이 팀 화면이나 홈에서 친구 초대에 왔다가 마쳤다. 보낸 초대만 지금 팀에 합친다.
+    /// 프로필은 다시 덮지 않는다: 덮으면 "나" 탭에서 고친 내용이나, 가입 값이 이 기기에 없는 사람(다시 로그인·시연 로그인)의 이름이 지워진다.
+    func finishInvites(into store: AppStore) {
+        // 끝난 자리에서 "친구 초대하기"로 와서 초대를 마쳤다. 끝난 기록과 예전 초대 목록은 지우고 같은 줄에서 새로 시작한다.
+        // 초대를 보내기 전에 뒤로 가면 끝난 화면이 그대로 남도록, 들어갈 때가 아니라 여기서 비운다.
+        if store.ending != nil { store.resetActiveTeam() }
+        mergeInvited(into: store)
+        store.phase = .main
+        invitesFromMain = false
+    }
+
+    /// 이미 수락한 친구는 수락한 채로 둔다("친구 초대하기"로 돌아왔다가 다시 끝낸 경우).
+    /// 이 팀에 이미 초대해 둔 친구는 수락·거절 표시까지 그대로 두고, 새로 초대한 친구만 뒤에 붙인다.
+    private func mergeInvited(into store: AppStore) {
         var merged = store.invited
         for friend in invited {
             let phone = invitePhone(of: friend)
@@ -398,12 +429,6 @@ final class OnboardingModel {
             merged.append(InvitedFriend(id: phone, name: friend.shownName, photo: friend.member?.photo ?? friend.photo, isMember: friend.member != nil))
         }
         store.invited = merged
-        store.createTeam(tagline: user.bio)
-        store.phase = .main
-        // 가입이 끝났으니 이어하기용으로 남겨 둔 것은 지운다.
-        clearDraft()
-        // 초대 링크는 한 번 쓰면 끝이다. 로그아웃한 뒤 시작 화면에 예전 초대가 다시 보이지 않게 지운다.
-        inviter = nil
     }
 }
 

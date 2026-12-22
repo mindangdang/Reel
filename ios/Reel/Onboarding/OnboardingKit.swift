@@ -90,6 +90,15 @@ struct OnboardingCaption: View {
             .fixedSize(horizontal: false, vertical: true)
             .contentTransition(.opacity)
             .animation(.rState, value: text)
+            // 느낌표 그림의 영어 이름은 읽지 않는다.
+            .accessibilityLabel(text)
+    }
+}
+
+extension View {
+    /// 실패한 까닭이 화면에 나타나면 화면 읽어 주기(VoiceOver)로도 들려준다.
+    func announcesWarning(_ warning: String?) -> some View {
+        onChange(of: warning) { _, new in if let new { AccessibilityNotification.Announcement(new).post() } }
     }
 }
 
@@ -345,21 +354,36 @@ private struct LargeTextBacking: ViewModifier {
 }
 
 /// 유리 여러 개를 한 묶음으로 그린다 (iOS 26).
+/// 묶음 안의 유리에 크기 효과(scaleEffect)를 걸면 크기는 그대로이고 위치만 밀린다(2026-12-22 녹화로 잼).
+/// 그래서 묶음 안에서는 `TapStyle`이 크기를 줄이지 않는다(`isInGlassGroup`). 유리가 스스로 손가락에 반응한다(interactive).
 struct GlassGroup<Content: View>: View {
     var spacing: CGFloat = 8
     @ViewBuilder var content: Content
     var body: some View {
         if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) { content }
+            GlassEffectContainer(spacing: spacing) { content.environment(\.isInGlassGroup, true) }
         } else {
             content
         }
     }
 }
 
+private struct InGlassGroupKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// 유리 묶음(`GlassGroup`, iOS 26) 안인지. 안에서는 누름 효과가 크기를 줄이지 않는다.
+    var isInGlassGroup: Bool {
+        get { self[InGlassGroupKey.self] }
+        set { self[InGlassGroupKey.self] = newValue }
+    }
+}
+
 // MARK: 버튼
 
 /// 온보딩의 모든 버튼이 쓰는 눌림 반응. 누르는 순간 살짝 들어가며 톡 울리고, 떼면 튕겨 돌아온다.
+/// 유리 묶음(`GlassGroup`) 안에서는 들어가지 않는다: 묶음 안의 유리는 크기 효과를 받으면 줄지 않고 오른쪽 아래로 밀린다
+/// (2026-12-22 녹화로 잼: 친구 고르기 얼굴 오른쪽 3.7pt·아래 3.3pt, 로그인 단추 오른쪽 3pt). 그 안의 유리는 스스로 손가락에 반응하므로
+/// 흐려짐과 진동만 남긴다(관심사 칩의 `ChipPressStyle`과 같은 원칙).
 struct TapStyle: ButtonStyle {
     var scale: CGFloat = 0.95
     /// 스크롤 안의 작은 칩은 끄고, 고른 순간에만 울린다.
@@ -373,11 +397,12 @@ struct TapStyle: ButtonStyle {
         let configuration: Configuration
         let style: TapStyle
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.isInGlassGroup) private var isInGlassGroup
 
         var body: some View {
             let isPressed = configuration.isPressed
             configuration.label
-                .scaleEffect(isPressed && !reduceMotion ? style.scale : 1)
+                .scaleEffect(isPressed && !reduceMotion && !isInGlassGroup ? style.scale : 1)
                 .opacity(isPressed ? 0.82 : 1)
                 .animation(isPressed ? .easeOut(duration: 0.10) : .spring(duration: 0.38, bounce: style.bounce), value: isPressed)
                 .onChange(of: isPressed) { _, pressed in

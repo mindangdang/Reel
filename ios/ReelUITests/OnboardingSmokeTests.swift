@@ -4,6 +4,8 @@ import XCTest
 /// `-fast YES`는 시연 서비스의 기다리는 시간을 줄인다.
 final class OnboardingSmokeTests: XCTestCase {
     private var app: XCUIApplication!
+    /// 나타나기를 기다리는 시간. 바쁜 컴퓨터에서는 화면을 한 번 읽는 데만 10초가 걸린 적이 있어 넉넉히 둔다(나타나면 바로 넘어간다).
+    private static let patience: TimeInterval = 30
 
     override func setUp() {
         continueAfterFailure = false
@@ -33,14 +35,33 @@ final class OnboardingSmokeTests: XCTestCase {
     }
 
     private func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
-        let button = app.buttons[label].firstMatch
+        tap(app.buttons[label].firstMatch, label, file: file, line: line)
+    }
+
+    /// 제목과 설명이 한 단추로 읽히는 줄은 글의 일부로 찾는다.
+    private func tap(containing text: String, file: StaticString = #filePath, line: UInt = #line) {
+        tap(button(containing: text), text, file: file, line: line)
+    }
+
+    private func button(containing text: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    private func type(_ text: String, into label: String) {
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR placeholderValue == %@", label, label)).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: Self.patience), "글칸이 없다: \(label)")
+        field.tap()
+        field.typeText(text)
+    }
+
+    private func tap(_ button: XCUIElement, _ label: String, file: StaticString, line: UInt) {
         // 존재만으로는 애니메이션 중이거나 가려진 버튼을 누를 수 없다. 실제로 누를 수 있을 때까지 기다린다.
         let ready = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == true AND hittable == true"),
             object: button
         )
         XCTAssertEqual(
-            XCTWaiter().wait(for: [ready], timeout: 10),
+            XCTWaiter().wait(for: [ready], timeout: Self.patience),
             .completed,
             "누를 수 있는 버튼이 없다: \(label)",
             file: file,
@@ -49,7 +70,7 @@ final class OnboardingSmokeTests: XCTestCase {
         button.tap()
     }
 
-    private func see(_ text: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+    private func see(_ text: String, timeout: TimeInterval = OnboardingSmokeTests.patience, file: StaticString = #filePath, line: UInt = #line) {
         let found = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: timeout), "글이 보이지 않는다: \(text)", file: file, line: line)
     }
@@ -208,6 +229,47 @@ final class OnboardingSmokeTests: XCTestCase {
         tap("지우 님이랑 팀 하기")
         see("우리 팀이 생겼어요!")
         see("지우 님과 한 팀이 됐어요.")
+    }
+
+    /// 매칭 뒤의 방: 말 보내기 → 뭐 할지 고르기 → 방 정보에서 우리 팀 이름 고치기 → 방 나가기.
+    func testRoomFromFirstMessageToLeaving() {
+        // 방의 흐림은 멈춰 둔 애니메이션으로 만든 것이라, 켜 두면 시험 도구가 누를 때마다 1분씩 기다린다.
+        app.launchArguments += ["-teamstage", "room", "-plainedges", "YES"]
+        app.launch()
+        // 대화 맨 위: 상대 팀의 이름과 단추 둘
+        see("여름 님과 도토리 님")
+        XCTAssertTrue(app.buttons["프로필 보기"].exists && app.buttons["약속 보기"].exists)
+        shot("16-room")
+        type("반가워요", into: "메시지")
+        tap("보내기")
+        // 보낸 말은 한 줄이 통째로 읽힌다.
+        XCTAssertTrue(app.descendants(matching: .any)["나: 반가워요"].firstMatch.waitForExistence(timeout: Self.patience), "보낸 말이 대화에 있어야 한다")
+
+        // 날짜와 동네는 이미 잡혀 있고 뭐 할지만 고른다. 네 명이 다 고르면 정해진다.
+        // 자판이 올라와 있으면 대화 맨 위의 "약속 보기"는 머리줄 뒤에 있으니, 늘 보이는 머리줄의 단추로 연다.
+        tap("약속")
+        see("만나서 뭐 할까요?")
+        tap("한강 치맥")
+        see("가장 많이 고른 것으로 정했어요")
+        shot("17-room-plan")
+        tap("완료")
+
+        // 가운데의 상대 팀을 누르면 방 정보. 여기서 우리 팀 프로필도 고친다.
+        tap("성수동 단짝")
+        tap(containing: "팀 사진과 이름 바꾸기")
+        see("상대 팀에게 이렇게 보여요.")
+        tap("지우기")
+        type("새 이름", into: "팀 이름")
+        shot("18-team-profile")
+        tap("저장")
+        tap("성수동 단짝")
+        XCTAssertTrue(button(containing: "새 이름").waitForExistence(timeout: Self.patience), "고친 팀 이름이 보여야 한다")
+
+        // 나가면 약속이 취소되고, 되는 날부터 다시 고른다. 방 정보는 반 높이로 열려서 위로 밀어야 끝의 "방 나가기"가 보인다.
+        app.swipeUp()
+        tap("방 나가기")
+        tap("나가기")
+        see("언제 만날까요?")
     }
 
     // A real simulator test. Unlike Demo smoke tests, this launches the

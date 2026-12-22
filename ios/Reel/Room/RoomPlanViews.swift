@@ -1,248 +1,101 @@
 import SwiftUI
 
-// 방 위쪽의 약속 카드와 약속을 제안하는 창 (2026-12-20, 민준님 명세 2.3의 5번).
-//   약속 없음 → 누가 제안 → 네 명 동의 → 각자 크레딧 20 맡기기(확정) → 만나는 날 체크인 → 맡긴 크레딧을 돌려받고 참석 크레딧을 받는다.
-// 누가 약속을 고치면 동의를 처음부터 다시 받는다. 실제 돈은 쓰지 않는다.
+// 약속 시트와 뭐 할지 고르기 (2026-12-20 처음, 2026-12-22 다시 짬).
+// 날짜·시간·동네는 매칭될 때 앱이 이미 잡아 두었고, 방에서는 뭐 할지만 고른다. 누가 약속을 제안하고, 네 명이 동의하고, 크레딧을 맡기던 단계는 없앴다
+// (2026-12-22 사용자: "우리가 이미 약속 시간까지 다 잡아주고 그냥 뭐 할지만 정하는 형식임").
+//   뭐 할지 고르는 중 → 네 명이 다 고르면 가장 많이 고른 것으로 정해짐 → 만나는 날 체크인 → 맡긴 크레딧을 돌려받고 참석 크레딧을 받는다.
+// 크레딧은 약속을 올려 매칭을 시작할 때 맡기고(AppStore.holdCredits), 만나거나 취소할 때 정리한다(releaseCredits). 실제 돈은 쓰지 않는다.
 
-struct RoomPlanCard: View {
-    let room: MeetRoom
-    let onPropose: () -> Void
-    /// 만남을 마치고 방을 닫을 때
-    let onClosed: () -> Void
-    @Environment(AppStore.self) private var store
-    @AppStorage("reel.showDemoButtons") private var showDemoButtons = true
-    @State private var isBusy = false
-    @State private var warning: String?
+// MARK: - 약속 단계와 받아 오기
 
-    private enum Step { case none, agreeing, depositing, waitingDay, today, missedDay, done }
+/// 약속이 어디까지 왔는지. 약속 시트와 방 위쪽, 홈의 팀 줄이 함께 쓴다.
+enum PlanStep { case choosing, chosen, today, missedDay, done }
 
-    private var plan: MeetPlan? { room.plan }
-    private var everyone: [String] { room.everyone }
-
-    private var step: Step {
-        guard let plan else { return .none }
-        if room.isMeetingDone { return .done }
-        if !Set(everyone).isSubset(of: plan.agreed) { return .agreeing }
-        if !Set(everyone).isSubset(of: plan.deposited) { return .depositing }
-        if Calendar.current.isDateInToday(plan.day) { return .today }
-        return plan.day < Calendar.current.startOfDay(for: .now) ? .missedDay : .waitingDay
+extension MeetRoom {
+    var planStep: PlanStep {
+        if isMeetingDone { return .done }
+        let left = plan.daysLeft
+        if left == 0 { return .today }
+        if left < 0 { return .missedDay }
+        return plan.activity == nil ? .choosing : .chosen
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(tr("약속")).font(.caption.weight(.bold)).foregroundStyle(ReelBrand.accent)
-                Spacer()
-                Text(progressText).font(.caption.weight(.semibold)).foregroundStyle(.secondary).contentTransition(.numericText())
-            }
-            if let plan {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(plan.date.formatted(.dateTime.month().day().weekday(.abbreviated).hour().minute())).font(.headline)
-                    Text([plan.place, plan.activity].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityElement(children: .combine)
-                if step != .done { faces(plan) }
-            }
-            Text(warning ?? note)
-                .font(.footnote)
-                .foregroundStyle(warning == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(ReelBrand.warning))
-                .fixedSize(horizontal: false, vertical: true)
-            actions
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .animation(.rState, value: room.plan)
-        .task(id: room.id + "-\(plan?.version ?? 0)") { await watch() }
-        .onChange(of: room.isMeetingDone, initial: true) { _, done in if done { settle() } }
-        // 내가 크레딧을 맡긴 뒤에 약속이 고쳐지면(새 판), 맡긴 것은 돌려받고 새 약속에 다시 맡긴다. 두 번 빠지지 않게 한다.
-        .onChange(of: room.plan) { old, new in
-            guard let old, old.deposited.contains(MeetRoom.me), !room.isSettled else { return }
-            let isReplaced = new.map { $0.version != old.version && !$0.deposited.contains(MeetRoom.me) } ?? true
-            if isReplaced { store.addCredits(MeetPlan.deposit, title: tr("약속이 바뀌어 돌려받음")) }
-        }
-    }
+    /// 뭐 할지 고를 수 있는지: 만나는 날 전까지. 만나는 날인데도 정해지지 않았으면 그날도 고른다.
+    var canChoose: Bool { closed == nil && ([.choosing, .chosen].contains(planStep) || (planStep == .today && plan.activity == nil)) }
 
-    /// 지금 단계에서 네 명 중 몇 명이 했는지
-    private var progressText: String {
-        guard let plan else { return "" }
-        switch step {
-        case .agreeing: return tr("\(plan.agreed.count)/\(everyone.count) 동의")
-        case .depositing: return tr("\(plan.deposited.count)/\(everyone.count) 맡김")
-        case .today: return tr("\(plan.checkedIn.count)/\(everyone.count) 도착")
-        case .waitingDay:
-            let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: plan.day).day ?? 0
-            return tr("\(days)일 남음")
+    /// 뭐 할지 고른 사람 수
+    var pickers: Int { everyone.filter { plan.picks[$0]?.isEmpty == false }.count }
+
+    /// 방 머리줄의 이름 아래와 홈의 팀 줄에 쓰는 짧은 한 줄: 며칠 뒤에 만나는지.
+    var shortStatus: String {
+        if closed != nil { return tr("방이 닫혔어요") }
+        switch planStep {
         case .done: return tr("만남 완료")
-        case .none, .missedDay: return ""
+        case .missedDay: return tr("약속한 날이 지났어요")
+        case .choosing, .chosen, .today:
+            let days = plan.daysLeft
+            return days == 0 ? tr("오늘 \(plan.timeText)에 만나요") : days == 1 ? tr("내일 \(plan.timeText)에 만나요") : tr("\(days)일 뒤 만나요")
         }
     }
 
-    private var note: String {
-        guard let plan else { return tr("넷이 되는 날과 장소를 정해요. 누구든 먼저 제안할 수 있어요.") }
-        let mine = MeetRoom.me
-        switch step {
-        case .agreeing:
-            return plan.agreed.contains(mine) ? tr("다른 사람의 동의를 기다리고 있어요.") : tr("네 명이 모두 동의하면 다음으로 넘어가요.")
-        case .depositing:
-            return plan.deposited.contains(mine) ? tr("다른 사람이 크레딧을 맡기면 약속이 확정돼요.")
-                : tr("모두 동의했어요. 크레딧 \(MeetPlan.deposit)을 맡기면 약속이 확정되고, 만나서 체크인하면 돌려받아요.")
-        case .waitingDay: return tr("약속이 확정됐어요. 만나는 날 약속 장소에서 체크인해요.")
-        case .today:
-            return plan.checkedIn.contains(mine) ? tr("체크인했어요. 다른 사람을 기다리고 있어요.") : tr("오늘이에요! 약속 장소에 도착하면 체크인해요.")
-        case .missedDay: return tr("약속한 날이 지났어요.")
-        case .done: return tr("맡긴 크레딧 \(MeetPlan.deposit)을 돌려받고, 참석 크레딧 \(MeetPlan.reward)을 받았어요.")
-        case .none: return ""
+    /// 내 차례가 남았는지(뭐 할지 고르기, 만나는 날의 체크인). 방이 닫혔으면 아니다.
+    var awaitsMe: Bool {
+        guard closed == nil else { return false }
+        switch planStep {
+        case .choosing: return plan.picks[Self.me]?.isEmpty != false
+        case .today: return !plan.checkedIn.contains(Self.me)
+        default: return false
         }
     }
+}
 
-    /// 네 사람의 얼굴. 지금 단계를 마친 사람은 강조색 테두리가 켜진다.
-    private func faces(_ plan: MeetPlan) -> some View {
-        let done: Set<String> = switch step {
-        case .agreeing: plan.agreed
-        case .depositing: plan.deposited
-        case .today: plan.checkedIn
-        default: Set(everyone)
-        }
-        return HStack(spacing: 8) {
-            ForEach(everyone, id: \.self) { id in
-                TeamFace(photo: photo(of: id), size: 28)
-                    .saturation(done.contains(id) ? 1 : 0.1)
-                    .opacity(done.contains(id) ? 1 : 0.45)
-                    .padding(2.5)
-                    .overlay { Circle().strokeBorder(done.contains(id) ? ReelBrand.accent : Color.primary.opacity(0.12), lineWidth: 2) }
-            }
-        }
-        .accessibilityHidden(true)
+extension MeetPlan {
+    /// "12월 24일 목요일 오후 7시". 분이 있으면 "오후 7:30".
+    var whenText: String { text(.dateTime.month().day().weekday(.wide).hour()) }
+    var timeText: String { text(.dateTime.hour()) }
+
+    private func text(_ style: Date.FormatStyle) -> String {
+        // 시만 적으면 숫자 하나("19")만 나오는 말(영국 영어·스페인어·태국어)에서는 "19:00"으로 적는다.
+        let isBare = date.formatted(.dateTime.hour()).allSatisfy(\.isNumber)
+        return date.formatted(minute == 0 && !isBare ? style : style.minute())
     }
 
-    private func photo(of id: String) -> UIImage? {
-        switch id {
-        case MeetRoom.me: store.me.photo
-        case MeetRoom.mate: store.inviter?.photo
-        default: room.other.members.first { $0.id == id }?.photo
-        }
+    /// "성동구 근처에서 만나요", 뭐 할지 정해졌으면 "성동구 · 성수 카페 투어"
+    var whereText: String {
+        guard let activity else { return tr("\(place) 근처에서 만나요") }
+        return [place, activity].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    @ViewBuilder private var actions: some View {
-        let mine = MeetRoom.me
-        if room.closed != nil {
-            // 닫힌 방은 여기서 정리하고 다음 팀을 찾으러 간다. 맡겨 둔 크레딧이 있으면 돌려받는다.
-            pill(tr("방 닫기"), isMain: true) {
-                if plan?.deposited.contains(mine) == true, !room.isSettled {
-                    store.match.room?.isSettled = true
-                    store.addCredits(MeetPlan.deposit, title: tr("맡긴 크레딧 돌려받음"))
-                }
-                onClosed()
-            }
-        } else if let plan {
-            switch step {
-            case .agreeing:
-                HStack(spacing: 8) {
-                    if !plan.agreed.contains(mine) { pill(tr("동의하기"), isMain: true, action: agree) }
-                    pill(tr("고치기"), isMain: false, action: onPropose)
-                }
-            case .depositing:
-                if !plan.deposited.contains(mine) { pill(tr("크레딧 \(MeetPlan.deposit) 맡기기"), isMain: true, action: deposit) }
-            case .today:
-                if !plan.checkedIn.contains(mine) { pill(tr("도착했어요"), isMain: true, action: checkIn) }
-            case .waitingDay:
-                #if DEBUG || REEL_DEMO
-                if showDemoButtons { pill("시연: 만나는 날로 넘기기", isMain: false, action: demoJumpToDay) }
-                #endif
-            case .done:
-                HStack(spacing: 8) {
-                    pill(room.wantsAgain ? tr("또 만나요 켬") : tr("또 만나요"), isMain: room.wantsAgain, action: toggleAgain)
-                    pill(tr("모임 마치기"), isMain: !room.wantsAgain, action: close)
-                }
-            case .missedDay:
-                // 약속한 날이 지났다. 맡긴 크레딧을 어떻게 할지는 서버가 정하고, 화면은 방을 정리할 길만 준다.
-                pill(tr("모임 마치기"), isMain: true, action: close)
-            case .none:
-                EmptyView()
-            }
-        } else {
-            pill(tr("약속 제안하기"), isMain: true, action: onPropose)
-        }
+    /// 지금 약속을 취소하면(방 나가기, 차단하기) 맡긴 크레딧이 어떻게 되는지 한 문장
+    func refundText(held: Int) -> String {
+        let back = min(refund(), held)
+        if back == held { return tr("맡긴 크레딧 \(held)은 돌려받아요.") }
+        return back > 0 ? tr("만날 때까지 48시간이 남지 않아서 맡긴 크레딧 \(held) 중 \(back)만 돌려받아요.")
+            : tr("만날 때까지 24시간이 남지 않아서 맡긴 크레딧 \(held)은 돌려받지 못해요.")
+    }
+}
+
+/// 다른 사람이 고르거나 체크인한 것을 받아 오고, 만남을 마치면 크레딧을 정리한다.
+/// 방 화면에 한 번만 붙인다: 약속 시트가 닫혀 있는 동안에도 받아 와야 하고, 두 곳에 붙이면 같은 크레딧이 두 번 돌아온다.
+struct RoomPlanSync: ViewModifier {
+    let room: MeetRoom
+    @Environment(AppStore.self) private var store
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: room.id) { await watch() }
+            .onChange(of: room.isMeetingDone, initial: true) { _, done in if done { settle() } }
+            // 마지막 사람이 골라 뭐 할지 정해진 순간. 머리줄과 대화 맨 위의 글이 함께 바뀐다.
+            .onChange(of: room.plan.activity) { old, new in if old == nil, new != nil { Haptic.success() } }
     }
 
-    private func pill(_ title: String, isMain: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            ZStack {
-                Text(title).lineLimit(1).minimumScaleFactor(0.8).opacity(isBusy && isMain ? 0 : 1)
-                if isBusy, isMain { ProgressView().controlSize(.small).tint(.white) }
-            }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(isMain ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .padding(.horizontal, 16)
-            .frame(minHeight: 44)
-            .contentShape(Capsule())
-            .onboardingGlass(in: Capsule(), selected: isMain)
-        }
-        .buttonStyle(TapStyle())
-        .disabled(isBusy)
-    }
-
-    // MARK: 하는 일
-
-    private func apply(_ plan: MeetPlan) {
-        guard store.match.room?.id == room.id else { return }
-        withAnimation(.rState) { store.match.room?.plan = plan }
-    }
-
-    private func run(_ fallback: String, _ work: @escaping () async throws -> MeetPlan, then: @escaping () -> Void = {}) {
-        guard !isBusy else { return }
-        isBusy = true
-        warning = nil
-        Task {
-            do {
-                let plan = try await work()
-                isBusy = false
-                Haptic.success()
-                apply(plan)
-                then()
-            } catch {
-                isBusy = false
-                Haptic.warning()
-                warning = error.meetMessage(fallback)
-            }
-        }
-    }
-
-    private func agree() {
-        run(tr("동의하지 못했어요. 다시 눌러 주세요.")) { try await store.meet.agree(room: room.id) }
-    }
-
-    private func deposit() {
-        guard store.credits >= MeetPlan.deposit else {
-            Haptic.warning()
-            warning = tr("크레딧이 모자라요. 지금 \(store.credits) 있어요.")
-            return
-        }
-        run(tr("맡기지 못했어요. 다시 눌러 주세요.")) { try await store.meet.deposit(room: room.id) } then: {
-            store.addCredits(-MeetPlan.deposit, title: tr("약속 크레딧 맡김"))
-        }
-    }
-
-    /// 지금 위치를 얻어 체크인한다. 위치를 얻지 못해도 요청은 보내고, 통과시킬지는 서버가 정한다.
-    private func checkIn() {
-        run(tr("체크인하지 못했어요. 약속 장소 근처에서 다시 눌러 주세요.")) {
-            let spot = try? await RegionLocator().current()
-            return try await store.meet.checkIn(room: room.id, latitude: spot?.coordinate.latitude, longitude: spot?.coordinate.longitude)
-        }
-    }
-
-    /// 다른 사람이 동의·예치·체크인한 것을 받아 온다.
     private func watch() async {
         while !Task.isCancelled {
             guard let now = store.match.room, now.id == room.id, now.closed == nil, !now.isMeetingDone else { return }
             do {
                 let plan = try await store.meet.nextPlanChange(room: room.id)
                 guard !Task.isCancelled else { return }
-                apply(plan)
+                withAnimation(.rState) { store.updateRoom(room.id) { $0.plan = plan } }
             } catch is CancellationError {
                 // 시연 서비스가 "아직 바뀐 것이 없다"고 알린 것이다. 잠깐 쉬고 다시 묻는다(쉬지 않으면 끝없이 도는 반복이 된다).
                 guard !Task.isCancelled else { return }
@@ -254,16 +107,328 @@ struct RoomPlanCard: View {
         }
     }
 
-    /// 네 명이 모두 체크인했을 때 한 번: 맡긴 크레딧을 돌려받고 참석 크레딧을 받는다.
+    /// 네 명이 모두 체크인했을 때 한 번: 맡긴 크레딧을 돌려받고 참석 크레딧을 받는다. 이미 돌려받았으면 아무 일도 하지 않는다.
     private func settle() {
-        guard store.match.room?.id == room.id, store.match.room?.isSettled == false else { return }
-        store.match.room?.isSettled = true
-        store.addCredits(MeetPlan.deposit, title: tr("맡긴 크레딧 돌려받음"))
+        guard store.match.room?.id == room.id, store.releaseCredits(of: store.activeID) else { return }
         store.addCredits(MeetPlan.reward, title: tr("만남 참석"))
         Haptic.success()
     }
+}
 
-    private func toggleAgain() {
+/// 내가 고른 것. 누르는 대로 바로 보이고 서버에는 뒤에서 이어 보낸다. 방 화면이 들고 있어서, 시트를 닫아도 보내던 것은 끝까지 간다.
+@MainActor
+@Observable
+final class ActivityChoice {
+    private(set) var mine: Set<String> = []
+    /// 마지막에 누른 것을 보내지 못해 되돌렸다.
+    private(set) var hasFailed = false
+    /// 서버가 알고 있는 내 선택
+    @ObservationIgnored private var sent: Set<String> = []
+    @ObservationIgnored private var isSaving = false
+
+    /// 방의 약속에 적힌 내 선택으로 맞춘다. 보내는 중이면 방금 누른 것을 지우지 않는다.
+    func sync(_ picks: Set<String>) {
+        guard !isSaving else { return }
+        sent = picks
+        if mine != picks { mine = picks }
+    }
+
+    func toggle(_ option: String, save: @escaping (Set<String>) async throws -> Void) {
+        mine.formSymmetricDifference([option])
+        hasFailed = false
+        guard !isSaving else { return }
+        isSaving = true
+        Task {
+            // 보내는 사이에 더 눌렀으면 가장 나중 것을 이어 보낸다.
+            while mine != sent {
+                let now = mine
+                do {
+                    try await save(now)
+                    sent = now
+                } catch {
+                    Haptic.warning()
+                    mine = sent
+                    hasFailed = true
+                }
+            }
+            isSaving = false
+        }
+    }
+}
+
+// MARK: - 약속 시트
+
+/// 약속 시트: 언제·어디서(앱이 잡아 준 것)와 "만나서 뭐 할까요?"(네 명이 고르는 것). 만나는 날에는 도착했는지 알리는 단추가 그 자리에 온다.
+/// 방 머리줄의 달력 단추, 입력창의 더하기, 만나는 날의 약속 막대에서 연다.
+struct RoomPlanSheet: View {
+    let people: [String: RoomPerson]
+    let choice: ActivityChoice
+    /// 만남을 마치거나 닫힌 방을 정리할 때
+    let onClosed: () -> Void
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.chatTheme) private var theme
+    @AppStorage("reel.showDemoButtons") private var showDemoButtons = true
+    @State private var typed = ""
+    @State private var warning: String?
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let room = store.match.room { list(room) }
+            }
+            .navigationTitle(tr("약속"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button(tr("완료")) { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func list(_ room: MeetRoom) -> some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(room.plan.whenText).font(.title2.weight(.bold))
+                    Text(room.plan.whereText)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.opacity)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .listRowBackground(Color.clear)
+                // 아래 묶음의 제목·그림과 같은 줄에서 시작한다.
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                .accessibilityElement(children: .combine)
+            }
+            if room.canChoose { chooser(room) }
+            if room.closed != nil || ![.choosing, .chosen].contains(room.planStep) { meeting(room) }
+            #if DEBUG || REEL_DEMO
+            if showDemoButtons, room.closed == nil, room.planStep == .chosen {
+                Button("시연: 만나는 날로 넘기기") { demoJumpToDay(room) }.font(.footnote)
+            }
+            #endif
+        }
+        // 제목 막대와 날짜 사이의 넓은 빈틈을 줄여, 반 높이 시트에서도 보기와 안내가 다 보이게 한다.
+        .contentMargins(.top, 8, for: .scrollContent)
+        .tint(theme.accent)
+        .animation(.rState, value: room.plan)
+        .animation(.rState, value: choice.mine)
+        .onChange(of: room.plan.picks[MeetRoom.me], initial: true) { _, picks in choice.sync(picks ?? []) }
+    }
+
+    // MARK: 뭐 할지
+
+    private func chooser(_ room: MeetRoom) -> some View {
+        // 방금 적은 것은 서버 답이 오기 전에도 보기에 보인다.
+        let options = room.plan.options + choice.mine.subtracting(room.plan.options).sorted()
+        return Section {
+            ForEach(options, id: \.self) { row($0, room) }
+            if options.count < MeetPlan.optionLimit { field(room) }
+        } header: {
+            Text(tr("만나서 뭐 할까요?"))
+        } footer: {
+            Text(chooserNote(room)).foregroundStyle(choice.hasFailed ? ReelBrand.warning : Color.secondary)
+                .announcesWarning(choice.hasFailed ? chooserNote(room) : nil)
+        }
+    }
+
+    private func chooserNote(_ room: MeetRoom) -> String {
+        if choice.hasFailed { return tr("저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.") }
+        return room.plan.activity == nil ? tr("여러 개 골라도 돼요. 가장 많이 고른 것으로 정해져요.")
+            : tr("가장 많이 고른 것으로 정했어요. 전날까지 바꿀 수 있어요.")
+    }
+
+    /// 보기 하나: 왼쪽에 내가 골랐는지, 오른쪽에 고른 사람들의 얼굴. 정해진 것은 굵게 보인다.
+    private func row(_ option: String, _ room: MeetRoom) -> some View {
+        let isMine = choice.mine.contains(option)
+        let isDecided = room.plan.activity == option
+        let fans = room.everyone.filter { $0 == MeetRoom.me ? isMine : room.plan.picks[$0]?.contains(option) == true }
+        return Button { pick(option, room.id) } label: {
+            HStack(spacing: 12) {
+                // 단추 안에서 .primary·.tertiary는 단추 색(강조색)의 옅은 정도가 된다. 글과 빈 동그라미는 색을 정해 준다.
+                Image(systemName: isMine ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(isMine ? theme.accent : Color(.tertiaryLabel))
+                Text(option)
+                    .font(.body.weight(isDecided ? .bold : .regular))
+                    .foregroundStyle(Color.primary)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                HStack(spacing: 4) {
+                    ForEach(fans, id: \.self) { TeamFace(photo: people[$0]?.photo, size: 24).transition(.opacity) }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(option)
+        .accessibilityValue(fans.compactMap { $0 == MeetRoom.me ? tr("나") : people[$0]?.name }.joined(separator: ", "))
+        .accessibilityAddTraits(isMine ? .isSelected : [])
+    }
+
+    private func field(_ room: MeetRoom) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "plus.circle")
+                .font(.title3)
+                .foregroundStyle(Color(.tertiaryLabel))
+                .accessibilityHidden(true)
+            TextField(tr("직접 적기"), text: $typed)
+                .focused($isTyping)
+                .submitLabel(.done)
+                .onSubmit { add(room) }
+                .onChange(of: typed) { _, new in if new.count > TeamPlan.activityLength { typed = String(new.prefix(TeamPlan.activityLength)) } }
+            if !typed.trimmingCharacters(in: .whitespaces).isEmpty {
+                Button(tr("추가")) { add(room) }
+                    .font(.subheadline.weight(.semibold))
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    private func pick(_ option: String, _ id: String) {
+        Haptic.select()
+        choice.toggle(option) { picks in
+            let plan = try await store.meet.pickActivities(picks, room: id)
+            withAnimation(.rState) { store.updateRoom(id) { $0.plan = plan } }
+        }
+    }
+
+    /// 적은 것을 보기에 더하고 고른다. 이미 있는 보기를 적었으면 그것을 고른다.
+    private func add(_ room: MeetRoom) {
+        let new = typed.trimmingCharacters(in: .whitespaces)
+        guard !new.isEmpty else { return }
+        typed = ""
+        let option = room.plan.options.first { $0.caseInsensitiveCompare(new) == .orderedSame } ?? new
+        if !choice.mine.contains(option) { pick(option, room.id) }
+    }
+
+    // MARK: 만나는 날
+
+    /// 서버 답을 기다리는 중. 시트를 닫았다 열어도 이어지게 앱 상태에 둔다(AppStore.busyRooms).
+    private func isBusy(_ room: MeetRoom) -> Bool { store.busyRooms.contains(room.id) }
+
+    private func meeting(_ room: MeetRoom) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 14) {
+                if room.planStep == .today, room.closed == nil {
+                    HStack(spacing: 8) {
+                        ForEach(room.everyone, id: \.self) { face($0, isHere: room.plan.checkedIn.contains($0)) }
+                        Spacer()
+                        Text(tr("\(room.plan.checkedIn.count)/\(room.everyone.count) 도착"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .contentTransition(.numericText())
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if let note = warning ?? meetingNote(room) {
+                    Text(note)
+                        .font(.subheadline)
+                        .foregroundStyle(warning == nil ? Color.secondary : ReelBrand.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                actions(room)
+            }
+            .padding(.vertical, 6)
+            .announcesWarning(warning)
+        }
+    }
+
+    private func meetingNote(_ room: MeetRoom) -> String? {
+        if room.closed != nil { return tr("상대 팀이 나가서 방이 닫혔어요") }
+        return switch room.planStep {
+        case .today: room.plan.checkedIn.contains(MeetRoom.me) ? tr("다른 사람을 기다리고 있어요.") : nil
+        case .missedDay: tr("약속한 날이 지났어요")
+        case .done: tr("맡긴 크레딧 \(MeetPlan.deposit)을 돌려받고, 참석 크레딧 \(MeetPlan.reward)을 받았어요.")
+        case .choosing, .chosen: nil
+        }
+    }
+
+    /// 도착한 사람은 강조색 테두리가 켜진다.
+    private func face(_ id: String, isHere: Bool) -> some View {
+        TeamFace(photo: people[id]?.photo, size: 28)
+            .saturation(isHere ? 1 : 0.1)
+            .opacity(isHere ? 1 : 0.45)
+            .padding(2.5)
+            .overlay { Circle().strokeBorder(isHere ? theme.accent : Color.primary.opacity(0.12), lineWidth: 2) }
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func actions(_ room: MeetRoom) -> some View {
+        if room.closed != nil {
+            // 닫힌 방은 여기서 정리하고 다음 팀을 찾으러 간다. 맡겨 둔 크레딧은 돌려받는다.
+            pill(tr("방 닫기"), isMain: true, room) {
+                store.releaseCredits(of: store.activeID)
+                onClosed()
+            }
+        } else {
+            switch room.planStep {
+            case .today:
+                if !room.plan.checkedIn.contains(MeetRoom.me) { pill(tr("도착했어요"), isMain: true, room) { checkIn(room) } }
+            case .done:
+                HStack(spacing: 8) {
+                    pill(room.wantsAgain ? tr("또 만나요 켬") : tr("또 만나요"), isMain: room.wantsAgain, room) { toggleAgain(room) }
+                    pill(tr("모임 마치기"), isMain: !room.wantsAgain, room) { close(room) }
+                }
+            case .missedDay:
+                // 넷이 다 체크인하지 않은 채 약속한 날이 지났다. 나는 체크인했으면 맡긴 크레딧을 돌려받고, 하지 않았으면 돌려받지 못한다(정본은 서버).
+                pill(tr("모임 마치기"), isMain: true, room) {
+                    store.releaseCredits(room.plan.refund(), of: store.activeID)
+                    close(room)
+                }
+            case .choosing, .chosen:
+                EmptyView()
+            }
+        }
+    }
+
+    /// 유리 대신 색을 채운다: iOS 26의 반쯤 높이 시트는 그 자체가 유리라 유리 위에 유리가 된다.
+    private func pill(_ title: String, isMain: Bool, _ room: MeetRoom, action: @escaping () -> Void) -> some View {
+        let isBusy = isBusy(room)
+        return Button(action: action) {
+            ZStack {
+                Text(title).lineLimit(1).minimumScaleFactor(0.8).opacity(isBusy && isMain ? 0 : 1)
+                if isBusy, isMain { ProgressView().controlSize(.small).tint(.white) }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(isMain ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(isMain ? AnyShapeStyle(theme.tint) : AnyShapeStyle(Color.primary.opacity(0.08)), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(TapStyle())
+        .disabled(isBusy)
+        // 기다리는 동안 다른 단추도 막혀 있음을 보인다(누름 효과가 흐리게 하지 않는다).
+        .opacity(isBusy && !isMain ? 0.5 : 1)
+    }
+
+    /// 지금 위치를 얻어 체크인한다. 위치를 얻지 못해도 요청은 보내고, 통과시킬지는 서버가 정한다.
+    private func checkIn(_ room: MeetRoom) {
+        let id = room.id
+        guard !store.busyRooms.contains(id) else { return }
+        store.busyRooms.insert(id)
+        warning = nil
+        Task {
+            do {
+                let spot = try? await RegionLocator().current()
+                let plan = try await store.meet.checkIn(room: id, latitude: spot?.coordinate.latitude, longitude: spot?.coordinate.longitude)
+                store.busyRooms.remove(id)
+                Haptic.success()
+                withAnimation(.rState) { store.updateRoom(id) { $0.plan = plan } }
+            } catch {
+                store.busyRooms.remove(id)
+                Haptic.warning()
+                warning = error.meetMessage(tr("체크인하지 못했어요. 약속 장소 근처에서 다시 눌러 주세요."))
+            }
+        }
+    }
+
+    private func toggleAgain(_ room: MeetRoom) {
         let wants = !room.wantsAgain
         Haptic.select()
         withAnimation(.rState) { store.match.room?.wantsAgain = wants }
@@ -271,151 +436,22 @@ struct RoomPlanCard: View {
     }
 
     /// 모임을 나의 모임에 남기고 방을 닫는다.
-    private func close() {
-        guard let plan else { return }
-        store.archive.insert(MeetRecord(id: room.id, teamName: room.other.name, names: room.other.members.map(\.name), date: plan.date,
-                                        place: plan.place, activity: plan.activity, wantsAgain: room.wantsAgain), at: 0)
+    private func close(_ room: MeetRoom) {
+        // 시트가 닫히는 사이에 다시 눌러도 같은 모임을 두 번 남기지 않는다.
+        if !store.archive.contains(where: { $0.id == room.id }) {
+            store.archive.insert(MeetRecord(id: room.id, teamName: room.other.name, names: room.other.members.map(\.name), date: room.plan.date,
+                                            place: room.plan.place, activity: room.plan.activity ?? "", wantsAgain: room.wantsAgain), at: 0)
+        }
         onClosed()
     }
 
     #if DEBUG || REEL_DEMO
     /// 시연: 약속 날짜를 오늘로 바꿔 체크인까지 눌러 볼 수 있게 한다.
-    private func demoJumpToDay() {
-        guard var plan else { return }
-        plan.day = Calendar.current.startOfDay(for: .now)
-        apply(plan)
+    private func demoJumpToDay(_ room: MeetRoom) {
+        withAnimation(.rState) { store.match.room?.plan.day = Calendar.current.startOfDay(for: .now) }
         if let room = store.match.room { (store.meet as? DemoMeetService)?.adopt(room) }
     }
     #endif
-}
-
-// MARK: - 약속 제안
-
-/// 약속을 제안하거나 고치는 창: 날짜(두 팀이 모두 되는 날), 시간, 장소, 할 것.
-struct PlanSheet: View {
-    let room: MeetRoom
-    @Environment(AppStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State private var day: Date?
-    @State private var time = Calendar.current.date(bySettingHour: 19, minute: 0, second: 0, of: .now) ?? .now
-    @State private var place = ""
-    @State private var activity = ""
-    @State private var typed = ""
-    @State private var isBusy = false
-    @State private var warning: String?
-    @State private var didLoad = false
-
-    /// 고를 수 있는 날: 두 팀이 모두 되는 날 중 오늘부터. 없으면 앞으로 일주일.
-    private var days: [Date] {
-        let today = Calendar.current.startOfDay(for: .now)
-        let shared = room.other.days.filter { $0 >= today }.sorted()
-        if !shared.isEmpty { return shared }
-        return (0..<7).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }
-    }
-
-    /// 두 팀이 하고 싶다고 적은 것들
-    private var ideas: [String] {
-        var seen: Set<String> = []
-        return (room.other.activities + (store.plan?.activities.map(\.title) ?? [])).filter { seen.insert($0).inserted }
-    }
-
-    private var chosenActivity: String {
-        let own = typed.trimmingCharacters(in: .whitespaces)
-        return own.isEmpty ? activity : own
-    }
-
-    private var isReady: Bool { day != nil && !place.trimmingCharacters(in: .whitespaces).isEmpty && !chosenActivity.isEmpty }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section(tr("날짜")) {
-                    Picker(tr("날짜"), selection: $day) {
-                        ForEach(days, id: \.self) { date in
-                            Text(date.formatted(.dateTime.month().day().weekday(.wide))).tag(Optional(date))
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                }
-                Section(tr("시간")) {
-                    DatePicker(tr("만나는 시간"), selection: $time, displayedComponents: .hourAndMinute)
-                }
-                Section {
-                    TextField(tr("예: 성수역 3번 출구"), text: $place)
-                        .onChange(of: place) { _, new in if new.count > MeetPlan.placeLimit { place = String(new.prefix(MeetPlan.placeLimit)) } }
-                } header: {
-                    Text(tr("장소"))
-                } footer: {
-                    Text(tr("만나서 체크인할 곳이에요. 넷이 찾기 쉬운 곳으로 적어요."))
-                }
-                Section(tr("할 것")) {
-                    if !ideas.isEmpty {
-                        Picker(tr("할 것"), selection: $activity) {
-                            ForEach(ideas, id: \.self) { Text($0).tag($0) }
-                        }
-                        .pickerStyle(.inline)
-                        .labelsHidden()
-                    }
-                    TextField(tr("직접 적기"), text: $typed)
-                        .onChange(of: typed) { _, new in if new.count > TeamPlan.activityLength { typed = String(new.prefix(TeamPlan.activityLength)) } }
-                }
-                if let warning {
-                    Section { Text(warning).font(.footnote).foregroundStyle(ReelBrand.warning) }
-                }
-            }
-            .navigationTitle(room.plan == nil ? tr("약속 제안") : tr("약속 고치기"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("취소")) { dismiss() }.disabled(isBusy) }
-                ToolbarItem(placement: .confirmationAction) {
-                    if isBusy { ProgressView() } else { Button(tr("제안하기"), action: propose).disabled(!isReady) }
-                }
-            }
-            .interactiveDismissDisabled(isBusy)
-            .tint(ReelBrand.accent)
-        }
-        .onAppear(perform: load)
-    }
-
-    /// 이미 약속이 있으면 그 값에서 시작하고, 없으면 가장 이른 날과 상대 팀의 동네·첫 활동을 미리 넣는다.
-    private func load() {
-        guard !didLoad else { return }
-        didLoad = true
-        if let plan = room.plan {
-            day = days.contains(plan.day) ? plan.day : days.first
-            time = plan.date
-            place = plan.place
-            if ideas.contains(plan.activity) { activity = plan.activity } else { typed = plan.activity }
-        } else {
-            day = days.first
-            activity = ideas.first ?? ""
-        }
-        if activity.isEmpty { activity = ideas.first ?? "" }
-    }
-
-    private func propose() {
-        guard let day, isReady, !isBusy else { return }
-        let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
-        var plan = MeetPlan(day: day, place: place.trimmingCharacters(in: .whitespaces), activity: chosenActivity, proposer: MeetRoom.me)
-        plan.hour = parts.hour ?? 19
-        plan.minute = parts.minute ?? 0
-        isBusy = true
-        warning = nil
-        Task {
-            do {
-                let made = try await store.meet.propose(plan, room: room.id)
-                isBusy = false
-                Haptic.success()
-                if store.match.room?.id == room.id { store.match.room?.plan = made }
-                dismiss()
-            } catch {
-                isBusy = false
-                Haptic.warning()
-                warning = error.meetMessage(tr("제안하지 못했어요. 연결을 확인하고 다시 눌러 주세요."))
-            }
-        }
-    }
 }
 
 // MARK: - 신고와 차단
@@ -455,9 +491,11 @@ struct ReportSheet: View {
                         .onChange(of: detail) { _, new in if new.count > 300 { detail = String(new.prefix(300)) } }
                 } footer: {
                     Text(warning ?? tr("신고해도 상대에게 알리지 않아요. 확인한 뒤 필요한 조치를 해요."))
-                        .foregroundStyle(warning == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(ReelBrand.warning))
+                        .foregroundStyle(warning == nil ? Color.secondary : ReelBrand.warning)
                 }
             }
+            // 고른 표시와 커서만 강조색이다. 위쪽 단추는 다른 창처럼 검정으로 둔다.
+            .tint(ReelBrand.accent)
             .navigationTitle(tr("신고하기"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -467,7 +505,7 @@ struct ReportSheet: View {
                 }
             }
             .interactiveDismissDisabled(isBusy)
-            .tint(ReelBrand.accent)
+            .announcesWarning(warning)
             .alert(tr("신고를 접수했어요"), isPresented: $didSend) {
                 Button(tr("확인")) { dismiss() }
             } message: {
@@ -498,6 +536,8 @@ struct ReportSheet: View {
 /// 차단하는 창. 차단하면 서로 다시 후보로 만나지 않고, 지금 방에서도 나간다.
 struct BlockSheet: View {
     let people: [MatchPerson]
+    /// 차단하면 약속도 취소된다. 맡긴 크레딧이 어떻게 되는지 한 문장(맡긴 것이 없으면 비어 있다).
+    let refundText: String
     /// 차단한 뒤. 방에서 나가는 일을 맡는다.
     let onBlocked: () -> Void
     @Environment(AppStore.self) private var store
@@ -524,8 +564,9 @@ struct BlockSheet: View {
                         .disabled(isBusy)
                     }
                 } footer: {
-                    Text(warning ?? tr("차단하면 서로 다시 만나지 않아요. 지금 방에서도 팀원과 함께 나가요. 상대에게 알리지 않아요."))
-                        .foregroundStyle(warning == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(ReelBrand.warning))
+                    Text(warning ?? [tr("차단하면 서로 다시 만나지 않아요. 지금 방에서도 팀원과 함께 나가요. 상대에게 알리지 않아요."), refundText]
+                        .filter { !$0.isEmpty }.joined(separator: "\n"))
+                        .foregroundStyle(warning == nil ? Color.secondary : ReelBrand.warning)
                 }
             }
             .navigationTitle(tr("차단하기"))
@@ -534,6 +575,7 @@ struct BlockSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("닫기")) { dismiss() }.disabled(isBusy) }
             }
             .interactiveDismissDisabled(isBusy)
+            .announcesWarning(warning)
             .alert(tr("\(asking?.name ?? "") 님을 차단할까요?"), isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { person in
                 Button(tr("차단하기"), role: .destructive) { block(person) }
                 Button(tr("취소"), role: .cancel) {}

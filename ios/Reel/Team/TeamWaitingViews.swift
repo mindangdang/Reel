@@ -54,7 +54,9 @@ struct TeamWaitingView: View {
         // 기다리는 동안 앱을 켜 둘 필요가 없다는 것을 알려 준다 (2026-12-19 사용자 요청).
         if allDeclined { return friends.count > 1 ? tr("초대한 친구들이 이번엔 함께하기 어렵대요.") : tr("\(first?.name ?? "") 님이 이번엔 함께하기 어렵대요.") }
         guard !accepted.isEmpty else {
-            return (didResend ? tr("초대를 다시 보냈어요.") : tr("수락하면 알림으로 알려 드릴게요.")) + "\n" + tr("앱을 나가도 괜찮아요.")
+            // 초대는 7일 동안 열려 있다(2026-12-21 민준님 R2 Q1-A). 그 뒤에는 "초대 기간이 끝났어요" 화면이 된다.
+            return (didResend ? tr("초대를 다시 보냈어요.") : tr("수락하면 알림으로 알려 드릴게요.")) + "\n"
+                + tr("초대는 \(TeamEnding.inviteDays)일 동안 열려 있어요. 앱을 나가도 괜찮아요.")
         }
         let rest: String
         if accepted.count > 1 {
@@ -374,15 +376,25 @@ struct InviteAskView: View {
     let warning: String?
     let isBusy: Bool
     let onAnswer: (Bool) -> Void
+    @State private var asksDecline = false
 
     var body: some View {
-        TeamPage(title: tr("\(inviter?.name ?? "") 님이 팀원으로 초대했어요"), subtitle: tr("수락하면 \(inviter?.name ?? "") 님에게 바로 알려요."), warning: warning) {
+        let name = inviter?.name ?? ""
+        TeamPage(title: tr("\(name) 님이 팀원으로 초대했어요"), subtitle: tr("수락하면 \(name) 님에게 바로 알려요."), warning: warning) {
             TeamFace(photo: inviter?.photo, size: 132).padding(8).onboardingGlass(in: Circle())
         } footer: {
             OnboardingButtonPair {
-                Button { onAnswer(false) } label: { OnboardingSecondaryLabel(title: tr("다음에")) }
+                // 거절은 되돌릴 수 없다(다시 함께하려면 새 초대가 필요하다, 민준님 R2 Q2-B). 그래서 "다음에"가 아니라 "거절하기"로 쓰고 한 번 묻는다.
+                // 지금 답하지 않으려면 왼쪽 위 홈 단추로 나가면 된다.
+                Button { asksDecline = true } label: { OnboardingSecondaryLabel(title: tr("거절하기")) }
                     .onboardingSecondaryButton()
                     .disabled(isBusy)
+                    .confirmationDialog(tr("\(name) 님의 초대를 거절할까요?"), isPresented: $asksDecline, titleVisibility: .visible) {
+                        Button(tr("거절하기"), role: .destructive) { onAnswer(false) }
+                        Button(tr("그대로 두기"), role: .cancel) {}
+                    } message: {
+                        Text(tr("\(name) 님에게 이번엔 어렵다고 전해요. 다시 함께하려면 새 초대를 받아야 해요."))
+                    }
                 OnboardingPrimaryButton(title: tr("수락하기"), showsArrow: false, isBusy: isBusy) { onAnswer(true) }
             }
         }
@@ -390,27 +402,56 @@ struct InviteAskView: View {
 }
 
 /// 초대를 수락한 뒤. 초대한 친구가 수락한 사람 중에서 팀원을 고를 때까지 기다린다.
+/// 초대는 7일 동안 열려 있고, 그 안에 팀이 되기 전이면 수락을 취소할 수 있다(2026-12-21 민준님 R2 Q1-A·Q2-B).
 struct TeamPendingView: View {
     let me: UIImage?
     let inviter: OnboardingInviter?
     let warning: String?
+    var isBusy = false
+    /// 수락을 취소한다. 없으면 단추를 보이지 않는다.
+    var onWithdraw: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var asksWithdraw = false
 
     var body: some View {
         let name = inviter?.name ?? ""
-        TeamPage(title: tr("\(name) 님에게 수락을 알렸어요"), subtitle: tr("\(name) 님이 팀을 정하면 알림으로 알려 드릴게요."), warning: warning) {
+        TeamPage(title: tr("\(name) 님에게 수락을 알렸어요"),
+                 subtitle: tr("\(name) 님이 팀을 정하면 알림으로 알려 드릴게요.") + "\n" + tr("\(TeamEnding.inviteDays)일 안에 정해지지 않으면 초대가 끝나요."),
+                 warning: warning) {
             TimelineView(.animation(paused: reduceMotion)) { context in
                 let breath = reduceMotion ? 1 : 0.5 + 0.5 * sin(context.date.timeIntervalSinceReferenceDate * 2.2)
+                // 두 얼굴은 겹치지 않는다(2026-12-20 사용자 규칙). 유리 둘이 바짝 붙어 하나로 이어져 보인다.
                 GlassGroup(spacing: 24) {
-                    HStack(spacing: -14) {
-                        TeamFace(photo: inviter?.photo, size: 104).padding(7).onboardingGlass(in: Circle()).zIndex(1)
+                    HStack(spacing: 2) {
+                        TeamFace(photo: inviter?.photo, size: 104).padding(7).onboardingGlass(in: Circle())
                         TeamFace(photo: me, size: 104).opacity(0.45 + 0.4 * breath).padding(7).onboardingGlass(in: Circle())
                     }
                 }
             }
             .accessibilityHidden(true)
         } footer: {
-            EmptyView()
+            // 눈에 띄는 단추는 두지 않는다: 기다리는 화면이라 할 일은 없고, 마음이 바뀐 사람만 찾아 누르면 된다.
+            if let onWithdraw {
+                Button { asksWithdraw = true } label: {
+                    // 서버 답을 기다리는 동안에는 글자 대신 도는 표시를 둔다(멈춘 것처럼 보이지 않게). 자리 크기는 그대로다.
+                    Text(tr("수락 취소하기"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .opacity(isBusy ? 0 : 1)
+                        .overlay { if isBusy { ProgressView() } }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(TapStyle())
+                .disabled(isBusy)
+                .confirmationDialog(tr("수락을 취소할까요?"), isPresented: $asksWithdraw, titleVisibility: .visible) {
+                    Button(tr("수락 취소하기"), role: .destructive, action: onWithdraw)
+                    Button(tr("그대로 두기"), role: .cancel) {}
+                } message: {
+                    Text(tr("\(name) 님의 팀원 후보에서 빠져요. 다시 함께하려면 새 초대를 받아야 해요."))
+                }
+            }
         }
     }
 }
@@ -430,7 +471,7 @@ struct HostPlanningView: View {
     var body: some View {
         let name = mate?.name ?? ""
         TeamPage(title: tr("\(name) 님이 약속을 정하고 있어요"),
-                 subtitle: tr("첫 약속은 초대한 \(name) 님이 정해요.\n올라오면 같이 고칠 수 있어요."), warning: warning) {
+                 subtitle: tr("첫 약속은 초대한 \(name) 님이 정해요.\n올라오면 크레딧 \(MeetPlan.deposit)을 맡기고 팀을 찾기 시작해요."), warning: warning) {
             VStack(spacing: 22) {
                 TimelineView(.animation(paused: reduceMotion)) { context in
                     let breath = reduceMotion ? 1 : 0.5 + 0.5 * sin(context.date.timeIntervalSinceReferenceDate * 2.2)
@@ -537,13 +578,14 @@ struct TeamCreatedView: View {
         let isFront = depth > 0.02
         let appear = min(progress / 0.16, 1)
         return GlassGroup(spacing: 30) {
+            // 유리 묶음 안의 유리에 크기 효과(scaleEffect)를 걸면 크기는 그대로이고 위치만 밀린다.
+            // 녹화로 잼(2026-12-22): 도는 내내 얼굴 너비가 352화소 그대로였다(설계는 337~387화소로 앞뒤 깊이).
+            // 그래서 앞뒤 깊이는 얼굴 크기 자체를 바꿔서 낸다. 묶음 바깥에 거는 크기 효과(나타날 때·하나가 될 때)는 제대로 된다.
             ZStack {
-                face(me)
-                    .scaleEffect(1 - 0.16 * depth)
+                face(me, scale: 1 - 0.16 * depth)
                     .offset(x: -x, y: -y)
                     .zIndex(isFront ? 0 : 1)
-                face(mate?.photo)
-                    .scaleEffect(1 + 0.16 * depth)
+                face(mate?.photo, scale: 1 + 0.16 * depth)
                     .offset(x: x, y: y)
                     .zIndex(isFront ? 1 : 0)
             }
@@ -552,9 +594,10 @@ struct TeamCreatedView: View {
         .opacity(appear)
     }
 
-    private func face(_ photo: UIImage?) -> some View {
-        TeamFace(photo: photo, size: size)
-            .padding(8)
+    /// `scale`은 앞뒤 깊이. 사진과 유리 테두리를 함께 키우고 줄인다.
+    private func face(_ photo: UIImage?, scale: CGFloat) -> some View {
+        TeamFace(photo: photo, size: size * scale)
+            .padding(8 * scale)
             .onboardingGlass(in: Circle())
     }
 

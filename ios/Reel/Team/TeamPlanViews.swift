@@ -6,6 +6,7 @@ import SwiftUI
 
 // MARK: - 팀 이름
 
+/// 팀 이름을 짓고, 원하면 팀 사진도 넣는다(2026-12-22 사용자: "팀 생성과정에서 프로필 추가할 수 있게"). 둘 다 나중에 TeamEditSheet에서 고친다.
 struct TeamNameView: View {
     @Binding var team: TeamProfile
     let me: User
@@ -15,28 +16,29 @@ struct TeamNameView: View {
     let onNext: () -> Void
     @FocusState private var isFocused: Bool
     @State private var hint: String?
+    /// 작은 화면(iPhone SE)에 자판이 올라온 높이. 사진을 줄이고, 안내 글이 나올 때는 이름 예시를 치워서 안내 글이 단추 뒤로 가지 않게 한다.
+    @State private var isCompact = false
 
     private var isReady: Bool { !team.name.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    /// 두 사람 이름으로 만든 예시. 누르면 그대로 들어간다.
+    /// 두 사람 이름으로 만든 예시. 누르면 그대로 들어간다. "와/과"는 이름의 받침에 따라 달라져서 쓰지 않는다.
     private var ideas: [String] {
         guard let mate, !me.name.isEmpty, !mate.name.isEmpty else { return [] }
-        return [me.name + mate.name, tr("\(me.name)와 \(mate.name)"), mate.name + me.name]
+        return [me.name + mate.name, tr("\(me.name) & \(mate.name)"), mate.name + me.name]
             .map { String($0.prefix(TeamProfile.nameLimit)) }
             .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
     }
 
     var body: some View {
-        TeamPage(title: tr("팀 이름을 지어 주세요"), subtitle: hint ?? tr("상대 팀이 가장 먼저 보는 이름이에요.\n나중에 바꿀 수 있어요."), warning: warning) {
-            VStack(spacing: 22) {
-                TeamPair(me: me.photo, mate: mate?.photo)
+        TeamPage(title: tr("팀 이름을 지어 주세요"), subtitle: hint ?? tr("상대 팀에게 보여요. 나중에도 바꿀 수 있어요."), warning: warning) {
+            // 자판이 올라와도 안내 글까지 보이도록 사이를 좁게 둔다.
+            VStack(spacing: 16) {
+                TeamPhotoField(photo: $team.photo, faces: [me.photo, mate?.photo], size: isCompact ? 56 : 92)
                 OnboardingInput(placeholder: tr("팀 이름"), text: $team.name, isFocused: $isFocused)
-                    .onChange(of: team.name) { _, new in
-                        if new.count > TeamProfile.nameLimit { team.name = String(new.prefix(TeamProfile.nameLimit)) }
-                        hint = nil
-                    }
+                    .limitsTeamName($team.name)
+                    .onChange(of: team.name) { hint = nil }
                     .submitLabel(.done)
-                if !ideas.isEmpty, team.name.isEmpty {
+                if !ideas.isEmpty, team.name.isEmpty, !isCompact || hint == nil {
                     ChipFlowLayout(spacing: 8) {
                         ForEach(ideas, id: \.self) { idea in
                             Button {
@@ -56,10 +58,13 @@ struct TeamNameView: View {
                 }
             }
             .animation(.rState, value: team.name.isEmpty)
+            .animation(.rState, value: hint)
+            .disabled(isBusy)
         } footer: {
             OnboardingPrimaryButton(title: tr("다음"), isBusy: isBusy, isReady: isReady, onNotReady: { hint = tr("팀 이름을 적어 주세요.") }, action: onNext)
         }
         .onboardingFocus($isFocused)
+        .onGeometryChange(for: Bool.self) { $0.size.height < 420 } action: { isCompact = $0 }
     }
 }
 
@@ -296,6 +301,8 @@ struct TeamPlaceView: View {
     /// 가입할 때 적은 내 동네와 그 자리. 없을 수도 있다.
     let home: String
     let homeCoordinate: CLLocationCoordinate2D?
+    /// 이 약속을 올릴 때 크레딧을 맡기는지. 올린 약속을 고칠 때는 이미 맡겼으니 거짓이다.
+    let deposits: Bool
     let warning: String?
     let isBusy: Bool
     let onNext: () -> Void
@@ -336,7 +343,8 @@ struct TeamPlaceView: View {
     }
 
     var body: some View {
-        TeamPage(title: tr("어디서 만날까요?"), subtitle: hint ?? tr("대략적인 위치만 정해요.\n정확한 장소는 상대 팀과 같이 골라요."), warning: warning) {
+        TeamPage(title: tr("어디서 만날까요?"), subtitle: hint ?? (deposits ? tr("대략적인 위치만 정해요.\n약속을 올릴 때 크레딧 \(MeetPlan.deposit)을 맡기고, 만나면 돌려받아요.")
+                                                                           : tr("대략적인 위치만 정해요.\n정확한 장소는 상대 팀과 같이 골라요.")), warning: warning) {
             VStack(spacing: 14) {
                 map
                 GlassGroup(spacing: 10) {

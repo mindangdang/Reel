@@ -138,7 +138,8 @@ private struct CreditsView: View {
                 .padding(.vertical, 12)
                 .accessibilityElement(children: .combine)
             } footer: {
-                Text(tr("약속이 확정될 때 \(MeetPlan.deposit)을 맡기고, 만나서 체크인하면 돌려받아요. 참석하면 \(MeetPlan.reward)을 더 받아요. 실제 돈으로 사지 않아요."))
+                Text(tr("약속을 올릴 때 \(MeetPlan.deposit)을 맡기고, 만나서 체크인하면 돌려받아요. 참석하면 \(MeetPlan.reward)을 더 받아요. 실제 돈으로 사지 않아요.")
+                     + "\n" + tr("만나기 48시간 전까지 취소하면 모두, 24시간 전까지는 절반을 돌려받아요."))
             }
             Section(tr("기록")) {
                 ForEach(store.creditLog) { entry in
@@ -187,10 +188,11 @@ private struct BlockedView: View {
                     }
                 } footer: {
                     Text(warning ?? tr("차단을 풀면 다시 후보로 만날 수 있어요."))
-                        .foregroundStyle(warning == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(ReelBrand.warning))
+                        .foregroundStyle(warning == nil ? Color.secondary : ReelBrand.warning)
                 }
             }
         }
+        .announcesWarning(warning)
         .navigationTitle(tr("차단한 사람"))
         .navigationBarTitleDisplayMode(.inline)
         .scrollContentBackground(.hidden)

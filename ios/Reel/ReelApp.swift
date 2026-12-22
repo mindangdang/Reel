@@ -63,6 +63,8 @@ private struct StandardReelRoot: View {
             store.didSeeCurtain = true
             if store.me.name.isEmpty { store.me.name = "하늘"; store.me.age = 24 }
             store.loadDemoTeams(count: UserDefaults.standard.integer(forKey: "teams"))
+            // `-endings YES`: 끝난 초대·팀과 기다리는 자리, 그 알림들을 더한다.
+            if UserDefaults.standard.bool(forKey: "endings") { store.loadDemoEndings() }
         }
         #endif
         let onboarding = OnboardingModel()
@@ -89,5 +91,24 @@ private struct StandardReelRoot: View {
         .environment(onboarding)
         .environment(store)
         .tint(.primary)
+        #if DEBUG
+        .task { await ScreenSnapshot.saveIfAsked() }
+        #endif
     }
 }
+
+#if DEBUG
+/// 확인용: `-snapshot 8`로 실행하면 8초 뒤의 화면을 앱의 Documents/screen.png에 저장한다.
+/// 시뮬레이터에 없는 iOS가 깔린 실제 아이폰에서 유리가 어떻게 그려지는지 볼 때 쓴다(자판은 다른 창이라 찍히지 않는다).
+@MainActor
+private enum ScreenSnapshot {
+    static func saveIfAsked() async {
+        let delay = UserDefaults.standard.double(forKey: "snapshot")
+        guard delay > 0 else { return }
+        try? await Task.sleep(for: .seconds(delay))
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }
+        try? image.pngData()?.write(to: URL.documentsDirectory.appending(path: "screen.png"))
+    }
+}
+#endif
