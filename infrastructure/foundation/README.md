@@ -20,6 +20,12 @@ Only local ports 55321/55322; no linked project allowed. Reset destroys only
 this disposable foundation. Tests create synthetic auth users via local
 Auth admin and fixture SQL within a rollback transaction. Do not run against
 another stack or set remote Docker context. Never copy local keys into git.
+`local.sh start` creates a synthetic invitation Edge secret in the ignored
+`supabase/functions/.env`; the DB stores only its digest verifier. R2-A
+invitation implementation, lock order, R2-B consumption contract, and
+unresolved issues are in [INVITATION_HANDOFF.md](INVITATION_HANDOFF.md).
+Use `bash infrastructure/foundation/local.sh upgrade-r2a` for the immediate
+`.006` to `.007` forward-upgrade check.
 `pgcrypto` is the sole added extension; verify its installed version with
 `select extversion from pg_extension where extname='pgcrypto';` on the local DB.
 
