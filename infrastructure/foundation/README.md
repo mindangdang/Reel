@@ -29,7 +29,12 @@ Use `bash infrastructure/foundation/local.sh upgrade-r2a` for the immediate
 (TEAM-07/09/10/12), its lock order, R2-C/R2-D consumption contracts and
 unresolved issues are in [TEAM_FORMATION_HANDOFF.md](TEAM_FORMATION_HANDOFF.md);
 use `bash infrastructure/foundation/local.sh upgrade-r2b` for the
-`.008` to latest (`.009`/`.010`) forward-upgrade check.
+`.008` to `.010` forward-upgrade check. R2-C team profile and matching
+conditions (TEAM-11/COND), its revision/approval model, R2-D/R4
+consumption contracts and unresolved issues are in
+[TEAM_CONDITION_HANDOFF.md](TEAM_CONDITION_HANDOFF.md); use
+`bash infrastructure/foundation/local.sh upgrade-r2c` for the `.010` to
+latest forward-upgrade check with a pre-existing active Team.
 `pgcrypto` is the sole added extension; verify its installed version with
 `select extversion from pg_extension where extname='pgcrypto';` on the local DB.
 
