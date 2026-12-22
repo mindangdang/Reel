@@ -34,7 +34,12 @@ conditions (TEAM-11/COND), its revision/approval model, R2-D/R4
 consumption contracts and unresolved issues are in
 [TEAM_CONDITION_HANDOFF.md](TEAM_CONDITION_HANDOFF.md); use
 `bash infrastructure/foundation/local.sh upgrade-r2c` for the `.010` to
-latest forward-upgrade check with a pre-existing active Team.
+latest forward-upgrade check with a pre-existing active Team. R2-D
+block/report (SAFETY-01..03), its atomic cascade, lock order, R2-E/R2-F
+consumption contracts and unresolved issues are in
+[FORMATION_SAFETY_HANDOFF.md](FORMATION_SAFETY_HANDOFF.md); use
+`bash infrastructure/foundation/local.sh upgrade-r2d` for the `.012` to
+latest forward-upgrade check with a pre-existing approved condition.
 `pgcrypto` is the sole added extension; verify its installed version with
 `select extversion from pg_extension where extname='pgcrypto';` on the local DB.
 
