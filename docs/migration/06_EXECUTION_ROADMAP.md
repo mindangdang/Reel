@@ -366,6 +366,7 @@ flowchart TD
 - Baseline 구성 및 검증 방법 확정.
 - Phase 2C 구현을 차단하는 미결정 사항 해소 (OD-12, OD-22 포함).
 - 스키마·계약에 영향을 주는 OD 잔여(OD-01/02/03/04/07/08/09/10/13/14/19 등 해당 부분)는 각 설계 작업 시작 전에 해결한다. B1 핵심 정책과 Q1~Q13은 2026-12-20 결정으로 확정돼 정본에 반영됐으나, B3/B4/B5/B6/B7/B8/B9 잔여가 남아 Gate 2 GO를 선언하지 않는다.
+- **R2 이관 blocker (2026-12-22, PR #96 병합 시점)**: SAFE-R2D-08(P1, 미가입 번호 초대의 차단 중 SMS 발송·unblock 후 토큰 부활)은 실 SMS 활성화와 Gate 2 주장을 차단하며 해결 전 실제 provider 연결을 금지한다. INV-R2A-01/02(P1, 초대 secret 키 보관·canonical phone identity)와 suppressed invitation 5초 dispatch masking의 timing side-channel 잔여 위험도 Gate 2/R8 검증 항목이다. 처분은 [r2-client-contract.md](r2-client-contract.md) §0·§8, 기록은 [decision-register §12](phase2b/domain-model/decision-register.md). R2-A~D `LOCAL_COMPLETE`는 Gate 2 GO가 아니다.
 - Gate 2a와 R0~R7 로컬 구현은 Gate 2를 대체하지 않는다. R1 `LOCAL_COMPLETE`와 R2-0 로컬 계약도 Gate 2 입력일 뿐이며 공식 B6 완료가 아니다. B10 공식 판정은 R8 원격·공급자 활성화 전에 수행하며, 로컬 Slice 증거는 판정 입력일 뿐 기준 완화가 아니다.
 
 ### Gate 3 — Phase 2C 종료 (C11 / 2C-11)

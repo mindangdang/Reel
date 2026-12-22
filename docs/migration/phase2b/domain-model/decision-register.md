@@ -542,3 +542,28 @@ PARTIALLY_RESOLVED 18/OPEN 2/DEFERRED 1, INV-01~33. 재정의와
 - 영향: [06 §4.9.1](../../06_EXECUTION_ROADMAP.md) 인수 대조·이관표,
   r2-implementation-handoff §4 R2-E/R2-F. 실제 공급자는 R8, 공식
   3-12 인수는 R9로 유지한다.
+
+## 12. R2-A~D 이관 승인과 SAFE-R2D-08 (2026-12-22, PR #96 병합)
+
+- 확정: R2-A(PR #91)·R2-B(PR #93)·R2-C(PR #94)·R2-D(PR #96) 병합으로
+  각 Slice `LOCAL_COMPLETE`가 성립한다. 미해결 이관 38건(INV-R2A 14,
+  TEAM-R2B 6, COND-R2C 6, SAFE-R2D 12)은 해소나 PASS가 아니며, 처분은
+  [r2-client-contract.md](../../r2-client-contract.md) §7·§8을 따른다.
+  공식 B4/B6 완료, Gate 2/3 GO, R2 전체 완료가 아니다.
+- **SAFE-R2D-08 (P1 transferred)**: 미가입 번호로 보낸 phone 초대
+  (`target_account=null`)는 block cascade에 잡히지 않아, 대상 가입 후
+  차단해도 차단 중 resend/reissue·지연 worker dispatch로 SMS가 발송될 수
+  있고 unblock 후 원래 토큰으로 respond가 성공해 초대가 부활한다. R2 Q5-B
+  비복원 원칙의 예외 경로다. 근본 해소는 canonical verified phone
+  identity(Gate 2/R8)이며 INV-R2A-01(키 보관·회전)·INV-R2A-02(canonical
+  phone)와 결합된다. **실 SMS 활성화와 Gate 2 주장을 차단하고, 해결 전
+  실제 provider 연결을 금지한다.** R2 로컬 병합·R2-E 로컬 구현은 차단하지
+  않는다.
+- Suppressed invitation dispatch masking(5초 `queued`→`sent` 모방)은
+  완전한 timing side-channel 제거가 아니다. 실제 worker 커밋이 창보다
+  유의미하게 빠르거나 느리면 차단 추론이 가능하므로 Gate 2/R8 검증
+  항목으로 유지한다.
+- 영향: 01 F-20~F-22/F-52, 03 C-07/C-15/C-34/C-52, TEAM-01/02/05,
+  SAFETY-01~03, [06 Gate 2](../../06_EXECUTION_ROADMAP.md),
+  [provider-integration-inventory](../../provider-integration-inventory.md)
+  초대 SMS 행.
