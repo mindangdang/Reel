@@ -1,0 +1,209 @@
+import Foundation
+import Observation
+
+/// Restricted/underage account safety surface (R2-E-1c, Q6).
+///
+/// A registration-complete restricted account is denied general
+/// Formation server-side (`formationAllowed` stays false and no
+/// `FormationHomeStore` is created for it), but `.015` admits exactly
+/// this surface: the minimal `safety_team_targets` projection
+/// (`{teamId, partnerUserRef, partnerNickname}` only), block,
+/// unblock, report, the own block/report lists, and leaving an
+/// existing Team. No team detail, profile photo, intro, region,
+/// interests, condition, invitation, or matching data is read here.
+///
+/// Identity: `accountId` is the domain account ID from the server
+/// `identity_context` capability, never the Auth user UUID. The
+/// mutation journal namespace, session-generation token binding, and
+/// slot/payload conventions are identical to the general flow, so an
+/// intent started while normal confirms under the same key while
+/// restricted and vice versa.
+@MainActor
+@Observable
+final class RestrictedSafetyStore {
+    let accountId: UUID
+    let sessionGeneration: UUID?
+    let api: FormationAPI
+    let defaults: UserDefaults
+    let runner: FormationMutationRunner
+
+    private(set) var targets: [FormationSafetyTeamTarget] = []
+    private(set) var lists: FormationSafetyLists?
+    private(set) var failure: FormationFailure?
+    private(set) var isLoading = false
+    private(set) var hasLoadedOnce = false
+    /// Session-level failure for the composition root to route on
+    /// (logout / restriction change / registration state).
+    private(set) var sessionFailure: FormationFailure?
+
+    private var generation = UUID()
+    private var busySlots: [String: Int] = [:]
+    private var unknownSlots: Set<String> = []
+
+    init(api: FormationAPI, accountId: UUID, defaults: UserDefaults = .standard,
+         sessionGeneration: UUID? = nil) {
+        self.api = api
+        self.accountId = accountId
+        self.defaults = defaults
+        self.sessionGeneration = sessionGeneration
+        self.runner = FormationMutationRunner(accountId: accountId, defaults: defaults)
+        syncUnknownSlots()
+    }
+
+    func isBusy(_ slot: String) -> Bool { (busySlots[slot] ?? 0) > 0 }
+    func hasUnknownOutcome(_ slot: String) -> Bool { unknownSlots.contains(slot) }
+
+    private func syncUnknownSlots() {
+        unknownSlots = runner.mutations.unknownOutcomeSlots
+    }
+
+    /// Replace both projections with the server's. Success is
+    /// authoritative (a dissolved/blocked team simply disappears);
+    /// failure keeps the last projection next to `failure`. A
+    /// response from a previous session generation never applies.
+    func refresh() async {
+        let epoch = generation
+        isLoading = true
+        defer { if generation == epoch { isLoading = false } }
+        let api = self.api
+        async let targetsResult = Self.capture { try await api.safetyTeamTargets() }
+        async let listsResult = Self.capture { try await api.safetyBlocksReports() }
+        let (targetsOutcome, listsOutcome) = await (targetsResult, listsResult)
+        guard generation == epoch, !Task.isCancelled else { return }
+        var firstFailure: FormationFailure?
+        switch targetsOutcome {
+        case .success(let result): targets = result.teams
+        case .failure(let error): firstFailure = error
+        }
+        switch listsOutcome {
+        case .success(let result): lists = result
+        case .failure(let error): firstFailure = firstFailure ?? error
+        }
+        failure = firstFailure
+        hasLoadedOnce = true
+        let failures: [FormationFailure] = [
+            { if case .failure(let error) = targetsOutcome { return error }
+              return nil }(),
+            { if case .failure(let error) = listsOutcome { return error }
+              return nil }(),
+        ].compactMap { $0 }
+        sessionFailure = failures.first {
+            $0 == .unauthenticated || $0 == .registrationIncomplete
+        }
+    }
+
+    private static func capture<Value: Sendable>(
+        _ work: @escaping @Sendable () async throws -> Value
+    ) async -> Result<Value, FormationFailure> {
+        do { return .success(try await work()) }
+        catch is CancellationError { return .failure(.generic) }
+        catch { return .failure(FormationFailure(error)) }
+    }
+
+    // MARK: Mutations (same journal contract as the general flow)
+
+    private func run<Value: Sendable>(
+        slot: String,
+        payload: some Encodable,
+        operation: @escaping @Sendable (FormationAPI, UUID) async throws -> Value
+    ) async throws -> Value {
+        // Local payload-mismatch identification before dispatch, as
+        // in FormationFlowStore: nothing is sent and the fields stay
+        // editable for identical re-entry.
+        let journal = MutationJournal(defaults: defaults, account: accountId)
+        if journal.pendingSlots().contains(slot),
+           (try? journal.matches(slot, payload)) != true {
+            throw FormationFlowError.payloadMismatch
+        }
+        busySlots[slot, default: 0] += 1
+        defer {
+            busySlots[slot, default: 1] -= 1
+            if busySlots[slot] == 0 { busySlots[slot] = nil }
+            syncUnknownSlots()
+        }
+        let epoch = generation
+        let api = self.api
+        return try await runner.performMutation(
+            slot: slot, payload: payload, epoch: epoch,
+            isEpochCurrent: { [weak self] in self?.generation == epoch }
+        ) { key in
+            try await operation(api, key)
+        }
+    }
+
+    @discardableResult
+    func blockUser(targetUserRef: UUID) async throws -> FormationBlock {
+        let result = try await run(
+            slot: FormationFlowStore.Slot.block(targetUserRef),
+            payload: FormationFlowStore.BlockPayload(
+                targetUserRef: targetUserRef)) { api, key in
+            try await api.blockUser(targetUserRef: targetUserRef,
+                                    idempotencyKey: key)
+        }
+        await refresh()
+        return result.block
+    }
+
+    @discardableResult
+    func unblockUser(targetUserRef: UUID) async throws -> FormationBlock {
+        let result = try await run(
+            slot: FormationFlowStore.Slot.unblock(targetUserRef),
+            payload: FormationFlowStore.BlockPayload(
+                targetUserRef: targetUserRef)) { api, key in
+            try await api.unblockUser(targetUserRef: targetUserRef,
+                                      idempotencyKey: key)
+        }
+        await refresh()
+        return result.block
+    }
+
+    @discardableResult
+    func submitReport(targetUserRef: UUID, reason: FormationReportReason,
+                      teamId: UUID?,
+                      statement: String) async throws -> FormationReport {
+        let trimmed = statement.trimmingCharacters(in: .whitespacesAndNewlines)
+        let canonicalStatement = trimmed.isEmpty ? nil : trimmed
+        let payload = FormationFlowStore.ReportPayload(
+            targetUserRef: targetUserRef, reason: reason.rawValue,
+            teamId: teamId, statement: canonicalStatement)
+        let result = try await run(
+            slot: FormationFlowStore.Slot.report(targetUserRef),
+            payload: payload) { api, key in
+            try await api.submitReport(
+                targetUserRef: targetUserRef, reason: reason, teamId: teamId,
+                statement: canonicalStatement, idempotencyKey: key)
+        }
+        await refresh()
+        return result.report
+    }
+
+    /// Leave an existing Team through the same slot/payload as the
+    /// general flow, so an unconfirmed leave intent confirms under
+    /// its original key in either state.
+    @discardableResult
+    func leaveTeam(teamId: UUID) async throws -> FormationLeaveResult {
+        let result = try await run(
+            slot: FormationFlowStore.Slot.leaveTeam(teamId),
+            payload: FormationFlowStore.LeavePayload(teamId: teamId)) { api, key in
+            try await api.leaveTeam(teamId: teamId, idempotencyKey: key)
+        }
+        await refresh()
+        return result
+    }
+
+    /// Logout / account switch / restriction change: drop every
+    /// projection and invalidate late responses. The journal is
+    /// preserved (Owner Decision B) and re-seeds the next
+    /// same-account store; it is erased only on account deletion.
+    func purge() {
+        generation = UUID()
+        targets = []
+        lists = nil
+        failure = nil
+        isLoading = false
+        hasLoadedOnce = false
+        sessionFailure = nil
+        unknownSlots = []
+        runner.purge()
+    }
+}

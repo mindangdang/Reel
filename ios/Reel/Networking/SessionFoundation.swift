@@ -31,7 +31,16 @@ struct AccountStatus: Codable, Equatable, Sendable {
 
 enum AuthenticatedContext: Equatable, Sendable {
     case normal(IdentityCapability)
-    case restricted(AccountStatus)
+    /// Restricted/underage/deletion-pending. The capability is the
+    /// server `identity_context` projection when it is still
+    /// readable: it carries the domain `accountId` (never the Auth
+    /// user UUID) that the Q6 safety surface binds its journal
+    /// namespace to. It is nil when the guard is revoked
+    /// (deletion-pending), where safety access is denied anyway.
+    /// Carrying the capability never restores general Formation:
+    /// `formationAllowed` stays false and `capability()` still
+    /// throws for this case.
+    case restricted(AccountStatus, IdentityCapability?)
 
     func capability() throws -> IdentityCapability {
         guard case let .normal(value) = self else { throw SessionFailure.authentication }
@@ -165,6 +174,7 @@ actor SessionFoundation {
             try store.save(fresh)
             session = fresh
             if case let .normal(value) = c { boundAccountID = value.accountId }
+            if case let .restricted(_, value?) = c { boundAccountID = value.accountId }
             currentContext = c
             return c
         } catch {
@@ -343,6 +353,10 @@ actor SessionFoundation {
             let c = try await auth.context(candidate, createIfNeeded: false)
             try check(epoch)
             if case let .normal(value) = c {
+                if let prior = boundAccountID, prior != value.accountId { throw SessionFailure.authentication }
+                boundAccountID = value.accountId
+            }
+            if case let .restricted(_, value?) = c {
                 if let prior = boundAccountID, prior != value.accountId { throw SessionFailure.authentication }
                 boundAccountID = value.accountId
             }

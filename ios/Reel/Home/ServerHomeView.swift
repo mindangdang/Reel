@@ -5,8 +5,8 @@ import SwiftUI
 // (HomeView/NoticesView/MeView): same tabs, card radius, spacing,
 // FacePair avatars, notice grouping and typography. Data comes only
 // from FormationHomeStore server projections; Demo state is isolated
-// in AppStore and never reaches this view. Condition/safety actions
-// arrive in E1c and have no entry point here.
+// in AppStore and never reaches this view. Condition entry is in
+// the team detail; the Me tab carries the own block/report lists.
 
 struct ServerHomeView: View {
     @Bindable var store: FormationHomeStore
@@ -617,6 +617,14 @@ private struct ServerMeTab: View {
                          : tr("본인인증과 얼굴 확인을 마치면 매칭할 수 있어요"))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                }
+
+                Section(tr("안전")) {
+                    NavigationLink {
+                        ServerSafetyListsView(store: store)
+                    } label: {
+                        Text(tr("차단한 사람·내 신고")).foregroundStyle(.primary)
+                    }
                 }
 
                 Section {

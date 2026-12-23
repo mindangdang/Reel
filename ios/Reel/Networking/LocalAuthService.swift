@@ -70,7 +70,16 @@ struct LocalAuthService: AuthService {
         do {
             let status = try await rpc.rpc("account_status_get", body: Empty(),
                                            bearer: session.accessToken, response: AccountStatus.self)
-            if status.accountState != "normal" { return .restricted(status) }
+            if status.accountState != "normal" {
+                // Bind the domain accountId for the Q6 safety surface
+                // from identity_context (readable while restricted;
+                // a revoked guard — deletion-pending — refuses, and
+                // safety is denied there regardless). The Auth user
+                // UUID is never substituted for the domain ID.
+                let capability = try? await capability(
+                    session, createIfNeeded: false)
+                return .restricted(status, capability)
+            }
         } catch let error as FoundationAPIError {
             guard createIfNeeded, error == .server(code: "RESOURCE_NOT_FOUND", status: 404) else {
                 throw Self.mapRPC(error)

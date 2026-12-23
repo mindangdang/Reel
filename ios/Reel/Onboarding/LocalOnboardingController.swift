@@ -34,6 +34,11 @@ final class LocalOnboardingController {
     /// Server-backed Home store; exists only while the server capability
     /// says registration is complete and Formation is allowed.
     private(set) var homeStore: FormationHomeStore?
+    /// Q6 safety store for a registration-complete restricted/
+    /// underage account. Mutually exclusive with `homeStore`: a
+    /// restricted account never gets the general Home store, and a
+    /// normal account never keeps the restricted surface.
+    private(set) var safetyStore: RestrictedSafetyStore?
     /// Deep-link invite token held in memory only until Home is
     /// ready; consumed once, cleared on logout/account switch, and
     /// never persisted or logged (contract §5).
@@ -152,7 +157,13 @@ final class LocalOnboardingController {
         pendingHomeSessionFailure = nil
         homeStore?.purge()
         homeStore = nil
-        if eraseJournalForAccountDeletion, let account {
+        // A restricted entry that bound the domain accountId lets a
+        // confirmed deletion erase that account's journal even when
+        // the general account binding was already cleared.
+        let journalAccount = account ?? safetyStore?.accountId
+        safetyStore?.purge()
+        safetyStore = nil
+        if eraseJournalForAccountDeletion, let account = journalAccount {
             LocalMutationJournal(defaults: defaults, account: account).eraseForAccountDeletion()
             // Legacy pre-.016 waiting batch cache: never read any
             // more (server projection restores), erased with the
@@ -304,7 +315,7 @@ final class LocalOnboardingController {
         if let supplied { context = supplied } else { context = try await session.context() }
         try check(epoch)
         switch context {
-        case .restricted(let minimal):
+        case .restricted(let minimal, let capability):
             // Restriction alone preserves the journal (restricted
             // accounts keep safety/leave retries, Q6); a confirmed
             // deletion request is terminal and erases it when the
@@ -312,9 +323,14 @@ final class LocalOnboardingController {
             clearScreen(eraseJournalForAccountDeletion:
                 minimal.deletionRequested || minimal.accountState == "deletion_pending")
             status = minimal
+            await syncSafetyStore(status: minimal, capability: capability,
+                                  epoch: epoch)
+            try check(epoch)
             route(.restricted)
         case .normal(let capability):
             guard capability.accountState == "normal", capability.profileAllowed else { throw SessionFailure.authentication }
+            safetyStore?.purge()
+            safetyStore = nil
             if account != nil, account != capability.accountId { clearScreen() }
             account = capability.accountId
             let catalog = try await read("interest_catalog", [String].self, epoch)
@@ -433,6 +449,47 @@ final class LocalOnboardingController {
             tokenProvider: { try await session.accessToken(generation: sessionEpoch) })
         homeStore = FormationHomeStore(api: api, accountId: account, defaults: defaults,
                                        sessionGeneration: sessionEpoch)
+    }
+
+    /// Q6 gate, mirroring the server `formation_require_safety`
+    /// predicate: live session, registration complete, account
+    /// state restricted/underage, domain accountId bound from
+    /// `identity_context`. Deletion-pending, registration-
+    /// incomplete, revoked, and state-mismatched contexts get no
+    /// safety store and keep the existing restricted guidance,
+    /// logout, and withdrawal paths.
+    private func syncSafetyStore(status: AccountStatus,
+                                 capability: IdentityCapability?,
+                                 epoch: UUID) async {
+        guard let capability,
+              capability.registrationComplete,
+              capability.accountState == status.accountState,
+              ["restricted", "underage"].contains(status.accountState),
+              !status.deletionRequested else {
+            safetyStore?.purge()
+            safetyStore = nil
+            return
+        }
+        let sessionEpoch = await session.currentGeneration()
+        guard epoch == generation else { return }
+        if safetyStore?.accountId == capability.accountId,
+           safetyStore?.sessionGeneration == sessionEpoch { return }
+        safetyStore?.purge()
+        let session = self.session
+        let api = FormationAPI(
+            client: FoundationAPIClient(environment: environment, transport: transport),
+            tokenProvider: { try await session.accessToken(generation: sessionEpoch) })
+        safetyStore = RestrictedSafetyStore(
+            api: api, accountId: capability.accountId, defaults: defaults,
+            sessionGeneration: sessionEpoch)
+    }
+
+    func handleSafetySessionFailure(_ failure: FormationFailure) {
+        switch failure {
+        case .unauthenticated: signOut()
+        case .registrationIncomplete, .accountRestricted: refresh()
+        default: break
+        }
     }
 
     func handleHomeSessionFailure(_ failure: FormationFailure) {

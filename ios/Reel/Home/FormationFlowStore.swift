@@ -3,10 +3,11 @@ import Foundation
 import Observation
 
 /// Invitation / team-formation flow state (R2-E-1b, E1-5 + the team
-/// half of E1-6). Condition and safety screens are E1c and are not
-/// implemented here; no block/report entry point is created in this
-/// slice (block entry stays limited to server-authorized relation
-/// userRefs when E1c adds it).
+/// half of E1-6) plus condition and safety state (R2-E-1c, E1-6
+/// condition half + E1-7). Block entry stays limited to
+/// server-authorized relation userRefs (active Team partner, own
+/// block list, restricted safety targets); there is no arbitrary
+/// UUID, phone-number, or user-search block path.
 ///
 /// Every mutation goes through `FormationHomeStore.performMutation`
 /// with slot `"<rpc>:<entityId>"` (`self` for account-scoped creates)
@@ -42,6 +43,27 @@ import Observation
 ///   `reconcileTeamProfile` may finish the journal. While the
 ///   revision still equals the expected revision, a late commit
 ///   could still land, so only the same-payload retry confirms.
+/// - team_condition_save: expected-base-version CAS, same rule as
+///   team_profile_save. A fresh submission must pass the Q2 client
+///   minimum (`FormationConditionValidation.isSubmittable`, region
+///   code, server date range); a same-payload retry of an
+///   unconfirmed intent is never blocked by the clock, because the
+///   server deliberately replays it after its slot has passed.
+/// - team_condition_decide: bound to the exact conditionVersionId +
+///   version. Same terminal decision repeats are idempotent success
+///   server-side (Q7); the journal still ends only on the same-key
+///   receipt replay, never on a projection read.
+/// - safety_block / safety_unblock: replay returns the current
+///   directional projection without re-executing or restoring a
+///   relation, so same-key retry only. A block success evicts every
+///   relation projection (team, waiting, inbox, condition, photos)
+///   and re-reads them from the server.
+/// - safety_report_submit: independent of block (no auto-block, no
+///   notice, no sanction). The statement enters only the HMAC
+///   journal digest and the request body — never UserDefaults, logs,
+///   or analytics in raw form. Same-key retry only; the own-report
+///   list projection (no target/reason/statement) cannot prove
+///   which report a lost response created.
 ///
 /// Accepter waiting restore (.016): `invite_my_waiting` returns
 /// the caller's own live selection waits, so relaunch, re-login and
@@ -82,6 +104,17 @@ final class FormationFlowStore {
     /// Relation photo bytes by photoRef for waiting/selection/team
     /// screens; purged with the session and when a relation ends.
     private(set) var photoData: [UUID: Data] = [:]
+    /// Latest server condition draft per team (E1c). Absence from
+    /// `conditionLoadedTeams` means not loaded yet; a loaded team
+    /// with no draft entry is the unwritten state (`draft == nil`).
+    private(set) var conditionByTeam: [UUID: FormationConditionDraft] = [:]
+    private(set) var conditionLoadedTeams: Set<UUID> = []
+    private(set) var conditionFailure: [UUID: FormationFailure] = [:]
+    /// Own block/report lists (SAFETY-03 projection: nickname only
+    /// for blocks, no photo; reports carry no target/reason/statement).
+    private(set) var safetyLists: FormationSafetyLists?
+    private(set) var safetyFailure: FormationFailure?
+    private(set) var isLoadingSafety = false
 
     private var busySlots: [String: Int] = [:]
     private var unknownSlots: Set<String> = []
@@ -122,6 +155,21 @@ final class FormationFlowStore {
         }
         static func leaveTeam(_ teamId: UUID) -> String {
             "team_leave:" + teamId.uuidString.lowercased()
+        }
+        static func conditionSave(_ teamId: UUID) -> String {
+            "team_condition_save:" + teamId.uuidString.lowercased()
+        }
+        static func conditionDecide(_ teamId: UUID) -> String {
+            "team_condition_decide:" + teamId.uuidString.lowercased()
+        }
+        static func block(_ targetUserRef: UUID) -> String {
+            "safety_block:" + targetUserRef.uuidString.lowercased()
+        }
+        static func unblock(_ targetUserRef: UUID) -> String {
+            "safety_unblock:" + targetUserRef.uuidString.lowercased()
+        }
+        static func report(_ targetUserRef: UUID) -> String {
+            "safety_report_submit:" + targetUserRef.uuidString.lowercased()
         }
     }
 
@@ -257,6 +305,12 @@ final class FormationFlowStore {
         acceptancesByBatch = [:]
         acceptancesFailure = [:]
         photoData = [:]
+        conditionByTeam = [:]
+        conditionLoadedTeams = []
+        conditionFailure = [:]
+        safetyLists = nil
+        safetyFailure = nil
+        isLoadingSafety = false
         unknownSlots = []
         waitingSequence += 1
     }
@@ -277,7 +331,28 @@ final class FormationFlowStore {
         let teamId: UUID; let name: String; let intro: String?
         let expectedRevision: Int
     }
-    private struct LeavePayload: Encodable { let teamId: UUID }
+    struct LeavePayload: Encodable { let teamId: UUID }
+    struct ConditionSavePayload: Encodable {
+        let teamId: UUID
+        let expectedBaseVersion: Int
+        let schedule: FormationConditionSchedule
+        let activities: [String]
+        let regionCode: String?
+        let anywhere: Bool
+    }
+    struct ConditionDecidePayload: Encodable {
+        let teamId: UUID
+        let conditionVersionId: UUID
+        let version: Int
+        let decision: String
+    }
+    struct BlockPayload: Encodable { let targetUserRef: UUID }
+    struct ReportPayload: Encodable {
+        let targetUserRef: UUID
+        let reason: String
+        let teamId: UUID?
+        let statement: String?
+    }
 
     private func run<Value: Sendable>(
         slot: String,
@@ -613,5 +688,318 @@ final class FormationFlowStore {
         }
         await home?.refresh()
         return result
+    }
+
+    // MARK: Team condition (E1c)
+
+    func hasLoadedCondition(teamId: UUID) -> Bool {
+        conditionLoadedTeams.contains(teamId)
+    }
+
+    /// Loaded draft, or nil for the unwritten state / not loaded yet
+    /// (distinguish with `hasLoadedCondition`).
+    func conditionDraft(teamId: UUID) -> FormationConditionDraft? {
+        conditionByTeam[teamId]
+    }
+
+    /// Server projection read. `applied` stays null until R4 and is
+    /// never presented as a matching state. A failure keeps the last
+    /// projection next to `conditionFailure`; `unavailable` evicts
+    /// the cached draft so an ended relation never reappears stale.
+    @discardableResult
+    func loadCondition(teamId: UUID) async throws -> FormationConditionDraft? {
+        guard let home else { throw FormationFailure.unauthenticated }
+        let epoch = home.flowGeneration
+        do {
+            let result = try await home.api.teamCondition(teamId: teamId)
+            guard home.flowGeneration == epoch else {
+                throw FormationFailure.unauthenticated
+            }
+            conditionLoadedTeams.insert(teamId)
+            conditionByTeam[teamId] = result.draft
+            conditionFailure[teamId] = nil
+            return result.draft
+        } catch let failure as FormationFailure {
+            guard home.flowGeneration == epoch else { throw failure }
+            if failure == .unavailable {
+                conditionByTeam[teamId] = nil
+                conditionLoadedTeams.remove(teamId)
+            }
+            conditionFailure[teamId] = failure
+            throw failure
+        } catch {
+            let failure = FormationFailure(error)
+            if home.flowGeneration == epoch {
+                conditionFailure[teamId] = failure
+            }
+            throw failure
+        }
+    }
+
+    /// Canonical condition input: exactly what the API sends and what
+    /// the journal digest covers (sorted days/hours, trimmed
+    /// activities/region, anywhere clears the region code).
+    static func canonicalCondition(
+        schedule: FormationConditionSchedule, activities: [String],
+        regionCode: String?, anywhere: Bool
+    ) -> (schedule: FormationConditionSchedule, activities: [String],
+          regionCode: String?) {
+        let days = schedule.days
+            .map { FormationConditionSchedule.Day(
+                date: $0.date, hourSlots: $0.hourSlots.sorted()) }
+            .sorted { $0.date < $1.date }
+        let canonicalSchedule = FormationConditionSchedule(
+            timezone: schedule.timezone, days: days)
+        let canonicalActivities = activities.map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let region = anywhere ? nil
+            : regionCode?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (canonicalSchedule, canonicalActivities,
+                region?.isEmpty == true ? nil : region)
+    }
+
+    /// Save a new immutable condition version. The author is
+    /// auto-approved server-side and the state resets to
+    /// `awaiting_peer`; any previous approval loses effect.
+    /// `expectedBaseVersion` is the current server version (0 when
+    /// unwritten). Fresh submissions must pass the Q2 client minimum
+    /// plus the server region/date bounds; a same-payload retry of
+    /// an unconfirmed intent bypasses every time-based check so the
+    /// receipt replay is never blocked by the clock. When the
+    /// pending intent's base version is identified by digest below
+    /// the current version, its CAS can no longer apply and the
+    /// journal reconciles against the reloaded projection instead
+    /// of dispatching.
+    @discardableResult
+    func saveCondition(teamId: UUID, expectedBaseVersion: Int,
+                       schedule: FormationConditionSchedule,
+                       activities: [String], regionCode: String?,
+                       anywhere: Bool) async throws -> FormationConditionDraft {
+        guard let home else { throw FormationFailure.unauthenticated }
+        let canonical = Self.canonicalCondition(
+            schedule: schedule, activities: activities,
+            regionCode: regionCode, anywhere: anywhere)
+        let slot = Slot.conditionSave(teamId)
+        let journal = MutationJournal(defaults: home.defaults, account: home.accountId)
+        var dispatchBase = expectedBaseVersion
+        if journal.pendingSlots().contains(slot) {
+            var matched: Int?
+            for candidate in stride(from: expectedBaseVersion, through: 0, by: -1) {
+                let payload = ConditionSavePayload(
+                    teamId: teamId, expectedBaseVersion: candidate,
+                    schedule: canonical.schedule,
+                    activities: canonical.activities,
+                    regionCode: canonical.regionCode, anywhere: anywhere)
+                if (try? journal.matches(slot, payload)) == true {
+                    matched = candidate
+                    break
+                }
+            }
+            guard let matched else { throw FormationFlowError.payloadMismatch }
+            if matched != expectedBaseVersion {
+                // CAS reconciliation: reload proves whether the
+                // original dispatch can still apply. A version past
+                // the intent's base means it never can (a late commit
+                // would conflict), so the journal finishes without a
+                // dispatch and the caller shows the latest projection.
+                let current = try await loadCondition(teamId: teamId)
+                if (current?.version ?? 0) != matched {
+                    home.reconcileIntent(slot: slot)
+                    syncUnknownSlots()
+                    guard let current else {
+                        throw FormationFailure.versionConflict
+                    }
+                    return current
+                }
+                dispatchBase = matched
+            }
+        } else {
+            // Fresh intent only: Q2 minimum + server bounds. A retry
+            // never reaches this gate.
+            guard FormationConditionValidation.isSubmittable(
+                    schedule: canonical.schedule,
+                    activities: canonical.activities,
+                    regionCode: canonical.regionCode, anywhere: anywhere),
+                  anywhere || canonical.regionCode.map(
+                    FormationConditionValidation.isValidRegionCode) == true,
+                  FormationConditionValidation.isWithinServerDateRange(
+                    schedule: canonical.schedule)
+            else { throw FormationClientError.validation }
+        }
+        let payload = ConditionSavePayload(
+            teamId: teamId, expectedBaseVersion: dispatchBase,
+            schedule: canonical.schedule, activities: canonical.activities,
+            regionCode: canonical.regionCode, anywhere: anywhere)
+        do {
+            let result = try await run(slot: slot, payload: payload) { api, key in
+                try await api.saveTeamCondition(
+                    teamId: teamId, expectedBaseVersion: dispatchBase,
+                    schedule: canonical.schedule,
+                    activities: canonical.activities,
+                    regionCode: canonical.regionCode, anywhere: anywhere,
+                    idempotencyKey: key)
+            }
+            conditionLoadedTeams.insert(teamId)
+            conditionByTeam[teamId] = result.condition
+            conditionFailure[teamId] = nil
+            await home.refresh()
+            return result.condition
+        } catch let failure as FormationFailure where failure == .versionConflict {
+            // Show the latest projection; the journal intent (fresh
+            // rejection finished it, retry rejection retained it) is
+            // never finished by this refresh.
+            _ = try? await loadCondition(teamId: teamId)
+            throw failure
+        }
+    }
+
+    /// Explicit peer approve/reject bound to the exact
+    /// conditionVersionId + version. Repeating the same terminal
+    /// decision is idempotent success server-side (Q7); the opposite
+    /// decision is `invalidState`. Approval is not matching start:
+    /// `applied` remains null until R4.
+    @discardableResult
+    func decideCondition(teamId: UUID, draft: FormationConditionDraft,
+                         approve: Bool) async throws -> FormationConditionDraft {
+        guard let home else { throw FormationFailure.unauthenticated }
+        let payload = ConditionDecidePayload(
+            teamId: teamId, conditionVersionId: draft.conditionVersionId,
+            version: draft.version, decision: approve ? "approve" : "reject")
+        do {
+            let result = try await run(
+                slot: Slot.conditionDecide(teamId), payload: payload) { api, key in
+                try await api.decideTeamCondition(
+                    teamId: teamId,
+                    conditionVersionId: draft.conditionVersionId,
+                    version: draft.version, approve: approve,
+                    idempotencyKey: key)
+            }
+            conditionLoadedTeams.insert(teamId)
+            conditionByTeam[teamId] = result.condition
+            conditionFailure[teamId] = nil
+            await home.refresh()
+            return result.condition
+        } catch let failure as FormationFailure where failure == .versionConflict {
+            _ = try? await loadCondition(teamId: teamId)
+            throw failure
+        }
+    }
+
+    /// Unknown-outcome decide retry identified by journal digest:
+    /// only the matching decision is dispatched, so a retry tap can
+    /// never turn into the opposite decision. Returns nil when no
+    /// pending intent matches this draft (already confirmed, or the
+    /// version was superseded before the retry — the slot then stays
+    /// fail-closed rather than guessing the old version identity).
+    func retryDecideCondition(
+        teamId: UUID, draft: FormationConditionDraft
+    ) async throws -> FormationConditionDraft? {
+        guard let home else { throw FormationFailure.unauthenticated }
+        let slot = Slot.conditionDecide(teamId)
+        let journal = MutationJournal(defaults: home.defaults, account: home.accountId)
+        for approve in [true, false] {
+            let payload = ConditionDecidePayload(
+                teamId: teamId, conditionVersionId: draft.conditionVersionId,
+                version: draft.version,
+                decision: approve ? "approve" : "reject")
+            if (try? journal.matches(slot, payload)) == true {
+                return try await decideCondition(
+                    teamId: teamId, draft: draft, approve: approve)
+            }
+        }
+        clearStaleUnknownMark(slot: slot, journal: journal)
+        _ = try? await loadCondition(teamId: teamId)
+        return nil
+    }
+
+    // MARK: Safety (E1c)
+
+    /// Own block/report lists. Failure keeps the last projection
+    /// next to `safetyFailure` instead of fabricating an empty list.
+    func refreshSafetyLists() async {
+        guard let home else { return }
+        let epoch = home.flowGeneration
+        isLoadingSafety = true
+        defer { if home.flowGeneration == epoch { isLoadingSafety = false } }
+        do {
+            let result = try await home.api.safetyBlocksReports()
+            guard home.flowGeneration == epoch else { return }
+            safetyLists = result
+            safetyFailure = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            guard home.flowGeneration == epoch else { return }
+            safetyFailure = FormationFailure(error)
+        }
+    }
+
+    /// Block a server-authorized relation partner (Q5). Success
+    /// dissolves the team and terminates pair invitations/waits
+    /// server-side; every local relation projection is evicted and
+    /// re-read so no stale team, waiting row, inbox destination,
+    /// condition, or relation photo survives the block.
+    @discardableResult
+    func blockUser(targetUserRef: UUID,
+                   teamId: UUID? = nil) async throws -> FormationBlock {
+        let result = try await run(
+            slot: Slot.block(targetUserRef),
+            payload: BlockPayload(targetUserRef: targetUserRef)) { api, key in
+            try await api.blockUser(targetUserRef: targetUserRef,
+                                    idempotencyKey: key)
+        }
+        if let teamId {
+            conditionByTeam[teamId] = nil
+            conditionLoadedTeams.remove(teamId)
+            conditionFailure[teamId] = nil
+        }
+        acceptancesByBatch = [:]
+        acceptancesFailure = [:]
+        photoData = [:]
+        await home?.refresh()
+        await refreshWaiting()
+        await refreshSafetyLists()
+        return result.block
+    }
+
+    /// Unblock restores nothing: terminated teams, invitations,
+    /// waits, and approvals stay terminated, and a later block needs
+    /// a new authorized relation. Projections are re-read as-is.
+    @discardableResult
+    func unblockUser(targetUserRef: UUID) async throws -> FormationBlock {
+        let result = try await run(
+            slot: Slot.unblock(targetUserRef),
+            payload: BlockPayload(targetUserRef: targetUserRef)) { api, key in
+            try await api.unblockUser(targetUserRef: targetUserRef,
+                                      idempotencyKey: key)
+        }
+        await refreshSafetyLists()
+        await home?.refresh()
+        return result.block
+    }
+
+    /// Report with the Q1 taxonomy. Independent of block: no
+    /// auto-block, no dissolution, no sanction, no notice to the
+    /// target. The raw statement is never persisted locally; only
+    /// its HMAC journal digest survives an unknown outcome, so a
+    /// retry re-enters the identical text.
+    @discardableResult
+    func submitReport(targetUserRef: UUID, reason: FormationReportReason,
+                      teamId: UUID?,
+                      statement: String) async throws -> FormationReport {
+        let trimmed = statement.trimmingCharacters(in: .whitespacesAndNewlines)
+        let canonicalStatement = trimmed.isEmpty ? nil : trimmed
+        let payload = ReportPayload(
+            targetUserRef: targetUserRef, reason: reason.rawValue,
+            teamId: teamId, statement: canonicalStatement)
+        let result = try await run(
+            slot: Slot.report(targetUserRef), payload: payload) { api, key in
+            try await api.submitReport(
+                targetUserRef: targetUserRef, reason: reason, teamId: teamId,
+                statement: canonicalStatement, idempotencyKey: key)
+        }
+        await refreshSafetyLists()
+        return result.report
     }
 }

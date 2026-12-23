@@ -245,7 +245,7 @@ enum InboxDestinationKind: FormationStateEnum, Equatable, Hashable {
 /// R2-E Q1 report taxonomy. The server only validates the reason format;
 /// this client enum is the taxonomy enforcement (server allowlist is
 /// deferred to R-36/B4).
-enum FormationReportReason: String, CaseIterable, Codable, Equatable, Sendable {
+enum FormationReportReason: String, CaseIterable, Codable, Equatable, Hashable, Sendable {
     case rude, fake, unsafe, spam, other
     var label: String {
         switch self {
@@ -644,6 +644,8 @@ enum FormationConditionValidation {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         var hasFutureSlot = false
         var totalSlots = 0
+        guard Set(schedule.days.map(\.date)).count == schedule.days.count
+        else { return false }
         for day in schedule.days {
             guard let date = formatter.date(from: day.date),
                   !day.hourSlots.isEmpty, day.hourSlots.count <= 24,
@@ -657,6 +659,60 @@ enum FormationConditionValidation {
             if dayStart < today { return false }
         }
         return hasFutureSlot && totalSlots <= 744
+    }
+}
+
+extension FormationConditionValidation {
+    /// Mirrors the server region rule (.011, same as the profile
+    /// region rule): a district-level 구/시/군 name, never a
+    /// metropolis-wide code. `anywhere` is the explicit alternative.
+    static func isValidRegionCode(_ raw: String) -> Bool {
+        let region = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard region.range(of: "^[가-힣]{1,12}[구시군]$",
+                           options: .regularExpression) != nil,
+              !region.hasSuffix("특별시"), !region.hasSuffix("광역시"),
+              !["서울시", "부산시", "대구시", "인천시", "대전시", "울산시"]
+                .contains(region)
+        else { return false }
+        return true
+    }
+
+    /// Server date bound for a FRESH write (today...+366 days,
+    /// Asia/Seoul). Kept out of `isSubmittable` (the Q2 minimum) so
+    /// the two client checks stay distinguishable; neither may block
+    /// a same-key/same-payload retry of an unconfirmed intent.
+    static func isWithinServerDateRange(
+        schedule: FormationConditionSchedule, now: Date = Date()
+    ) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Seoul") ?? .current
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        let today = calendar.startOfDay(for: now)
+        guard let limit = calendar.date(byAdding: .day, value: 366, to: today)
+        else { return false }
+        return schedule.days.allSatisfy { day in
+            guard let date = formatter.date(from: day.date) else { return false }
+            let start = calendar.startOfDay(for: date)
+            return start >= today && start <= limit
+        }
+    }
+}
+
+/// R2-E Q1 report input contract (client enforcement; server
+/// taxonomy enforcement is deferred to R-36/B4). One reason is
+/// required, `other` requires a non-blank statement, and the
+/// statement is capped at 2,000 characters after trimming.
+enum FormationReportValidation {
+    static func isSubmittable(reason: FormationReportReason?,
+                              statement: String) -> Bool {
+        guard let reason else { return false }
+        let trimmed = statement.trimmingCharacters(in: .whitespacesAndNewlines)
+        if reason == .other, trimmed.isEmpty { return false }
+        return trimmed.count <= 2000
     }
 }
 

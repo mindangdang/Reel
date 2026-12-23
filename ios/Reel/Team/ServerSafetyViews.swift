@@ -1,0 +1,556 @@
+import SwiftUI
+
+// Server-backed safety screens (R2-E-1c / E1-7): report sheet with
+// the Q1 taxonomy, own block/report lists, and the restricted
+// account safety surface (Q6). Entry points exist only where the
+// server authorized the relation (active Team partner, own block
+// list, safety_team_targets); there is no arbitrary-UUID, phone, or
+// user-search block/report path. Report and block are independent:
+// submitting a report never blocks, dissolves, sanctions, or
+// notifies the target, and the raw statement is never persisted.
+
+/// Unknown-outcome notice for stores without a FormationFlowStore
+/// (restricted safety) and per-row safety actions.
+struct SafetyUnknownNotice: View {
+    let isBusy: Bool
+    let hasUnknownOutcome: Bool
+    let retryTitle: String
+    let onRetry: () -> Void
+
+    var body: some View {
+        if hasUnknownOutcome {
+            VStack(spacing: 6) {
+                OnboardingCaption(
+                    text: tr("이전 요청의 결과를 확인하지 못했어요. 같은 내용으로 다시 확인해 주세요."),
+                    isWarning: true)
+                WaitAction(symbol: "", title: retryTitle) { onRetry() }
+                    .disabled(isBusy)
+            }
+        }
+    }
+}
+
+// MARK: - 신고
+
+struct FormationReportForm: View {
+    let nickname: String?
+    @Binding var reason: FormationReportReason?
+    @Binding var statement: String
+    let isBusy: Bool
+    let hasUnknownOutcome: Bool
+    let isLocked: Bool
+    let notice: String?
+    let onSubmit: () -> Void
+
+    private var isSubmittable: Bool {
+        FormationReportValidation.isSubmittable(
+            reason: reason, statement: statement)
+    }
+
+    var body: some View {
+        FormationScreen {
+            if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            formationCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(nickname.map { tr("\($0) 님 신고하기") } ?? tr("신고하기"))
+                        .font(.headline)
+                    Text(tr("신고해도 상대에게 알려지지 않고, 차단과는 별개예요."))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    ForEach(FormationReportReason.allCases, id: \.self) { candidate in
+                        Button {
+                            Haptic.select()
+                            reason = candidate
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: reason == candidate
+                                      ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(reason == candidate
+                                                     ? AnyShapeStyle(ReelBrand.accent)
+                                                     : AnyShapeStyle(.tertiary))
+                                    .accessibilityHidden(true)
+                                Text(verbatim: candidate.label)
+                                    .foregroundStyle(.primary)
+                                Spacer(minLength: 0)
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(TapStyle())
+                        .disabled(isLocked)
+                        .accessibilityAddTraits(reason == candidate ? .isSelected : [])
+                    }
+                }
+            }
+            formationCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(reason == .other
+                         ? tr("상세 내용 (필수)")
+                         : tr("상세 내용 (선택)"))
+                        .font(.headline)
+                    TextEditor(text: $statement)
+                        .frame(minHeight: 96)
+                        .disabled(isLocked)
+                        .padding(8)
+                        .background(Color.primary.opacity(0.05),
+                                    in: RoundedRectangle(cornerRadius: 14,
+                                                         style: .continuous))
+                        .accessibilityLabel(tr("상세 내용"))
+                    Text(verbatim: "\(statement.trimmingCharacters(in: .whitespacesAndNewlines).count) / 2000")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .monospacedDigit()
+                    if reason == .other,
+                       statement.trimmingCharacters(
+                           in: .whitespacesAndNewlines).isEmpty {
+                        Text(tr("기타를 고르면 상세 내용을 적어 주세요."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    SafetyUnknownNotice(
+                        isBusy: isBusy, hasUnknownOutcome: hasUnknownOutcome,
+                        retryTitle: tr("같은 내용으로 다시 확인"),
+                        onRetry: onSubmit)
+                    WaitAction(symbol: "", title: tr("신고 제출")) { onSubmit() }
+                        .disabled(isBusy || (!isSubmittable && !hasUnknownOutcome))
+                }
+            }
+        }
+        .announcesWarning(notice)
+    }
+}
+
+/// Report sheet for the general flow (Team partner entry point).
+struct ServerReportSheet: View {
+    @Bindable var store: FormationHomeStore
+    let targetUserRef: UUID
+    let teamId: UUID?
+    let nickname: String?
+    @State private var reason: FormationReportReason?
+    @State private var statement = ""
+    @State private var notice: String?
+    @State private var payloadKnown = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var flow: FormationFlowStore { store.flow }
+    private var slot: String { FormationFlowStore.Slot.report(targetUserRef) }
+
+    var body: some View {
+        NavigationStack {
+            FormationReportForm(
+                nickname: nickname, reason: $reason, statement: $statement,
+                isBusy: flow.isBusy(slot),
+                hasUnknownOutcome: flow.hasUnknownOutcome(slot),
+                isLocked: flow.hasUnknownOutcome(slot) && payloadKnown,
+                notice: notice,
+                onSubmit: { Task { await submit() } })
+                .navigationTitle(tr("신고"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(tr("취소")) { dismiss() }
+                    }
+                }
+        }
+    }
+
+    private func submit() async {
+        guard let reason else { return }
+        notice = nil
+        payloadKnown = true
+        do {
+            _ = try await flow.submitReport(
+                targetUserRef: targetUserRef, reason: reason,
+                teamId: teamId, statement: statement)
+            Haptic.success()
+            dismiss()
+        } catch FormationFlowError.payloadMismatch {
+            payloadKnown = false
+            notice = tr("이전 요청과 같은 내용으로 입력해 주세요.")
+        } catch let failure as FormationFailure {
+            notice = flow.hasUnknownOutcome(slot) ? nil : failure.userMessage
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+}
+
+/// Report sheet for the restricted safety surface.
+struct RestrictedReportSheet: View {
+    @Bindable var store: RestrictedSafetyStore
+    let targetUserRef: UUID
+    let teamId: UUID?
+    let nickname: String?
+    @State private var reason: FormationReportReason?
+    @State private var statement = ""
+    @State private var notice: String?
+    @State private var payloadKnown = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var slot: String { FormationFlowStore.Slot.report(targetUserRef) }
+
+    var body: some View {
+        NavigationStack {
+            FormationReportForm(
+                nickname: nickname, reason: $reason, statement: $statement,
+                isBusy: store.isBusy(slot),
+                hasUnknownOutcome: store.hasUnknownOutcome(slot),
+                isLocked: store.hasUnknownOutcome(slot) && payloadKnown,
+                notice: notice,
+                onSubmit: { Task { await submit() } })
+                .navigationTitle(tr("신고"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(tr("취소")) { dismiss() }
+                    }
+                }
+        }
+    }
+
+    private func submit() async {
+        guard let reason else { return }
+        notice = nil
+        payloadKnown = true
+        do {
+            _ = try await store.submitReport(
+                targetUserRef: targetUserRef, reason: reason,
+                teamId: teamId, statement: statement)
+            Haptic.success()
+            dismiss()
+        } catch FormationFlowError.payloadMismatch {
+            payloadKnown = false
+            notice = tr("이전 요청과 같은 내용으로 입력해 주세요.")
+        } catch let failure as FormationFailure {
+            notice = store.hasUnknownOutcome(slot) ? nil : failure.userMessage
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+}
+
+// MARK: - 차단·신고 목록 (공통 행)
+
+struct SafetyListsContent: View {
+    let lists: FormationSafetyLists?
+    let failure: FormationFailure?
+    let isLoading: Bool
+    let unblockBusy: (UUID) -> Bool
+    let unblockUnknown: (UUID) -> Bool
+    let onUnblock: (FormationBlockedUser) -> Void
+    let onRetry: () -> Void
+
+    var body: some View {
+        if let lists {
+            formationCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(tr("차단한 사람")).font(.headline)
+                    if lists.blocks.isEmpty {
+                        Text(tr("차단한 사람이 없어요."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    ForEach(lists.blocks) { blocked in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(blocked.nickname ?? tr("이름 없음"))
+                                        .font(.subheadline.weight(.semibold))
+                                    Text(verbatim: blocked.blockedAt.formatted(
+                                        date: .abbreviated, time: .shortened))
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                if unblockBusy(blocked.targetUserRef) {
+                                    ProgressView()
+                                } else {
+                                    WaitAction(symbol: "", title: tr("차단 풀기")) {
+                                        onUnblock(blocked)
+                                    }
+                                    .disabled(unblockUnknown(blocked.targetUserRef))
+                                }
+                            }
+                            SafetyUnknownNotice(
+                                isBusy: unblockBusy(blocked.targetUserRef),
+                                hasUnknownOutcome: unblockUnknown(blocked.targetUserRef),
+                                retryTitle: tr("같은 요청으로 다시 확인")) {
+                                onUnblock(blocked)
+                            }
+                        }
+                    }
+                    Text(tr("차단을 풀어도 끝난 팀·초대는 돌아오지 않아요."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            formationCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(tr("내 신고")).font(.headline)
+                    if lists.reports.isEmpty {
+                        Text(tr("신고한 내역이 없어요."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    ForEach(lists.reports) { report in
+                        HStack(spacing: 12) {
+                            Text(reportStateText(report.state))
+                                .font(.subheadline.weight(.semibold))
+                            Spacer(minLength: 0)
+                            Text(verbatim: report.createdAt.formatted(
+                                date: .abbreviated, time: .shortened))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                }
+            }
+        } else if failure != nil {
+            ContentUnavailableView {
+                Label(tr("목록을 불러오지 못했어요"), systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(tr("연결을 확인하고 다시 시도해 주세요."))
+            } actions: {
+                Button(tr("다시 시도")) { onRetry() }.buttonStyle(.bordered)
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+        }
+        if let failure, lists != nil {
+            OnboardingCaption(text: failure.userMessage, isWarning: true)
+        }
+        if isLoading, lists != nil {
+            ProgressView().frame(maxWidth: .infinity)
+        }
+    }
+
+    private func reportStateText(_ state: ReportState) -> String {
+        switch state {
+        case .submitted: tr("접수됐어요")
+        case .underReview: tr("확인하고 있어요")
+        case .resolved: tr("처리가 끝났어요")
+        case .rejected: tr("처리가 끝났어요")
+        case .unknown: tr("상태를 확인하고 있어요")
+        }
+    }
+}
+
+/// 나 탭 → 차단한 사람·내 신고 (general flow).
+struct ServerSafetyListsView: View {
+    @Bindable var store: FormationHomeStore
+    @State private var notice: String?
+
+    private var flow: FormationFlowStore { store.flow }
+
+    var body: some View {
+        FormationScreen {
+            if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            SafetyListsContent(
+                lists: flow.safetyLists, failure: flow.safetyFailure,
+                isLoading: flow.isLoadingSafety,
+                unblockBusy: { flow.isBusy(FormationFlowStore.Slot.unblock($0)) },
+                unblockUnknown: {
+                    flow.hasUnknownOutcome(FormationFlowStore.Slot.unblock($0))
+                },
+                onUnblock: { blocked in Task { await unblock(blocked) } },
+                onRetry: { Task { await flow.refreshSafetyLists() } })
+        }
+        .navigationTitle(tr("안전"))
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await flow.refreshSafetyLists() }
+        .refreshable { await flow.refreshSafetyLists() }
+        .announcesWarning(notice)
+    }
+
+    private func unblock(_ blocked: FormationBlockedUser) async {
+        notice = nil
+        do {
+            _ = try await flow.unblockUser(targetUserRef: blocked.targetUserRef)
+            Haptic.success()
+        } catch let failure as FormationFailure {
+            let slot = FormationFlowStore.Slot.unblock(blocked.targetUserRef)
+            notice = flow.hasUnknownOutcome(slot) ? nil : failure.userMessage
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+}
+
+// MARK: - 제한 계정 안전 화면 (Q6)
+
+/// The only Formation surface a restricted/underage account gets:
+/// minimal team targets with block/report/leave, own lists, and the
+/// existing logout/withdrawal paths. No general Team, condition,
+/// invitation, profile, or matching UI is reachable from here.
+struct RestrictedSafetyView: View {
+    @Bindable var store: RestrictedSafetyStore
+    let accountState: String
+    let onWithdraw: () -> Void
+    let onSignOut: () -> Void
+    @State private var notice: String?
+    @State private var reporting: FormationSafetyTeamTarget?
+    @State private var blocking: FormationSafetyTeamTarget?
+    @State private var leaving: FormationSafetyTeamTarget?
+    @State private var asksSignOut = false
+    @State private var asksWithdraw = false
+
+    var body: some View {
+        FormationScreen {
+            if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            formationCard {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(tr("계정 이용이 제한됐어요")).font(.headline)
+                    Text(accountState == "underage"
+                         ? tr("일반 서비스는 이용할 수 없어요. 팀원 차단·신고와 팀 나가기만 할 수 있어요.")
+                         : tr("일반 서비스는 이용할 수 없어요. 팀원 차단·신고와 팀 나가기만 할 수 있어요."))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            targetsCard
+            SafetyListsContent(
+                lists: store.lists, failure: store.failure,
+                isLoading: store.isLoading,
+                unblockBusy: { store.isBusy(FormationFlowStore.Slot.unblock($0)) },
+                unblockUnknown: {
+                    store.hasUnknownOutcome(FormationFlowStore.Slot.unblock($0))
+                },
+                onUnblock: { blocked in Task { await unblock(blocked) } },
+                onRetry: { Task { await store.refresh() } })
+            formationCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    WaitAction(symbol: "", title: tr("탈퇴 요청")) {
+                        asksWithdraw = true
+                    }
+                    WaitAction(symbol: "", title: tr("로그아웃")) {
+                        asksSignOut = true
+                    }
+                }
+            }
+        }
+        .navigationTitle(tr("안전"))
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await store.refresh() }
+        .refreshable { await store.refresh() }
+        .sheet(item: $reporting) { target in
+            RestrictedReportSheet(
+                store: store, targetUserRef: target.partnerUserRef,
+                teamId: target.teamId, nickname: target.partnerNickname)
+        }
+        .confirmationDialog(
+            blocking?.partnerNickname.map { tr("\($0) 님을 차단할까요?") }
+                ?? tr("팀원을 차단할까요?"),
+            isPresented: Binding(get: { blocking != nil },
+                                 set: { if !$0 { blocking = nil } }),
+            titleVisibility: .visible) {
+            Button(tr("차단하기"), role: .destructive) {
+                if let target = blocking {
+                    blocking = nil
+                    Task { await block(target) }
+                }
+            }
+            Button(tr("취소"), role: .cancel) { blocking = nil }
+        } message: {
+            Text(tr("차단하면 팀이 해체되고 서로 다시 만나지 않아요."))
+        }
+        .confirmationDialog(tr("팀에서 나갈까요?"),
+                            isPresented: Binding(get: { leaving != nil },
+                                                 set: { if !$0 { leaving = nil } }),
+                            titleVisibility: .visible) {
+            Button(tr("팀 나가기"), role: .destructive) {
+                if let target = leaving {
+                    leaving = nil
+                    Task { await leave(target) }
+                }
+            }
+            Button(tr("취소"), role: .cancel) { leaving = nil }
+        } message: {
+            Text(tr("나가면 팀이 해체돼요. 상대 동의는 필요하지 않아요."))
+        }
+        .confirmationDialog(tr("로그아웃할까요?"), isPresented: $asksSignOut,
+                            titleVisibility: .visible) {
+            Button(tr("로그아웃"), role: .destructive) { onSignOut() }
+            Button(tr("취소"), role: .cancel) {}
+        }
+        .confirmationDialog(tr("탈퇴를 요청할까요?"), isPresented: $asksWithdraw,
+                            titleVisibility: .visible) {
+            Button(tr("재인증하기"), role: .destructive) { onWithdraw() }
+            Button(tr("취소"), role: .cancel) {}
+        }
+        .announcesWarning(notice)
+    }
+
+    @ViewBuilder private var targetsCard: some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(tr("내 팀원")).font(.headline)
+                if store.targets.isEmpty, store.hasLoadedOnce {
+                    Text(tr("함께하는 팀원이 없어요."))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                ForEach(store.targets) { target in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(target.partnerNickname ?? tr("이름 없음"))
+                            .font(.subheadline.weight(.semibold))
+                        HStack(spacing: 4) {
+                            WaitAction(symbol: "", title: tr("신고하기")) {
+                                reporting = target
+                            }
+                            WaitAction(symbol: "", title: tr("차단하기")) {
+                                blocking = target
+                            }
+                            .disabled(store.isBusy(
+                                FormationFlowStore.Slot.block(target.partnerUserRef))
+                                || store.hasUnknownOutcome(
+                                    FormationFlowStore.Slot.block(target.partnerUserRef)))
+                            WaitAction(symbol: "", title: tr("팀 나가기")) {
+                                leaving = target
+                            }
+                            .disabled(store.isBusy(
+                                FormationFlowStore.Slot.leaveTeam(target.teamId))
+                                || store.hasUnknownOutcome(
+                                    FormationFlowStore.Slot.leaveTeam(target.teamId)))
+                        }
+                        SafetyUnknownNotice(
+                            isBusy: store.isBusy(
+                                FormationFlowStore.Slot.block(target.partnerUserRef)),
+                            hasUnknownOutcome: store.hasUnknownOutcome(
+                                FormationFlowStore.Slot.block(target.partnerUserRef)),
+                            retryTitle: tr("차단 같은 요청으로 다시 확인")) {
+                            Task { await block(target) }
+                        }
+                        SafetyUnknownNotice(
+                            isBusy: store.isBusy(
+                                FormationFlowStore.Slot.leaveTeam(target.teamId)),
+                            hasUnknownOutcome: store.hasUnknownOutcome(
+                                FormationFlowStore.Slot.leaveTeam(target.teamId)),
+                            retryTitle: tr("팀 나가기 같은 요청으로 다시 확인")) {
+                            Task { await leave(target) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func block(_ target: FormationSafetyTeamTarget) async {
+        notice = nil
+        do {
+            _ = try await store.blockUser(targetUserRef: target.partnerUserRef)
+            Haptic.success()
+        } catch let failure as FormationFailure {
+            let slot = FormationFlowStore.Slot.block(target.partnerUserRef)
+            notice = store.hasUnknownOutcome(slot) ? nil : failure.userMessage
+            if failure.requiresRefresh { await store.refresh() }
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+
+    private func unblock(_ blocked: FormationBlockedUser) async {
+        notice = nil
+        do {
+            _ = try await store.unblockUser(targetUserRef: blocked.targetUserRef)
+            Haptic.success()
+        } catch let failure as FormationFailure {
+            let slot = FormationFlowStore.Slot.unblock(blocked.targetUserRef)
+            notice = store.hasUnknownOutcome(slot) ? nil : failure.userMessage
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+
+    private func leave(_ target: FormationSafetyTeamTarget) async {
+        notice = nil
+        do {
+            _ = try await store.leaveTeam(teamId: target.teamId)
+            Haptic.success()
+        } catch let failure as FormationFailure {
+            let slot = FormationFlowStore.Slot.leaveTeam(target.teamId)
+            notice = store.hasUnknownOutcome(slot) ? nil : failure.userMessage
+            if failure.requiresRefresh { await store.refresh() }
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+}

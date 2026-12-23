@@ -1729,6 +1729,7 @@ final class FormationHomeRoutingTests: XCTestCase {
 
     func testE1A13RestrictedAccountGetsNoHome() async throws {
         let subject = UUID()
+        let account = UUID()
         let environment = try FoundationAPIEnvironment(
             baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")),
             publicKey: "sb_publishable_mock")
@@ -1742,9 +1743,20 @@ final class FormationHomeRoutingTests: XCTestCase {
                         "access_token": "synthetic", "refresh_token": "refresh",
                         "expires_at": Date().addingTimeInterval(3600).timeIntervalSince1970,
                         "user": ["id": subject.uuidString]])
-                } else {
-                    XCTAssertEqual(path, "/rest/v1/rpc/account_status_get")
+                } else if path == "/rest/v1/rpc/account_status_get" {
                     data = Data(#"{"data":{"accountState":"restricted","deletionRequested":false}}"#.utf8)
+                } else {
+                    // Q6 identity binding: the domain accountId comes
+                    // from identity_context, never the Auth user UUID.
+                    XCTAssertEqual(path, "/rest/v1/rpc/identity_context")
+                    data = Data("""
+                    {"data":{"accountId":"\(account.uuidString)",
+                    "authTier":"user","registrationComplete":true,
+                    "passStatus":"not_started","faceStatus":"not_started",
+                    "accountState":"restricted","profileAllowed":false,
+                    "formationAllowed":false,"matchingEligible":false,
+                    "missingItems":["ACCOUNT_RESTRICTED"]}}
+                    """.utf8)
                 }
                 return (data, try XCTUnwrap(HTTPURLResponse(
                     url: XCTUnwrap(request.url), statusCode: 200,
@@ -1756,6 +1768,69 @@ final class FormationHomeRoutingTests: XCTestCase {
         try await wait(controller)
         XCTAssertEqual(controller.stage, .restricted)
         XCTAssertNil(controller.homeStore)
+        // E1c Q6: the safety store binds the domain accountId from
+        // identity_context; the Auth subject is never substituted.
+        XCTAssertEqual(controller.safetyStore?.accountId, account)
+        XCTAssertNotEqual(controller.safetyStore?.accountId, subject)
+    }
+
+    // E1c Q6 gate: deletion-pending (revoked guard, identity_context
+    // refuses) and registration-incomplete restricted accounts get
+    // no safety store; existing guidance/logout/withdrawal remain.
+    func testRestrictedSafetyGateDenials() async throws {
+        for (state, deletion, capabilityJSON, capabilityStatus) in [
+            ("deletion_pending", true,
+             #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#, 404),
+            ("restricted", false,
+             """
+             {"data":{"accountId":"\(UUID().uuidString)",
+             "authTier":"authenticated","registrationComplete":false,
+             "passStatus":"not_started","faceStatus":"not_started",
+             "accountState":"restricted","profileAllowed":false,
+             "formationAllowed":false,"matchingEligible":false,
+             "missingItems":["REGISTRATION_INCOMPLETE","ACCOUNT_RESTRICTED"]}}
+             """, 200),
+        ] {
+            let subject = UUID()
+            let environment = try FoundationAPIEnvironment(
+                baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")),
+                publicKey: "sb_publishable_mock")
+            let controller = try LocalOnboardingController(
+                environment: environment,
+                transport: { request in
+                    let path = try XCTUnwrap(request.url?.path)
+                    let data: Data
+                    var status = 200
+                    if path == "/auth/v1/token" {
+                        data = try JSONSerialization.data(withJSONObject: [
+                            "access_token": "synthetic",
+                            "refresh_token": "refresh",
+                            "expires_at": Date().addingTimeInterval(3600)
+                                .timeIntervalSince1970,
+                            "user": ["id": subject.uuidString]])
+                    } else if path == "/rest/v1/rpc/account_status_get" {
+                        data = Data("""
+                        {"data":{"accountState":"\(state)",
+                        "deletionRequested":\(deletion)}}
+                        """.utf8)
+                    } else {
+                        XCTAssertEqual(path, "/rest/v1/rpc/identity_context")
+                        status = capabilityStatus
+                        data = Data(capabilityJSON.utf8)
+                    }
+                    return (data, try XCTUnwrap(HTTPURLResponse(
+                        url: XCTUnwrap(request.url), statusCode: status,
+                        httpVersion: nil, headerFields: nil)))
+                },
+                store: HomeMemoryStore(),
+                defaults: UserDefaults(suiteName: "reel.tests.home.\(UUID())")!)
+            controller.signIn(email: "synthetic@example.invalid",
+                              password: "synthetic")
+            try await wait(controller)
+            XCTAssertEqual(controller.stage, .restricted)
+            XCTAssertNil(controller.homeStore)
+            XCTAssertNil(controller.safetyStore)
+        }
     }
 }
 #endif
