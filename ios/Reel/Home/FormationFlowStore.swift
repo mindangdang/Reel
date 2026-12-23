@@ -43,19 +43,16 @@ import Observation
 ///   revision still equals the expected revision, a late commit
 ///   could still land, so only the same-payload retry confirms.
 ///
-/// Accepter waiting restore: `invite_wait_status` needs a batchId,
-/// `invite_batches` is inviter-only, `my_teams` exposes only
-/// `waitingSelectionCount`, and no inbox event reaches the accepter
-/// while waiting (accepted → inviter; selected/not_selected arrive
-/// only at the end). A waiting acceptance therefore cannot be
-/// rediscovered from server projections alone on a new device —
-/// BACKEND_FIX_REQUIRED (see contract §4.1). Interim: the batchId of
-/// a confirmed accept is kept in an account-namespaced local cache
-/// (IDs only, never the invite token), so relaunch / re-login on the
-/// same device restores the waiting screen via `invite_wait_status`
-/// re-query. When the server count exceeds the locally known waiting
-/// acceptances, `hasUnrestorableWaiting` surfaces that gap instead
-/// of inventing state.
+/// Accepter waiting restore (.016): `invite_my_waiting` returns
+/// the caller's own live selection waits, so relaunch, re-login and
+/// a new device all restore the waiting screen and its withdraw
+/// action from the server projection alone. No local waiting cache
+/// exists or is consulted; a legacy cache entry from an older build
+/// is ignored and never read. The list is authoritative: terminal,
+/// blocked and closed-batch waits are absent server-side, and a
+/// successful empty list means no wait is live. A transient failure
+/// keeps the last server projection next to `waitingFailure`
+/// instead of fabricating an empty or gap state.
 /// Local refusal, never dispatched: the entered payload does not
 /// match the unconfirmed intent's journal digest (relaunch re-entry
 /// of a different value). The fields stay editable so the identical
@@ -69,11 +66,16 @@ enum FormationFlowError: Error, Equatable {
 final class FormationFlowStore {
     @ObservationIgnored private weak var home: FormationHomeStore?
 
-    /// Accepter-side acceptances rediscovered from the local batch
-    /// cache, re-queried from the server on every refresh.
-    private(set) var waitingAcceptances: [FormationAcceptance] = []
+    /// Accepter-side live waits from the server projection
+    /// (`invite_my_waiting`), replaced wholesale on every successful
+    /// refresh. Only `waiting` rows ever appear here.
+    private(set) var waitingAcceptances: [FormationWaitingAcceptance] = []
     private(set) var waitingFailure: FormationFailure?
     private(set) var isLoadingWaiting = false
+    /// A successful server projection has landed in this session;
+    /// distinguishes "no live wait" from "not loaded yet" so an
+    /// ended relation is never shown from a stale row.
+    private(set) var hasLoadedWaiting = false
     /// Inviter-side acceptances per batch (selection screen).
     private(set) var acceptancesByBatch: [UUID: [FormationAcceptance]] = [:]
     private(set) var acceptancesFailure: [UUID: FormationFailure] = [:]
@@ -133,46 +135,31 @@ final class FormationFlowStore {
 
     // MARK: Waiting restore (accepter)
 
-    private var waitingCacheKey: String? {
-        home.map { "reel.foundation.waiting." + $0.accountId.uuidString }
+    var knownWaitingCount: Int { waitingAcceptances.count }
+
+    /// Row for the waiting detail screen. The live server row wins;
+    /// before the first successful projection the opened row stays
+    /// visible. Once a successful projection has landed, absence
+    /// is authoritative (selected/withdrawn/expired/blocked): a
+    /// later transient failure must not resurrect the stale row's
+    /// counterparty nickname/photo or its withdraw action.
+    func waitingDetailRow(
+        for opened: FormationWaitingAcceptance
+    ) -> FormationWaitingAcceptance? {
+        if let live = waitingAcceptances.first(
+            where: { $0.acceptanceId == opened.acceptanceId }) {
+            return live
+        }
+        return hasLoadedWaiting ? nil : opened
     }
 
-    private func cachedWaitingBatchIds() -> [UUID] {
-        guard let home, let key = waitingCacheKey else { return [] }
-        let raw = home.defaults.stringArray(forKey: key) ?? []
-        return raw.compactMap(UUID.init(uuidString:))
-    }
-
-    private func cacheWaitingBatch(_ batchId: UUID) {
-        guard let home, let key = waitingCacheKey else { return }
-        var ids = cachedWaitingBatchIds()
-        if !ids.contains(batchId) { ids.append(batchId) }
-        home.defaults.set(ids.map(\.uuidString), forKey: key)
-    }
-
-    private func uncacheWaitingBatch(_ batchId: UUID) {
-        guard let home, let key = waitingCacheKey else { return }
-        let ids = cachedWaitingBatchIds().filter { $0 != batchId }
-        if ids.isEmpty { home.defaults.removeObject(forKey: key) }
-        else { home.defaults.set(ids.map(\.uuidString), forKey: key) }
-    }
-
-    var knownWaitingCount: Int {
-        waitingAcceptances.filter { $0.state == .waiting }.count
-    }
-
-    /// Server says more selections are waiting than this device can
-    /// identify (new device / cache loss). BACKEND_FIX_REQUIRED:
-    /// there is no accepter-side waiting list projection to recover
-    /// the batchId from; the UI shows the generic waiting notice
-    /// without a withdraw action it cannot address.
-    var hasUnrestorableWaiting: Bool {
-        guard let home, home.teams.hasLoaded, !isLoadingWaiting else { return false }
-        return home.waitingSelectionCount > knownWaitingCount
-    }
-
-    /// Re-query every cached waiting batch. Terminal acceptances and
-    /// revoked relations leave the cache; transient failures keep it.
+    /// Replace the waiting set with the server projection. Success
+    /// is authoritative (including empty: withdraw, selection,
+    /// expiry and block all remove the row, and its photo with it);
+    /// failure keeps the last projection visible next to
+    /// `waitingFailure` for an explicit retry. A response from a
+    /// previous session generation or a superseded refresh never
+    /// applies, so rows cannot leak across account switch/logout.
     func refreshWaiting() async {
         guard let home else { return }
         waitingSequence += 1
@@ -180,50 +167,32 @@ final class FormationFlowStore {
         let epoch = home.flowGeneration
         isLoadingWaiting = true
         defer { if waitingSequence == sequence { isLoadingWaiting = false } }
-        var restored: [FormationAcceptance] = []
-        var failure: FormationFailure?
-        for batchId in cachedWaitingBatchIds() {
-            do {
-                let acceptance = try await home.api.inviteWaitStatus(batchId: batchId)
-                guard home.flowGeneration == epoch, waitingSequence == sequence else { return }
-                if acceptance.state == .waiting {
-                    restored.append(acceptance)
-                } else {
-                    // Terminal (selected/declined/withdrawn/expired/
-                    // not_selected): the relation ended; drop the
-                    // cache entry and its photo with it.
-                    uncacheWaitingBatch(batchId)
-                    if let ref = acceptance.counterpartyProfileSummary.photoRef {
-                        photoData[ref] = nil
-                    }
-                    if acceptance.state != .selected {
-                        restored.append(acceptance)
-                    }
-                }
-            } catch is CancellationError {
-                return
-            } catch {
-                guard home.flowGeneration == epoch, waitingSequence == sequence else { return }
-                let mapped = FormationFailure(error)
-                if mapped == .unavailable {
-                    // Relation revoked/ended server-side: generic end,
-                    // no stale waiting screen is resurrected.
-                    uncacheWaitingBatch(batchId)
-                } else {
-                    failure = mapped
-                    // Keep the last server projection visible next to
-                    // the failure instead of dropping the row.
-                    if let previous = waitingAcceptances.first(
-                        where: { $0.inviteBatchId == batchId }) {
-                        restored.append(previous)
-                    }
+        do {
+            let result = try await home.api.myWaiting()
+            guard home.flowGeneration == epoch, waitingSequence == sequence else { return }
+            // The server returns live waits only; filter defensively
+            // so an unknown future state is never shown as waiting.
+            let restored = result.acceptances
+                .filter { $0.state == .waiting }
+                .sorted { $0.respondedAt > $1.respondedAt }
+            let liveRefs = Set(restored.compactMap(\.counterpartyProfileSummary.photoRef))
+            for acceptance in waitingAcceptances
+            where !restored.contains(where: { $0.acceptanceId == acceptance.acceptanceId }) {
+                if let ref = acceptance.counterpartyProfileSummary.photoRef,
+                   !liveRefs.contains(ref) {
+                    photoData[ref] = nil
                 }
             }
+            waitingAcceptances = restored
+            waitingFailure = nil
+            hasLoadedWaiting = true
+            await loadPhotos(for: restored.map(\.counterpartyProfileSummary))
+        } catch is CancellationError {
+            return
+        } catch {
+            guard home.flowGeneration == epoch, waitingSequence == sequence else { return }
+            waitingFailure = FormationFailure(error)
         }
-        guard home.flowGeneration == epoch, waitingSequence == sequence else { return }
-        waitingAcceptances = restored.sorted { $0.respondedAt > $1.respondedAt }
-        waitingFailure = failure
-        await loadPhotos(for: restored.map(\.counterpartyProfileSummary))
     }
 
     // MARK: Inviter acceptances (selection)
@@ -277,12 +246,14 @@ final class FormationFlowStore {
     func purgePhotos() { photoData = [:] }
 
     /// Session purge: drop every flow projection and photo. The
-    /// account-namespaced waiting batch cache and mutation journal
-    /// are preserved for same-account restore (IDs/digests only,
-    /// invisible to other accounts); account deletion erases them.
+    /// mutation journal is preserved for same-account restore
+    /// (digests only, invisible to other accounts); account
+    /// deletion erases it. Waiting rows are server state and are
+    /// re-fetched by the next session, never carried across.
     func purge() {
         waitingAcceptances = []
         waitingFailure = nil
+        hasLoadedWaiting = false
         acceptancesByBatch = [:]
         acceptancesFailure = [:]
         photoData = [:]
@@ -393,17 +364,22 @@ final class FormationFlowStore {
 
     private func afterRespond(_ acceptance: FormationAcceptance) async {
         // Q3: declining another invitation never touches an existing
-        // waiting cache entry; only a confirmed waiting accept adds
-        // one, and only its own terminal state removes it.
+        // wait. A server-confirmed waiting accept is upserted so the
+        // row is correct even if the list refresh below fails
+        // transiently; the refresh then replaces the whole set with
+        // the authoritative server projection either way.
         if acceptance.state == .waiting {
-            cacheWaitingBatch(acceptance.inviteBatchId)
+            let row = FormationWaitingAcceptance(acceptance)
+            waitingAcceptances.removeAll { $0.acceptanceId == row.acceptanceId }
+            waitingAcceptances.append(row)
+            waitingAcceptances.sort { $0.respondedAt > $1.respondedAt }
         }
         await home?.refresh()
         await refreshWaiting()
     }
 
     @discardableResult
-    func withdraw(_ acceptance: FormationAcceptance) async throws -> FormationAcceptance {
+    func withdraw(_ acceptance: FormationWaitingAcceptance) async throws -> FormationAcceptance {
         let result = try await run(
             slot: Slot.withdraw(acceptance.acceptanceId),
             payload: WithdrawPayload(acceptanceId: acceptance.acceptanceId)) { api, key in
@@ -411,7 +387,15 @@ final class FormationFlowStore {
                                              idempotencyKey: key)
         }
         if result.state != .waiting {
-            uncacheWaitingBatch(result.inviteBatchId)
+            // Server-confirmed terminal: remove the row (and its
+            // relation photo) immediately; the refresh below then
+            // re-reads the authoritative set.
+            waitingAcceptances.removeAll { $0.acceptanceId == result.acceptanceId }
+            if let ref = acceptance.counterpartyProfileSummary.photoRef,
+               !waitingAcceptances.contains(
+                   where: { $0.counterpartyProfileSummary.photoRef == ref }) {
+                photoData[ref] = nil
+            }
         }
         await home?.refresh()
         await refreshWaiting()

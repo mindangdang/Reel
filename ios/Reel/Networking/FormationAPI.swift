@@ -4,7 +4,8 @@ import Foundation
 //
 // Contract: docs/migration/r2-client-contract.md as superseded by migration
 // .015 (safety_team_targets, relation-gated block, restricted-account safety
-// capability). DTOs decode the server's camelCase projections directly; no
+// capability) and .016 (invite_my_waiting accepter waiting recovery).
+// DTOs decode the server's camelCase projections directly; no
 // translation layer. Nullable RPC parameters are sent as explicit JSON null
 // (PostgREST cannot match a function when a no-default parameter is absent).
 // formation_photo_access is deliberately not exposed: photo bytes only ever
@@ -381,6 +382,39 @@ struct FormationBatchesResult: Decodable, Equatable, Sendable {
 
 struct FormationAcceptancesResult: Decodable, Equatable, Sendable {
     let acceptances: [FormationAcceptance]
+}
+
+/// Minimal accepter-side waiting projection (.016 invite_my_waiting):
+/// only what restoring the waiting screen and its withdraw action
+/// needs. The counterparty summary is the invite_wait_status
+/// waiting-stage disclosure; there is no invitationId, revision,
+/// terminal field or account id to decode.
+struct FormationWaitingAcceptance: Decodable, Equatable, Sendable, Identifiable {
+    let acceptanceId: UUID
+    let inviteBatchId: UUID
+    let state: AcceptanceState
+    let respondedAt: Date
+    let waitExpiresAt: Date?
+    let counterpartyProfileSummary: FormationProfileSummary
+    var id: UUID { acceptanceId }
+}
+
+extension FormationWaitingAcceptance {
+    /// A server-confirmed accept result, narrowed to the waiting
+    /// projection so the row is correct even before the next
+    /// authoritative list refresh lands.
+    init(_ acceptance: FormationAcceptance) {
+        self.init(acceptanceId: acceptance.acceptanceId,
+                  inviteBatchId: acceptance.inviteBatchId,
+                  state: acceptance.state,
+                  respondedAt: acceptance.respondedAt,
+                  waitExpiresAt: acceptance.waitExpiresAt,
+                  counterpartyProfileSummary: acceptance.counterpartyProfileSummary)
+    }
+}
+
+struct FormationMyWaitingResult: Decodable, Equatable, Sendable {
+    let acceptances: [FormationWaitingAcceptance]
 }
 
 struct FormationManageResult: Decodable, Equatable, Sendable {
@@ -953,6 +987,13 @@ struct FormationAPI: Sendable {
     func inviteWaitStatus(batchId: UUID) async throws -> FormationAcceptance {
         try await read("invite_wait_status", BatchBody(p_invite_batch_id: batchId),
                        FormationAcceptance.self)
+    }
+
+    /// The caller's own live selection waits, newest first (.016).
+    /// This is the authoritative restore set: terminal, blocked and
+    /// closed-batch waits are absent, and an empty list is success.
+    func myWaiting() async throws -> FormationMyWaitingResult {
+        try await read("invite_my_waiting", Empty(), FormationMyWaitingResult.self)
     }
 
     private struct ManageRPCBody: Encodable {

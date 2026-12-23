@@ -60,6 +60,7 @@ final class FormationFlowTests: XCTestCase {
 
     private func makeStore(
         defaults: UserDefaults,
+        account: UUID? = nil,
         handler: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)
     ) throws -> FormationHomeStore {
         let environment = try FoundationAPIEnvironment(
@@ -68,7 +69,8 @@ final class FormationFlowTests: XCTestCase {
         let api = FormationAPI(
             client: FoundationAPIClient(environment: environment, transport: handler),
             tokenProvider: { "synthetic-token" })
-        return FormationHomeStore(api: api, accountId: accountId, defaults: defaults)
+        return FormationHomeStore(api: api, accountId: account ?? accountId,
+                                  defaults: defaults)
     }
 
     private func freshDefaults() -> UserDefaults {
@@ -87,6 +89,25 @@ final class FormationFlowTests: XCTestCase {
         "accepterProfileSummary":{"nickname":"나","photoRef":null},
         "counterpartyProfileSummary":{"nickname":"지우","photoRef":null}}}
         """
+    }
+
+    /// Minimal .016 waiting projection row (no invitation/revision/
+    /// terminal/account-id fields, exactly as the server sends).
+    private nonisolated func waitingRowJSON(
+        acceptance: UUID? = nil, batch: UUID? = nil,
+        state: String = "waiting", nickname: String = "지우"
+    ) -> String {
+        """
+        {"acceptanceId":"\((acceptance ?? acceptanceId).uuidString)",
+        "inviteBatchId":"\((batch ?? batchId).uuidString)","state":"\(state)",
+        "respondedAt":"2026-12-23T00:00:00+00:00",
+        "waitExpiresAt":"2026-12-30T00:00:00+00:00",
+        "counterpartyProfileSummary":{"nickname":"\(nickname)","photoRef":null}}
+        """
+    }
+
+    private nonisolated func myWaitingJSON(rows: [String] = []) -> String {
+        "{\"data\":{\"acceptances\":[\(rows.joined(separator: ","))]}}"
     }
 
     private nonisolated func myTeamsJSON(waitingSelection: Int = 0) -> String {
@@ -198,18 +219,26 @@ final class FormationFlowTests: XCTestCase {
         XCTAssertEqual(phones, ["+821011112222", "+821022223333"])
     }
 
-    // E1B-03: accept caches the batch; a fresh store (relaunch /
-    // re-login, same account+device) restores waiting by re-query,
-    // and withdraw clears it. The token never persists.
+    // E1B-03 (.016): accept restores from the server projection
+    // alone — relaunch/re-login on the same defaults and a brand
+    // new device with empty defaults both rediscover the wait, no
+    // local waiting cache is written or read, the token never
+    // persists, and withdraw removes the row.
     func testWaitingRestoreAcrossStoresAndTokenNotPersisted() async throws {
         let defaults = freshDefaults()
+        let script = FlowScript()
         let handler: @Sendable (URLRequest) async throws -> (Data, URLResponse) = { request in
             if let response = try self.hydration(request, waitingSelection: 1) {
                 return response
             }
             switch request.url?.path {
-            case "/rest/v1/rpc/invite_respond", "/rest/v1/rpc/invite_wait_status":
+            case "/rest/v1/rpc/invite_respond":
                 return try flowHTTP(request, 200, self.acceptanceJSON())
+            case "/rest/v1/rpc/invite_my_waiting":
+                // The withdraw refresh is the fourth list read.
+                let attempt = script.attempt(request.url!.path)
+                return try flowHTTP(request, 200, self.myWaitingJSON(
+                    rows: attempt >= 4 ? [] : [self.waitingRowJSON()]))
             case "/rest/v1/rpc/invite_withdraw":
                 return try flowHTTP(request, 200, self.acceptanceJSON(state: "withdrawn"))
             default:
@@ -221,47 +250,88 @@ final class FormationFlowTests: XCTestCase {
         let accepted = try await store.flow.respond(token: tokenA, action: .accept)
         XCTAssertEqual(accepted.state, .waiting)
         XCTAssertEqual(store.flow.knownWaitingCount, 1)
+        XCTAssertTrue(store.flow.hasLoadedWaiting)
+        XCTAssertNil(store.flow.waitingFailure)
 
-        // Journal + waiting cache must not contain the raw token.
+        // Journal must not contain the raw token, and no waiting
+        // cache key is written any more.
         let slot = FormationFlowStore.Slot.respond(token: tokenA)
         XCTAssertFalse(slot.contains(tokenA))
         for key in defaults.dictionaryRepresentation().keys {
             let value = String(describing: defaults.object(forKey: key) ?? "")
             XCTAssertFalse(value.contains(tokenA), "token leaked into defaults key \(key)")
+            XCTAssertFalse(key.hasPrefix("reel.foundation.waiting."),
+                           "waiting cache must not be written: \(key)")
         }
 
-        // Relaunch: new store, same account namespace.
+        // Relaunch / re-login: new store, same account + defaults.
         let relaunched = try makeStore(defaults: defaults, handler: handler)
         await relaunched.refresh()
         await relaunched.flow.refreshWaiting()
         XCTAssertEqual(relaunched.flow.knownWaitingCount, 1)
         XCTAssertEqual(relaunched.flow.waitingAcceptances.first?.inviteBatchId, batchId)
-        XCTAssertFalse(relaunched.flow.hasUnrestorableWaiting)
+        XCTAssertNil(relaunched.flow.waitingFailure)
 
-        let waiting = try XCTUnwrap(relaunched.flow.waitingAcceptances.first)
-        _ = try await relaunched.flow.withdraw(waiting)
-        XCTAssertEqual(relaunched.flow.knownWaitingCount, 0)
+        // New device: empty defaults, same account. The server
+        // projection alone restores the wait and its withdraw.
+        let newDevice = try makeStore(defaults: freshDefaults(), handler: handler)
+        await newDevice.refresh()
+        await newDevice.flow.refreshWaiting()
+        XCTAssertEqual(newDevice.flow.knownWaitingCount, 1)
+        XCTAssertEqual(newDevice.flow.waitingAcceptances.first?.acceptanceId, acceptanceId)
+
+        let waiting = try XCTUnwrap(newDevice.flow.waitingAcceptances.first)
+        _ = try await newDevice.flow.withdraw(waiting)
+        XCTAssertEqual(newDevice.flow.knownWaitingCount, 0)
+        XCTAssertTrue(newDevice.flow.hasLoadedWaiting)
     }
 
-    // E1B-04: waitingSelectionCount without a local batch identity is
-    // the BACKEND_FIX_REQUIRED gap, surfaced instead of invented.
-    func testUnrestorableWaitingSurfaced() async throws {
-        let store = try makeStore(defaults: freshDefaults()) { request in
+    // E1B-04 (.016): a legacy local waiting cache is ignored (the
+    // batch it names is never queried), and a transient list
+    // failure surfaces failure + retry state instead of a gap or
+    // fabricated empty set; the retry then restores from server.
+    func testWaitingFailureSurfacedAndLegacyCacheIgnored() async throws {
+        let box = FlowRequestBox()
+        let script = FlowScript()
+        let defaults = freshDefaults()
+        defaults.set([batch2Id.uuidString],
+                     forKey: "reel.foundation.waiting." + accountId.uuidString)
+        let store = try makeStore(defaults: defaults) { request in
+            box.append(request)
             if let response = try self.hydration(request, waitingSelection: 1) {
                 return response
             }
-            return try flowHTTP(request, 404,
-                                #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            switch request.url?.path {
+            case "/rest/v1/rpc/invite_my_waiting":
+                if script.attempt(request.url!.path) == 1 {
+                    throw FoundationAPIError.transientTransport
+                }
+                return try flowHTTP(request, 200,
+                                    self.myWaitingJSON(rows: [self.waitingRowJSON()]))
+            default:
+                return try flowHTTP(request, 404,
+                                    #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
         }
         await store.refresh()
         await store.flow.refreshWaiting()
         XCTAssertEqual(store.waitingSelectionCount, 1)
         XCTAssertEqual(store.flow.knownWaitingCount, 0)
-        XCTAssertTrue(store.flow.hasUnrestorableWaiting)
+        XCTAssertNotNil(store.flow.waitingFailure,
+                        "transient failure must be visible, not an empty set")
+        XCTAssertFalse(store.flow.hasLoadedWaiting)
+        XCTAssertFalse(box.paths().contains("/rest/v1/rpc/invite_wait_status"),
+                       "legacy cache batch must never be queried")
+
+        await store.flow.refreshWaiting()
+        XCTAssertEqual(store.flow.knownWaitingCount, 1)
+        XCTAssertEqual(store.flow.waitingAcceptances.first?.inviteBatchId, batchId)
+        XCTAssertNil(store.flow.waitingFailure)
+        XCTAssertTrue(store.flow.hasLoadedWaiting)
     }
 
     // E1B-05 (Q3): declining another invitation keeps the existing
-    // waiting acceptance, its cache entry, and selection rights.
+    // waiting acceptance and selection rights.
     func testDeclineWhileWaitingKeepsWaiting() async throws {
         let defaults = freshDefaults()
         let store = try makeStore(defaults: defaults) { request in
@@ -277,8 +347,9 @@ final class FormationFlowTests: XCTestCase {
                                                             batch: self.batch2Id))
                 }
                 return try flowHTTP(request, 200, self.acceptanceJSON())
-            case "/rest/v1/rpc/invite_wait_status":
-                return try flowHTTP(request, 200, self.acceptanceJSON())
+            case "/rest/v1/rpc/invite_my_waiting":
+                return try flowHTTP(request, 200,
+                                    self.myWaitingJSON(rows: [self.waitingRowJSON()]))
             default:
                 return try flowHTTP(request, 404,
                                     #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
@@ -502,8 +573,9 @@ final class FormationFlowTests: XCTestCase {
                 """)
             case "/rest/v1/rpc/invite_respond_member":
                 return try flowHTTP(request, 200, self.acceptanceJSON())
-            case "/rest/v1/rpc/invite_wait_status":
-                return try flowHTTP(request, 200, self.acceptanceJSON())
+            case "/rest/v1/rpc/invite_my_waiting":
+                return try flowHTTP(request, 200,
+                                    self.myWaitingJSON(rows: [self.waitingRowJSON()]))
             default:
                 return try flowHTTP(request, 404,
                                     #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
@@ -718,6 +790,230 @@ final class FormationFlowTests: XCTestCase {
         controller.consumePendingInviteToken()
         XCTAssertNil(controller.pendingInviteToken)
     }
+    // WR-01 (.016): multiple live waits restore together; a
+    // non-waiting row is never shown as waiting even defensively.
+    func testMultipleWaitingRestore() async throws {
+        let acceptance2 = UUID(uuidString: "66666666-6666-4666-8666-666666666667")!
+        let store = try makeStore(defaults: freshDefaults()) { request in
+            if let response = try self.hydration(request, waitingSelection: 2) {
+                return response
+            }
+            switch request.url?.path {
+            case "/rest/v1/rpc/invite_my_waiting":
+                return try flowHTTP(request, 200, self.myWaitingJSON(rows: [
+                    self.waitingRowJSON(),
+                    self.waitingRowJSON(acceptance: acceptance2, batch: self.batch2Id,
+                                        nickname: "민수"),
+                    self.waitingRowJSON(
+                        acceptance: UUID(uuidString: "66666666-6666-4666-8666-666666666668")!,
+                        batch: self.batch2Id, state: "selected"),
+                ]))
+            default:
+                return try flowHTTP(request, 404,
+                                    #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
+        }
+        await store.flow.refreshWaiting()
+        XCTAssertEqual(store.flow.knownWaitingCount, 2)
+        XCTAssertEqual(Set(store.flow.waitingAcceptances.map(\.acceptanceId)),
+                       [acceptanceId, acceptance2])
+        XCTAssertNil(store.flow.waitingFailure)
+    }
+
+    // WR-02 (.016): selection, expiry and block all end the wait
+    // server-side, so the next authoritative list is empty and the
+    // row is removed (server exclusion itself is proven in
+    // invitation-db; this pins the client removal on absence).
+    func testWaitingRemovedWhenServerListEmpties() async throws {
+        for _ in 0..<3 {
+            let script = FlowScript()
+            let store = try makeStore(defaults: freshDefaults()) { request in
+                if let response = try self.hydration(request, waitingSelection: 1) {
+                    return response
+                }
+                switch request.url?.path {
+                case "/rest/v1/rpc/invite_my_waiting":
+                    let attempt = script.attempt(request.url!.path)
+                    return try flowHTTP(request, 200, self.myWaitingJSON(
+                        rows: attempt == 1 ? [self.waitingRowJSON()] : []))
+                default:
+                    return try flowHTTP(request, 404,
+                                        #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+                }
+            }
+            await store.flow.refreshWaiting()
+            XCTAssertEqual(store.flow.knownWaitingCount, 1)
+            await store.flow.refreshWaiting()
+            XCTAssertEqual(store.flow.knownWaitingCount, 0)
+            XCTAssertTrue(store.flow.hasLoadedWaiting)
+            XCTAssertNil(store.flow.waitingFailure)
+        }
+    }
+
+    // WR-03 (.016): a transient failure after a successful load
+    // keeps the last server rows next to the failure; the retry
+    // replaces them and clears it.
+    func testWaitingTransientFailureKeepsRows() async throws {
+        let script = FlowScript()
+        let store = try makeStore(defaults: freshDefaults()) { request in
+            if let response = try self.hydration(request, waitingSelection: 1) {
+                return response
+            }
+            switch request.url?.path {
+            case "/rest/v1/rpc/invite_my_waiting":
+                if script.attempt(request.url!.path) == 2 {
+                    throw FoundationAPIError.transientTransport
+                }
+                return try flowHTTP(request, 200,
+                                    self.myWaitingJSON(rows: [self.waitingRowJSON()]))
+            default:
+                return try flowHTTP(request, 404,
+                                    #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
+        }
+        await store.flow.refreshWaiting()
+        XCTAssertEqual(store.flow.knownWaitingCount, 1)
+        await store.flow.refreshWaiting()
+        XCTAssertEqual(store.flow.knownWaitingCount, 1,
+                       "failure must not fabricate an empty set")
+        XCTAssertNotNil(store.flow.waitingFailure)
+        await store.flow.refreshWaiting()
+        XCTAssertEqual(store.flow.knownWaitingCount, 1)
+        XCTAssertNil(store.flow.waitingFailure)
+    }
+
+    // WR-04 (.016): account switch / logout never leaks the
+    // previous account's waiting rows — purge clears them, a late
+    // in-flight response is discarded by the generation guard, and
+    // the next account sees only its own server projection.
+    func testWaitingAccountSwitchIsolation() async throws {
+        let otherAccount = UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!
+        let otherAcceptance = UUID(uuidString: "66666666-6666-4666-8666-666666666669")!
+        let defaults = freshDefaults()
+        let store = try makeStore(defaults: defaults) { request in
+            if let response = try self.hydration(request, waitingSelection: 1) {
+                return response
+            }
+            switch request.url?.path {
+            case "/rest/v1/rpc/invite_my_waiting":
+                return try flowHTTP(request, 200,
+                                    self.myWaitingJSON(rows: [self.waitingRowJSON()]))
+            default:
+                return try flowHTTP(request, 404,
+                                    #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
+        }
+        await store.flow.refreshWaiting()
+        XCTAssertEqual(store.flow.knownWaitingCount, 1)
+        store.purge()
+        XCTAssertEqual(store.flow.knownWaitingCount, 0)
+        XCTAssertFalse(store.flow.hasLoadedWaiting)
+        XCTAssertNil(store.flow.waitingFailure)
+
+        // Late response after purge is discarded.
+        let box = FlowRequestBox()
+        let slow = try makeStore(defaults: defaults) { request in
+            box.append(request)
+            if let response = try self.hydration(request, waitingSelection: 1) {
+                return response
+            }
+            try await Task.sleep(for: .milliseconds(100))
+            return try flowHTTP(request, 200,
+                                self.myWaitingJSON(rows: [self.waitingRowJSON()]))
+        }
+        let inFlight = Task { await slow.flow.refreshWaiting() }
+        for _ in 0..<100
+        where !box.paths().contains("/rest/v1/rpc/invite_my_waiting") {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(box.paths().contains("/rest/v1/rpc/invite_my_waiting"))
+        slow.purge()
+        await inFlight.value
+        XCTAssertEqual(slow.flow.knownWaitingCount, 0,
+                       "pre-purge response must not resurrect rows")
+        XCTAssertFalse(slow.flow.hasLoadedWaiting)
+
+        // Next account, same device defaults: only its own rows.
+        let next = try makeStore(defaults: defaults, account: otherAccount) { request in
+            if let response = try self.hydration(request, waitingSelection: 1) {
+                return response
+            }
+            switch request.url?.path {
+            case "/rest/v1/rpc/invite_my_waiting":
+                return try flowHTTP(request, 200, self.myWaitingJSON(rows: [
+                    self.waitingRowJSON(acceptance: otherAcceptance,
+                                        batch: self.batch2Id, nickname: "다른계정"),
+                ]))
+            default:
+                return try flowHTTP(request, 404,
+                                    #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
+        }
+        await next.flow.refreshWaiting()
+        XCTAssertEqual(next.flow.waitingAcceptances.map(\.acceptanceId),
+                       [otherAcceptance])
+    }
+
+    // WR-05 (.016 review): once a successful projection confirms
+    // the wait ended, a later transient failure must not resurrect
+    // the stale detail row (counterparty nickname/photo, withdraw
+    // action). Before the first successful load the opened row
+    // stays visible next to the failure.
+    func testWaitingDetailRowNotResurrectedAfterEnded() async throws {
+        let script = FlowScript()
+        let store = try makeStore(defaults: freshDefaults()) { request in
+            if let response = try self.hydration(request, waitingSelection: 1) {
+                return response
+            }
+            switch request.url?.path {
+            case "/rest/v1/rpc/invite_my_waiting":
+                switch script.attempt(request.url!.path) {
+                case 1:
+                    return try flowHTTP(request, 200,
+                                        self.myWaitingJSON(rows: [self.waitingRowJSON()]))
+                case 2:
+                    return try flowHTTP(request, 200, self.myWaitingJSON(rows: []))
+                default:
+                    throw FoundationAPIError.transientTransport
+                }
+            default:
+                return try flowHTTP(request, 404,
+                                    #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
+        }
+        await store.flow.refreshWaiting()
+        let opened = try XCTUnwrap(store.flow.waitingAcceptances.first)
+        XCTAssertEqual(store.flow.waitingDetailRow(for: opened)?.acceptanceId,
+                       acceptanceId)
+
+        // Server confirms the wait ended: detail row is gone.
+        await store.flow.refreshWaiting()
+        XCTAssertEqual(store.flow.knownWaitingCount, 0)
+        XCTAssertNil(store.flow.waitingDetailRow(for: opened))
+
+        // A later transient failure keeps the failure visible but
+        // never brings the ended row back.
+        await store.flow.refreshWaiting()
+        XCTAssertNotNil(store.flow.waitingFailure)
+        XCTAssertNil(store.flow.waitingDetailRow(for: opened),
+                     "ended wait must not resurrect on transient failure")
+
+        // Before any successful load, the opened row is the detail.
+        let fresh = try makeStore(defaults: freshDefaults()) { request in
+            if let response = try self.hydration(request, waitingSelection: 1) {
+                return response
+            }
+            throw FoundationAPIError.transientTransport
+        }
+        XCTAssertEqual(fresh.flow.waitingDetailRow(for: opened)?.acceptanceId,
+                       acceptanceId)
+        await fresh.flow.refreshWaiting()
+        XCTAssertNotNil(fresh.flow.waitingFailure)
+        XCTAssertFalse(fresh.flow.hasLoadedWaiting)
+        XCTAssertEqual(fresh.flow.waitingDetailRow(for: opened)?.acceptanceId,
+                       acceptanceId)
+    }
+
 }
 
 private final class FlowMemoryStore: SessionStore, @unchecked Sendable {

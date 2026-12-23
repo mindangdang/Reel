@@ -1265,6 +1265,218 @@ await check('review: phone send receipt reflects terminal state', async () => {
   await drainWorker();
 });
 
+// .016 waiting recovery: the accepter's own live waits are
+// rediscoverable from the server alone (new device / cache loss),
+// with the invite_wait_status gate and counterparty disclosure and
+// no terminal, blocked, closed-batch or other-account rows.
+await check('waiting recovery list: own live waits only, minimal DTO, gates, expiry, block, concurrency', async () => {
+  const myWaiting = actor => rpc(actor,
+    'select public.invite_my_waiting()').acceptances;
+  const waitingCount = actor => rpc(actor,
+    'select public.my_teams()').waitingSelectionCount;
+  const inviter1 = makeAccount('WaitInviter1', {
+    photo: true, pass: 'verified', verifiedAge: 27, verifiedGender: 'female',
+  });
+  const inviter2 = makeAccount('WaitInviter2', {photo: true});
+  const accepter = makeAccount('WaitAccepter', {photo: true});
+  const other = makeAccount('WaitOther', {photo: true});
+
+  // Grants: authenticated only, never anon/public/service_role.
+  assert.equal(bool(`select has_function_privilege(
+    'authenticated','public.invite_my_waiting()','EXECUTE')`), true);
+  assert.equal(bool(`select has_function_privilege(
+    'anon','public.invite_my_waiting()','EXECUTE')`), false);
+  assert.equal(bool(`select has_function_privilege(
+    'service_role','public.invite_my_waiting()','EXECUTE')`), false);
+  assert.equal(bool(`select has_function_privilege(
+    'public','public.invite_my_waiting()','EXECUTE')`), false);
+  expectSqlState(() => rpc(null, 'select public.invite_my_waiting()'),
+    '42501');
+  // No live session: uniform PT401 before any account lookup.
+  expectSqlState(() => rpc(
+    {authId: id(), sessionId: id()},
+    'select public.invite_my_waiting()'), 'PT401');
+  // Restricted / registration-incomplete keep the formation gate
+  // (Q6 safety exception does not extend to waiting recovery).
+  expectSqlState(() => myWaiting(R), 'PT403');
+  expectSqlState(() => myWaiting(P), 'PT403');
+
+  // Empty is a successful authoritative empty list, not PT404.
+  assert.deepEqual(myWaiting(accepter), []);
+  assert.equal(waitingCount(accepter), 0);
+
+  // Two live waits from two inviters restore together.
+  const link1 = createLink(inviter1);
+  const accepted1 = respond(accepter, tokenFromLink(link1.linkUrl), 'accept');
+  const link2 = createLink(inviter2);
+  const accepted2 = respond(accepter, tokenFromLink(link2.linkUrl), 'accept');
+  const restored = myWaiting(accepter);
+  assert.equal(restored.length, 2);
+  assert.deepEqual(new Set(restored.map(row => row.acceptanceId)),
+    new Set([accepted1.acceptanceId, accepted2.acceptanceId]));
+  assert.equal(waitingCount(accepter), 2);
+  for (const row of restored) {
+    // Exact minimal DTO: no invitation/revision/terminal/self or
+    // account-id fields ever leave the server.
+    assert.deepEqual(Object.keys(row).sort(), [
+      'acceptanceId', 'counterpartyProfileSummary', 'inviteBatchId',
+      'respondedAt', 'state', 'waitExpiresAt',
+    ]);
+    assert.equal(row.state, 'waiting');
+    assert.ok(row.waitExpiresAt > row.respondedAt);
+  }
+  const row1 = restored.find(row => row.acceptanceId === accepted1.acceptanceId);
+  assert.equal(row1.inviteBatchId, link1.inviteBatchId);
+  assert.equal(row1.counterpartyProfileSummary.nickname, 'WaitInviter1');
+  assert.equal(row1.counterpartyProfileSummary.photoRef, inviter1.photoId);
+  assert.equal(row1.counterpartyProfileSummary.age, 27);
+  assert.equal(row1.counterpartyProfileSummary.gender, 'female');
+  const row2 = restored.find(row => row.acceptanceId === accepted2.acceptanceId);
+  assert.equal(row2.counterpartyProfileSummary.nickname, 'WaitInviter2');
+  assert.equal('age' in row2.counterpartyProfileSummary, false);
+  assert.equal('gender' in row2.counterpartyProfileSummary, false);
+  // Other accounts never see the accepter's waits: neither the
+  // inviters nor an unrelated account.
+  assert.deepEqual(myWaiting(inviter1), []);
+  assert.deepEqual(myWaiting(inviter2), []);
+  assert.deepEqual(myWaiting(other), []);
+  assert.equal(waitingCount(other), 0);
+
+  // Declining a third invitation keeps both waits (Q3).
+  const inviter3 = makeAccount('WaitInviter3', {photo: true});
+  const link3 = createLink(inviter3);
+  assert.equal(respond(accepter, tokenFromLink(link3.linkUrl), 'decline').state,
+    'declined');
+  assert.equal(myWaiting(accepter).length, 2);
+
+  // Withdraw removes exactly that wait; the explicit batch query
+  // still re-projects the terminal acceptance.
+  const withdrawn = rpc(accepter,
+    'select public.invite_withdraw($1::uuid,$2::uuid)',
+    [accepted1.acceptanceId, key()]);
+  assert.equal(withdrawn.state, 'withdrawn');
+  assert.deepEqual(myWaiting(accepter).map(row => row.acceptanceId),
+    [accepted2.acceptanceId]);
+  assert.equal(waitStatus(accepter, link1.inviteBatchId).state, 'withdrawn');
+
+  // Selection removes the wait; the team is the restore target now.
+  const chosen = rpc(inviter2,
+    'select public.team_choose_teammate($1::uuid,$2::uuid,$3::uuid)',
+    [link2.inviteBatchId, accepted2.acceptanceId, key()]);
+  assert.equal(chosen.team.state, 'active');
+  assert.deepEqual(myWaiting(accepter), []);
+  assert.equal(waitingCount(accepter), 0);
+  rpc(accepter, 'select public.team_leave($1::uuid,$2::uuid)',
+    [chosen.team.teamId, key()]);
+
+  // Expiry boundary: still listed before the deadline; at/after it
+  // the list lazily transitions the wait (one not_selected notice)
+  // and never returns it again.
+  const link4 = createLink(inviter3);
+  const accepted4 = respond(accepter, tokenFromLink(link4.linkUrl), 'accept');
+  sql(`update reel_private.invite_acceptance
+    set wait_expires_at=clock_timestamp()+interval '1 hour'
+    where id='${accepted4.acceptanceId}'`);
+  assert.deepEqual(myWaiting(accepter).map(row => row.acceptanceId),
+    [accepted4.acceptanceId]);
+  sql(`update reel_private.invite_acceptance
+    set wait_expires_at=clock_timestamp()-interval '1 second'
+    where id='${accepted4.acceptanceId}'`);
+  assert.equal(acceptanceRow(accepted4.acceptanceId).state, 'waiting',
+    'due wait is untransitioned before the recovery read');
+  assert.deepEqual(myWaiting(accepter), []);
+  assert.equal(acceptanceRow(accepted4.acceptanceId).state, 'expired');
+  assert.deepEqual(myWaiting(accepter), []);
+  assert.equal(scalar(`select count(*) from reel_private.local_inbox i
+    join reel_private.outbox o on o.id=i.event_id
+    where i.recipient='${accepter.id}'
+      and o.event_type='formation.invitation.not_selected'
+      and o.aggregate_id='${accepted4.acceptanceId}'`), '1');
+
+  // A block row that never cascaded (direct-SQL boundary) hides the
+  // wait and its counterparty entirely; the read itself does not
+  // terminate the acceptance.
+  const inviter4 = makeAccount('WaitInviter4', {photo: true});
+  const link5 = createLink(inviter4);
+  const accepted5 = respond(accepter, tokenFromLink(link5.linkUrl), 'accept');
+  sql(`insert into reel_private.formation_block(blocker,blocked)
+    values ('${inviter4.id}','${accepter.id}')`);
+  const blockedList = myWaiting(accepter);
+  assert.deepEqual(blockedList, []);
+  assert.equal(JSON.stringify(blockedList).includes('WaitInviter4'), false);
+  assert.equal(waitingCount(accepter), 0);
+  assert.equal(acceptanceRow(accepted5.acceptanceId).state, 'waiting');
+  sql(`delete from reel_private.formation_block
+    where blocker='${inviter4.id}' and blocked='${accepter.id}'`);
+  assert.deepEqual(myWaiting(accepter).map(row => row.acceptanceId),
+    [accepted5.acceptanceId]);
+
+  // A closed batch (direct-SQL boundary; product close terminates
+  // the wait in the same transaction) is likewise never projected.
+  sql(`update reel_private.invite_batch
+    set state='closed', closed_at=clock_timestamp(),
+      close_reason='manual_close'
+    where id='${link5.inviteBatchId}'`);
+  assert.deepEqual(myWaiting(accepter), []);
+  assert.equal(waitingCount(accepter), 0);
+  sql(`update reel_private.invite_batch
+    set state='open', closed_at=null, close_reason=null
+    where id='${link5.inviteBatchId}'`);
+  assert.equal(myWaiting(accepter).length, 1);
+
+  // Becoming restricted or revoked hides the list behind the same
+  // gate as invite_wait_status/withdraw; restoring the account
+  // restores the same server wait (no local state involved).
+  setAccountState(accepter, 'restricted');
+  expectSqlState(() => myWaiting(accepter), 'PT403');
+  setAccountState(accepter, 'normal');
+  assert.equal(myWaiting(accepter).length, 1);
+  setAccountState(accepter, 'normal', true);
+  expectSqlState(() => myWaiting(accepter), 'PT404');
+  setAccountState(accepter, 'normal', false);
+  assert.equal(myWaiting(accepter).length, 1);
+  rpc(accepter, 'select public.invite_withdraw($1::uuid,$2::uuid)',
+    [accepted5.acceptanceId, key()]);
+  assert.deepEqual(myWaiting(accepter), []);
+
+  // Concurrency: a recovery read holding its locks serializes a
+  // concurrent withdraw (no deadlock, no stale projection), and a
+  // withdraw that commits first leaves the waiting read empty.
+  const link6 = createLink(inviter4);
+  const accepted6 = respond(accepter, tokenFromLink(link6.linkUrl), 'accept');
+  const listSession = await actorSession('waiting-list', accepter);
+  const listed = await listSession.send('select public.invite_my_waiting()');
+  assert.ok(listed.includes(accepted6.acceptanceId));
+  const withdrawSession = await actorSession('waiting-withdraw', accepter);
+  const withdrawPromise = withdrawSession.send(
+    `select public.invite_withdraw('${accepted6.acceptanceId}'::uuid,'${key()}'::uuid)`);
+  await blocked('waiting-withdraw');
+  await listSession.send('commit');
+  await listSession.close();
+  assert.ok((await withdrawPromise).includes('withdrawn'));
+  await withdrawSession.send('commit');
+  await withdrawSession.close();
+  assert.deepEqual(myWaiting(accepter), []);
+
+  const link7 = createLink(inviter4);
+  const accepted7 = respond(accepter, tokenFromLink(link7.linkUrl), 'accept');
+  const firstWithdraw = await actorSession('waiting-withdraw-first', accepter);
+  const firstResult = await firstWithdraw.send(
+    `select public.invite_withdraw('${accepted7.acceptanceId}'::uuid,'${key()}'::uuid)`);
+  assert.ok(firstResult.includes('withdrawn'));
+  const secondList = await actorSession('waiting-list-second', accepter);
+  const secondPromise = secondList.send('select public.invite_my_waiting()');
+  await blocked('waiting-list-second');
+  await firstWithdraw.send('commit');
+  await firstWithdraw.close();
+  const secondResult = JSON.parse(await secondPromise);
+  assert.deepEqual(secondResult.data.acceptances, []);
+  await secondList.send('commit');
+  await secondList.close();
+
+  await drainWorker();
+});
+
 await drainWorker();
 restoreRates();
 sql(`delete from reel_private.formation_block

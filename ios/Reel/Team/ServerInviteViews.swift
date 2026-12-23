@@ -358,16 +358,21 @@ struct ServerInviteRespondView: View {
 
 struct ServerWaitingView: View {
     @Bindable var store: FormationHomeStore
-    let acceptance: FormationAcceptance
+    let acceptance: FormationWaitingAcceptance
     @State private var notice: String?
     @State private var asksWithdraw = false
     @Environment(\.dismiss) private var dismiss
 
     private var flow: FormationFlowStore { store.flow }
     private var slot: String { FormationFlowStore.Slot.withdraw(acceptance.acceptanceId) }
-    private var current: FormationAcceptance {
-        flow.waitingAcceptances.first { $0.acceptanceId == acceptance.acceptanceId }
-            ?? acceptance
+    /// The authoritative server row. Nil once a successful refresh
+    /// no longer lists this wait (selected/withdrawn/expired/
+    /// blocked): the ended state below shows no counterparty
+    /// nickname or photo from the stale row, and a later transient
+    /// failure does not resurrect it. Before the first successful
+    /// load, the row the user opened stays visible.
+    private var current: FormationWaitingAcceptance? {
+        flow.waitingDetailRow(for: acceptance)
     }
 
     var body: some View {
@@ -375,28 +380,44 @@ struct ServerWaitingView: View {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
             formationCard {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 14) {
-                        TeamFace(photo: flow.photo(for: current.counterpartyProfileSummary)
-                            .flatMap(UIImage.init(data:)), size: 56)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(title).font(.headline)
-                            Text(statusText).font(.subheadline)
-                                .foregroundStyle(.secondary)
+                    if let current {
+                        HStack(spacing: 14) {
+                            TeamFace(photo: flow.photo(for: current.counterpartyProfileSummary)
+                                .flatMap(UIImage.init(data:)), size: 56)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(title(current)).font(.headline)
+                                Text(tr("초대한 친구가 팀원을 정하면 알려 드려요"))
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                    }
-                    if current.state == .waiting, let expires = current.waitExpiresAt {
-                        Text(verbatim: formationExpiryText(expires))
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    FormationUnknownNotice(flow: flow, slot: slot,
-                                           retryTitle: tr("같은 철회로 다시 확인")) {
-                        Task { await withdraw() }
-                    }
-                    if current.state == .waiting {
+                        if let expires = current.waitExpiresAt {
+                            Text(verbatim: formationExpiryText(expires))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        FormationUnknownNotice(flow: flow, slot: slot,
+                                               retryTitle: tr("같은 철회로 다시 확인")) {
+                            Task { await withdraw(current) }
+                        }
                         WaitAction(symbol: "", title: tr("수락 철회하기")) {
                             asksWithdraw = true
                         }
                         .disabled(flow.isBusy(slot) || flow.hasUnknownOutcome(slot))
+                    } else {
+                        Text(tr("이번 초대는 마무리됐어요")).font(.headline)
+                        Text(tr("팀이 됐거나 선택 대기가 끝났어요. 홈에서 확인해 주세요."))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    if flow.waitingFailure != nil {
+                        HStack(spacing: 8) {
+                            OnboardingCaption(
+                                text: tr("선택 대기 상태를 불러오지 못했어요."),
+                                isWarning: true)
+                            WaitAction(symbol: "", title: tr("다시 시도")) {
+                                Task { await flow.refreshWaiting() }
+                            }
+                        }
                     }
                 }
             }
@@ -412,31 +433,22 @@ struct ServerWaitingView: View {
         }
         .confirmationDialog(tr("수락을 철회할까요?"), isPresented: $asksWithdraw,
                             titleVisibility: .visible) {
-            Button(tr("철회하기"), role: .destructive) { Task { await withdraw() } }
+            Button(tr("철회하기"), role: .destructive) {
+                if let current { Task { await withdraw(current) } }
+            }
             Button(tr("취소"), role: .cancel) {}
         }
         .announcesWarning(notice)
     }
 
-    private var title: String {
+    private func title(_ current: FormationWaitingAcceptance) -> String {
         if let nickname = current.counterpartyProfileSummary.nickname, !nickname.isEmpty {
             return tr("\(nickname) 님의 초대")
         }
         return tr("받은 초대")
     }
 
-    private var statusText: String {
-        switch current.state {
-        case .waiting: tr("초대한 친구가 팀원을 정하면 알려 드려요")
-        case .selected: tr("팀이 됐어요")
-        case .withdrawn: tr("수락을 철회했어요")
-        case .declined: tr("초대를 거절했어요")
-        case .expired, .notSelected: tr("이번 초대는 마무리됐어요")
-        case .unknown: tr("상태를 확인하고 있어요")
-        }
-    }
-
-    private func withdraw() async {
+    private func withdraw(_ current: FormationWaitingAcceptance) async {
         notice = nil
         do {
             _ = try await flow.withdraw(current)
