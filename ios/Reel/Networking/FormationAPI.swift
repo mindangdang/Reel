@@ -559,7 +559,7 @@ struct FormationSafetyTeamTargetsResult: Decodable, Equatable, Sendable {
     let teams: [FormationSafetyTeamTarget]
 }
 
-struct FormationInboxEvent: Decodable, Equatable, Sendable, Identifiable {
+struct FormationInboxEvent: Decodable, Equatable, Hashable, Sendable, Identifiable {
     let eventId: UUID
     let eventType: String
     let destinationKind: InboxDestinationKind

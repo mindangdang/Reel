@@ -716,3 +716,4 @@ private final class FlowMemoryStore: SessionStore, @unchecked Sendable {
     func save(_ session: AuthSession) throws { lock.withLock { saved = session } }
     func clear() throws { lock.withLock { saved = nil } }
 
+}

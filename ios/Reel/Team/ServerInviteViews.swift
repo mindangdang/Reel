@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Navigation identity for a fragment invite token. The token lives
 /// only in memory for the respond screen; it is never persisted.
-struct InviteTokenRoute: Identifiable {
+struct InviteTokenRoute: Identifiable, Hashable {
     let token: String
     var id: String { token }
 }
