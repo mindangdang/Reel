@@ -1588,6 +1588,7 @@ final class FormationHomeRoutingTests: XCTestCase {
         let catalog = InterestCategory.all.flatMap(\.items)
         let revision = StatusBox(); revision.value = 2
         let consentGranted = StatusBox(); consentGranted.value = 1
+        let disclosureRestricted = StatusBox(); disclosureRestricted.value = 0
         let environment = try FoundationAPIEnvironment(
             baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")),
             publicKey: "sb_publishable_mock")
@@ -1637,6 +1638,12 @@ final class FormationHomeRoutingTests: XCTestCase {
                     revision.value += 1
                     data = Data("{\"data\":{\"revision\":\(revision.value)}}".utf8)
                 case "/rest/v1/rpc/candidate_photo_disclosure_set":
+                    if disclosureRestricted.value == 1 {
+                        data = Data(#"{"error":{"code":"ACCOUNT_RESTRICTED"}}"#.utf8)
+                        return (data, try XCTUnwrap(HTTPURLResponse(
+                            url: XCTUnwrap(request.url), statusCode: 403,
+                            httpVersion: nil, headerFields: nil)))
+                    }
                     data = try JSONEncoder().encode(Envelope(data: capability))
                 case "/rest/v1/rpc/policy_consent_record":
                     let body = try XCTUnwrap(request.httpBody)
@@ -1696,16 +1703,28 @@ final class FormationHomeRoutingTests: XCTestCase {
         try await wait(controller)
         XCTAssertNil(controller.message)
         XCTAssertEqual(controller.intent?.consents.first?.granted, false)
-        // Opposite disclosure change is refused while unconfirmed;
-        // re-confirming the original value finishes the intent.
+        // Opposite disclosure change is refused while unconfirmed.
+        XCTAssertTrue(controller.hasUnconfirmedDisclosure)
         controller.setDisclosure(false)
         try await wait(controller)
         XCTAssertNotNil(controller.message)
         XCTAssertEqual(journal.pendingSlots(), ["candidate_photo_disclosure_set"])
-        controller.setDisclosure(true)
+        // A capability rejection of the confirmation retry (onboarding
+        // write path) likewise retains the intent.
+        disclosureRestricted.value = 1
+        controller.confirmUnconfirmedDisclosure()
+        try await wait(controller)
+        XCTAssertNotNil(controller.message)
+        XCTAssertEqual(journal.pendingSlots(), ["candidate_photo_disclosure_set"])
+        XCTAssertTrue(controller.hasUnconfirmedDisclosure)
+        // Restriction lifted: explicit confirmation replays the
+        // original intent under its key and finishes it.
+        disclosureRestricted.value = 0
+        controller.confirmUnconfirmedDisclosure()
         try await wait(controller)
         XCTAssertNil(controller.message)
         XCTAssertTrue(journal.pendingSlots().isEmpty)
+        XCTAssertFalse(controller.hasUnconfirmedDisclosure)
     }
 
     func testE1A13RestrictedAccountGetsNoHome() async throws {

@@ -98,6 +98,8 @@ struct LocalOnboardingRoot: View {
                                myPhoto: controller.form.photo,
                                onEditProfile: { controller.edit(.review) },
                                onToggleDisclosure: { controller.setDisclosure($0) },
+                               hasUnconfirmedDisclosure: controller.hasUnconfirmedDisclosure,
+                               onConfirmDisclosure: { controller.confirmUnconfirmedDisclosure() },
                                onSignOut: { clearCredentials(); controller.signOut() },
                                onWithdraw: { controller.prepareWithdrawal() })
             } else {
@@ -270,6 +272,12 @@ struct LocalOnboardingRoot: View {
                 if let gender = profile?.verifiedGender.flatMap(Gender.init(rawValue:)) { Text("인증된 성별: " + gender.label) }
                 Toggle("후보에게 프로필 사진 공개", isOn: Binding(get: { profile?.candidatePhotoDisclosure ?? false },
                                                                set: { controller.setDisclosure($0) }))
+                if controller.hasUnconfirmedDisclosure {
+                    Text("이전 공개 설정의 결과를 확인하지 못했어요. 먼저 확인해 주세요.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("이전 공개 설정 확인") { controller.confirmUnconfirmedDisclosure() }
+                        .font(.subheadline)
+                }
                 Text(capability?.matchingEligible == true ? "서버 매칭 자격 충족 · 기능 미연동" : "서버 매칭 자격 미충족")
                     .font(.footnote).accessibilityIdentifier("foundation-matching")
                 if profile?.candidatePhotoDisclosure == false {

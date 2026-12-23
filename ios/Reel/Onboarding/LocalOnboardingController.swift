@@ -557,6 +557,32 @@ final class LocalOnboardingController {
         }
     }
 
+    /// An unfinished disclosure intent survives reload (state set
+    /// without CAS), and the projection-bound toggle cannot re-submit
+    /// the same value, so the UI must offer explicit confirmation of
+    /// the previous setting before the toggle can change it.
+    var hasUnconfirmedDisclosure: Bool {
+        guard let account else { return false }
+        return LocalMutationJournal(defaults: defaults, account: account)
+            .pendingSlots().contains("candidate_photo_disclosure_set")
+    }
+
+    /// Explicit same-payload retry of the pending disclosure intent:
+    /// the pending value is identified by digest candidate matching
+    /// (the payload itself is never stored), then re-submitted under
+    /// the original key so a committed original replays its receipt
+    /// instead of applying twice.
+    func confirmUnconfirmedDisclosure() {
+        guard let account else { return }
+        let journal = LocalMutationJournal(defaults: defaults, account: account)
+        for candidate in [true, false]
+        where (try? journal.matches("candidate_photo_disclosure_set",
+                                    FoundationOnboardingAPI.Setting(p_enabled: candidate))) == true {
+            setDisclosure(candidate)
+            return
+        }
+    }
+
     func complete() {
         guard intent?.missingItems.isEmpty == true else { return }
         run { epoch in

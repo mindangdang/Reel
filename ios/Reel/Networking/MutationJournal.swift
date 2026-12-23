@@ -178,6 +178,9 @@ struct MutationJournal {
         return Intent(key: key, isRetryOfUnfinishedIntent: false)
     }
 
+    /// Key only, without the fresh/retry distinction. Production
+    /// mutation paths must use `intent(_:_:)` so a retry rejection is
+    /// never mistaken for confirmation of the original dispatch.
     func key<Payload: Encodable>(_ slot: String, _ payload: Payload) throws -> UUID {
         try intent(slot, payload).key
     }
