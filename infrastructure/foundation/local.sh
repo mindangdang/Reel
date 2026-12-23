@@ -208,7 +208,7 @@ case "${1:-}" in
     inviter_waiting=$(actor_sql f3333333-3333-4333-8333-333333333333 f5555555-5555-4555-8555-555555555555 "public.invite_my_waiting()")
     [[ "$inviter_waiting" != *'f9999999-9999-4999-8999-999999999999'* && "$inviter_waiting" == *'"acceptances": []'* ]] || exit 1
     [[ "$(actor_sql f4444444-4444-4444-8444-444444444444 f6666666-6666-4666-8666-666666666666 "public.my_teams()->'data'->>'waitingSelectionCount'")" == 1 ]] || exit 1
-    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; update reel_private.invitation set acceptance_id=null where id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invite_acceptance where id='f9999999-9999-4999-8999-999999999999'; delete from reel_private.invitation where id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invitation_token where invitation_id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invite_batch where id='f7777777-7777-4777-8777-777777777777'; delete from reel_private.profile where account_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.auth_identity where account_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.user_account where id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from auth.sessions where id in ('f5555555-5555-4555-8555-555555555555','f6666666-6666-4666-8666-666666666666'); delete from auth.users where id in ('f3333333-3333-4333-8333-333333333333','f4444444-4444-4444-8444-444444444444'); commit;"
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; update reel_private.invitation set state='open', acceptance_id=null where id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invite_acceptance where id='f9999999-9999-4999-8999-999999999999'; delete from reel_private.invitation where id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invitation_token where invitation_id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invite_batch where id='f7777777-7777-4777-8777-777777777777'; delete from reel_private.profile where account_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.auth_identity where account_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.user_account where id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from auth.sessions where id in ('f5555555-5555-4555-8555-555555555555','f6666666-6666-4666-8666-666666666666'); delete from auth.users where id in ('f3333333-3333-4333-8333-333333333333','f4444444-4444-4444-8444-444444444444'); commit;"
     ;;
   stop) "${cli[@]}" stop ;;
   test)
@@ -246,6 +246,9 @@ case "${1:-}" in
     # safety-http with the HTTP suites for the same reason:
     # safety-db installs its own invitation secret digest.
     node tests/safety-http.mjs
+    # R2-F HTTP journeys (F-03/F-04/F-11/F-12/F-19/F-22, waiting
+    # recovery) with the HTTP suites for the same secret-digest reason.
+    node tests/formation-e2e-http.mjs
     node tests/team-db.mjs
     node tests/team-condition-db.mjs
     node tests/safety-db.mjs

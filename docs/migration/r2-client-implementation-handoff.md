@@ -387,3 +387,43 @@ P0 0건, 현재 범위 P1 5건을 최소 수정했다. 상세는 계약 §4.6.
   초대 인박스 목적지 상태 미조회, navigation 세부 계약.
   기존 이관 SAFE-R2D-08, INV-R2A-01/02, R-36/B4, RTD-02는
   그대로다. R2 `LOCAL_COMPLETE`/Gate GO 선언이 아니다.
+
+## 11. R2-F 로컬 실스택 검증 (2026-12-23)
+
+기준선 main `80ee9a3b`(PR #107 병합). Linux VM에서 Supabase CLI
+3.5.0 네이티브 런타임으로 격리 foundation 스택(PostgreSQL 17.12,
+Auth, PostgREST, Storage, Edge Functions, invitation worker)을
+기동해 migration `.001`~`.016` clean install 후 전체 스위트를
+실행했다. Docker·Xcode·Simulator는 이 환경에 없다.
+
+- 전체 스위트 PASS: foundation/identity SQL, shared 단위 46건,
+  http-smoke(R1), profile-http(R1), invitation/team/condition/
+  safety HTTP+DB, 신규 `formation-e2e-http`(F-03 동일 batch
+  순차 2명 선택·마감 시 미선택 통지 1회, F-04 4팀 상한
+  `TEAM_LIMIT_REACHED`, F-11/F-12 동일 key·동일 payload replay
+  시 DB 효과 1회, F-19 동시 선택 race 2종, F-22 waiting 중
+  거절, 새 로그인 waiting 복원). PASS 마커 120건.
+- 직접 upgrade 실행 PASS: `upgrade-r2a`(INV-R2A-16),
+  `upgrade-r2b`(TEAM-R2B-03), `upgrade-r2c`(COND-R2C-07),
+  `upgrade-r2d`(SAFE-R2D-01), `upgrade-r2e0b`,
+  `upgrade-waiting-recovery`(.015→.016). 단, waiting-recovery
+  cleanup이 `invitation` check constraint(state='accepted'이면
+  acceptance_id 필수) 위반으로 실패하던 결함을 발견해
+  `state='open'` 동시 갱신으로 최소 수정 후 재실행 PASS.
+  이 6종은 현재 CI(`backend-foundation.yml`)가 실행하지 않는다
+  (CI는 upgrade/r1a/r1b/r2-foundation까지만). workflow 수정은
+  소유자 로컬 적용 대상이라 PR 본문에 적용 지침을 분리했다.
+- F-01~F-23 서버 판정: F-01/02/05/06/07/08/10/13/14/17/18/20/23
+  기존 HTTP·DB 스위트 PASS, F-03/04/11/12/19/22 신규 e2e PASS,
+  F-09 unblock 비복원 PASS이나 미가입 번호 예외
+  SAFE-R2D-08은 현행 동작 기록일 뿐 PASS 주장이 아니다.
+  F-15/16 서버 경계 PASS, 클라이언트 잔존·딥링크 큐는 mock
+  증거만 있다. F-21은 소스 가드 검사 PASS, Release 바이너리
+  검사는 macOS 부재로 NOT_RUN(CI ios_release 조건부).
+- NOT_RUN: SwiftUI Simulator 실행·시각 검수(Dark Mode, Dynamic
+  Type, Safe Area 포함), 클라이언트 실스택 UI 여정, 앱
+  재실행·종료 복원, Release 실행. 따라서 R2
+  `LOCAL_COMPLETE` 선언은 보류한다. 서버 실스택·upgrade·
+  회귀는 통과했고 현재 범위 P0/P1 미해결은 0건이다.
+- 이관 유지: SAFE-R2D-08, INV-R2A-01/02, R-36/B4, RTD-02.
+  B4/B6 완료·Gate GO 선언이 아니다.
