@@ -1087,6 +1087,12 @@ final class FormationFlowStore {
     func submitReport(targetUserRef: UUID, reason: FormationReportReason,
                       teamId: UUID?,
                       statement: String) async throws -> FormationReport {
+        // Client validation before journaling/dispatch (Q1): a
+        // retry re-enters the identical valid payload, so this
+        // never blocks a receipt replay.
+        guard FormationReportValidation.isSubmittable(
+            reason: reason, statement: statement)
+        else { throw FormationClientError.validation }
         let trimmed = statement.trimmingCharacters(in: .whitespacesAndNewlines)
         let canonicalStatement = trimmed.isEmpty ? nil : trimmed
         let payload = ReportPayload(

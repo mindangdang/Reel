@@ -211,6 +211,7 @@ final class LocalOnboardingIntegrationTests: XCTestCase {
 
     func testRestrictedStatusDoesNotFetchGeneralProfile() async throws {
         let subject = UUID()
+        let account = UUID()
         let environment = try FoundationAPIEnvironment(baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")), publicKey: "sb_publishable_mock")
         let controller = try LocalOnboardingController(environment: environment, transport: { request in
             let path = try XCTUnwrap(request.url?.path)
@@ -218,9 +219,20 @@ final class LocalOnboardingIntegrationTests: XCTestCase {
             if path == "/auth/v1/token" {
                 data = try JSONSerialization.data(withJSONObject: ["access_token":"synthetic", "refresh_token":"refresh",
                     "expires_at":Date().addingTimeInterval(3600).timeIntervalSince1970, "user":["id":subject.uuidString]])
-            } else {
-                XCTAssertEqual(path, "/rest/v1/rpc/account_status_get")
+            } else if path == "/rest/v1/rpc/account_status_get" {
                 data = Data(#"{"data":{"accountState":"underage","deletionRequested":false}}"#.utf8)
+            } else {
+                // E1c Q6 identity binding only; no general profile,
+                // intent, or Formation read may follow.
+                XCTAssertEqual(path, "/rest/v1/rpc/identity_context")
+                data = Data("""
+                {"data":{"accountId":"\(account.uuidString)",
+                "authTier":"user","registrationComplete":true,
+                "passStatus":"not_started","faceStatus":"not_started",
+                "accountState":"underage","profileAllowed":false,
+                "formationAllowed":false,"matchingEligible":false,
+                "missingItems":["ACCOUNT_RESTRICTED"]}}
+                """.utf8)
             }
             return (data, try XCTUnwrap(HTTPURLResponse(url: XCTUnwrap(request.url), statusCode: 200, httpVersion: nil, headerFields: nil)))
         }, store: OnboardingMemoryStore(), defaults: domain())
@@ -230,6 +242,8 @@ final class LocalOnboardingIntegrationTests: XCTestCase {
         XCTAssertEqual(controller.status?.accountState, "underage")
         XCTAssertNil(controller.intent)
         XCTAssertNil(controller.photoBytes)
+        XCTAssertNil(controller.homeStore)
+        XCTAssertEqual(controller.safetyStore?.accountId, account)
     }
 
     func testAccountSwitchDiscardsLateOldPhotoAndProfile() async throws {
