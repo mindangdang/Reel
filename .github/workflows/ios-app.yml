@@ -126,23 +126,10 @@ jobs:
       - name: Release must not contain demo code
         if: ${{ needs.ios-plan.outputs.ios_release == 'true' }}
         run: |
-          # The Debug build must contain the demo service, otherwise this check proves nothing.
-          grep -rqa DemoOnboardingService "$DERIVED/debug/Build/Products/Debug-iphonesimulator/Reel.app"
           test -f "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/Reel"
-          if grep -rqa DemoOnboardingService "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app"; then
-            echo "Demo onboarding code was compiled into the Release build."
-            exit 1
-          fi
-          # The local password Auth adapter must not ship even if linked elsewhere.
-          if grep -aEq 'LocalAuthService|auth/v1/token|LocalOnboardingRoot|LocalOnboardingController|foundation-local|REEL_LOCAL_PUBLIC_KEY' "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/Reel"; then
-            echo "Local Auth adapter was compiled into the Release build."
-            exit 1
-          fi
-          # Development-only private blur implementation must not ship.
-          if grep -aEq 'ProgressiveBlurView|variableBlur' "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app/Reel"; then
-            echo "Development-only blur implementation was compiled into the Release build."
-            exit 1
-          fi
+          # Scans the whole Release bundle for demo/local-only markers,
+          # with the Debug bundle as positive control.
+          node scripts/check-release-isolation.mjs --debug-app "$DERIVED/debug/Build/Products/Debug-iphonesimulator/Reel.app" --release-app "$DERIVED/release/Build/Products/Release-iphonesimulator/Reel.app"
       - name: Wait for simulator readiness
         run: xcrun simctl bootstatus "$SIMULATOR"
       - name: Verify Debug simulator app launches

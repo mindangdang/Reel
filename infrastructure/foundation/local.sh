@@ -210,6 +210,22 @@ case "${1:-}" in
     [[ "$(actor_sql f4444444-4444-4444-8444-444444444444 f6666666-6666-4666-8666-666666666666 "public.my_teams()->'data'->>'waitingSelectionCount'")" == 1 ]] || exit 1
     "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; update reel_private.invitation set state='open', acceptance_id=null where id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invite_acceptance where id='f9999999-9999-4999-8999-999999999999'; delete from reel_private.invitation where id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invitation_token where invitation_id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invite_batch where id='f7777777-7777-4777-8777-777777777777'; delete from reel_private.profile where account_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.auth_identity where account_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.user_account where id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from auth.sessions where id in ('f5555555-5555-4555-8555-555555555555','f6666666-6666-4666-8666-666666666666'); delete from auth.users where id in ('f3333333-3333-4333-8333-333333333333','f4444444-4444-4444-8444-444444444444'); commit;"
     ;;
+  upgrade-formation-all)
+    # Every Formation direct upgrade in predecessor order. Each step
+    # resets to its immediate predecessor version (isolation from the
+    # previous step's data), seeds pre-existing rows, migrates to
+    # latest, asserts invariants and removes only its own fixture.
+    # The full suite after each step proves cleanup left the exact
+    # state the suite's row-count assertions expect. `set -e` stops
+    # at the first failing step and propagates its exit code.
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery; do
+      echo "=== formation upgrade: $step ==="
+      bash "$PWD/local.sh" "$step"
+      echo "=== formation upgrade full suite after: $step ==="
+      bash "$PWD/local.sh" test
+    done
+    echo "formation upgrades PASS (6/6)"
+    ;;
   stop) "${cli[@]}" stop ;;
   test)
     # Fixed local host/port; no URL or remote credentials accepted.
@@ -253,6 +269,6 @@ case "${1:-}" in
     node tests/team-condition-db.mjs
     node tests/safety-db.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 
