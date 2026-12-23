@@ -252,17 +252,34 @@ E1A-P2-04(로그아웃 시 journal 삭제로 인한 미확정 key 유실)를 E1b
   payload가 바뀌면 공통 계층이 dispatch 없이 `unknownOutcome`으로
   거부한다. 화면은 unknown 마크가 있는 slot의 payload 편집을 잠그고
   원래 의도 재시도를 먼저 제시해야 한다.
-- 미확정 의도의 해소는 동일 payload 재시도의 receipt replay, 확정
-  도메인 거절(`FormationFailure.isConfirmedRejection`), 또는 RPC별
-  서버 projection으로 적용/미적용/대체가 증명될 때의 명시적
-  `finish(slot)` 조정만 허용한다. 인증·토큰 발급 실패, rate limit,
-  generic, idempotency conflict, provider unavailable은 원래 의도의
-  결과를 확정하지 못하므로 journal을 유지한다. 조정 규칙은 RPC별로
-  착수 전에 정한다: expected-revision CAS(조건 저장 등)와 현재값을
-  projection이 보여주는 상태 설정은 reload 조정으로 해소할 수 있고,
-  그 외 mutation은 projection이 적용/미적용을 증명할 때만
-  finish한다. 온보딩 `profile_save`·consent·사진 공개 설정은 이
-  규칙으로 reload 시 조정된다. unknown 마크만 있고 journal 항목이
+- 미확정 의도의 해소는 동일 payload 재시도의 receipt replay 또는
+  RPC별 서버 계약으로 적용/미적용/대체가 증명될 때의 명시적
+  `finish(slot)` 조정만 허용한다. 확정 도메인 거절
+  (`FormationFailure.isConfirmedRejection`)은 **신규 의도**의
+  dispatch가 적용되지 않았음을 확정해 그 의도를 종료할 뿐이다.
+  기존 미확정 의도의 재시도가 거절돼도 journal을 삭제하지 않는다:
+  capability(`ACCOUNT_RESTRICTED`/`REGISTRATION_INCOMPLETE`/
+  `FORBIDDEN`)·상태·버전·검증·재인증 검사는 서버
+  `receipt_lookup`보다 먼저 실행될 수 있고(예: `.007
+  invite_link_create`), client-side validation은 dispatch 전에
+  끝나므로, 재시도 거절은 원래 dispatch의 미적용을 증명하지
+  못한다. 인증·토큰 발급 실패, rate limit, generic, idempotency
+  conflict, provider unavailable도 마찬가지다. 화면은 거절을
+  받은 재시도를 확정 실패로 표시해 payload 편집을 풀어서는 안
+  되며, 제한 해제·상태 복구 후 동일 key·동일 payload의 명시적
+  재시도를 제시해야 한다.
+- 조정 규칙은 RPC별로 착수 전에 정한다. expected-revision
+  CAS(조건 저장, 온보딩 `profile_save`)는 늦은 원래 commit이
+  새 의도를 중복·덮어쓰지 못하므로 reload 조정으로 해소할 수
+  있다. superseded policy version에 대한 consent 의도도 서버가
+  receipt·효과 전에 stale version을 거절하고 현재 동의 상태가
+  version-scoped이므로 reload에서 종료할 수 있다. 그러나 CAS
+  없는 상태 설정(current-version consent, 사진 공개 설정 등)은
+  projection이 현재값을 보여줘도 원래 요청이 아직 commit될 수
+  있어 projection만으로 finish하지 않는다. 명시적 동일 값
+  재제출(receipt replay)로 해소하고, 반대 값 변경은 그 확인
+  전까지 거부된다. 그 외 mutation은 projection이 적용/미적용을
+  증명할 때만 finish한다. unknown 마크만 있고 journal 항목이
   없으면(이미 확정된 의도) 새 key dispatch를 한 번 거부하고
   refresh를 요구한다.
 - journal 손상·HMAC 키 유실·payload 불일치는 fail-closed

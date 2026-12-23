@@ -15,6 +15,8 @@ struct ServerHomeView: View {
     let myPhoto: UIImage?
     let onEditProfile: () -> Void
     let onToggleDisclosure: (Bool) -> Void
+    var hasUnconfirmedDisclosure = false
+    var onConfirmDisclosure: () -> Void = {}
     let onSignOut: () -> Void
     let onWithdraw: () -> Void
     @State private var tab = 0
@@ -28,6 +30,8 @@ struct ServerHomeView: View {
             ServerMeTab(store: store, profile: profile, capability: capability,
                         myPhoto: myPhoto, onEditProfile: onEditProfile,
                         onToggleDisclosure: onToggleDisclosure,
+                        hasUnconfirmedDisclosure: hasUnconfirmedDisclosure,
+                        onConfirmDisclosure: onConfirmDisclosure,
                         onSignOut: onSignOut, onWithdraw: onWithdraw)
                 .tint(.primary)
                 .tabItem { Label(tr("나"), systemImage: "person.crop.circle.fill") }
@@ -475,6 +479,8 @@ private struct ServerMeTab: View {
     let myPhoto: UIImage?
     let onEditProfile: () -> Void
     let onToggleDisclosure: (Bool) -> Void
+    var hasUnconfirmedDisclosure = false
+    var onConfirmDisclosure: () -> Void = {}
     let onSignOut: () -> Void
     let onWithdraw: () -> Void
     @State private var asksSignOut = false
@@ -507,6 +513,12 @@ private struct ServerMeTab: View {
                            isOn: Binding(get: { profile?.candidatePhotoDisclosure ?? false },
                                          set: onToggleDisclosure))
                         .tint(ReelBrand.accent)
+                    if hasUnconfirmedDisclosure {
+                        Text(tr("이전 공개 설정의 결과를 확인하지 못했어요. 먼저 확인해 주세요."))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button(tr("이전 공개 설정 확인")) { onConfirmDisclosure() }
+                    }
                     if profile?.candidatePhotoDisclosure == false {
                         Text(tr("공개 설정이 꺼져 있으면 매칭할 수 없어요."))
                             .font(.footnote)

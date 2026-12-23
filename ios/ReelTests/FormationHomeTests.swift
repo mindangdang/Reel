@@ -810,6 +810,292 @@ final class FormationHomeTests: XCTestCase {
         XCTAssertTrue(FormationFailure.validation.isConfirmedRejection)
     }
 
+
+    // P1 regression: the server committed but the response was lost;
+    // the same-key retry is rejected by the capability check that runs
+    // BEFORE receipt_lookup (invite_link_create .007), so the
+    // rejection says nothing about the original commit. The journal
+    // intent must survive until a receipt replay confirms it, and the
+    // eventual retry must not duplicate the effect.
+    func testUnknownOutcomeRetryCapabilityRejectionRetainsKeyUntilReceiptReplay() async throws {
+        let defaults = UserDefaults(suiteName: "reel.tests.formation.\(UUID())")!
+        let account = UUID()
+        defer { MutationJournal(defaults: defaults, account: account).eraseForAccountDeletion() }
+        let api = try makeAPI { request in
+            try http(request, 404, #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+        }
+        struct Payload: Encodable { let value: Int }
+        let slot = "invite_link_create:self"
+        let receipts = ReceiptBox()
+        let keyBox = KeyBox()
+        let store = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        do {
+            _ = try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                _ = receipts.apply(key) // server commits, response is lost
+                throw FoundationAPIError.transientTransport
+            }
+            XCTFail("expected unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        XCTAssertEqual(receipts.effectCount, 1)
+        // Retry while restricted: capability rejection precedes the
+        // receipt lookup, so it cannot confirm the original outcome.
+        do {
+            _ = try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                throw FoundationAPIError.server(code: "ACCOUNT_RESTRICTED", status: 403)
+            }
+            XCTFail("expected account restricted")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .accountRestricted)
+        }
+        XCTAssertEqual(MutationJournal(defaults: defaults, account: account).pendingSlots(),
+                       [slot])
+        XCTAssertTrue(store.mutations.hasUnknownOutcome(slot))
+        // A changed payload is still blocked while the intent is open.
+        do {
+            _ = try await store.performMutation(slot: slot, payload: Payload(value: 2)) { key in
+                keyBox.append(key)
+                return 2
+            }
+            XCTFail("changed payload must not dispatch while pending")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        XCTAssertEqual(keyBox.all.count, 2)
+        // Restriction lifted: explicit retry replays the receipt under
+        // the original key, with no second effect.
+        _ = try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+            keyBox.append(key)
+            _ = receipts.apply(key)
+            return 1
+        }
+        XCTAssertEqual(receipts.effectCount, 1)
+        XCTAssertEqual(keyBox.all.count, 3)
+        XCTAssertTrue(keyBox.all.allSatisfy { $0 == keyBox.all[0] })
+        XCTAssertTrue(MutationJournal(defaults: defaults, account: account)
+            .pendingSlots().isEmpty)
+        XCTAssertFalse(store.mutations.hasUnknownOutcome(slot))
+    }
+
+    // Every rejection that can occur before receipt_lookup (capability,
+    // state, version, validation, reauthentication) or before dispatch
+    // (client-side validation) retains a pre-existing unknown-outcome
+    // intent; only a successful replay confirms it.
+    func testUnknownOutcomeRetryRejectionsRetainIntent() async throws {
+        let defaults = UserDefaults(suiteName: "reel.tests.formation.\(UUID())")!
+        let account = UUID()
+        defer { MutationJournal(defaults: defaults, account: account).eraseForAccountDeletion() }
+        let api = try makeAPI { request in
+            try http(request, 404, #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+        }
+        struct Payload: Encodable { let value: Int }
+        let store = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        let codes: [(String, Int)] = [
+            ("REGISTRATION_INCOMPLETE", 403), ("FORBIDDEN", 403),
+            ("PASS_REQUIRED", 403), ("RESOURCE_NOT_FOUND", 404),
+            ("VERSION_CONFLICT", 409), ("CONSENT_VERSION_STALE", 409),
+            ("VALIDATION_FAILED", 422), ("REAUTHENTICATION_REQUIRED", 403),
+            ("INVALID_STATE", 409), ("DUPLICATE_TEAM", 409),
+            ("TEAM_LIMIT_REACHED", 409), ("INVITE_EXPIRED", 410),
+            ("INVITE_ALREADY_RESPONDED", 409), ("INVITE_INVALID", 404),
+        ]
+        for (index, entry) in codes.enumerated() {
+            let slot = "retry_rejection:\(index)"
+            let keyBox = KeyBox()
+            do {
+                _ = try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                    keyBox.append(key)
+                    throw FoundationAPIError.transientTransport
+                }
+                XCTFail("expected unknown outcome")
+            } catch let failure as FormationFailure {
+                XCTAssertEqual(failure, .unknownOutcome)
+            }
+            do {
+                _ = try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                    keyBox.append(key)
+                    throw FoundationAPIError.server(code: entry.0, status: entry.1)
+                }
+                XCTFail("expected retry rejection for \(entry.0)")
+            } catch is FormationFailure {}
+            XCTAssertTrue(MutationJournal(defaults: defaults, account: account)
+                .pendingSlots().contains(slot), entry.0)
+            XCTAssertTrue(store.mutations.hasUnknownOutcome(slot), entry.0)
+            _ = try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                return 1
+            }
+            XCTAssertEqual(keyBox.all.count, 3, entry.0)
+            XCTAssertTrue(keyBox.all.allSatisfy { $0 == keyBox.all[0] }, entry.0)
+        }
+        // Client-side validation before dispatch on a retry likewise
+        // proves nothing about the original dispatch.
+        let slot = "retry_rejection:client_validation"
+        let keyBox = KeyBox()
+        do {
+            _ = try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                throw FoundationAPIError.transientTransport
+            }
+            XCTFail("expected unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        do {
+            _ = try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                throw FormationClientError.validation
+            }
+            XCTFail("expected client validation")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .validation)
+        }
+        XCTAssertTrue(MutationJournal(defaults: defaults, account: account)
+            .pendingSlots().contains(slot))
+        XCTAssertTrue(store.mutations.hasUnknownOutcome(slot))
+        _ = try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+            keyBox.append(key)
+            return 1
+        }
+        XCTAssertTrue(keyBox.all.allSatisfy { $0 == keyBox.all[0] })
+        XCTAssertTrue(MutationJournal(defaults: defaults, account: account)
+            .pendingSlots().isEmpty)
+    }
+
+    // The same rejection on a FRESH intent (no pre-existing unknown
+    // outcome) is a confirmed failure of that dispatch: the intent
+    // finishes and a corrected payload proceeds under a new key, so a
+    // normal rejection never permanently blocks resubmission.
+    func testFreshConfirmedRejectionFinishesIntentForCorrectedPayload() async throws {
+        let defaults = UserDefaults(suiteName: "reel.tests.formation.\(UUID())")!
+        let account = UUID()
+        defer { MutationJournal(defaults: defaults, account: account).eraseForAccountDeletion() }
+        let api = try makeAPI { request in
+            try http(request, 404, #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+        }
+        struct Payload: Encodable { let value: Int }
+        let store = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        let keyBox = KeyBox()
+        do {
+            _ = try await store.performMutation(
+                slot: "invite_link_create:self", payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                throw FoundationAPIError.server(code: "ACCOUNT_RESTRICTED", status: 403)
+            }
+            XCTFail("expected account restricted")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .accountRestricted)
+        }
+        XCTAssertTrue(MutationJournal(defaults: defaults, account: account)
+            .pendingSlots().isEmpty)
+        XCTAssertFalse(store.mutations.hasUnknownOutcome("invite_link_create:self"))
+        _ = try await store.performMutation(
+            slot: "invite_link_create:self", payload: Payload(value: 2)) { key in
+            keyBox.append(key)
+            return 2
+        }
+        XCTAssertNotEqual(keyBox.all[1], keyBox.all[0])
+        // Fresh client-side validation (never dispatched) also finishes.
+        do {
+            _ = try await store.performMutation(
+                slot: "safety_report_submit:self", payload: Payload(value: 1)) { _ in
+                throw FormationClientError.validation
+            }
+            XCTFail("expected client validation")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .validation)
+        }
+        XCTAssertTrue(MutationJournal(defaults: defaults, account: account)
+            .pendingSlots().isEmpty)
+        _ = try await store.performMutation(
+            slot: "safety_report_submit:self", payload: Payload(value: 2)) { _ in 2 }
+    }
+
+    // A late capability rejection of a retry, arriving after purge
+    // (logout / account switch), must not delete the preserved intent;
+    // the next same-account store recovers it, another account's fresh
+    // rejection never touches it.
+    func testLateRetryRejectionAfterPurgeRetainsIntent() async throws {
+        let defaults = UserDefaults(suiteName: "reel.tests.formation.\(UUID())")!
+        let account = UUID()
+        let otherAccount = UUID()
+        defer {
+            MutationJournal(defaults: defaults, account: account).eraseForAccountDeletion()
+            MutationJournal(defaults: defaults, account: otherAccount).eraseForAccountDeletion()
+        }
+        let api = try makeAPI { request in
+            try http(request, 404, #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+        }
+        struct Payload: Encodable { let value: Int }
+        let slot = "invite_link_create:self"
+        let keyBox = KeyBox()
+        let store = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        do {
+            _ = try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                throw FoundationAPIError.transientTransport
+            }
+            XCTFail("expected unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        store.purge()
+        // Same-account relaunch: the retry is in flight when the
+        // session ends again, and its late rejection arrives after.
+        let relaunched = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        XCTAssertTrue(relaunched.mutations.hasUnknownOutcome(slot))
+        let gate = AsyncGate()
+        let retry = Task {
+            try await relaunched.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                await gate.hold()
+                throw FoundationAPIError.server(code: "ACCOUNT_RESTRICTED", status: 403)
+            }
+        }
+        for _ in 0..<200 {
+            if await gate.isWaiting { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        relaunched.purge()
+        await gate.release()
+        do {
+            _ = try await retry.value
+            XCTFail("expected account restricted")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .accountRestricted)
+        }
+        XCTAssertEqual(MutationJournal(defaults: defaults, account: account).pendingSlots(),
+                       [slot])
+        // Another account's fresh intent and rejection are isolated.
+        let otherStore = FormationHomeStore(api: api, accountId: otherAccount, defaults: defaults)
+        XCTAssertFalse(otherStore.mutations.hasUnknownOutcome(slot))
+        do {
+            _ = try await otherStore.performMutation(slot: slot, payload: Payload(value: 1)) { _ in
+                throw FoundationAPIError.server(code: "ACCOUNT_RESTRICTED", status: 403)
+            }
+            XCTFail("expected account restricted")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .accountRestricted)
+        }
+        XCTAssertTrue(MutationJournal(defaults: defaults, account: otherAccount)
+            .pendingSlots().isEmpty)
+        XCTAssertEqual(MutationJournal(defaults: defaults, account: account).pendingSlots(),
+                       [slot])
+        // Same-account re-login recovers the mark and the original key.
+        let recovered = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        XCTAssertTrue(recovered.mutations.hasUnknownOutcome(slot))
+        _ = try await recovered.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+            keyBox.append(key)
+            return 1
+        }
+        XCTAssertTrue(keyBox.all.allSatisfy { $0 == keyBox.all[0] })
+        XCTAssertTrue(MutationJournal(defaults: defaults, account: account)
+            .pendingSlots().isEmpty)
+    }
+
     // A late confirmed response after purge cleans up only its own
     // intent: it neither contaminates the new session nor deletes a
     // newer intent journaled after same-account re-login.
@@ -1285,10 +1571,16 @@ final class FormationHomeRoutingTests: XCTestCase {
     }
 
 
-    // A committed-but-unconfirmed onboarding save must not deadlock
-    // later edits: reload reconciles profile_save/consent slots from
-    // the server projection (revision CAS / state set), so a changed
-    // payload can proceed after re-login or relaunch.
+    // Reload reconciliation is RPC-specific: profile_save finishes
+    // from the projection because its expected-revision CAS makes a
+    // late original commit harmless, and a consent intent for a
+    // superseded policy version finishes because the server rejects
+    // stale versions before receipt/effect and current consent state
+    // is version-scoped. Consent (current version) and disclosure are
+    // state sets without CAS: the projection alone cannot prove an
+    // in-flight/unknown original ended, so those slots survive reload
+    // and finish only on an explicit same-payload retry (receipt
+    // replay); an opposite change first is refused.
     func testOnboardingJournalReconciledByReload() async throws {
         let account = UUID()
         let defaults = UserDefaults(suiteName: "reel.tests.home.\(UUID())")!
@@ -1296,6 +1588,7 @@ final class FormationHomeRoutingTests: XCTestCase {
         let catalog = InterestCategory.all.flatMap(\.items)
         let revision = StatusBox(); revision.value = 2
         let consentGranted = StatusBox(); consentGranted.value = 1
+        let disclosureRestricted = StatusBox(); disclosureRestricted.value = 0
         let environment = try FoundationAPIEnvironment(
             baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")),
             publicKey: "sb_publishable_mock")
@@ -1316,7 +1609,10 @@ final class FormationHomeRoutingTests: XCTestCase {
                     interestIds: ["coffee", "book", "run"], photoId: nil, pendingPhotoId: nil)
                 let consents = [OnboardingPolicy(
                     policyId: "terms", version: "1", required: false,
-                    documentRef: "doc", granted: consentGranted.value == 1)]
+                    documentRef: "doc", granted: consentGranted.value == 1),
+                    OnboardingPolicy(
+                    policyId: "marketing", version: "2", required: false,
+                    documentRef: "doc", granted: false)]
                 let data: Data
                 switch path {
                 case "/auth/v1/token":
@@ -1341,6 +1637,14 @@ final class FormationHomeRoutingTests: XCTestCase {
                 case "/rest/v1/rpc/profile_save":
                     revision.value += 1
                     data = Data("{\"data\":{\"revision\":\(revision.value)}}".utf8)
+                case "/rest/v1/rpc/candidate_photo_disclosure_set":
+                    if disclosureRestricted.value == 1 {
+                        data = Data(#"{"error":{"code":"ACCOUNT_RESTRICTED"}}"#.utf8)
+                        return (data, try XCTUnwrap(HTTPURLResponse(
+                            url: XCTUnwrap(request.url), statusCode: 403,
+                            httpVersion: nil, headerFields: nil)))
+                    }
+                    data = try JSONEncoder().encode(Envelope(data: capability))
                 case "/rest/v1/rpc/policy_consent_record":
                     let body = try XCTUnwrap(request.httpBody)
                     let object = try XCTUnwrap(
@@ -1368,21 +1672,59 @@ final class FormationHomeRoutingTests: XCTestCase {
             p_patch: FoundationProfilePatch(nickname: "이전"), p_revision: 1))
         _ = try journal.key("consent:terms", FoundationOnboardingAPI.Consent(
             p_policy_id: "terms", p_version: "1", p_granted: true))
-        XCTAssertEqual(journal.pendingSlots(), ["profile_save", "consent:terms"])
+        // Superseded-version consent intent: version "1" is no longer
+        // the active marketing version ("2").
+        _ = try journal.key("consent:marketing", FoundationOnboardingAPI.Consent(
+            p_policy_id: "marketing", p_version: "1", p_granted: true))
+        _ = try journal.key("candidate_photo_disclosure_set",
+                            FoundationOnboardingAPI.Setting(p_enabled: true))
+        XCTAssertEqual(journal.pendingSlots(),
+                       ["profile_save", "consent:terms", "consent:marketing",
+                        "candidate_photo_disclosure_set"])
 
         controller.refresh()
         try await wait(controller)
-        XCTAssertTrue(journal.pendingSlots().isEmpty)
+        // Only the CAS and superseded-version slots reconcile away.
+        XCTAssertEqual(journal.pendingSlots(),
+                       ["consent:terms", "candidate_photo_disclosure_set"])
 
-        // Changed payloads now proceed instead of deadlocking.
+        // Profile edits proceed under the projection revision.
         controller.save(FoundationProfilePatch(nickname: "새 이름"))
         try await wait(controller)
         XCTAssertNil(controller.message)
         XCTAssertEqual(controller.intent?.profile.revision, 3)
+        // Explicit same-value consent confirmation replays the
+        // original intent and finishes it; only then may it change.
+        controller.saveConsents(["terms"])
+        try await wait(controller)
+        XCTAssertNil(controller.message)
+        XCTAssertEqual(journal.pendingSlots(), ["candidate_photo_disclosure_set"])
         controller.saveConsents([])
         try await wait(controller)
         XCTAssertNil(controller.message)
         XCTAssertEqual(controller.intent?.consents.first?.granted, false)
+        // Opposite disclosure change is refused while unconfirmed.
+        XCTAssertTrue(controller.hasUnconfirmedDisclosure)
+        controller.setDisclosure(false)
+        try await wait(controller)
+        XCTAssertNotNil(controller.message)
+        XCTAssertEqual(journal.pendingSlots(), ["candidate_photo_disclosure_set"])
+        // A capability rejection of the confirmation retry (onboarding
+        // write path) likewise retains the intent.
+        disclosureRestricted.value = 1
+        controller.confirmUnconfirmedDisclosure()
+        try await wait(controller)
+        XCTAssertNotNil(controller.message)
+        XCTAssertEqual(journal.pendingSlots(), ["candidate_photo_disclosure_set"])
+        XCTAssertTrue(controller.hasUnconfirmedDisclosure)
+        // Restriction lifted: explicit confirmation replays the
+        // original intent under its key and finishes it.
+        disclosureRestricted.value = 0
+        controller.confirmUnconfirmedDisclosure()
+        try await wait(controller)
+        XCTAssertNil(controller.message)
+        XCTAssertTrue(journal.pendingSlots().isEmpty)
+        XCTAssertFalse(controller.hasUnconfirmedDisclosure)
     }
 
     func testE1A13RestrictedAccountGetsNoHome() async throws {

@@ -303,8 +303,12 @@ point-in-time, SAFE-R2D-10/11 등)는 §8 이관으로 소비 측이 우회한�
   API별 batch/invitation/acceptance/team/target ID). Owner Decision B
   (2026-12-23): 미확정 의도가 있는 slot에서 payload를 바꾼 재제출은
   새 의도가 아니다 — 원래 의도가 확정(동일 payload 명시 재시도의
-  receipt replay, 확정 거절, 또는 서버 projection으로 적용/미적용이
-  증명되는 조정)되기 전에는 새 키 발급과 dispatch를 모두 차단한다.
+  receipt replay, 또는 서버 계약으로 적용/미적용이 증명되는
+  RPC별 조정)되기 전에는 새 키 발급과 dispatch를 모두 차단한다.
+  재시도의 확정 거절은 원래 의도의 확정이 아니다: capability·
+  상태·버전·검증 검사가 서버 receipt 조회보다 먼저 실행될 수
+  있어 재시도 거절만으로 journal 항목을 제거하지 않는다(신규
+  의도의 확정 거절만 그 의도를 종료한다).
   확정 결과 이후에만 journal 항목을 제거하고 바뀐 payload를 새 의도로
   허용한다. 사진 업로드는 키 없이 바이트 동일성으로 멱등하다.
 - **Stale revision 충돌 시 최신 상태를 재조회**한 뒤 사용자 입력과 병합
