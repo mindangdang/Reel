@@ -27,9 +27,21 @@ final class FormationHomeStore {
     /// cation rotates it; a store bound to a stale generation must be
     /// recreated or every call fails as unauthenticated.
     let sessionGeneration: UUID?
-    private let api: FormationAPI
-    private let defaults: UserDefaults
+    let api: FormationAPI
+    let defaults: UserDefaults
     let mutations = MutationIntentTracker()
+    /// Invitation/team flow state (E1b), bound to this store's
+    /// session generation and account namespace.
+    private var flowStorage: FormationFlowStore?
+    var flow: FormationFlowStore {
+        if let flowStorage { return flowStorage }
+        let created = FormationFlowStore(home: self)
+        flowStorage = created
+        return created
+    }
+    /// Generation guard for flow reads: a response from before
+    /// logout/account switch must never apply to the new session.
+    var flowGeneration: UUID { generation }
 
     private(set) var teams = Section<FormationMyTeamsResult>()
     private(set) var batches = Section<[FormationInviteBatch]>()
@@ -61,6 +73,7 @@ final class FormationHomeStore {
         // explicit retry. Seeding marks executes nothing.
         mutations.seedUnknownOutcomes(
             MutationJournal(defaults: defaults, account: accountId).pendingSlots())
+        flowStorage = FormationFlowStore(home: self)
     }
 
     // MARK: Derived server state
@@ -387,6 +400,16 @@ final class FormationHomeStore {
         }
     }
 
+    /// Explicit RPC-specific reconciliation exit (handoff §7): the
+    /// caller has server-contract proof the original intent was
+    /// applied or can no longer apply, so its journal entry and
+    /// unknown-outcome mark finish without a dispatch. Never call
+    /// this on refresh or projection alone for a CAS-less intent.
+    func reconcileIntent(slot: String) {
+        MutationJournal(defaults: defaults, account: accountId).finish(slot)
+        mutations.clearUnknownOutcome(slot)
+    }
+
     // MARK: Session isolation
 
     /// Logout / account switch / revocation: cancel work, drop every
@@ -413,5 +436,6 @@ final class FormationHomeStore {
         // In-flight slots stay guarded until their operation ends;
         // only the unknown-outcome marks are session-scoped.
         mutations.clearUnknownOutcomes()
+        flow.purge()
     }
 }

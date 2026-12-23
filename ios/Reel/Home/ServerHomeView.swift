@@ -1,12 +1,12 @@
 import SwiftUI
 
-// Server-backed Home (R2-E-1a). Visual structure mirrors the existing
-// SwiftUI Home (HomeView/NoticesView/MeView): same tabs, card radius,
-// spacing, FacePair avatars, notice grouping and typography. Data comes
-// only from FormationHomeStore server projections; Demo state is isolated
-// in AppStore and never reaches this view. Invite/team/condition actions
-// arrive in E1b/E1c, so those entry points are visibly limited here
-// instead of running Demo behavior.
+// Server-backed Home (R2-E-1a, invitation/team wiring R2-E-1b).
+// Visual structure mirrors the existing SwiftUI Home
+// (HomeView/NoticesView/MeView): same tabs, card radius, spacing,
+// FacePair avatars, notice grouping and typography. Data comes only
+// from FormationHomeStore server projections; Demo state is isolated
+// in AppStore and never reaches this view. Condition/safety actions
+// arrive in E1c and have no entry point here.
 
 struct ServerHomeView: View {
     @Bindable var store: FormationHomeStore
@@ -19,7 +19,12 @@ struct ServerHomeView: View {
     var onConfirmDisclosure: () -> Void = {}
     let onSignOut: () -> Void
     let onWithdraw: () -> Void
+    /// Deep-link invite token queued before Home was ready; consumed
+    /// once by the respond sheet, never persisted.
+    var pendingInviteToken: String?
+    var onConsumePendingInvite: () -> Void = {}
     @State private var tab = 0
+    @State private var respondToken: InviteTokenRoute?
 
     var body: some View {
         TabView(selection: $tab) {
@@ -38,9 +43,29 @@ struct ServerHomeView: View {
                 .tag(1)
         }
         .tint(ReelBrand.accent)
-        .task { await store.refresh() }
+        .task {
+            await store.refresh()
+            await store.flow.refreshWaiting()
+            if let pendingInviteToken {
+                respondToken = InviteTokenRoute(token: pendingInviteToken)
+                onConsumePendingInvite()
+            }
+        }
+        .onChange(of: pendingInviteToken) { _, token in
+            if let token {
+                respondToken = InviteTokenRoute(token: token)
+                onConsumePendingInvite()
+            }
+        }
+        .sheet(item: $respondToken) { route in
+            NavigationStack {
+                ServerInviteRespondView(store: store, token: route.token)
+            }
+        }
     }
 }
+
+
 
 // MARK: - 팀 탭
 
@@ -77,19 +102,42 @@ private struct ServerTeamsTab: View {
                             emptyState
                         }
                         ForEach(store.activeTeams) { team in
-                            ServerTeamRow(team: team, me: myPhoto,
-                                          partnerPhoto: store.photo(for: team.partnerSummary)
-                                              .flatMap(UIImage.init(data:))) {
-                                notice = tr("팀 화면은 아직 열리지 않았어요.")
+                            NavigationLink {
+                                ServerTeamDetailView(store: store, teamId: team.teamId,
+                                                     myPhoto: myPhoto)
+                            } label: {
+                                ServerTeamRow(team: team, me: myPhoto,
+                                              partnerPhoto: store.photo(for: team.partnerSummary)
+                                                  .flatMap(UIImage.init(data:)))
                             }
+                            .buttonStyle(.plain)
                         }
-                        if store.waitingChoiceCount > 0 || store.waitingSelectionCount > 0 {
+                        ForEach(store.flow.waitingAcceptances) { acceptance in
+                            NavigationLink {
+                                ServerWaitingView(store: store, acceptance: acceptance)
+                            } label: {
+                                ServerWaitingRow(store: store, acceptance: acceptance)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if store.flow.waitingFailure != nil {
+                            OnboardingCaption(
+                                text: tr("선택 대기 상태를 불러오지 못했어요."),
+                                isWarning: true)
+                        }
+                        if store.flow.hasUnrestorableWaiting {
+                            // BACKEND_FIX_REQUIRED: no accepter-side
+                            // waiting projection exists to rediscover
+                            // this acceptance on a new device.
                             waitingCard
                         }
                         ForEach(store.openBatches) { batch in
-                            ServerBatchRow(batch: batch) {
-                                notice = tr("초대 화면은 아직 열리지 않았어요.")
+                            NavigationLink {
+                                ServerBatchView(store: store, batchId: batch.inviteBatchId)
+                            } label: {
+                                ServerBatchRow(batch: batch)
                             }
+                            .buttonStyle(.plain)
                         }
                         if store.canAddTeam {
                             addTeamCard
@@ -108,7 +156,7 @@ private struct ServerTeamsTab: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
-                        ServerNoticesView(store: store)
+                        ServerNoticesView(store: store, myPhoto: myPhoto)
                     } label: {
                         Image(systemName: "bell")
                             .overlay(alignment: .topTrailing) {
@@ -126,11 +174,19 @@ private struct ServerTeamsTab: View {
                     .accessibilityValue(store.unreadCount > 0 ? tr("새 알림 \(store.unreadCount)개") : "")
                 }
             }
-            .refreshable { await store.refresh() }
+            .refreshable {
+                await store.refresh()
+                await store.flow.refreshWaiting()
+            }
         }
         .announcesWarning(notice)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await store.refresh() } }
+            if phase == .active {
+                Task {
+                    await store.refresh()
+                    await store.flow.refreshWaiting()
+                }
+            }
         }
     }
 
@@ -166,16 +222,11 @@ private struct ServerTeamsTab: View {
 
     private var waitingCard: some View {
         VStack(alignment: .leading, spacing: 3) {
-            if store.waitingChoiceCount > 0 {
-                Text(tr("수락한 친구가 있어요. 팀원을 골라 주세요"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ReelBrand.accent)
-            }
-            if store.waitingSelectionCount > 0 {
-                Text(tr("초대한 친구가 팀을 정하면 알려 드려요"))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
+            Text(tr("선택을 기다리고 있는 초대가 있어요"))
+                .font(.subheadline.weight(.semibold))
+            Text(tr("초대한 친구가 팀원을 정하면 알려 드려요"))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -185,8 +236,8 @@ private struct ServerTeamsTab: View {
     }
 
     private var addTeamCard: some View {
-        Button {
-            notice = tr("초대 화면은 아직 열리지 않았어요.")
+        NavigationLink {
+            ServerInviteCreateView(store: store)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "plus")
@@ -210,7 +261,7 @@ private struct ServerTeamsTab: View {
                                   style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
             }
         }
-        .buttonStyle(TapStyle(scale: 0.98))
+        .buttonStyle(.plain)
         .foregroundStyle(.primary)
     }
 }
@@ -219,7 +270,6 @@ private struct ServerTeamRow: View {
     let team: FormationMyTeam
     let me: UIImage?
     let partnerPhoto: UIImage?
-    let onOpen: () -> Void
 
     private var title: String {
         if let nickname = team.partnerSummary.nickname, !nickname.isEmpty {
@@ -239,7 +289,6 @@ private struct ServerTeamRow: View {
     }
 
     var body: some View {
-        Button(action: onOpen) {
             HStack(spacing: 14) {
                 FacePair(size: 56) { TeamFace(photo: me, size: $0) } front: { size in
                     TeamFace(photo: partnerPhoto, size: size)
@@ -257,8 +306,6 @@ private struct ServerTeamRow: View {
             }
             .padding(16)
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        }
-        .buttonStyle(TapStyle(scale: 0.98))
         .foregroundStyle(.primary)
         .background(Color.primary.opacity(0.05),
                     in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -266,9 +313,50 @@ private struct ServerTeamRow: View {
     }
 }
 
+private struct ServerWaitingRow: View {
+    @Bindable var store: FormationHomeStore
+    let acceptance: FormationAcceptance
+
+    var body: some View {
+        HStack(spacing: 14) {
+            TeamFace(photo: store.flow.photo(for: acceptance.counterpartyProfileSummary)
+                .flatMap(UIImage.init(data:)), size: 56)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline).lineLimit(1)
+                Text(status).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .foregroundStyle(.primary)
+        .background(Color.primary.opacity(0.05),
+                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: String {
+        if let nickname = acceptance.counterpartyProfileSummary.nickname,
+           !nickname.isEmpty {
+            return tr("\(nickname) 님의 초대")
+        }
+        return tr("받은 초대")
+    }
+
+    private var status: String {
+        switch acceptance.state {
+        case .waiting: tr("선택을 기다리고 있어요")
+        case .selected: tr("팀이 됐어요")
+        case .withdrawn: tr("수락을 철회했어요")
+        case .declined: tr("초대를 거절했어요")
+        case .expired, .notSelected: tr("이번 초대는 마무리됐어요")
+        case .unknown: tr("상태를 확인하고 있어요")
+        }
+    }
+}
+
 private struct ServerBatchRow: View {
     let batch: FormationInviteBatch
-    let onOpen: () -> Void
 
     private var status: String {
         if batch.waitingAcceptancesCount > 0 {
@@ -278,7 +366,6 @@ private struct ServerBatchRow: View {
     }
 
     var body: some View {
-        Button(action: onOpen) {
             HStack(spacing: 14) {
                 FacePair(size: 56) { TeamFace(photo: nil, size: $0) } front: { size in
                     Image(systemName: "questionmark")
@@ -300,8 +387,6 @@ private struct ServerBatchRow: View {
             }
             .padding(16)
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        }
-        .buttonStyle(TapStyle(scale: 0.98))
         .foregroundStyle(.primary)
         .background(Color.primary.opacity(0.05),
                     in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -313,13 +398,30 @@ private struct ServerBatchRow: View {
 
 struct ServerNoticesView: View {
     @Bindable var store: FormationHomeStore
+    var myPhoto: UIImage?
     @State private var notice: String?
+    @State private var destination: FormationInboxEvent?
 
     var body: some View {
         content
             .navigationTitle(tr("알림"))
             .background(ReelBrand.background.ignoresSafeArea())
             .task { await store.refresh() }
+            .navigationDestination(item: $destination) { event in
+                switch event.destinationKind {
+                case .team:
+                    ServerTeamDetailView(store: store, teamId: event.destinationId,
+                                         myPhoto: myPhoto)
+                case .invitationBatch:
+                    ServerBatchView(store: store, batchId: event.destinationId)
+                case .invitation:
+                    ServerInviteRespondView(store: store,
+                                            invitationId: event.destinationId)
+                case .unknown:
+                    ContentUnavailableView(tr("더 이상 이용할 수 없어요"),
+                                           systemImage: "bell.slash")
+                }
+            }
         // Leaving the screen marks nothing read; only tapping an event
         // sends the server read marking for that event ID.
     }
@@ -392,11 +494,18 @@ struct ServerNoticesView: View {
     }
 
     private func open(_ event: FormationInboxEvent) {
-        let available = store.availability(of: event) == .available
         Task { await store.markRead(event) }
-        // Destination screens arrive in E1b/E1c; an ended relation is
-        // unavailable and only the generic notice remains.
-        notice = available ? nil : tr("더 이상 이용할 수 없어요")
+        // Destination is re-queried by its screen; an ended relation
+        // is unavailable and only the generic notice remains. A
+        // member-push invitation is answerable by invitationId even
+        // though it is not in the inviter-side batch projection.
+        if event.destinationKind == .invitation
+            || store.availability(of: event) == .available {
+            notice = nil
+            destination = event
+        } else {
+            notice = tr("더 이상 이용할 수 없어요")
+        }
     }
 }
 

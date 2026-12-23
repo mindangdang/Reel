@@ -344,6 +344,24 @@ dispatch 전이 시점을 정밀 표시하지 않는다(§0.2). 각 표의 Serve
 | 활성 Team 1~4개 | 팀 선택·전환, 팀 상세, 새 초대(상한 미만 시) | 클라이언트 슬롯 생성 | my_teams.teams | 팀 상세 |
 | 선택 대기 수락 존재(waitingChoiceCount>0) | 수락자 목록, 팀원 선택 | 자동 선택 | invite_acceptances | 배치 상세 |
 | 선택 대기 중(waitingSelectionCount>0) | 대기 상태 확인, 철회 | 팀 확정 표시 | invite_wait_status | 대기 화면 |
+
+> **BACKEND_FIX_REQUIRED (E1b 검증, 2026-12-23)**: 수락자 waiting
+> 재발견 경로가 없다. `invite_wait_status`는 batchId를 요구하고,
+> `invite_batches`는 초대자 본인 배치만 반환하며, `my_teams`는
+> `waitingSelectionCount` 개수만 주고, 대기 중 수락자에게 도달하는
+> inbox 이벤트가 없다(`accepted`는 초대자에게, `selected`/
+> `not_selected`는 종료 시점에만 수락자에게). 따라서 재실행·
+> 재로그인은 같은 기기에 남은 batchId 캐시로만 복원되고, 새 기기·
+> 캐시 유실 시에는 대기 개수만 알 수 있어 철회 대상을 특정할 수
+> 없다. 최소 수정안: 수락자 본인의 waiting acceptance 목록
+> projection RPC(예: `invite_my_waiting` → Acceptance[] 또는
+> `my_teams`에 `waitingSelections:[{acceptanceId,inviteBatchId,
+> waitExpiresAt,counterpartyProfileSummary}]` 추가)를 Formation
+> 게이트·존재 비노출 규칙으로 제공한다. 그 전까지 클라이언트는
+> 계정 namespace 로컬 캐시(batchId만 저장, 토큰 저장 금지)로 같은
+> 기기 복원만 보장하고, 서버 개수와 식별 가능한 대기 수의 차이를
+> 화면에 표시한다. 이 공백은 E1b의 새 기기 waiting 복원 완료를
+> 막으며, R2 완료·Gate 주장의 근거가 되지 않는다.
 | 초대 batch 진행 중 | batch 상세, resend/reissue/cancel | 회원 여부 표시 | invite_batches | 배치 상세 |
 | Team 상한 도달(activeCount=4) | 기존 팀 관리, 초대 조회 | 새 팀 선택 시도 유도(limitWarning 안내) | activeCount/limit | 상한 안내 |
 | Error(부분 실패) | 재시도, 성공한 조각 표시 | 전체를 empty로 표시 | 조각별 오류 | 화면 유지 |

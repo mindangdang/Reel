@@ -52,6 +52,7 @@ struct LocalOnboardingRoot: View {
         }
         .environment(controller.form)
         .task { controller.restore() }
+        .onOpenURL { controller.queueInviteToken(from: $0) }
         .onChange(of: controller.homeStore?.sessionFailure) { _, failure in
             if let failure { controller.handleHomeSessionFailure(failure) }
         }
@@ -101,7 +102,9 @@ struct LocalOnboardingRoot: View {
                                hasUnconfirmedDisclosure: controller.hasUnconfirmedDisclosure,
                                onConfirmDisclosure: { controller.confirmUnconfirmedDisclosure() },
                                onSignOut: { clearCredentials(); controller.signOut() },
-                               onWithdraw: { controller.prepareWithdrawal() })
+                               onWithdraw: { controller.prepareWithdrawal() },
+                               pendingInviteToken: controller.pendingInviteToken,
+                               onConsumePendingInvite: { controller.consumePendingInviteToken() })
             } else {
                 profileSummary(completed: true)
             }

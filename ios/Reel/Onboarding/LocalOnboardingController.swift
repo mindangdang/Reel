@@ -34,6 +34,17 @@ final class LocalOnboardingController {
     /// Server-backed Home store; exists only while the server capability
     /// says registration is complete and Formation is allowed.
     private(set) var homeStore: FormationHomeStore?
+    /// Deep-link invite token held in memory only until Home is
+    /// ready; consumed once, cleared on logout/account switch, and
+    /// never persisted or logged (contract §5).
+    private(set) var pendingInviteToken: String?
+
+    func queueInviteToken(from url: URL) {
+        guard let token = InviteToken.extract(from: url) else { return }
+        pendingInviteToken = token
+    }
+
+    func consumePendingInviteToken() { pendingInviteToken = nil }
 
     private(set) var stage: LocalOnboardingStage = .loading
     private(set) var intent: RegistrationIntent?
@@ -132,12 +143,19 @@ final class LocalOnboardingController {
     /// mutation journal is preserved (Owner Decision B) and stays
     /// invisible to any other account; it is erased only when the
     /// account itself is deleted.
-    private func clearScreen(eraseJournalForAccountDeletion: Bool = false) {
+    private func clearScreen(eraseJournalForAccountDeletion: Bool = false,
+                             preserveInviteToken: Bool = false) {
+        // A deep-link token queued before login must survive that
+        // login (contract §4.2: explicit accept after signup/login);
+        // logout, restriction, and account switch still drop it.
+        if !preserveInviteToken { pendingInviteToken = nil }
         pendingHomeSessionFailure = nil
         homeStore?.purge()
         homeStore = nil
         if eraseJournalForAccountDeletion, let account {
             LocalMutationJournal(defaults: defaults, account: account).eraseForAccountDeletion()
+            defaults.removeObject(
+                forKey: "reel.foundation.waiting." + account.uuidString)
         }
         account = nil
         intent = nil
@@ -247,7 +265,7 @@ final class LocalOnboardingController {
     func signIn(email: String, password: String) {
         guard !busy, email.lowercased().hasSuffix("@example.invalid") else { return }
         generation = UUID()
-        clearScreen()
+        clearScreen(preserveInviteToken: true)
         route(.loading)
         run(reconcile: false) { epoch in
             do {
