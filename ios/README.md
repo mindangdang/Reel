@@ -81,7 +81,9 @@ DEBUG 로컬 경로(`-foundation-local`)에서 가입이 완료되고 서버 cap
 `formationAllowed`가 참이면 `.ready`에서 기존 SwiftUI Home 디자인의 서버
 Home(`Home/ServerHomeView.swift`)으로 들어갑니다. PASS·얼굴 미완료는
 Formation 진입을 막지 않습니다(매칭 게이트). 제한·미성년 계정은 일반
-Formation Home에 들어가지 못하고 기존 제한 안내·탈퇴 경로를 유지합니다.
+Formation Home에 들어가지 못하고, 가입 완료 상태에서는 최소 안전
+기능(팀원 차단·신고·목록·팀 나가기)만 열리며 탈퇴·로그아웃 경로를
+유지합니다.
 
 - `Networking/FormationAPI.swift`: 초대·팀·조건·안전·인박스·관계 사진
   API 27행(전송 연산 28개)의 typed client와 DTO, 오류 매핑
@@ -113,7 +115,14 @@ Formation Home에 들어가지 못하고 기존 제한 안내·탈퇴 경로를 
   목록이 권위 있는 빈 상태이고, 조회 실패 시에는 마지막 서버
   투영과 실패·재시도를 표시합니다. 구버전 로컬 캐시 항목은 읽지
   않습니다.
-- 조건·안전 화면(E1c)은 아직 연결되지 않아 진입점이 없습니다.
+- 조건·안전 화면(E1c)이 연결됐습니다: 팀 상세에서 조건
+  작성·승인·반려(신규 제출만 Q2 최소값 강제, 미확정 재시도는 시간
+  경과로 막지 않음), 팀 상대 차단·신고(Q1 사유 5종, 차단과 독립),
+  나 탭 차단 목록·해제·내 신고, 제한 계정 최소 안전 화면
+  (`RestrictedSafetyStore`, domain accountId는 `identity_context`
+  바인딩, 일반 Home Store 강제 생성 없음)입니다. 모든 mutation은
+  공유 journal 엔진(`FormationMutationRunner`)의 동일 계약을
+  따릅니다.
   Demo 상태(`AppStore`)는 서버 Home에 들어가지 않으며 Release
   fail-closed 경계는 그대로입니다.
 

@@ -321,3 +321,40 @@ E1b의 BACKEND_FIX_REQUIRED(수락자 waiting 재발견 경로 부재, 계약
   종료 제거·실패 유지·계정 전환). mock/CI는 실제 HTTP·provider·
   staging·device 검증이 아니며, SAFE-R2D-08·INV-R2A-01/02 이관과
   R2/B4/B6/Gate 경계는 그대로다.
+
+## 9. R2-E-1c 조건·안전 연결 (2026-12-23)
+
+기준선 main `9102821`(PR #105 병합). E1-6 조건 절반과 E1-7을
+구현한다. backend·migration·Expo·workflow 변경 없음,
+BACKEND_FIX_REQUIRED 신규 없음(제한 계정 domain accountId는 기존
+`identity_context` capability로 바인딩; 삭제 대기·revoked는 반환이
+거부되고 안전 기능도 거부 대상이라 Store를 만들지 않는다).
+
+- 공통: `performMutation` journal 엔진을
+  `Networking/FormationMutationRunner.swift`로 추출해 일반 Home과
+  제한 안전 Store가 동일 계약(PR #101/#102)을 공유한다. slot·payload
+  규약은 계약 §4.5 표가 정본이다.
+- 조건: `FormationFlowStore.saveCondition/decideCondition/
+  loadCondition/retryDecideCondition` + `ServerConditionView`.
+  신규 제출만 Q2 최소값·지역 코드·서버 날짜 범위를 강제하고,
+  미확정 동일 payload 재시도는 시간 경과로 막지 않는다. base
+  version CAS 조정은 team_profile_save와 같은 규칙이다.
+  `applied`는 R4까지 null이며 승인≠매칭 시작을 화면에 명시한다.
+- 안전: 차단 성공 시 팀·waiting·inbox·조건·사진 투영을 무효화하고
+  재조회한다(.016 waiting 서버 복원 유지, stale 재노출 없음).
+  신고는 Q1 taxonomy 클라이언트 강제, 차단과 독립, 원문 비영속.
+  진입점은 서버 인가 관계뿐이다.
+- 제한 계정: `RestrictedSafetyStore`(targets·block·unblock·
+  report·목록·leave)와 `RestrictedSafetyView`. 가입 완료
+  restricted/underage만 개방하고 일반 Formation·Home Store는
+  만들지 않는다. 로그아웃·계정 전환·늦은 응답 격리와 journal
+  보존(Owner Decision B)은 일반 흐름과 동일하다.
+- 검증: `FormationConditionSafetyTests`(mock transport) +
+  제한 라우팅 테스트. 실제 HTTP·simulator E2E·시각 회귀·provider·
+  staging·device는 R2-F/R8 범위로 NOT_RUN을 유지한다. F-05/06/08/
+  10/12/15/17/18/21/23의 실제 스택 판정은 R2-F에서 수행하며
+  mock PASS로 대체하지 않는다.
+- 이관 유지: SAFE-R2D-08, INV-R2A-01/02, 신고 서버 taxonomy
+  강제(R-36/B4), waiting·종료 관계 차단·신고 관계 게이트(계약
+  §7.2), decide 미확정 중 version 교체 시 slot fail-closed(P2).
+  R2 `LOCAL_COMPLETE`, B4/B6 완료, Gate GO 선언이 아니다.

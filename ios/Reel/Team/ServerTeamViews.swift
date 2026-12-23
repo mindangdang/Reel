@@ -1,11 +1,10 @@
 import SwiftUI
 
-// Server-backed team detail (R2-E-1b): partner projection, team
-// profile CAS edit, and leave. Condition editing/approval and
-// safety (block/report) entry points are E1c and intentionally
-// absent here; the condition state is shown read-only from the
-// server projection so the team screen does not claim a match or
-// escrow state that does not exist yet.
+// Server-backed team detail (R2-E-1b + E1c entry points): partner
+// projection, team profile CAS edit, condition write/approve/reject,
+// block/report for the authorized Team partner, and leave. The team
+// screen never claims a match or escrow state that does not exist
+// yet (`applied` is null until R4).
 
 struct ServerTeamDetailView: View {
     @Bindable var store: FormationHomeStore
@@ -20,6 +19,8 @@ struct ServerTeamDetailView: View {
     @State private var profileRevision = 0
     @State private var profileLoaded = false
     @State private var asksLeave = false
+    @State private var asksBlock = false
+    @State private var showsReport = false
     /// See ServerInviteCreateView: after relaunch the unconfirmed
     /// payload exists only as a journal digest, so fields accept
     /// re-entry of the identical values (journal refuses changes).
@@ -51,6 +52,7 @@ struct ServerTeamDetailView: View {
                 partnerCard(team)
                 profileCard(team)
                 conditionCard(team)
+                if partnerUserRef(team) != nil { safetyCard(team) }
                 leaveCard
             } else if loadFailure != nil {
                 ContentUnavailableView {
@@ -72,6 +74,23 @@ struct ServerTeamDetailView: View {
                             titleVisibility: .visible) {
             Button(tr("팀 나가기"), role: .destructive) { Task { await leave() } }
             Button(tr("취소"), role: .cancel) {}
+        }
+        .confirmationDialog(
+            partner?.nickname.map { tr("\($0) 님을 차단할까요?") }
+                ?? tr("팀원을 차단할까요?"),
+            isPresented: $asksBlock, titleVisibility: .visible) {
+            Button(tr("차단하기"), role: .destructive) {
+                Task { await block() }
+            }
+            Button(tr("취소"), role: .cancel) {}
+        } message: {
+            Text(tr("차단하면 팀이 해체되고 서로 다시 만나지 않아요."))
+        }
+        .sheet(isPresented: $showsReport) {
+            if let target = team.flatMap(partnerUserRef) {
+                ServerReportSheet(store: store, targetUserRef: target,
+                                  teamId: teamId, nickname: partner?.nickname)
+            }
         }
         .announcesWarning(notice)
     }
@@ -144,8 +163,76 @@ struct ServerTeamDetailView: View {
                 Text(tr("약속 조건")).font(.headline)
                 Text(conditionStatus(team))
                     .font(.subheadline).foregroundStyle(.secondary)
+                NavigationLink {
+                    ServerConditionView(store: store, teamId: teamId,
+                                        partnerNickname: partner?.nickname)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(tr("조건 정하기·확인하기"))
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
             }
         }
+    }
+
+    /// Block/report entry for the server-authorized Team partner
+    /// only (Q5). The target userRef comes from the team projection;
+    /// no search or arbitrary identifier can reach this card.
+    @ViewBuilder private func safetyCard(_ team: FormationTeam) -> some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(tr("안전")).font(.headline)
+                if let target = partnerUserRef(team) {
+                    FormationUnknownNotice(
+                        flow: flow, slot: FormationFlowStore.Slot.block(target),
+                        retryTitle: tr("차단 같은 요청으로 다시 확인")) {
+                        Task { await block() }
+                    }
+                }
+                HStack(spacing: 4) {
+                    WaitAction(symbol: "", title: tr("신고하기")) {
+                        showsReport = true
+                    }
+                    WaitAction(symbol: "", title: tr("차단하기")) {
+                        asksBlock = true
+                    }
+                    .disabled(partnerUserRef(team).map {
+                        flow.isBusy(FormationFlowStore.Slot.block($0))
+                            || flow.hasUnknownOutcome(
+                                FormationFlowStore.Slot.block($0))
+                    } ?? true)
+                }
+                Text(tr("신고와 차단은 별개예요. 신고해도 상대에게 알려지지 않아요."))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func partnerUserRef(_ team: FormationTeam) -> UUID? {
+        team.members?.first { !$0.isMe }?.userRef
+            ?? store.activeTeams.first { $0.teamId == teamId }?.partnerUserRef
+    }
+
+    private func block() async {
+        guard let team, let target = partnerUserRef(team) else { return }
+        notice = nil
+        do {
+            _ = try await flow.blockUser(targetUserRef: target, teamId: teamId)
+            Haptic.success()
+            dismiss()
+        } catch let failure as FormationFailure {
+            let slot = FormationFlowStore.Slot.block(target)
+            notice = flow.hasUnknownOutcome(slot) ? nil : failure.userMessage
+            if failure.requiresRefresh { await load() }
+        } catch { notice = FormationFailure.generic.userMessage }
     }
 
     private var leaveCard: some View {

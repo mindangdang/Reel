@@ -24,6 +24,7 @@ struct LocalOnboardingRoot: View {
                     // Server Home carries its own sign-out/withdrawal in
                     // the Me tab; keep the onboarding toolbar off it.
                     if controller.stage != .login && controller.stage != .loading &&
+                        controller.safetyStore == nil &&
                         !(controller.stage == .ready && controller.homeStore != nil) {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button("로그아웃") { clearCredentials(); controller.signOut() }
@@ -55,6 +56,9 @@ struct LocalOnboardingRoot: View {
         .onOpenURL { controller.queueInviteToken(from: $0) }
         .onChange(of: controller.homeStore?.sessionFailure) { _, failure in
             if let failure { controller.handleHomeSessionFailure(failure) }
+        }
+        .onChange(of: controller.safetyStore?.sessionFailure) { _, failure in
+            if let failure { controller.handleSafetySessionFailure(failure) }
         }
         .onChange(of: controller.stage) { _, stage in
             if stage == .ready { controller.processPendingHomeSessionFailure() }
@@ -315,7 +319,23 @@ struct LocalOnboardingRoot: View {
         }
     }
 
-    private var restricted: some View {
+    @ViewBuilder private var restricted: some View {
+        if let safetyStore = controller.safetyStore {
+            // Q6: registration-complete restricted/underage accounts
+            // get exactly the safety surface (minimal team targets,
+            // block/report/lists/leave) plus logout/withdrawal.
+            // General Formation stays unreachable from here.
+            RestrictedSafetyView(
+                store: safetyStore,
+                accountState: controller.status?.accountState ?? "restricted",
+                onWithdraw: { controller.prepareWithdrawal() },
+                onSignOut: { clearCredentials(); controller.signOut() })
+        } else {
+            restrictedGuidance
+        }
+    }
+
+    private var restrictedGuidance: some View {
         let requested = controller.status?.deletionRequested == true
         return OnboardingPage(title: requested ? "탈퇴 요청이 접수됐어요" : "계정 이용이 제한됐어요",
                               subtitle: requested ? "일반 서비스 이용은 중단됐어요. 물리적 삭제가 완료된 것은 아니에요." : "일반 서비스는 이용할 수 없어요. 재인증 후 탈퇴 요청은 가능해요.", progress: 0) {
@@ -324,6 +344,10 @@ struct LocalOnboardingRoot: View {
         } footer: {
             if !requested {
                 OnboardingPrimaryButton(title: "탈퇴 요청", isBusy: controller.busy) { controller.prepareWithdrawal() }
+                // A transient identity_context failure leaves the
+                // safety surface unbound; re-reading server state is
+                // the recovery path (no local state is trusted).
+                Button("서버 상태 새로고침") { controller.refresh() }
             }
             Button("로그인 화면으로") { controller.signOut() }
         }
