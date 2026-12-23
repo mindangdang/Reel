@@ -34,6 +34,17 @@ final class LocalOnboardingController {
     /// Server-backed Home store; exists only while the server capability
     /// says registration is complete and Formation is allowed.
     private(set) var homeStore: FormationHomeStore?
+    /// Deep-link invite token held in memory only until Home is
+    /// ready; consumed once, cleared on logout/account switch, and
+    /// never persisted or logged (contract §5).
+    private(set) var pendingInviteToken: String?
+
+    func queueInviteToken(from url: URL) {
+        guard let token = InviteToken.extract(from: url) else { return }
+        pendingInviteToken = token
+    }
+
+    func consumePendingInviteToken() { pendingInviteToken = nil }
 
     private(set) var stage: LocalOnboardingStage = .loading
     private(set) var intent: RegistrationIntent?
@@ -133,6 +144,7 @@ final class LocalOnboardingController {
     /// invisible to any other account; it is erased only when the
     /// account itself is deleted.
     private func clearScreen(eraseJournalForAccountDeletion: Bool = false) {
+        pendingInviteToken = nil
         pendingHomeSessionFailure = nil
         homeStore?.purge()
         homeStore = nil

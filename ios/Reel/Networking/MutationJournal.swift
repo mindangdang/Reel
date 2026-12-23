@@ -291,4 +291,10 @@ final class MutationIntentTracker {
     func clearUnknownOutcomes() {
         unknownOutcomeSlots = []
     }
+
+    /// One slot's outcome was confirmed by explicit RPC-specific
+    /// reconciliation (server-contract proof, not a retry failure).
+    func clearUnknownOutcome(_ slot: String) {
+        unknownOutcomeSlots.remove(slot)
+    }
 }
