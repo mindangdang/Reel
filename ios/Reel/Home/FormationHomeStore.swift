@@ -297,7 +297,14 @@ final class FormationHomeStore {
 
     /// Runs one user-intent mutation with journal-backed idempotency:
     /// duplicate taps are dropped, an unknown outcome keeps the key for
-    /// the user's explicit retry, a confirmed outcome finishes the intent.
+    /// the user's explicit retry, and a confirmed outcome finishes the
+    /// intent. Confirmation means success (fresh apply or receipt
+    /// replay), a confirmed rejection of a FRESH intent, or an explicit
+    /// RPC-specific reconciliation — a retry of an unfinished intent
+    /// that fails, even with a domain rejection, confirms nothing
+    /// about the original dispatch (capability/state/version/
+    /// validation checks can precede the server receipt lookup), so
+    /// its journal entry and unknown-outcome mark are retained.
     /// `payload` must be the canonical form of exactly what `operation`
     /// sends. While an intent is unfinished, a changed payload for the
     /// same slot is refused as `unknownOutcome` without dispatching —
@@ -322,9 +329,9 @@ final class FormationHomeStore {
             mutations.end(slot, failure: .invalidState)
             throw FormationFailure.unknownOutcome
         }
-        let key: UUID
+        let intent: MutationJournal.Intent
         do {
-            key = try journal.key(slot, payload)
+            intent = try journal.intent(slot, payload)
         } catch is MutationJournalError {
             // Pending payload mismatch / corrupted journal / missing
             // HMAC key: fail closed as an unknown outcome so the UI
@@ -336,6 +343,7 @@ final class FormationHomeStore {
             mutations.end(slot, failure: .generic)
             throw FormationFailure.generic
         }
+        let key = intent.key
         do {
             let value = try await operation(key)
             mutations.end(slot, failure: nil)
@@ -349,7 +357,8 @@ final class FormationHomeStore {
             return value
         } catch let failure as FormationFailure where failure == .unauthenticated
             && generation != epoch {
-            mutations.end(slot, failure: failure)
+            mutations.end(slot, failure: failure,
+                          retainsUnknownOutcome: intent.isRetryOfUnfinishedIntent)
             throw failure
         } catch {
             // Cancellation mid-mutation is also an unknown outcome: the
@@ -357,14 +366,21 @@ final class FormationHomeStore {
             let failure = error is CancellationError
                 ? FormationFailure.unknownOutcome : FormationFailure(error)
             // After purge the store belongs to a dead session; do not
-            // leave an unknown-outcome mark behind for a later reuse.
-            // A late definitive domain rejection still finishes exactly
-            // this intent (conditional on its key). Auth, rate-limit,
-            // generic, idempotency-conflict, provider, and unknown
-            // outcomes keep the preserved entry: none of them confirms
-            // what happened to a previous unknown-outcome dispatch.
-            mutations.end(slot, failure: generation == epoch ? failure : nil)
-            if failure.isConfirmedRejection {
+            // leave an unknown-outcome mark behind for a later reuse
+            // (the preserved journal re-seeds it on the next
+            // same-account store). Only a confirmed rejection of a
+            // fresh intent finishes exactly this intent (conditional
+            // on its key): a retry rejection — capability, state,
+            // version, validation, reauthentication, or client-side
+            // validation before dispatch — can precede the server
+            // receipt lookup and proves nothing about the original
+            // dispatch, and auth/rate-limit/generic/idempotency-
+            // conflict/provider/unknown outcomes likewise keep the
+            // preserved entry.
+            mutations.end(slot, failure: generation == epoch ? failure : nil,
+                          retainsUnknownOutcome: intent.isRetryOfUnfinishedIntent)
+            if failure.finishesJournalIntent(
+                isRetryOfUnfinishedIntent: intent.isRetryOfUnfinishedIntent) {
                 journal.finish(slot, ifKey: key)
             }
             throw failure

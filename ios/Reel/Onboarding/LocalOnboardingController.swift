@@ -90,7 +90,8 @@ final class LocalOnboardingController {
         let slot = slot ?? rpc
         // A changed payload under an unfinished slot throws here and
         // nothing is dispatched (Owner Decision B).
-        let key = try journal.key(slot, body)
+        let intent = try journal.intent(slot, body)
+        let key = intent.key
         do {
             let response = try await api.mutate(rpc, body: body, token: token(epoch), key: key, as: type)
             // Confirmed success finishes exactly this intent even if
@@ -100,15 +101,21 @@ final class LocalOnboardingController {
             try check(epoch)
             return response
         } catch {
-            // A definitive server domain rejection confirms the
-            // outcome, so a corrected payload may proceed under a new
-            // key; conditional removal protects a newer intent
-            // journaled after re-login. Auth/configuration/rate-limit
-            // failures may precede dispatch or say nothing about a
-            // previous unknown outcome, and unknown outcomes (transport
-            // loss, 5xx, provider unavailable, cancellation) keep the
-            // preserved key for explicit same-payload retry.
-            if FormationFailure(error).isConfirmedRejection {
+            // Only a confirmed rejection of a FRESH intent finishes
+            // it, so a corrected payload may proceed under a new key;
+            // conditional removal protects a newer intent journaled
+            // after re-login. A retry of an unfinished intent that
+            // fails — capability, state, version, validation, or
+            // reauthentication checks can precede the server receipt
+            // lookup — proves nothing about the original dispatch and
+            // keeps the preserved key, as do auth/configuration/
+            // rate-limit failures and unknown outcomes (transport
+            // loss, 5xx, provider unavailable, cancellation). The
+            // intent then ends on a successful same-payload replay or
+            // the RPC-specific reconciliation in
+            // `reconcileOnboardingJournal`.
+            if FormationFailure(error).finishesJournalIntent(
+                isRetryOfUnfinishedIntent: intent.isRetryOfUnfinishedIntent) {
                 journal.finish(slot, ifKey: key)
             }
             throw error
@@ -328,28 +335,56 @@ final class LocalOnboardingController {
         }
     }
 
-    /// Server-projection reconciliation for onboarding slots whose
-    /// payload cannot be reconstructed after logout/relaunch (the
-    /// journal stores only a digest). Reload is serialized with
-    /// writes by `busy`, so no write for these slots is in flight:
+    /// Server-projection reconciliation for onboarding slots, only
+    /// where the server contract proves a late original commit cannot
+    /// duplicate or overwrite a newer intent. Reload is serialized
+    /// with writes by `busy`, but that only ends the client-side
+    /// attempt: an unknown-outcome request may still commit after
+    /// the projection read, so the projection alone is not proof.
     /// - `profile_save` carries an expected-revision CAS, so a
     ///   superseding save can never duplicate the original effect
     ///   (whichever commits first moves the revision; the other
     ///   conflicts). The fresh projection is the current revision.
-    /// - consent and candidate-photo disclosure are state sets whose
-    ///   current value the projection shows; a same-value late commit
-    ///   is idempotent and the original request has already ended
-    ///   client-side before this reload.
-    /// Finishing these slots here prevents a permanent payload-
-    /// mismatch deadlock after a committed-but-unconfirmed save.
+    /// - A consent intent whose payload matches neither granted
+    ///   value at the policy's CURRENT version was recorded against
+    ///   a superseded version: the server rejects stale versions
+    ///   before receipt lookup and effect, and current consent state
+    ///   is version-scoped, so that intent can neither apply now nor
+    ///   change current state. Finishing it prevents a permanent
+    ///   payload-mismatch deadlock after a version bump.
+    /// - Current-version consent and candidate-photo disclosure are
+    ///   state sets without CAS: a late original commit could
+    ///   overwrite a newer opposite set, so they are NOT finished
+    ///   here. They end on the user's explicit same-payload retry
+    ///   (receipt replay), which `saveConsents`/`setDisclosure`
+    ///   dispatch even when the value already matches the projection.
     /// Photo reserve/commit/delete payloads are reconstructible from
     /// the projection and keep their same-key retry instead.
     private func reconcileOnboardingJournal(consents: [OnboardingPolicy]) {
         guard let account else { return }
         let journal = LocalMutationJournal(defaults: defaults, account: account)
         journal.finish("profile_save")
-        journal.finish("candidate_photo_disclosure_set")
-        for policy in consents { journal.finish("consent:" + policy.id) }
+        let pending = journal.pendingSlots()
+        for policy in consents where pending.contains("consent:" + policy.id) {
+            let candidates = [true, false].map {
+                FoundationOnboardingAPI.Consent(
+                    p_policy_id: policy.id, p_version: policy.version, p_granted: $0)
+            }
+            // Fail closed: a journal that cannot be checked (corrupt
+            // or HMAC key missing) keeps the intent untouched.
+            var confirmable = false
+            var checkFailed = false
+            for candidate in candidates {
+                do {
+                    if try journal.matches("consent:" + policy.id, candidate) {
+                        confirmable = true
+                    }
+                } catch { checkFailed = true }
+            }
+            if !confirmable, !checkFailed {
+                journal.finish("consent:" + policy.id)
+            }
+        }
     }
 
     /// 가입 완료 + formationAllowed일 때만 서버 Home을 연다. PASS·얼굴
@@ -408,9 +443,16 @@ final class LocalOnboardingController {
     func saveConsents(_ selected: Set<String>) {
         guard let policies = intent?.consents, policies.filter(\.required).allSatisfy({ selected.contains($0.id) }) else { return }
         run { epoch in
+            // An unfinished consent intent is confirmed by explicitly
+            // re-submitting its value (receipt replay), so a pending
+            // slot dispatches even when it already matches the
+            // projection; without this the intent could never finish.
+            let pending = self.account.map {
+                LocalMutationJournal(defaults: self.defaults, account: $0).pendingSlots()
+            } ?? []
             for policy in policies {
                 let granted = selected.contains(policy.id)
-                if granted == policy.granted { continue }
+                if granted == policy.granted, !pending.contains("consent:" + policy.id) { continue }
                 let body = FoundationOnboardingAPI.Consent(p_policy_id: policy.id, p_version: policy.version, p_granted: granted)
                 let result = try await self.write("policy_consent_record", body, FoundationOnboardingAPI.Recorded.self, epoch, slot: "consent:" + policy.id)
                 guard result.recorded else { throw FoundationAPIError.invalidResponse }

@@ -755,14 +755,22 @@ enum FormationFailure: Error, Equatable, Sendable {
     /// Automatic retry is never allowed for rate limits; unknown outcomes
     /// may only be retried by the user with the original idempotency key.
     var allowsAutomaticRetry: Bool { false }
-    /// A definitive server domain rejection: this dispatch was
-    /// evaluated and not applied, so the journal intent is confirmed
-    /// finished and a corrected payload may proceed under a new key.
-    /// Everything else retains the preserved key — authentication or
-    /// token-provider failure may happen before dispatch and says
-    /// nothing about a previous unknown-outcome intent, rate limiting
-    /// does not confirm the original receipt, an idempotency conflict
-    /// proves a receipt exists whose effect is still unconfirmed, and
+    /// A definitive rejection of THIS dispatch: it was evaluated and
+    /// not applied. That finishes a FRESH journal intent (a corrected
+    /// payload may then proceed under a new key), but it does not
+    /// confirm a pre-existing unknown-outcome intent: capability
+    /// (accountRestricted / registrationIncomplete / forbidden),
+    /// state, version, validation, and reauthentication checks can
+    /// all run before the server consults the idempotency receipt —
+    /// `.007 invite_link_create` checks formation capability before
+    /// `receipt_lookup` — and client-side validation
+    /// (FormationClientError) runs before dispatch entirely. A retry
+    /// rejection therefore cannot prove the original dispatch was
+    /// not applied. Everything outside this set also retains the
+    /// preserved key — authentication or token-provider failure may
+    /// happen before dispatch, rate limiting does not confirm the
+    /// original receipt, an idempotency conflict proves a receipt
+    /// exists whose effect is still unconfirmed, and
     /// generic/unknown/provider outcomes may have committed.
     var isConfirmedRejection: Bool {
         switch self {
@@ -776,6 +784,14 @@ enum FormationFailure: Error, Equatable, Sendable {
              .providerUnavailable, .unknownOutcome, .generic:
             false
         }
+    }
+    /// Whether this failure finishes the journal intent. Only a
+    /// confirmed rejection of a fresh intent does; a retry of an
+    /// unfinished intent ends solely on a successful receipt replay
+    /// or an explicit RPC-specific reconciliation, never on the
+    /// current attempt's failure alone.
+    func finishesJournalIntent(isRetryOfUnfinishedIntent: Bool) -> Bool {
+        isConfirmedRejection && !isRetryOfUnfinishedIntent
     }
     var requiresRefresh: Bool {
         switch self {
@@ -1036,7 +1052,7 @@ struct FormationAPI: Sendable {
         // submission constraint (FormationConditionValidation), and the
         // server deliberately replays a same-key retry after its slot
         // has passed. Gating in the API layer would block that replay
-        // and finish the journal key as a confirmed failure.
+        // and block the same-key replay that confirms the intent.
         return try await mutate("team_condition_save",
                          ConditionSaveBody(p_team_id: teamId,
                                            p_expected_base_version: expectedBaseVersion,

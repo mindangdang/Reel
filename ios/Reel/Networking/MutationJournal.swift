@@ -126,32 +126,73 @@ struct MutationJournal {
         return key
     }
 
-    /// The key for one intent. The payload must be the canonical form
-    /// of exactly what the mutation will send (normalized values,
-    /// sorted set-like arrays, expected revision included): the digest
-    /// is the only payload identity that persists. Re-asking with the
-    /// same canonical payload returns the preserved key; asking with a
-    /// different payload while the intent is unfinished throws
-    /// `pendingPayloadMismatch` and leaves the entry untouched.
-    func key<Payload: Encodable>(_ slot: String, _ payload: Payload) throws -> UUID {
+    /// One journaled intent and whether it already existed unfinished
+    /// before this attempt. The distinction decides what a failure
+    /// proves: a confirmed rejection of a FRESH intent confirms that
+    /// dispatch was not applied, but the same rejection on a RETRY of
+    /// an unfinished intent confirms nothing about the original
+    /// dispatch — server capability/state checks can run before
+    /// `receipt_lookup` (e.g. `.007 invite_link_create` rejects a
+    /// restricted account before consulting the receipt), and
+    /// client-side validation runs before dispatch entirely. A retry
+    /// intent therefore ends only on a successful receipt replay or
+    /// an explicit RPC-specific reconciliation, never on the current
+    /// attempt's failure alone.
+    struct Intent {
+        let key: UUID
+        let isRetryOfUnfinishedIntent: Bool
+    }
+
+    private func digest<Payload: Encodable>(
+        _ payload: Payload, hasPendingEntries: Bool
+    ) throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        var saved = try entries()
         var material = Data(account.uuidString.utf8)
         material.append(try encoder.encode(payload))
-        let digest = Data(HMAC<SHA256>.authenticationCode(
-            for: material, using: try hmacKey(hasPendingEntries: !saved.isEmpty)))
+        return Data(HMAC<SHA256>.authenticationCode(
+            for: material, using: try hmacKey(hasPendingEntries: hasPendingEntries)))
             .base64EncodedString()
+    }
+
+    /// The intent for one dispatch. The payload must be the canonical
+    /// form of exactly what the mutation will send (normalized
+    /// values, sorted set-like arrays, expected revision included):
+    /// the digest is the only payload identity that persists.
+    /// Re-asking with the same canonical payload returns the
+    /// preserved key as a retry; asking with a different payload
+    /// while the intent is unfinished throws
+    /// `pendingPayloadMismatch` and leaves the entry untouched.
+    func intent<Payload: Encodable>(_ slot: String, _ payload: Payload) throws -> Intent {
+        var saved = try entries()
+        let digest = try digest(payload, hasPendingEntries: !saved.isEmpty)
         if let entry = saved[slot] {
             guard entry.digest == digest else {
                 throw MutationJournalError.pendingPayloadMismatch
             }
-            return entry.key
+            return Intent(key: entry.key, isRetryOfUnfinishedIntent: true)
         }
         let key = UUID()
         saved[slot] = Entry(digest: digest, key: key, createdAt: Date())
         try persist(saved)
-        return key
+        return Intent(key: key, isRetryOfUnfinishedIntent: false)
+    }
+
+    func key<Payload: Encodable>(_ slot: String, _ payload: Payload) throws -> UUID {
+        try intent(slot, payload).key
+    }
+
+    /// Whether the slot's unfinished intent carries exactly this
+    /// canonical payload, without minting or dispatching anything.
+    /// Used by RPC-specific reconciliation that must tell a
+    /// still-confirmable intent (payload matches a current candidate)
+    /// from one the server contract has superseded (no current
+    /// candidate matches). A missing entry is `false`; a corrupted
+    /// journal or missing HMAC key throws and fails closed.
+    func matches<Payload: Encodable>(_ slot: String, _ payload: Payload) throws -> Bool {
+        let saved = try entries()
+        guard let entry = saved[slot] else { return false }
+        return entry.digest == (try digest(payload, hasPendingEntries: true))
     }
 
     /// Confirmed outcome (success or definitive server rejection): the
@@ -209,13 +250,19 @@ final class MutationIntentTracker {
         return true
     }
 
-    func end(_ slot: String, failure: FormationFailure?) {
+    /// `retainsUnknownOutcome` is true when the attempt was a retry
+    /// of a pre-existing unfinished intent: even a confirmed
+    /// rejection of that attempt leaves the original outcome
+    /// unconfirmed, so the mark (and journal entry) must survive.
+    func end(_ slot: String, failure: FormationFailure?,
+             retainsUnknownOutcome: Bool = false) {
         inFlight.remove(slot)
         // Any failure that retains the journal entry (unknown outcome,
         // provider unavailable, auth/rate-limit/generic/idempotency
-        // conflict on a retry) keeps the unknown-outcome mark so the
-        // UI locks the payload until the intent is confirmed.
-        if let failure, !failure.isConfirmedRejection {
+        // conflict, or any failure of a retry) keeps the
+        // unknown-outcome mark so the UI locks the payload until the
+        // intent is confirmed.
+        if let failure, retainsUnknownOutcome || !failure.isConfirmedRejection {
             unknownOutcomeSlots.insert(slot)
         } else {
             unknownOutcomeSlots.remove(slot)
