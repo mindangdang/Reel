@@ -128,6 +128,7 @@ final class FormationHomeStore {
             }
         }
 
+        let removedAtStart = locallyRemovedEventIds
         let api = self.api
         async let teamsResult = capture { try await api.myTeams() }
         async let batchesResult = capture { try await api.inviteBatches() }
@@ -145,7 +146,9 @@ final class FormationHomeStore {
             uniqueKeysWithValues: (inbox.value ?? []).compactMap { event in
                 event.readAt.map { (event.eventId, $0) }
             })
-        let locallyRemoved = locallyRemovedEventIds
+        // Only removals confirmed during this refresh suppress the
+        // snapshot; a later refresh's server list is authoritative.
+        let locallyRemoved = locallyRemovedEventIds.subtracting(removedAtStart)
         apply(inboxOutcome, to: \.inbox) { result in
             result.events.compactMap { event in
                 if locallyRemoved.contains(event.eventId) { return nil }

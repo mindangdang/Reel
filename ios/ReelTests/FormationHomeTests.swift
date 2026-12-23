@@ -460,7 +460,8 @@ final class FormationHomeTests: XCTestCase {
                 idempotencyKey: UUID())
             XCTFail("expected transport failure")
         } catch let error as FoundationAPIError {
-            XCTAssertEqual(error, .transientTransport)
+            // Transport-level failure, not a client validation block.
+            XCTAssertEqual(FormationFailure(error), .unknownOutcome)
         }
         XCTAssertEqual(box.all.count, 1)
         XCTAssertEqual(box.all[0].url?.path, "/rest/v1/rpc/team_condition_save")
@@ -767,6 +768,10 @@ final class FormationHomeRoutingTests: XCTestCase {
                 case "/rest/v1/rpc/registration_intent_get":
                     data = try JSONEncoder().encode(Envelope(data: RegistrationIntent(
                         capability: capability, consents: [], profile: profile, missingItems: [])))
+                case "/rest/v1/rpc/identity_end_session":
+                    data = Data(#"{"data":{"revoked":true}}"#.utf8)
+                case "/auth/v1/logout":
+                    data = Data("{}".utf8)
                 case "/rest/v1/rpc/account_deletion_prepare":
                     data = Data("""
                     {"data":{"challengeId":"\(UUID().uuidString)",
