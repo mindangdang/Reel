@@ -143,13 +143,19 @@ final class LocalOnboardingController {
     /// mutation journal is preserved (Owner Decision B) and stays
     /// invisible to any other account; it is erased only when the
     /// account itself is deleted.
-    private func clearScreen(eraseJournalForAccountDeletion: Bool = false) {
-        pendingInviteToken = nil
+    private func clearScreen(eraseJournalForAccountDeletion: Bool = false,
+                             preserveInviteToken: Bool = false) {
+        // A deep-link token queued before login must survive that
+        // login (contract §4.2: explicit accept after signup/login);
+        // logout, restriction, and account switch still drop it.
+        if !preserveInviteToken { pendingInviteToken = nil }
         pendingHomeSessionFailure = nil
         homeStore?.purge()
         homeStore = nil
         if eraseJournalForAccountDeletion, let account {
             LocalMutationJournal(defaults: defaults, account: account).eraseForAccountDeletion()
+            defaults.removeObject(
+                forKey: "reel.foundation.waiting." + account.uuidString)
         }
         account = nil
         intent = nil
@@ -259,7 +265,7 @@ final class LocalOnboardingController {
     func signIn(email: String, password: String) {
         guard !busy, email.lowercased().hasSuffix("@example.invalid") else { return }
         generation = UUID()
-        clearScreen()
+        clearScreen(preserveInviteToken: true)
         route(.loading)
         run(reconcile: false) { epoch in
             do {

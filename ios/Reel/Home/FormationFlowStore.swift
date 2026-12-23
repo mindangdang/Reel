@@ -56,6 +56,14 @@ import Observation
 /// re-query. When the server count exceeds the locally known waiting
 /// acceptances, `hasUnrestorableWaiting` surfaces that gap instead
 /// of inventing state.
+/// Local refusal, never dispatched: the entered payload does not
+/// match the unconfirmed intent's journal digest (relaunch re-entry
+/// of a different value). The fields stay editable so the identical
+/// payload can be re-entered; nothing was sent.
+enum FormationFlowError: Error, Equatable {
+    case payloadMismatch
+}
+
 @MainActor
 @Observable
 final class FormationFlowStore {
@@ -73,7 +81,7 @@ final class FormationFlowStore {
     /// screens; purged with the session and when a relation ends.
     private(set) var photoData: [UUID: Data] = [:]
 
-    private var busySlots: Set<String> = []
+    private var busySlots: [String: Int] = [:]
     private var unknownSlots: Set<String> = []
     private var waitingSequence = 0
 
@@ -115,7 +123,7 @@ final class FormationFlowStore {
         }
     }
 
-    func isBusy(_ slot: String) -> Bool { busySlots.contains(slot) }
+    func isBusy(_ slot: String) -> Bool { (busySlots[slot] ?? 0) > 0 }
     func hasUnknownOutcome(_ slot: String) -> Bool { unknownSlots.contains(slot) }
 
     private func syncUnknownSlots() {
@@ -203,6 +211,12 @@ final class FormationFlowStore {
                     uncacheWaitingBatch(batchId)
                 } else {
                     failure = mapped
+                    // Keep the last server projection visible next to
+                    // the failure instead of dropping the row.
+                    if let previous = waitingAcceptances.first(
+                        where: { $0.inviteBatchId == batchId }) {
+                        restored.append(previous)
+                    }
                 }
             }
         }
@@ -262,6 +276,20 @@ final class FormationFlowStore {
 
     func purgePhotos() { photoData = [:] }
 
+    /// Session purge: drop every flow projection and photo. The
+    /// account-namespaced waiting batch cache and mutation journal
+    /// are preserved for same-account restore (IDs/digests only,
+    /// invisible to other accounts); account deletion erases them.
+    func purge() {
+        waitingAcceptances = []
+        waitingFailure = nil
+        acceptancesByBatch = [:]
+        acceptancesFailure = [:]
+        photoData = [:]
+        unknownSlots = []
+        waitingSequence += 1
+    }
+
     // MARK: Mutation plumbing
 
     private struct EmptyPayload: Encodable {}
@@ -286,9 +314,18 @@ final class FormationFlowStore {
         operation: @escaping @Sendable (FormationAPI, UUID) async throws -> Value
     ) async throws -> Value {
         guard let home else { throw FormationFailure.unauthenticated }
-        busySlots.insert(slot)
+        // Identify a payload mismatch locally before dispatch so the
+        // UI can keep the fields editable for identical re-entry
+        // instead of treating it as a dispatched unknown outcome.
+        let journal = MutationJournal(defaults: home.defaults, account: home.accountId)
+        if journal.pendingSlots().contains(slot),
+           (try? journal.matches(slot, payload)) != true {
+            throw FormationFlowError.payloadMismatch
+        }
+        busySlots[slot, default: 0] += 1
         defer {
-            busySlots.remove(slot)
+            busySlots[slot, default: 1] -= 1
+            if busySlots[slot] == 0 { busySlots[slot] = nil }
             syncUnknownSlots()
         }
         let api = home.api
@@ -381,6 +418,69 @@ final class FormationFlowStore {
         return result
     }
 
+    // MARK: Unknown-outcome retry identification
+
+    /// The unconfirmed respond action is identified by journal
+    /// digest, never by probing: probing a second candidate after a
+    /// stale-mark refusal would dispatch it as a fresh intent.
+    /// Returns nil when no pending intent matches (already
+    /// confirmed elsewhere); nothing is dispatched then.
+    func retryRespond(token: String) async throws -> FormationAcceptance? {
+        guard let home else { throw FormationFailure.unauthenticated }
+        let slot = Slot.respond(token: token)
+        let journal = MutationJournal(defaults: home.defaults, account: home.accountId)
+        for action in [InviteRespondAction.accept, .decline] {
+            let payload = RespondPayload(token: token, action: action.rawValue)
+            if (try? journal.matches(slot, payload)) == true {
+                return try await respond(token: token, action: action)
+            }
+        }
+        await home.refresh()
+        await refreshWaiting()
+        return nil
+    }
+
+    func retryRespondMember(invitationId: UUID) async throws -> FormationAcceptance? {
+        guard let home else { throw FormationFailure.unauthenticated }
+        let slot = Slot.respondMember(invitationId)
+        let journal = MutationJournal(defaults: home.defaults, account: home.accountId)
+        for action in [InviteRespondAction.accept, .decline] {
+            let payload = RespondMemberPayload(invitationId: invitationId,
+                                               action: action.rawValue)
+            if (try? journal.matches(slot, payload)) == true {
+                return try await respondMember(invitationId: invitationId, action: action)
+            }
+        }
+        await home.refresh()
+        await refreshWaiting()
+        return nil
+    }
+
+    /// Same digest identification for manage actions: only the
+    /// matching candidate is dispatched, so a stale unknown mark
+    /// can never turn a retry tap into a different fresh action
+    /// (e.g. reissue rotating a live link token).
+    func retryManage(batchId: UUID, invitationId: UUID?) async throws -> FormationManageResult? {
+        guard let home else { throw FormationFailure.unauthenticated }
+        let slot = Slot.manage(invitationId: invitationId, batchId: batchId)
+        let journal = MutationJournal(defaults: home.defaults, account: home.accountId)
+        let candidates: [InviteManageAction] = invitationId == nil
+            ? [.closeUnselected, .cancelBatch]
+            : [.resend, .reissue, .cancelInvitation]
+        for action in candidates {
+            let payload = ManagePayload(action: action.rawValue, batchId: batchId,
+                                        invitationId: invitationId,
+                                        expectedRevision: nil)
+            if (try? journal.matches(slot, payload)) == true {
+                return try await manage(action: action, batchId: batchId,
+                                        invitationId: invitationId,
+                                        expectedRevision: nil)
+            }
+        }
+        await home.refresh()
+        return nil
+    }
+
     // MARK: Batch management / selection
 
     @discardableResult
@@ -434,17 +534,49 @@ final class FormationFlowStore {
         }
     }
 
+    /// `expectedRevision` is the current server revision. When an
+    /// unconfirmed intent exists (including after relaunch, where
+    /// only its digest survives), the original expected revision is
+    /// identified by digest over candidate revisions: a match below
+    /// the current revision proves the original dispatch can no
+    /// longer apply (CAS stale) and reconciles the journal without
+    /// dispatching; a match at the current revision retries the
+    /// identical payload; no match is a local payload mismatch and
+    /// nothing is dispatched.
     @discardableResult
     func saveTeamProfile(teamId: UUID, name: String, intro: String?,
                          expectedRevision: Int) async throws -> FormationTeam {
+        guard let home else { throw FormationFailure.unauthenticated }
+        let slot = Slot.teamProfile(teamId)
+        let journal = MutationJournal(defaults: home.defaults, account: home.accountId)
+        var dispatchRevision = expectedRevision
+        if journal.pendingSlots().contains(slot) {
+            var matched: Int?
+            for candidate in stride(from: expectedRevision, through: 0, by: -1) {
+                let payload = TeamProfilePayload(
+                    teamId: teamId, name: name, intro: intro,
+                    expectedRevision: candidate)
+                if (try? journal.matches(slot, payload)) == true {
+                    matched = candidate
+                    break
+                }
+            }
+            guard let matched else { throw FormationFlowError.payloadMismatch }
+            if matched != expectedRevision {
+                return try await reconcileTeamProfile(
+                    teamId: teamId, name: name, intro: intro,
+                    expectedRevision: matched)
+            }
+            dispatchRevision = matched
+        }
         let payload = TeamProfilePayload(teamId: teamId, name: name, intro: intro,
-                                         expectedRevision: expectedRevision)
-        let result = try await run(slot: Slot.teamProfile(teamId), payload: payload) { api, key in
+                                         expectedRevision: dispatchRevision)
+        let result = try await run(slot: slot, payload: payload) { api, key in
             try await api.saveTeamProfile(teamId: teamId, name: name, intro: intro,
-                                          expectedRevision: expectedRevision,
+                                          expectedRevision: dispatchRevision,
                                           idempotencyKey: key)
         }
-        await home?.refresh()
+        await home.refresh()
         return result.team
     }
 

@@ -446,8 +446,8 @@ final class FormationFlowTests: XCTestCase {
         XCTAssertEqual(keys[0], keys[1])
     }
 
-    // E1B-09: leave unknown outcome retries with the same key; a
-    // fresh confirmed rejection finishes the intent for a new try.
+    // E1B-09: leave unknown outcome retries with the same key and
+    // finishes on the disbanded reprojection.
     func testLeaveUnknownOutcomeAndFreshRejection() async throws {
         let box = FlowRequestBox()
         let script = FlowScript()
@@ -544,4 +544,175 @@ final class FormationFlowTests: XCTestCase {
             XCTAssertNotNil(renderer.cgImage)
         }
     }
+
+    // E1B-12 (review P1): a stale unknown mark with no journal entry
+    // must not turn a retry tap into a different fresh action.
+    // Digest identification dispatches nothing when no candidate
+    // payload matches a pending intent.
+    func testStaleMarkRetryDispatchesNothing() async throws {
+        let box = FlowRequestBox()
+        let store = try makeStore(defaults: freshDefaults()) { request in
+            box.append(request)
+            if let response = try self.hydration(request) { return response }
+            return try flowHTTP(request, 200, self.acceptanceJSON())
+        }
+        store.mutations.seedUnknownOutcomes([
+            FormationFlowStore.Slot.respond(token: tokenA),
+            FormationFlowStore.Slot.manage(invitationId: invitationId, batchId: batchId),
+        ])
+        let respondResult = try await store.flow.retryRespond(token: tokenA)
+        XCTAssertNil(respondResult)
+        let manageResult = try await store.flow.retryManage(
+            batchId: batchId, invitationId: invitationId)
+        XCTAssertNil(manageResult)
+        XCTAssertFalse(box.paths().contains("/rest/v1/rpc/invite_respond"))
+        XCTAssertFalse(box.paths().contains("/rest/v1/rpc/invite_manage"))
+        XCTAssertFalse(box.paths().contains("/functions/v1/invitation"))
+    }
+
+    // E1B-13 (review P1): after relaunch, an unknown profile save
+    // with expectedRevision > 0 is identified by digest over
+    // candidate revisions; a moved server revision reconciles it
+    // without dispatch, and a different re-entry is refused locally.
+    func testTeamProfileRelaunchRevisionIdentification() async throws {
+        let box = FlowRequestBox()
+        let defaults = freshDefaults()
+        let handler: @Sendable (URLRequest) async throws -> (Data, URLResponse) = { request in
+            box.append(request)
+            if let response = try self.hydration(request) { return response }
+            switch request.url?.path {
+            case "/rest/v1/rpc/team_profile_save":
+                throw FoundationAPIError.transientTransport
+            case "/rest/v1/rpc/team_detail":
+                return try flowHTTP(request, 200, """
+                {"data":{"team":{"teamId":"\(self.teamId.uuidString)","state":"active",
+                "revision":1,"createdAt":"2026-12-23T00:00:00+00:00",
+                "sourceBatchId":null,"sourceAcceptanceId":null,"members":[],
+                "partnerProfileSummary":{"nickname":"지우","photoRef":null},
+                "teamProfile":{"name":"우리 팀","intro":null,"revision":3,
+                "updatedBy":"\(self.invitationId.uuidString)",
+                "updatedAt":"2026-12-23T01:00:00+00:00"},
+                "teamCondition":null,"disbandedAt":null}}}
+                """)
+            default:
+                return try flowHTTP(request, 404,
+                                    #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
+        }
+        let store = try makeStore(defaults: defaults, handler: handler)
+        do {
+            _ = try await store.flow.saveTeamProfile(
+                teamId: teamId, name: "우리 팀", intro: nil, expectedRevision: 2)
+            XCTFail("expected unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        // Relaunch: only the digest survives; current revision is 3.
+        let relaunched = try makeStore(defaults: defaults, handler: handler)
+        do {
+            _ = try await relaunched.flow.saveTeamProfile(
+                teamId: teamId, name: "다른 팀", intro: nil, expectedRevision: 3)
+            XCTFail("different re-entry must be refused locally")
+        } catch FormationFlowError.payloadMismatch {
+            // Expected: nothing dispatched, journal retained.
+        }
+        XCTAssertEqual(box.paths().filter { $0 == "/rest/v1/rpc/team_profile_save" }.count, 1)
+        XCTAssertFalse(MutationJournal(defaults: defaults, account: accountId)
+            .pendingSlots().isEmpty)
+
+        let reconciled = try await relaunched.flow.saveTeamProfile(
+            teamId: teamId, name: "우리 팀", intro: nil, expectedRevision: 3)
+        XCTAssertEqual(reconciled.teamProfile?.revision, 3)
+        XCTAssertEqual(box.paths().filter { $0 == "/rest/v1/rpc/team_profile_save" }.count, 1,
+                       "CAS reconciliation must not dispatch")
+        XCTAssertTrue(MutationJournal(defaults: defaults, account: accountId)
+            .pendingSlots().isEmpty)
+    }
+
+    // E1B-14 (review P1): a deep-link token queued before login
+    // survives signIn so the respond sheet can open at Home, and is
+    // dropped on sign-out.
+    func testDeepLinkTokenSurvivesSignIn() async throws {
+        let account = UUID()
+        let catalog = InterestCategory.all.flatMap(\.items)
+        let environment = try FoundationAPIEnvironment(
+            baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")),
+            publicKey: "sb_publishable_mock")
+        struct Envelope<T: Encodable>: Encodable { let data: T }
+        let capability = IdentityCapability(
+            accountId: account, authTier: "user", registrationComplete: true,
+            passStatus: "not_started", faceStatus: "not_started", accountState: "normal",
+            profileAllowed: true, formationAllowed: true, matchingEligible: false,
+            missingItems: [])
+        let profile = FoundationProfile(
+            nickname: "합성", intro: "합성 테스트 프로필", region: "마포구",
+            age: nil, gender: nil, verifiedAge: nil, verifiedGender: nil,
+            candidatePhotoDisclosure: true, revision: 1,
+            interestIds: ["coffee", "book", "run"], photoId: nil, pendingPhotoId: nil)
+        let controller = try LocalOnboardingController(
+            environment: environment,
+            transport: { request in
+                let path = try XCTUnwrap(request.url?.path)
+                let data: Data
+                switch path {
+                case "/auth/v1/token":
+                    data = try JSONSerialization.data(withJSONObject: [
+                        "access_token": "synthetic", "refresh_token": "refresh",
+                        "expires_at": Date().addingTimeInterval(3600).timeIntervalSince1970,
+                        "user": ["id": account.uuidString]])
+                case "/auth/v1/logout":
+                    data = Data("{}".utf8)
+                case "/rest/v1/rpc/account_status_get":
+                    data = Data(#"{"data":{"accountState":"normal","deletionRequested":false}}"#.utf8)
+                case "/rest/v1/rpc/identity_ensure_account", "/rest/v1/rpc/identity_context":
+                    data = try JSONEncoder().encode(Envelope(data: capability))
+                case "/rest/v1/rpc/interest_catalog":
+                    data = try JSONEncoder().encode(Envelope(data: catalog))
+                case "/rest/v1/rpc/policy_consent_get":
+                    data = Data(#"{"data":[]}"#.utf8)
+                case "/rest/v1/rpc/profile_get":
+                    data = try JSONEncoder().encode(Envelope(data: profile))
+                case "/rest/v1/rpc/registration_intent_get":
+                    data = try JSONEncoder().encode(Envelope(data: RegistrationIntent(
+                        capability: capability, consents: [], profile: profile, missingItems: [])))
+                case "/rest/v1/rpc/my_teams":
+                    data = Data(#"{"data":{"teams":[],"activeCount":0,"limit":4,"waitingChoiceCount":0,"waitingSelectionCount":0}}"#.utf8)
+                case "/rest/v1/rpc/invite_batches":
+                    data = Data(#"{"data":{"batches":[]}}"#.utf8)
+                case "/rest/v1/rpc/formation_inbox_list":
+                    data = Data(#"{"data":{"events":[]}}"#.utf8)
+                case "/rest/v1/rpc/identity_end_session":
+                    data = Data(#"{"data":{"revoked":true}}"#.utf8)
+                default:
+                    XCTFail("Unexpected path: " + path)
+                    throw FoundationAPIError.invalidResponse
+                }
+                return (data, try XCTUnwrap(HTTPURLResponse(
+                    url: XCTUnwrap(request.url), statusCode: 200,
+                    httpVersion: nil, headerFields: nil)))
+            },
+            store: FlowMemoryStore(),
+            defaults: freshDefaults())
+        controller.queueInviteToken(
+            from: try XCTUnwrap(URL(string: "reel://invite#invite_token=" + tokenA)))
+        XCTAssertEqual(controller.pendingInviteToken, tokenA)
+        controller.signIn(email: "synthetic@example.invalid", password: "synthetic")
+        for _ in 0..<400 where controller.busy {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(controller.busy)
+        XCTAssertEqual(controller.stage, .ready)
+        XCTAssertEqual(controller.pendingInviteToken, tokenA,
+                       "queued token must survive the login it preceded")
+        controller.consumePendingInviteToken()
+        XCTAssertNil(controller.pendingInviteToken)
+    }
 }
+
+private final class FlowMemoryStore: SessionStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var saved: AuthSession?
+    func load() throws -> AuthSession? { lock.withLock { saved } }
+    func save(_ session: AuthSession) throws { lock.withLock { saved = session } }
+    func clear() throws { lock.withLock { saved = nil } }
+

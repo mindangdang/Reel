@@ -188,9 +188,10 @@ struct ServerInviteCreateView: View {
         notice = nil
         do { createdLink = try await flow.createInviteLink() }
         catch let failure as FormationFailure {
-            // Unknown outcome keeps the same key; the notice above
-            // offers the explicit retry, not a fresh issuance.
-            notice = failure == .unknownOutcome ? nil : failure.userMessage
+            // While the intent is unconfirmed, a retry rejection is
+            // not a confirmed failure: only the unknown-outcome
+            // notice (same-key retry) is shown.
+            notice = flow.hasUnknownOutcome(linkSlot) ? nil : failure.userMessage
         } catch { notice = FormationFailure.generic.userMessage }
     }
 
@@ -202,8 +203,11 @@ struct ServerInviteCreateView: View {
         do {
             _ = try await flow.sendPhoneInvites(phones: targets)
             dismiss()
+        } catch FormationFlowError.payloadMismatch {
+            phonesPayloadKnown = false
+            notice = tr("이전 요청과 같은 번호로 입력해 주세요.")
         } catch let failure as FormationFailure {
-            notice = failure == .unknownOutcome ? nil : failure.userMessage
+            notice = flow.hasUnknownOutcome(phonesSlot) ? nil : failure.userMessage
         } catch { notice = FormationFailure.generic.userMessage }
     }
 }
@@ -313,16 +317,27 @@ struct ServerInviteRespondView: View {
         catch { previewFailure = .generic }
     }
 
-    /// The locked payload is the original action; the journal digest
-    /// decides which one it was, so retrying either action with the
-    /// wrong payload is refused without dispatch. Try accept first,
-    /// then decline only if the payload was refused locally.
+    /// The unconfirmed action is identified by journal digest in
+    /// the flow store; only the matching payload is dispatched, so
+    /// a stale unknown mark can never turn this tap into the
+    /// opposite fresh response.
     private func retryUnknown() async {
+        notice = nil
         await store.refresh()
-        await respond(.accept, isRetryProbe: true)
+        do {
+            if let token {
+                result = try await flow.retryRespond(token: token)
+            } else if let invitationId {
+                result = try await flow.retryRespondMember(invitationId: invitationId)
+            }
+            if result == nil { notice = tr("이전 응답이 이미 확인됐어요.") }
+        } catch let failure as FormationFailure {
+            notice = flow.hasUnknownOutcome(slot) ? nil : failure.userMessage
+            if failure.requiresRefresh { await store.refresh() }
+        } catch { notice = FormationFailure.generic.userMessage }
     }
 
-    private func respond(_ action: InviteRespondAction, isRetryProbe: Bool = false) async {
+    private func respond(_ action: InviteRespondAction) async {
         notice = nil
         do {
             if let token {
@@ -330,14 +345,10 @@ struct ServerInviteRespondView: View {
             } else if let invitationId {
                 result = try await flow.respondMember(invitationId: invitationId, action: action)
             }
+        } catch FormationFlowError.payloadMismatch {
+            notice = tr("이전 응답을 먼저 확인해 주세요.")
         } catch let failure as FormationFailure {
-            if isRetryProbe, failure == .unknownOutcome, action == .accept {
-                // Payload mismatch: the unconfirmed intent was a
-                // decline. Nothing was dispatched; retry that one.
-                await respond(.decline, isRetryProbe: true)
-                return
-            }
-            notice = failure == .unknownOutcome ? nil : failure.userMessage
+            notice = flow.hasUnknownOutcome(slot) ? nil : failure.userMessage
             if failure.requiresRefresh { await store.refresh() }
         } catch { notice = FormationFailure.generic.userMessage }
     }
@@ -431,7 +442,7 @@ struct ServerWaitingView: View {
             _ = try await flow.withdraw(current)
             dismiss()
         } catch let failure as FormationFailure {
-            notice = failure == .unknownOutcome ? nil : failure.userMessage
+            notice = flow.hasUnknownOutcome(slot) ? nil : failure.userMessage
             if failure.requiresRefresh {
                 await store.refresh()
                 await flow.refreshWaiting()
@@ -698,7 +709,9 @@ struct ServerBatchView: View {
             }
             await flow.refreshAcceptances(batchId: batchId)
         } catch let failure as FormationFailure {
-            notice = failure == .unknownOutcome ? nil : failure.userMessage
+            let slot = FormationFlowStore.Slot.manage(
+                invitationId: invitationId, batchId: batchId)
+            notice = flow.hasUnknownOutcome(slot) ? nil : failure.userMessage
             if failure.requiresRefresh {
                 await store.refresh()
                 await flow.refreshAcceptances(batchId: batchId)
@@ -706,45 +719,41 @@ struct ServerBatchView: View {
         } catch { notice = FormationFailure.generic.userMessage }
     }
 
-    /// A locked manage slot's original action is identified by the
-    /// journal payload digest: probing with a different payload is
-    /// refused locally without dispatch, so each candidate is tried
-    /// until the matching one replays.
+    /// The unconfirmed manage action is identified by journal
+    /// digest in the flow store; only the matching candidate is
+    /// dispatched (no probing of other actions).
     private func retryInvitationManage(
         _ batch: FormationInviteBatch, _ invitation: FormationInvitation
     ) async {
-        await store.refresh()
-        for action in [InviteManageAction.resend, .reissue, .cancelInvitation] {
-            if await probeManage(action, invitationId: invitation.invitationId,
-                                 revision: nil) { return }
-        }
+        await retryManage(invitationId: invitation.invitationId)
     }
 
     private func retryBatchManage(_ batch: FormationInviteBatch) async {
-        await store.refresh()
-        for action in [InviteManageAction.closeUnselected, .cancelBatch] {
-            if await probeManage(action, invitationId: nil,
-                                 revision: nil) { return }
-        }
+        await retryManage(invitationId: nil)
     }
 
-    private func probeManage(_ action: InviteManageAction, invitationId: UUID?,
-                             revision: Int?) async -> Bool {
+    private func retryManage(invitationId: UUID?) async {
+        notice = nil
+        await store.refresh()
         do {
-            let result = try await flow.manage(
-                action: action, batchId: batchId, invitationId: invitationId,
-                expectedRevision: revision)
-            if result.linkAvailable, let link = result.linkUrl { sharedLink = link }
-            await flow.refreshAcceptances(batchId: batchId)
-            return true
+            if let result = try await flow.retryManage(
+                batchId: batchId, invitationId: invitationId) {
+                if result.linkAvailable, let link = result.linkUrl {
+                    sharedLink = link
+                }
+                await flow.refreshAcceptances(batchId: batchId)
+            } else {
+                notice = tr("이전 요청이 이미 확인됐어요.")
+            }
         } catch let failure as FormationFailure {
-            if failure == .unknownOutcome { return false }
-            notice = failure.userMessage
-            return true
-        } catch {
-            notice = FormationFailure.generic.userMessage
-            return true
-        }
+            let slot = FormationFlowStore.Slot.manage(
+                invitationId: invitationId, batchId: batchId)
+            notice = flow.hasUnknownOutcome(slot) ? nil : failure.userMessage
+            if failure.requiresRefresh {
+                await store.refresh()
+                await flow.refreshAcceptances(batchId: batchId)
+            }
+        } catch { notice = FormationFailure.generic.userMessage }
     }
 
     private func choose(_ acceptance: FormationAcceptance) async {
@@ -753,7 +762,8 @@ struct ServerBatchView: View {
             _ = try await flow.choose(batchId: batchId,
                                       acceptanceId: acceptance.acceptanceId)
         } catch let failure as FormationFailure {
-            notice = failure == .unknownOutcome ? nil : failure.userMessage
+            let slot = FormationFlowStore.Slot.choose(acceptance.acceptanceId)
+            notice = flow.hasUnknownOutcome(slot) ? nil : failure.userMessage
             if failure.requiresRefresh {
                 await store.refresh()
                 await flow.refreshAcceptances(batchId: batchId)

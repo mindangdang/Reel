@@ -120,6 +120,11 @@ private struct ServerTeamsTab: View {
                             }
                             .buttonStyle(.plain)
                         }
+                        if store.flow.waitingFailure != nil {
+                            OnboardingCaption(
+                                text: tr("선택 대기 상태를 불러오지 못했어요."),
+                                isWarning: true)
+                        }
                         if store.flow.hasUnrestorableWaiting {
                             // BACKEND_FIX_REQUIRED: no accepter-side
                             // waiting projection exists to rediscover

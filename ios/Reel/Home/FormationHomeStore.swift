@@ -436,6 +436,6 @@ final class FormationHomeStore {
         // In-flight slots stay guarded until their operation ends;
         // only the unknown-outcome marks are session-scoped.
         mutations.clearUnknownOutcomes()
-        flow.purgePhotos()
+        flow.purge()
     }
 }

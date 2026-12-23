@@ -185,13 +185,14 @@ struct ServerTeamDetailView: View {
             let loaded = try await flow.teamDetail(teamId: teamId)
             team = loaded
             loadFailure = nil
+            // Always track the current server revision: after a
+            // relaunch it bounds the digest search for the original
+            // expected revision. Field values are only overwritten
+            // when no unconfirmed intent is waiting on them.
+            profileRevision = loaded.teamProfile?.revision ?? 0
             if !flow.hasUnknownOutcome(profileSlot) {
-                // A locked (unknown-outcome) profile intent keeps its
-                // exact payload in the fields; a reload must not
-                // overwrite it with the server projection.
                 profileName = loaded.teamProfile?.name ?? ""
                 profileIntro = loaded.teamProfile?.intro ?? ""
-                profileRevision = loaded.teamProfile?.revision ?? 0
             }
             profileLoaded = true
         } catch let failure as FormationFailure {
@@ -217,8 +218,11 @@ struct ServerTeamDetailView: View {
             profileName = saved.teamProfile?.name ?? name
             profileIntro = saved.teamProfile?.intro ?? intro
             profileRevision = saved.teamProfile?.revision ?? profileRevision
+        } catch FormationFlowError.payloadMismatch {
+            profilePayloadKnown = false
+            notice = tr("이전 요청과 같은 내용으로 입력해 주세요.")
         } catch let failure as FormationFailure {
-            notice = failure == .unknownOutcome ? nil : failure.userMessage
+            notice = flow.hasUnknownOutcome(profileSlot) ? nil : failure.userMessage
             if failure == .versionConflict {
                 // CAS reconciliation: if the reload proves the
                 // original intent can no longer apply, its journal
@@ -227,10 +231,10 @@ struct ServerTeamDetailView: View {
                     teamId: teamId, name: name, intro: intro.isEmpty ? nil : intro,
                     expectedRevision: profileRevision) {
                     team = reloaded
+                    profileRevision = reloaded.teamProfile?.revision ?? 0
                     if !flow.hasUnknownOutcome(profileSlot) {
                         profileName = reloaded.teamProfile?.name ?? ""
                         profileIntro = reloaded.teamProfile?.intro ?? ""
-                        profileRevision = reloaded.teamProfile?.revision ?? 0
                     }
                 }
             } else if failure.requiresRefresh {
@@ -245,7 +249,7 @@ struct ServerTeamDetailView: View {
             _ = try await flow.leaveTeam(teamId: teamId)
             dismiss()
         } catch let failure as FormationFailure {
-            notice = failure == .unknownOutcome ? nil : failure.userMessage
+            notice = flow.hasUnknownOutcome(leaveSlot) ? nil : failure.userMessage
             if failure.requiresRefresh { await load() }
         } catch { notice = FormationFailure.generic.userMessage }
     }
