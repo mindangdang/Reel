@@ -178,8 +178,10 @@ final class FormationFlowTests: XCTestCase {
         do {
             _ = try await store.flow.sendPhoneInvites(phones: ["010-9999-8888"])
             XCTFail("changed payload must be refused")
-        } catch let failure as FormationFailure {
-            XCTAssertEqual(failure, .unknownOutcome)
+        } catch FormationFlowError.payloadMismatch {
+            // Local refusal before dispatch: the journal digest does
+            // not match, so nothing is sent and the fields stay
+            // editable for identical re-entry (run() pre-check).
         }
         XCTAssertEqual(box.paths().filter { $0 == "/functions/v1/invitation" }.count,
                        dispatched, "payload change must not dispatch")
@@ -433,8 +435,9 @@ final class FormationFlowTests: XCTestCase {
                                             invitationId: invitationId,
                                             expectedRevision: nil)
             XCTFail("different action must be refused")
-        } catch let failure as FormationFailure {
-            XCTAssertEqual(failure, .unknownOutcome)
+        } catch FormationFlowError.payloadMismatch {
+            // Local refusal before dispatch: a different action under
+            // an unconfirmed slot never reaches the server.
         }
         XCTAssertEqual(box.paths().filter { $0 == "/rest/v1/rpc/invite_manage" }.count,
                        dispatched)

@@ -708,6 +708,8 @@ struct ServerBatchView: View {
                 sharedLink = link
             }
             await flow.refreshAcceptances(batchId: batchId)
+        } catch FormationFlowError.payloadMismatch {
+            notice = tr("이전 요청을 먼저 확인해 주세요.")
         } catch let failure as FormationFailure {
             let slot = FormationFlowStore.Slot.manage(
                 invitationId: invitationId, batchId: batchId)
