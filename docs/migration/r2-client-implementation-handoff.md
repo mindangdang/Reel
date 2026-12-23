@@ -290,3 +290,34 @@ E1A-P2-04(로그아웃 시 journal 삭제로 인한 미확정 key 유실)를 E1b
   확정해야 하는 P2 잔여다. 계정 삭제가 기기 밖에서 확정돼 제한
   상태로만 진입하고 계정 ID를 알 수 없는 경우, 보존 항목은 타
   계정에 노출·실행되지 않는 상태로 남는 것도 같은 잔여로 기록한다.
+
+## 8. Waiting 서버 복원 (.016, 2026-12-23)
+
+E1b의 BACKEND_FIX_REQUIRED(수락자 waiting 재발견 경로 부재, 계약
+§4.1)를 migration `.016` `invite_my_waiting()`으로 해소한다. E1c
+선행 구현이 아니며 조건 편집·승인, block/report 진입점은 포함하지
+않는다.
+
+- 서버: 본인의 살아 있는 waiting만 최소 DTO
+  `{acceptanceId,inviteBatchId,state,respondedAt,waitExpiresAt,
+  counterpartyProfileSummary}`로 반환한다. counterparty 요약은
+  `invite_wait_status` waiting 단계와 동일하고, terminal·차단 쌍·
+  닫힌 batch는 제외하며 빈 목록은 성공이다. 게이트는
+  `invite_wait_status`/`invite_withdraw`와 같은 formation 게이트로,
+  Q6 안전 예외는 확장하지 않는다. 만료 waiting은 조회 시 지연
+  전이+통지 1회. `my_teams.waitingSelectionCount`는 목록과 같은
+  술어로 정렬했다.
+- 클라이언트: `FormationAPI.myWaiting()` +
+  `FormationFlowStore.refreshWaiting()`가 서버 목록을 권위 있는
+  출처로 교체한다. 로컬 waiting 캐시는 쓰지도 읽지도 않으며
+  (구버전 항목 무시, 계정 삭제 시 정리만), 일시 실패는 마지막
+  투영+실패·재시도로 표시하고 빈/간격 상태를 만들지 않는다.
+  로그아웃·계정 전환 purge와 세대 검사가 행 누출을 막는다.
+  mutation journal 계약(§7)은 불변이다.
+- 검증: `tests/invitation-db.mjs` waiting recovery check(복수·
+  타 계정·종료·만료 경계·차단·닫힌 batch·게이트·grants·동시성),
+  `local.sh upgrade-waiting-recovery`(.015 seeded waiting),
+  Swift mock-transport E1B-03/04·WR-01~04(새 기기·재로그인·복수·
+  종료 제거·실패 유지·계정 전환). mock/CI는 실제 HTTP·provider·
+  staging·device 검증이 아니며, SAFE-R2D-08·INV-R2A-01/02 이관과
+  R2/B4/B6/Gate 경계는 그대로다.

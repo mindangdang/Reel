@@ -121,15 +121,17 @@ private struct ServerTeamsTab: View {
                             .buttonStyle(.plain)
                         }
                         if store.flow.waitingFailure != nil {
-                            OnboardingCaption(
-                                text: tr("선택 대기 상태를 불러오지 못했어요."),
-                                isWarning: true)
-                        }
-                        if store.flow.hasUnrestorableWaiting {
-                            // BACKEND_FIX_REQUIRED: no accepter-side
-                            // waiting projection exists to rediscover
-                            // this acceptance on a new device.
-                            waitingCard
+                            // Transient failure: the last server
+                            // projection stays visible above; never
+                            // an empty or gap state in its place.
+                            HStack(spacing: 8) {
+                                OnboardingCaption(
+                                    text: tr("선택 대기 상태를 불러오지 못했어요."),
+                                    isWarning: true)
+                                WaitAction(symbol: "", title: tr("다시 시도")) {
+                                    Task { await store.flow.refreshWaiting() }
+                                }
+                            }
                         }
                         ForEach(store.openBatches) { batch in
                             NavigationLink {
@@ -220,21 +222,6 @@ private struct ServerTeamsTab: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var waitingCard: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(tr("선택을 기다리고 있는 초대가 있어요"))
-                .font(.subheadline.weight(.semibold))
-            Text(tr("초대한 친구가 팀원을 정하면 알려 드려요"))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Color.primary.opacity(0.05),
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-
     private var addTeamCard: some View {
         NavigationLink {
             ServerInviteCreateView(store: store)
@@ -315,7 +302,7 @@ private struct ServerTeamRow: View {
 
 private struct ServerWaitingRow: View {
     @Bindable var store: FormationHomeStore
-    let acceptance: FormationAcceptance
+    let acceptance: FormationWaitingAcceptance
 
     var body: some View {
         HStack(spacing: 14) {
@@ -343,16 +330,8 @@ private struct ServerWaitingRow: View {
         return tr("받은 초대")
     }
 
-    private var status: String {
-        switch acceptance.state {
-        case .waiting: tr("선택을 기다리고 있어요")
-        case .selected: tr("팀이 됐어요")
-        case .withdrawn: tr("수락을 철회했어요")
-        case .declined: tr("초대를 거절했어요")
-        case .expired, .notSelected: tr("이번 초대는 마무리됐어요")
-        case .unknown: tr("상태를 확인하고 있어요")
-        }
-    }
+    // The server projection contains live waits only.
+    private var status: String { tr("선택을 기다리고 있어요") }
 }
 
 private struct ServerBatchRow: View {

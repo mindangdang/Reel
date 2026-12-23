@@ -154,6 +154,9 @@ final class LocalOnboardingController {
         homeStore = nil
         if eraseJournalForAccountDeletion, let account {
             LocalMutationJournal(defaults: defaults, account: account).eraseForAccountDeletion()
+            // Legacy pre-.016 waiting batch cache: never read any
+            // more (server projection restores), erased with the
+            // account so no stale IDs outlive it.
             defaults.removeObject(
                 forKey: "reel.foundation.waiting." + account.uuidString)
         }

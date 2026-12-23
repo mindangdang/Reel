@@ -73,9 +73,10 @@
 
 ## 1. API Contract Inventory
 
-소비 표면 총 **46개** = RPC 표면 44개(R1 19 + Formation/Inbox 13 +
-Team/Condition 8 + Safety 4; 이 중 TEAM-01/02는 Edge 전용이라 RPC 직접
-호출 불가) + Edge 2개(invitation, profile-photo).
+소비 표면 총 **48개** = RPC 표면 46개(R1 19 + Formation/Inbox 14 +
+Team/Condition 8 + Safety 5; 이 중 TEAM-01/02는 Edge 전용이라 RPC 직접
+호출 불가) + Edge 2개(invitation, profile-photo). `.015`의
+`safety_team_targets`와 `.016`의 `invite_my_waiting`을 포함한다.
 service_role 전용 `profile_photo_attest`는 클라이언트 소비 불가라 제외한다.
 핵심 범위 TEAM-01~12·COND-01~03·SAFETY-01~03 중 완전 미구현 **0개**,
 부분 구현 3개(§1.4). 근거는 migration `.001`~`.014` 최종 정의와
@@ -111,6 +112,7 @@ Idem `필수`=`p_idempotency_key` 필수.
 | TEAM-05 관리 | rpc/invite_manage (cancel 계열) / Edge `{action:"manage",manageAction:"resend"\|"reissue",batchId,invitationId,expectedRevision?,idempotencyKey}` | formation | `p_action:"cancel_invitation"\|"cancel_batch"\|"close_unselected"\|"resend"\|"reissue"`, batch/invitation id, `p_expected_revision?`(null이면 CAS 생략) | `{batches:[Batch],invitation?,linkUrl?,linkAvailable}` | resend/reissue는 secret 주입 때문에 **Edge 전용, RPC 직접 호출 불가**. resend 같은 토큰·3분 간격, reissue 토큰 회전(구 토큰 즉시 무효). 재시도 `linkUrl=null` | PT404, PT409 `VERSION_CONFLICT`/`INVALID_STATE`, 반환형 429 `RATE_LIMITED`/`INVITE_RESEND_TOO_SOON`, PT503 | 필수, canonical에 expectedRevision 포함 — 재시도 시 같은 값 필수 | `.014` 최종본 |
 | TEAM-06 | rpc/invite_acceptances | formation | `p_invite_batch_id` | `{acceptances:Acceptance[]}` respondedAt 오름차순 | 상한·pagination 없음, terminal 포함 전체. 조회 시 만료 waiting 지연 전이+통지(부작용 있는 읽기) | PT404, PT403 | 없음 | `.007` |
 | TEAM-08 | rpc/invite_wait_status | formation | `p_invite_batch_id` | Acceptance | 수락자 본인만. declined도 반환 | PT404, PT403 | 없음 | `.007` |
+| TEAM-08 목록 | rpc/invite_my_waiting | formation | 없음 | `{acceptances:WaitingAcceptance[]}` respondedAt 내림차순 | 수락자 본인의 살아 있는 waiting만. terminal·차단 쌍·닫힌 batch 제외, 빈 목록은 성공(PT404 아님), 상한·pagination 없음. 조회 시 만료 waiting 지연 전이+통지(부작용 있는 읽기). 제한·미성년 계정은 Q6 안전 예외에 포함되지 않아 invite_wait_status/withdraw와 같은 formation 게이트 거부 | PT401, PT403, PT404(revoked) | 없음 | `.016` |
 | 사진 | rpc/formation_photo_access | formation | `p_photo_id` | `{objectName}` | **직접 소비 금지** — 바이트는 Edge profile-photo 경유 | PT404 일괄, PT422 | 없음 | `.007` |
 | PUSH-02 대체 | rpc/formation_inbox_list | formation | `p_limit?` 기본·최대 100 | `{events:[{eventId,eventType,destinationKind:"invitation"\|"invitation_batch"\|"team",destinationId,createdAt,readAt?}]}` | cursor·unread 필터 없음. 관계 소멸 relation 통지는 제외, termination 통지는 유지. payload 본문 없음 — destination 재조회 구조 | PT403/404 | 없음 | `.013` |
 | PUSH-02 대체 | rpc/formation_inbox_mark_read | formation | `p_event_id` | `{read:true}` | 단건만. 이미 읽음이어도 성공 | PT404, 반환형 404(관계 소멸+revoke), PT422 | 없음(멱등) | `.013` |
@@ -126,7 +128,7 @@ Inbox eventType 전수: `formation.delivery.member_push`(invitation),
 | API ID | Endpoint | Auth | Request | Response (data) | Nullability·State | Error | Idem | Source |
 |---|---|---|---|---|---|---|---|---|
 | TEAM-07 | rpc/team_choose_teammate | formation | `p_invite_batch_id,p_acceptance_id,p_idempotency_key` | `{team:Team,myActiveTeamCount}` | waiting→selected, 다른 waiting 유지(다중 팀). 재시도는 활성+관계 유효 시 Team, 해체·차단·제한 시 Minimal 강등 | PT404, PT409 `INVALID_STATE`(배치 종료·만료·차단·상대 상한 위장), `ALREADY_SELECTED`, `DUPLICATE_TEAM`, `TEAM_LIMIT_REACHED`(본인 4개), PT403 `FORBIDDEN`(상대 formation 불가) | 필수, target=본인 | `.009` |
-| TEAM-09 | rpc/my_teams | formation | 없음 | `{teams:[{teamId,state:"active",stage:"active",revision,createdAt,partnerUserRef,partnerSummary,conditionState?,conditionVersion?}],activeCount,limit:4,waitingChoiceCount,waitingSelectionCount}` | 활성 팀만, 최대 4. 조건 미작성 팀은 conditionState/Version=null | PT403/404 | 없음 | `.011` 최종본 |
+| TEAM-09 | rpc/my_teams | formation | 없음 | `{teams:[{teamId,state:"active",stage:"active",revision,createdAt,partnerUserRef,partnerSummary,conditionState?,conditionVersion?}],activeCount,limit:4,waitingChoiceCount,waitingSelectionCount}` | 활성 팀만, 최대 4. 조건 미작성 팀은 conditionState/Version=null. `waitingSelectionCount`는 `invite_my_waiting` 목록 길이와 같은 술어(미만료·비차단·batch open)다 | PT403/404 | 없음 | `.011`/`.016` 최종본 |
 | TEAM-10 | rpc/team_detail | formation | `p_team_id` | `{team:Team}` | 활성 멤버만. 해체·비멤버·차단은 PT404 | PT404, PT422 | 없음 | `.009` |
 | TEAM-11 | rpc/team_profile_save | formation | `p_team_id,p_name(1–12 grapheme),p_intro?(≤30),p_expected_revision(미작성 0),p_idempotency_key` | `{team:Team}` | 양 멤버 편집, 상대에게 profile_updated 통지 | PT404, PT409 `VERSION_CONFLICT`, PT422 | 필수, 재시도는 현재 Team 재투영 | `.011` |
 | TEAM-12 | rpc/team_leave | formation | `p_team_id,p_idempotency_key` | `{team:Minimal(disbanded),myActiveTeamCount,preserved:{groupIds:[],appointmentIds:[]}}` | 상대 동의 불요. 이미 해체된 팀 재호출도 성공. preserved 빈 배열은 보존 증거 아님(TEAM-R2B-05). 제한 계정 탈퇴 예외는 R2-E Q6 확정, R2-E-0b 구현 전까지 현행 PT403 | PT404, PT403(제한, 0b 전) | 필수 | `.009` |
@@ -137,6 +139,7 @@ Inbox eventType 전수: `formation.delivery.member_push`(invitation),
 | SAFETY-02 | rpc/safety_unblock | formation | `p_target_user_ref,p_idempotency_key` | `{block:Block(unblocked)}` | 해제해도 종료된 초대·대기·팀·승인 복원 없음. 미차단 해제도 성공(현행). R2-E-0b에서 활성 본인 차단이 있을 때만 성공하고 그 외는 균일 PT404로 교체한다. 단 같은 idempotency key replay는 현재 상태 projection을 반환한다(응답 유실 복원 보존, 존재 oracle 제거, §7.1) | PT404, PT422, 반환형 429(실제 해제 시만) | 필수 | `.014` |
 | SAFETY-01 | rpc/safety_report_submit | formation | `p_target_user_ref,p_reason_code,p_context?({team_id}만),p_statement?(1–2000자),p_idempotency_key` | `{report:Report}` | 사유는 R2-E Q1 taxonomy 5종(`rude` 욕설 및 불쾌한 언행 / `fake` 허위 프로필 및 사칭 / `unsafe` 위협 및 안전 문제 / `spam` 광고 및 스팸 / `other` 기타) 중 1개 필수, 상세 설명 선택(`other`는 필수) — 클라이언트 검증 계약이다. **서버는 현재 형식(소문자 시작 1–64자)만 검증하며 taxonomy·other 상세 필수를 강제하지 않는다. 서버 강제는 별도 이관(R-36/B4)**. 신고만으로 차단·해체·제재·대상 통지 없음, 차단과 독립. 첨부·moderation 심사는 후속 범위. statement는 응답·receipt에 미포함 | PT404, PT422, 반환형 429 | 필수, 재시도는 같은 report 현재 상태 | `.013` |
 | SAFETY-03 | rpc/safety_blocks_reports | formation | 없음 | `{blocks:[{targetUserRef,nickname?,blockedAt}] 최신 100, reports:Report[] 최신 100}` | 본인이 차단한 사용자의 닉네임 표시 허용(R2-E Q4 확정), 이 projection 한정이며 사진·기타 프로필 정보 없음. 닉네임 허용이 다른 프로필 접근 권한으로 확대되지 않는다. pagination 없음, 신고에 대상·사유·statement 없음 | PT403/404 | 없음 | `.013` |
+| SAFETY-03 최소 팀 | rpc/safety_team_targets | formation | 없음 | `{teams:[{teamId,partnerUserRef,partnerNickname}]}` | 본인 활성 팀만, 정확히 3필드. 제한·미성년 계정도 Q6 예외로 조회 가능(일반 my_teams 복구 아님) | PT403/404 | 없음 | `.015` |
 
 ### 1.3 R1 소비 API (capability·profile·photo·account)
 
@@ -178,6 +181,7 @@ R2-E가 Home·게이트·사진에 소비하는 R1 API(RPC 19개 + Edge profile-
 - **Invitation**: `{inviteBatchId,invitationId,kind:"link"|"phone",revision,state,targetRef?(link면 null, phone이면 불투명 ref),expiresAt,dispatchState:"queued"|"sent"|"failed",dispatchAttempt,resendAvailableAt?,acceptanceId?,createdAt,respondedAt?}`. state ∈ `open|accepted|declined|cancelled|expired|withdrawn|not_selected|selected`. 전화번호·channel·회원 여부는 미노출.
 - **Batch**: `{inviteBatchId,kind,state,revision,invitations[],acceptancesCount,waitingAcceptancesCount(미만료 waiting만),expiresAt?,createdAt,closedAt?}`. state 투영 ∈ `open|closed|cancelled|expired`(DB는 open/closed/cancelled, 나머지는 조회 투영).
 - **Acceptance**: `{acceptanceId,inviteBatchId,invitationId,state,revision,respondedAt,waitExpiresAt?,terminalAt?,teamId?,inviterProfileSummary,accepterProfileSummary,counterpartyProfileSummary}` + 조건부 `duplicateWaiting:true`. state ∈ `waiting|declined|withdrawn|expired|not_selected|selected`.
+- **WaitingAcceptance** (`.016` 복원 최소 DTO): `{acceptanceId,inviteBatchId,state:"waiting",respondedAt,waitExpiresAt,counterpartyProfileSummary}` 정확히 6필드. counterparty 요약은 `invite_wait_status`의 waiting 단계 공개와 동일하며 invitationId·revision·terminal 필드·본인 요약·계정 ID·토큰·전화번호는 포함하지 않는다.
 - **Team**: `{teamId,state:"active",revision,createdAt,sourceBatchId,sourceAcceptanceId,members[2],partnerProfileSummary,teamProfile?,teamCondition?}`. 미작성은 `teamProfile=null`, `teamCondition=null`. Minimal은 두 형태다: 해체 시 `{teamId,state:"disbanded",disbandedAt}`, 차단·제한으로 강등된 활성 팀 재시도 시 `{teamId,state:"active"}`(disbandedAt 없음). 디코더는 둘 다 수용한다.
 - **ConditionSummary/Draft**: `{state:"awaiting_peer"|"approved"|"rejected",version,conditionVersionId,authorRef,myDecision,peerDecision}` + Draft는 schedule/activities/regionCode/anywhere/createdAt. 작성자 결정은 항상 approved, 상대 미결정은 null.
 - **Safety**: Block=`{targetUserRef,state:"blocked"|"unblocked",blockedAt?}`, Report=`{reportId,state,createdAt}`(상태 전이 writer 없음, 제출 시 `submitted` 고정).
@@ -333,9 +337,9 @@ dispatch 전이 시점을 정밀 표시하지 않는다(§0.2). 각 표의 Serve
 
 ### 4.1 Home
 
-구성 원본: `my_teams` + `invite_batches` + `formation_inbox_list` +
-`identity_context`. home_state API는 없으므로 클라이언트가 합성하되 각
-조각은 서버 투영 그대로다.
+구성 원본: `my_teams` + `invite_batches` + `invite_my_waiting` +
+`formation_inbox_list` + `identity_context`. home_state API는 없으므로
+클라이언트가 합성하되 각 조각은 서버 투영 그대로다.
 
 | 상태 | 허용 action | 금지 action | Server source | Navigation |
 |---|---|---|---|---|
@@ -343,25 +347,20 @@ dispatch 전이 시점을 정밀 표시하지 않는다(§0.2). 각 표의 Serve
 | 활성 Team 없음·대기 없음(empty) | 초대 만들기(링크/전화), 받은 초대 확인 | 팀 화면 진입 | activeCount=0, waitingChoice/SelectionCount=0, open batch 없음 | 초대 생성 화면 |
 | 활성 Team 1~4개 | 팀 선택·전환, 팀 상세, 새 초대(상한 미만 시) | 클라이언트 슬롯 생성 | my_teams.teams | 팀 상세 |
 | 선택 대기 수락 존재(waitingChoiceCount>0) | 수락자 목록, 팀원 선택 | 자동 선택 | invite_acceptances | 배치 상세 |
-| 선택 대기 중(waitingSelectionCount>0) | 대기 상태 확인, 철회 | 팀 확정 표시 | invite_wait_status | 대기 화면 |
+| 선택 대기 중(waitingSelectionCount>0) | 대기 상태 확인, 철회 | 팀 확정 표시 | invite_my_waiting | 대기 화면 |
 
-> **BACKEND_FIX_REQUIRED (E1b 검증, 2026-12-23)**: 수락자 waiting
-> 재발견 경로가 없다. `invite_wait_status`는 batchId를 요구하고,
-> `invite_batches`는 초대자 본인 배치만 반환하며, `my_teams`는
-> `waitingSelectionCount` 개수만 주고, 대기 중 수락자에게 도달하는
-> inbox 이벤트가 없다(`accepted`는 초대자에게, `selected`/
-> `not_selected`는 종료 시점에만 수락자에게). 따라서 재실행·
-> 재로그인은 같은 기기에 남은 batchId 캐시로만 복원되고, 새 기기·
-> 캐시 유실 시에는 대기 개수만 알 수 있어 철회 대상을 특정할 수
-> 없다. 최소 수정안: 수락자 본인의 waiting acceptance 목록
-> projection RPC(예: `invite_my_waiting` → Acceptance[] 또는
-> `my_teams`에 `waitingSelections:[{acceptanceId,inviteBatchId,
-> waitExpiresAt,counterpartyProfileSummary}]` 추가)를 Formation
-> 게이트·존재 비노출 규칙으로 제공한다. 그 전까지 클라이언트는
-> 계정 namespace 로컬 캐시(batchId만 저장, 토큰 저장 금지)로 같은
-> 기기 복원만 보장하고, 서버 개수와 식별 가능한 대기 수의 차이를
-> 화면에 표시한다. 이 공백은 E1b의 새 기기 waiting 복원 완료를
-> 막으며, R2 완료·Gate 주장의 근거가 되지 않는다.
+> **RESOLVED (`.016`, 2026-12-23)**: E1b 검증에서 발견한 수락자
+> waiting 재발견 공백(`invite_wait_status`는 batchId 요구,
+> `invite_batches`는 초대자 전용, `my_teams`는 개수만, 대기 중 inbox
+> 이벤트 없음)은 `invite_my_waiting` 목록 projection으로 해소됐다.
+> 재실행·재로그인·새 기기·캐시 유실 모두 로컬 캐시 없이 서버 목록이
+> 복원의 권위 있는 출처이며, 성공한 빈 목록은 살아 있는 대기가
+> 없음을 뜻한다. 클라이언트는 로컬 waiting 캐시를 쓰거나 읽지
+> 않고(구버전 캐시 항목은 무시, 계정 삭제 시에만 정리), 목록 조회가
+> 일시 실패하면 마지막 서버 투영과 실패·재시도를 표시할 뿐 빈
+> 상태나 개수 간격을 만들지 않는다. 철회·선택·만료·차단으로 끝난
+> 대기는 다음 성공 목록에서 사라진다. 이 해소가 R2 완료·B4/B6·
+> Gate 주장의 근거는 아니다.
 | 초대 batch 진행 중 | batch 상세, resend/reissue/cancel | 회원 여부 표시 | invite_batches | 배치 상세 |
 | Team 상한 도달(activeCount=4) | 기존 팀 관리, 초대 조회 | 새 팀 선택 시도 유도(limitWarning 안내) | activeCount/limit | 상한 안내 |
 | Error(부분 실패) | 재시도, 성공한 조각 표시 | 전체를 empty로 표시 | 조각별 오류 | 화면 유지 |
@@ -382,7 +381,7 @@ acceptance 조회로 구성하며, 로컬 tombstone만으로 사유를 단정하
 | 발송 실패(failed) | resend/reissue, cancel | 자동 무한 재전송 | dispatchState | 배치 상세 |
 | Invitation preview(valid) | 가입/로그인 후 명시 수락·거절 | 열람만으로 자동 수락 | invite_preview 닉네임만 | 수락 화면 |
 | Preview(expired/invalid) | 종료 안내 | 사유 구분(취소·차단 등) | state expired / INVITE_INVALID | 종료 화면 |
-| Accept 완료(waiting) | 대기 확인, 철회 | 팀 확정 표시 | invite_respond/wait_status | 대기 화면 |
+| Accept 완료(waiting) | 대기 확인, 철회 | 팀 확정 표시 | invite_respond/invite_my_waiting | 대기 화면 |
 | Decline 완료 | 종료 안내 | 같은 링크 재수락 | acceptance declined | 종료 화면 |
 | Waiting 보유 중 다른 초대 Decline | 해당 초대만 거절, 기존 waiting 화면 유지 | 기존 waiting 종료로 표시, 대기 만료·선택 권한 변경 표시 | 새 declined 기록+초대자 통지, 기존 waiting 불변(R2-E Q3) | 거절한 초대 종료 안내 후 기존 대기 화면으로 복귀 |
 | Waiting selection(초대자) | 수락자 목록·사진·검증 나이/성별 확인, 선택, batch 마감/취소 | 미선택자 사전 통지 표시 | invite_acceptances | 선택 화면 |

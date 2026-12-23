@@ -84,7 +84,7 @@ Formation 진입을 막지 않습니다(매칭 게이트). 제한·미성년 계
 Formation Home에 들어가지 못하고 기존 제한 안내·탈퇴 경로를 유지합니다.
 
 - `Networking/FormationAPI.swift`: 초대·팀·조건·안전·인박스·관계 사진
-  API 26행(전송 연산 27개)의 typed client와 DTO, 오류 매핑
+  API 27행(전송 연산 28개)의 typed client와 DTO, 오류 매핑
   (`FormationFailure`), 초대 토큰 fragment 처리. `formation_photo_access`는
   직접 호출하지 않고 사진 바이트는 profile-photo Edge로만 받습니다.
 - `Networking/MutationJournal.swift`: 사용자 의도당 idempotency key 하나를
@@ -107,13 +107,12 @@ Formation Home에 들어가지 못하고 기존 제한 안내·탈퇴 경로를 
   계약(신규 의도의 확정 거절만 종료, 미확정 의도는 동일 key·동일
   payload 재시도 또는 RPC별 조정으로만 종료)을 따르고, 미확정
   상태에서는 입력이 잠긴 채 명시적 재확인만 제공합니다.
-- 수락자 waiting 복원: `invite_wait_status`는 batchId가 필요하고
-  `invite_batches`는 초대자 전용, `my_teams`는 개수만 주며 대기 중
-  수락자에게 오는 inbox 이벤트가 없어, 새 기기에서는 서버 투영만으로
-  waiting을 재발견할 수 없습니다(BACKEND_FIX_REQUIRED, 계약 §4.1).
-  같은 기기 재실행·재로그인은 계정 namespace 로컬 캐시(batchId만,
-  토큰 아님)로 복원하고, 서버 개수보다 적게 식별되면 그 간격을
-  화면에 표시합니다.
+- 수락자 waiting 복원(.016): `invite_my_waiting`이 본인의 살아 있는
+  선택 대기만 최소 DTO로 반환하므로 재실행·재로그인·새 기기 모두
+  로컬 캐시 없이 서버 투영으로 복원합니다(계약 §4.1). 성공한 빈
+  목록이 권위 있는 빈 상태이고, 조회 실패 시에는 마지막 서버
+  투영과 실패·재시도를 표시합니다. 구버전 로컬 캐시 항목은 읽지
+  않습니다.
 - 조건·안전 화면(E1c)은 아직 연결되지 않아 진입점이 없습니다.
   Demo 상태(`AppStore`)는 서버 Home에 들어가지 않으며 Release
   fail-closed 경계는 그대로입니다.

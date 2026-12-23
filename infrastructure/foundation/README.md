@@ -46,6 +46,11 @@ capability and the minimal safety Team projection are in
 use `bash infrastructure/foundation/local.sh upgrade-r2e0b` for the
 `.014` to latest forward-upgrade check with pre-existing Teams, an
 approved condition, a block row and a restricted member.
+Accepter waiting recovery (`invite_my_waiting`, migration `.016`) is
+covered by `tests/invitation-db.mjs` in `local.sh test`; use
+`bash infrastructure/foundation/local.sh upgrade-waiting-recovery` for
+the `.015` to latest forward-upgrade check with a pre-existing live
+selection wait seeded before the upgrade.
 `pgcrypto` is the sole added extension; verify its installed version with
 `select extversion from pg_extension where extname='pgcrypto';` on the local DB.
 
