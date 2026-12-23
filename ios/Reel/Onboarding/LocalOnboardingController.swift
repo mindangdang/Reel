@@ -104,6 +104,19 @@ final class LocalOnboardingController {
         guard let account else { throw SessionFailure.authentication }
         let journal = LocalMutationJournal(defaults: defaults, account: account)
         let slot = slot ?? rpc
+        // Same account+slot dispatch exclusion as the Formation
+        // runner: a cancelled-but-still-running write from a dead
+        // session must not dispatch concurrently with its retry
+        // after re-login (journal finish + lost response would
+        // otherwise allow a new-key duplicate).
+        let dispatchOwner = UUID()
+        guard MutationDispatchRegistry.acquire(
+            account: account, slot: slot, owner: dispatchOwner)
+        else { throw FormationFailure.invalidState }
+        defer {
+            MutationDispatchRegistry.release(
+                account: account, slot: slot, owner: dispatchOwner)
+        }
         // A changed payload under an unfinished slot throws here and
         // nothing is dispatched (Owner Decision B).
         let intent = try journal.intent(slot, body)

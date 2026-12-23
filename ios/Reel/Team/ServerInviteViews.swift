@@ -648,6 +648,11 @@ struct ServerBatchView: View {
                               || !store.canAddTeam)
                 }
             }
+            if batch.state == .open, acceptance.state == .waiting,
+               !store.canAddTeam, store.teams.hasLoaded {
+                Text(tr("팀은 \(store.teamLimit)개까지 만들 수 있어요. 팀을 나가면 선택할 수 있어요."))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             FormationUnknownNotice(flow: flow, slot: slot,
                                    retryTitle: tr("같은 선택으로 다시 확인")) {
                 Task { await choose(acceptance) }

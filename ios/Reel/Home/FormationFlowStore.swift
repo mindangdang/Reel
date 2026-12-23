@@ -132,6 +132,11 @@ final class FormationFlowStore {
     private var waitingSequence = 0
     private var safetySequence = 0
     private var conditionSequence: [UUID: Int] = [:]
+    private var acceptancesSequence: [UUID: Int] = [:]
+    /// Bumped when a relation ends locally (block/leave/purge) so a
+    /// read that started before the eviction cannot resurrect its
+    /// acceptances, condition draft, or relation photo afterwards.
+    private var relationGeneration = 0
 
     init(home: FormationHomeStore) {
         self.home = home
@@ -267,17 +272,24 @@ final class FormationFlowStore {
 
     func refreshAcceptances(batchId: UUID) async {
         guard let home else { return }
+        acceptancesSequence[batchId, default: 0] += 1
+        let sequence = acceptancesSequence[batchId] ?? 0
         let epoch = home.flowGeneration
+        let relation = relationGeneration
         do {
             let result = try await home.api.inviteAcceptances(batchId: batchId)
-            guard home.flowGeneration == epoch else { return }
+            guard home.flowGeneration == epoch,
+                  acceptancesSequence[batchId] == sequence,
+                  relationGeneration == relation else { return }
             acceptancesByBatch[batchId] = result.acceptances
             acceptancesFailure[batchId] = nil
             await loadPhotos(for: result.acceptances.map(\.counterpartyProfileSummary))
         } catch is CancellationError {
             return
         } catch {
-            guard home.flowGeneration == epoch else { return }
+            guard home.flowGeneration == epoch,
+                  acceptancesSequence[batchId] == sequence,
+                  relationGeneration == relation else { return }
             acceptancesFailure[batchId] = FormationFailure(error)
         }
     }
@@ -292,13 +304,34 @@ final class FormationFlowStore {
         summary.photoRef.flatMap { photoData[$0] ?? home?.photo(for: summary) }
     }
 
+    /// A photoRef is cacheable only while some live projection
+    /// still references it (waiting row, acceptance row, or active
+    /// team partner). A fetch that lands after a block/leave
+    /// eviction must not re-add the ended relation's photo.
+    private func isPhotoRefLive(_ ref: UUID) -> Bool {
+        if waitingAcceptances.contains(
+            where: { $0.counterpartyProfileSummary.photoRef == ref }) {
+            return true
+        }
+        if acceptancesByBatch.values.contains(where: { rows in
+            rows.contains { $0.counterpartyProfileSummary.photoRef == ref }
+        }) {
+            return true
+        }
+        return home?.activeTeams.contains(
+            where: { $0.partnerSummary.photoRef == ref }) == true
+    }
+
     func loadPhotos(for summaries: [FormationProfileSummary]) async {
         guard let home else { return }
         let epoch = home.flowGeneration
+        let relation = relationGeneration
         for ref in Set(summaries.compactMap(\.photoRef)) where photoData[ref] == nil {
             do {
                 let data = try await home.api.profilePhotoData(photoRef: ref)
-                guard home.flowGeneration == epoch else { return }
+                guard home.flowGeneration == epoch,
+                      relationGeneration == relation else { return }
+                guard isPhotoRefLive(ref) else { continue }
                 photoData[ref] = data
             } catch is CancellationError {
                 return
@@ -333,6 +366,8 @@ final class FormationFlowStore {
         isLoadingSafety = false
         unknownSlots = []
         waitingSequence += 1
+        safetySequence += 1
+        relationGeneration += 1
     }
 
     // MARK: Mutation plumbing
@@ -613,10 +648,17 @@ final class FormationFlowStore {
     func teamDetail(teamId: UUID) async throws -> FormationTeam {
         guard let home else { throw FormationFailure.unauthenticated }
         let epoch = home.flowGeneration
+        let relation = relationGeneration
         do {
             let result = try await home.api.teamDetail(teamId: teamId)
             guard home.flowGeneration == epoch else {
                 throw FormationFailure.unauthenticated
+            }
+            // A block/leave confirmed while this read was in flight
+            // ends the relation; the pre-dissolution detail must
+            // not repopulate a surviving detail screen.
+            guard relationGeneration == relation else {
+                throw FormationFailure.unavailable
             }
             if let summary = result.team.partnerProfileSummary {
                 await loadPhotos(for: [summary])
@@ -706,6 +748,21 @@ final class FormationFlowStore {
             payload: LeavePayload(teamId: teamId)) { api, key in
             try await api.leaveTeam(teamId: teamId, idempotencyKey: key)
         }
+        // Local-first eviction, same as block: the dissolved team,
+        // its condition draft, and its relation photo leave the
+        // screen even if the refresh below fails transiently, and
+        // a pre-leave refresh snapshot cannot resurrect them.
+        let partnerPhotoRef = home?.activeTeams.first(
+            where: { $0.teamId == teamId })?.partnerSummary.photoRef
+        relationGeneration += 1
+        conditionByTeam[teamId] = nil
+        conditionLoadedTeams.remove(teamId)
+        conditionFailure[teamId] = .unavailable
+        conditionSequence[teamId, default: 0] += 1
+        home?.evictTeam(teamId: teamId)
+        if let partnerPhotoRef, !isPhotoRefLive(partnerPhotoRef) {
+            photoData[partnerPhotoRef] = nil
+        }
         await home?.refresh()
         return result
     }
@@ -743,7 +800,8 @@ final class FormationFlowStore {
             conditionFailure[teamId] = nil
             return result.draft
         } catch let failure as FormationFailure {
-            guard home.flowGeneration == epoch else { throw failure }
+            guard home.flowGeneration == epoch,
+                  conditionSequence[teamId] == sequence else { throw failure }
             if failure == .unavailable {
                 conditionByTeam[teamId] = nil
                 conditionLoadedTeams.remove(teamId)
@@ -752,7 +810,8 @@ final class FormationFlowStore {
             throw failure
         } catch {
             let failure = FormationFailure(error)
-            if home.flowGeneration == epoch {
+            if home.flowGeneration == epoch,
+               conditionSequence[teamId] == sequence {
                 conditionFailure[teamId] = failure
             }
             throw failure
@@ -1029,19 +1088,45 @@ final class FormationFlowStore {
             try await api.blockUser(targetUserRef: targetUserRef,
                                     idempotencyKey: key)
         }
-        if let teamId {
-            conditionByTeam[teamId] = nil
-            conditionLoadedTeams.remove(teamId)
-            conditionFailure[teamId] = nil
+        // The pending-action retry reconstructs no teamId from the
+        // journal slot; resolve the dissolved team from the live
+        // projection by partner userRef so its eviction is not
+        // skipped on that path.
+        let resolvedTeamId = teamId ?? home?.activeTeams.first(
+            where: { $0.partnerUserRef == targetUserRef })?.teamId
+        relationGeneration += 1
+        waitingSequence += 1
+        safetySequence += 1
+        // Condition cache clears wholesale (like acceptances and
+        // photos): when the dissolved teamId could not be resolved
+        // locally its draft cannot be singled out either. Other
+        // teams simply reload on next entry.
+        conditionByTeam = [:]
+        conditionLoadedTeams = []
+        if let resolvedTeamId {
+            conditionFailure[resolvedTeamId] = .unavailable
+            conditionSequence[resolvedTeamId, default: 0] += 1
         }
         acceptancesByBatch = [:]
         acceptancesFailure = [:]
         photoData = [:]
+        // Waiting rows carry no userRef, so the blocked party's row
+        // cannot be singled out: clear the whole set fail-closed.
+        // The refresh below restores unrelated waits from the
+        // server projection; if it fails, the failure shows next
+        // to no rows instead of a stale actionable row.
+        waitingAcceptances = []
+        waitingFailure = nil
+        hasLoadedWaiting = true
         // Evict locally before refreshing: a transient refresh
         // failure must not leave the blocked relation's team, inbox
         // destination, or photo on screen. The refresh then replaces
         // every projection with the server's authoritative set.
-        home?.evictBlockedTeam(teamId: teamId)
+        if let resolvedTeamId { home?.evictTeam(teamId: resolvedTeamId) }
+        // Partner tombstone regardless of resolution: covers the
+        // pending retry during the initial refresh, when no team
+        // row is loaded yet to resolve or evict.
+        home?.evictPartner(targetUserRef)
         if var lists = safetyLists,
            !lists.blocks.contains(where: { $0.targetUserRef == targetUserRef }) {
             lists = FormationSafetyLists(

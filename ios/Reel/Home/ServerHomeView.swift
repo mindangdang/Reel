@@ -141,9 +141,15 @@ private struct ServerTeamsTab: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        if store.canAddTeam {
-                            addTeamCard
-                        } else if store.teams.hasLoaded {
+                        // The invite surface stays reachable at the
+                        // team limit: issuing invites and responding
+                        // to a received link are contract-permitted
+                        // there (the server returns limitWarning),
+                        // and an unconfirmed create/send intent
+                        // needs its same-key retry entry. Only
+                        // choosing a teammate is gated by the limit.
+                        addTeamCard
+                        if !store.canAddTeam, store.teams.hasLoaded {
                             OnboardingCaption(text: tr("팀은 \(store.teamLimit)개까지 만들 수 있어요."))
                         }
                     }

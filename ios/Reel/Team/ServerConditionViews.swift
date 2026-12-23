@@ -259,6 +259,21 @@ struct ServerConditionView: View {
     }
 
     private var dayChoices: [String] {
+        Self.dayChoices(
+            today: Date(),
+            // An unconfirmed save must stay re-enterable identically
+            // after its slots pass or beyond the fresh horizon:
+            // the server replays the receipt regardless of the
+            // clock, but only for the exact original payload. A
+            // picker limited to the next 31 days would deadlock
+            // the slot once the original date leaves that window.
+            includeOutOfHorizon: flow.hasUnknownOutcome(saveSlot),
+            extraDays: Array(selectedDays)
+                + (draft?.schedule.days.map(\.date) ?? []))
+    }
+
+    static func dayChoices(today: Date, includeOutOfHorizon: Bool,
+                           extraDays: [String]) -> [String] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Seoul") ?? .current
         let formatter = DateFormatter()
@@ -266,18 +281,21 @@ struct ServerConditionView: View {
         formatter.timeZone = calendar.timeZone
         formatter.dateFormat = "yyyy-MM-dd"
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        let today = calendar.startOfDay(for: Date())
-        return (0..<31).compactMap { offset in
-            calendar.date(byAdding: .day, value: offset, to: today)
+        let start = calendar.startOfDay(for: today)
+        let offsets = includeOutOfHorizon ? Array(-366...366) : Array(0..<31)
+        var days = Set(offsets.compactMap { offset in
+            calendar.date(byAdding: .day, value: offset, to: start)
                 .map { formatter.string(from: $0) }
-        }
+        })
+        days.formUnion(extraDays)
+        return days.sorted()
     }
 
     @ViewBuilder private var dayPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(tr("되는 날")).font(.subheadline.weight(.semibold))
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                LazyHStack(spacing: 8) {
                     ForEach(dayChoices, id: \.self) { day in
                         let isOn = selectedDays.contains(day)
                         Button {
@@ -453,17 +471,15 @@ struct ServerConditionView: View {
 
     private func beginEditing() {
         if let draft {
-            // Past or beyond-horizon days cannot be deselected in
-            // the picker and would dead-end the editor (fresh
-            // validation rejects past slots): start from the days
-            // the picker can actually show.
-            let choices = Set(dayChoices)
-            let kept = draft.schedule.days.filter { choices.contains($0.date) }
-            selectedDays = Set(kept.map(\.date))
-            hoursByDay = Dictionary(uniqueKeysWithValues: kept.map {
-                ($0.date, Set($0.hourSlots))
-            })
-            focusedDay = kept.first?.date
+            // Keep every draft day: dayChoices always includes the
+            // selected/draft days, so past or beyond-horizon days
+            // stay visible and deselectable instead of being
+            // silently dropped (which would also make an
+            // unconfirmed save's identical payload unrecoverable).
+            selectedDays = Set(draft.schedule.days.map(\.date))
+            hoursByDay = Dictionary(uniqueKeysWithValues:
+                draft.schedule.days.map { ($0.date, Set($0.hourSlots)) })
+            focusedDay = draft.schedule.days.first?.date
             activities = draft.activities
             anywhere = draft.anywhere
             regionCode = draft.regionCode ?? ""

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import XCTest
 @testable import Reel
 
@@ -268,6 +269,61 @@ final class FormationIntegratedReviewTests: XCTestCase {
                       "pre-block snapshot must not resurrect the team")
     }
 
+    // P1 (privacy, re-review): pending-action block retry during
+    // the initial Home refresh, before any team row is loaded, so
+    // no teamId can be resolved locally. The partner tombstone
+    // must still stop the pre-block snapshot from resurrecting
+    // the dissolved team when the follow-up refresh fails.
+    func testPendingBlockDuringInitialRefreshDoesNotResurrectTeam() async throws {
+        let script = ReviewScript()
+        let gate = ReviewGate()
+        let store = try makeStore(defaults: freshDefaults()) { request in
+            switch request.url?.path {
+            case "/rest/v1/rpc/safety_block":
+                _ = script.attempt("block")
+                return try reviewHTTP(request, 200, self.blockJSON)
+            case "/rest/v1/rpc/my_teams":
+                switch script.attempt("teams") {
+                case 1:
+                    await gate.hold()
+                    return try reviewHTTP(request, 200,
+                                          self.myTeamsJSON(withTeam: true))
+                default:
+                    throw FoundationAPIError.transientTransport
+                }
+            case "/rest/v1/rpc/invite_my_waiting":
+                return try reviewHTTP(request, 200,
+                                      self.waitingJSON(withRow: false))
+            default:
+                if let response = try self.hydration(request) { return response }
+                return try reviewHTTP(request, 404,
+                    #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
+        }
+        let refreshTask = Task { @MainActor in await store.refresh() }
+        for _ in 0..<1000 where !(await gate.isWaiting) { await Task.yield() }
+        let gateReached = await gate.isWaiting
+        XCTAssertTrue(gateReached)
+        XCTAssertTrue(store.activeTeams.isEmpty, "team not loaded yet")
+
+        let blockTask = Task { @MainActor in
+            try await store.flow.blockUser(targetUserRef: partnerRef,
+                                           teamId: nil)
+        }
+        // Wait until the confirmed block's local eviction ran
+        // (hasLoadedWaiting flips there); its follow-up refresh
+        // queues behind the gated initial refresh.
+        for _ in 0..<10000 where !store.flow.hasLoadedWaiting {
+            await Task.yield()
+        }
+        XCTAssertTrue(store.flow.hasLoadedWaiting)
+        await gate.release()
+        _ = try await blockTask.value
+        await refreshTask.value
+        XCTAssertTrue(store.activeTeams.isEmpty,
+                      "pre-block snapshot must not resurrect the team")
+    }
+
     // P1 (privacy): a confirmed general team leave evicts the team
     // locally like a block does; a transient refresh failure must
     // not leave the dissolved team (and partner photo) on screen.
@@ -302,5 +358,74 @@ final class FormationIntegratedReviewTests: XCTestCase {
         _ = try await store.flow.leaveTeam(teamId: teamId)
         XCTAssertTrue(store.activeTeams.isEmpty,
                       "left team must not survive a failed refresh")
+    }
+
+    // P1 (journal): an unconfirmed condition save whose slots have
+    // passed must stay identically re-enterable. The fresh picker
+    // horizon is the next 31 days; with an unknown outcome the
+    // choices extend past/future and always include draft days.
+    func testConditionDayChoicesCoverUnknownOutcomeReentry() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
+        let today = calendar.date(
+            from: DateComponents(year: 2026, month: 12, day: 23, hour: 12))!
+        let fresh = ServerConditionView.dayChoices(
+            today: today, includeOutOfHorizon: false, extraDays: [])
+        XCTAssertEqual(fresh.first, "2026-12-23")
+        XCTAssertEqual(fresh.count, 31)
+        XCTAssertFalse(fresh.contains("2026-12-22"))
+
+        let retry = ServerConditionView.dayChoices(
+            today: today, includeOutOfHorizon: true,
+            extraDays: ["2027-06-01"])
+        XCTAssertTrue(retry.contains("2026-12-22"),
+                      "past original date must be re-enterable")
+        XCTAssertTrue(retry.contains("2027-06-01"))
+        XCTAssertEqual(retry, retry.sorted())
+        XCTAssertEqual(Set(retry).count, retry.count)
+    }
+
+    // P1 (integration): at the 4-team limit the invite-create
+    // surface stays reachable (limitWarning path + unknown-outcome
+    // retry entry). Render smoke at the limit; the card is no
+    // longer gated on canAddTeam.
+    func testHomeRendersAtTeamLimit() async throws {
+        let teams = (0..<4).map { index in
+            """
+            {"teamId":"11111111-1111-4111-8111-11111111111\(index)",
+            "state":"active","stage":"active","revision":1,
+            "createdAt":"2026-12-23T00:00:00+00:00",
+            "partnerUserRef":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb\(index)",
+            "partnerSummary":{"nickname":"지우\(index)","photoRef":null},
+            "conditionState":null,"conditionVersion":null}
+            """
+        }.joined(separator: ",")
+        let store = try makeStore(defaults: freshDefaults()) { request in
+            switch request.url?.path {
+            case "/rest/v1/rpc/my_teams":
+                return try reviewHTTP(request, 200, """
+                {"data":{"teams":[\(teams)],"activeCount":4,"limit":4,
+                "waitingChoiceCount":0,"waitingSelectionCount":0}}
+                """)
+            case "/rest/v1/rpc/invite_my_waiting":
+                return try reviewHTTP(request, 200,
+                                      self.waitingJSON(withRow: false))
+            default:
+                if let response = try self.hydration(request) { return response }
+                return try reviewHTTP(request, 404,
+                    #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
+        }
+        await store.refresh()
+        XCTAssertEqual(store.activeCount, 4)
+        XCTAssertFalse(store.canAddTeam)
+        let view = ServerHomeView(
+            store: store, profile: nil, capability: nil, myPhoto: nil,
+            onEditProfile: {}, onToggleDisclosure: { _ in },
+            onSignOut: {}, onWithdraw: {})
+        let renderer = ImageRenderer(
+            content: view.frame(width: 390, height: 844))
+        renderer.scale = 1
+        XCTAssertNotNil(renderer.cgImage)
     }
 }

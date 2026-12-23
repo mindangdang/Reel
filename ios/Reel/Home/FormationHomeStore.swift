@@ -63,6 +63,20 @@ final class FormationHomeStore {
     private var refreshTask: Task<Void, Never>?
     private var refreshQueued = false
     private var locallyRemovedEventIds: Set<UUID> = []
+    /// Teams dissolved by a confirmed block/leave, mapped to the
+    /// refresh sequence current at eviction. A refresh that started
+    /// before the eviction carries a pre-dissolution snapshot; its
+    /// late apply must not resurrect the team (or its inbox
+    /// destinations) when the queued follow-up refresh then fails.
+    /// A tombstone is dropped once a refresh that started after the
+    /// eviction has applied successfully.
+    private var evictedTeams: [UUID: Int] = [:]
+    /// Same tombstone keyed by partner userRef, for a confirmed
+    /// block whose team row was not loaded yet (pending-action
+    /// retry during the initial refresh): the teamId is unknown
+    /// locally, but the pre-block snapshot must still not
+    /// resurrect that partner's team.
+    private var evictedPartners: [UUID: Int] = [:]
 
     init(api: FormationAPI, accountId: UUID, defaults: UserDefaults = .standard,
          sessionGeneration: UUID? = nil) {
@@ -155,7 +169,38 @@ final class FormationHomeStore {
             await (teamsResult, batchesResult, inboxResult)
 
         guard generation == epoch, refreshSequence == sequence, !Task.isCancelled else { return }
-        apply(teamsOutcome, to: \.teams) { $0 }
+        // Filter teams evicted while this refresh was in flight:
+        // its snapshot predates the confirmed block/leave.
+        let staleEvictions = Set(evictedTeams.compactMap {
+            $0.value >= sequence ? $0.key : nil
+        })
+        let stalePartnerEvictions = Set(evictedPartners.compactMap {
+            $0.value >= sequence ? $0.key : nil
+        })
+        var snapshotEvictedTeamIds: Set<UUID> = []
+        apply(teamsOutcome, to: \.teams) { result in
+            guard !staleEvictions.isEmpty || !stalePartnerEvictions.isEmpty
+            else { return result }
+            let remaining = result.teams.filter {
+                !staleEvictions.contains($0.teamId)
+                    && !stalePartnerEvictions.contains($0.partnerUserRef)
+            }
+            snapshotEvictedTeamIds = Set(result.teams.map(\.teamId))
+                .subtracting(remaining.map(\.teamId))
+            return FormationMyTeamsResult(
+                teams: remaining,
+                activeCount: max(0, result.activeCount
+                    - (result.teams.count - remaining.count)),
+                limit: result.limit,
+                waitingChoiceCount: result.waitingChoiceCount,
+                waitingSelectionCount: result.waitingSelectionCount)
+        }
+        if case .success = teamsOutcome {
+            // This refresh started after those evictions, so its
+            // snapshot is authoritative for them.
+            evictedTeams = evictedTeams.filter { $0.value >= sequence }
+            evictedPartners = evictedPartners.filter { $0.value >= sequence }
+        }
         apply(batchesOutcome, to: \.batches) { $0.batches }
         // A markRead confirmed while this refresh was in flight must
         // not be undone by the older inbox snapshot; read state is
@@ -170,6 +215,11 @@ final class FormationHomeStore {
         apply(inboxOutcome, to: \.inbox) { result in
             result.events.compactMap { event in
                 if locallyRemoved.contains(event.eventId) { return nil }
+                if event.destinationKind == .team,
+                   staleEvictions.contains(event.destinationId)
+                    || snapshotEvictedTeamIds.contains(event.destinationId) {
+                    return nil
+                }
                 if event.readAt == nil, let readAt = localReadAt[event.eventId] {
                     return FormationInboxEvent(
                         eventId: event.eventId, eventType: event.eventType,
@@ -306,19 +356,33 @@ final class FormationHomeStore {
         }
     }
 
-    /// Local eviction after a confirmed block, before the
+    /// Local eviction after a confirmed block or leave, before the
     /// authoritative refresh: the dissolved team, its inbox
     /// destinations, and its relation photo leave the screen even
-    /// if the refresh then fails transiently. Waiting rows carry no
-    /// userRef, so they are replaced only by the server waiting
-    /// projection (with its failure shown), never guessed at.
-    func evictBlockedTeam(teamId: UUID?) {
-        guard let teamId else { return }
+    /// if the refresh then fails transiently, and a refresh that
+    /// started before the eviction cannot resurrect them from its
+    /// pre-dissolution snapshot (see `evictedTeams`).
+    func evictTeam(teamId: UUID) {
+        evictedTeams[teamId] = refreshSequence
+        evictTeams(knownIds: [teamId]) { $0.teamId == teamId }
+    }
+
+    /// Partner-keyed eviction for a confirmed block: records the
+    /// tombstone even when the team row was never loaded locally,
+    /// so a pre-block refresh snapshot cannot resurrect it.
+    func evictPartner(_ partnerUserRef: UUID) {
+        evictedPartners[partnerUserRef] = refreshSequence
+        evictTeams { $0.partnerUserRef == partnerUserRef }
+    }
+
+    private func evictTeams(knownIds: Set<UUID> = [],
+                            matching isEvicted: (FormationMyTeam) -> Bool) {
+        var evictedIds = knownIds
         if let result = teams.value {
-            let remaining = result.teams.filter { $0.teamId != teamId }
-            let removedRefs = Set(result.teams
-                .filter { $0.teamId == teamId }
-                .compactMap(\.partnerSummary.photoRef))
+            let remaining = result.teams.filter { !isEvicted($0) }
+            let removed = result.teams.filter(isEvicted)
+            evictedIds.formUnion(removed.map(\.teamId))
+            let removedRefs = Set(removed.compactMap(\.partnerSummary.photoRef))
             teams.value = FormationMyTeamsResult(
                 teams: remaining,
                 activeCount: max(0, result.activeCount
@@ -330,7 +394,8 @@ final class FormationHomeStore {
         }
         if let events = inbox.value {
             inbox.value = events.filter {
-                !($0.destinationKind == .team && $0.destinationId == teamId)
+                !($0.destinationKind == .team
+                    && evictedIds.contains($0.destinationId))
             }
         }
     }
@@ -381,6 +446,8 @@ final class FormationHomeStore {
         sessionFailure = nil
         refreshQueued = false
         locallyRemovedEventIds = []
+        evictedTeams = [:]
+        evictedPartners = [:]
         // In-flight slots stay guarded until their operation ends;
         // only the unknown-outcome marks are session-scoped.
         runner.purge()
