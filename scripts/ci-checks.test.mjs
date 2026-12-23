@@ -88,6 +88,10 @@ test('PR job plans are additive and unclassified inputs run Full CI', () => {
     ['ios/Reel/Shared/Navigation.swift', ['ios_app', 'ios_ui', 'ios_release'], ['full', 'native_extension']],
     ['ios/Reel/Assets.xcassets/ReelLogo.imageset/logo.png', ['ios_app', 'ios_ui', 'ios_release'], ['full']],
     ['ios/ReelTests/OnboardingModelTests.swift', ['ios_app'], ['full', 'static', 'ios_ui', 'ios_release']],
+    // A checker-only change must run the checker against the real
+    // Release bundle in the macOS job, not only its unit tests.
+    ['scripts/check-release-isolation.mjs', ['static', 'ios_app', 'ios_release'], ['full', 'ios_ui']],
+    ['scripts/check-release-isolation.test.mjs', ['static', 'ios_app', 'ios_release'], ['full', 'ios_ui']],
     ['ios/ReelUITests/OnboardingSmokeTests.swift', ['ios_app', 'ios_ui'], ['full', 'static', 'ios_release']],
     ['ios/docs/screenshots/example.jpg', [], ['static', 'ios_app']],
     ['frontend/plugins/reel-communication-notifications/ios/AvatarReference.swift', ['native_extension', 'database_needed'], ['full', 'ios_app']],
@@ -732,4 +736,28 @@ test('Suite diagnostics retain structured codes and never copy credential or fix
   assert.equal(failureDetails(new Error('Supabase migration failed', {
     cause: { stdout: 'SQLSTATE: 42703\nprivate_value=example', status: 1 },
   })), 'SQLSTATE 42703, exit/system code 1');
+});
+
+test('Formation upgrade chain covers every direct upgrade command', () => {
+  // A future upgrade-* command added to local.sh but not to the
+  // upgrade-formation-all chain (or the workflow) would silently not
+  // run in CI, recreating the PR #108 coverage gap.
+  const localSh = readFileSync(
+    join(import.meta.dirname, '..', 'infrastructure/foundation/local.sh'), 'utf8');
+  const commands = [...localSh.matchAll(/^ {2}(upgrade-[a-z0-9-]+)\)/gm)].map((m) => m[1]);
+  const chain = localSh.match(/for step in ([^;]+); do/)?.[1].trim().split(/\s+/) ?? [];
+  // Run individually by the Backend foundation workflow steps.
+  const individual = ['upgrade-r1a', 'upgrade-r1b', 'upgrade-r2-foundation'];
+  assert.deepEqual(
+    commands.filter((name) => name !== 'upgrade-formation-all').sort(),
+    [...individual, ...chain].sort());
+  const workflow = readFileSync(
+    join(import.meta.dirname, '..', '.github/workflows/backend-foundation.yml'), 'utf8');
+  for (const name of [...individual, 'upgrade-formation-all']) {
+    assert.ok(workflow.includes(`local.sh ${name}`), `workflow runs ${name}`);
+  }
+  const iosWorkflow = readFileSync(
+    join(import.meta.dirname, '..', '.github/workflows/ios-app.yml'), 'utf8');
+  assert.ok(iosWorkflow.includes('node scripts/check-release-isolation.mjs'),
+    'iOS workflow runs the Release isolation checker');
 });

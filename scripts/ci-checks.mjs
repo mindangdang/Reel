@@ -178,6 +178,15 @@ export function scopeFor(paths) {
       } else {
         full = true;
       }
+    } else if (path === 'scripts/check-release-isolation.mjs'
+      || path === 'scripts/check-release-isolation.test.mjs') {
+      // The Release isolation checker runs in the macOS job against the
+      // real Release bundle; a checker-only change must still exercise
+      // it there, not only in the static suite. UI tests cannot observe
+      // the checker, so ios_ui stays unselected.
+      checks.add('static');
+      checks.add('ios_app');
+      checks.add('ios_release');
     } else if (scriptStaticOnly.has(path)) {
       checks.add('static');
     } else if (path === 'scripts/cleanup-legacy.mjs' || path === 'scripts/legacy-fixture-plan.sql') {

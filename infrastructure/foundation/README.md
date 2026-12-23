@@ -51,6 +51,12 @@ covered by `tests/invitation-db.mjs` in `local.sh test`; use
 `bash infrastructure/foundation/local.sh upgrade-waiting-recovery` for
 the `.015` to latest forward-upgrade check with a pre-existing live
 selection wait seeded before the upgrade.
+Use `bash infrastructure/foundation/local.sh upgrade-formation-all` to run
+all six Formation direct upgrades (`upgrade-r2a`, `upgrade-r2b`,
+`upgrade-r2c`, `upgrade-r2d`, `upgrade-r2e0b`,
+`upgrade-waiting-recovery`) in predecessor order, each followed by the
+full `local.sh test` suite; the first failure stops the chain. CI runs
+this command in the Backend foundation workflow.
 `pgcrypto` is the sole added extension; verify its installed version with
 `select extversion from pg_extension where extname='pgcrypto';` on the local DB.
 
