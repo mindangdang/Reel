@@ -9,7 +9,7 @@ permissions:
 jobs:
   foundation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
@@ -43,6 +43,7 @@ jobs:
           bash infrastructure/foundation/local.sh test
           bash infrastructure/foundation/local.sh upgrade-r2-foundation
           bash infrastructure/foundation/local.sh test
+          bash infrastructure/foundation/local.sh upgrade-formation-all
       - name: Stop isolated baseline
         if: always()
         run: bash infrastructure/foundation/local.sh stop
