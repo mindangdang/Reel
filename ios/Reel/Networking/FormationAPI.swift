@@ -755,6 +755,28 @@ enum FormationFailure: Error, Equatable, Sendable {
     /// Automatic retry is never allowed for rate limits; unknown outcomes
     /// may only be retried by the user with the original idempotency key.
     var allowsAutomaticRetry: Bool { false }
+    /// A definitive server domain rejection: this dispatch was
+    /// evaluated and not applied, so the journal intent is confirmed
+    /// finished and a corrected payload may proceed under a new key.
+    /// Everything else retains the preserved key — authentication or
+    /// token-provider failure may happen before dispatch and says
+    /// nothing about a previous unknown-outcome intent, rate limiting
+    /// does not confirm the original receipt, an idempotency conflict
+    /// proves a receipt exists whose effect is still unconfirmed, and
+    /// generic/unknown/provider outcomes may have committed.
+    var isConfirmedRejection: Bool {
+        switch self {
+        case .accountRestricted, .registrationIncomplete, .unavailable,
+             .versionConflict, .inviteInvalid, .inviteExpired,
+             .alreadyResponded, .teamLimitReached, .duplicate,
+             .invalidState, .validation, .forbidden,
+             .reauthenticationRequired:
+            true
+        case .unauthenticated, .idempotencyConflict, .rateLimited,
+             .providerUnavailable, .unknownOutcome, .generic:
+            false
+        }
+    }
     var requiresRefresh: Bool {
         switch self {
         case .versionConflict, .unavailable, .invalidState, .duplicate,

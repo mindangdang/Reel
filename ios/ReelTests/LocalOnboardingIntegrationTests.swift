@@ -108,17 +108,31 @@ final class LocalOnboardingIntegrationTests: XCTestCase {
     func testJournalRetainsSameIntentAcrossInstancesAndSeparatesAccounts() throws {
         let defaults = domain(), a = UUID(), b = UUID()
         let first = LocalMutationJournal(defaults: defaults, account: a)
-        defer { first.clear(); LocalMutationJournal(defaults: defaults, account: b).clear() }
+        defer {
+            first.eraseForAccountDeletion()
+            LocalMutationJournal(defaults: defaults, account: b).eraseForAccountDeletion()
+        }
         let body = FoundationOnboardingAPI.Save(p_patch: FoundationProfilePatch(nickname: "합성"), p_revision: 1)
         let key = try first.key("profile_save", body)
         let reopened = LocalMutationJournal(defaults: defaults, account: a)
         XCTAssertEqual(try reopened.key("profile_save", body), key)
         XCTAssertNotEqual(try LocalMutationJournal(defaults: defaults, account: b).key("profile_save", body), key)
-        XCTAssertNotEqual(try reopened.key("profile_save", FoundationOnboardingAPI.Save(p_patch: FoundationProfilePatch(nickname: "새 값"), p_revision: 1)), key)
-        let changed = try reopened.key("profile_save", body)
-        XCTAssertNotEqual(changed, key)
+        // Owner Decision B: while the intent is unfinished, a changed
+        // payload must not mint a new key (the original may have
+        // committed); the preserved key stays available for the
+        // explicit same-payload retry.
+        XCTAssertThrowsError(try reopened.key(
+            "profile_save",
+            FoundationOnboardingAPI.Save(p_patch: FoundationProfilePatch(nickname: "새 값"), p_revision: 1))
+        ) { XCTAssertEqual($0 as? MutationJournalError, .pendingPayloadMismatch) }
+        XCTAssertEqual(try reopened.key("profile_save", body), key)
+        // Only a confirmed outcome finishes the intent; a changed
+        // payload is a new intent with a new key after that.
         reopened.finish("profile_save")
-        XCTAssertNotEqual(try reopened.key("profile_save", body), changed)
+        let changed = try reopened.key(
+            "profile_save",
+            FoundationOnboardingAPI.Save(p_patch: FoundationProfilePatch(nickname: "새 값"), p_revision: 1))
+        XCTAssertNotEqual(changed, key)
     }
 
     func testLiteralRPCKeysAndNoUnapprovedFields() async throws {
