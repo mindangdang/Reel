@@ -95,7 +95,7 @@ mock·CI 결과만으로 provider·staging·device 검증을 주장하지 않는
 | F-12 | mutation 응답 유실·네트워크 끊김·앱 재실행 | 같은 키 복원, 중복 효과 없음 (R1 이관) |
 | F-13 | revision 충돌(동시 편집), JWT 만료 | 재조회 후 재입력, 재인증 후 stale 폐기 (R1 이관) |
 | F-14 | 사진 reserve/upload 중 앱 종료·재실행 | pending 복원 또는 안전한 재시도 (R1 이관) |
-| F-15 | 계정 전환·로그아웃 | 이전 계정 팀·초대·사진·journal 잔존 없음, 늦은 응답 폐기 |
+| F-15 | 계정 전환·로그아웃 | 이전 계정 팀·초대·사진·화면 잔존 없음, 늦은 응답 폐기. journal은 Owner Decision B(§7)로 계정별 보존 — 타 계정 조회·재사용 불가, 동일 계정 재로그인 시 동일 key 복구, 자동 재실행 없음 |
 | F-16 | 딥링크 fragment 진입(가입 전/후) | 큐 보관 후 한 번만 소비, 서버 재조회 후 수락 화면, 토큰 로그 없음 |
 | F-17 | inbox 수신→목적지 이동→읽음, 관계 소멸 후 inbox | destination 재조회 합성, 회수 알림 제거 |
 | F-18 | 제한 계정 진입 | 상태 안내+탈퇴 경로, 일반 Formation 거부. R2-E-0b 후 최소 projection으로 대상을 식별해 block/report/team leave만 성공(R2-E Q6), 철회 세션은 거부 유지 |
@@ -227,3 +227,49 @@ R2-E-0b 완료는 Q5·Q6 backend 동작의 로컬 구현 완료일 뿐이다.
 SAFE-R2D-08 P1, INV-R2A-01/02, suppressed dispatch masking 잔여,
 직접 upgrade CI NOT_RUN, 실제 provider/staging/device 미검증은
 그대로 유지되며 Gate blocker를 해제하지 않는다(§5).
+
+## 7. E1b/E1c journal 소비 계약 (Owner Decision B, 2026-12-23)
+
+E1A-P2-04(로그아웃 시 journal 삭제로 인한 미확정 key 유실)를 E1b 착수
+차단 P1으로 격상해 확정한 결정이다. 공통 계층
+(`MutationJournal`·`FormationHomeStore.performMutation`)이 아래를
+보장하고, E1b/E1c 화면은 이를 전제로 소비한다.
+
+- 인증 세션과 mutation 의도의 수명을 분리한다. 로그아웃·계정 전환·
+  세션 폐기·제한 계정 진입은 토큰·화면·사진 캐시만 비우고, 계정별
+  journal 항목(key+HMAC digest, 원문 payload 없음)과 HMAC 키를
+  보존한다. 삭제는 확정 결과 후 항목 제거와 계정 삭제 확정 시 전체
+  erasure뿐이다.
+- 동일 계정 재로그인·앱 재실행 시 새 Home store가 미확정 slot을
+  unknown-outcome 마크로 복구한다. 로그인·foreground·refresh가
+  mutation을 자동 재실행해서는 안 되며, 사용자의 명시적 재시도만
+  기존 key와 동일 canonical payload로 dispatch한다.
+- 다른 계정의 store는 자기 namespace만 본다. 타 계정 journal의
+  조회·재사용·재실행·삭제 경로는 만들지 않는다.
+- `performMutation(slot:payload:operation:)`의 payload는 operation이
+  실제로 보내는 값의 canonical form이어야 한다(정규화된 전화번호,
+  정렬된 집합형 배열, expected revision 포함). 미확정 slot에서
+  payload가 바뀌면 공통 계층이 dispatch 없이 `unknownOutcome`으로
+  거부한다. 화면은 unknown 마크가 있는 slot의 payload 편집을 잠그고
+  원래 의도 재시도를 먼저 제시해야 한다.
+- 미확정 의도의 해소는 동일 payload 재시도의 receipt replay, 확정
+  도메인 거절(`FormationFailure.isConfirmedRejection`), 또는 RPC별
+  서버 projection으로 적용/미적용/대체가 증명될 때의 명시적
+  `finish(slot)` 조정만 허용한다. 인증·토큰 발급 실패, rate limit,
+  generic, idempotency conflict, provider unavailable은 원래 의도의
+  결과를 확정하지 못하므로 journal을 유지한다. 조정 규칙은 RPC별로
+  착수 전에 정한다: expected-revision CAS(조건 저장 등)와 현재값을
+  projection이 보여주는 상태 설정은 reload 조정으로 해소할 수 있고,
+  그 외 mutation은 projection이 적용/미적용을 증명할 때만
+  finish한다. 온보딩 `profile_save`·consent·사진 공개 설정은 이
+  규칙으로 reload 시 조정된다. unknown 마크만 있고 journal 항목이
+  없으면(이미 확정된 의도) 새 key dispatch를 한 번 거부하고
+  refresh를 요구한다.
+- journal 손상·HMAC 키 유실·payload 불일치는 fail-closed
+  (`unknownOutcome`, dispatch 없음)다. 새 key로 우회하지 않는다.
+- 보존 기간은 서버 receipt 정책(RTD-02)과 연계한다. TTL 확정 전
+  클라이언트 임의 만료·새 key 재실행을 금지한다. 환경(local/prod)
+  namespace 분리는 프로덕션 배선(R8) 전 마이그레이션과 함께
+  확정해야 하는 P2 잔여다. 계정 삭제가 기기 밖에서 확정돼 제한
+  상태로만 진입하고 계정 ID를 알 수 없는 경우, 보존 항목은 타
+  계정에 노출·실행되지 않는 상태로 남는 것도 같은 잔여로 기록한다.

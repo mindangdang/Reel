@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import SwiftUI
 import XCTest
 @testable import Reel
@@ -581,6 +582,358 @@ final class FormationHomeTests: XCTestCase {
         XCTAssertTrue(relaunched.mutations.hasUnknownOutcome("team_leave:\(teamId)"))
     }
 
+
+    // Owner Decision B: unknown outcome -> logout purge -> same-account
+    // re-login recovers the intent; nothing re-executes automatically,
+    // and a server commit whose response was lost is not duplicated.
+    func testJournalSurvivesPurgeAndSameAccountRetry() async throws {
+        let defaults = UserDefaults(suiteName: "reel.tests.formation.\(UUID())")!
+        let account = UUID()
+        defer { MutationJournal(defaults: defaults, account: account).eraseForAccountDeletion() }
+        let api = try makeAPI { request in
+            try http(request, 404, #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+        }
+        struct Payload: Encodable { let value: Int }
+        let receipts = ReceiptBox()
+        let store = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        do {
+            _ = try await store.performMutation(
+                slot: "team_leave:\(teamId)", payload: Payload(value: 1)) { key in
+                // Server commits, then the response is lost.
+                _ = receipts.apply(key)
+                throw FoundationAPIError.transientTransport
+            }
+            XCTFail("expected unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        XCTAssertEqual(receipts.effectCount, 1)
+
+        // Logout: screen state is purged, the journal is preserved.
+        store.purge()
+        XCTAssertNil(store.teams.value)
+        XCTAssertTrue(store.photoData.isEmpty)
+        XCTAssertEqual(MutationJournal(defaults: defaults, account: account).pendingSlots(),
+                       ["team_leave:\(teamId)"])
+
+        // Same-account re-login / relaunch: marks recover, but the
+        // mutation does not re-execute on its own.
+        let relaunched = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        XCTAssertTrue(relaunched.mutations.hasUnknownOutcome("team_leave:\(teamId)"))
+        XCTAssertEqual(receipts.effectCount, 1)
+
+        // Explicit retry reuses the same key; the server receipt makes
+        // it a replay, not a second effect, and confirmation cleans up.
+        let value: Int = try await relaunched.performMutation(
+            slot: "team_leave:\(teamId)", payload: Payload(value: 1)) { key in
+            _ = receipts.apply(key)
+            return 7
+        }
+        XCTAssertEqual(value, 7)
+        XCTAssertEqual(receipts.effectCount, 1)
+        XCTAssertTrue(MutationJournal(defaults: defaults, account: account)
+            .pendingSlots().isEmpty)
+        XCTAssertFalse(relaunched.mutations.hasUnknownOutcome("team_leave:\(teamId)"))
+    }
+
+    // Owner Decision B: account A's preserved journal is invisible and
+    // unusable to account B, and B's cleanup never touches A's entries.
+    func testJournalAccountIsolationAfterPurge() async throws {
+        let defaults = UserDefaults(suiteName: "reel.tests.formation.\(UUID())")!
+        let accountA = UUID(), accountB = UUID()
+        defer {
+            MutationJournal(defaults: defaults, account: accountA).eraseForAccountDeletion()
+            MutationJournal(defaults: defaults, account: accountB).eraseForAccountDeletion()
+        }
+        let api = try makeAPI { request in
+            try http(request, 404, #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+        }
+        struct Payload: Encodable { let value: Int }
+        let slot = "safety_block:\(partnerRef)"
+        let keyBox = KeyBox()
+        let storeA = FormationHomeStore(api: api, accountId: accountA, defaults: defaults)
+        do {
+            _ = try await storeA.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                throw FoundationAPIError.transientTransport
+            }
+            XCTFail("expected unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        storeA.purge()
+
+        let storeB = FormationHomeStore(api: api, accountId: accountB, defaults: defaults)
+        XCTAssertFalse(storeB.mutations.hasUnknownOutcome(slot))
+        _ = try await storeB.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+            keyBox.append(key)
+            return 1
+        }
+        XCTAssertNotEqual(keyBox.all[0], keyBox.all[1])
+        // B's confirmed outcome and erasure leave A's intent intact.
+        XCTAssertEqual(MutationJournal(defaults: defaults, account: accountA).pendingSlots(),
+                       [slot])
+        MutationJournal(defaults: defaults, account: accountB).eraseForAccountDeletion()
+        XCTAssertEqual(MutationJournal(defaults: defaults, account: accountA).pendingSlots(),
+                       [slot])
+
+        // A re-login still recovers and reuses A's original key.
+        let relaunchedA = FormationHomeStore(api: api, accountId: accountA, defaults: defaults)
+        XCTAssertTrue(relaunchedA.mutations.hasUnknownOutcome(slot))
+        _ = try await relaunchedA.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+            keyBox.append(key)
+            return 1
+        }
+        XCTAssertEqual(keyBox.all[2], keyBox.all[0])
+    }
+
+    // Owner Decision B: a changed payload under an unfinished slot is
+    // refused without dispatch; a definitive rejection finishes the
+    // intent so a corrected payload may proceed under a new key.
+    func testPayloadChangeBlockedWhilePending() async throws {
+        let defaults = UserDefaults(suiteName: "reel.tests.formation.\(UUID())")!
+        let account = UUID()
+        defer { MutationJournal(defaults: defaults, account: account).eraseForAccountDeletion() }
+        let api = try makeAPI { request in
+            try http(request, 404, #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+        }
+        struct Payload: Encodable { let value: Int }
+        let store = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        let keyBox = KeyBox()
+        do {
+            _ = try await store.performMutation(
+                slot: "team_condition_save:\(teamId)", payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                throw FoundationAPIError.transientTransport
+            }
+            XCTFail("expected unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        do {
+            _ = try await store.performMutation(
+                slot: "team_condition_save:\(teamId)", payload: Payload(value: 2)) { key in
+                keyBox.append(key)
+                return 2
+            }
+            XCTFail("changed payload must not dispatch while pending")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        XCTAssertEqual(keyBox.all.count, 1)
+        XCTAssertTrue(store.mutations.hasUnknownOutcome("team_condition_save:\(teamId)"))
+        // Original intent confirms, then the changed payload is new.
+        _ = try await store.performMutation(
+            slot: "team_condition_save:\(teamId)", payload: Payload(value: 1)) { key in
+            keyBox.append(key)
+            return 1
+        }
+        _ = try await store.performMutation(
+            slot: "team_condition_save:\(teamId)", payload: Payload(value: 2)) { key in
+            keyBox.append(key)
+            return 2
+        }
+        XCTAssertEqual(keyBox.all[1], keyBox.all[0])
+        XCTAssertNotEqual(keyBox.all[2], keyBox.all[0])
+
+        // Definitive rejection finishes the intent immediately.
+        do {
+            _ = try await store.performMutation(
+                slot: "team_leave:\(teamId)", payload: Payload(value: 1)) { _ in
+                throw FoundationAPIError.server(code: "INVALID_STATE", status: 409)
+            }
+            XCTFail("expected definitive failure")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .invalidState)
+        }
+        XCTAssertTrue(MutationJournal(defaults: defaults, account: account)
+            .pendingSlots().isEmpty)
+        _ = try await store.performMutation(
+            slot: "team_leave:\(teamId)", payload: Payload(value: 2)) { _ in 2 }
+    }
+
+
+    // A retry that fails before/without confirming the original
+    // dispatch (auth, rate limit, generic, idempotency conflict) must
+    // retain the preserved key; only a definitive domain rejection
+    // finishes the intent.
+    func testUnconfirmedRetryFailuresRetainJournalKey() async throws {
+        let defaults = UserDefaults(suiteName: "reel.tests.formation.\(UUID())")!
+        let account = UUID()
+        defer { MutationJournal(defaults: defaults, account: account).eraseForAccountDeletion() }
+        let api = try makeAPI { request in
+            try http(request, 404, #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+        }
+        struct Payload: Encodable { let value: Int }
+        let store = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        let retaining: [FoundationAPIError] = [
+            .authentication,
+            .retryAfter(code: "RATE_LIMITED", status: 429, seconds: 30),
+            .server(code: "IDEMPOTENCY_KEY_CONFLICT", status: 422),
+            .configuration,
+        ]
+        for (index, retryError) in retaining.enumerated() {
+            let slot = "team_leave:retaining-\(index)"
+            let keyBox = KeyBox()
+            do {
+                _ = try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                    keyBox.append(key)
+                    throw FoundationAPIError.transientTransport
+                }
+                XCTFail("expected unknown outcome")
+            } catch let failure as FormationFailure {
+                XCTAssertEqual(failure, .unknownOutcome)
+            }
+            do {
+                _ = try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                    keyBox.append(key)
+                    throw retryError
+                }
+                XCTFail("expected retry failure")
+            } catch is FormationFailure {}
+            XCTAssertTrue(MutationJournal(defaults: defaults, account: account)
+                .pendingSlots().contains(slot))
+            XCTAssertTrue(store.mutations.hasUnknownOutcome(slot))
+            _ = try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                return 1
+            }
+            XCTAssertEqual(keyBox.all.count, 3)
+            XCTAssertEqual(keyBox.all[1], keyBox.all[0])
+            XCTAssertEqual(keyBox.all[2], keyBox.all[0])
+        }
+        XCTAssertFalse(FormationFailure.unauthenticated.isConfirmedRejection)
+        XCTAssertFalse(FormationFailure.rateLimited(retryAfterSeconds: 1).isConfirmedRejection)
+        XCTAssertFalse(FormationFailure.idempotencyConflict.isConfirmedRejection)
+        XCTAssertFalse(FormationFailure.generic.isConfirmedRejection)
+        XCTAssertTrue(FormationFailure.invalidState.isConfirmedRejection)
+        XCTAssertTrue(FormationFailure.validation.isConfirmedRejection)
+    }
+
+    // A late confirmed response after purge cleans up only its own
+    // intent: it neither contaminates the new session nor deletes a
+    // newer intent journaled after same-account re-login.
+    func testLateResponseAfterPurgeConditionalFinish() async throws {
+        let defaults = UserDefaults(suiteName: "reel.tests.formation.\(UUID())")!
+        let account = UUID()
+        defer { MutationJournal(defaults: defaults, account: account).eraseForAccountDeletion() }
+        let api = try makeAPI { request in
+            try http(request, 404, #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+        }
+        struct Payload: Encodable { let value: Int }
+        let slot = "team_leave:\(teamId)"
+        let gate = AsyncGate()
+        let keyBox = KeyBox()
+        let store = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        let first = Task {
+            try await store.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                await gate.hold()
+                return 9
+            }
+        }
+        for _ in 0..<200 {
+            if await gate.isWaiting { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        store.purge()
+        // Same-account re-login retries the same intent and confirms it,
+        // then journals a newer intent for the same slot.
+        let relaunched = FormationHomeStore(api: api, accountId: account, defaults: defaults)
+        _ = try await relaunched.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+            keyBox.append(key)
+            return 7
+        }
+        do {
+            _ = try await relaunched.performMutation(slot: slot, payload: Payload(value: 2)) { key in
+                keyBox.append(key)
+                throw FoundationAPIError.transientTransport
+            }
+            XCTFail("expected unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        // The dead session's late success is discarded and must not
+        // finish the newer pending intent.
+        await gate.release()
+        do {
+            _ = try await first.value
+            XCTFail("late result must be discarded")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unauthenticated)
+        }
+        XCTAssertNil(store.teams.value)
+        XCTAssertEqual(MutationJournal(defaults: defaults, account: account).pendingSlots(),
+                       [slot])
+        _ = try await relaunched.performMutation(slot: slot, payload: Payload(value: 2)) { key in
+            keyBox.append(key)
+            return 2
+        }
+        XCTAssertEqual(keyBox.all[1], keyBox.all[0])
+        XCTAssertEqual(keyBox.all[3], keyBox.all[2])
+        XCTAssertNotEqual(keyBox.all[2], keyBox.all[0])
+    }
+
+    // Legacy namespace merge, pre-createdAt entries, no client TTL,
+    // corrupted journal, and HMAC-key loss all fail safe.
+    func testJournalLegacyMergeCorruptionAndHMACLoss() throws {
+        struct Payload: Encodable { let value: Int }
+        let defaults = UserDefaults(suiteName: "reel.tests.formation.\(UUID())")!
+        let account = UUID()
+        let journal = MutationJournal(defaults: defaults, account: account)
+        defer { journal.eraseForAccountDeletion() }
+        let namespace = "reel.foundation.mutations." + account.uuidString
+        let legacyNamespace = "reel.foundation.local.mutations." + account.uuidString
+
+        let firstKey = try journal.key("slot_one", Payload(value: 1))
+        let firstData = try XCTUnwrap(defaults.data(forKey: namespace))
+        journal.finish("slot_one")
+        _ = try journal.key("slot_two", Payload(value: 2))
+        // A legacy-only slot merges in instead of being lost/resurrected.
+        defaults.set(firstData, forKey: legacyNamespace)
+        XCTAssertEqual(journal.pendingSlots(), ["slot_one", "slot_two"])
+        XCTAssertNil(defaults.data(forKey: legacyNamespace))
+        XCTAssertEqual(try journal.key("slot_one", Payload(value: 1)), firstKey)
+
+        // Entries written before createdAt existed, and entries of any
+        // age, keep their key: there is no client-side TTL expiry.
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: XCTUnwrap(defaults.data(forKey: namespace))) as? [String: Any])
+        var entry = try XCTUnwrap(object["slot_one"] as? [String: Any])
+        entry.removeValue(forKey: "createdAt")
+        object["slot_one"] = entry
+        defaults.set(try JSONSerialization.data(withJSONObject: object), forKey: namespace)
+        XCTAssertEqual(try journal.key("slot_one", Payload(value: 1)), firstKey)
+        entry["createdAt"] = -999_999_999
+        object["slot_one"] = entry
+        defaults.set(try JSONSerialization.data(withJSONObject: object), forKey: namespace)
+        XCTAssertEqual(try journal.key("slot_one", Payload(value: 1)), firstKey)
+
+        // HMAC key loss with pending entries fails closed, entry intact.
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "reel.foundation.mutations.hmac",
+            kSecAttrAccount as String: account.uuidString,
+        ]
+        XCTAssertEqual(SecItemDelete(query as CFDictionary), errSecSuccess)
+        XCTAssertThrowsError(try journal.key("slot_one", Payload(value: 1))) {
+            XCTAssertEqual($0 as? MutationJournalError, .hmacKeyMissing)
+        }
+        XCTAssertEqual(journal.pendingSlots(), ["slot_one", "slot_two"])
+
+        // Corrupted journal data is preserved untouched, never reset.
+        let corruptedAccount = UUID()
+        let corrupted = MutationJournal(defaults: defaults, account: corruptedAccount)
+        defer { corrupted.eraseForAccountDeletion() }
+        let corruptedNamespace = "reel.foundation.mutations." + corruptedAccount.uuidString
+        defaults.set(Data("not-json".utf8), forKey: corruptedNamespace)
+        XCTAssertThrowsError(try corrupted.key("slot", Payload(value: 1))) {
+            XCTAssertEqual($0 as? MutationJournalError, .corrupted)
+        }
+        XCTAssertEqual(defaults.data(forKey: corruptedNamespace), Data("not-json".utf8))
+        XCTAssertTrue(corrupted.pendingSlots().isEmpty)
+    }
+
     // Q1/Q2 client validation contracts used by E1b/E1c
     func testReportAndConditionValidation() async throws {
         let api = try makeAPI { request in
@@ -619,6 +972,15 @@ private final class StatusBox: @unchecked Sendable {
         get { lock.withLock { stored } }
         set { lock.withLock { stored = newValue } }
     }
+}
+
+private final class ReceiptBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var applied: Set<UUID> = []
+    /// Returns true only the first time a key is applied, modelling a
+    /// server receipt replay under the same idempotency key.
+    func apply(_ key: UUID) -> Bool { lock.withLock { applied.insert(key).inserted } }
+    var effectCount: Int { lock.withLock { applied.count } }
 }
 
 private final class KeyBox: @unchecked Sendable {
@@ -815,6 +1177,212 @@ final class FormationHomeRoutingTests: XCTestCase {
         await reboundHome.refresh()
         XCTAssertNil(reboundHome.sessionFailure)
         XCTAssertTrue(reboundHome.isEmpty)
+    }
+
+
+    // Owner Decision B at the composition root: sign-out clears the
+    // screen/Home store but preserves the journal; same-account
+    // sign-in recovers the unknown-outcome intent with the same key.
+    func testSignOutPreservesJournalForSameAccountRelogin() async throws {
+        let account = UUID()
+        let defaults = UserDefaults(suiteName: "reel.tests.home.\(UUID())")!
+        defer { MutationJournal(defaults: defaults, account: account).eraseForAccountDeletion() }
+        let catalog = InterestCategory.all.flatMap(\.items)
+        let environment = try FoundationAPIEnvironment(
+            baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")),
+            publicKey: "sb_publishable_mock")
+        struct Envelope<T: Encodable>: Encodable { let data: T }
+        let capability = IdentityCapability(
+            accountId: account, authTier: "user", registrationComplete: true,
+            passStatus: "not_started", faceStatus: "not_started", accountState: "normal",
+            profileAllowed: true, formationAllowed: true, matchingEligible: false,
+            missingItems: [])
+        let profile = FoundationProfile(
+            nickname: "합성", intro: "합성 테스트 프로필", region: "마포구",
+            age: nil, gender: nil, verifiedAge: nil, verifiedGender: nil,
+            candidatePhotoDisclosure: true, revision: 1,
+            interestIds: ["coffee", "book", "run"], photoId: nil, pendingPhotoId: nil)
+        let controller = try LocalOnboardingController(
+            environment: environment,
+            transport: { request in
+                let path = try XCTUnwrap(request.url?.path)
+                let data: Data
+                switch path {
+                case "/auth/v1/token":
+                    data = try JSONSerialization.data(withJSONObject: [
+                        "access_token": "synthetic", "refresh_token": "refresh",
+                        "expires_at": Date().addingTimeInterval(3600).timeIntervalSince1970,
+                        "user": ["id": account.uuidString]])
+                case "/rest/v1/rpc/account_status_get":
+                    data = Data(#"{"data":{"accountState":"normal","deletionRequested":false}}"#.utf8)
+                case "/rest/v1/rpc/identity_ensure_account", "/rest/v1/rpc/identity_context":
+                    data = try JSONEncoder().encode(Envelope(data: capability))
+                case "/rest/v1/rpc/interest_catalog":
+                    data = try JSONEncoder().encode(Envelope(data: catalog))
+                case "/rest/v1/rpc/policy_consent_get":
+                    data = Data(#"{"data":[]}"#.utf8)
+                case "/rest/v1/rpc/profile_get":
+                    data = try JSONEncoder().encode(Envelope(data: profile))
+                case "/rest/v1/rpc/registration_intent_get":
+                    data = try JSONEncoder().encode(Envelope(data: RegistrationIntent(
+                        capability: capability, consents: [], profile: profile, missingItems: [])))
+                case "/rest/v1/rpc/identity_end_session":
+                    data = Data(#"{"data":{"revoked":true}}"#.utf8)
+                case "/auth/v1/logout":
+                    data = Data("{}".utf8)
+                case "/rest/v1/rpc/my_teams":
+                    data = Data(#"{"data":{"teams":[],"activeCount":0,"limit":4,"waitingChoiceCount":0,"waitingSelectionCount":0}}"#.utf8)
+                case "/rest/v1/rpc/invite_batches":
+                    data = Data(#"{"data":{"batches":[]}}"#.utf8)
+                case "/rest/v1/rpc/formation_inbox_list":
+                    data = Data(#"{"data":{"events":[]}}"#.utf8)
+                default:
+                    XCTFail("Unexpected path: " + path)
+                    throw FoundationAPIError.invalidResponse
+                }
+                return (data, try XCTUnwrap(HTTPURLResponse(
+                    url: XCTUnwrap(request.url), statusCode: 200,
+                    httpVersion: nil, headerFields: nil)))
+            },
+            store: HomeMemoryStore(),
+            defaults: defaults)
+        struct Payload: Encodable { let value: Int }
+        let slot = "team_leave:\(UUID())"
+        let keyBox = KeyBox()
+        controller.signIn(email: "synthetic@example.invalid", password: "synthetic")
+        try await wait(controller)
+        let home = try XCTUnwrap(controller.homeStore)
+        do {
+            _ = try await home.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                throw FoundationAPIError.transientTransport
+            }
+            XCTFail("expected unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+
+        controller.signOut()
+        try await wait(controller)
+        XCTAssertNil(controller.homeStore)
+        XCTAssertEqual(controller.stage, .login)
+        XCTAssertEqual(MutationJournal(defaults: defaults, account: account).pendingSlots(),
+                       [slot])
+
+        controller.signIn(email: "synthetic@example.invalid", password: "synthetic")
+        try await wait(controller)
+        XCTAssertEqual(controller.stage, .ready)
+        let relaunchedHome = try XCTUnwrap(controller.homeStore)
+        XCTAssertTrue(relaunchedHome.mutations.hasUnknownOutcome(slot))
+        _ = try await relaunchedHome.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+            keyBox.append(key)
+            return 1
+        }
+        XCTAssertEqual(keyBox.all.count, 2)
+        XCTAssertEqual(keyBox.all[0], keyBox.all[1])
+        XCTAssertTrue(MutationJournal(defaults: defaults, account: account)
+            .pendingSlots().isEmpty)
+    }
+
+
+    // A committed-but-unconfirmed onboarding save must not deadlock
+    // later edits: reload reconciles profile_save/consent slots from
+    // the server projection (revision CAS / state set), so a changed
+    // payload can proceed after re-login or relaunch.
+    func testOnboardingJournalReconciledByReload() async throws {
+        let account = UUID()
+        let defaults = UserDefaults(suiteName: "reel.tests.home.\(UUID())")!
+        defer { MutationJournal(defaults: defaults, account: account).eraseForAccountDeletion() }
+        let catalog = InterestCategory.all.flatMap(\.items)
+        let revision = StatusBox(); revision.value = 2
+        let consentGranted = StatusBox(); consentGranted.value = 1
+        let environment = try FoundationAPIEnvironment(
+            baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")),
+            publicKey: "sb_publishable_mock")
+        struct Envelope<T: Encodable>: Encodable { let data: T }
+        let capability = IdentityCapability(
+            accountId: account, authTier: "user", registrationComplete: true,
+            passStatus: "not_started", faceStatus: "not_started", accountState: "normal",
+            profileAllowed: true, formationAllowed: false, matchingEligible: false,
+            missingItems: [])
+        let controller = try LocalOnboardingController(
+            environment: environment,
+            transport: { request in
+                let path = try XCTUnwrap(request.url?.path)
+                let profile = FoundationProfile(
+                    nickname: "합성", intro: "합성 테스트 프로필", region: "마포구",
+                    age: nil, gender: nil, verifiedAge: nil, verifiedGender: nil,
+                    candidatePhotoDisclosure: true, revision: revision.value,
+                    interestIds: ["coffee", "book", "run"], photoId: nil, pendingPhotoId: nil)
+                let consents = [OnboardingPolicy(
+                    policyId: "terms", version: "1", required: false,
+                    documentRef: "doc", granted: consentGranted.value == 1)]
+                let data: Data
+                switch path {
+                case "/auth/v1/token":
+                    data = try JSONSerialization.data(withJSONObject: [
+                        "access_token": "synthetic", "refresh_token": "refresh",
+                        "expires_at": Date().addingTimeInterval(3600).timeIntervalSince1970,
+                        "user": ["id": account.uuidString]])
+                case "/rest/v1/rpc/account_status_get":
+                    data = Data(#"{"data":{"accountState":"normal","deletionRequested":false}}"#.utf8)
+                case "/rest/v1/rpc/identity_ensure_account", "/rest/v1/rpc/identity_context":
+                    data = try JSONEncoder().encode(Envelope(data: capability))
+                case "/rest/v1/rpc/interest_catalog":
+                    data = try JSONEncoder().encode(Envelope(data: catalog))
+                case "/rest/v1/rpc/policy_consent_get":
+                    data = try JSONEncoder().encode(Envelope(data: consents))
+                case "/rest/v1/rpc/profile_get":
+                    data = try JSONEncoder().encode(Envelope(data: profile))
+                case "/rest/v1/rpc/registration_intent_get":
+                    data = try JSONEncoder().encode(Envelope(data: RegistrationIntent(
+                        capability: capability, consents: consents, profile: profile,
+                        missingItems: [])))
+                case "/rest/v1/rpc/profile_save":
+                    revision.value += 1
+                    data = Data("{\"data\":{\"revision\":\(revision.value)}}".utf8)
+                case "/rest/v1/rpc/policy_consent_record":
+                    let body = try XCTUnwrap(request.httpBody)
+                    let object = try XCTUnwrap(
+                        JSONSerialization.jsonObject(with: body) as? [String: Any])
+                    consentGranted.value = (object["p_granted"] as? Bool) == true ? 1 : 0
+                    data = Data(#"{"data":{"recorded":true}}"#.utf8)
+                default:
+                    XCTFail("Unexpected path: " + path)
+                    throw FoundationAPIError.invalidResponse
+                }
+                return (data, try XCTUnwrap(HTTPURLResponse(
+                    url: XCTUnwrap(request.url), statusCode: 200,
+                    httpVersion: nil, headerFields: nil)))
+            },
+            store: HomeMemoryStore(),
+            defaults: defaults)
+        controller.signIn(email: "synthetic@example.invalid", password: "synthetic")
+        try await wait(controller)
+        XCTAssertEqual(controller.stage, .ready)
+
+        // Simulate unknown-outcome intents from a previous session
+        // whose payloads can no longer be reconstructed.
+        let journal = MutationJournal(defaults: defaults, account: account)
+        _ = try journal.key("profile_save", FoundationOnboardingAPI.Save(
+            p_patch: FoundationProfilePatch(nickname: "이전"), p_revision: 1))
+        _ = try journal.key("consent:terms", FoundationOnboardingAPI.Consent(
+            p_policy_id: "terms", p_version: "1", p_granted: true))
+        XCTAssertEqual(journal.pendingSlots(), ["profile_save", "consent:terms"])
+
+        controller.refresh()
+        try await wait(controller)
+        XCTAssertTrue(journal.pendingSlots().isEmpty)
+
+        // Changed payloads now proceed instead of deadlocking.
+        controller.save(FoundationProfilePatch(nickname: "새 이름"))
+        try await wait(controller)
+        XCTAssertNil(controller.message)
+        XCTAssertEqual(controller.intent?.profile.revision, 3)
+        controller.saveConsents([])
+        try await wait(controller)
+        XCTAssertNil(controller.message)
+        XCTAssertEqual(controller.intent?.consents.first?.granted, false)
     }
 
     func testE1A13RestrictedAccountGetsNoHome() async throws {

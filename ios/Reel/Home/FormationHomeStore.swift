@@ -8,7 +8,10 @@ import Observation
 ///
 /// Session isolation: `purge()` bumps the generation and cancels in-flight
 /// work; a response that arrives after logout/account switch is discarded
-/// before it can touch the new account's state.
+/// before it can touch the new account's state. Per Owner Decision B the
+/// account-namespaced mutation journal is not session state: purge never
+/// erases it, so an unknown-outcome intent survives logout and is
+/// recovered by the next same-account store (never auto re-executed).
 @MainActor
 @Observable
 final class FormationHomeStore {
@@ -53,7 +56,9 @@ final class FormationHomeStore {
         self.defaults = defaults
         self.sessionGeneration = sessionGeneration
         // Restore unknown-outcome marks for intents left unfinished by
-        // process death; their journal keys are reused on retry.
+        // process death or a previous session of this account (logout /
+        // relaunch); their journal keys are reused only on the user's
+        // explicit retry. Seeding marks executes nothing.
         mutations.seedUnknownOutcomes(
             MutationJournal(defaults: defaults, account: accountId).pendingSlots())
     }
@@ -293,6 +298,10 @@ final class FormationHomeStore {
     /// Runs one user-intent mutation with journal-backed idempotency:
     /// duplicate taps are dropped, an unknown outcome keeps the key for
     /// the user's explicit retry, a confirmed outcome finishes the intent.
+    /// `payload` must be the canonical form of exactly what `operation`
+    /// sends. While an intent is unfinished, a changed payload for the
+    /// same slot is refused as `unknownOutcome` without dispatching —
+    /// the original intent must be confirmed first (Owner Decision B).
     func performMutation<Payload: Encodable, Value: Sendable>(
         slot: String,
         payload: Payload,
@@ -303,9 +312,26 @@ final class FormationHomeStore {
         // in-flight intent's journal key.
         guard mutations.begin(slot) else { throw FormationFailure.invalidState }
         let journal = MutationJournal(defaults: defaults, account: accountId)
+        // Unknown-outcome mark without a journal entry means the
+        // intent was already confirmed elsewhere (late response from
+        // a dead session, or reconciliation). Dispatching now would
+        // mint a new key and could duplicate the confirmed effect:
+        // refuse once, clear the stale mark, and require a refresh
+        // before any new intent for this slot.
+        if mutations.hasUnknownOutcome(slot), !journal.pendingSlots().contains(slot) {
+            mutations.end(slot, failure: .invalidState)
+            throw FormationFailure.unknownOutcome
+        }
         let key: UUID
         do {
             key = try journal.key(slot, payload)
+        } catch is MutationJournalError {
+            // Pending payload mismatch / corrupted journal / missing
+            // HMAC key: fail closed as an unknown outcome so the UI
+            // asks for confirmation of the previous intent instead of
+            // dispatching a possibly duplicate mutation under a new key.
+            mutations.end(slot, failure: .unknownOutcome)
+            throw FormationFailure.unknownOutcome
         } catch {
             mutations.end(slot, failure: .generic)
             throw FormationFailure.generic
@@ -313,11 +339,13 @@ final class FormationHomeStore {
         do {
             let value = try await operation(key)
             mutations.end(slot, failure: nil)
-            // Logout/account switch mid-mutation: never hand the old
-            // account's result to a caller of the new session. The
-            // journal was already purged with the session.
+            // Confirmed success finishes exactly this intent, even if
+            // logout/account switch happened mid-mutation: conditional
+            // removal cannot delete a newer intent journaled after a
+            // same-account re-login, and the result itself is never
+            // handed to a caller of the new session.
+            journal.finish(slot, ifKey: key)
             guard generation == epoch else { throw FormationFailure.unauthenticated }
-            journal.finish(slot)
             return value
         } catch let failure as FormationFailure where failure == .unauthenticated
             && generation != epoch {
@@ -330,10 +358,14 @@ final class FormationHomeStore {
                 ? FormationFailure.unknownOutcome : FormationFailure(error)
             // After purge the store belongs to a dead session; do not
             // leave an unknown-outcome mark behind for a later reuse.
+            // A late definitive domain rejection still finishes exactly
+            // this intent (conditional on its key). Auth, rate-limit,
+            // generic, idempotency-conflict, provider, and unknown
+            // outcomes keep the preserved entry: none of them confirms
+            // what happened to a previous unknown-outcome dispatch.
             mutations.end(slot, failure: generation == epoch ? failure : nil)
-            if generation == epoch,
-               failure != .unknownOutcome, failure != .providerUnavailable {
-                journal.finish(slot)
+            if failure.isConfirmedRejection {
+                journal.finish(slot, ifKey: key)
             }
             throw failure
         }
@@ -342,8 +374,13 @@ final class FormationHomeStore {
     // MARK: Session isolation
 
     /// Logout / account switch / revocation: cancel work, drop every
-    /// projection and photo, and invalidate late responses.
-    func purge(clearJournal: Bool = true) {
+    /// projection and photo, and invalidate late responses. The
+    /// mutation journal and its HMAC key are deliberately preserved
+    /// (Owner Decision B); they are account-namespaced, invisible to
+    /// the next account, and erased only on account deletion. A purged
+    /// store is single-session: recreate it for the next session so
+    /// unknown-outcome marks re-seed from the preserved journal.
+    func purge() {
         generation = UUID()
         refreshSequence += 1
         refreshTask?.cancel()
@@ -360,8 +397,5 @@ final class FormationHomeStore {
         // In-flight slots stay guarded until their operation ends;
         // only the unknown-outcome marks are session-scoped.
         mutations.clearUnknownOutcomes()
-        if clearJournal {
-            MutationJournal(defaults: defaults, account: accountId).clear()
-        }
     }
 }

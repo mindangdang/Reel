@@ -300,9 +300,13 @@ point-in-time, SAFE-R2D-10/11 등)는 §8 이관으로 소비 측이 우회한�
 - **Unknown outcome에서는 동일 idempotency key를 유지한다.** 새 키는
   새로운 사용자 의도에만 생성한다. 같은 의도의 재탭·재시도·앱 재실행
   복원은 같은 키를 쓴다(journal slot은 `rpc:entityId` 단위, entityId는
-  API별 batch/invitation/acceptance/team/target ID). payload를 바꾼
-  재제출은 새 의도이므로 새 키를 쓴다. 사진 업로드는 키 없이 바이트
-  동일성으로 멱등하다.
+  API별 batch/invitation/acceptance/team/target ID). Owner Decision B
+  (2026-12-23): 미확정 의도가 있는 slot에서 payload를 바꾼 재제출은
+  새 의도가 아니다 — 원래 의도가 확정(동일 payload 명시 재시도의
+  receipt replay, 확정 거절, 또는 서버 projection으로 적용/미적용이
+  증명되는 조정)되기 전에는 새 키 발급과 dispatch를 모두 차단한다.
+  확정 결과 이후에만 journal 항목을 제거하고 바뀐 payload를 새 의도로
+  허용한다. 사진 업로드는 키 없이 바이트 동일성으로 멱등하다.
 - **Stale revision 충돌 시 최신 상태를 재조회**한 뒤 사용자 입력과 병합
   여부를 보여준다. 자동 재전송으로 상대 변경을 덮지 않는다.
 - **RATE_LIMITED에 무한 자동 retry 금지.** retryAfterSeconds를 존중하고
@@ -417,8 +421,18 @@ open 초대만 취소하고, waiting 종료는 batch 마감·취소 또는 기�
   받고 추출 후 보호된 요청 본문으로만 제출한다. **query parameter로
   이동하지 않으며** path·알림 페이로드·referrer·로그에 남기지 않는다.
   딥링크·인박스 진입은 불투명 ID로 서버 상태를 재조회한다.
-- **Account switch/logout 이후 이전 계정 데이터 폐기**: 팀·초대·인박스·
-  사진 캐시·journal·딥링크 큐를 계정 namespace로 격리하고 전환 시 비운다.
+- **Account switch/logout 이후 이전 계정 데이터 폐기** (Owner Decision B,
+  2026-12-23로 journal 조항 개정): 인증 토큰·팀·초대·인박스·사진
+  캐시·딥링크 큐·화면 상태는 전환 시 비운다. 단 결과 불명 mutation의
+  idempotency key와 HMAC digest는 인증 세션과 수명을 분리해 계정별
+  namespace로 보존한다 — 동일 계정 재로그인·앱 재실행 시 미확정 의도를
+  복구하고, 다른 계정은 조회·재사용·재실행할 수 없으며, 자동 재실행은
+  금지하고 동일 의도의 명시적 재시도만 기존 key+동일 canonical
+  payload를 쓴다. 민감 payload 원문은 영속 저장하지 않는다. journal
+  보존 기간은 서버 receipt 보존 정책(RTD-02)과 연계하며, TTL 미확정
+  상태에서 임의 만료 후 새 key로 재실행하지 않는다. 확정 결과 확인
+  후 항목을 제거하고, 계정 삭제 확정 시에만 journal과 HMAC 키를
+  함께 지운다.
 - **In-flight response가 종료된 관계 화면을 복원하지 않는다.** epoch 검사와
   엔티티 존재 재확인 후에만 응답을 적용한다.
 - **Unblock 이후 기존 Team/acceptance/condition 복원 금지.** 재형성은 새

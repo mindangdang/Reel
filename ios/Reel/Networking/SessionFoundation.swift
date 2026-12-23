@@ -119,6 +119,12 @@ struct KeychainSessionStore: SessionStore {
 // Single owner per environment. Epoch prevents late refresh/sign-in results
 // from restoring a logged-out or switched session. All credentials and cache
 // invalidation are actor serialized, and refreshes are single-flight.
+//
+// Owner Decision B: this type owns auth tokens only. `clearAccountCache`
+// is for screen/projection/photo caches; it must never erase the
+// account-namespaced mutation journal or its HMAC key, whose lifetime is
+// separate from the session (preserved across logout/account switch,
+// erased only on confirmed account deletion by the composition root).
 actor SessionFoundation {
     private let auth: any AuthService
     private let store: any SessionStore
@@ -218,6 +224,8 @@ actor SessionFoundation {
     }
 
     // Used after the server has revoked all sessions as part of withdrawal.
+    // The caller erases the deleted account's mutation journal; token
+    // clearing here never touches it.
     func clearAfterWithdrawal() throws {
         if clearLocal().failed { throw SessionFailure.storage }
     }
@@ -243,8 +251,9 @@ actor SessionFoundation {
     }
 
     func logout() async throws {
-        // Local clear always precedes networking. Failure is surfaced: no claim
-        // that the remote session was revoked when transport is unavailable.
+        // Local token clear always precedes networking. Failure is surfaced:
+        // no claim that the remote session was revoked when transport is
+        // unavailable. The mutation journal is preserved (Owner Decision B).
         try await revoke(clearLocal())
     }
 

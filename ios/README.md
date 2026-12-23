@@ -89,11 +89,14 @@ Formation Home에 들어가지 못하고 기존 제한 안내·탈퇴 경로를 
   직접 호출하지 않고 사진 바이트는 profile-photo Edge로만 받습니다.
 - `Networking/MutationJournal.swift`: 사용자 의도당 idempotency key 하나를
   계정 namespace로 보관합니다. 응답 유실(unknown outcome)에서는 같은 키를
-  유지하고, 확정 결과에서만 intent를 끝냅니다.
+  유지하고, 확정 결과에서만 intent를 끝냅니다. Owner Decision B로
+  journal 수명은 인증 세션과 분리돼 로그아웃·계정 전환에도 보존되며
+  (타 계정 접근 불가, 자동 재실행 없음), 미확정 slot의 payload 변경은
+  dispatch 없이 차단됩니다.
 - `Home/FormationHomeStore.swift`: `my_teams`+`invite_batches`+
   `formation_inbox_list` hydration. 부분 실패를 빈 데이터로 위장하지 않고,
   로그아웃·계정 전환 시 세대(generation) 검사로 늦은 응답을 버리며
-  사진 캐시를 비웁니다. 인박스 읽음은 이벤트 단위로 서버 확인 후에만
+  사진 캐시를 비웁니다(journal은 보존, 위 참조). 인박스 읽음은 이벤트 단위로 서버 확인 후에만
   표시합니다.
 - 초대·팀 형성 화면(E1b)과 조건·안전 화면(E1c)은 아직 연결되지 않아
   해당 진입점은 안전하게 제한되어 있습니다. Demo 상태(`AppStore`)는

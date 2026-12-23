@@ -88,11 +88,31 @@ final class LocalOnboardingController {
         guard let account else { throw SessionFailure.authentication }
         let journal = LocalMutationJournal(defaults: defaults, account: account)
         let slot = slot ?? rpc
+        // A changed payload under an unfinished slot throws here and
+        // nothing is dispatched (Owner Decision B).
         let key = try journal.key(slot, body)
-        let response = try await api.mutate(rpc, body: body, token: token(epoch), key: key, as: type)
-        try check(epoch)
-        journal.finish(slot)
-        return response
+        do {
+            let response = try await api.mutate(rpc, body: body, token: token(epoch), key: key, as: type)
+            // Confirmed success finishes exactly this intent even if
+            // the session ended mid-request; the result is still
+            // discarded by the epoch check below.
+            journal.finish(slot, ifKey: key)
+            try check(epoch)
+            return response
+        } catch {
+            // A definitive server domain rejection confirms the
+            // outcome, so a corrected payload may proceed under a new
+            // key; conditional removal protects a newer intent
+            // journaled after re-login. Auth/configuration/rate-limit
+            // failures may precede dispatch or say nothing about a
+            // previous unknown outcome, and unknown outcomes (transport
+            // loss, 5xx, provider unavailable, cancellation) keep the
+            // preserved key for explicit same-payload retry.
+            if FormationFailure(error).isConfirmedRejection {
+                journal.finish(slot, ifKey: key)
+            }
+            throw error
+        }
     }
 
     private func route(_ value: LocalOnboardingStage) {
@@ -100,11 +120,18 @@ final class LocalOnboardingController {
         if case .step(let step) = value { form.path = [step] } else { form.path = [] }
     }
 
-    private func clearScreen(clearJournal: Bool) {
+    /// Clears screen state, projections, and photo caches for logout,
+    /// account switch, revocation, or restriction. The account's
+    /// mutation journal is preserved (Owner Decision B) and stays
+    /// invisible to any other account; it is erased only when the
+    /// account itself is deleted.
+    private func clearScreen(eraseJournalForAccountDeletion: Bool = false) {
         pendingHomeSessionFailure = nil
-        homeStore?.purge(clearJournal: clearJournal)
+        homeStore?.purge()
         homeStore = nil
-        if clearJournal, let account { LocalMutationJournal(defaults: defaults, account: account).clear() }
+        if eraseJournalForAccountDeletion, let account {
+            LocalMutationJournal(defaults: defaults, account: account).eraseForAccountDeletion()
+        }
         account = nil
         intent = nil
         status = nil
@@ -146,13 +173,13 @@ final class LocalOnboardingController {
                 guard generation == epoch, !Task.isCancelled else { return }
                 let detail = Self.safeMessage(error)
                 let beforeStage = stage
-                let preserveDraft: Bool
+                var preserveDraft = error is MutationJournalError
                 switch error as? FoundationAPIError {
                 case .transientTransport, .transport, .server("VALIDATION_FAILED", 422),
                      .server("PROVIDER_UNAVAILABLE", 503), .server("RATE_LIMITED", 429),
                      .retryAfter(_, _, _):
                     preserveDraft = true
-                default: preserveDraft = false
+                default: break
                 }
                 let beforeRevision = intent?.profile.revision
                 let draftName = form.nickname, draftBio = form.bio, draftRegion = form.region, draftInterests = form.interests
@@ -183,7 +210,7 @@ final class LocalOnboardingController {
                         form.photo = nil
                         route(.loading)
                         if (error as? SessionFailure) == .authentication {
-                            clearScreen(clearJournal: true)
+                            clearScreen()
                             route(.login)
                         }
                     }
@@ -204,7 +231,7 @@ final class LocalOnboardingController {
                 try await self.reload(epoch, context: context)
             } catch {
                 try self.check(epoch)
-                if (error as? SessionFailure) == .authentication { self.clearScreen(clearJournal: true); self.route(.login) }
+                if (error as? SessionFailure) == .authentication { self.clearScreen(); self.route(.login) }
                 throw error
             }
         }
@@ -213,7 +240,7 @@ final class LocalOnboardingController {
     func signIn(email: String, password: String) {
         guard !busy, email.lowercased().hasSuffix("@example.invalid") else { return }
         generation = UUID()
-        clearScreen(clearJournal: true)
+        clearScreen()
         route(.loading)
         run(reconcile: false) { epoch in
             do {
@@ -233,7 +260,7 @@ final class LocalOnboardingController {
         operation?.cancel()
         generation = UUID()
         busy = false
-        clearScreen(clearJournal: true)
+        clearScreen()
         route(.loading)
         run(reconcile: false) { epoch in
             defer { if self.generation == epoch { self.route(.login) } }
@@ -250,12 +277,17 @@ final class LocalOnboardingController {
         try check(epoch)
         switch context {
         case .restricted(let minimal):
-            clearScreen(clearJournal: true)
+            // Restriction alone preserves the journal (restricted
+            // accounts keep safety/leave retries, Q6); a confirmed
+            // deletion request is terminal and erases it when the
+            // account is known in this controller.
+            clearScreen(eraseJournalForAccountDeletion:
+                minimal.deletionRequested || minimal.accountState == "deletion_pending")
             status = minimal
             route(.restricted)
         case .normal(let capability):
             guard capability.accountState == "normal", capability.profileAllowed else { throw SessionFailure.authentication }
-            if account != nil, account != capability.accountId { clearScreen(clearJournal: true) }
+            if account != nil, account != capability.accountId { clearScreen() }
             account = capability.accountId
             let catalog = try await read("interest_catalog", [String].self, epoch)
             guard catalog.count == 178, Set(catalog) == Set(InterestCategory.all.flatMap(\.items)) else {
@@ -270,6 +302,7 @@ final class LocalOnboardingController {
                   value.capability.accountState == "normal" else { throw SessionFailure.authentication }
             let p = value.profile
             intent = value
+            reconcileOnboardingJournal(consents: value.consents)
             form.nickname = p.nickname ?? ""
             form.bio = p.intro ?? ""
             form.setRegionName(p.region ?? "")
@@ -295,13 +328,37 @@ final class LocalOnboardingController {
         }
     }
 
+    /// Server-projection reconciliation for onboarding slots whose
+    /// payload cannot be reconstructed after logout/relaunch (the
+    /// journal stores only a digest). Reload is serialized with
+    /// writes by `busy`, so no write for these slots is in flight:
+    /// - `profile_save` carries an expected-revision CAS, so a
+    ///   superseding save can never duplicate the original effect
+    ///   (whichever commits first moves the revision; the other
+    ///   conflicts). The fresh projection is the current revision.
+    /// - consent and candidate-photo disclosure are state sets whose
+    ///   current value the projection shows; a same-value late commit
+    ///   is idempotent and the original request has already ended
+    ///   client-side before this reload.
+    /// Finishing these slots here prevents a permanent payload-
+    /// mismatch deadlock after a committed-but-unconfirmed save.
+    /// Photo reserve/commit/delete payloads are reconstructible from
+    /// the projection and keep their same-key retry instead.
+    private func reconcileOnboardingJournal(consents: [OnboardingPolicy]) {
+        guard let account else { return }
+        let journal = LocalMutationJournal(defaults: defaults, account: account)
+        journal.finish("profile_save")
+        journal.finish("candidate_photo_disclosure_set")
+        for policy in consents { journal.finish("consent:" + policy.id) }
+    }
+
     /// 가입 완료 + formationAllowed일 때만 서버 Home을 연다. PASS·얼굴
     /// 미완료는 Formation을 막지 않는다(매칭 게이트). 제한·미완료·철회
     /// 상태에서는 Home 스토어를 만들지 않고 기존 경로를 유지한다.
     private func syncHomeStore(capability: IdentityCapability, epoch: UUID) async {
         guard capability.registrationComplete, capability.formationAllowed,
               capability.accountState == "normal", let account else {
-            homeStore?.purge(clearJournal: false)
+            homeStore?.purge()
             homeStore = nil
             return
         }
@@ -313,7 +370,7 @@ final class LocalOnboardingController {
         // account-scoped journal is preserved).
         if homeStore?.accountId == account,
            homeStore?.sessionGeneration == sessionEpoch { return }
-        homeStore?.purge(clearJournal: false)
+        homeStore?.purge()
         let session = self.session
         let api = FormationAPI(
             client: FoundationAPIClient(environment: environment, transport: transport),
@@ -505,7 +562,7 @@ final class LocalOnboardingController {
             }
             try self.check(epoch)
             guard result.deletionRequested, result.accountState == "deletion_pending" else { throw FoundationAPIError.invalidResponse }
-            self.clearScreen(clearJournal: true)
+            self.clearScreen(eraseJournalForAccountDeletion: true)
             self.status = result
             self.route(.restricted)
             if freshStatusSession { try await self.session.logout() }
@@ -514,6 +571,9 @@ final class LocalOnboardingController {
     }
 
     static func safeMessage(_ error: Error) -> String {
+        if error is MutationJournalError {
+            return "이전 요청의 결과를 먼저 확인해 주세요."
+        }
         switch error as? FoundationAPIError {
         case .retryAfter(_, _, _), .server("RATE_LIMITED", _), .server("INVITE_RESEND_TOO_SOON", _):
             return "잠시 후 다시 시도해 주세요."
