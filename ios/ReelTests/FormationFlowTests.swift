@@ -954,6 +954,66 @@ final class FormationFlowTests: XCTestCase {
                        [otherAcceptance])
     }
 
+    // WR-05 (.016 review): once a successful projection confirms
+    // the wait ended, a later transient failure must not resurrect
+    // the stale detail row (counterparty nickname/photo, withdraw
+    // action). Before the first successful load the opened row
+    // stays visible next to the failure.
+    func testWaitingDetailRowNotResurrectedAfterEnded() async throws {
+        let script = FlowScript()
+        let store = try makeStore(defaults: freshDefaults()) { request in
+            if let response = try self.hydration(request, waitingSelection: 1) {
+                return response
+            }
+            switch request.url?.path {
+            case "/rest/v1/rpc/invite_my_waiting":
+                switch script.attempt(request.url!.path) {
+                case 1:
+                    return try flowHTTP(request, 200,
+                                        self.myWaitingJSON(rows: [self.waitingRowJSON()]))
+                case 2:
+                    return try flowHTTP(request, 200, self.myWaitingJSON(rows: []))
+                default:
+                    throw FoundationAPIError.transientTransport
+                }
+            default:
+                return try flowHTTP(request, 404,
+                                    #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
+        }
+        await store.flow.refreshWaiting()
+        let opened = try XCTUnwrap(store.flow.waitingAcceptances.first)
+        XCTAssertEqual(store.flow.waitingDetailRow(for: opened)?.acceptanceId,
+                       acceptanceId)
+
+        // Server confirms the wait ended: detail row is gone.
+        await store.flow.refreshWaiting()
+        XCTAssertEqual(store.flow.knownWaitingCount, 0)
+        XCTAssertNil(store.flow.waitingDetailRow(for: opened))
+
+        // A later transient failure keeps the failure visible but
+        // never brings the ended row back.
+        await store.flow.refreshWaiting()
+        XCTAssertNotNil(store.flow.waitingFailure)
+        XCTAssertNil(store.flow.waitingDetailRow(for: opened),
+                     "ended wait must not resurrect on transient failure")
+
+        // Before any successful load, the opened row is the detail.
+        let fresh = try makeStore(defaults: freshDefaults()) { request in
+            if let response = try self.hydration(request, waitingSelection: 1) {
+                return response
+            }
+            throw FoundationAPIError.transientTransport
+        }
+        XCTAssertEqual(fresh.flow.waitingDetailRow(for: opened)?.acceptanceId,
+                       acceptanceId)
+        await fresh.flow.refreshWaiting()
+        XCTAssertNotNil(fresh.flow.waitingFailure)
+        XCTAssertFalse(fresh.flow.hasLoadedWaiting)
+        XCTAssertEqual(fresh.flow.waitingDetailRow(for: opened)?.acceptanceId,
+                       acceptanceId)
+    }
+
 }
 
 private final class FlowMemoryStore: SessionStore, @unchecked Sendable {

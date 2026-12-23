@@ -368,15 +368,11 @@ struct ServerWaitingView: View {
     /// The authoritative server row. Nil once a successful refresh
     /// no longer lists this wait (selected/withdrawn/expired/
     /// blocked): the ended state below shows no counterparty
-    /// nickname or photo from the stale row. Before the first
-    /// successful load, or while a refresh is failing, the row the
-    /// user opened stays visible next to the failure.
+    /// nickname or photo from the stale row, and a later transient
+    /// failure does not resurrect it. Before the first successful
+    /// load, the row the user opened stays visible.
     private var current: FormationWaitingAcceptance? {
-        if let live = flow.waitingAcceptances.first(
-            where: { $0.acceptanceId == acceptance.acceptanceId }) {
-            return live
-        }
-        return flow.hasLoadedWaiting && flow.waitingFailure == nil ? nil : acceptance
+        flow.waitingDetailRow(for: acceptance)
     }
 
     var body: some View {

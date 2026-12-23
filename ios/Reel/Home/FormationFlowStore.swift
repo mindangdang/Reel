@@ -137,6 +137,22 @@ final class FormationFlowStore {
 
     var knownWaitingCount: Int { waitingAcceptances.count }
 
+    /// Row for the waiting detail screen. The live server row wins;
+    /// before the first successful projection the opened row stays
+    /// visible. Once a successful projection has landed, absence
+    /// is authoritative (selected/withdrawn/expired/blocked): a
+    /// later transient failure must not resurrect the stale row's
+    /// counterparty nickname/photo or its withdraw action.
+    func waitingDetailRow(
+        for opened: FormationWaitingAcceptance
+    ) -> FormationWaitingAcceptance? {
+        if let live = waitingAcceptances.first(
+            where: { $0.acceptanceId == opened.acceptanceId }) {
+            return live
+        }
+        return hasLoadedWaiting ? nil : opened
+    }
+
     /// Replace the waiting set with the server projection. Success
     /// is authoritative (including empty: withdraw, selection,
     /// expiry and block all remove the row, and its photo with it);
