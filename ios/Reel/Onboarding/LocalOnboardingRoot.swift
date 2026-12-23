@@ -16,40 +16,43 @@ struct LocalOnboardingRoot: View {
     @State private var photoError = false
 
     var body: some View {
-        NavigationStack {
-            content
-                .id(controller.stage)
-                .disabled(controller.busy)
-                .toolbar {
-                    // Server Home carries its own sign-out/withdrawal in
-                    // the Me tab; keep the onboarding toolbar off it.
-                    if controller.stage != .login && controller.stage != .loading &&
-                        controller.safetyStore == nil &&
-                        !(controller.stage == .ready && controller.homeStore != nil) {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("로그아웃") { clearCredentials(); controller.signOut() }
-                        }
-                        if controller.stage != .withdrawal && controller.stage != .restricted &&
-                            controller.stage != .ready && controller.stage != .review {
-                            ToolbarItem(placement: .topBarLeading) {
-                                Button("탈퇴 요청") { confirmWithdrawal = true }
-                                    .confirmationDialog("탈퇴를 요청할까요?", isPresented: $confirmWithdrawal) {
-                                        Button("재인증하기", role: .destructive) { controller.prepareWithdrawal() }
-                                    }
+        Group {
+            if controller.stage == .ready && controller.homeStore != nil {
+                // Each Home tab owns its navigation bar and destinations.
+                content
+            } else {
+                NavigationStack {
+                    content.toolbar {
+                        if controller.stage != .login && controller.stage != .loading &&
+                            controller.safetyStore == nil {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("로그아웃") { clearCredentials(); controller.signOut() }
+                            }
+                            if controller.stage != .withdrawal && controller.stage != .restricted &&
+                                controller.stage != .ready && controller.stage != .review {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button("탈퇴 요청") { confirmWithdrawal = true }
+                                        .confirmationDialog("탈퇴를 요청할까요?", isPresented: $confirmWithdrawal) {
+                                            Button("재인증하기", role: .destructive) { controller.prepareWithdrawal() }
+                                        }
+                                }
                             }
                         }
                     }
                 }
-                .safeAreaInset(edge: .top) {
-                    if let message = controller.message {
-                        Text(message).font(.footnote).foregroundStyle(.secondary)
-                            .padding(8).frame(maxWidth: .infinity).background(.thinMaterial)
-                            .accessibilityIdentifier("foundation-error")
-                    }
-                }
-                .overlay(alignment: .top) {
-                    if controller.busy { ProgressView().padding(8).allowsHitTesting(false) }
-                }
+            }
+        }
+        .id(controller.stage)
+        .disabled(controller.busy)
+        .safeAreaInset(edge: .top) {
+            if let message = controller.message {
+                Text(message).font(.footnote).foregroundStyle(.secondary)
+                    .padding(8).frame(maxWidth: .infinity).background(.thinMaterial)
+                    .accessibilityIdentifier("foundation-error")
+            }
+        }
+        .overlay(alignment: .top) {
+            if controller.busy { ProgressView().padding(8).allowsHitTesting(false) }
         }
         .environment(controller.form)
         .task { controller.restore() }
