@@ -74,7 +74,7 @@ struct ServerConditionView: View {
                 } description: {
                     Text(tr("이 팀은 마무리됐어요."))
                 }
-            } else if !flow.hasLoadedCondition(teamId) {
+            } else if !flow.hasLoadedCondition(teamId: teamId) {
                 if flow.conditionFailure[teamId] != nil {
                     ContentUnavailableView {
                         Label(tr("조건을 불러오지 못했어요"),
