@@ -741,7 +741,8 @@ final class FormationConditionSafetyTests: XCTestCase {
         // Late response after purge: discarded, never applied.
         let task = Task { try await sameAccount.blockUser(
             targetUserRef: partnerRef) }
-        for _ in 0..<200 where !(await gate.isWaiting) {
+        for _ in 0..<200 {
+            if await gate.isWaiting { break }
             try await Task.sleep(for: .milliseconds(5))
         }
         sameAccount.purge()
