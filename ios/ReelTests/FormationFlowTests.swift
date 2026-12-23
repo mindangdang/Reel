@@ -571,6 +571,14 @@ final class FormationFlowTests: XCTestCase {
         XCTAssertFalse(box.paths().contains("/rest/v1/rpc/invite_respond"))
         XCTAssertFalse(box.paths().contains("/rest/v1/rpc/invite_manage"))
         XCTAssertFalse(box.paths().contains("/functions/v1/invitation"))
+        // The stale marks are cleared so the slots are not locked
+        // for the rest of the session (review P1).
+        XCTAssertFalse(store.mutations.hasUnknownOutcome(
+            FormationFlowStore.Slot.respond(token: tokenA)))
+        XCTAssertFalse(store.mutations.hasUnknownOutcome(
+            FormationFlowStore.Slot.manage(invitationId: invitationId, batchId: batchId)))
+        XCTAssertFalse(store.flow.hasUnknownOutcome(
+            FormationFlowStore.Slot.respond(token: tokenA)))
     }
 
     // E1B-13 (review P1): after relaunch, an unknown profile save

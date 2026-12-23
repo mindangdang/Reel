@@ -425,6 +425,19 @@ final class FormationFlowStore {
     /// stale-mark refusal would dispatch it as a fresh intent.
     /// Returns nil when no pending intent matches (already
     /// confirmed elsewhere); nothing is dispatched then.
+    /// A stale unknown mark (intent confirmed elsewhere, journal
+    /// entry gone) must not lock the slot for the rest of the
+    /// session: digest identification bypasses `performMutation`'s
+    /// stale-mark refusal, so clear the mark here. A corrupted
+    /// journal (`matches` throws) or a still-pending intent keeps
+    /// the mark — fail closed.
+    private func clearStaleUnknownMark(slot: String, journal: MutationJournal) {
+        guard !journal.pendingSlots().contains(slot),
+              (try? journal.matches(slot, EmptyPayload())) != nil else { return }
+        home?.mutations.clearUnknownOutcome(slot)
+        syncUnknownSlots()
+    }
+
     func retryRespond(token: String) async throws -> FormationAcceptance? {
         guard let home else { throw FormationFailure.unauthenticated }
         let slot = Slot.respond(token: token)
@@ -435,6 +448,7 @@ final class FormationFlowStore {
                 return try await respond(token: token, action: action)
             }
         }
+        clearStaleUnknownMark(slot: slot, journal: journal)
         await home.refresh()
         await refreshWaiting()
         return nil
@@ -451,6 +465,7 @@ final class FormationFlowStore {
                 return try await respondMember(invitationId: invitationId, action: action)
             }
         }
+        clearStaleUnknownMark(slot: slot, journal: journal)
         await home.refresh()
         await refreshWaiting()
         return nil
@@ -477,6 +492,7 @@ final class FormationFlowStore {
                                         expectedRevision: nil)
             }
         }
+        clearStaleUnknownMark(slot: slot, journal: journal)
         await home.refresh()
         return nil
     }
