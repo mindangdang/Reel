@@ -358,3 +358,32 @@ BACKEND_FIX_REQUIRED 신규 없음(제한 계정 domain accountId는 기존
   강제(R-36/B4), waiting·종료 관계 차단·신고 관계 게이트(계약
   §7.2), decide 미확정 중 version 교체 시 slot fail-closed(P2).
   R2 `LOCAL_COMPLETE`, B4/B6 완료, Gate GO 선언이 아니다.
+
+## 10. R2-E 통합 검토 (2026-12-23)
+
+기준선 main `281b1e8`(PR #106 병합). PR #98/#99/#101/#102/
+#104/#105/#106과 관련 backend 계약을 4개 트랙(journal,
+인가·프라이버시, 계약 대조, 상태머신·통합)으로 독립 검토해
+P0 0건, 현재 범위 P1 5건을 최소 수정했다. 상세는 계약 §4.6.
+
+- 계정+slot 프로세스 dispatch registry로 세션 전환 경합의
+  동일 의도 동시 dispatch(새 key 중복 효과 경로)를 거부한다.
+- 차단·탈퇴 eviction을 pending-action 차단, waiting 전체,
+  일반 leave, 늦은 Home snapshot(tombstone)까지 완전하게
+  했다. 관계 세대 가드로 acceptances·조건·사진 늦은 부활도
+  막는다.
+- 미확정 조건 저장은 과거·지평선 밖 날짜 재입력으로 동일
+  payload 재시도가 가능하고, 팀 상한에서도 초대 표면과
+  미확정 재시도 진입점이 유지되며, 일반 leave pending
+  재시도가 안전 목록에서 도달 가능하다.
+- 검증: `FormationIntegratedReviewTests`(mock transport)
+  회귀 테스트를 수정 전 실패로 확인한 뒤 수정 후 CI로
+  확인한다. 실제 HTTP·simulator E2E·provider·staging·device는
+  R2-F/R8 NOT_RUN 유지, F-01~F-23 실제 스택 판정은 R2-F다.
+- 잔여 P2: 적용 후 응답 유실 orphan slot 일부(withdraw·token
+  respond·batch manage·superseded decide), payload 망각 시
+  slot 차단(원문 비영속의 대가), 본문 없는 HTTP 404 확정
+  거절 간주, 텍스트 길이 단위 차이(COND-R2C-06), member
+  초대 인박스 목적지 상태 미조회, navigation 세부 계약.
+  기존 이관 SAFE-R2D-08, INV-R2A-01/02, R-36/B4, RTD-02는
+  그대로다. R2 `LOCAL_COMPLETE`/Gate GO 선언이 아니다.

@@ -237,18 +237,60 @@ struct MutationJournal {
     }
 }
 
+/// Process-wide in-flight dispatch registry, keyed by account +
+/// slot. Session transitions (logout/re-login, reauthentication,
+/// normal<->restricted) create a new runner/store for the same
+/// account while a previous dispatch may still be running; the
+/// journal alone cannot stop the two from dispatching the same
+/// intent concurrently. If both ran, the first success would
+/// finish the journal entry and the second attempt's lost response
+/// would leave a stale unknown mark whose next tap mints a new
+/// key and duplicates the effect. One dispatch per account+slot
+/// per process is therefore enforced here, across runners and the
+/// onboarding write path alike.
+@MainActor
+enum MutationDispatchRegistry {
+    private static var owners: [String: UUID] = [:]
+
+    private static func key(account: UUID, slot: String) -> String {
+        account.uuidString + ":" + slot
+    }
+
+    static func acquire(account: UUID, slot: String, owner: UUID) -> Bool {
+        let key = key(account: account, slot: slot)
+        guard owners[key] == nil else { return false }
+        owners[key] = owner
+        return true
+    }
+
+    static func release(account: UUID, slot: String, owner: UUID) {
+        let key = key(account: account, slot: slot)
+        if owners[key] == owner { owners[key] = nil }
+    }
+}
+
 /// In-flight mutation guard + unknown-outcome key retention for one
 /// account session. Duplicate taps while a mutation runs are dropped;
 /// an unknown outcome keeps the intent (and its journal key) so the
 /// user's explicit retry reuses it, while a confirmed outcome finishes it.
 @MainActor
 final class MutationIntentTracker {
+    private let accountId: UUID
+    private let ownerId = UUID()
     private var inFlight: Set<String> = []
     private(set) var unknownOutcomeSlots: Set<String> = []
 
-    /// Returns false when the same slot is already running.
+    init(accountId: UUID) {
+        self.accountId = accountId
+    }
+
+    /// Returns false when the same slot is already running, in this
+    /// tracker or in another session's runner for the same account.
     func begin(_ slot: String) -> Bool {
-        guard !inFlight.contains(slot) else { return false }
+        guard !inFlight.contains(slot),
+              MutationDispatchRegistry.acquire(
+                account: accountId, slot: slot, owner: ownerId)
+        else { return false }
         inFlight.insert(slot)
         return true
     }
@@ -260,6 +302,8 @@ final class MutationIntentTracker {
     func end(_ slot: String, failure: FormationFailure?,
              retainsUnknownOutcome: Bool = false) {
         inFlight.remove(slot)
+        MutationDispatchRegistry.release(
+            account: accountId, slot: slot, owner: ownerId)
         // Any failure that retains the journal entry (unknown outcome,
         // provider unavailable, auth/rate-limit/generic/idempotency
         // conflict, or any failure of a retry) keeps the
@@ -277,11 +321,6 @@ final class MutationIntentTracker {
 
     func seedUnknownOutcomes(_ slots: Set<String>) {
         unknownOutcomeSlots.formUnion(slots)
-    }
-
-    func reset() {
-        inFlight = []
-        unknownOutcomeSlots = []
     }
 
     /// Session purge: unknown-outcome marks are dropped with the

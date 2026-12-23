@@ -25,11 +25,12 @@ import Observation
 final class FormationMutationRunner {
     let accountId: UUID
     let defaults: UserDefaults
-    let mutations = MutationIntentTracker()
+    let mutations: MutationIntentTracker
 
     init(accountId: UUID, defaults: UserDefaults = .standard) {
         self.accountId = accountId
         self.defaults = defaults
+        self.mutations = MutationIntentTracker(accountId: accountId)
         // Restore unknown-outcome marks for intents left unfinished by
         // process death or a previous session of this account (logout /
         // relaunch); their journal keys are reused only on the user's

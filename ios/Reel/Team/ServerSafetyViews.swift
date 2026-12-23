@@ -376,8 +376,12 @@ struct ServerSafetyListsView: View {
     var body: some View {
         FormationScreen {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            // General leave included: after an applied-but-
+            // unconfirmed leave the team row is gone, so this card
+            // is the only same-key confirmation entry (the
+            // restricted surface already offered it).
             PendingSafetyActionsCard(
-                actions: flow.pendingSafetyActions.filter { $0.kind != .leave },
+                actions: flow.pendingSafetyActions,
                 isBusy: { flow.isBusy($0) },
                 onRetry: { action in Task { await retry(action) } })
             SafetyListsContent(
@@ -414,7 +418,8 @@ struct ServerSafetyListsView: View {
                 reporting = action
                 return
             case .leave:
-                return
+                _ = try await flow.leaveTeam(
+                    teamId: action.teamId ?? action.targetUserRef)
             }
             Haptic.success()
         } catch let failure as FormationFailure {

@@ -1096,9 +1096,12 @@ final class FormationHomeTests: XCTestCase {
             .pendingSlots().isEmpty)
     }
 
-    // A late confirmed response after purge cleans up only its own
-    // intent: it neither contaminates the new session nor deletes a
-    // newer intent journaled after same-account re-login.
+    // A dispatch still in flight from a purged session owns its
+    // slot process-wide: a same-account re-login retry is refused
+    // (not dispatched) until it settles, so its late conditional
+    // finish can never delete the journal entry under a concurrent
+    // retry and open a new-key duplicate. After it settles, the
+    // slot is free for the next intent.
     func testLateResponseAfterPurgeConditionalFinish() async throws {
         let defaults = UserDefaults(suiteName: "reel.tests.formation.\(UUID())")!
         let account = UUID()
@@ -1123,13 +1126,49 @@ final class FormationHomeTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(5))
         }
         store.purge()
-        // Same-account re-login retries the same intent and confirms it,
-        // then journals a newer intent for the same slot.
+        // Same-account re-login retry of the same intent while the
+        // original dispatch is still in flight: refused without
+        // dispatching, unknown mark and journal entry preserved.
         let relaunched = FormationHomeStore(api: api, accountId: account, defaults: defaults)
-        _ = try await relaunched.performMutation(slot: slot, payload: Payload(value: 1)) { key in
-            keyBox.append(key)
-            return 7
+        XCTAssertTrue(relaunched.mutations.hasUnknownOutcome(slot))
+        do {
+            _ = try await relaunched.performMutation(slot: slot, payload: Payload(value: 1)) { key in
+                keyBox.append(key)
+                return 7
+            }
+            XCTFail("expected concurrent dispatch refusal")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .invalidState)
         }
+        XCTAssertEqual(keyBox.all.count, 1)
+        XCTAssertTrue(relaunched.mutations.hasUnknownOutcome(slot))
+        XCTAssertEqual(MutationJournal(defaults: defaults, account: account).pendingSlots(),
+                       [slot])
+        // The dead session's late success is discarded for the
+        // screen but still finishes only its own intent.
+        await gate.release()
+        do {
+            _ = try await first.value
+            XCTFail("late result must be discarded")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unauthenticated)
+        }
+        XCTAssertNil(store.teams.value)
+        XCTAssertTrue(MutationJournal(defaults: defaults, account: account)
+            .pendingSlots().isEmpty)
+        // The relaunched store's mark is now stale (intent confirmed
+        // by the late response): refused once and cleared, then the
+        // slot is free for a newer intent.
+        do {
+            _ = try await relaunched.performMutation(slot: slot, payload: Payload(value: 2)) { key in
+                keyBox.append(key)
+                return 2
+            }
+            XCTFail("expected stale-mark refusal")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        XCTAssertEqual(keyBox.all.count, 1)
         do {
             _ = try await relaunched.performMutation(slot: slot, payload: Payload(value: 2)) { key in
                 keyBox.append(key)
@@ -1139,25 +1178,15 @@ final class FormationHomeTests: XCTestCase {
         } catch let failure as FormationFailure {
             XCTAssertEqual(failure, .unknownOutcome)
         }
-        // The dead session's late success is discarded and must not
-        // finish the newer pending intent.
-        await gate.release()
-        do {
-            _ = try await first.value
-            XCTFail("late result must be discarded")
-        } catch let failure as FormationFailure {
-            XCTAssertEqual(failure, .unauthenticated)
-        }
-        XCTAssertNil(store.teams.value)
         XCTAssertEqual(MutationJournal(defaults: defaults, account: account).pendingSlots(),
                        [slot])
         _ = try await relaunched.performMutation(slot: slot, payload: Payload(value: 2)) { key in
             keyBox.append(key)
             return 2
         }
-        XCTAssertEqual(keyBox.all[1], keyBox.all[0])
-        XCTAssertEqual(keyBox.all[3], keyBox.all[2])
-        XCTAssertNotEqual(keyBox.all[2], keyBox.all[0])
+        XCTAssertEqual(keyBox.all.count, 3)
+        XCTAssertEqual(keyBox.all[2], keyBox.all[1])
+        XCTAssertNotEqual(keyBox.all[1], keyBox.all[0])
     }
 
     // Legacy namespace merge, pre-createdAt entries, no client TTL,

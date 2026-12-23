@@ -89,7 +89,7 @@ service_role 전용 `profile_photo_attest`는 클라이언트 소비 불가라 �
 | RPC 전송 | `POST /rest/v1/rpc/<name>`, body는 `p_*` 파라미터명 JSON. GET RPC 없음 |
 | 성공 envelope | 항상 `{"data": ...}` (객체 또는 배열) |
 | Auth | `authenticated` 롤. anon은 `invite_preview`만. 세션 무효·폐기·ban·익명은 PT401 `UNAUTHENTICATED` |
-| Formation 게이트 | 가입 완료 + `accountState=normal` + not revoked. **PASS/얼굴 불요**. 제한 PT403 `ACCOUNT_RESTRICTED`, 미완료 PT403 `REGISTRATION_INCOMPLETE`, revoked/계정 없음 PT404 `RESOURCE_NOT_FOUND`. 예외: 제한 계정의 block/report/team leave는 R2-E Q6으로 허용 확정됐으나 R2-E-0b 구현 전까지 현행 거부 유지(§7) |
+| Formation 게이트 | 가입 완료 + `accountState=normal` + not revoked. **PASS/얼굴 불요**. 제한 PT403 `ACCOUNT_RESTRICTED`, 미완료 PT403 `REGISTRATION_INCOMPLETE`, revoked/계정 없음 PT404 `RESOURCE_NOT_FOUND`. 예외: 제한 계정의 block/report/team leave·목록·`safety_team_targets`는 R2-E Q6으로 허용되며 `.015`(R2-E-0b, PR #98)에서 구현됐다(§7) |
 | Idempotency | 쓰기는 `p_idempotency_key: uuid` 필수(null이면 PT422). scope=(actor, action, target, key). 같은 키+다른 payload는 PT422 `IDEMPOTENCY_KEY_CONFLICT`. 같은 키+같은 payload 재시도는 저장 envelope 또는 **현재 상태 재투영** 반환(부작용 없음) |
 | 오류 2형태 | ① raise형: SQLSTATE `PT4xx` + body `message`=오류코드, HTTP status는 PT 뒤 숫자. ② 반환형 envelope: `{"error":{"code","message"[,"retryAfterSeconds"]}}` + 지정 HTTP status. 반환형은 트랜잭션이 커밋돼 rate 소모 등 부작용이 유지된다 |
 | 존재 비노출 | 비멤버·해체팀·차단 쌍·타인 배치는 PT404 `RESOURCE_NOT_FOUND` 통일. 차단 사실은 상대에게 확인 불가 |
@@ -131,12 +131,12 @@ Inbox eventType 전수: `formation.delivery.member_push`(invitation),
 | TEAM-09 | rpc/my_teams | formation | 없음 | `{teams:[{teamId,state:"active",stage:"active",revision,createdAt,partnerUserRef,partnerSummary,conditionState?,conditionVersion?}],activeCount,limit:4,waitingChoiceCount,waitingSelectionCount}` | 활성 팀만, 최대 4. 조건 미작성 팀은 conditionState/Version=null. `waitingSelectionCount`는 `invite_my_waiting` 목록 길이와 같은 술어(미만료·비차단·batch open)다 | PT403/404 | 없음 | `.011`/`.016` 최종본 |
 | TEAM-10 | rpc/team_detail | formation | `p_team_id` | `{team:Team}` | 활성 멤버만. 해체·비멤버·차단은 PT404 | PT404, PT422 | 없음 | `.009` |
 | TEAM-11 | rpc/team_profile_save | formation | `p_team_id,p_name(1–12 grapheme),p_intro?(≤30),p_expected_revision(미작성 0),p_idempotency_key` | `{team:Team}` | 양 멤버 편집, 상대에게 profile_updated 통지 | PT404, PT409 `VERSION_CONFLICT`, PT422 | 필수, 재시도는 현재 Team 재투영 | `.011` |
-| TEAM-12 | rpc/team_leave | formation | `p_team_id,p_idempotency_key` | `{team:Minimal(disbanded),myActiveTeamCount,preserved:{groupIds:[],appointmentIds:[]}}` | 상대 동의 불요. 이미 해체된 팀 재호출도 성공. preserved 빈 배열은 보존 증거 아님(TEAM-R2B-05). 제한 계정 탈퇴 예외는 R2-E Q6 확정, R2-E-0b 구현 전까지 현행 PT403 | PT404, PT403(제한, 0b 전) | 필수 | `.009` |
+| TEAM-12 | rpc/team_leave | formation | `p_team_id,p_idempotency_key` | `{team:Minimal(disbanded),myActiveTeamCount,preserved:{groupIds:[],appointmentIds:[]}}` | 상대 동의 불요. 이미 해체된 팀 재호출도 성공. preserved 빈 배열은 보존 증거 아님(TEAM-R2B-05). 제한 계정 탈퇴 예외는 R2-E Q6 확정, `.015`에서 구현됨 | PT404 | 필수 | `.009`/`.015` |
 | COND-01 | rpc/team_condition_save | formation | `p_team_id,p_expected_base_version(미작성 0),p_schedule{timezone:"Asia/Seoul",days:[{date,hourSlots[0–23]}]},p_activities[≤5·각≤20],p_region_code?,p_anywhere,p_idempotency_key` (days ≤31·총 슬롯 ≤744·오늘~+366일·지난 슬롯 불가·미지 필드 거부·활동 중복 불가·anywhere와 region_code 상호배타) | `{team:Team,condition:Draft,applied:null}` | 매 저장 새 불변 버전, 작성자 자동 승인, `awaiting_peer` 리셋. applied 항상 null(R4 전). 서버는 빈 days·활동 0개 draft도 허용한다(서버 불변조건 아님). UI 최소값(1일·미래 슬롯 1개)은 R2-E Q2 클라이언트 제약이며 작성·저장 화면 제출 전 강제한다. R4 매칭 시작 시 일정 유효성·승인 조건 서버 재검증 | PT404, PT409 `VERSION_CONFLICT`, PT422 | 필수, 재시도는 현재 투영 | `.011` |
 | COND-02 | rpc/team_condition_get | formation | `p_team_id` | `{teamId,draft:Draft?,applied:null}` | 미작성 `draft=null`. 지난 슬롯은 반환 복사본에서만 제거 | PT404, PT422 | 없음 | `.011` |
 | COND-03 | rpc/team_condition_decide | formation | `p_team_id,p_condition_version_id,p_version,p_decision:"approve"\|"reject",p_idempotency_key` | `{team:Team,condition:Draft,applied:null}` | 상대 승인→`approved`, 반려→`rejected`. 작성자 approve 멱등 성공, 작성자 reject PT409. 동일 version 동일 terminal decision 반복(새 키·같은 키)은 멱등 성공, approval evidence·notification·outbox 중복 없음(R2-E Q7 확정, COND-R2C-03 RESOLVED). 반대 결정 PT409 `INVALID_STATE`, stale version PT409 `VERSION_CONFLICT`(같은 키 replay는 현재 projection 반환으로 예외), 같은 키 다른 payload PT422 `IDEMPOTENCY_KEY_CONFLICT` | PT404, PT409 `VERSION_CONFLICT`/`INVALID_STATE`, PT422 | 필수 | `.011` |
-| SAFETY-02 | rpc/safety_block | formation | `p_target_user_ref,p_idempotency_key` | `{block:Block}` | 방향성 차단, 같은 TX에서 쌍 waiting→not_selected, open 초대→cancelled, 활성 팀 해체. 중복 차단 멱등 성공. **현행은 임의 UUID 차단 가능(존재/닉네임 oracle, SAFE-R2D-09)**. R2-E Q5 확정: 서버가 인가한 관계의 userRef만 허용하며 R2-E-0b에서 관계 게이트로 교체한다(0b 전 클라이언트는 관계 화면에서만 진입) | PT404(대상 없음, 0b 후 비관계 대상도 균일 PT404), PT422(본인), 반환형 429(신규 차단만) | 필수, target=상대. 재시도 시 cascade 재실행(heal) | `.013`/`.014` |
-| SAFETY-02 | rpc/safety_unblock | formation | `p_target_user_ref,p_idempotency_key` | `{block:Block(unblocked)}` | 해제해도 종료된 초대·대기·팀·승인 복원 없음. 미차단 해제도 성공(현행). R2-E-0b에서 활성 본인 차단이 있을 때만 성공하고 그 외는 균일 PT404로 교체한다. 단 같은 idempotency key replay는 현재 상태 projection을 반환한다(응답 유실 복원 보존, 존재 oracle 제거, §7.1) | PT404, PT422, 반환형 429(실제 해제 시만) | 필수 | `.014` |
+| SAFETY-02 | rpc/safety_block | formation | `p_target_user_ref,p_idempotency_key` | `{block:Block}` | 방향성 차단, 같은 TX에서 쌍 waiting→not_selected, open 초대→cancelled, 활성 팀 해체. 중복 차단 멱등 성공. R2-E Q5 확정: 서버가 인가한 관계의 userRef만 허용하며 `.015`(R2-E-0b)에서 관계 게이트로 교체됐다(클라이언트 진입점도 관계 화면뿐) | PT404(대상 없음·비관계 대상 균일), PT422(본인), 반환형 429(신규 차단만) | 필수, target=상대. 재시도 시 cascade 재실행(heal) | `.013`/`.014` |
+| SAFETY-02 | rpc/safety_unblock | formation | `p_target_user_ref,p_idempotency_key` | `{block:Block(unblocked)}` | 해제해도 종료된 초대·대기·팀·승인 복원 없음. `.015`부터 활성 본인 차단이 있을 때만 성공하고 그 외는 균일 PT404다. 단 같은 idempotency key replay는 현재 상태 projection을 반환한다(응답 유실 복원 보존, 존재 oracle 제거, §7.1) | PT404, PT422, 반환형 429(실제 해제 시만) | 필수 | `.014` |
 | SAFETY-01 | rpc/safety_report_submit | formation | `p_target_user_ref,p_reason_code,p_context?({team_id}만),p_statement?(1–2000자),p_idempotency_key` | `{report:Report}` | 사유는 R2-E Q1 taxonomy 5종(`rude` 욕설 및 불쾌한 언행 / `fake` 허위 프로필 및 사칭 / `unsafe` 위협 및 안전 문제 / `spam` 광고 및 스팸 / `other` 기타) 중 1개 필수, 상세 설명 선택(`other`는 필수) — 클라이언트 검증 계약이다. **서버는 현재 형식(소문자 시작 1–64자)만 검증하며 taxonomy·other 상세 필수를 강제하지 않는다. 서버 강제는 별도 이관(R-36/B4)**. 신고만으로 차단·해체·제재·대상 통지 없음, 차단과 독립. 첨부·moderation 심사는 후속 범위. statement는 응답·receipt에 미포함 | PT404, PT422, 반환형 429 | 필수, 재시도는 같은 report 현재 상태 | `.013` |
 | SAFETY-03 | rpc/safety_blocks_reports | formation | 없음 | `{blocks:[{targetUserRef,nickname?,blockedAt}] 최신 100, reports:Report[] 최신 100}` | 본인이 차단한 사용자의 닉네임 표시 허용(R2-E Q4 확정), 이 projection 한정이며 사진·기타 프로필 정보 없음. 닉네임 허용이 다른 프로필 접근 권한으로 확대되지 않는다. pagination 없음, 신고에 대상·사유·statement 없음 | PT403/404 | 없음 | `.013` |
 | SAFETY-03 최소 팀 | rpc/safety_team_targets | formation | 없음 | `{teams:[{teamId,partnerUserRef,partnerNickname}]}` | 본인 활성 팀만, 정확히 3필드. 제한·미성년 계정도 Q6 예외로 조회 가능(일반 my_teams 복구 아님) | PT403/404 | 없음 | `.015` |
@@ -270,7 +270,7 @@ point-in-time, SAFE-R2D-10/11 등)는 §8 이관으로 소비 측이 우회한�
 | Server error | UI state | User-visible message | Retryable | Refresh required | Navigation action |
 |---|---|---|---|---|---|
 | PT401 `UNAUTHENTICATED` | 세션 만료 | "로그인이 만료됐어요" | 재인증 후 1회 | capability 재조회 | 로그인/재인증으로 이동, stale 응답 폐기 |
-| PT403 `ACCOUNT_RESTRICTED` | 제한 계정 안내 | 상태 안내 + 탈퇴 요청 경로(R1 Q6-B). 안전 기능(block/report/team leave) 예외는 R2-E Q6 확정이나 R2-E-0b 전까지 이 오류가 반환된다 | 아니오 | account_status 재조회 | 제한 안내 화면. 일반 Formation 진입 차단, 0b 후 안전 기능 경로만 허용 |
+| PT403 `ACCOUNT_RESTRICTED` | 제한 계정 안내 | 상태 안내 + 탈퇴 요청 경로(R1 Q6-B). 안전 기능(block/report/team leave) 예외는 R2-E Q6으로 `.015`에서 구현돼 이 오류는 일반 Formation에만 반환된다 | 아니오 | account_status 재조회 | 제한 안내 화면. 일반 Formation 진입 차단, 안전 기능 경로만 허용 |
 | PT403 `REGISTRATION_INCOMPLETE` | 가입 미완료 | "가입을 먼저 마쳐주세요" | 아니오 | registration_intent 재조회 | 온보딩으로 이동 |
 | PT403 `FORBIDDEN` | 상대 진행 불가(generic) | "지금은 진행할 수 없어요" | 아니오 | 관련 목록 재조회 | 현재 화면 유지, 상대 상태 단정 금지 |
 | PT403 `PHOTO_REAUTH_REQUIRED`/`REAUTHENTICATION_REQUIRED` | 재인증 필요 | "본인 확인이 필요해요" | 재인증 후 | capability 재조회 | 재인증 흐름 |
@@ -458,6 +458,39 @@ RPC별 journal reconciliation (slot·canonical payload·성공 근거·
 INV-R2A-01/02, 신고 서버 taxonomy 강제(R-36/B4), waiting·종료
 관계 차단 진입점·신고 관계 게이트(§7.2)는 그대로 이관이다.
 
+### 4.6 R2-E 통합 검토 기록 (2026-12-23)
+
+PR #98/#99/#101/#102/#104/#105/#106 통합 독립 검토(main
+`281b1e8` 기준)에서 현재 범위 P0 0건, P1 5건을 찾아 최소
+수정했다. backend·migration 변경은 없고 BACKEND_FIX_REQUIRED
+신규도 없다.
+
+- **동시 dispatch 배제**: 세션 전환으로 같은 계정의 새
+  runner/store가 생겨도 계정+slot 단위 프로세스 registry가
+  동일 의도의 동시 dispatch를 거부한다(온보딩 write 포함).
+  첫 성공의 journal 종료 + 두 번째 응답 유실이 새 key 중복
+  효과로 이어지는 경로를 닫는다.
+- **차단·탈퇴 eviction 완전성**: pending-action 차단(teamId
+  없음)은 partnerUserRef로 팀을 역추적해 evict하고, waiting
+  행은 userRef가 없어 전체를 fail-closed로 비운 뒤 서버
+  투영으로 복원한다. 일반 leave도 동일 eviction을 수행하고,
+  차단·탈퇴 전 시작된 Home refresh의 늦은 snapshot은
+  tombstone으로 팀·인박스 부활이 차단된다. acceptances·조건·
+  사진 읽기도 관계 세대 가드로 늦은 부활을 막는다.
+- **조건 재입력**: 미확정 조건 저장이 있는 동안 날짜 선택은
+  과거·지평선 밖 날짜까지 열려 동일 payload 재입력이
+  가능하다(신규 제출의 Q2 최소값은 그대로).
+- **팀 상한 도달성**: 활성 팀 4개에서도 초대 만들기·받은
+  링크 응답·미확정 create/send 재시도 진입점이 유지되고
+  (서버 `limitWarning` 경로), 선택만 상한으로 게이트되며
+  사유가 표시된다. 일반 계정 leave 미확정 재시도도 안전
+  목록 pending 카드에서 도달 가능하다.
+
+잔여 P2와 기존 이관(SAFE-R2D-08, INV-R2A-01/02, R-36/B4,
+RTD-02, §7.2)은 그대로다. 이 기록은 R2 LOCAL_COMPLETE,
+B4/B6 완료, Gate GO 선언이 아니며 F-01~F-23 실제 스택
+판정은 R2-F에서 수행한다.
+
 ## 5. Client Privacy and Lifecycle
 
 - **관계별 사진 조회·표시 범위**는 Q3-B+를 따른다: 링크 미리보기는
@@ -556,8 +589,8 @@ R2-E Owner Decision Q1~Q7은 2026-12-22 확정됐다. 아래 표는 확정 정�
 | Q2 | COND-R2C-09 | UI 최소 1일·미래 시간 슬롯 1개(Asia/Seoul), 활동 0~5개·각 최대 20자, 프로필 지역 목록 재사용, anywhere 허용. 서버 상한·validation·draft 정책 유지, R4 시작 시 서버 재검증 | 서버 경계(days ≤31·슬롯 ≤744·+366일·활동 ≤5)와 일치. 빈 days·활동 0개 저장은 서버가 허용하므로 최소값은 UI 제약이며 서버 불변조건이 아님을 명시 | RESOLVED |
 | Q3 | INV-R2A-15 | waiting 보유 중 다른 초대 거절 시 별도 declined 기록+초대자 통지, 기존 waiting·만료·선택 권한 불변 | 현행 `formation_respond_internal` decline 경로가 기존 waiting을 조회·변경하지 않음. 확정안과 일치 | RESOLVED |
 | Q4 | SAFE-R2D-07 | 본인이 차단한 사용자 닉네임 표시 허용, SAFETY-03 projection 한정, 타 프로필 정보로 확대 금지 | 현행 blocks가 `{targetUserRef,nickname?,blockedAt}`만 반환. 확정안과 일치 | RESOLVED |
-| Q5 | SAFE-R2D-09 | 임의 UUID 지식만으로 차단 불가. 서버가 인가한 관계에 근거해 제공한 userRef만 차단 허용. 클라이언트 필터링으로 인가 대체 금지, 존재·닉네임 oracle 방지, 기존 차단 조회·해제와 중복 block/replay 안전성 보존, cascade·비복원 유지 | 현행은 존재하는 임의 UUID 차단 가능, 없는 대상 PT404 vs 있는 대상 성공+목록 닉네임으로 oracle 실재. backend 수정 필요 | DECISION_RESOLVED_IMPLEMENTATION_PENDING (R2-E-0b) |
-| Q6 | SAFE-R2D-04, TEAM-R2B-02 | 제한 계정도 block/report/기존 Team 탈퇴 허용. 일반 Formation capability 복구 아님(새 초대·수락·팀 생성·조건 수정·매칭 금지), live session·본인 actor·관계 인가·privacy 유지, 철회 세션 재허용 금지 | 현행은 전부 `ACCOUNT_RESTRICTED` 거부. backend capability·authorization 수정 필요 | DECISION_RESOLVED_IMPLEMENTATION_PENDING (R2-E-0b) |
+| Q5 | SAFE-R2D-09 | 임의 UUID 지식만으로 차단 불가. 서버가 인가한 관계에 근거해 제공한 userRef만 차단 허용. 클라이언트 필터링으로 인가 대체 금지, 존재·닉네임 oracle 방지, 기존 차단 조회·해제와 중복 block/replay 안전성 보존, cascade·비복원 유지 | `.015`(PR #98) 관계 게이트로 교체: 활성 팀 상대·기존 본인 차단·같은 key replay만 허용, 그 외 균일 PT404. waiting·종료 관계 진입점과 신고 관계 게이트는 §7.2 잔여 | RESOLVED (핵심 범위, 잔여 §7.2) |
+| Q6 | SAFE-R2D-04, TEAM-R2B-02 | 제한 계정도 block/report/기존 Team 탈퇴 허용. 일반 Formation capability 복구 아님(새 초대·수락·팀 생성·조건 수정·매칭 금지), live session·본인 actor·관계 인가·privacy 유지, 철회 세션 재허용 금지 | `.015`(PR #98) `formation_require_safety` + `safety_team_targets`로 구현, E1c 클라이언트 연결 완료 | RESOLVED |
 | Q7 | COND-R2C-03 | 동일 condition version 동일 terminal decision 반복은 멱등 성공. approval evidence·notification·outbox 중복 금지, stale version은 `VERSION_CONFLICT`, 반대 decision은 별개, 같은 키 다른 payload는 conflict, 현재 관계·capability 기반 replay 인가 유지 | 현행 decide와 일치: 동일 결정 반복 멱등 성공, approval 행·outbox 중복 없음, 반대 결정 `INVALID_STATE`, stale `VERSION_CONFLICT`, 같은 키 다른 payload `IDEMPOTENCY_KEY_CONFLICT`. 단서: 새 키 중복 성공 시 receipt/operation 감사 행은 새로 기록되며(approval evidence 아님), 같은 키 replay는 현재 projection을 반환하고 stale 검사를 우회한다. 작성자 reject는 자동 승인과 반대 결정이라 PT409로 유지 | RESOLVED |
 
 ### 7.1 R2-E-0b 선행 조건과 관계 인가 범위 (Q5·Q6)
