@@ -130,7 +130,9 @@ struct ServerReportSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private var flow: FormationFlowStore { store.flow }
-    private var slot: String { FormationFlowStore.Slot.report(targetUserRef) }
+    private var slot: String {
+        FormationFlowStore.Slot.report(targetUserRef, teamId: teamId)
+    }
 
     var body: some View {
         NavigationStack {
@@ -182,7 +184,9 @@ struct RestrictedReportSheet: View {
     @State private var payloadKnown = false
     @Environment(\.dismiss) private var dismiss
 
-    private var slot: String { FormationFlowStore.Slot.report(targetUserRef) }
+    private var slot: String {
+        FormationFlowStore.Slot.report(targetUserRef, teamId: teamId)
+    }
 
     var body: some View {
         NavigationStack {
@@ -219,6 +223,43 @@ struct RestrictedReportSheet: View {
         } catch let failure as FormationFailure {
             notice = store.hasUnknownOutcome(slot) ? nil : failure.userMessage
         } catch { notice = FormationFailure.generic.userMessage }
+    }
+}
+
+/// Retry entry points for unconfirmed safety intents whose relation
+/// row may already be gone (applied-but-unconfirmed block/leave).
+/// Without this, the journal intent could never confirm and a later
+/// fresh action would replay as a silent no-op under the same key.
+struct PendingSafetyActionsCard: View {
+    let actions: [PendingSafetyAction]
+    let isBusy: (String) -> Bool
+    let onRetry: (PendingSafetyAction) -> Void
+
+    var body: some View {
+        if !actions.isEmpty {
+            formationCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(tr("확인 필요한 요청")).font(.headline)
+                    Text(tr("이전 요청의 결과를 확인하지 못했어요. 같은 내용으로 다시 확인해 주세요."))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    ForEach(actions) { action in
+                        WaitAction(symbol: "", title: title(action)) {
+                            onRetry(action)
+                        }
+                        .disabled(isBusy(action.slot))
+                    }
+                }
+            }
+        }
+    }
+
+    private func title(_ action: PendingSafetyAction) -> String {
+        switch action.kind {
+        case .block: tr("차단 같은 요청으로 다시 확인")
+        case .unblock: tr("차단 해제 같은 요청으로 다시 확인")
+        case .report: tr("신고 같은 내용으로 다시 확인")
+        case .leave: tr("팀 나가기 같은 요청으로 다시 확인")
+        }
     }
 }
 
@@ -328,12 +369,17 @@ struct SafetyListsContent: View {
 struct ServerSafetyListsView: View {
     @Bindable var store: FormationHomeStore
     @State private var notice: String?
+    @State private var reporting: PendingSafetyAction?
 
     private var flow: FormationFlowStore { store.flow }
 
     var body: some View {
         FormationScreen {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            PendingSafetyActionsCard(
+                actions: flow.pendingSafetyActions.filter { $0.kind != .leave },
+                isBusy: { flow.isBusy($0) },
+                onRetry: { action in Task { await retry(action) } })
             SafetyListsContent(
                 lists: flow.safetyLists, failure: flow.safetyFailure,
                 isLoading: flow.isLoadingSafety,
@@ -348,7 +394,33 @@ struct ServerSafetyListsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await flow.refreshSafetyLists() }
         .refreshable { await flow.refreshSafetyLists() }
+        .sheet(item: $reporting) { action in
+            ServerReportSheet(store: store, targetUserRef: action.targetUserRef,
+                              teamId: action.teamId, nickname: nil)
+        }
         .announcesWarning(notice)
+    }
+
+    private func retry(_ action: PendingSafetyAction) async {
+        notice = nil
+        do {
+            switch action.kind {
+            case .block:
+                _ = try await flow.blockUser(targetUserRef: action.targetUserRef,
+                                             teamId: action.teamId)
+            case .unblock:
+                _ = try await flow.unblockUser(targetUserRef: action.targetUserRef)
+            case .report:
+                reporting = action
+                return
+            case .leave:
+                return
+            }
+            Haptic.success()
+        } catch let failure as FormationFailure {
+            notice = flow.hasUnknownOutcome(action.slot)
+                ? nil : failure.userMessage
+        } catch { notice = FormationFailure.generic.userMessage }
     }
 
     private func unblock(_ blocked: FormationBlockedUser) async {
@@ -376,6 +448,7 @@ struct RestrictedSafetyView: View {
     let onSignOut: () -> Void
     @State private var notice: String?
     @State private var reporting: FormationSafetyTeamTarget?
+    @State private var reportingPending: PendingSafetyAction?
     @State private var blocking: FormationSafetyTeamTarget?
     @State private var leaving: FormationSafetyTeamTarget?
     @State private var asksSignOut = false
@@ -394,6 +467,10 @@ struct RestrictedSafetyView: View {
                 }
             }
             targetsCard
+            PendingSafetyActionsCard(
+                actions: store.pendingSafetyActions,
+                isBusy: { store.isBusy($0) },
+                onRetry: { action in Task { await retry(action) } })
             SafetyListsContent(
                 lists: store.lists, failure: store.failure,
                 isLoading: store.isLoading,
@@ -422,6 +499,11 @@ struct RestrictedSafetyView: View {
             RestrictedReportSheet(
                 store: store, targetUserRef: target.partnerUserRef,
                 teamId: target.teamId, nickname: target.partnerNickname)
+        }
+        .sheet(item: $reportingPending) { action in
+            RestrictedReportSheet(
+                store: store, targetUserRef: action.targetUserRef,
+                teamId: action.teamId, nickname: nil)
         }
         .confirmationDialog(
             blocking?.partnerNickname.map { tr("\($0) 님을 차단할까요?") }
@@ -517,6 +599,30 @@ struct RestrictedSafetyView: View {
                 }
             }
         }
+    }
+
+    private func retry(_ action: PendingSafetyAction) async {
+        notice = nil
+        do {
+            switch action.kind {
+            case .block:
+                _ = try await store.blockUser(targetUserRef: action.targetUserRef)
+            case .unblock:
+                _ = try await store.unblockUser(targetUserRef: action.targetUserRef)
+            case .report:
+                reportingPending = action
+                return
+            case .leave:
+                if let teamId = action.teamId {
+                    _ = try await store.leaveTeam(teamId: teamId)
+                }
+            }
+            Haptic.success()
+        } catch let failure as FormationFailure {
+            notice = store.hasUnknownOutcome(action.slot)
+                ? nil : failure.userMessage
+            if failure.requiresRefresh { await store.refresh() }
+        } catch { notice = FormationFailure.generic.userMessage }
     }
 
     private func block(_ target: FormationSafetyTeamTarget) async {

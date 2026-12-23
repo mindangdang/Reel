@@ -83,6 +83,17 @@ enum FormationFlowError: Error, Equatable {
     case payloadMismatch
 }
 
+/// One unconfirmed safety intent whose retry entry point must stay
+/// reachable even after its relation projection disappears.
+struct PendingSafetyAction: Identifiable, Equatable {
+    enum Kind: Equatable { case block, unblock, report, leave }
+    let kind: Kind
+    let targetUserRef: UUID
+    let teamId: UUID?
+    let slot: String
+    var id: String { slot }
+}
+
 @MainActor
 @Observable
 final class FormationFlowStore {
@@ -119,6 +130,8 @@ final class FormationFlowStore {
     private var busySlots: [String: Int] = [:]
     private var unknownSlots: Set<String> = []
     private var waitingSequence = 0
+    private var safetySequence = 0
+    private var conditionSequence: [UUID: Int] = [:]
 
     init(home: FormationHomeStore) {
         self.home = home
@@ -159,8 +172,11 @@ final class FormationFlowStore {
         static func conditionSave(_ teamId: UUID) -> String {
             "team_condition_save:" + teamId.uuidString.lowercased()
         }
-        static func conditionDecide(_ teamId: UUID) -> String {
-            "team_condition_decide:" + teamId.uuidString.lowercased()
+        /// Per condition version, not per team: an unconfirmed
+        /// decide on a superseded version must never block deciding
+        /// the current version.
+        static func conditionDecide(_ conditionVersionId: UUID) -> String {
+            "team_condition_decide:" + conditionVersionId.uuidString.lowercased()
         }
         static func block(_ targetUserRef: UUID) -> String {
             "safety_block:" + targetUserRef.uuidString.lowercased()
@@ -168,8 +184,12 @@ final class FormationFlowStore {
         static func unblock(_ targetUserRef: UUID) -> String {
             "safety_unblock:" + targetUserRef.uuidString.lowercased()
         }
-        static func report(_ targetUserRef: UUID) -> String {
+        /// Target + team context: a pending report retry can be
+        /// reconstructed from the slot alone after the relation row
+        /// disappears (reason/statement are re-entered identically).
+        static func report(_ targetUserRef: UUID, teamId: UUID? = nil) -> String {
             "safety_report_submit:" + targetUserRef.uuidString.lowercased()
+                + ":" + (teamId?.uuidString.lowercased() ?? "self")
         }
     }
 
@@ -709,10 +729,13 @@ final class FormationFlowStore {
     @discardableResult
     func loadCondition(teamId: UUID) async throws -> FormationConditionDraft? {
         guard let home else { throw FormationFailure.unauthenticated }
+        conditionSequence[teamId, default: 0] += 1
+        let sequence = conditionSequence[teamId] ?? 0
         let epoch = home.flowGeneration
         do {
             let result = try await home.api.teamCondition(teamId: teamId)
-            guard home.flowGeneration == epoch else {
+            guard home.flowGeneration == epoch,
+                  conditionSequence[teamId] == sequence else {
                 throw FormationFailure.unauthenticated
             }
             conditionLoadedTeams.insert(teamId)
@@ -750,9 +773,11 @@ final class FormationFlowStore {
             .sorted { $0.date < $1.date }
         let canonicalSchedule = FormationConditionSchedule(
             timezone: schedule.timezone, days: days)
+        // Sorted so re-entering the same set in another order after
+        // relaunch still matches the unconfirmed intent's digest.
         let canonicalActivities = activities.map {
             $0.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
+        }.sorted()
         let region = anywhere ? nil
             : regionCode?.trimmingCharacters(in: .whitespacesAndNewlines)
         return (canonicalSchedule, canonicalActivities,
@@ -817,7 +842,10 @@ final class FormationFlowStore {
         } else {
             // Fresh intent only: Q2 minimum + server bounds. A retry
             // never reaches this gate.
-            guard FormationConditionValidation.isSubmittable(
+            guard !(anywhere && !(regionCode?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .isEmpty ?? true)),
+                  FormationConditionValidation.isSubmittable(
                     schedule: canonical.schedule,
                     activities: canonical.activities,
                     regionCode: canonical.regionCode, anywhere: anywhere),
@@ -868,7 +896,7 @@ final class FormationFlowStore {
             version: draft.version, decision: approve ? "approve" : "reject")
         do {
             let result = try await run(
-                slot: Slot.conditionDecide(teamId), payload: payload) { api, key in
+                slot: Slot.conditionDecide(draft.conditionVersionId), payload: payload) { api, key in
                 try await api.decideTeamCondition(
                     teamId: teamId,
                     conditionVersionId: draft.conditionVersionId,
@@ -896,7 +924,7 @@ final class FormationFlowStore {
         teamId: UUID, draft: FormationConditionDraft
     ) async throws -> FormationConditionDraft? {
         guard let home else { throw FormationFailure.unauthenticated }
-        let slot = Slot.conditionDecide(teamId)
+        let slot = Slot.conditionDecide(draft.conditionVersionId)
         let journal = MutationJournal(defaults: home.defaults, account: home.accountId)
         for approve in [true, false] {
             let payload = ConditionDecidePayload(
@@ -919,19 +947,71 @@ final class FormationFlowStore {
     /// next to `safetyFailure` instead of fabricating an empty list.
     func refreshSafetyLists() async {
         guard let home else { return }
+        safetySequence += 1
+        let sequence = safetySequence
         let epoch = home.flowGeneration
         isLoadingSafety = true
-        defer { if home.flowGeneration == epoch { isLoadingSafety = false } }
+        defer {
+            if home.flowGeneration == epoch, safetySequence == sequence {
+                isLoadingSafety = false
+            }
+        }
         do {
             let result = try await home.api.safetyBlocksReports()
-            guard home.flowGeneration == epoch else { return }
+            guard home.flowGeneration == epoch, safetySequence == sequence
+            else { return }
             safetyLists = result
             safetyFailure = nil
         } catch is CancellationError {
             return
         } catch {
-            guard home.flowGeneration == epoch else { return }
+            guard home.flowGeneration == epoch, safetySequence == sequence
+            else { return }
             safetyFailure = FormationFailure(error)
+        }
+    }
+
+    /// Unconfirmed safety intents reconstructed from journal slots,
+    /// independent of whether the relation row still exists. After
+    /// an applied-but-unconfirmed block the team/target row is gone;
+    /// without this entry point the intent could never confirm and
+    /// a later fresh block of the same target would dispatch under
+    /// the preserved key and replay as a silent no-op.
+    var pendingSafetyActions: [PendingSafetyAction] {
+        guard let home else { return [] }
+        return Self.pendingSafetyActions(
+            journal: MutationJournal(defaults: home.defaults,
+                                     account: home.accountId))
+    }
+
+    static func pendingSafetyActions(
+        journal: MutationJournal
+    ) -> [PendingSafetyAction] {
+        journal.pendingSlots().sorted().compactMap { slot in
+            let parts = slot.split(separator: ":").map(String.init)
+            switch parts.first {
+            case "safety_block" where parts.count == 2:
+                return UUID(uuidString: parts[1]).map {
+                    PendingSafetyAction(kind: .block, targetUserRef: $0,
+                                        teamId: nil, slot: slot)
+                }
+            case "safety_unblock" where parts.count == 2:
+                return UUID(uuidString: parts[1]).map {
+                    PendingSafetyAction(kind: .unblock, targetUserRef: $0,
+                                        teamId: nil, slot: slot)
+                }
+            case "safety_report_submit" where parts.count == 3:
+                guard let target = UUID(uuidString: parts[1]) else { return nil }
+                return PendingSafetyAction(
+                    kind: .report, targetUserRef: target,
+                    teamId: UUID(uuidString: parts[2]), slot: slot)
+            case "team_leave" where parts.count == 2:
+                guard let team = UUID(uuidString: parts[1]) else { return nil }
+                return PendingSafetyAction(kind: .leave, targetUserRef: team,
+                                           teamId: team, slot: slot)
+            default:
+                return nil
+            }
         }
     }
 
@@ -957,6 +1037,20 @@ final class FormationFlowStore {
         acceptancesByBatch = [:]
         acceptancesFailure = [:]
         photoData = [:]
+        // Evict locally before refreshing: a transient refresh
+        // failure must not leave the blocked relation's team, inbox
+        // destination, or photo on screen. The refresh then replaces
+        // every projection with the server's authoritative set.
+        home?.evictBlockedTeam(teamId: teamId)
+        if var lists = safetyLists,
+           !lists.blocks.contains(where: { $0.targetUserRef == targetUserRef }) {
+            lists = FormationSafetyLists(
+                blocks: [FormationBlockedUser(
+                    targetUserRef: targetUserRef, nickname: nil,
+                    blockedAt: result.block.blockedAt ?? Date())] + lists.blocks,
+                reports: lists.reports)
+            safetyLists = lists
+        }
         await home?.refresh()
         await refreshWaiting()
         await refreshSafetyLists()
@@ -973,6 +1067,11 @@ final class FormationFlowStore {
             payload: BlockPayload(targetUserRef: targetUserRef)) { api, key in
             try await api.unblockUser(targetUserRef: targetUserRef,
                                       idempotencyKey: key)
+        }
+        if let lists = safetyLists {
+            safetyLists = FormationSafetyLists(
+                blocks: lists.blocks.filter { $0.targetUserRef != targetUserRef },
+                reports: lists.reports)
         }
         await refreshSafetyLists()
         await home?.refresh()
@@ -994,7 +1093,7 @@ final class FormationFlowStore {
             targetUserRef: targetUserRef, reason: reason.rawValue,
             teamId: teamId, statement: canonicalStatement)
         let result = try await run(
-            slot: Slot.report(targetUserRef), payload: payload) { api, key in
+            slot: Slot.report(targetUserRef, teamId: teamId), payload: payload) { api, key in
             try await api.submitReport(
                 targetUserRef: targetUserRef, reason: reason, teamId: teamId,
                 statement: canonicalStatement, idempotencyKey: key)

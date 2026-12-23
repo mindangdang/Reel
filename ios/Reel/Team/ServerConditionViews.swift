@@ -28,7 +28,10 @@ struct ServerConditionView: View {
     private var flow: FormationFlowStore { store.flow }
     private var draft: FormationConditionDraft? { flow.conditionDraft(teamId: teamId) }
     private var saveSlot: String { FormationFlowStore.Slot.conditionSave(teamId) }
-    private var decideSlot: String { FormationFlowStore.Slot.conditionDecide(teamId) }
+    private var decideSlot: String {
+        FormationFlowStore.Slot.conditionDecide(
+            draft?.conditionVersionId ?? teamId)
+    }
     private var saveLocked: Bool {
         flow.hasUnknownOutcome(saveSlot) && payloadKnown
     }
@@ -89,6 +92,19 @@ struct ServerConditionView: View {
                 statusCard
                 if let draft, !isEditing { summaryCard(draft) }
                 if let draft, canDecide(draft) { decideCard(draft) }
+                if let draft, !canDecide(draft),
+                   flow.hasUnknownOutcome(decideSlot) {
+                    // Applied-but-unconfirmed decide: the projection
+                    // already moved on, but the journal intent still
+                    // needs its same-key confirmation path.
+                    formationCard {
+                        FormationUnknownNotice(
+                            flow: flow, slot: decideSlot,
+                            retryTitle: tr("같은 결정으로 다시 확인")) {
+                            Task { await retryDecide(draft) }
+                        }
+                    }
+                }
                 if isEditing || draft == nil { editorCard }
             }
         }
@@ -437,11 +453,17 @@ struct ServerConditionView: View {
 
     private func beginEditing() {
         if let draft {
-            selectedDays = Set(draft.schedule.days.map(\.date))
-            hoursByDay = Dictionary(uniqueKeysWithValues: draft.schedule.days.map {
+            // Past or beyond-horizon days cannot be deselected in
+            // the picker and would dead-end the editor (fresh
+            // validation rejects past slots): start from the days
+            // the picker can actually show.
+            let choices = Set(dayChoices)
+            let kept = draft.schedule.days.filter { choices.contains($0.date) }
+            selectedDays = Set(kept.map(\.date))
+            hoursByDay = Dictionary(uniqueKeysWithValues: kept.map {
                 ($0.date, Set($0.hourSlots))
             })
-            focusedDay = draft.schedule.days.first?.date
+            focusedDay = kept.first?.date
             activities = draft.activities
             anywhere = draft.anywhere
             regionCode = draft.regionCode ?? ""

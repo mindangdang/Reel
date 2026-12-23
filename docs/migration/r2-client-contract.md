@@ -444,15 +444,17 @@ RPC별 journal reconciliation (slot·canonical payload·성공 근거·
 | RPC | Slot | Canonical payload | 성공 확인 근거 | 미확정 복구 | 확정 실패·재시도 |
 |---|---|---|---|---|---|
 | `team_condition_save` | `team_condition_save:<teamId>` | teamId, expectedBaseVersion(미작성 0), 정렬된 schedule, trim된 activities, regionCode/anywhere | 응답 draft(새 version, 작성자 자동 승인) | 동일 payload 재입력·동일 key 재시도(시간 경과로 차단 금지). digest로 식별한 base가 현재 version보다 낮으면 CAS 불가로 reload 조정 종료 | 신규 의도 확정 거절(VERSION_CONFLICT 포함)만 종료+최신 투영 재조회 표시. 재시도 거절은 journal 보존 |
-| `team_condition_decide` | `team_condition_decide:<teamId>` | teamId, conditionVersionId, version, decision | 응답 draft 상태 전이. 동일 terminal decision 반복은 멱등 성공(Q7) | digest로 승인/반려 중 일치하는 결정만 동일 key 재시도. projection만으로 종료 금지 | 반대 결정 INVALID_STATE 등 신규 확정 거절만 종료. 재시도 거절 보존 |
+| `team_condition_decide` | `team_condition_decide:<conditionVersionId>` | teamId, conditionVersionId, version, decision | 응답 draft 상태 전이. 동일 terminal decision 반복은 멱등 성공(Q7) | digest로 승인/반려 중 일치하는 결정만 동일 key 재시도. projection만으로 종료 금지 | 반대 결정 INVALID_STATE 등 신규 확정 거절만 종료. 재시도 거절 보존 |
 | `safety_block` | `safety_block:<targetUserRef>` | targetUserRef | 응답 block projection + 관계 투영 전수 무효화·재조회 | 동일 key 재시도(replay는 현재 방향 상태만 반환, 관계 부활 없음) | 비인가 대상 균일 PT404 등 신규 확정 거절만 종료. 재시도 거절 보존 |
 | `safety_unblock` | `safety_unblock:<targetUserRef>` | targetUserRef | 응답 unblocked projection. 기존 팀·초대·관계 복원 없음 | 동일 key 재시도(replay는 현재 상태 반환) | 본인 차단 없음 PT404 등 신규 확정 거절만 종료. 재시도 거절 보존 |
-| `safety_report_submit` | `safety_report_submit:<targetUserRef>` | targetUserRef, reason(Q1 5종), teamId?, trim된 statement?(원문은 HMAC digest만 영속) | 응답 report(submitted) + 본인 목록 재조회. 차단과 독립, 자동 차단·통지·제재 없음 | 동일 사유·동일 상세 재입력·동일 key 재시도. 목록 투영으로 종료 금지 | 클라이언트 검증(other 상세 필수·2,000자)은 dispatch 전, 신규 의도만 종료. 재시도 거절 보존 |
+| `safety_report_submit` | `safety_report_submit:<targetUserRef>:<teamId|self>` | targetUserRef, reason(Q1 5종), teamId?, trim된 statement?(원문은 HMAC digest만 영속) | 응답 report(submitted) + 본인 목록 재조회. 차단과 독립, 자동 차단·통지·제재 없음 | 동일 사유·동일 상세 재입력·동일 key 재시도. 목록 투영으로 종료 금지 | 클라이언트 검증(other 상세 필수·2,000자)은 dispatch 전, 신규 의도만 종료. 재시도 거절 보존 |
 | `team_leave`(제한 계정) | `team_leave:<teamId>` (일반 흐름과 동일 slot) | teamId | 응답 minimal team projection + targets 재조회 | 동일 key 재시도(replay 재투영). 일반/제한 상태가 바뀌어도 동일 slot·key | 비멤버 PT404 등 신규 확정 거절만 종료. 재시도 거절 보존 |
 
-잔여: 조건 decide 미확정 중 상대가 새 version을 저장하면 원래
-conditionVersionId를 digest만으로 재구성할 수 없어 slot이
-fail-closed로 남는다(새 key 우회 금지, P2). SAFE-R2D-08,
+미확정 안전 의도(block/unblock/report/제한 leave)는 관계 행이
+사라진 뒤에도 journal slot에서 재시도 진입점을 복원한다(적용 후
+응답 유실 시 재시도 도달 불가·후속 신규 행동의 replay 무효 성공
+방지). 조건 decide slot은 version 단위라 supersede된 미확정
+결정이 현재 version 결정을 막지 않는다. SAFE-R2D-08,
 INV-R2A-01/02, 신고 서버 taxonomy 강제(R-36/B4), waiting·종료
 관계 차단 진입점·신고 관계 게이트(§7.2)는 그대로 이관이다.
 

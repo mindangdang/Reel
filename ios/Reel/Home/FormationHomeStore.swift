@@ -306,6 +306,35 @@ final class FormationHomeStore {
         }
     }
 
+    /// Local eviction after a confirmed block, before the
+    /// authoritative refresh: the dissolved team, its inbox
+    /// destinations, and its relation photo leave the screen even
+    /// if the refresh then fails transiently. Waiting rows carry no
+    /// userRef, so they are replaced only by the server waiting
+    /// projection (with its failure shown), never guessed at.
+    func evictBlockedTeam(teamId: UUID?) {
+        guard let teamId else { return }
+        if let result = teams.value {
+            let remaining = result.teams.filter { $0.teamId != teamId }
+            let removedRefs = Set(result.teams
+                .filter { $0.teamId == teamId }
+                .compactMap(\.partnerSummary.photoRef))
+            teams.value = FormationMyTeamsResult(
+                teams: remaining,
+                activeCount: max(0, result.activeCount
+                    - (result.teams.count - remaining.count)),
+                limit: result.limit,
+                waitingChoiceCount: result.waitingChoiceCount,
+                waitingSelectionCount: result.waitingSelectionCount)
+            for ref in removedRefs { photoData[ref] = nil }
+        }
+        if let events = inbox.value {
+            inbox.value = events.filter {
+                !($0.destinationKind == .team && $0.destinationId == teamId)
+            }
+        }
+    }
+
     // MARK: Mutations (shared by E1b/E1c)
 
     /// Runs one user-intent mutation through the shared journal
@@ -319,7 +348,7 @@ final class FormationHomeStore {
     ) async throws -> Value {
         let epoch = generation
         return try await runner.performMutation(
-            slot: slot, payload: payload, epoch: epoch,
+            slot: slot, payload: payload,
             isEpochCurrent: { [weak self] in self?.generation == epoch },
             operation: operation)
     }

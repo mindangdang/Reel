@@ -251,7 +251,7 @@ final class FormationConditionSafetyTests: XCTestCase {
             XCTAssertEqual(failure, .invalidState)
         }
         XCTAssertFalse(store.mutations.hasUnknownOutcome(
-            FormationFlowStore.Slot.conditionDecide(teamId)))
+            FormationFlowStore.Slot.conditionDecide(versionId)))
         let decide = try XCTUnwrap(box.all.first {
             $0.url?.path == "/rest/v1/rpc/team_condition_decide"
         })
@@ -651,6 +651,11 @@ final class FormationConditionSafetyTests: XCTestCase {
                 {"data":{"report":{"reportId":"\(self.versionId.uuidString)",
                 "state":"submitted","createdAt":"2026-12-23T00:00:00+00:00"}}}
                 """)
+            case "/rest/v1/rpc/safety_unblock":
+                return try safetyHTTP(request, 200, """
+                {"data":{"block":{"targetUserRef":"\(self.partnerRef.uuidString)",
+                "state":"unblocked","blockedAt":null}}}
+                """)
             case "/rest/v1/rpc/team_leave":
                 return try safetyHTTP(request, 200, """
                 {"data":{"team":{"teamId":"\(self.teamId.uuidString)",
@@ -672,6 +677,8 @@ final class FormationConditionSafetyTests: XCTestCase {
             teamId: teamId, statement: "위협")
         _ = try await store.blockUser(targetUserRef: partnerRef)
         XCTAssertTrue(store.targets.isEmpty)
+        _ = try await store.leaveTeam(teamId: teamId)
+        _ = try await store.unblockUser(targetUserRef: partnerRef)
         let allowed: Set<String> = [
             "/rest/v1/rpc/safety_team_targets",
             "/rest/v1/rpc/safety_blocks_reports",
@@ -746,6 +753,100 @@ final class FormationConditionSafetyTests: XCTestCase {
             XCTAssertEqual(failure, .unauthenticated)
         }
         XCTAssertTrue(sameAccount.targets.isEmpty)
+    }
+
+    // Review P1-1: an applied-but-unconfirmed block removes the
+    // relation row; the pending action stays reachable from the
+    // journal slot so the same-key replay can confirm it instead of
+    // a later fresh block silently replaying as a no-op.
+    func testPendingBlockActionReachableAfterRowGone() async throws {
+        let defaults = freshDefaults()
+        let script = SafetyScript()
+        let store = try makeStore(defaults: defaults) { request in
+            switch request.url?.path {
+            case "/rest/v1/rpc/safety_block":
+                if script.attempt("block") == 1 {
+                    throw FoundationAPIError.transientTransport
+                }
+                return try safetyHTTP(request, 200, """
+                {"data":{"block":{"targetUserRef":"\(self.partnerRef.uuidString)",
+                "state":"blocked","blockedAt":"2026-12-23T00:00:00+00:00"}}}
+                """)
+            case "/rest/v1/rpc/safety_blocks_reports":
+                return try safetyHTTP(request, 200, self.listsJSON(blocked: true))
+            default:
+                if let response = try self.hydration(request, withTeam: false) {
+                    return response
+                }
+                return try safetyHTTP(request, 404,
+                    #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
+        }
+        do {
+            _ = try await store.flow.blockUser(targetUserRef: partnerRef,
+                                               teamId: teamId)
+            XCTFail("lost response is unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        // Relaunch: no team row, but the pending action is listed.
+        let relaunched = try makeStore(defaults: defaults) { request in
+            if request.url?.path == "/rest/v1/rpc/safety_block" {
+                return try safetyHTTP(request, 200, """
+                {"data":{"block":{"targetUserRef":"\(self.partnerRef.uuidString)",
+                "state":"blocked","blockedAt":"2026-12-23T00:00:00+00:00"}}}
+                """)
+            }
+            if request.url?.path == "/rest/v1/rpc/safety_blocks_reports" {
+                return try safetyHTTP(request, 200, self.listsJSON(blocked: true))
+            }
+            if let response = try self.hydration(request, withTeam: false) {
+                return response
+            }
+            return try safetyHTTP(request, 404,
+                #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+        }
+        let pending = relaunched.flow.pendingSafetyActions
+        XCTAssertEqual(pending.count, 1)
+        XCTAssertEqual(pending.first?.kind, .block)
+        XCTAssertEqual(pending.first?.targetUserRef, partnerRef)
+        _ = try await relaunched.flow.blockUser(
+            targetUserRef: partnerRef, teamId: pending.first?.teamId)
+        XCTAssertTrue(relaunched.flow.pendingSafetyActions.isEmpty)
+    }
+
+    // Review P1-4: block eviction is local-first; a transient
+    // refresh failure after the confirmed block must not leave the
+    // dissolved team on screen.
+    func testBlockEvictionSurvivesRefreshFailure() async throws {
+        let script = SafetyScript()
+        let store = try makeStore(defaults: freshDefaults()) { request in
+            switch request.url?.path {
+            case "/rest/v1/rpc/safety_block":
+                return try safetyHTTP(request, 200, """
+                {"data":{"block":{"targetUserRef":"\(self.partnerRef.uuidString)",
+                "state":"blocked","blockedAt":"2026-12-23T00:00:00+00:00"}}}
+                """)
+            case "/rest/v1/rpc/my_teams":
+                if script.attempt("teams") == 1 {
+                    return try safetyHTTP(request, 200,
+                        self.myTeamsJSON(withTeam: true))
+                }
+                throw FoundationAPIError.transientTransport
+            case "/rest/v1/rpc/safety_blocks_reports":
+                return try safetyHTTP(request, 200, self.listsJSON(blocked: true))
+            default:
+                if let response = try self.hydration(request) { return response }
+                return try safetyHTTP(request, 404,
+                    #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
+        }
+        await store.refresh()
+        XCTAssertEqual(store.activeTeams.count, 1)
+        _ = try await store.flow.blockUser(targetUserRef: partnerRef,
+                                           teamId: teamId)
+        XCTAssertTrue(store.activeTeams.isEmpty)
+        XCTAssertEqual(store.flow.safetyLists?.blocks.count, 1)
     }
 
     // Render smoke for the new screens (not visual regression).

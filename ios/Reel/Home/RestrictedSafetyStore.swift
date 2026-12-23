@@ -37,6 +37,7 @@ final class RestrictedSafetyStore {
     private(set) var sessionFailure: FormationFailure?
 
     private var generation = UUID()
+    private var refreshSequence = 0
     private var busySlots: [String: Int] = [:]
     private var unknownSlots: Set<String> = []
 
@@ -62,14 +63,21 @@ final class RestrictedSafetyStore {
     /// failure keeps the last projection next to `failure`. A
     /// response from a previous session generation never applies.
     func refresh() async {
+        refreshSequence += 1
+        let sequence = refreshSequence
         let epoch = generation
         isLoading = true
-        defer { if generation == epoch { isLoading = false } }
+        defer {
+            if generation == epoch, refreshSequence == sequence {
+                isLoading = false
+            }
+        }
         let api = self.api
         async let targetsResult = Self.capture { try await api.safetyTeamTargets() }
         async let listsResult = Self.capture { try await api.safetyBlocksReports() }
         let (targetsOutcome, listsOutcome) = await (targetsResult, listsResult)
-        guard generation == epoch, !Task.isCancelled else { return }
+        guard generation == epoch, refreshSequence == sequence,
+              !Task.isCancelled else { return }
         var firstFailure: FormationFailure?
         switch targetsOutcome {
         case .success(let result): targets = result.teams
@@ -89,6 +97,7 @@ final class RestrictedSafetyStore {
         ].compactMap { $0 }
         sessionFailure = failures.first {
             $0 == .unauthenticated || $0 == .registrationIncomplete
+                || $0 == .accountRestricted
         }
     }
 
@@ -124,7 +133,7 @@ final class RestrictedSafetyStore {
         let epoch = generation
         let api = self.api
         return try await runner.performMutation(
-            slot: slot, payload: payload, epoch: epoch,
+            slot: slot, payload: payload,
             isEpochCurrent: { [weak self] in self?.generation == epoch }
         ) { key in
             try await operation(api, key)
@@ -140,6 +149,9 @@ final class RestrictedSafetyStore {
             try await api.blockUser(targetUserRef: targetUserRef,
                                     idempotencyKey: key)
         }
+        // Evict locally first: a transient refresh failure must not
+        // leave the blocked target actionable on screen.
+        targets.removeAll { $0.partnerUserRef == targetUserRef }
         await refresh()
         return result.block
     }
@@ -152,6 +164,11 @@ final class RestrictedSafetyStore {
                 targetUserRef: targetUserRef)) { api, key in
             try await api.unblockUser(targetUserRef: targetUserRef,
                                       idempotencyKey: key)
+        }
+        if let lists {
+            self.lists = FormationSafetyLists(
+                blocks: lists.blocks.filter { $0.targetUserRef != targetUserRef },
+                reports: lists.reports)
         }
         await refresh()
         return result.block
@@ -167,7 +184,7 @@ final class RestrictedSafetyStore {
             targetUserRef: targetUserRef, reason: reason.rawValue,
             teamId: teamId, statement: canonicalStatement)
         let result = try await run(
-            slot: FormationFlowStore.Slot.report(targetUserRef),
+            slot: FormationFlowStore.Slot.report(targetUserRef, teamId: teamId),
             payload: payload) { api, key in
             try await api.submitReport(
                 targetUserRef: targetUserRef, reason: reason, teamId: teamId,
@@ -187,8 +204,16 @@ final class RestrictedSafetyStore {
             payload: FormationFlowStore.LeavePayload(teamId: teamId)) { api, key in
             try await api.leaveTeam(teamId: teamId, idempotencyKey: key)
         }
+        targets.removeAll { $0.teamId == teamId }
         await refresh()
         return result
+    }
+
+    /// Unconfirmed safety intents, reachable after their target row
+    /// disappears (see FormationFlowStore.pendingSafetyActions).
+    var pendingSafetyActions: [PendingSafetyAction] {
+        FormationFlowStore.pendingSafetyActions(
+            journal: MutationJournal(defaults: defaults, account: accountId))
     }
 
     /// Logout / account switch / restriction change: drop every

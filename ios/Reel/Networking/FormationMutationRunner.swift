@@ -38,7 +38,7 @@ final class FormationMutationRunner {
             MutationJournal(defaults: defaults, account: accountId).pendingSlots())
     }
 
-    /// `epoch`/`isEpochCurrent` bind the dispatch to the owning
+    /// `isEpochCurrent` binds the dispatch to the owning
     /// store's session generation: a result that lands after logout
     /// or account switch still finishes exactly its own journal
     /// intent (conditional on its key) but is never handed to a
@@ -46,7 +46,6 @@ final class FormationMutationRunner {
     func performMutation<Payload: Encodable, Value: Sendable>(
         slot: String,
         payload: Payload,
-        epoch: UUID,
         isEpochCurrent: @escaping @MainActor () -> Bool,
         operation: @escaping @Sendable (UUID) async throws -> Value
     ) async throws -> Value {
@@ -132,19 +131,6 @@ final class FormationMutationRunner {
         mutations.clearUnknownOutcome(slot)
     }
 
-    /// Whether an unfinished journal intent exists for the slot,
-    /// regardless of this session's unknown-outcome marks. Used to
-    /// distinguish a fresh submission (client validation applies)
-    /// from a same-payload retry of an unconfirmed intent (time-based
-    /// validation must not block the receipt replay).
-    func hasPendingIntent(slot: String) -> Bool {
-        MutationJournal(defaults: defaults, account: accountId)
-            .pendingSlots().contains(slot)
-    }
-
-    /// Session purge: unknown-outcome marks are session-scoped and
-    /// drop with it; the journal is preserved (Owner Decision B).
-    /// In-flight slots stay guarded until their operation ends.
     func purge() {
         mutations.clearUnknownOutcomes()
     }
