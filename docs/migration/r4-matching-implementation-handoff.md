@@ -1,5 +1,13 @@
 # R4 Matching 구현 Handoff
 
+> **2026-12-24 제품 정책 전환 (P0-A):** 친구 약속 확장·추천/탐색·현금
+> 10,000원 방지금 정책이 확정됐다(상호 수락·Team/Plan 분리는 재설계 후보)([01 §0](01_PRODUCT_SPEC.md),
+> [product-policy-delta/](product-policy-delta/README.md)). 이 문서의 자동 라운드·
+> 크레딧 예치·ASSIGN 관련 계약은 신규 정책과 충돌하는 범위에서 **P0-B 재설계 필요**
+> 상태이며, 재설계 전까지 신규 구현의 목표 계약으로 사용하지 않는다. 기존 서술은
+> 승인 이력·재사용 패턴 근거로 보존한다.
+
+
 > 상태: 구현 준비 검토 문서. 제품 코드·migration·workflow 변경 없음.
 > Baseline: main `6d96f9d` (PR #112 병합). R2 `LOCAL_COMPLETE` 미선언
 > (PR #110 R2-F Draft 최종 클라이언트 검증 대기), R3 미구현.

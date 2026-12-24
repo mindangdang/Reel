@@ -1,5 +1,13 @@
 # 03. 목표 아키텍처 (Phase 1.5 확정본)
 
+> **2026-12-24 제품 정책 전환 (P0-A):** 친구 약속 확장·추천/탐색·현금
+> 10,000원 방지금 정책이 확정됐다(상호 수락·Team/Plan 분리는 재설계 후보)([01 §0](01_PRODUCT_SPEC.md),
+> [product-policy-delta/](product-policy-delta/README.md)). 이 문서의 자동 라운드·
+> 크레딧 예치·ASSIGN 관련 계약은 신규 정책과 충돌하는 범위에서 **P0-B 재설계 필요**
+> 상태이며, 재설계 전까지 신규 구현의 목표 계약으로 사용하지 않는다. 기존 서술은
+> 승인 이력·재사용 패턴 근거로 보존한다.
+
+
 > **Q11~Q13 Delta (기준선 #75):** §4.1/§6의 횡단 경계는 [공동 TX](phase2b/state-concurrency/transaction-boundaries.md) 및 [RTD](phase2b/api-contracts/remaining-technical-decisions.md) 적용. START 2인 승인·원자 Hold 및 대기, VOTE 후보별 resolution, ASSIGN 4인 예약+자동 Group/Appointment+Hold 승계, END 미배정 전액 반환. 4인 약속 동의/72h 폐기. 충돌하는 기존 상세는 superseded.
 
 > 기준선: main `8d119cf` (PR #47·#48 병합). 확정 결정 D-01~D-13([01 §5.1](01_PRODUCT_SPEC.md))이 기존 가설·제안보다 우선한다.
