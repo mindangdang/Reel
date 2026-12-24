@@ -74,7 +74,7 @@ Group·Appointment 자동 성립(Q13), 정상 참석 반환·노쇼 확정 몰�
 | Credit account·append-only ledger·balance projection | 원장 보존, 잔액=분개 합(D-08) | B5 `ledger-architecture.md` BL-01/02/07, `ledger-schema.md` CreditAccount/LedgerEntry | 없음. foundation에 크레딧 객체 0건 | 테이블·CHECK·append-only 강제·동기 projection 신설(R3-A) | `READY` |
 | Available/Held 잔액·signed delta | A만 지출, 예치는 A→H 이동, 몰수는 H만 제거 | BL-01/02/05, vector 표(GRANT/SPEND/HOLD/RETURN/FORFEIT/REVERSE/CORRECT) | 없음. Swift 로컬 `credits/heldCredits`는 화면용 데모 상태 | bigint 정수, zero vector 금지, entry_kind별 부호 CHECK | `READY` |
 | entry·operation·Hold·SettlementIntent 참조 | 중복 차감·이중 정산 구조적 불가 | `ledger-schema.md` UNIQUE 집합, canonical key `grant:/hold_batch:{entry_id}/settle:{hold_id}` | foundation `operation`은 (action,target,key)뿐이라 fingerprint·결과 없음 | B5 CreditOperation을 `reel_private.credit_operation`으로 신설. foundation `operation`과 이중 dedupe하지 않는다 | `READY` |
-| 팀원별 예치 승인과 실행 분리 | 승인≠실행, 조건 승인(C-53)과 별개(Q12) | B4 COND-07(승인), CREDIT-02(내부 hold_batch), `escrow-settlement.md` "승인 자체는 분개 없음" | 없음. EscrowApproval 엔티티는 B5 schema에 없음 | 승인 기록·수명은 R4 writer 소유. R3는 EscrowApproval 바인딩(START 이전 튜플: team·applied condition version·quote(amount, policy version) identity·승인 revision 2건)을 입력으로 받는 hold_batch 계약만 고정한다(§2.2, §2.5). entry generation은 START 실행 시점에 이 튜플을 승계·기록하는 쪽이며 승인 바인딩 대상이 아니다. 실스키마는 R4가 Q-A 승인 계약대로 구현한다. 해체·차단·제한 시 승인 처분 등 하위 질문은 잔여 미결정(§5.2) | `APPROVED` (Q-A C안, 2026-12-24. PD-Q12-1/2 핵심 해소) |
+| 팀원별 예치 승인과 실행 분리 | 승인≠실행, 조건 승인(C-53)과 별개(Q12) | B4 COND-07(승인), CREDIT-02(내부 hold_batch), `escrow-settlement.md` "승인 자체는 분개 없음" | 없음. EscrowApproval 엔티티는 B5 schema에 없음 | 승인 기록·수명은 R4 writer 소유. R3는 hold_batch 계약만 고정한다(§2.2, §2.5). 입력 형식은 R3-A 동결 전 구조 결정 대상이다: 현행 서술은 EscrowApproval 바인딩 튜플(team·applied condition version·quote identity·승인 revision 2건)을 직접 받으나, R4 handoff §3.3은 R4가 계산한 불투명 `context_digest`+버전만 받는 결합도 최소화안을 제안한다. 채택 시 본 문서 §2.2/§2.4를 그 형식으로 정정한다. entry generation은 START 실행 시점에 이 튜플을 승계·기록하는 쪽이며 승인 바인딩 대상이 아니다. 실스키마는 R4가 Q-A 승인 계약대로 구현한다. 해체·차단·제한 시 승인 처분 등 하위 질문은 잔여 미결정(§5.2) | `APPROVED` (Q-A C안, 2026-12-24. PD-Q12-1/2 핵심 해소) |
 | 매칭 시작 시 양쪽 예치 원자성 | 부분 예치 금지, 부족 시 대기·0 Hold | BL-06, TX-04/05, B2 공동 경계 START | 없음 | 정렬 guard→credit account lock 후 양쪽 재검증, 부족 시 무쓰기 `balance_wait` 결과 반환 | `READY` |
 | 라운드별 독립 예치·중복 방지 | 복수 팀 동시 매칭, 라운드별 독립(Q1/Q12) | `UNIQUE(entry_id,account_id)`, BL-04 Held=live Hold 합 | 없음 | entry(round 진입 세대) 단위 unique. 서로 다른 라운드는 같은 account lock으로 잔액 경쟁 | `READY` |
 | 시작 실패·취소·종료·미배정 반환 | 배정 전 전액 반환(Q12) | TX-08 END, SettlementIntent source `round_end`는 RETURN만 | 없음 | end_return primitive: 같은 entry 두 Hold 전액 RETURN, ASSIGN과 상호 배타 | `READY` |
@@ -139,7 +139,7 @@ primitive는 잠금 후 잔액·Hold 상태·canonical operation만 재검증한
 |---|---|---|---|---|
 | `credit_grant` | account, event_kind, immutable event_id, policy_version | `grant:{event_kind}:{event_id}:{account}` (환영은 §2.1 고정 key). fingerprint: kind·event·금액·정책 | granted / cap_reached / not_enabled. 동일 key 상이 fingerprint는 conflict | 정렬 guard UPDATE→credit account UPDATE→usage (§2.4) |
 | `credit_spend_batch` | round, team, quote, generation, 참가자 2인, policy_version | `rematch:{round_id}:{team_id}:{accepted_quote_id}` + generation consumed unique | 양쪽 차감 또는 전체 rollback. 한 명 부족 시 `INSUFFICIENT_CREDITS`, 타인 잔액 비공개 | pair advisory→정렬 guard UPDATE→credit account 2건 정렬 UPDATE |
-| `credit_hold_batch` | entry_id(세대마다 신규), team, applied condition version, quote(amount, policy version) identity, 승인 revision 2건, 참가자 2인 | `hold_batch:{entry_id}`. fingerprint: team·condition version·quote·승인 revision·참가자·금액 (§2.4) | all_held(Hold 2건) / balance_wait(무쓰기). 승인 검증은 호출자, primitive는 snapshot 일치와 잔액만 재검증 | inviter advisory→정렬 guard UPDATE→도메인 행(호출자)→credit account 2건 정렬 UPDATE→Hold |
+| `credit_hold_batch` | entry_id(세대마다 신규), 참가자 2인, 금액, 승인 맥락(현행: team·condition version·quote identity·승인 revision 2건 / 제안: 불투명 context_digest+버전, §2.4) | `hold_batch:{entry_id}`. fingerprint: 참가자·금액·승인 맥락(직접 튜플 또는 digest) (§2.4) | all_held(Hold 2건) / balance_wait(무쓰기, canonical operation 미소비). 승인 검증은 호출자, primitive는 맥락 동등성과 잔액만 재검증 | inviter advisory→정렬 guard UPDATE→도메인 행(호출자)→credit account 2건 정렬 UPDATE→Hold |
 | `credit_end_return` | entry_id, terminal decision revision | 호출자 operation `end:{entry_id}`, 분개는 Hold별 `settle:{hold_id}` (§2.4) | 두 Hold 전액 RETURN 또는 already_applied. 승계 후면 거부 | hold_batch와 동일 순서 + Hold 정렬 UPDATE |
 | `credit_assign_succession` | entry 2건, assignment_id, appointment_id, obligation_revision | operation 없음. Hold별 HELD+obligation_revision CAS | 4 Hold owner 승계, 분개 0. CAS 실패 시 전체 rollback | 4 guard UPDATE 정렬→도메인 행(호출자)→credit account 4건→Hold 4건 정렬 |
 | `credit_settle_intent` 생성·apply | hold_id, source_type(round_end/cancellation/attendance), source_id, decision_revision, outcome | `settle:{hold_id}` 방향 미포함. intent unique는 B5 schema | applied / already_applied / stale_noop(구 intent 무효) / blocked (§2.4). round_end는 RETURN만 | guard→도메인 행(호출자)→credit account→Hold→intent/settlement. worker claim은 별 트랜잭션, fence 일치 시에만 apply |
@@ -174,12 +174,16 @@ R2-E-1a/b/c와 통합 검토(PR #107), 서버 실스택(PR #108)까지의 실제
   승인 payload digest에는 바인딩 튜플(team·condition version·quote·승인 revision)이
   들어가며 원문 payload는 저장하지 않는다. 예치 승인 intent와 START intent는
   별도 journal slot으로 분리하고 Formation 기존 slot과 공유하지 않는다.
-  **`balance_wait`는 확정 종료 결과다.** 저장은 R4 COND-04 대기 상태 층위에서만
-  하며, receipt 층위에는 terminal로 저장하지 않는다. 같은 key replay는 대기
-  상태에 기록된 `balance_wait` 결과를 재생할 뿐 재실행하지 않고, 잔액 충족 후
+  **`balance_wait`는 개별 START 요청의 확정 종료 결과이며, 도메인 대기 상태와
+  분리한다**(R4 handoff §3.7). 도메인 대기 상태(COND-04)는 취소·종료·재시작으로
+  전이하지만, 요청 scope `(principal, api_action, target_id, idempotency_key)`의
+  outcome 기록(payload 해시·결과 snapshot)은 대기 종료와 무관하게 보존한다
+  (보존 기간은 RTD-02 미결정, 결정 전 무기한 유지). 같은 key replay는 기록된
+  결과를 재생할 뿐 재실행하지 않고 신규 Hold를 만들지 않으며, 잔액 충족 후
   재시작(Q-B 승인 B안)은 새 START intent·새 key로 수행하고 조건·승인·잔액을
-  재검증한다. 자동 START·자동 예치는 금지한다. receipt를 terminal로 저장해
-  새 key 재시작까지 막는 구현은 금지한다(§2.5).
+  재검증한다. 자동 START·자동 예치는 금지한다. 금지되는 것은 canonical
+  `hold_batch` operation/도메인 terminal로 저장해 새 key 재시작까지 막는
+  구현이며, 요청 outcome 기록 자체는 필수다(§2.5).
 - **계정 전환·로그아웃 캐시**: 지갑 캐시(잔액·내역·own_holds)는 session-generation에
   바인딩하고 로그아웃/계정 전환/세션 철회/제한 전이 시 purge한다. journal은
   의도적으로 남지만 지갑 캐시는 남으면 안 된다. 이전 세대·이전 계정의 in-flight
@@ -209,8 +213,11 @@ R2-E-1a/b/c와 통합 검토(PR #107), 서버 실스택(PR #108)까지의 실제
   여부와 cap window·정책 변경 후 재생 규칙은 영구 미지급 가능성을 좌우하는
   정책성 결정이라 Q-C 하위 질문으로 올리고, 결정 전까지 cap 분기는 비활성이다.
 - **Entry 세대**: `entry_id`는 START 세대마다 새로 발급되며 재사용하지 않는다.
-  fingerprint에 team_id와 참가자 대응이 고정된 승인 revision 2건을 포함하고,
-  revision 순서는 principal 정렬로 canonicalize한다.
+  fingerprint의 승인 맥락 형식은 R3-A 동결 전 확정한다: (현행) team_id와
+  참가자 대응이 고정된 승인 revision 2건을 principal 정렬로 포함, 또는
+  (제안, R4 handoff §3.3) R4가 canonicalize한 불투명 `context_digest`+
+  `context_digest_version`만 포함하고 R3는 해석 없이 동등 비교만 한다.
+  제안 채택 시 승인 스키마 변경이 R3 시그니처에 전파되지 않는다.
 - **`credit_end_return`**: `round_end` intent 2건을 만들어 같은 트랜잭션에서 동기
   apply한다. RETURN 분개는 Hold별 `settle:{hold_id}` operation에 붙고,
   `end:{entry_id}`는 호출자 도메인 operation이다. Hold 0건(balance_wait 후 종료)은
@@ -267,8 +274,10 @@ R2-E-1a/b/c와 통합 검토(PR #107), 서버 실스택(PR #108)까지의 실제
   `RETURNED` | `FORFEITED`(terminal, 최초 1개). intent pending/blocked는 Hold 상태가
   아니라 intent 상태다. 승계 후 END 반환은 거부하고 취소/참석 intent만 허용한다.
 - **`balance_wait` 계약 (Q-B 승인 B안)**: 원장 무쓰기 결과이며 부족한 쪽 식별은
-  내부 전용이다. 기록은 COND-04 대기 상태에만 남기고 receipt에는 terminal로
-  저장하지 않는다. 같은 key replay는 기록된 결과를 재생하고, 잔액 충족 후
+  내부 전용이다. 도메인 대기 상태는 COND-04가 소유하고, 개별 START 요청의
+  outcome 기록은 요청 scope로 별도 보존한다(위 §2.3, R4 handoff §3.7).
+  canonical operation은 소비하지 않는다. 같은 key replay는 기록된 결과를
+  재생하고, 잔액 충족 후
   재시작은 명시적 행동으로만 하며 새 intent·새 key로 조건·승인·잔액을
   재검증한다. 자동 START·자동 예치는 금지한다. 조건 일정 경과 시 자동 종료와
   양쪽 취소권을 적용한다(자동 종료의 정확한 기준·통지 등 하위 세부는 §5.2 잔여).
