@@ -763,16 +763,31 @@ Owner가 확정한 신규 제품 정책과 기존 결정의 대체 관계를 기
   [product-policy-delta/01-policy-delta-classification.md](../../product-policy-delta/01-policy-delta-classification.md)
   (RETAIN 196 / MODIFY 117 / SUPERSEDE 66 / DEFER 15 / OWNER_DECISION_REQUIRED 14)를 따른다.
 
-### 미확정 (Owner Decision)
+### 미확정 (Owner Decision) — P0-A 시점 기록
 
 방지금 단위, 결제 시점·환불·취소·부분 참석·노쇼 판정, 피해팀 분배, 수락·철회·
 동시 신청·예약 확정, 성비·성별 선호, 질문 세부, 채팅 개방·종료 시점, 호감 공개·
 애프터 수락 방식 등 PP-OD-01~25와 PP-TD-01~16은
 [product-policy-delta/04-owner-technical-decisions.md](../../product-policy-delta/04-owner-technical-decisions.md)에
 등록한다. 재설계 후보(Team/Plan 분리, 추천·상호 수락, 약속별 현금 정산, 일상
-공유·미션 MVP 제외)는 확정 계약이 아니다.
+공유·미션 MVP 제외)는 확정 계약이 아니다. (이후 §17 P0-A.1 승인으로 대체·구체화)
 
 - 영향: [01_PRODUCT_SPEC §0](../../01_PRODUCT_SPEC.md),
   [product-policy-delta/](../../product-policy-delta/README.md),
   [06 실행 로드맵 §4.10](../../06_EXECUTION_ROADMAP.md). R2 `LOCAL_COMPLETE` 미선언,
   R3~R6 구현 보류, Gate GO 선언 없음. 기술 계약 재설계는 P0-B, 정본 통합은 P0-C다.
+
+## 17. 2026-12-25 P0-A.1 Owner Decision 승인 36개
+
+Owner가 승인한 36개 선택의 정본 목록·상태·기존 선택지와의 문구 차이는
+[product-policy-delta/04-owner-technical-decisions.md §0](../../product-policy-delta/04-owner-technical-decisions.md)을
+따른다. 요지: Team/Plan 분리(PP-OD-25 A), 신청·수락·전원 동의(06 A·15 B·07 B),
+개인당 현금 10,000원·전원 동의 후 1시간 내 확정 전 결제·6시간 전 전액 환불·
+귀책 개인 몰수(01 A·02 C·02-S1 B·03 B·04 A), 탐색 전 인증·공개 범위(13 A·14 A·
+14-S1 A·08 B·18 A), 질문·채팅(09-S1~S4·10-S1/S2·21 A), 호감·애프터·Group 유지·
+재만남(11-S1~S3·20 A·26-S1~S3 신규), MVP 제외·이용료·웹 범위(24 A·22 A·23 A).
+PP-OD-05 피해팀 분배는 방향만 승인되고 법률·PG 검토 후 확정한다
+(EXTERNAL_REVIEW_PENDING). Plan 상한 수치, 일상 공유 영구 폐기 등 세부 미결정은
+04 문서 §4에 분리했다. 기존 승인 기록은 삭제하지 않으며, 자동 라운드·6시간 묵시
+동의·크레딧 escrow와의 대체 관계는 §16과 P0-A 분류 문서를 따른다. Gate GO 선언이
+아니며 기술 계약 재설계는 P0-B, 정본 통합은 P0-C다.
