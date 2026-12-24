@@ -1,5 +1,12 @@
 # 06. Execution Roadmap — Wave 기반 실행 계획·진행 상태
 
+> **2026-12-24 제품 정책 전환 (P0-A):** 친구 약속을 미팅으로 확장하는 신규 정책이
+> 확정됐다([01 §0](01_PRODUCT_SPEC.md)). 실행 단계는 P0(정책·명세 리팩토링)~P8(외부
+> 공급자·출시)로 재편하며, 기존 R0~R11·공식 Phase/Task/Gate ID와의 매핑은 §4.10과
+> [product-policy-delta/05-roadmap-mapping.md](product-policy-delta/05-roadmap-mapping.md)를
+> 따른다. 기존 R3~R6 구현은 보류하고, R2 `LOCAL_COMPLETE`는 미선언이며 PR #110
+> Draft를 보존한다. 이 배너와 §4.10은 공식 인수 기준을 완화하지 않는다.
+
 > **Gate 2a — Owner 승인 (PR #76 병합 `050f561`, 2026-12-20):** Gate 2/B10 이전에도 격리된 로컬 Clean Baseline, 공통 schema/migration, 인증·인가/API/worker 골격, Swift API Client 및 실행 테스트를 허용한다. 기존 2C-01 원격 프로비저닝, 운영 데이터 사용·기존 환경 수정/삭제, 미승인 정책/제품 기능 활성화 및 배포는 금지한다. Gate 2/3 GO, B4 COMPLETE, R-04/GAP-027 폐쇄 또는 DEP-G1-01/02 완료를 의미하지 않는다. B3 DRAFT, B4 FREEZE_PENDING, B5 PARTIAL 유지. 기존 공식 인수 기준은 그대로 유지하고 이후 기능별 설계·구현·검증은 Vertical Slice 단위로 수행한다. [실행 및 회원가입 인수 조건](../../infrastructure/foundation/README.md).
 
 > **Q11~Q13 Delta (기준선 #75):** #75 merge c0690ab 기준 B2/B5 공동 경계 및 B4 Delta 설계 제출; 공식 B4 COMPLETE 아님. [RTD](phase2b/api-contracts/remaining-technical-decisions.md), [준비 분류](phase2b/matching-policy-delta/pending-decisions.md); 기존 표의 Delta 필요 상태는 이 변경 제출로 갱신되며 Gate 2 GO 및 실제 검증은 아님.
@@ -286,6 +293,34 @@ R1 입력은 B1 도메인 모델, B2 가입 상태 전이, B4 IDN 계약·RTD, B
 - 승인은 네 층으로 분리한다. ① Gate 2a 격리 로컬 foundation. ② Owner R Wave 지시에 따른 R0-1/R1-A 병렬 착수와 R1~R7 로컬 내부 구현 유예(공식 Phase/Gate 진입 의존성보다 먼저, 격리 로컬·비활성·미배포 한정). ③ R8 프로비저닝·공급자 승인. ④ R10 삭제·R11 제출 승인. ②는 Gate 2/3 GO, 공식 Phase 진입·완료, 원격·공급자·배포 승인이 아니다.
 - R1~R7 로컬 구현 중 미결정 정책 분기는 비활성으로 남긴다. OD-11은 R8 진입 전까지 결정해야 하며 결정 전 AI는 기존 Swift 프로토콜·비활성 폴백 유지까지만 허용한다. 미결정이면 3-9/5-6/6-10 AI 부분과 관련 Gate가 차단되고, F-17/F-51 폐기·연기는 별도 OD 변경이 필요하다. C-69(Kakao 교통)/OD-12 존폐는 공식 기준대로 Gate 2 전에 결정하며, 미채택 기본값은 승인된 기본값이 아니다.
 - R8 전에는 Gate 2(B10) 판정, 운영 UNKNOWN 5항목(DEP-G1-02) 조회, 신규 환경 프로비저닝, 공급자별 계약·자격·비용·개인정보 처리를 각각 확인·승인받는다. 공급자별 상태는 개별 관리하되, 필수 공급자가 막힌 Gate는 R9에서 GO로 판정하지 않는다. R10 구 환경 종료·삭제와 R11 스토어 제출도 별도 승인이다.
+
+### 4.10 P0~P8 정책 전환 실행 단계 (2026-12-24)
+
+상세 매핑·단계별 선행 조건/산출물/담당/완료 기준/병렬 범위는
+[product-policy-delta/05-roadmap-mapping.md](product-policy-delta/05-roadmap-mapping.md)가
+정본이며, 아래는 요지다. 공식 Phase/Task/Gate ID와 인수 기준은 유지하고, 인수 기준
+문구 개정은 P0-C 정본 통합에서 승인받기 전까지 기존 기준이 유효하다.
+
+| 단계 | 목표 | 담당 | 핵심 게이트 |
+|---|---|---|---|
+| P0-A | 제품 정책 정본화·영향 분석 | Muse | 이 PR 병합이 P0-B 착수 조건 |
+| P0-B | 핵심 도메인·기술 계약 재설계 (설계만) | Codex | [p0-b-handoff.md](product-policy-delta/p0-b-handoff.md), OD 임의 확정 금지 |
+| P0-C | 전체 정본 통합·실행 게이트 정합화 | Muse | P0-B 병합 후 |
+| P0-D | 독립 검증·착수 판정 (Gate 2 아님) | Codex | P0-C 병합 후 |
+| P1 | 기존 Foundation 검증·변경 범위 정합화 | Codex/Muse | PR #110·R2 검증 잔여 포함, R2 판정은 여기서 |
+| P2 | 약속 등록 및 팀 추천 | Codex/Muse | P0-D 판정, P1 완료 판정, 관련 PP-OD 확정 |
+| P3 | 상호 수락 및 약속 확정 | Codex/Muse | 수락·예약 PP-OD 확정 |
+| P4 | 현금 노쇼 방지금 | Codex/Muse | 방지금 PP-OD 확정, 실제 PG는 P8 |
+| P5 | 제한적 질문 및 연락용 채팅 | Codex/Muse | 질문·채팅 PP-OD 확정 |
+| P6 | 오프라인 만남 및 애프터 | Codex/Muse | 판정·호감 PP-OD 확정 |
+| P7 | 통합 검증 | Codex/Muse | Gate 2 판정은 P7 말미/P8 진입 전 |
+| P8 | 외부 공급자 연동 및 출시 | Codex/Muse | Gate 2 GO·공급자별 승인 필수 |
+
+기존 R3(Credit Ledger)는 P4 현금으로 대체되고 원장 패턴만 흡수 후보이며, R4(자동
+라운드·투표·ASSIGN)는 P2 추천+P3 상호 수락으로 대체되고 동시성·journal 패턴만 흡수
+후보다. R5 채팅은 P5로 축소되고 Moment는 보류, R8/R9는 P8(+P7 로컬 통합), R10은
+P8 후반으로 매핑한다. DEP-G1-01/R-04·GAP-027은 현금 전환으로 명제 재정의가 필요하며
+임의 폐쇄하지 않는다.
 
 ## 5. 의존성 DAG 및 병렬 실행 계획
 

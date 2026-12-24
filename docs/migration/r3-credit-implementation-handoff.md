@@ -1,5 +1,13 @@
 # R3 Credit Ledger 구현 Handoff
 
+> **2026-12-24 제품 정책 전환 (P0-A):** 친구 약속 확장·추천/탐색·현금
+> 10,000원 방지금 정책이 확정됐다(상호 수락·Team/Plan 분리는 재설계 후보)([01 §0](01_PRODUCT_SPEC.md),
+> [product-policy-delta/](product-policy-delta/README.md)). 이 문서의 자동 라운드·
+> 크레딧 예치·ASSIGN 관련 계약은 신규 정책과 충돌하는 범위에서 **P0-B 재설계 필요**
+> 상태이며, 재설계 전까지 신규 구현의 목표 계약으로 사용하지 않는다. 기존 서술은
+> 승인 이력·재사용 패턴 근거로 보존한다.
+
+
 > 이 문서는 R3 구현 입력의 준비 상태를 판정하고 Codex/Muse가 추가 사전 설계 없이
 > 착수할 수 있게 하는 handoff다. 기존 B5 설계([phase2b/credit-ledger/](phase2b/credit-ledger/README.md))와
 > Q11~Q13 Delta([phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md))를 재사용하며
