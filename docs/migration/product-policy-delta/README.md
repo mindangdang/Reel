@@ -1,9 +1,9 @@
-# Product Policy Delta — 2026-12-24 정책 전환 P0-A / P0-A.1 승인 반영
+# Product Policy Delta — 2026-12-24 정책 전환 P0-A / P0-A.1 / P0-B 설계
 
-> 기준선: main `7abfbf1` (PR #114 병합). P0-A.1에서 Owner 승인 36개를 [04 §0](04-owner-technical-decisions.md)에 기록했다. Owner 확정 정책은
+> 기준선: main `5561799` (PR #114·#115 병합). P0-A.1에서 Owner 승인 36개를 [04 §0](04-owner-technical-decisions.md)에, P0-B 착수 시 추가 승인 8개를 같은 문서 §0.1에 기록해 총 44개 승인 선택이 설계 입력이다. Owner 확정 정책은
 > [01_PRODUCT_SPEC §0](../01_PRODUCT_SPEC.md)과
 > [decision-register §16](../phase2b/domain-model/decision-register.md)에 정본화했다.
-> 이 디렉터리는 그 정책의 영향 분석·미결정 등록·로드맵 매핑·P0-B handoff다.
+> 이 디렉터리는 그 정책의 영향 분석·미결정 등록·로드맵 매핑과 P0-B 기술 설계([p0-b/](p0-b/00-design-overview.md))다.
 > 제품 코드·migration·workflow 변경은 없으며, R2 `LOCAL_COMPLETE` 미선언,
 > PR #110 Draft 보존, 기존 R3~R6 구현 보류, 공식 Gate 기준 유지가 전제다.
 
@@ -28,9 +28,11 @@ P0-A.1(2026-12-25)에서 Owner가 36개 정책을 승인해 Team/Plan 분리, �
 | [01-policy-delta-classification.md](01-policy-delta-classification.md) | 기준선 감사, 문서 상태 vs 코드 상태, 요구사항·결정 ID 408개 분류 |
 | [02-technical-impact-1-5.md](02-technical-impact-1-5.md) | 영역 1~5 영향 분석 + 재사용 매트릭스 39행 |
 | [03-technical-impact-6-10.md](03-technical-impact-6-10.md) | 영역 6~10 영향 분석 + 재사용 매트릭스 34행 |
-| [04-owner-technical-decisions.md](04-owner-technical-decisions.md) | 승인 36개 레지스트리(§0), PP-OD-01~26 이력·상태, PP-TD-01~16, P0-B 미해결 쟁점(§4) |
+| [04-owner-technical-decisions.md](04-owner-technical-decisions.md) | 승인 44개 레지스트리(§0 36개 + §0.1 추가 8개), PP-OD-01~26 이력·상태, PP-TD-01~16, 미해결 쟁점(§4) |
 | [05-roadmap-mapping.md](05-roadmap-mapping.md) | P0~P8 단계, R0~R11·공식 Phase/Task/Gate 매핑 |
-| [p0-b-handoff.md](p0-b-handoff.md) | Codex P0-B 자족 handoff (착수 조건 포함) |
+| [p0-b-handoff.md](p0-b-handoff.md) | P0-B 자족 handoff (착수 조건 포함, 역사 기록) |
+| [p0-b/00-design-overview.md](p0-b/00-design-overview.md) | P0-B 기술 설계 13개 문서 (도메인·동시성·결제·질문/채팅·호감/애프터·Group·API/보안·재사용·검증·미해결·설계 검토) |
+| [p0-c-handoff.md](p0-c-handoff.md) | P0-C 정본 통합 handoff |
 
 ## 분류 결과 (ID 408개)
 
@@ -70,7 +72,8 @@ Q12/D-08 크레딧 escrow vs 현금 방지금, 조건 기반 매칭, 일상 공�
 
 ## 다음 단계
 
-P0-B(Codex 핵심 도메인·기술 계약 재설계)는 P0-A.1 PR 병합 후
-[p0-b-handoff.md](p0-b-handoff.md) 조건으로 착수한다. P0-C 정본 통합, P0-D 독립
+P0-B 기술 설계는 [p0-b/](p0-b/00-design-overview.md)에 작성됐다.
+이는 설계 산출물 완료를 의미하며 구현 완료나 설계 동결이 아니다.
+P0-C 정본 통합([p0-c-handoff.md](p0-c-handoff.md)), P0-D 독립
 검증·착수 판정을 거쳐 P1 Foundation 검증으로 이어진다. 어느 단계도 Gate GO 선언이
 아니다.
