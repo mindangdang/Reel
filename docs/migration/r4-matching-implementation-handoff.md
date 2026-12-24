@@ -1,11 +1,13 @@
 # R4 Matching 구현 Handoff
 
 > 상태: 구현 준비 검토 문서. 제품 코드·migration·workflow 변경 없음.
-> Baseline: main `35b8f6a` (PR #111 병합). R2 `LOCAL_COMPLETE` 미선언
+> Baseline: main `6d96f9d` (PR #112 병합). R2 `LOCAL_COMPLETE` 미선언
 > (PR #110 R2-F Draft 최종 클라이언트 검증 대기), R3 미구현.
+> 2026-12-24 Owner Decision 12개(PD-Q11-1~5, Q-A-S1/S2, Q-B-S1/S2/S4,
+> PD-Q13-1/3) 승인 반영(decision-register §15).
 > 이 문서는 기존 B2/B5 계약과 Owner Decision을 재작성하지 않고, R4 구현 입력으로
 > 필요한 상태 머신·트랜잭션 계약·미확정 정책·단계 분할만 보완한다.
-> 충돌 시 우선순위: Owner Decision register §14(Q-A/Q-B 승인) >
+> 충돌 시 우선순위: Owner Decision register §15(R4 12개 승인)·§14(Q-A/Q-B 승인) >
 > R3 handoff §2.5/§5.2 > matching-policy-delta > B2/B5 본문.
 > 구본 서술(72시간 기한, 4인 동의, entry generation 바인딩 등)은 superseded다.
 
@@ -15,10 +17,15 @@
 
 - 상태 머신 골격, START/ASSIGN/END 원자성, ASSIGN vs END 배타성, Hold 승계,
   canonical dedupe, journal 3층 구조는 정본으로 충분하다.
-- 그러나 투표 기한 체계(PD-Q11-1~5), 배정 슬롯·예약 범위(PD-Q13-1/3),
-  후보 산정(PD-04)이 미결정이라 후보 게시~배정 구간의 schema·TX를 동결할 수
-  없다. 이 항목들은 R4 writer 기준 BLOCKING_NOW다(R3 primitive 한정
-  BLOCKING_NOW 없음 판정과 모순되지 않는다).
+- 투표 기한 체계(PD-Q11-1~5), 예치 승인·대기 잔여(Q-A-S1/S2,
+  Q-B-S1/S2/S4), 배정 슬롯·예약 범위(PD-Q13-1/3) 핵심은 2026-12-24
+  승인으로 확정됐다(§6.1 해소 표). 그러나 후보 산정(PD-04a/b), 해체 시
+  라운드 처리(PD-02), 차단 파급(PD-08), 자격 게이트 세부(PD-09a), quote
+  (B5-PD-08)와 세부 파라미터(재찬성 횟수·연장 상한 수치, 시간대 tie-break,
+  알림 공개 필드·접근 인가, 자격 상실·제한 전환·대기 중 철회 처분,
+  재찬성 기산점·재알림)가 미결정이라 단계별 schema·TX를 전부 동결할 수
+  없다. 잔여 항목은 단계별 BLOCKING_NOW다(§6.2, R3 primitive
+  한정 BLOCKING_NOW 없음 판정과 모순되지 않는다).
 - Q-C(수치·welcome grant) PENDING으로 활성화가 차단된다. Q-C 결정 전에는
   disabled seed가 유지된다. quote 발급(B5-PD-08)까지 막히면 승인→START 경로 자체에 도달할 수 없고, fixture quote 전제에서도 잔액 0이라 START는 `balance_wait`다.
   Q-D(배정 후 취소 기한)는 R5/R6로 연기됐고 R4 착수를 막지 않는다.
@@ -37,12 +44,12 @@
 | 엔티티 | 상태 | 종료 상태 |
 |---|---|---|
 | Condition (R2-C 기존 계약 재사용, R4 재정의 금지) | 미작성(null) → `awaiting_peer → approved/rejected` (`.011` `team_condition_state.state`, COND-01/02/03). 수정 시 새 불변 버전+작성자 자동 승인으로 `awaiting_peer` 재시작 | 버전 단위 `approved`/`rejected`가 terminal. 반려된 버전은 승인으로 되돌릴 수 없고 새 버전으로만 진행, 승인 철회 없음(R2 Q4-A). 반대 결정 `PT409 INVALID_STATE`, 동일 terminal decision 반복은 멱등 성공 |
-| EscrowApproval | `none/approved/withdrawn` + **신규 필요** `invalidated`(바인딩 변경)·`consumed`(START 성공) | 없음 |
+| EscrowApproval | `none/approved/withdrawn` + **신규 필요** `invalidated`(바인딩 변경, 해체·차단·제한 시 미사용 승인 Q-A-S1, 대기 취소 Q-B-S1)·`consumed`(START 성공) | 없음 |
 | Round | `planned → admitting → voting → sealed → complete` | `complete` |
 | RoundEntry | `balance_wait → queued → voting → assigned/unassigned/withdrawn/expired` (여기서 `balance_wait`는 도메인 대기 상태이며 개별 START 요청 결과와 분리, §3.7. 재시작 시 entry 동일성은 S1 결정 전 잠정, §3.3) | 뒤 4종 |
-| Candidate | `absent → visible → closed` | `closed` |
+| Candidate | `absent → visible → closed`. 명시적 반대 시 해당 후보 `closed`(PD-Q11-5) | `closed` |
 | 개인 Vote (후보별) | `none/yes/no/withdrawn` | 없음(확정 전 변경 가능) |
-| TeamVoteResolution | `pending/objection_window/approved`, 명시 반대는 `blocked` 투영 + **신규 필요** terminal(`blocked` 확정/`expired`) | `approved`(immutable) |
+| TeamVoteResolution | `pending/objection_window/approved/blocked`. 명시 반대 시 해당 후보 종료(PD-Q11-5, REVIEW_REQUIRED 재고려 없음), 유효 일정 소진 시 종료(PD-Q11-2) | `approved`(immutable), `blocked`(후보 종료) |
 | Assignment/Group/Appointment | `absent → assigned`; Group `scheduled`, Appointment `formed`(detail pending 가능) | R5/R6 |
 | Hold | `HELD(entry owner) → HELD(assignment owner) → RETURNED/FORFEITED` | 뒤 2종 중 최초 1개 |
 
@@ -52,15 +59,15 @@
 |---|---|---|
 | 조건 작성·수정 (COND-01 `team_condition_save`, 기존 RPC) | 활성 Team, expected base version CAS, 일정·활동·지역만 | 새 불변 버전+작성자 자동 승인, 상태 `awaiting_peer`, 구버전 승인은 새 버전에 적용 안 됨. 라운드 중 수정은 다음 라운드 초안이며 적용 snapshot 불변 |
 | 조건 승인/반려 (COND-03 `team_condition_decide(uuid,uuid,bigint,text,uuid)`, 기존 RPC) | current version id+version 일치, 상대 팀원 | `approve`→`approved`, `reject`→`rejected`(버전 terminal). 작성자 자기 반려·반려 버전 승인·승인 버전 반려는 `PT409 INVALID_STATE`, stale version은 `PT409 VERSION_CONFLICT`, 동일 terminal decision 반복(같은 키·새 키)은 부수효과 없는 멱등 성공. R4는 이 전이를 재정의하지 않고 `approved`인 current version만 START 입력으로 소비한다 |
-| 예치 승인/철회 (Q-A) | `(team_id, condition_version_id, quote_id)` 바인딩 | 양쪽 명시 승인, 바인딩 변경 시 자동 무효화, START 전 철회 허용, 차감·잔액 예약 없음 |
+| 예치 승인/철회 (Q-A, Q-A-S1/S2) | `(team_id, condition_version_id, quote_id)` 바인딩 | 양쪽 명시 승인, 바인딩 변경 시 자동 무효화, START 전 철회 허용+즉시 Inbox 알림·쿨다운 없음(Q-A-S2), 해체·차단·제한 시 미사용 승인 무효화·기존 정산 의무 유지(Q-A-S1), 차감·잔액 예약 없음. 알림 공개 필드·접근 인가는 세부 미결정 |
 | START | 양쪽 조건/예치 승인, 양쪽 PASS+얼굴, 후보 사진 공개 ON, 자격·제한 검사, 잠금 후 두 잔액 검사 | 부족→`balance_wait`(차감 0) / 충족→2인 Hold+`queued`+receipt+outbox 한 commit |
-| balance_wait 재시작 (Q-B) | 명시적 행동, 새 intent·새 key, 조건·승인·잔액 재검증 | 자동 START·자동 예치 금지. 조건 일정 경과 시 자동 종료, 양쪽 취소권 |
+| balance_wait 재시작·취소·종료 (Q-B, Q-B-S1/S2/S4) | 명시적 행동, 새 intent·새 key, 조건·승인·잔액 재검증 | 자동 START·자동 예치 금지. 양쪽 취소권, 취소 시 기존 승인 무효화·재승인 필요(Q-B-S1). 유효 일정 슬롯 소진 시 자동 종료+알림(Q-B-S2). 대기 중 해체·차단·조건 변경 시 대기 종료(Q-B-S4) |
 | 후보 게시 | 진입 봉인, 서로 다른 4인, 공유 구성원·차단·지인 차단 제외, 게시 시점 Team 활성·안전 재확인 | 후보 원자 공개, resolution 초기화, 사진 인가 근거 생성. 제외 범위는 PD-08 결정 전 `POLICY_NOT_DECIDED` |
-| 투표 | 후보/세대 인가, expected revision, 미확정, DB clock | vote CAS. 양인 yes 즉시 확정, 1인 yes+기산점(PD-Q11-1 결정본, 미결정)부터 6h 무반대 확정, 명시 반대 시 불성립(반대 terminal 여부는 PD-Q11-5 결정 전 양쪽 분기, 결정 전 `POLICY_NOT_DECIDED`). 확정 전 변경·철회 허용, 팀 찬성≠배정 |
-| seal | round 배타 잠금 후 미결 resolution 재검사 | 양방향 승인 간선만 봉인, 6h 단축 금지. 6h와 마감 선후는 PD-Q11-2 결정 전 `POLICY_NOT_DECIDED` |
-| ASSIGN | 4 distinct, 양 Team 승인, entry별 live HELD 2건, 자격/안전/일정 재검사 | Assignment+예약 4건+Group+Appointment+membership+Hold 승계+outbox 한 commit |
+| 투표 (PD-Q11-1~5) | 후보/세대 인가, expected revision, 미확정, DB clock | vote CAS. 양인 yes 즉시 확정, 1인 yes+후보 확인 알림 Inbox commit부터 6h 무반대 확정(Push 실패 무영향, Inbox 기록 실패 시 자동 확정 금지). 명시 반대 시 해당 후보 종료(재고려 없음). 확정 전 변경·철회 허용, 철회 후 재찬성 시 새로운 6h(무한 연장 방지, 횟수·상한 수치는 세부 미결정). 팀 내부 개인 투표 공개, 상대 팀 팀 단위 결과만 공개. 팀 찬성≠배정 |
+| seal (PD-Q11-2) | round 배타 잠금 후 미결 resolution 재검사 | 양방향 승인 간선만 봉인, 거부권 행사 기간(6h) 보장이라 봉인·라운드 마감이 6h를 단축할 수 없음. 단 유효 일정이 모두 소진되면 종료한다 |
+| ASSIGN (PD-Q13-1/3) | 4 distinct, 양 Team 승인, entry별 live HELD 2건, 자격/안전/일정 재검사 | 조건 교집합에서 결정적 규칙으로 시간대 자동 확정(tie-break 구체 규칙 세부 미결정), 전체 시간대 `[start,end)` 예약(인접 허용·버퍼 없음). Assignment+예약 4건+Group+Appointment+membership+Hold 승계+outbox 한 commit |
 | END | 동일 잠금 순서 직렬화, entry CAS | 미배정 terminal+Hold 전액 반환+후보 인가 폐기 한 commit. 배정 선행 시 반환 0 |
-| 팀 해체 | 현재 구성원, 상대 동의 없음 | 새 시작/배정 차단, 미배정 entry END, 기존 배정·예치 의무 유지. 세부 처분은 PD-02 결정 전 `POLICY_NOT_DECIDED` |
+| 팀 해체 (Q-A-S1, Q-B-S4) | 현재 구성원, 상대 동의 없음 | 새 시작/배정 차단, 미사용 예치 승인 무효화, 잔액 대기 종료, 미배정 entry END, 기존 배정·정산 의무 유지. 라운드·투표 세부 처분은 PD-02 결정 전 `POLICY_NOT_DECIDED` |
 
 ### 2.3 진입 자격과 조건 스냅샷
 
@@ -94,7 +101,7 @@
   라운드 봉인으로 종료시키는 구 전이는 Q-B 모델(대기는 START 미성립)과
   충돌하므로 폐기한다. entry-round 귀속 방식은 §5 구조 결정으로 확정한다.
 - 순차 라운드 재진입(반환 완료 전 재START, 승인 재사용, 동일 후보 재제시,
-  무료 대기/유료 재탐색 F-33 결합)은 미정이다(§6 PD-04b).
+  무료 대기/유료 재탐색 F-33 결합)은 미정이다(§6.2 PD-04b).
 
 ### 2.5 종료 사유
 
@@ -199,7 +206,7 @@ session(확정 필요, §3.7)
 
 - ASSIGN 한 commit: Assignment, 양쪽 슬롯(`(round, team)` unique,
   `(round, sorted team pair)`), Group, membership 4건, Appointment,
-  예약 4건(4인 각각 PD-Q13-3 결정본 범위의 UTC 구간 검사·삽입, 겹치면 전체 rollback,
+  예약 4건(4인 각각 확정 시간대 전체 `[start,end)` UTC 구간 검사·삽입, 인접 구간 허용·이동시간 버퍼 없음, 겹치면 전체 rollback,
   타인 일정 비노출), 4 Hold owner CAS 승계(새 차감 없음), outbox.
   방어선으로 exclusion 제약(`btree_gist` 가용성 확인 필요).
 - END는 동일 순서로 직렬화. 미배정 terminal+전액 RETURN+인가 폐기 한
@@ -210,26 +217,29 @@ session(확정 필요, §3.7)
   가능해야 한다. 승계 시 revision bump+intent clear로 구 `round_end`
   intent를 stale화한다.
 - **갭**: ASSIGN 실행 시점(양팀 찬성 즉시 vs seal 후 일괄)과 일정 충돌
-  패자 entry의 후속 상태, 재시도 순서·상한이 미정이다(§6 PD-04, §3.6).
+  패자 entry의 후속 상태, 재시도 순서·상한이 미정이다(§6.2 PD-04, §3.6).
 
 ### 3.5 조건 변경·해체·차단·제한 cascade
 
 - 조건 변경: 적용 버전 불변, 예치 승인은 바인딩 변경으로 자동 무효화되나
-  queued entry의 snapshot은 변하지 않는다. 대기 만료 기준이 바인딩 버전
-  일정인지 수정 초안 일정인지 확정한다.
-- 해체·차단: 커밋부터 새 시작/배정 차단, 기존 Group·Hold 의무 유지.
+  queued entry의 snapshot은 변하지 않는다. 잔액 대기 중 조건 변경 시 대기를
+  종료한다(Q-B-S4). 대기 자동 종료 기준은 유효 일정 슬롯 소진이다(Q-B-S2).
+- 해체·차단: 커밋부터 새 시작/배정 차단, 미사용 예치 승인 무효화(Q-A-S1),
+  잔액 대기 종료(Q-B-S4), 기존 Group·Hold·정산 의무 유지.
   R2 writer(`formation_team_dissolve_internal`, `safety_terminate_pair`)에
   entry fence를 확장해야 한다. **구조 결정 필요**: fence(상태 전이·인가
   폐기)는 동기, refund는 durable job으로 분리할지. 안전 이탈이 크레딧
   오류로 막히면 안 된다는 관점과, fence 없는 비동기 refund는 후보 사진
   인가 잔존 창을 만든다는 관점을 함께 판단한다.
-- 제한: 신규 grant/hold/spend·지갑 조회 거부, 기존 Hold 정산은 시스템
-  writer 계속. 대기 중 제한 전환은 generic 거절, 대기 종료 전이는 R4 소유.
+- 제한: 신규 grant/hold/spend·지갑 조회 거부, 미사용 예치 승인 무효화
+  (Q-A-S1), 기존 Hold 정산 의무 유지·시스템 writer 계속. 대기 중 제한 전환은
+  generic 거절이며, 대기 자체의 종료 전이는 승인 범위에 없어 R4 계약에서
+  별도 확정한다(임의 확정 금지).
   제한 전환 writer의 guard UPDATE 여부는 실구현 확인 항목이다.
 - 후보 팀 간 차단 시 approved resolution 처분(END vs 다른 후보)은 미정이다.
 - 상대 entry 처분: 한쪽 entry가 END·차단·해체·자격 상실·일정 충돌로 빠질 때
   상대 entry가 queued 복귀/함께 END+전액 반환/다른 후보 수령 중 무엇인지는
-  Hold 반환 범위와 직결되는 Owner 결정 대상이다(§6.1 PD-02/PD-08 연동,
+  Hold 반환 범위와 직결되는 Owner 결정 대상이다(§6.2 PD-02/PD-08 연동,
   R4-B/C 게이트).
 
 ### 3.6 Worker, lease, 장애 복구
@@ -241,8 +251,8 @@ session(확정 필요, §3.7)
   lease, lease 상실 worker 무효과, commit 후 ack 실패 시 lease 만료 후
   ack-only 복구.
 - 알림 사실의 분리: 다음 셋은 별개 사실이며 어느 하나도 다른 하나를 함의하지
-  않는다. Q11의 "알림 후 6시간"에서 어느 사실을 기산점으로 쓸지는
-  PD-Q11-1 Owner Decision이 미결정이며, 아래 권장안은 미승인 제안이다.
+  않는다. Q11의 6시간 기산점은 PD-Q11-1 승인으로 **inbox commit**으로
+  확정됐다.
 
   | 사실 | 정의 | 기록 주체·증거 | 함의하지 않는 것 |
   |---|---|---|---|
@@ -251,14 +261,16 @@ session(확정 필요, §3.7)
   | 사용자 열람 | 사용자가 알림/후보를 실제로 연 시점 | 클라이언트 read 기록(markRead 등) | 반대 의사 없음(열람≠동의) |
 
   notice intent(outbox enqueue)는 위 셋 중 어느 것의 증거도 아니다.
-  기산점 결정 전에는 무반대 자동 확정 worker를 비활성(`POLICY_NOT_DECIDED`)으로
-  두고, 어떤 사실도 deadline을 개시하지 않는다. 결정 후에도 기산 사실이
-  기록되지 않은 상태에서 silent 승인 금지, 재발송·재투영으로 기한 단축 금지
-  (이상 알림 실패 처리도 PD-Q11-1 미승인 제안의 일부다).
+  기산 계약(PD-Q11-1 승인): 후보 확인 알림의 inbox commit 시점에 6시간을
+  기산하고, push 발송 실패는 기한에 영향을 주지 않으며, inbox 기록이
+  실패해 commit 사실이 없으면 자동 확정을 금지한다(silent 승인 금지).
+  재발송·재투영으로 기한을 단축하지 않는다. 철회 후 재찬성 시 새로운
+  6시간을 부여하되(PD-Q11-3) 반복 무한 연장을 방지하며, 재찬성 횟수·연장
+  상한 수치는 세부 미결정이라 임의로 정하지 않는다. 거부권 기간은
+  보장하되 유효 일정이 모두 소진되면 종료한다(PD-Q11-2).
   `t >= deadline` predicate 충족 시 worker 지연과 무관하게 투표 TX 안에서
-  먼저 확정하는 것은 기술 계약이다. 기산 사실의 기록 형식·멱등 키는 B6 의존이다.
-  권장안(미승인, PD-Q11-1): inbox commit 기산, push 실패 무영향, inbox
-  투영 실패 시 자동 확정 금지.
+  먼저 확정하는 것은 기술 계약이다. inbox commit 기록 형식·멱등 키와 알림
+  공개 필드·접근 인가는 B6/세부 계약 의존이다.
 - **구조 결정 필요**: 배정 worker의 트리거(양쪽 approved 동기 시도 vs seal
   worker vs scanner), claim identity, poison pair 처리(시도 기록·백오프·
   상한·dead-letter). 후보 탐색 job identity·lease·게시 중복 CAS도 동일.
@@ -348,26 +360,32 @@ session(확정 필요, §3.7)
 | S6 | session 잠금 단계, 도메인 내부 잠금 순서 삽입, pair 명칭 구분 | R4-A 동결 전 |
 | S7 | START receipt target·payload, balance_wait 요청 결과 기록의 저장 형식·보존(RTD-02 연동), journal slot(R4 mutation) | R4-A/D 계약 동결 전 |
 
-## 6. 미확정 Owner Decision 및 권장안
+## 6. Owner Decision 상태 및 잔여 미확정
 
-아래 권장안은 전부 미승인 제안이다. Q-C/Q-D는 결정 제안을 하지 않는다.
+2026-12-24 승인 12개는 §6.1 해소 표에 기록한다. 잔여 권장안은 전부
+미승인 제안이다. Q-C/Q-D는 결정 제안을 하지 않는다.
 
-### 6.1 BLOCKING_NOW (R4 schema·TX 동결 전)
+### 6.1 승인 해소 (2026-12-24, decision-register §15)
+
+| ID | 승인 내용 | 세부 미결정 |
+|---|---|---|
+| PD-Q11-1 | Inbox commit 기산, Push 실패 무영향, Inbox 기록 실패 시 자동 확정 금지 | 알림 공개 필드·접근 인가 |
+| PD-Q11-2 | 거부권 행사 기간 보장, 유효 일정 모두 소진되면 종료 | — |
+| PD-Q11-3 | 철회 후 재찬성 시 새로운 6시간, 무한 연장 방지 | 재찬성 횟수·연장 상한 수치, 새 6시간 기산점·재알림 여부 |
+| PD-Q11-4 | 팀 내부 개인 투표 공개, 상대 팀 팀 단위 결과만 공개 | — |
+| PD-Q11-5 | REVIEW_REQUIRED 폐지, 명시적 반대 시 해당 후보 종료 | — |
+| Q-A-S1 | 해체·차단·제한 시 미사용 예치 승인 무효화, 기존 정산 의무 유지 | 자격 상실 처분 |
+| Q-A-S2 | 철회 즉시 Inbox 알림, 쿨다운 없음 | 알림 공개 필드·접근 인가 |
+| Q-B-S1 | 대기 취소 시 기존 승인 무효화, 재승인 필요 | — |
+| Q-B-S2 | 유효 일정 슬롯 소진 시 자동 종료 및 알림 | 알림 공개 필드·접근 인가 |
+| Q-B-S4 | 대기 중 해체·차단·조건 변경 시 대기 종료 | 대기 중 제한 전환·승인 철회 시 대기 종료 전이 |
+| PD-Q13-1 | 조건 교집합에서 결정적 규칙으로 시간대 자동 확정 | tie-break 구체 규칙 |
+| PD-Q13-3 | 전체 시간대 `[start,end)` 예약, 인접 허용, 버퍼 없음 | — |
+
+### 6.2 BLOCKING_NOW 잔여 (단계별 schema·TX 동결 전)
 
 | ID | 항목 | 권장안 (미승인) | 결정 전 비활성 |
 |---|---|---|---|
-| PD-Q11-1 | 6h 기산 사실 선택(inbox commit/push dispatch/사용자 열람, §3.6)·알림 실패 | inbox commit 기산, push 실패 무영향, 투영 실패 시 자동 확정 금지 | 무반대 자동 확정 worker (결정 전 어떤 사실도 deadline 개시 안 함) |
-| PD-Q11-2 | 6h vs 라운드 마감 | 반대 기한 잔존, 봉인=max(마감, 마지막 기한), 일정 전부 경과 시 종료 우선 | 봉인·배정 진입 |
-| PD-Q11-3 | 철회 후 재찬성 기한 | 새 6h, 단 봉인 상한 내·반복 연장 제한 | 재찬성 경로 |
-| PD-Q11-4 | 찬반 공개 범위 | 팀 내 공개, 후보 팀에는 팀 단위 결과만 | MATCH-04 개인 투표 필드 |
-| PD-Q11-5 | 재고려 REVIEW_REQUIRED 존폐 | 폐지, 반대=후보 종료 | 재고려 전이 |
-| Q-A-S1 | 해체·차단·제한 시 승인 처분 | Hold 성립 전 승인 소멸+대기 종료, 성립 후 의무 보존 | 정리 전이 |
-| Q-A-S2 | 철회 알림·쿨다운 | 즉시 inbox 알림, 쿨다운 없음, 대기 중 철회 시 대기 종료 | 철회 알림 |
-| Q-B-S1 | 대기 취소 시 승인 소멸 | 소멸, 재시작은 재승인부터 | 취소 전이의 승인 처리 |
-| Q-B-S2 | 자동 종료 기준·통지 | 마지막 슬롯 시작 경과 + 종료 통지 1회 | 자동 종료 worker |
-| Q-B-S4 | 대기 중 해체·차단·조건 수정 종료 | Q-A-S1과 동일 원칙 | 해당 종료 전이 |
-| PD-Q13-1 | 날짜·시간대 추천·확정 | 조건 교집합 결정적 규칙으로 배정 TX 자동 확정 | 슬롯 확정·자동 성립 E2E |
-| PD-Q13-3 | 예약 범위·이동시간·충돌 | 시간대 전체 `[start,end)`, 맞닿음 허용, 버퍼 없음 | 일정 예약·충돌 차단 |
 | PD-04a | 목적함수·후보 수·tie-break·제한 단위 | 연결 성분 원자 배정+결정적 tie-break, 후보 상한 ≤3 검토 | 후보·배정 알고리즘 |
 | PD-04b | 라운드 수명·철회·재탐색 | 조건 일정 연동 수명, 철회 전액 반환, 재탐색 비용은 Q-C와 함께 | 만료·철회 전이, 재탐색 차감 |
 | PD-02 | 해체 시 라운드·투표 처리 | 해체 commit부터 차단, 라운드 종료+배정 전 반환 | 해체 시 라운드 정리 |
@@ -375,7 +393,14 @@ session(확정 필요, §3.7)
 | PD-09a | PASS·얼굴 게이트 세부 | 사진 변경 시 얼굴 재확인, 유효기간은 R8과 함께 | 실자격 START (로컬 모델 가능) |
 | B5-PD-08 | quote 세대·상한 | COND-07 계약에서 확정 (fixture quote 테스트만 가능) | quote 발급 활성화 |
 
-### 6.2 PRE-ACTIVATION (구현 가능, 활성화 전 결정)
+세부 파라미터 미결정도 단계별 동결을 막는다: 자격 상실 시 승인 처분, 대기 중
+제한 전환·승인 철회 시 대기 종료 전이, 알림 공개 필드·접근 인가(R4-A
+cascade·대기 전이·알림 발생 계약과 R4-B inbox 계약·R4-D 표시), 재찬성
+횟수·연장 상한 수치와 새 6시간 기산점·재알림 여부(R4-B), 시간대 tie-break
+구체 규칙(R4-C, PD-04a의 후보 알고리즘 tie-break와 별개). 승인된 원칙과
+미확정 수치를 구분하며 임의 값을 만들지 않는다.
+
+### 6.3 PRE-ACTIVATION (구현 가능, 활성화 전 결정)
 
 - Q-C / PD-Q12-7 / B5-PD-01·02: PENDING. 5-1 SLICE_BLOCKER. R4 예치
   결합·5-1 완료 전 결정. 결정 전 disabled seed·활성화 차단, START 상시
@@ -384,7 +409,7 @@ session(확정 필요, §3.7)
 - Q-A-S3 잔액 비예약 고지, Q-A-S4 만료 승인 표시, Q-B-S3 부족 표시 세부,
   웹 투표 범위(OD-19, R7), PD-10/B5-PD-09·10 보존·receipt TTL(Gate 2).
 
-### 6.3 R5/R6 연기 (R4는 자리만 확보)
+### 6.4 R5/R6 연기 (R4는 자리만 확보)
 
 - Q-D / PD-Q12-5·6 / B5-PD-03~07: DEFERRED. 전액 정산·정산 배타성
   invariant 유지, 취소 정산 writer 비활성, 취소 버튼 미노출, Hold는 참석
@@ -400,15 +425,17 @@ CI 우회 금지, `ios/` 디자인 정본 유지, 자동 병합 금지.
 
 | 단계 | 범위 | 선행 조건 | 병합 기준 |
 |---|---|---|---|
-| R4-A | entry/승인/START/balance_wait schema·writer, applied/draft 분리, cascade fence, reason 열거 | R2 LOCAL_COMPLETE, R3-A 시그니처 동결 + R3-B primitive 병합(START Hold·END 반환 결합), S1/S2(entry-round 귀속 부분)/S4/S5/S6/S7, Q-A-S1/S2·Q-B-S1/S2/S4(COND-04/07 해당분), B5-PD-08, PD-09a | 동시 START·대기 경합 테스트, 부분 예치 0, balance_wait 과거 key 재생(취소·종료·재시작 후 포함), upgrade 직접 실행 |
-| R4-B | 후보 게시·투표·veto 창·seal, worker claim | R4-A 병합, PD-Q11-1~5, PD-04a, PD-04b(라운드 수명·만료 부분), PD-08, S2(ASSIGN 시점 기술안)/S3 | 6h 경계(기산 사실 PD-Q11-1 결정본 기준)·stale generation·후보 인가 테스트 |
-| R4-C | ASSIGN/END, Group/Appointment 자동 성립, 예약, Hold 승계 | R4-B 병합, PD-Q13-1/3, PD-02, PD-08 상대 entry 처분, S2/S3 (R3-B는 R4-A 게이트에서 이미 병합) | ASSIGN vs END·일정 충돌·승계 테스트, 미배정 전액 반환 |
-| R4-D | SwiftUI 매칭 표면 연동 (Muse) | R4-A~C 계약 동결(병합은 R4-C 병합 후), S7 journal slot 확정, Q-A-S3/S4·Q-B-S3·PD-Q11-4 표시 결정 | journal slot, 제한·empty·오류 상태, OD-17 구조 유지 |
+| R4-A | entry/승인/START/balance_wait schema·writer, applied/draft 분리, cascade fence, reason 열거 | R2 LOCAL_COMPLETE, R3-A 시그니처 동결 + R3-B primitive 병합(START Hold·END 반환 결합), S1/S2(entry-round 귀속 부분)/S4/S5/S6/S7, B5-PD-08, PD-09a, 자격 상실 처분, 대기 중 제한 전환·승인 철회 전이, 알림 공개 필드·접근 인가 (Q-A-S1/S2·Q-B-S1/S2/S4 핵심은 승인 완료) | 동시 START·대기 경합 테스트, 부분 예치 0, balance_wait 과거 key 재생(취소·종료·재시작 후 포함), upgrade 직접 실행 |
+| R4-B | 후보 게시·투표·veto 창·seal, worker claim | R4-A 병합, PD-04a, PD-04b(라운드 수명·만료 부분), PD-08, 재찬성 횟수·연장 상한 수치, 재찬성 기산점·재알림 여부, 알림 공개 필드·접근 인가, S2(ASSIGN 시점 기술안)/S3 (PD-Q11-1~5 핵심 승인 완료) | Inbox commit 기산 6h 경계·Push 실패 무영향·Inbox 실패 시 자동 확정 금지·재찬성 새 6h와 상한·반대 시 후보 종료·공개 범위·stale generation·후보 인가 테스트 |
+| R4-C | ASSIGN/END, Group/Appointment 자동 성립, 예약, Hold 승계 | R4-B 병합, PD-02, PD-08 상대 entry 처분, 시간대 tie-break 구체 규칙, S2/S3 (PD-Q13-1/3 승인 완료, R3-B는 R4-A 게이트에서 이미 병합) | ASSIGN vs END·교집합 결정적 시간대 확정·`[start,end)` 예약과 인접 허용·일정 충돌·승계 테스트, 미배정 전액 반환 |
+| R4-D | SwiftUI 매칭 표면 연동 (Muse) | R4-A~C 계약 동결(병합은 R4-C 병합 후), S7 journal slot 확정, Q-A-S3/S4·Q-B-S3 표시 결정, 알림 공개 필드·접근 인가 (PD-Q11-4 공개 범위 승인 완료) | journal slot, 제한·empty·오류 상태, OD-17 구조 유지 |
 | R4-E | 서버 동시성·실패 주입·독립 검증 (서버 범위만) | R4-A~C 병합 | §8 서버 행별 증거 표 PASS/NOT_RUN/이관, 현재 범위 P0/P1 0. 클라이언트 검증·`LOCAL_COMPLETE` 판정은 포함하지 않음 |
 | R4-F | 최종 클라이언트 통합 검증: SwiftUI Simulator + 로컬 Supabase 실스택 여정, 시각 검수, Release isolation | R4-D 병합, R4-E 서버 검증 통과 | 실스택 여정 PASS(승인·START·대기·재시작·후보·투표·배정, 앱 재실행·계정 전환 journal 복원 포함), Dark Mode·Dynamic Type·Safe Area 검수, Release fail-closed. mock·CI 성공은 증거 아님 |
 
 R4-B/C는 R4-A 계약 확정 후 병렬 설계(문서·계약 검토)가 가능하나, 구현 착수는
 각 프롬프트 게이트(선행 단계 병합)를 따르고 병합은 순서대로 한다.
+PD-02(해체 시 라운드·투표 처리)는 R4-C 게이트이며, 결정 전 R4-B의 해체 시
+라운드 정리 분기는 `POLICY_NOT_DECIDED`로 닫는다.
 Q-C 결정 전에는 어느 단계도 활성화를 주장하지 않으며, 예치 결합 실사용
 검증은 Q-C 이후 별도 판정이다.
 
@@ -443,6 +470,16 @@ inbox commit·push dispatch·사용자 열람이 서로를 함의하지 않음�
 미기록 시 자동 확정 없음, 조건 `rejected` 버전의 승인 시도 `INVALID_STATE`와
 새 버전 진행(R2-C 기존 계약 회귀).
 
+승인 정책 신규: Inbox commit 기산 6h 경계와 Push 실패 시 기한 불변, Inbox
+기록 실패 시 자동 확정 0, 봉인·마감이 6h를 단축하지 않음과 유효 일정 소진
+시 종료, 철회 후 재찬성 새 6h와 상한 도달 시 무한 연장 차단(수치 확정 후),
+팀 내부 개인 투표 공개·상대 팀 팀 단위 결과만 공개, 명시 반대 시 해당 후보
+종료와 재고려 전이 부재, 해체·차단·제한 시 미사용 승인 무효화와 기존 정산
+의무 유지, 철회 즉시 Inbox 알림·쿨다운 없음, 대기 취소 시 승인 무효화·
+재승인 필요, 슬롯 소진 자동 종료+알림, 대기 중 해체·차단·조건 변경 종료,
+교집합 결정적 시간대 확정(tie-break 확정 후), `[start,end)` 예약·인접 허용·
+버퍼 없음.
+
 ## 9. Codex 구현 프롬프트
 
 각 프롬프트는 그대로 붙여넣을 수 있으며, 게이트를 본문에 명시한다.
@@ -451,13 +488,17 @@ inbox commit·push dispatch·사용자 열람이 서로를 함의하지 않음�
 
 ```text
 Reel R4-A Matching entry·예치 승인·START·balance_wait 구현.
-게이트: R2 LOCAL_COMPLETE 판정, R3-A 시그니처 동결+R3-B 병합, S1/S2(entry-round 귀속)/S4/S5/S6/S7 확정, Q-A-S1/S2·Q-B-S1/S2/S4·B5-PD-08·PD-09a 결정 전에는 시작하지 않는다.
+게이트: R2 LOCAL_COMPLETE 판정, R3-A 시그니처 동결+R3-B 병합, S1/S2(entry-round 귀속)/S4/S5/S6/S7 확정, B5-PD-08·PD-09a, 자격 상실 처분, 대기 중 제한 전환·승인 철회 전이, 알림 공개 필드·접근 인가 결정 전에는 시작하지 않는다. Q-A-S1/S2·Q-B-S1/S2/S4 핵심은 승인 완료(decision-register §15).
 Baseline: 착수 시점 최신 main SHA 확인 후 기록. Branch: phase6/matching-entry-start
 범위: entry/approval schema, applied/draft 조건 분리, COND-04/07 writer,
 cascade fence, 종료 reason 열거, upgrade 명령. 후보·투표·배정 구현 금지.
 계약: 본 handoff §2.2~2.3, §3.2~3.3, §3.5, §3.7, §5 S1/S2/S4/S5/S6/S7 확정본. 조건 상태 머신은 R2-C 기존 계약(awaiting_peer/approved/rejected) 재사용, 재정의 금지.
-Q-A 튜플 바인딩·자동 무효화·철회·START 재검증, Q-B 명시 재시작·새 key·
-자동 START 금지. Q-C PENDING이라 disabled seed·활성화 차단 유지, 수치 seed 금지.
+Q-A 튜플 바인딩·자동 무효화·철회·START 재검증, 해체·차단·제한 시 미사용
+승인 무효화·기존 정산 의무 유지, 철회 즉시 Inbox 알림·쿨다운 없음. Q-B 명시
+재시작·새 key·자동 START 금지, 대기 취소 시 승인 무효화·재승인, 슬롯 소진
+자동 종료+알림, 대기 중 해체·차단·조건 변경 시 대기 종료. 알림 공개 필드·
+접근 인가는 세부 미결정이라 임의 확정 금지. Q-C PENDING이라 disabled seed·
+활성화 차단 유지, 수치 seed 금지.
 제약: R3 primitive는 호출자 TX 안에서만 호출, 승인·자격·receipt·outbox는
 R4 소유. 테스트 삭제·assertion 약화·CI 우회 금지. workflow 변경은 분리 보고.
 인수: 동시 START entry 1개·Hold 2건, 부분 예치 0, balance_wait 원장 무쓰기+요청 결과 기록(§3.7), 대기 취소·종료·재시작 후 과거 key 재생 무효과,
@@ -470,14 +511,14 @@ R4 소유. 테스트 삭제·assertion 약화·CI 우회 금지. workflow 변경
 
 ```text
 Reel R4-B 후보 게시·투표·veto 창·seal 구현.
-게이트: R2 LOCAL_COMPLETE 판정(전 단계 공통), R4-A 병합, PD-Q11-1~5·PD-04a·PD-04b(수명·만료 부분)·PD-08 Owner Decision 확정, S2/S3 확정
-전에는 시작하지 않는다. 미결정 분기는 POLICY_NOT_DECIDED로 닫는다.
+게이트: R2 LOCAL_COMPLETE 판정(전 단계 공통), R4-A 병합, PD-04a·PD-04b(수명·만료 부분)·PD-08 Owner Decision, 재찬성 횟수·연장 상한 수치, 재찬성 기산점·재알림 여부, 알림 공개 필드·접근 인가, S2/S3 확정
+전에는 시작하지 않는다. PD-Q11-1~5는 승인 완료. 미결정 분기는 POLICY_NOT_DECIDED로 닫는다.
 Baseline: 착수 시점 최신 main. Branch: phase6/matching-candidate-vote
 범위: candidate/resolution schema·writer, worker claim/lease, 사진 인가.
 ASSIGN·Group 생성 금지.
-계약: 본 handoff §2.2, §3.2, §3.6. Q11: 양인 yes 즉시, 1인 yes+기산점(PD-Q11-1 결정본)부터 6h 무반대, 반대 불성립, 확정 전 변경·철회, 팀 찬성≠배정. inbox commit·push dispatch·사용자 열람은 별개 사실.
+계약: 본 handoff §2.2, §3.2, §3.6. Q11: 양인 yes 즉시, 1인 yes+Inbox commit부터 6h 무반대(Push 실패 무영향, Inbox 기록 실패 시 자동 확정 금지), 거부권 기간 보장·유효 일정 소진 시 종료, 명시 반대 시 해당 후보 종료(재고려 없음), 확정 전 변경·철회, 철회 후 재찬성 새 6h·무한 연장 방지(상한 수치는 게이트 확정본), 팀 내부 개인 투표 공개·상대 팀 팀 단위 결과만, 팀 찬성≠배정. inbox commit·push dispatch·사용자 열람은 별개 사실.
 제약: 개인 조건·정확 GPS 점수화 금지, 공유 구성원·차단 제외 서버 강제.
-인수: 6h 경계(t<deadline 반대, t>=deadline 확정), stale generation 거부,
+인수: Inbox commit 기산 6h 경계(t<deadline 반대, t>=deadline 확정), Push 실패 기한 불변, Inbox 실패 자동 확정 0, 재찬성 새 6h와 상한, 반대 시 후보 종료, 공개 범위, stale generation 거부,
 후보 인가 종료 후 접근 거부, publish 중복·stale 무효과.
 보고 형식은 R4-A와 동일. 자동 병합 금지.
 ```
@@ -486,13 +527,13 @@ ASSIGN·Group 생성 금지.
 
 ```text
 Reel R4-C ASSIGN/END·Group/Appointment 자동 성립·Hold 승계 구현.
-게이트: R2 LOCAL_COMPLETE 판정(전 단계 공통), R4-B 병합, PD-Q13-1/3·PD-02·PD-08 상대 entry 처분 확정, S2/S3 확정
-전에는 시작하지 않는다. Q-D DEFERRED: 취소 정산 writer 비활성 유지.
+게이트: R2 LOCAL_COMPLETE 판정(전 단계 공통), R4-B 병합, PD-02·PD-08 상대 entry 처분, 시간대 tie-break 구체 규칙, S2/S3 확정
+전에는 시작하지 않는다. PD-Q13-1/3은 승인 완료. Q-D DEFERRED: 취소 정산 writer 비활성 유지.
 Baseline: 착수 시점 최신 main. Branch: phase6/matching-assignment
 범위: assignment/reservation/group/appointment schema·writer, END 반환,
 배정 worker claim·poison 처리, Hold FK 연결+orphan 0 검증.
 계약: 본 handoff §3.4~3.6. ASSIGN 한 commit, entry CAS+Hold 승계,
-예약 PD-Q13-3 결정본 범위 4인 검사, 미배정 전액 반환, Q13 자동 성립·4인 동의 없음.
+조건 교집합 결정적 규칙 시간대 자동 확정(tie-break 게이트 확정본), 전체 시간대 `[start,end)` 예약 4인 검사·인접 허용·버퍼 없음, 미배정 전액 반환, Q13 자동 성립·4인 동의 없음.
 제약: 전액 정산·정산 배타성 invariant 유지, 부분 반환 구현 금지.
 인수: ASSIGN vs END 양방향, 일정 충돌 rollback 후 재시도, 승계 후 END
 반환 0, 중복 worker 무효과, poison pair 상한.
@@ -503,7 +544,7 @@ Baseline: 착수 시점 최신 main. Branch: phase6/matching-assignment
 
 ```text
 Reel R4-D SwiftUI 매칭 표면 서버 연동.
-게이트: R2 LOCAL_COMPLETE 판정(전 단계 공통), R4-A~C 계약 동결, S7 journal slot 확정, Q-A-S3/S4·Q-B-S3·PD-Q11-4 표시 결정 전에는 시작하지 않는다. 병합은 R4-C 병합 후. Q-C 결정 전 활성화 표면
+게이트: R2 LOCAL_COMPLETE 판정(전 단계 공통), R4-A~C 계약 동결, S7 journal slot 확정, Q-A-S3/S4·Q-B-S3 표시 결정, 알림 공개 필드·접근 인가 확정 전에는 시작하지 않는다. PD-Q11-4 공개 범위는 승인 완료. 병합은 R4-C 병합 후. Q-C 결정 전 활성화 표면
 (실잔액·실예치 표시)을 출시 상태로 만들지 않는다.
 범위: 승인/START/대기/후보/투표 화면 데이터 소스 교체, journal slot,
 empty/오류/제한 상태. ios/ 디자인 정본 구조 유지, 신규 상태 UI는 Owner 검토 분리.
@@ -545,7 +586,8 @@ Gate GO와 분리).
 
 ## 10. 잔여 위험
 
-- PD-Q11/Q13/PD-04 결정이 늦어지면 R4-B/C가 골격에서 멈춘다. R4-A만
+- PD-04·PD-02·PD-08과 세부 파라미터(재찬성 상한, tie-break, 알림 필드)
+  결정이 늦어지면 R4-B/C가 골격에서 멈춘다. PD-Q11/Q13 핵심은 승인 완료다. R4-A만
   먼저 구현하면 승인·대기 표면이 실사용 없이 쌓이므로 착수 시점 판단이
   필요하다.
 - Q-C가 열리기 전에는 동결·구현이 끝나도 매칭 시작 실사용이 불가능하다.
