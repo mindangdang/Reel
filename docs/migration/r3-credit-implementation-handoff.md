@@ -74,7 +74,7 @@ Group·Appointment 자동 성립(Q13), 정상 참석 반환·노쇼 확정 몰�
 | Credit account·append-only ledger·balance projection | 원장 보존, 잔액=분개 합(D-08) | B5 `ledger-architecture.md` BL-01/02/07, `ledger-schema.md` CreditAccount/LedgerEntry | 없음. foundation에 크레딧 객체 0건 | 테이블·CHECK·append-only 강제·동기 projection 신설(R3-A) | `READY` |
 | Available/Held 잔액·signed delta | A만 지출, 예치는 A→H 이동, 몰수는 H만 제거 | BL-01/02/05, vector 표(GRANT/SPEND/HOLD/RETURN/FORFEIT/REVERSE/CORRECT) | 없음. Swift 로컬 `credits/heldCredits`는 화면용 데모 상태 | bigint 정수, zero vector 금지, entry_kind별 부호 CHECK | `READY` |
 | entry·operation·Hold·SettlementIntent 참조 | 중복 차감·이중 정산 구조적 불가 | `ledger-schema.md` UNIQUE 집합, canonical key `grant:/hold_batch:{entry_id}/settle:{hold_id}` | foundation `operation`은 (action,target,key)뿐이라 fingerprint·결과 없음 | B5 CreditOperation을 `reel_private.credit_operation`으로 신설. foundation `operation`과 이중 dedupe하지 않는다 | `READY` |
-| 팀원별 예치 승인과 실행 분리 | 승인≠실행, 조건 승인(C-53)과 별개(Q12) | B4 COND-07(승인), CREDIT-02(내부 hold_batch), `escrow-settlement.md` "승인 자체는 분개 없음" | 없음. EscrowApproval 엔티티는 B5 schema에 없음 | 승인 기록·수명은 R4 writer 소유. R3는 hold_batch 계약만 고정한다(§2.2, §2.5). 입력 형식은 R3-A 동결 전 구조 결정 대상이다: 현행 서술은 EscrowApproval 바인딩 튜플(team·applied condition version·quote identity·승인 revision 2건)을 직접 받으나, R4 handoff §3.3은 R4가 계산한 불투명 `context_digest`+버전만 받는 결합도 최소화안을 제안한다. 채택 시 본 문서 §2.2/§2.4를 그 형식으로 정정한다. entry generation은 START 실행 시점에 이 튜플을 승계·기록하는 쪽이며 승인 바인딩 대상이 아니다. 실스키마는 R4가 Q-A 승인 계약대로 구현한다. 해체·차단·제한 시 승인 처분 등 하위 질문은 잔여 미결정(§5.2) | `APPROVED` (Q-A C안, 2026-12-24. PD-Q12-1/2 핵심 해소) |
+| 팀원별 예치 승인과 실행 분리 | 승인≠실행, 조건 승인(C-53)과 별개(Q12) | B4 COND-07(승인), CREDIT-02(내부 hold_batch), `escrow-settlement.md` "승인 자체는 분개 없음" | 없음. EscrowApproval 엔티티는 B5 schema에 없음 | 승인 기록·수명은 R4 writer 소유. R3는 hold_batch 계약만 고정한다(§2.2, §2.5). 입력 형식은 R3-A 동결 전 구조 결정 대상이다: 현행 서술은 EscrowApproval 바인딩 튜플(team·applied condition version·quote identity·승인 revision 2건)을 직접 받으나, R4 handoff §3.3은 R4가 계산한 불투명 `context_digest`+버전만 받는 결합도 최소화안을 제안한다. 채택 시 본 문서 §2.2/§2.4를 그 형식으로 정정한다. entry generation은 START 실행 시점에 이 튜플을 승계·기록하는 쪽이며 승인 바인딩 대상이 아니다. 실스키마는 R4가 Q-A 승인 계약대로 구현한다. 해체·차단·제한 시 미사용 승인 무효화는 Q-A-S1 승인 완료(2026-12-24 §15), 자격 상실 처분은 잔여 미결정(§5.2) | `APPROVED` (Q-A C안, 2026-12-24. PD-Q12-1/2 핵심 해소) |
 | 매칭 시작 시 양쪽 예치 원자성 | 부분 예치 금지, 부족 시 대기·0 Hold | BL-06, TX-04/05, B2 공동 경계 START | 없음 | 정렬 guard→credit account lock 후 양쪽 재검증, 부족 시 무쓰기 `balance_wait` 결과 반환 | `READY` |
 | 라운드별 독립 예치·중복 방지 | 복수 팀 동시 매칭, 라운드별 독립(Q1/Q12) | `UNIQUE(entry_id,account_id)`, BL-04 Held=live Hold 합 | 없음 | entry(round 진입 세대) 단위 unique. 서로 다른 라운드는 같은 account lock으로 잔액 경쟁 | `READY` |
 | 시작 실패·취소·종료·미배정 반환 | 배정 전 전액 반환(Q12) | TX-08 END, SettlementIntent source `round_end`는 RETURN만 | 없음 | end_return primitive: 같은 entry 두 Hold 전액 RETURN, ASSIGN과 상호 배타 | `READY` |
@@ -279,9 +279,10 @@ R2-E-1a/b/c와 통합 검토(PR #107), 서버 실스택(PR #108)까지의 실제
   canonical operation은 소비하지 않는다. 같은 key replay는 기록된 결과를
   재생하고, 잔액 충족 후
   재시작은 명시적 행동으로만 하며 새 intent·새 key로 조건·승인·잔액을
-  재검증한다. 자동 START·자동 예치는 금지한다. 조건 일정 경과 시 자동 종료와
-  양쪽 취소권을 적용한다(자동 종료의 정확한 기준·통지 등 하위 세부는 §5.2 잔여).
-  대기 중 승인 철회·조건 수정·팀 해체·차단·제한 전환 시 대기 종료 전이는 R4가 소유하며,
+  재검증한다. 자동 START·자동 예치는 금지한다. 유효 일정 슬롯 소진 시 자동
+  종료·알림(Q-B-S2)과 양쪽 취소권을 적용하고, 취소 시 기존 승인을 무효화해
+  재승인이 필요하다(Q-B-S1). 알림 공개 필드·접근 인가는 세부 미결정이다.
+  대기 중 팀 해체·차단·조건 변경 시 대기 종료는 Q-B-S4 승인 완료이며 전이는 R4가 소유하고, 승인 철회·제한 전환 시 대기 종료 전이는 별도 확정 대상이며,
   제한 계정은 대기가 아니라 generic 거절로 처리한다.
 - **승인 바인딩 (Q-A 승인 C안)**: START 이전 예치 승인은
   `(team_id, condition_version_id, quote_id)`에 바인딩하고 양쪽 팀원의 명시적
@@ -290,7 +291,9 @@ R2-E-1a/b/c와 통합 검토(PR #107), 서버 실스택(PR #108)까지의 실제
   바인딩 튜플 일치)을 재검증한다. primitive 입력 계약의 승인 snapshot은 이
   튜플(team, applied condition version, quote(amount·policy version))과 같다.
   승인은 잔액을 예약하지 않으며 START 시점에 잔액을 재확인한다. 해체·차단·
-  제한 시 승인 처분 등 하위 질문은 승인 범위에 포함되지 않아 잔여 미결정이다(§5.2).
+  제한 시 미사용 승인을 무효화하고 기존 정산 의무를 유지한다(Q-A-S1).
+  철회 시 즉시 Inbox 알림을 보내고 쿨다운은 없다(Q-A-S2). 자격 상실 처분과
+  알림 공개 필드·접근 인가는 잔여 미결정이다(§5.2).
 
 ## 3. Code Reuse Inventory
 
@@ -405,8 +408,9 @@ R2 진행으로 이미 지난 시점이라, 실질 기준은 Q-C 결정 시점(R
   재승인이 필요하다. B는 최근 동의를 보장하나 재승인 알림 피로가 있다.
   기술 영향: C는 타이머가 없고 hold_batch fingerprint와 같은 튜플을 쓴다.
   잔여 하위 질문: 철회 세부(상대 승인 전/후 구분, 잔액 대기 중 철회 처리. START 전 철회 허용 자체는 승인됨),
-  철회 시 상대 알림·재승인 쿨다운, 팀 해체·차단·제한·자격 상실 시 승인 처분
-  (추천 방향: Hold 성립 전 승인은 해체와 함께 소멸, 성립 후 의무는 보존),
+  자격 상실 시 승인 처분. 철회 즉시 Inbox 알림·쿨다운 없음(Q-A-S2)과
+  팀 해체·차단·제한 시 미사용 승인 무효화·기존 정산 의무 유지(Q-A-S1)는
+  2026-12-24 승인 완료이며, 알림 공개 필드·접근 인가는 세부 미결정이다.
   승인이 잔액을 예약하지 않는다는 사실(§2.5, Hold 미생성)의 화면 고지 문구·표시
   방식(최대 4팀 동시 승인 시 총 승인액이 잔액을 넘을 수 있음), 조건 일정이
   전부 과거가 된 승인의 표시.
@@ -418,10 +422,12 @@ R2 진행으로 이미 지난 시점이라, 실질 기준은 Q-C 결정 시점(R
   대기할 수 있어 일정 경과 자동 종료를 함께 승인했다. 자동 실행은 낡은 조건 실행 위험이 있어 금지한다.
   기술 영향: A는 grant posting마다 대기 재평가와 복수 대기 팀 간 공정성 문제가 있고,
   B는 전이가 단순하며 재시작은 새 START intent·새 key다(§2.3).
-  잔여 하위 질문: 대기 취소 시 승인 소멸 여부(양쪽 취소권 자체는 승인됨), 자동 종료의 정확한 기준·통지,
-  부족 주체 비공개 원칙(§2.4·§2.5 기존 계약)의 화면 문구·표시 세부,
+  잔여 하위 질문: 부족 주체 비공개 원칙(§2.4·§2.5 기존 계약)의 화면 문구·표시 세부,
   현금 충전이 없어 충족 경로가 grant뿐이므로 Q-C 획득 경로와 묶어 해소 불가능한
-  대기의 안내·종료 경로, 대기 중 해체·차단·조건 수정 시 종료 규칙과 제한 전환 시 generic 거절(§2.5)의 전이 세부.
+  대기의 안내·종료 경로, 제한 전환 시 generic 거절(§2.5)과 대기 종료 전이 세부.
+  대기 취소 시 승인 무효화·재승인(Q-B-S1), 유효 일정 슬롯 소진 시 자동 종료·
+  알림(Q-B-S2), 대기 중 해체·차단·조건 변경 시 대기 종료(Q-B-S4)는
+  2026-12-24 승인 완료이며, 알림 공개 필드·접근 인가는 세부 미결정이다.
   승인 후 상태: 대기 상태와 명시적 재시작 전이는 R4에서 구현할 수 있으나,
   Q-C 미확정으로 잔액 충족 경로(grant)가 비활성이라 대기 해소 실사용은
   활성화 전까지 불가하다. 자동 START·자동 예치는 어떤 경우에도 금지한다.
@@ -677,7 +683,7 @@ R3 완료로 소급하지 않는다.
   Q-A/Q-B로 확정됐으나 실스키마와 상태 전이는 아직 없다.
   R4 착수 시 COND-04/07 계약을 승인 내용대로 실스키마로 확정해야 하며, 그때
   hold_batch 입력 계약이 바뀌면 R3-B primitive의 전진 수정이 필요할 수 있다.
-  승인 하위 질문(해체·차단·제한 처분 등)과 대기 하위 세부(자동 종료 기준·통지)는
+  승인·대기 하위 세부 중 Q-A-S1/S2·Q-B-S1/S2/S4는 승인 완료이고, 알림 공개 필드·접근 인가 등 잔여 세부는
   R4 계약 확정 전까지 잔여 미결정이다.
 - **제한 계정 규칙의 근거 수준**: §2.1 제한·탈퇴 규칙은 B5 tombstone 설계와 R2 Q6의
   보수적 확장이지 Owner가 크레딧에 대해 직접 결정한 정책이 아니다. B3/B9 검토와
