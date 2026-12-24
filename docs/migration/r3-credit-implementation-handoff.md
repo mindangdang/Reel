@@ -22,7 +22,10 @@
 | R3 착수 게이트 | **미충족.** R2 `LOCAL_COMPLETE`가 아직 선언되지 않았다(R2-F 최종 클라이언트 검증 잔여, PR #110 Draft). 본격 구현은 그 판정 이후다 |
 
 **Verdict: `READY` (구현 입력 기준, 착수 게이트 미충족).** 원장 코어의 schema·transaction·invariant를 바꾸는
-미결정 정책은 없다(§5). 수치·승인 수명·대기 해소 같은 미결정은 비활성 정책 분기와
+미결정 정책은 없다(§5). 2026-12-24 Owner Decision으로 Q-A(예치 승인 튜플 바인딩 C안)와
+Q-B(잔액 대기 명시적 재시작 B안)가 승인됐고, Q-C(수치·welcome grant)는 `PENDING`,
+Q-D(배정 후 취소 기한)는 R5/R6 약속 정책 설계 시점으로 `DEFERRED`다(§5.2).
+수치·취소 기한 같은 미결정은 비활성 정책 분기와
 R4 도메인 결합 경계로 분리할 수 있어, [06_EXECUTION_ROADMAP.md](06_EXECUTION_ROADMAP.md) §4.9의
 R3 진입 조건("OD-04 수치 **또는 비활성 정책 분기**")을 충족한다. 단, 아래 선행 조건이
 갖춰지기 전에는 실제 구현 PR을 시작하지 않는다. 로드맵은 R3 계약 준비의 병렬 진행을
@@ -42,8 +45,10 @@ R2 행 서술은 stale 상태로 남아 있다(§9). 이번 최종 정리는 계
    세션·mutation journal 인프라를 재사용하는 방식(§2.3)을 그때의 실제 코드로 확정한다.
 3. 정책 수치는 승인 전까지 비활성 분기로 둔다. AS-IS 수치(환영 100C·예치 20C 등,
    `v15_credit_policy`)를 승인된 정책 seed로 넣지 않는다. 테스트 fixture 수치와 제품 정책을 구분한다.
-4. 활성화(R4 예치 결합) 전 Owner Decision은 §5.2에 분리했다. PD-Q12-1~4/7의
-   5-1 `SLICE_BLOCKER` 지위는 유지되며, 5-1 완료와 실사용 활성화를 막는다.
+4. 활성화(R4 예치 결합) 전 Owner Decision은 §5.2에 분리했다. Q-A/Q-B 승인으로
+   PD-Q12-1~4의 핵심 정책은 해소됐으나(잔여 하위 질문은 §5.2), PD-Q12-7(Q-C 수치)의
+   5-1 `SLICE_BLOCKER`와 B5-PD-02 `OWNER_ACTION`은 유지되며 5-1 완료와 실사용
+   활성화를 막는다. Q-D는 R5/R6로 연기돼 R3·R4 착수를 막지 않는다.
 
 ### 경계 원칙 (전 Slice 공통)
 
@@ -62,23 +67,23 @@ R2 행 서술은 stale 상태로 남아 있다(§9). 이번 최종 정리는 계
 최신 정책: 두 팀원 각각 명시적 예치 승인(승인≠실행) 후 매칭 시작 시 라운드별 2인 원자 예치,
 잔액 부족 시 0 Hold로 대기, 배정 전 실패·취소 시 전액 반환, 배정 시 Hold 의무 승계와
 Group·Appointment 자동 성립(Q13), 정상 참석 반환·노쇼 확정 몰수(Q7), 매칭 후 취소는
-기한 내 반환·이후 몰수 원칙(기한 수치 미결정). 구 4인 동의 시 예치와 72시간 성립 규칙은 superseded다.
+기한 내 반환·이후 몰수 원칙(기한 수치는 Q-D로 R5/R6 연기). 구 4인 동의 시 예치와 72시간 성립 규칙은 superseded다.
 
 | 항목 | 최신 정책 | 기존 설계 근거 | 현행 코드 존재 여부 | 구현 필요사항 | 상태 |
 |---|---|---|---|---|---|
 | Credit account·append-only ledger·balance projection | 원장 보존, 잔액=분개 합(D-08) | B5 `ledger-architecture.md` BL-01/02/07, `ledger-schema.md` CreditAccount/LedgerEntry | 없음. foundation에 크레딧 객체 0건 | 테이블·CHECK·append-only 강제·동기 projection 신설(R3-A) | `READY` |
 | Available/Held 잔액·signed delta | A만 지출, 예치는 A→H 이동, 몰수는 H만 제거 | BL-01/02/05, vector 표(GRANT/SPEND/HOLD/RETURN/FORFEIT/REVERSE/CORRECT) | 없음. Swift 로컬 `credits/heldCredits`는 화면용 데모 상태 | bigint 정수, zero vector 금지, entry_kind별 부호 CHECK | `READY` |
 | entry·operation·Hold·SettlementIntent 참조 | 중복 차감·이중 정산 구조적 불가 | `ledger-schema.md` UNIQUE 집합, canonical key `grant:/hold_batch:{entry_id}/settle:{hold_id}` | foundation `operation`은 (action,target,key)뿐이라 fingerprint·결과 없음 | B5 CreditOperation을 `reel_private.credit_operation`으로 신설. foundation `operation`과 이중 dedupe하지 않는다 | `READY` |
-| 팀원별 예치 승인과 실행 분리 | 승인≠실행, 조건 승인(C-53)과 별개(Q12) | B4 COND-07(승인), CREDIT-02(내부 hold_batch), `escrow-settlement.md` "승인 자체는 분개 없음" | 없음. EscrowApproval 엔티티는 B5 schema에 없음 | 승인 기록·수명은 R4 writer 소유. R3는 EscrowApproval 바인딩(START 이전 튜플: team·applied condition version·quote(amount, policy version) identity·승인 revision 2건)을 입력으로 받는 hold_batch 계약만 고정한다(§2.2, §2.5). entry generation은 START 실행 시점에 이 튜플을 승계·기록하는 쪽이며 승인 바인딩 대상이 아니다. 실스키마·수명 정책은 R4 | `PENDING_DECISION` (PD-Q12-1/2, R4 결합 전) |
+| 팀원별 예치 승인과 실행 분리 | 승인≠실행, 조건 승인(C-53)과 별개(Q12) | B4 COND-07(승인), CREDIT-02(내부 hold_batch), `escrow-settlement.md` "승인 자체는 분개 없음" | 없음. EscrowApproval 엔티티는 B5 schema에 없음 | 승인 기록·수명은 R4 writer 소유. R3는 EscrowApproval 바인딩(START 이전 튜플: team·applied condition version·quote(amount, policy version) identity·승인 revision 2건)을 입력으로 받는 hold_batch 계약만 고정한다(§2.2, §2.5). entry generation은 START 실행 시점에 이 튜플을 승계·기록하는 쪽이며 승인 바인딩 대상이 아니다. 실스키마는 R4가 Q-A 승인 계약대로 구현한다. 해체·차단·제한 시 승인 처분 등 하위 질문은 잔여 미결정(§5.2) | `APPROVED` (Q-A C안, 2026-12-24. PD-Q12-1/2 핵심 해소) |
 | 매칭 시작 시 양쪽 예치 원자성 | 부분 예치 금지, 부족 시 대기·0 Hold | BL-06, TX-04/05, B2 공동 경계 START | 없음 | 정렬 guard→credit account lock 후 양쪽 재검증, 부족 시 무쓰기 `balance_wait` 결과 반환 | `READY` |
 | 라운드별 독립 예치·중복 방지 | 복수 팀 동시 매칭, 라운드별 독립(Q1/Q12) | `UNIQUE(entry_id,account_id)`, BL-04 Held=live Hold 합 | 없음 | entry(round 진입 세대) 단위 unique. 서로 다른 라운드는 같은 account lock으로 잔액 경쟁 | `READY` |
 | 시작 실패·취소·종료·미배정 반환 | 배정 전 전액 반환(Q12) | TX-08 END, SettlementIntent source `round_end`는 RETURN만 | 없음 | end_return primitive: 같은 entry 두 Hold 전액 RETURN, ASSIGN과 상호 배타 | `READY` |
 | 배정 시 의무 승계 | 재차 차감 없음, Group·Appointment 자동 성립(Q13) | BL-04/06, TX-05/08, INV-32/33 | 없음. Group/Appointment 테이블 자체가 아직 없음(R4/R5) | assign_succession은 Hold의 owner_kind·assignment/appointment 참조만 CAS 갱신, 분개 없음. 참조 대상 테이블은 R4가 만들며 R3는 opaque UUID 참조+revision CAS로 선행 구현 가능 | `PENDING_DEPENDENCY` (R4 테이블, primitive는 선행 가능) |
-| 참석·노쇼·취소 정산 | 참석 반환·노쇼 몰수(Q7), 취소 기한 원칙(Q12) | BL-05, TX-09, intent source `cancellation/attendance` | 없음 | settle primitive와 intent 큐는 R3, 판정·기한·주체는 R6 정책 비활성 분기 | `PENDING_DECISION` (PD-Q12-5/6, R6 전) |
+| 참석·노쇼·취소 정산 | 참석 반환·노쇼 몰수(Q7), 취소 기한 원칙(Q12) | BL-05, TX-09, intent source `cancellation/attendance` | 없음 | settle primitive와 intent 큐는 R3, 판정·기한·주체는 R6 정책 비활성 분기. 전액 정산·정산 배타성 invariant는 유지한다 | 참석/노쇼는 R6 writer, 취소 기한만 `DEFERRED` (Q-D, R5/R6 확정. PD-Q12-5/6) |
 | Hold 최초 terminal settlement 배타성 | RETURN/FORFEIT 중 최초 1개 | BL-05, Settlement hold_id UNIQUE, `settle:{hold_id}` 방향 미포함 | 없음 | HELD CAS + terminal unique + stale intent의 operation 선점 금지 | `READY` |
 | 정산과 사후 보상 분리 | 참석 보상 지급 실패가 반환을 막지 않음 | `credit-policy-matrix.md` 말미, CREDIT-03/06 별 operation | 없음 | grant와 settle를 별 operation·별 트랜잭션으로 유지. correction은 승인 정책 전 비활성 | `READY` |
 | 제한·탈퇴·팀 해체 후 의무 보존 | 해체·삭제가 성립 예치·미정산 의무를 소멸시키지 않음(Q3/Q10) | BL-09, TX-13/16, `handoff.md` tombstone/opaque subject | guard epoch/revoke와 restricted capability는 있음(`account_guard`, `.015` safety capability). 크레딧 규칙은 없음 | §2.1 계약으로 고정: 신규 grant/hold/spend 차단, 기존 Hold 시스템 정산은 진행, 반환 기록이 접근을 복원하지 않음. purge 미구현 | `READY` (보존 기간·범위는 B5-PD-09, B9/Gate 2) |
-| 획득·환영 지급 | 서버 내부 이벤트만, 중복 지급 0(C-68) | CREDIT-06, B5-PD-02, canonical `grant:` | 없음 | grant primitive+cap 합산, 정책 비활성. 환영 identity는 트리거 무관 고정(§2.1) | `PENDING_DECISION` (지급 시점·수치, 활성화 전) |
+| 획득·환영 지급 | 서버 내부 이벤트만, 중복 지급 0(C-68) | CREDIT-06, B5-PD-02, canonical `grant:` | 없음 | grant primitive+cap 합산, 정책 비활성. 환영 identity는 트리거 무관 고정(§2.1) | `PENDING_DECISION` (Q-C, 지급 시점·수치, 활성화 전) |
 | 재탐색 차감 | 양쪽 동의·동일 quote, 각자 차감, 사전 비용 고지(F-33) | CREDIT-05, TX-14, `rematch:{round_id}:{team_id}:{accepted_quote_id}` | 없음 | 2인 일괄 spend primitive. 한 명 부족 시 전체 rollback. quote·동의는 R4 | `PENDING_DECISION` (수치·재승인 관계, R4 전) |
 | 지갑 조회 | 본인 잔액·내역만, 구매·충전 없음(C-41) | CREDIT-01 PROPOSED | Swift 로컬 표시만 | `public.credit_wallet` own-only RPC | `READY` |
 | 이의·정정 | 원분개 참조 정정, 임의 조정 금지 | CREDIT-04, OPS-06, B5-PD-06 | 없음 | schema 자리만, writer 비활성 | `PENDING_DECISION` (권한·절차, R6 전) |
@@ -105,8 +110,12 @@ Group·Appointment 자동 성립(Q13), 정상 참석 반환·노쇼 확정 몰�
 - **부분 정산 없음**: terminal settlement는 Hold 원액 전액 RETURN 또는 전액 FORFEIT다.
   Swift 데모 문구의 "48시간 전 전액·24시간 전 절반"(`ios/Reel/Home/MeView.swift` CreditsView footer,
   `MeetPlan.refund`)은 승인된 정책이 아니며 R3-C에서 제거·교정한다. 부분 반환을 도입하려면
-  별도 Owner Decision과 전진 migration이 필요하다. §5.2 Q-D 선택지 C를 채택하면
-  이 invariant부터 다시 결정해야 한다.
+  별도 Owner Decision과 전진 migration이 필요하다. Q-D는 R5/R6로 연기됐고
+  부분 반환(구 선택지 C)은 승인되지 않았으므로 이 invariant를 유지한다.
+- **참석 보상과 예치금 반환의 구분 (Q-C `PENDING`)**: 예치금 반환은 Hold 원액의
+  전액 `RETURN` 정산(settle)이고, 참석 보상은 그와 별개의 grant operation이다.
+  보상 수치·존재·지급 조건은 Q-C 미확정이며, 보상 지급 실패가 반환 정산을
+  막지 않는다. 보상을 전제로 한 seed·UI 문구를 만들지 않는다.
 - **운영자 조정**: 임의 mint 금지. 정정은 원분개를 참조하는 reversal/correction만 허용하고,
   승인 권한·절차(OPS-06, B5-PD-06) 확정 전 correction writer는 비활성이다.
 - **환영 지급 identity**: 지급 트리거(Q-C)가 가입 완료든 최초 팀 형성이든 canonical key는
@@ -168,7 +177,8 @@ R2-E-1a/b/c와 통합 검토(PR #107), 서버 실스택(PR #108)까지의 실제
   **`balance_wait`는 확정 종료 결과다.** 저장은 R4 COND-04 대기 상태 층위에서만
   하며, receipt 층위에는 terminal로 저장하지 않는다. 같은 key replay는 대기
   상태에 기록된 `balance_wait` 결과를 재생할 뿐 재실행하지 않고, 잔액 충족 후
-  재시작(Q-B)은 새 START intent·새 key로 수행한다. receipt를 terminal로 저장해
+  재시작(Q-B 승인 B안)은 새 START intent·새 key로 수행하고 조건·승인·잔액을
+  재검증한다. 자동 START·자동 예치는 금지한다. receipt를 terminal로 저장해
   새 key 재시작까지 막는 구현은 금지한다(§2.5).
 - **계정 전환·로그아웃 캐시**: 지갑 캐시(잔액·내역·own_holds)는 session-generation에
   바인딩하고 로그아웃/계정 전환/세션 철회/제한 전이 시 purge한다. journal은
@@ -256,16 +266,22 @@ R2-E-1a/b/c와 통합 검토(PR #107), 서버 실스택(PR #108)까지의 실제
 - **Hold 수명**: `HELD(entry owner)` → 승계 → `HELD(assignment owner)` →
   `RETURNED` | `FORFEITED`(terminal, 최초 1개). intent pending/blocked는 Hold 상태가
   아니라 intent 상태다. 승계 후 END 반환은 거부하고 취소/참석 intent만 허용한다.
-- **`balance_wait` 계약**: 원장 무쓰기 결과이며 부족한 쪽 식별은 내부 전용이다.
-  기록은 COND-04 대기 상태에만 남기고 receipt에는 terminal로 저장하지 않는다.
-  같은 key replay는 기록된 결과를 재생하고, 재시작은 새 intent·새 key다(§2.3).
+- **`balance_wait` 계약 (Q-B 승인 B안)**: 원장 무쓰기 결과이며 부족한 쪽 식별은
+  내부 전용이다. 기록은 COND-04 대기 상태에만 남기고 receipt에는 terminal로
+  저장하지 않는다. 같은 key replay는 기록된 결과를 재생하고, 잔액 충족 후
+  재시작은 명시적 행동으로만 하며 새 intent·새 key로 조건·승인·잔액을
+  재검증한다. 자동 START·자동 예치는 금지한다. 조건 일정 경과 시 자동 종료와
+  양쪽 취소권을 적용한다(자동 종료의 정확한 기준·통지 등 하위 세부는 §5.2 잔여).
   대기 중 승인 철회·조건 수정·팀 해체·차단·제한 전환 시 대기 종료 전이는 R4가 소유하며,
   제한 계정은 대기가 아니라 generic 거절로 처리한다.
-- **승인 바인딩**: primitive 입력 계약으로는 승인 snapshot을 START 이전 튜플
-  (team, applied condition version, quote(amount·policy version))로 고정한다.
-  승인 무효화 정책 자체는 Q-A 미결정이며, 튜플 변경 시 무효화하는 형태를
-  추천안으로 둔다(§5.2). Q-A에서 시간 만료를 택해도 primitive 입력은 그대로다.
-  승인은 잔액을 예약하지 않으며 START 시점에 잔액을 재확인한다.
+- **승인 바인딩 (Q-A 승인 C안)**: START 이전 예치 승인은
+  `(team_id, condition_version_id, quote_id)`에 바인딩하고 양쪽 팀원의 명시적
+  승인이 필요하다. 바인딩 대상이 변경되면 기존 승인은 자동 무효화되며, START
+  이전 승인 철회를 허용한다. START 트랜잭션에서 승인 유효성(양쪽 승인 존재·
+  바인딩 튜플 일치)을 재검증한다. primitive 입력 계약의 승인 snapshot은 이
+  튜플(team, applied condition version, quote(amount·policy version))과 같다.
+  승인은 잔액을 예약하지 않으며 START 시점에 잔액을 재확인한다. 해체·차단·
+  제한 시 승인 처분 등 하위 질문은 승인 범위에 포함되지 않아 잔여 미결정이다(§5.2).
 
 ## 3. Code Reuse Inventory
 
@@ -336,8 +352,9 @@ DEP-G1-02로 별도다.
 
 ## 5. BLOCKING_NOW Owner Decisions
 
-**없음 (R3 primitive 범위 한정).** PD-Q12-1~4/7의 5-1 `SLICE_BLOCKER` 지위와
-B5-PD-02의 `OWNER_ACTION`(Phase 4 전 결정)은 유지되며 해소된 것이 아니다.
+**없음 (R3 primitive 범위 한정).** Q-A/Q-B 승인(2026-12-24)으로 PD-Q12-1~4의
+핵심 정책은 해소됐으나, PD-Q12-7(Q-C)의 5-1 `SLICE_BLOCKER` 지위와
+B5-PD-02의 `OWNER_ACTION`은 유지되며 해소된 것이 아니다.
 아래 검토 대상 전부를 기준으로 판정했다. "결정되지 않으면 schema·transaction·
 invariant가 달라지는가"가 기준이며, 수치·문구·활성화 시점은 해당하지 않는다.
 
@@ -346,57 +363,60 @@ invariant가 달라지는가"가 기준이며, 수치·문구·활성화 시점�
 | 크레딧 단위·정수 저장 계약 | 결정됨 | BL-01, RTD-04. bigint·decimal string·Int64(§2.1) |
 | 초기 지급·지급 source·운영자 조정 | `DEFERRED_SAFE` | grant primitive는 event_kind/event_id generic, 정책 비활성으로 착수 가능. 임의 mint 금지·correction 비활성은 §2.1 고정. 활성화 결정은 §5.2 Q-C |
 | 예치 금액·금액 결정 주체 | `DEFERRED_SAFE` | 금액은 policy version snapshot. schema는 amount>0 generic. 수치 결정은 §5.2 Q-C |
-| 예치 승인 유효기간·철회 | `DEFERRED_SAFE` (R3) | 승인 기록은 R4 writer 소유. R3 hold_batch 입력 계약은 snapshot fingerprint로 고정. 5-1 완료 전 결정 필요(§5.2 Q-A) |
-| 잔액 부족 대기·재시작 의미 | `DEFERRED_SAFE` (R3) | 원장은 무쓰기 `balance_wait` 결과만 반환. 대기 상태 수명·재시작은 R4 COND-04 소유(§5.2 Q-B) |
+| 예치 승인 유효기간·철회 | 승인됨 (Q-A C안) | 튜플 바인딩·자동 무효화·START 전 철회·START 재검증 확정. 승인 기록은 R4 writer 소유, 하위 질문 잔여(§5.2 Q-A) |
+| 잔액 부족 대기·재시작 의미 | 승인됨 (Q-B B안) | 명시적 재시작·자동 START 금지·새 key 재검증·일정 경과 자동 종료와 양쪽 취소권 확정. 대기 상태는 R4 COND-04 소유, 하위 세부 잔여(§5.2 Q-B) |
 | 음수 잔액·중복 지급·예치 상한 | 결정됨 | BL-01/03/04. 음수 금지, canonical dedupe, 라운드별 unique |
-| 취소 기한·부분 참석·재약속·예약 범위 | `DEFERRED_SAFE` (R3) | PD-Q12-5/6, B5-PD-03/04/05/08은 실정책 미결정이나 판정 writer는 R6 소유. settle primitive는 outcome 입력으로 수용 |
+| 취소 기한·부분 참석·재약속·예약 범위 | `DEFERRED` (Q-D) | 취소 기한은 R5/R6 약속 정책 설계 시 확정. PD-Q12-5/6, B5-PD-03/04/05/08 실정책 미결정, 판정 writer는 R6 소유. 전액 정산·배타성 invariant 유지 |
 | B3/B6/B9/B8 공통 기반 | `PENDING_DEPENDENCY` | grant·worker 인증·tombstone·baseline 최종화는 Gate 2 전 GLOBAL_BLOCKER. R3는 현행 foundation 계약 안에서 구현하고 공식 완료를 주장하지 않는다 |
 | 원장·정산 의무 보존 범위 | `DEFERRED_SAFE` | opaque subject·RESTRICT FK·purge 미구현으로 어떤 보존 기간 결정과도 양립. 기간·범위는 B5-PD-09(B9/법적 검토, Gate 2 전) |
 
-### 5.2 활성화 전 결정 (R3 착수 차단 아님, R4 결합·5-1 완료 전 필요)
+### 5.2 활성화 전 결정 (Q-A/Q-B 승인, Q-C PENDING, Q-D DEFERRED)
 
-추천안은 미승인 제안이며 결정 전까지 해당 분기는 비활성이다. R3 primitive는 어느
-선택지와도 양립하므로 R3 착수를 막지 않지만, **R4 설계(승인 스키마·대기 전이)를
-시작하는 시점이 곧 결정 마감**이며 "활성화 전까지 미뤄도 된다"로 읽으면 안 된다.
-비활성 상태에서는 잔액이 0에서 늘지 않고 승인 writer가 없어 R4 매칭 시작 자체가
-실사용 불가하다(§9). B5-PD-01/02의 "Phase 4 전" 표기는 R2 진행으로 이미 지난
-시점이라, 실질 기준은 아래 각 Q의 결정 시점(R4 결합·5-1 완료 전)으로 재기재한다.
+2026-12-24 Owner Decision: **Q-A는 C안, Q-B는 B안이 승인**됐고 **Q-C는
+`PENDING`, Q-D는 R5/R6로 `DEFERRED`**다. 승인 범위를 임의로 확대하지 않으며,
+각 Q 하위 질문 중 승인 문구에 없는 항목은 잔여 미결정으로 남긴다. Q-C가
+미확정인 동안 disabled seed와 활성화 차단을 유지하므로 잔액은 0에서 늘지 않고
+R4 매칭 시작은 실사용 불가하다(§9). 즉 Q-A/Q-B 승인은 R4 승인·대기 계약을
+확정할 뿐 활성화 자체를 승인하지 않는다. B5-PD-01/02의 "Phase 4 전" 표기는
+R2 진행으로 이미 지난 시점이라, 실질 기준은 Q-C 결정 시점(R4 결합·5-1 완료 전)이다.
 기한이 지났다는 이유로 해소된 것으로 읽지 않는다.
 
-| Q | 결정 필요 이유 | 선택지 A/B/C(/D) | 추천안 | 선택에 따른 구현 영향 | 근거 |
+| Q | 결정 필요 이유 | 선택지 A/B/C(/D) | 승인 결과 / 추천안 | 선택에 따른 구현 영향 | 근거 |
 |---|---|---|---|---|---|
-| Q-A 예치 승인 수명·철회·무효화 | COND-07 승인 기록 schema와 START 자격 판정이 달라진다 | A 무기한·철회 가능·내용 변경 시 무효 / B 고정 만료(예 7일)·철회 가능 / C START 이전 튜플(team·condition version·quote) 바인딩·철회 가능·튜플 변경 시 자동 무효 | C. 시간 만료 타이머 없이 내용에 묶는다. 승인≠실행에서 승인의 의미는 "이 조건·이 금액에 동의"이므로 내용 변경이 무효화 사유다. B의 7일은 근거 수치 없이 worker·알림·경합 비용만 추가하고, A는 내용 무효화를 포함하면 C와 같아진다 | R4 승인 테이블·상태 전이. 원장 primitive 영향 없음 | PD-Q12-1/2, QV03 |
-| Q-B 잔액 대기 해소 | 대기 상태 전이와 알림 종류가 달라진다 | A 충족 시 자동 시작 / B 명시적 재시작(어느 팀원이든) / C 자동 시작+사전 알림+취소 창. 만료는 별도 하위 선택: (i) 만료 없음+양쪽 취소권 (ii) 조건 일정 경과 시 자동 종료 (iii) 고정 TTL | B + 만료 (ii) 자동 종료와 양쪽 취소권 결합. Q4(조건 승인≠자동 시작)와 같은 원칙이며 낡은 조건의 자동 실행을 막는다. "만료 없음" 단독은 PD-Q12-4를 선결정하므로 분리한다 | R4 COND-04 전이·알림. 원장은 `balance_wait` 반환으로 동일 | PD-Q12-3/4, Q12 |
-| Q-C 예치·환영 수치와 지급 시점 | 정책 version seed와 grant source event가 달라진다 | A AS-IS 수치를 항목 열거해 채택 / B 수치 조정 / C 비활성 유지 후 파일럿 결정. 지급 시점은 가입 완료 vs 최초 활성 팀 형성 | A를 파일럿 초기값으로 검토하되 채택 항목을 열거해 한정한다(환영·예치·참석 보상 등). 레거시 활동 보상·cap까지 통째로 승인하면 B5-PD-11(미결정)까지 승인되는 효과가 생긴다. 지급은 최초 활성 팀 형성 시 양쪽·계정 생애 1회 | policy version 행과 grant 호출 지점(R2/R4)만 변경. 원장 schema 영향 없음 | PD-Q12-7, B5-PD-01/02, OD-04, `v15_credit_policy` |
-| Q-D 매칭 후 취소 기한·부분 정산 | settlement intent 판정 규칙이 달라진다 | A 약속 시각 기준 단일 기한·전액 반환/몰수 / B 배정 후 경과 시간 기준 / C 단계별 부분 반환 / D A 원칙 + B 상한 결합(먼저 도래하는 쪽) | D. A 단독은 정확한 약속 시각이 미합의일 수 있고(Q13, PD-Q13-2), B 단독은 약속까지 남은 기간과 무관하다. C는 §2.1 전액 정산 invariant 변경이라 별도 결정이 선행돼야 한다 | R6 판정 writer만 변경. R3 settle primitive 영향 없음. 취소 상태 전이의 자리(상태명·intent source)는 R4/R5 설계 시 비활성 분기로 고정 | PD-Q12-5/6, B5-PD-03/04/07 |
+| Q-A 예치 승인 수명·철회·무효화 | COND-07 승인 기록 schema와 START 자격 판정이 달라진다 | A 무기한·철회 가능·내용 변경 시 무효 / B 고정 만료(예 7일)·철회 가능 / C START 이전 튜플(team·condition version·quote) 바인딩·철회 가능·튜플 변경 시 자동 무효 | **APPROVED: C안 (2026-12-24).** `(team_id, condition_version_id, quote_id)` 바인딩, 양쪽 명시 승인, 바인딩 변경 시 자동 무효화, START 전 철회 허용, START 트랜잭션 재검증 | R4 승인 테이블·상태 전이. 원장 primitive 영향 없음 | PD-Q12-1/2, QV03 |
+| Q-B 잔액 대기 해소 | 대기 상태 전이와 알림 종류가 달라진다 | A 충족 시 자동 시작 / B 명시적 재시작(어느 팀원이든) / C 자동 시작+사전 알림+취소 창. 만료는 별도 하위 선택: (i) 만료 없음+양쪽 취소권 (ii) 조건 일정 경과 시 자동 종료 (iii) 고정 TTL | **APPROVED: B안 (2026-12-24).** 명시적 재시작, 자동 START·자동 예치 금지, 새 idempotency key로 조건·승인·잔액 재검증, 조건 일정 경과 시 자동 종료와 양쪽 취소권 | R4 COND-04 전이·알림. 원장은 `balance_wait` 반환으로 동일 | PD-Q12-3/4, Q12 |
+| Q-C 예치·환영 수치와 지급 시점 | 정책 version seed와 grant source event가 달라진다 | A AS-IS 수치를 항목 열거해 채택 / B 수치 조정 / C 비활성 유지 후 파일럿 결정. 지급 시점은 가입 완료 vs 최초 활성 팀 형성 | **PENDING.** 추천안은 미승인 제안으로 유지한다: A를 파일럿 초기값으로 검토하되 채택 항목을 열거해 한정(환영·예치·참석 보상 등), 지급은 최초 활성 팀 형성 시 양쪽·계정 생애 1회. 참석 보상과 예치금 반환은 별개 operation으로 구분한다(§2.1) | policy version 행과 grant 호출 지점(R2/R4)만 변경. 원장 schema 영향 없음 | PD-Q12-7, B5-PD-01/02, OD-04, `v15_credit_policy` |
+| Q-D 매칭 후 취소 기한·부분 정산 | settlement intent 판정 규칙이 달라진다 | A 약속 시각 기준 단일 기한·전액 반환/몰수 / B 배정 후 경과 시간 기준 / C 단계별 부분 반환 / D A 원칙 + B 상한 결합(먼저 도래하는 쪽) | **DEFERRED (R5/R6 약속 정책 설계 시 확정).** D 추천안은 미승인 제안으로만 유지한다. 전액 정산·정산 배타성 invariant를 유지하고 미승인 취소 정산 writer는 비활성이다 | R6 판정 writer만 변경. R3 settle primitive 영향 없음. 취소 상태 전이의 자리(상태명·intent source)는 R4/R5 설계 시 비활성 분기로 고정 | PD-Q12-5/6, B5-PD-03/04/07 |
 
-각 Q의 사용자 영향·기술 영향·미결정 시 동작과 하위 질문은 다음과 같다. 하위 질문도
-같은 결정 시점까지 함께 확정해야 하며, 확정 전까지 해당 분기는 비활성이다.
+각 Q의 사용자 영향·기술 영향·현재 상태와 잔여 하위 질문은 다음과 같다. 잔여
+하위 질문은 R4 계약 확정 전까지 확정해야 하며, 확정 전까지 해당 분기는 비활성이다.
 
-- **Q-A** (결정 시점: R4 EscrowApproval 스키마·COND-07 계약 확정 전, 5-1 `SLICE_BLOCKER`).
+- **Q-A** (**APPROVED C안, 2026-12-24.** PD-Q12-1/2 핵심 해소. R4 EscrowApproval 스키마·COND-07 계약은 이 승인대로 확정한다).
   사용자 영향: C는 승인 내용과 실행 내용이 항상 일치하지만 조건을 조금만 고쳐도
   재승인이 필요하다. B는 최근 동의를 보장하나 재승인 알림 피로가 있다.
   기술 영향: C는 타이머가 없고 hold_batch fingerprint와 같은 튜플을 쓴다.
-  하위 질문: 철회 조건 자체(상대 승인 전/후, 잔액 대기 중, Hold 성립 후는 철회 불가),
+  잔여 하위 질문: 철회 세부(상대 승인 전/후 구분, 잔액 대기 중 철회 처리. START 전 철회 허용 자체는 승인됨),
   철회 시 상대 알림·재승인 쿨다운, 팀 해체·차단·제한·자격 상실 시 승인 처분
   (추천 방향: Hold 성립 전 승인은 해체와 함께 소멸, 성립 후 의무는 보존),
-  승인이 잔액을 예약하지 않는다는 화면 고지(최대 4팀 동시 승인 시 총 승인액이
-  잔액을 넘을 수 있음), 조건 일정이 전부 과거가 된 승인의 표시.
-  미결정 시: 승인 writer 비활성, START 자격 판정 불가 → 매칭 시작 비활성.
-  원장 primitive는 fixture 승인 revision으로 테스트 가능하다.
-- **Q-B** (결정 시점: R4 COND-04 전이·알림 계약 전, 5-1 `SLICE_BLOCKER`).
+  승인이 잔액을 예약하지 않는다는 사실(§2.5, Hold 미생성)의 화면 고지 문구·표시
+  방식(최대 4팀 동시 승인 시 총 승인액이 잔액을 넘을 수 있음), 조건 일정이
+  전부 과거가 된 승인의 표시.
+  승인 후 상태: 승인 writer·START 자격 판정은 R4에서 이 계약대로 구현할 수
+  있으나, Q-C 미확정으로 quote 금액·잔액이 비활성이라 매칭 시작 실사용은
+  여전히 불가하다. 원장 primitive는 fixture 승인 revision으로 테스트 가능하다.
+- **Q-B** (**APPROVED B안, 2026-12-24.** PD-Q12-3/4 핵심 해소. R4 COND-04 전이·알림 계약은 이 승인대로 확정한다).
   사용자 영향: B는 실행 시점 의사를 재확인하지만 아무도 누르지 않으면 무기한
-  대기할 수 있어 만료 하위 선택이 필요하다. A/C 자동 실행은 낡은 조건 실행 위험이 있다.
+  대기할 수 있어 일정 경과 자동 종료를 함께 승인했다. 자동 실행은 낡은 조건 실행 위험이 있어 금지한다.
   기술 영향: A는 grant posting마다 대기 재평가와 복수 대기 팀 간 공정성 문제가 있고,
   B는 전이가 단순하며 재시작은 새 START intent·새 key다(§2.3).
-  하위 질문: 대기 취소 주체(부족한 본인/상대 모두)와 취소 시 승인 소멸 여부,
-  상대에게 부족 주체를 공개하지 않는 표시("팀 잔액 부족" 수준),
+  잔여 하위 질문: 대기 취소 시 승인 소멸 여부(양쪽 취소권 자체는 승인됨), 자동 종료의 정확한 기준·통지,
+  부족 주체 비공개 원칙(§2.4·§2.5 기존 계약)의 화면 문구·표시 세부,
   현금 충전이 없어 충족 경로가 grant뿐이므로 Q-C 획득 경로와 묶어 해소 불가능한
-  대기의 안내·종료 경로, 대기 중 해체·차단·제한·조건 수정 시 종료 규칙.
-  미결정 시: 원장은 무쓰기 `balance_wait`만 반환하고 대기 상태를 만들지 않아
-  부족 시 START는 단순 거절로 동작한다. Q12의 "충족될 때까지 대기"는 활성화
-  전까지 미구현임을 명시한다.
-- **Q-C** (결정 시점: PD-Q12-7 기준 Phase 5 전, 즉 R4 예치 결합·5-1 완료 전).
+  대기의 안내·종료 경로, 대기 중 해체·차단·조건 수정 시 종료 규칙과 제한 전환 시 generic 거절(§2.5)의 전이 세부.
+  승인 후 상태: 대기 상태와 명시적 재시작 전이는 R4에서 구현할 수 있으나,
+  Q-C 미확정으로 잔액 충족 경로(grant)가 비활성이라 대기 해소 실사용은
+  활성화 전까지 불가하다. 자동 START·자동 예치는 어떤 경우에도 금지한다.
+- **Q-C** (**PENDING.** 결정 시점: PD-Q12-7 기준 Phase 5 전, 즉 R4 예치 결합·5-1 완료 전).
   사용자 영향: 수치 규모감이 예치 억제력과 획득 속도를 정한다.
   기술 영향: policy version seed와 grant 호출 지점만 바뀐다.
   결정 전 수치 정합성 확인: 환영 100 = 예치 20×5회분, 최대 4팀 동시 예치 시
@@ -409,8 +429,8 @@ invariant가 달라지는가"가 기준이며, 수치·문구·활성화 시점�
   형성자에 대한 소급 지급, 트리거 시점 제한 계정의 지급 유예/소멸.
   미결정 시: disabled policy seed 유지, grant `not_enabled`, 잔액 0이라 START는
   상시 `balance_wait`다. R3-C 지갑 화면은 수치 없이 표시 가능하다.
-- **Q-D** (결정 시점: PD-Q12-5/6 기준 Phase 6 전, 6-4/6-5 `SLICE_BLOCKER`.
-  R3·R4 착수는 막지 않는다).
+- **Q-D** (**DEFERRED.** 구체적 기한은 R5/R6 약속 정책 설계 시 확정한다.
+  PD-Q12-5/6, 6-4/6-5 `SLICE_BLOCKER`이며 R3·R4 착수는 막지 않는다).
   사용자 영향: 기한 기준이 상대 피해(대체 일정 확보)와 연동되는지가 핵심이다.
   기술 영향: R6 판정 writer만 바뀌고 settle primitive는 outcome 입력으로 수용한다.
   하위 질문: 취소 주체와 파급 범위(4인 중 1인의 취소가 약속 전체를 종료시키는지,
@@ -422,17 +442,20 @@ invariant가 달라지는가"가 기준이며, 수치·문구·활성화 시점�
   미결정 시: 자발적 취소 정산 writer 비활성, Hold는 참석 정산까지 HELD로 남는다.
   취소 방법이 없다는 UX 공백과 안전 이탈 시 Hold 처분을 명시해야 한다.
 
-**미결정 상태의 사용자 표면**: 네 항목 모두 비활성 분기이지만, 비활성일 때 보이는
-화면은 계약으로 고정한다. 지갑은 0/0·빈 내역 empty 상태(정책 비활성과 활동 후
-잔액 0을 구분), START는 비활성 또는 거절 문구로 표시해 버그로 읽히지 않게 하고,
-취소 버튼은 writer 활성화 전까지 노출하지 않는다.
+**비활성 상태의 사용자 표면**: Q-A/Q-B 계약은 확정됐으나 Q-C 미확정으로
+활성화가 차단된 동안 보이는 화면의 원칙만 고정하고 문구·표시는 Owner 검토 대상이다. 지갑은 0/0·빈 내역
+empty 상태(정책 비활성과 활동 후 잔액 0을 구분), START는 비활성 또는 거절
+문구로 표시해 버그로 읽히지 않게 하고, 취소 버튼은 Q-D 확정·writer 활성화
+전까지 노출하지 않는다.
 
 ## 6. Deferred/Technical/Future Decisions
 
 ### DEFERRED_SAFE (원장 구조를 안전하게 구현 가능)
 
-- 수치 전반: 예치·환영·재탐색·보상 금액, 일일 상한 수치와 cap timezone 확정(B5-PD-01, PD-Q12-7).
-  policy version으로 분리하고 승인 전 비활성.
+- 수치 전반(Q-C `PENDING`): 예치·환영·재탐색·보상 금액, 일일 상한 수치와 cap timezone 확정(B5-PD-01, PD-Q12-7).
+  policy version으로 분리하고 승인 전 비활성. 참석 보상과 예치금 반환은 구분한다(§2.1).
+- 배정 후 취소 기한(Q-D `DEFERRED`): R5/R6 약속 정책 설계 시 확정. 전액 정산·
+  정산 배타성 invariant와 취소 정산 writer 비활성을 유지한다.
 - 몰수금 귀속(소각/pool/분배, B5-PD-07): attribution pending 비지출 기록으로 수용.
   분배 채택 시 승인 operation 추가.
 - 이의·정정 권한·시한·횟수(B5-PD-06, OPS-06): correction writer 비활성으로 수용.
@@ -505,7 +528,7 @@ R3-C=C-41/CREDIT-01 클라이언트 연동(지갑 완성 6-8은 R6), R3-D=검증
   `tests/credit-http.mjs`, settlement 로컬 worker 어댑터, handoff 갱신. Codex 소유.
 - Existing primitives: receipt_lookup/store(호출자 소유), account_capability 확장 지점,
   outbox enqueue(호출자 트랜잭션), lease/fence 패턴.
-- Implementation scope: `credit_grant`(정책 비활성 시 no-op 결과, cap 합산),
+- Implementation scope: `credit_grant`(정책 비활성 시 no-op 결과. cap 합산은 Q-C 결정 전 비활성 분기),
   `credit_spend_batch`(재탐색 2인 일괄 차감, 정책 비활성), `credit_hold_batch`(2인 원자,
   부족 시 무쓰기 `balance_wait`), `credit_end_return`(entry 두 Hold 전액 반환),
   `credit_assign_succession`(분개 없는 의무 승계 CAS), `credit_settle_intent` 생성·claim·apply,
@@ -577,8 +600,8 @@ R3-C=C-41/CREDIT-01 클라이언트 연동(지갑 완성 6-8은 R6), R3-D=검증
 
 - R3-A → R3-B는 순차다(같은 foundation migration 영역, Codex 단일 소유).
 - R3-B 계약 확정 후 R3-C(ios, Muse)와 R3-D(foundation tests, Codex)는 병렬 가능하다.
-- R4 계약 준비(승인·대기 상태 설계)는 R3와 병렬 가능하지만 예치 결합 구현은
-  R3-B primitive와 §5.2 결정 이후다.
+- R4 계약 준비(승인·대기 상태 설계)는 Q-A/Q-B 승인 계약대로 R3와 병렬 가능하지만
+  예치 결합 실사용 활성화는 R3-B primitive와 Q-C 결정 이후다.
 - R2-F(PR #110)와는 파일이 겹치지 않는다. R3-C만 ios를 건드리므로 착수 시점 소유권을 재확인한다.
 
 ### 7.5 단계별 입력·출력·선행 조건·병합 기준 요약
@@ -591,7 +614,7 @@ R3-C=C-41/CREDIT-01 클라이언트 연동(지갑 완성 6-8은 R6), R3-D=검증
 | R3-D | R3-B 병합, B 기본 증거 | 경합·실패 주입 테스트, 독립성 스캔, 행별 PASS/NOT_RUN/이관 표 | R3-C와 병렬 가능. CI workflow 편입은 Owner 수동 적용 전제 명시 | §8 R3 소유 행 통과, NOT_RUN·UNKNOWN 명시, 간선 0 보고. R4/R6 이관 행을 R3 완료로 소급 금지 |
 
 R3 `LOCAL_COMPLETE` 정의는 R3-A~D 증거가 모두 병합되고 §8 R3 소유 행이 실행
-증거로 통과한 시점으로 하며, 활성화(Q-A~Q-C 결정·R4 결합)와 R-04 폐쇄는 별개다.
+증거로 통과한 시점으로 하며, 활성화(Q-C 결정·R4 결합)와 R-04 폐쇄는 별개다.
 
 ## 8. 필수 테스트 및 인수 기준
 
@@ -603,7 +626,7 @@ QV06(ASSIGN vs END, R4)이다. 아래는 전부 설계·대조이며 실행 결�
 
 | Scenario | Required invariant | 기존 ID | Slice | 계층 | 실패 판정 조건 |
 |---|---|---|---|---|---|
-| 중복 지급 | 동일 source/operation 중복 지급 없음. 상이 caller key·정책 버전 변경에도 1회, cap no-op durable | V-03, TX-03 | R3-B/D | DB 동시성 | entry 2건 이상 또는 cap 우회 시 실패 |
+| 중복 지급 | 동일 source/operation 중복 지급 없음. 상이 caller key·정책 버전 변경에도 1회. cap no-op durable은 Q-C 결정 전 `NOT_RUN`/이관(cap 분기 비활성) | V-03, TX-03 | R3-B/D | DB 동시성 | entry 2건 이상 또는 cap 우회 시 실패 |
 | 동시 예치·차감 | Available 초과 사용·음수 잔액 없음 | V-02, TX-01/02 | R3-B/D | DB 동시성 | 성공 2건, 음수, 부분 쓰기 중 하나라도 있으면 실패 |
 | 팀원 한 명 잔액 부족 | 부분 예치·부분 매칭 시작 없음. 0 Hold·0 분개로 `balance_wait` | V-04(재매핑), TX-04 | R3-B/D | DB | Hold/entry/projection 변화가 하나라도 있으면 실패 |
 | 트랜잭션 도중 실패 | Hold·ledger·projection·receipt·outbox 원자 rollback | V-09, TX-12, QV08(도메인 부분 R4) | R3-D | DB 실패 주입 | commit 전 kill 후 잔존 행이 있거나, commit 후 재시도가 중복 효과를 만들면 실패 |
@@ -623,25 +646,30 @@ QV06(ASSIGN vs END, R4)이다. 아래는 전부 설계·대조이며 실행 결�
 | 정정 경합 | reversal 중복 없음, A 부족 시 음수 없이 blocked | V-13, TX-15 | R3-D | DB 동시성 | 음수 잔액 또는 원본 수정 시 실패 |
 | 잠금 순서 | 입력 순서 역전에도 deadlock 없이 직렬화, whole retry 시 중복 없음 | V-20 | R3-D | DB 동시성 | lock upgrade, 중복 operation, 무한 재시도 시 실패 |
 | lazy 계정 생성 경합 | 첫 grant/hold/wallet 동시 실행에도 map·account 1건, 지갑 0/0과 생성 경합 정합 | V-03 | R3-B/D | DB 동시성 | account 중복 또는 welcome key 중복 지급 시 실패 |
-| 비활성→활성화 지급 | `not_enabled` grant는 key 미소비, 활성화 후 같은 이벤트 1회 지급. cap window 경과 후 재생 규칙 | V-03 | R3-B/D | DB | 비활성 시점 소비로 영구 미지급이면 실패 |
+| 비활성→활성화 지급 | `not_enabled` grant는 key 미소비, 활성화 후 같은 이벤트 1회 지급. cap window 경과 후 재생 규칙은 Q-C 결정 전 `NOT_RUN`/이관 | V-03 | R3-B/D | DB | 비활성 시점 소비로 영구 미지급이면 실패 |
 | 제한 전환 후 replay | 제한·잔액 감소 후 hold/grant 재시도는 저장 결과 재생, 신규 posting은 거부 | V-10, V-11 | R3-B/D | DB | 재검증으로 결과가 바뀌거나 신규 posting이 성공하면 실패 |
 | 승계 vs pending intent | 승계 후 구 `round_end` intent apply 불가, 동일 assignment 승계 재생은 already_applied | TX-08 | R3-B/D | DB 동시성 | 승계 후 RETURN 성공 또는 재시도 오류 구분 불가 시 실패 |
 | 지갑 페이지네이션 | cursor watermark 고정, 조회 중 삽입에도 중복·누락 없음, 잔액과 첫 페이지 동일 snapshot | CREDIT-01 | R3-B/C/D | DB/HTTP | 중복·누락 또는 snapshot 불일치 시 실패 |
 | 교차 primitive 잠금 | hold/spend/assign/end/settle/wallet 쌍별 동시 실행에서 deadlock·순서 역전 없음 | V-20 | R3-D | DB 동시성 | deadlock 또는 lock upgrade 발생 시 실패 |
+| 승인 무효화·철회 vs START | 바인딩 튜플 변경 시 기존 승인 자동 무효, START 전 철회 후 START 거부, START TX 재검증으로 무효 승인 차감 0 (Q-A 승인) | QV03 | R4 | DB 동시성 | 무효·철회된 승인으로 Hold가 생기면 실패 |
+| 잔액 대기 재시작 | 자동 START·자동 예치 없음, 명시적 재시작은 새 key로 조건·승인·잔액 재검증, 일정 경과 자동 종료·양쪽 취소 (Q-B 승인) | V-04(재매핑) | R4 | DB/HTTP | 잔액 충족만으로 START가 실행되거나 구 key 재사용이 허용되면 실패 |
 
 인수 기준 요약: R3 로컬 완료는 위 표의 R3 소유 행이 실제 실행 증거로 통과하고,
 NOT_RUN·UNKNOWN·이관 항목이 handoff에 명시될 때만 판정한다. 도메인 결합 행
-(QV03/QV06/QV08의 R4 부분, V-12 재탐색, V-17 PASS 부분)은 R4/R6/R7에서 닫으며
+(QV03/QV06/QV08의 R4 부분, V-12의 quote·동의 결합 부분, V-17 PASS 부분)은 R4/R6/R7에서 닫으며
 R3 완료로 소급하지 않는다.
 
 ## 9. 잔여 위험
 
-- **정책 활성화 공백**: 수치가 비활성인 동안 잔액은 0에서 늘지 않으므로 R4 예치 결합은
-  §5.2 Q-A~Q-C 결정 없이는 실사용이 불가능하다. R3 완료와 활성화 가능을 혼동하면 안 된다.
-- **승인·대기 실스키마 부재**: EscrowApproval 바인딩은 B2 공동 경계에 설계돼 있으나
-  실스키마·수명 정책과 잔액 대기 상태 전이는 아직 없다.
-  R4 착수 시 COND-04/07 계약을 실스키마로 확정해야 하며, 그때 hold_batch 입력 계약이
-  바뀌면 R3-B primitive의 전진 수정이 필요할 수 있다.
+- **정책 활성화 공백**: Q-A/Q-B가 승인됐어도 Q-C 수치가 비활성인 동안 잔액은
+  0에서 늘지 않으므로 R4 예치 결합은 실사용이 불가능하다. R3 완료·Q-A/Q-B
+  승인과 활성화 가능을 혼동하면 안 된다.
+- **승인·대기 실스키마 부재**: EscrowApproval 바인딩과 잔액 대기 정책은
+  Q-A/Q-B로 확정됐으나 실스키마와 상태 전이는 아직 없다.
+  R4 착수 시 COND-04/07 계약을 승인 내용대로 실스키마로 확정해야 하며, 그때
+  hold_batch 입력 계약이 바뀌면 R3-B primitive의 전진 수정이 필요할 수 있다.
+  승인 하위 질문(해체·차단·제한 처분 등)과 대기 하위 세부(자동 종료 기준·통지)는
+  R4 계약 확정 전까지 잔여 미결정이다.
 - **제한 계정 규칙의 근거 수준**: §2.1 제한·탈퇴 규칙은 B5 tombstone 설계와 R2 Q6의
   보수적 확장이지 Owner가 크레딧에 대해 직접 결정한 정책이 아니다. B3/B9 검토와
   Gate 2 종합에서 재확인해야 한다.
@@ -656,7 +684,7 @@ R3 완료로 소급하지 않는다.
   범위로 한정해 보고해야 한다. drift 테스트가 chain·workflow 커버리지를 단언하는
   기존 패턴을 `upgrade-r3`에도 적용한다.
 - **로드맵 문서 stale**: 06 기준선·R2 행이 PR #109/#110까지 반영하지 못한 상태다.
-  이 정리는 R3 행 참조만 최소 수정하며, 전체 정합화는 별도 작업이다.
+  이 정리는 R3/R4 행 참조만 최소 수정하며, 전체 정합화는 별도 작업이다.
 - **Swift 데모 상태와 서버 잔액의 이중화**: R3-C 이후에도 매칭 데모 흐름은 로컬
   credits(welcome 100은 DEBUG/DEMO 전용)를 쓸 수 있다. 화면 정본이 서버라는 표시와 데모 전용 경로의 분리를
   R4 결합 시점에 정리해야 한다.
@@ -665,7 +693,9 @@ R3 완료로 소급하지 않는다.
 
 아래 프롬프트는 그대로 붙여넣어 사용할 수 있다. 공통 전제: **R2 `LOCAL_COMPLETE`
 판정 전에는 어느 단계도 시작하지 않는다.** 착수 시점 최신 main SHA를 먼저 확인하고,
-기존 migration을 수정하지 않으며, 정책 수치는 승인 전까지 비활성 분기로 둔다.
+기존 migration을 수정하지 않으며, 정책 수치는 Q-C 승인 전까지 비활성 분기로 둔다.
+Q-A(C안 튜플 바인딩)·Q-B(B안 명시적 재시작)는 승인된 계약으로 따르고,
+Q-D 취소 기한은 R5/R6 연기 상태로 취소 정산 writer를 비활성으로 둔다.
 실제 결제·PortOne 경로를 만들지 않고, 자동 병합하지 않는다. 미실행 검증은
 `NOT_RUN`으로 보고하고 mock/CI 결과를 실스택 증거로 주장하지 않는다.
 
@@ -700,7 +730,7 @@ Goal: Reel R3-B 원장 primitive와 본인 지갑 조회를 구현한다 (5-1·5
 Context: R2 LOCAL_COMPLETE 판정과 R3-A 병합이 선행 조건이다. 최신 main SHA를 확인한다.
 Branch: phase5/credit-ledger-primitives
 입력 문서: r3-credit-implementation-handoff.md §2.2, §2.4, §2.5, §7 R3-B, §8.
-Scope: credit_grant(비활성 시 not_enabled·key 미소비, cap 합산),
+Scope: credit_grant(비활성 시 not_enabled·key 미소비. cap 합산은 Q-C 결정 전 비활성),
 credit_spend_batch(2인 일괄, 전체 rollback), credit_hold_batch(2인 원자,
 부족 시 무쓰기 balance_wait), credit_end_return(round_end intent 동기 apply),
 credit_assign_succession(분개 없는 CAS, intent stale화), credit_settle_intent
