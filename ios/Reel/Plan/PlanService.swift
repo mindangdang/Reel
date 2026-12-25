@@ -134,10 +134,21 @@ struct PlanInput: Equatable, Sendable {
     /// end after start, start in the future). Catalog membership
     /// and length limits are server validation.
     var isSubmittable: Bool {
-        !activityCodes.isEmpty
-            && !regionLabel.trimmingCharacters(in: .whitespaces).isEmpty
+        !activityCodes.isEmpty && activityCodes.count <= 5
+            && Self.isValidRegionCode(regionLabel)
             && endsAt > startsAt
             && startsAt > Date()
+    }
+
+    /// Region code shape (contract): Hangul district ending in
+    /// 구/시/군, no metropolitan-wide names; the code itself is the
+    /// display label. `anywhere` is mutually exclusive server-side
+    /// and not offered in this editor yet.
+    static func isValidRegionCode(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        return trimmed.range(
+            of: "^[가-힣]{1,12}[구시군]$",
+            options: .regularExpression) != nil
     }
 
     /// The exact value sent to the service and digested into the
