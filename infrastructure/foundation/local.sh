@@ -253,6 +253,20 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.discovery_config') is not null and (select count(*) from reel_private.discovery_config)=1 and has_function_privilege('authenticated','public.discovery_list(uuid,text,integer,jsonb)','EXECUTE') and has_function_privilege('authenticated','public.discovery_photo_access(uuid,uuid,uuid)','EXECUTE') and not has_function_privilege('anon','public.discovery_list(uuid,text,integer,jsonb)','EXECUTE') and not has_table_privilege('authenticated','reel_private.discovery_config','SELECT') and not has_table_privilege('service_role','reel_private.discovery_config','SELECT')")" == t ]] || exit 1
     "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('c1111111-1111-4111-8111-111111111111','c2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('c1111111-1111-4111-8111-111111111111','c2222222-2222-4222-8222-222222222222'); commit;"
     ;;
+  upgrade-sprint1-d1)
+    # Sprint 1 D-1 Application/Consent (.020) is the immediate
+    # successor of the B-3 Discovery backend (.019). Seed a pre-.020
+    # account pair, upgrade, prove the Application tables/RPCs and
+    # the TERMS_CHANGED taxonomy row exist with grants locked down,
+    # then remove only the disposable fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612250019
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.discovery_config') is not null and to_regclass('reel_private.application') is null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('d1111111-1111-4111-8111-111111111111'),('d2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('d1111111-1111-4111-8111-111111111111',true),('d2222222-2222-4222-8222-222222222222',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.application') is not null and to_regclass('reel_private.application_consent') is not null and reel_private.pp_c_error_code('PT409','TERMS_CHANGED')='STATE_CONFLICT' and has_function_privilege('authenticated','public.application_create(uuid,uuid,text,uuid)','EXECUTE') and has_function_privilege('authenticated','public.application_consent_decide(uuid,text,text,uuid)','EXECUTE') and has_function_privilege('authenticated','public.application_photo_access(uuid,uuid)','EXECUTE') and not has_function_privilege('anon','public.application_create(uuid,uuid,text,uuid)','EXECUTE') and not has_table_privilege('authenticated','reel_private.application','SELECT') and not has_table_privilege('service_role','reel_private.application_consent','SELECT')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
@@ -261,13 +275,13 @@ case "${1:-}" in
     # The full suite after each step proves cleanup left the exact
     # state the suite's row-count assertions expect. `set -e` stops
     # at the first failing step and propagates its exit code.
-    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3; do
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
       echo "=== formation upgrade full suite after: $step ==="
       bash "$PWD/local.sh" test
     done
-    echo "formation upgrades PASS (9/9)"
+    echo "formation upgrades PASS (10/10)"
     ;;
   stop) "${cli[@]}" stop ;;
   test)
@@ -318,7 +332,10 @@ case "${1:-}" in
     node tests/plan-db.mjs
     # Sprint 1 B-3 Discovery (.019) after B-2 for the same reason.
     node tests/discovery-db.mjs
+    # Sprint 1 D-1 Application/Consent (.020) after B-3 for the
+    # same fixture reason.
+    node tests/application-db.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 
