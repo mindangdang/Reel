@@ -309,27 +309,36 @@ check('all-member explicit consent gate', () => {
   assert.equal(view.projectionStatus, 'consent_in_progress');
   assert.ok(!JSON.stringify(view).includes(away.a.id));
   const done = decide(away.b, app1.applicationId, 'consent', digest1);
-  assert.equal(internalStatus(app1.applicationId), 'consent_complete');
+  // D-2 (.021): consent completion atomically acquires the
+  // tentative reservation, so an uncontended application lands in
+  // payment_pending instead of resting in consent_complete.
+  assert.equal(internalStatus(app1.applicationId), 'payment_pending');
   assert.equal(done.opponentConsent, 'complete');
-  // The wait state still projects as consent in progress; a
-  // duplicate consent does not re-emit completion.
-  assert.equal(done.projectionStatus, 'consent_in_progress');
+  assert.equal(done.projectionStatus, 'payment_pending');
+  assert.equal(done.reservation.state, 'tentative');
   const revision = done.revision;
-  const duplicate = decide(away.b, app1.applicationId, 'consent', digest1);
-  assert.equal(duplicate.revision, revision);
+  assert.match(callError(away.b,
+    `public.application_consent_decide(${uuid(app1.applicationId)},
+      'consent', '${digest1}', ${uuid(randomUUID())})`), /PT409/);
+  assert.equal(getApp(home.a, app1.applicationId).revision, revision);
   const inbox = call(home.a, 'public.formation_inbox_list(100)').data;
   assert.ok(JSON.stringify(inbox)
     .includes('application.consent_complete'));
 });
 
-check('consent withdrawal before payment-pending ends the application', () => {
-  const ended = decide(away.a, app1.applicationId, 'withdraw', digest1);
-  assert.equal(ended.status, 'ended');
-  assert.equal(ended.projectionStatus, 'ended');
-  assert.equal(internalStatus(app1.applicationId), 'withdrawn');
-  assert.match(callError(home.a,
+check('consent withdrawal after payment-pending is rejected', () => {
+  // Withdrawal before payment-pending (including the D-2
+  // consent_complete wait) is covered in reservation-db; here the
+  // reservation is already held, so withdrawal is closed
+  // (Decision 2) until a cascade or the worker ends it.
+  assert.match(callError(away.a,
     `public.application_consent_decide(${uuid(app1.applicationId)},
-      'consent', '${digest1}', ${uuid(randomUUID())})`), /PT409/);
+      'withdraw', '${digest1}', ${uuid(randomUUID())})`), /PT409/);
+  assert.equal(internalStatus(app1.applicationId), 'payment_pending');
+  call(away.a, `public.plan_pause(${uuid(away.plan.planId)},
+    ${uuid(randomUUID())})`);
+  assert.equal(internalStatus(app1.applicationId), 'invalidated');
+  assert.equal(getApp(home.a, app1.applicationId).status, 'ended');
 });
 
 // --- Symmetric dedupe, withdraw actors, decline projection --------
@@ -477,7 +486,7 @@ check('plan change requires re-consent on the new digest', () => {
   decide(home4.b, app.applicationId, 'consent', next);
   decide(away4.a, app.applicationId, 'consent', next);
   decide(away4.b, app.applicationId, 'consent', next);
-  assert.equal(internalStatus(app.applicationId), 'consent_complete');
+  assert.equal(internalStatus(app.applicationId), 'payment_pending');
 });
 
 check('identical-terms plan change still requires full re-consent', () => {
@@ -489,7 +498,7 @@ check('identical-terms plan change still requires full re-consent', () => {
   decide(home4b.b, app.applicationId, 'consent', digest);
   decide(away4b.a, app.applicationId, 'consent', digest);
   decide(away4b.b, app.applicationId, 'consent', digest);
-  assert.equal(internalStatus(app.applicationId), 'consent_complete');
+  assert.equal(internalStatus(app.applicationId), 'payment_pending');
   // Rewriting the identical conditions yields the identical
   // digest, but the consent generation moves: prior consents are
   // inert and everyone must re-consent (Decision 8).
@@ -507,11 +516,11 @@ check('identical-terms plan change still requires full re-consent', () => {
   assert.equal(view.opponentConsent, 'pending');
   republishPlan(home4b.a, home4b.b, home4b.plan.planId);
   decide(home4b.a, app.applicationId, 'consent', digest);
-  assert.notEqual(internalStatus(app.applicationId), 'consent_complete');
+  assert.notEqual(internalStatus(app.applicationId), 'payment_pending');
   decide(home4b.b, app.applicationId, 'consent', digest);
   decide(away4b.a, app.applicationId, 'consent', digest);
   decide(away4b.b, app.applicationId, 'consent', digest);
-  assert.equal(internalStatus(app.applicationId), 'consent_complete');
+  assert.equal(internalStatus(app.applicationId), 'payment_pending');
 });
 
 check('gender condition change blocks consent until cured', () => {

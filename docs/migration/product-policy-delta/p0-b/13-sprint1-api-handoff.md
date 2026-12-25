@@ -177,8 +177,12 @@ TEAM_NOT_ACTIVE]}`. 팀원 상세 사유는 투영하지 않는다. 탐색·사�
 
 ## 4. Application / Consent / Reservation (PP-C-05~08, D-1/D-2)
 
-D-1 (.020) 구현 확정본이다. 예약 획득·FIFO·대기 상한 worker는
-D-2이며, D-1에서 `reservation`은 항상 `null`이다.
+D-1 (.020)·D-2 (.021) 구현 확정본이다. 전원 동의 완료 시 임시
+예약을 원자적으로 획득해 `payment_pending`으로 전이하고, 획득
+실패(자원 충돌·FIFO 대기·자격 상실·잔여 15분 미달) 시
+`consent_complete` 대기에 머문다. 대기 중 `reservation`은
+`null`이고 상대 투영은 `consent_in_progress`로, 충돌 사실과
+상대는 공개하지 않는다.
 
 ### 상태
 
@@ -278,14 +282,14 @@ D-2이며, D-1에서 `reservation`은 항상 `null`이다.
   유효한 독립 인가로 접근할 수 있으나 차단·계정 안전 제한이
   우선한다. verification originals는 어떤 관계에서도 비공개다.
   SwiftUI 설정 라벨은 ‘미팅 상대에게 프로필 사진 공개’다.
-- 알림 kind는 `application`(received/created/decided)과
-  `consent`(consent_complete/reconsent_required)이며 전부
-  결과만 담는다. D-2 hook은
-  `application_consent_completed(application_id)`와
-  `application_reservation_release(application_id, reason)`로,
-  D-1 본문은 no-op이다. 상대 팀원이 제한 계정이면 동의 완료
-  자체는 막지 않으므로, D-2 예약 획득·결제 대기 진입에서
-  제한 계정 게이트를 다시 판정해야 한다.
+- 알림 kind는 `application`(received/created/decided),
+  `consent`(consent_complete/reconsent_required),
+  `reservation`(reservation.acquired)이며 전부 결과만 담는다.
+  acquired 알림은 신청이 활성인 동안만 목록에 뜨고 종료·차단·
+  해체 시 회수되며, 종료는 decided 결과만 남는다. 상대 팀원이
+  제한 계정이면 동의 완료 자체는 막지 않지만, 예약 획득에서
+  제한·차단·Plan 공개/버전·자격(사진 공개 OFF 제외, 결정 9
+  명확화)을 재판정해 실패하면 대기한다.
 
 ### 오류 enum (상세 코드)
 
@@ -295,6 +299,79 @@ D-2이며, D-1에서 `reservation`은 항상 `null`이다.
 `PASS_REQUIRED`, `FACE_VERIFICATION_REQUIRED`, `PHOTO_REQUIRED`,
 `ACCOUNT_RESTRICTED`, `REGISTRATION_INCOMPLETE`, `UNAUTHENTICATED`.
 PP-C 코드 변환은 .017 taxonomy가 정본이다.
+
+### D-2 확정 계약 (Reservation/worker, .021)
+
+- **획득 TX**: 전원 동의 완료 TX 안에서 4인 guard 정렬 잠금 →
+  Team → Plan → application 순서로, 제한 계정·차단·팀 해체·Plan
+  공개/버전·성별 hard filter·활동 카탈로그·자격(PASS/얼굴/19세/
+  실사진/동의, 사진 공개 OFF는 제외)을 재판정한 뒤 FIFO와 구간
+  겹침을 검사하고 `application_reservation` 1행 +
+  `participant_reservation` 4행(account_id 순) +
+  `payment_pending` 전이(revision 증가) + reservation 알림을
+  원자적으로 기록한다. 실패는 오류가 아니라
+  `consent_complete` 대기다. 동일 사용자 구간은 `[start, end)`
+  EXCLUDE(btree_gist) 제약이 최종 방어선이며, 인접 구간은
+  겹치지 않는다. hosted Supabase btree_gist 가용성은
+  NOT_VERIFIED이고, 확장 불가 시 fallback은 전 writer가 같은
+  guard 잠금+구간 검사 프로토콜을 따르는 것이다(.021 주석).
+- **FIFO**: 자원 충돌(당사자 교집합 + 구간 겹침)하는 선행
+  `consent_complete` 대기자(`consent_complete_at, id` 순)가
+  있으면 획득하지 않는다. 독립 신청은 전역 FIFO로 차단하지
+  않는다. 대기 상한을 이미 지난 대기자는 논리 만료로 FIFO를
+  막지 않으며, 자격 상실로 대기 중인 선행자도 대기 상한까지는
+  FIFO 순서를 유지한다.
+- **기한**: `paymentDeadline = min(acquiredAt + 1시간,
+  meetingStartsAt)`, 획득 시 잔여 15분 이상을 재판정한다(미달이면
+  대기). 대기 상한은 `min(consentCompletedAt + 24시간,
+  meetingStartsAt - 15분)`이며 상한 정각은 아직 획득 가능하고
+  초과 시 worker가 `expired`로 종료한다. 결제 기한 정각도
+  유효하고 초과 시 worker가 예약 해제와 함께 종료한다. 모든
+  종료는 사유·주체 없이 `ended`/decided 결과만 공개한다.
+- **해제 cascade**: 철회·거절(결제 대기 진입 전), Plan 변경
+  재동의 요구, Plan pause/close, 차단, 팀 해체, worker 만료는
+  같은 TX에서 tentative 예약을 해제한다(멱등). 만료됐으나
+  worker가 아직 해제하지 않은 tentative는 타 신청이 기회적으로
+  해제할 수 없고 충돌로 대기한다.
+- **Discovery**: 확정(confirmed) 예약과 겹치는 Plan만 제외하고
+  tentative는 제외 사유가 아니다(결정 10).
+- **Worker** (service-role 전용, 클라이언트 호출 불가):
+  `reservation_worker_candidates(limit, workerId, leaseSeconds)`
+  가 lease를 claim하고, `reservation_worker_process(
+  applicationId, workerId)`가 신청 단위 TX로 만료(동의 기한·
+  대기 상한·결제 기한) 또는 FIFO 승격을 수행한다.
+  `reservation_worker_run(limit, workerId)`는 단일 TX 배치
+  편의 함수다. 중복 worker·stale lease·재호출은 precondition
+  재확인으로 no-op이며, 만료 처리가 승격보다 먼저다. 운영
+  전제는 짧은 주기(1분 이하 권장) 실행이다. worker가 돌기
+  전까지 기한 경과 신청은 직전 투영을 유지한다.
+- **오류**: 획득 실패는 사용자 오류로 노출하지 않는다. worker
+  입력 검증은 `PT422 VALIDATION_FAILED`, 없는 신청은
+  `PT404 RESOURCE_NOT_FOUND`이며, `PT409 RESERVATION_CONFLICT`
+  taxonomy 행은 예약 충돌을 표면화하는 후속 계약용으로 유지한다.
+
+### Sprint 2 결제 인계 계약
+
+- **진입 조건**: `payment_pending` + tentative 예약 1건(당사자
+  4인 구간 동일) + `paymentDeadline`이 결제 창의 유일한
+  기한이다. 결제 시점에 제한 계정·차단을 다시 판정한다(획득 후
+  제한은 Sprint 1 worker가 해제하지 않는다). Sprint 2는 이 상태에서 개인별 obligation을 만들고,
+  전원 결제 완료 TX에서 같은 예약 행을 confirmed로 승격한다
+  (새 행 금지, 구간 동일성 유지).
+- **tentative ≠ confirmed**: `payment_pending`과
+  `reservation.state='tentative'`를 최종 확정으로 표현하지
+  않는다. confirmed 전이는 Sprint 2 결제 완료만 만든다.
+- **지연 PG 승인 처분은 미해결이다.** `paymentDeadline` 경과 후
+  도착한 PG 승인의 처분(확정/환불/심사)은 Owner 결정 전이며,
+  Sprint 1 worker는 기한 경과 시 신청을 종료하고 예약을
+  해제한다. Sprint 2는 이 미해결 분기를 임의 확정하지 말고,
+  결정이 나기 전에는 기한 후 승인분을 확정으로 승격하지
+  않는다.
+- **worker 운영 전제**: 결제 도입 시에도 만료 worker 주기와
+  PG webhook 경합(결제 완료 vs 만료)은 application 행 잠금이
+  승자를 정하고, 확정되지 않은 결제분은 환불 경로로 보낸다
+  (INV-PP-13). 실제 PG 연동·피해팀 지급은 법률·PG 검토와 별도
+  승인 전까지 금지다.
 
 ## 5. Mock fixture 케이스 (SwiftUI 병렬 구현용)
 
@@ -319,14 +396,15 @@ PP-C 코드 변환은 .017 taxonomy가 정본이다.
 - `bash infrastructure/foundation/local.sh start` 후
   `bash infrastructure/foundation/local.sh reset`,
   검증은 `bash infrastructure/foundation/local.sh test`
-  (B-1/B-2/B-3/D-1 스위트 `tests/sprint1-b1-db.mjs`,
+  (B-1/B-2/B-3/D-1/D-2 스위트 `tests/sprint1-b1-db.mjs`,
   `tests/plan-db.mjs`, `tests/discovery-db.mjs`,
-  `tests/application-db.mjs` 포함)와
-  `bash infrastructure/foundation/local.sh upgrade-sprint1-d1`
-  (.019→.020).
+  `tests/application-db.mjs`, `tests/reservation-db.mjs` 포함)와
+  `bash infrastructure/foundation/local.sh upgrade-sprint1-d2`
+  (.020→.021).
 - RPC는 PostgREST `/rest/v1/rpc/<name>`에 authenticated JWT로
   호출한다. 사진은 profile-photo Edge 중계만 허용한다
   (Discovery `?photoId=&basisPlanId=&opponentPlanId=`,
   Application `?photoId=&applicationId=`, 관계 혼합 금지).
 - B-2 병합 시점에 Plan DTO·오류 enum·mock fixture를 확정본으로
-  교체하고, D-1 병합 시점에 Application 계약을 확정본으로 교체한다.
+  교체하고, D-1/D-2 병합 시점에 Application/Reservation 계약을
+  확정본으로 교체한다.
