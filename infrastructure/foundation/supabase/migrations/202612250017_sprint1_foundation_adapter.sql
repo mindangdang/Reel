@@ -22,9 +22,22 @@
 --    is stale and must be revalidated under guard locks (03 section
 --    7.1 lock order unchanged: guards first, sorted).
 -- ---------------------------------------------------------------------
-alter table reel_private.account_guard
-  add column fence_version bigint not null default 0
-    check (fence_version >= 0);
+-- The fence counter lives in its own row, NOT on account_guard:
+-- profile writers hold the guard row FOR SHARE and then serialize on
+-- the profile advisory lock, so a trigger UPDATE of the guard row
+-- deadlocks against the queued writers' share locks (reproduced with
+-- concurrent duplicate consent). A separate fence row is only ever
+-- written by bump_safety_fence, in sorted account order.
+create table reel_private.account_fence (
+  principal_id uuid primary key
+    references reel_private.account_guard(principal_id)
+    on delete cascade,
+  fence_version bigint not null default 0
+    check (fence_version >= 0)
+);
+alter table reel_private.account_fence enable row level security;
+insert into reel_private.account_fence(principal_id)
+  select principal_id from reel_private.account_guard;
 
 -- Advances the fence for each account in sorted order so concurrent
 -- bumpers take guard row locks in the canonical order. Callers that
@@ -41,16 +54,21 @@ begin
     select distinct a from unnest(p_accounts) as a
     where a is not null order by a
   loop
-    update reel_private.account_guard
-      set fence_version = fence_version + 1
-      where principal_id = v_account;
+    insert into reel_private.account_fence(principal_id, fence_version)
+      select v_account, 1
+      where exists (select 1 from reel_private.account_guard
+        where principal_id = v_account)
+      on conflict (principal_id) do update
+        set fence_version = reel_private.account_fence.fence_version + 1;
   end loop;
 end $$;
 
 create function reel_private.safety_fence_version(p_account uuid)
 returns bigint language sql stable set search_path = '' as $$
-  select fence_version from reel_private.account_guard
-  where principal_id = p_account;
+  select case when exists (select 1 from reel_private.account_guard
+      where principal_id = p_account)
+    then coalesce((select fence_version from reel_private.account_fence
+      where principal_id = p_account), 0) end;
 $$;
 
 -- True only when the account exists, is not access-revoked and its
@@ -63,7 +81,9 @@ create function reel_private.safety_fence_current(
     select 1 from reel_private.account_guard g
     where g.principal_id = p_account
       and not g.access_revoked
-      and g.fence_version = p_version);
+      and coalesce((select f.fence_version
+        from reel_private.account_fence f
+        where f.principal_id = p_account), 0) = p_version);
 $$;
 
 -- Block and unblock both advance both parties' fences inside the same
@@ -722,9 +742,7 @@ create trigger profile_insert_safety_fence
 create function reel_private.safety_fence_on_revoke_change()
 returns trigger language plpgsql volatile set search_path = '' as $$
 begin
-  update reel_private.account_guard
-    set fence_version = fence_version + 1
-    where principal_id = new.principal_id;
+  perform reel_private.bump_safety_fence(array[new.principal_id]);
   return new;
 end $$;
 

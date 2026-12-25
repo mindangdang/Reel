@@ -190,8 +190,10 @@ receipt/outbox/inbox)와 신규 순서를 하나로 통합한다.
 ```text
 0. live actor session (FOR SHARE), advisory lock (쌍 연산은 id 순)
 1. account_guard 행 집합 (관련 계정 전원, account_id 순 FOR UPDATE)
-   - safety fence는 guard 행의 별도 fence_version 컬럼이다
-     (P0-D: epoch는 inbox/outbox 인가 무효화 의미라 재사용 금지).
+   - safety fence는 guard 행과 분리된 account_fence 행의
+     fence_version이다 (P0-D: epoch 재사용 금지. guard 행 컬럼으로
+     두면 guard FOR SHARE + advisory lock 순서의 profile writer와
+     trigger UPDATE가 교착한다 — B-1 CI에서 실증).
 2. capability 재검증
 3. team → plan/plan_version → application/application_consent →
    meeting → participant_reservation → payment_obligation →

@@ -90,8 +90,8 @@ function addPhoto(accountId, {kind = 'REAL', sort = 0, state = 'active'} = {}) {
   return photoId;
 }
 const fence = id => Number(scalar(
-  `select fence_version from reel_private.account_guard
-   where principal_id = ${uuid(id)}`));
+  `select coalesce((select fence_version from reel_private.account_fence
+   where principal_id = ${uuid(id)}), 0)`));
 const eligibility = id => json(
   `select reel_private.discovery_eligibility(${uuid(id)})`);
 
@@ -341,9 +341,10 @@ check('adapter objects stay private to client roles', () => {
     'authenticated', 'reel_private.error_taxonomy', 'SELECT')`), false);
   assert.equal(bool(`select relrowsecurity from pg_class
     where oid = 'reel_private.error_taxonomy'::regclass`), true);
-  assert.equal(bool(`select has_column_privilege(
-    'authenticated', 'reel_private.account_guard',
-    'fence_version', 'SELECT')`), false);
+  assert.equal(bool(`select has_table_privilege(
+    'authenticated', 'reel_private.account_fence', 'SELECT')`), false);
+  assert.equal(bool(`select relrowsecurity from pg_class
+    where oid = 'reel_private.account_fence'::regclass`), true);
 });
 
 
@@ -378,5 +379,43 @@ check('candidate summary shows first valid REAL photo only', () => {
   assert.equal(bool(`select reel_private.has_valid_profile_photo(
     ${uuid(aiOnly.id)})`), false);
 });
+
+// Regression (foundation CI deadlock): profile writers hold the guard
+// row FOR SHARE, then serialize on the profile advisory lock, then a
+// consent insert bumps the fence. The bump must not UPDATE the guard
+// row, or it deadlocks against the queued writer's share lock.
+{
+  const {spawn} = await import('node:child_process');
+  const account = makeAccount();
+  const session = (body) => new Promise((resolve) => {
+    const child = spawn(psql, args, {env});
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('close', (code) => resolve({code, out}));
+    child.stdin.end(body);
+  });
+  const writer = (sleep) => `
+    begin;
+    select 1 from reel_private.account_guard
+      where principal_id = ${uuid(account.id)} for share;
+    select pg_advisory_xact_lock(
+      hashtextextended('profile:${account.id}', 0));
+    select pg_sleep(${sleep});
+    insert into reel_private.consent_record(
+        account_id, policy_id, version, granted)
+      select ${uuid(account.id)}, policy_id, version, true
+      from reel_private.policy_version
+      where active and required limit 1;
+    commit;`;
+  const first = session(writer(2));
+  await new Promise((r) => setTimeout(r, 500));
+  const second = session(writer(0));
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(a.code, 0, a.out);
+  assert.equal(b.code, 0, b.out);
+  passed += 1;
+  console.log('PASS sprint1-b1: concurrent profile writers do not deadlock on fence bump');
+}
 
 console.log(`Sprint 1 B-1 foundation adapter DB PASS (${passed} checks)`);
