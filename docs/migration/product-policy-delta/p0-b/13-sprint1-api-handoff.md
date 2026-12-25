@@ -398,7 +398,8 @@ PP-C 코드 변환은 .017 taxonomy가 정본이다.
   검증은 `bash infrastructure/foundation/local.sh test`
   (B-1/B-2/B-3/D-1/D-2 스위트 `tests/sprint1-b1-db.mjs`,
   `tests/plan-db.mjs`, `tests/discovery-db.mjs`,
-  `tests/application-db.mjs`, `tests/reservation-db.mjs` 포함)와
+  `tests/application-db.mjs`, `tests/reservation-db.mjs`,
+  `tests/sprint1-journey-db.mjs` 포함)와
   `bash infrastructure/foundation/local.sh upgrade-sprint1-d2`
   (.020→.021).
 - RPC는 PostgREST `/rest/v1/rpc/<name>`에 authenticated JWT로

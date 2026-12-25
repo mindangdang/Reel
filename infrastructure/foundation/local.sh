@@ -354,6 +354,11 @@ case "${1:-}" in
     # Sprint 1 D-2 Reservation/worker (.021) after D-1 for the
     # same fixture reason.
     node tests/reservation-db.mjs
+    # Sprint 1 S1-F integration journey after D-2 for the same
+    # fixture reason; RPC journey signup-to-tentative-reservation.
+    # It replaces the invitation secret digest and runs the global
+    # reservation worker, so it must stay last.
+    node tests/sprint1-journey-db.mjs
     ;;
   *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
