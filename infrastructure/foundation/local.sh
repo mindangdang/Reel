@@ -240,6 +240,19 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.plan') is not null and to_regclass('reel_private.plan_version') is not null and to_regclass('reel_private.plan_version_approval') is not null and (select count(*) from reel_private.activity_catalog where active)=12 and has_function_privilege('authenticated','public.plan_create(uuid,text[],timestamptz,timestamptz,text,boolean,jsonb,uuid)','EXECUTE') and not has_function_privilege('anon','public.plan_create(uuid,text[],timestamptz,timestamptz,text,boolean,jsonb,uuid)','EXECUTE') and not has_table_privilege('authenticated','reel_private.plan','SELECT')")" == t ]] || exit 1
     "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('b1111111-1111-4111-8111-111111111111','b2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('b1111111-1111-4111-8111-111111111111','b2222222-2222-4222-8222-222222222222'); commit;"
     ;;
+  upgrade-sprint1-b3)
+    # Sprint 1 B-3 Discovery (.019) is the immediate successor of
+    # the B-2 Plan backend (.018). Seed a pre-.019 account pair,
+    # upgrade, prove the Discovery RPCs/cursor key exist with grants
+    # locked down, then remove only the disposable fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612250018
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.plan') is not null and to_regprocedure('public.discovery_list(uuid,text,integer,jsonb)') is null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('c1111111-1111-4111-8111-111111111111'),('c2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('c1111111-1111-4111-8111-111111111111',true),('c2222222-2222-4222-8222-222222222222',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.discovery_config') is not null and (select count(*) from reel_private.discovery_config)=1 and has_function_privilege('authenticated','public.discovery_list(uuid,text,integer,jsonb)','EXECUTE') and has_function_privilege('authenticated','public.discovery_photo_access(uuid,uuid,uuid)','EXECUTE') and not has_function_privilege('anon','public.discovery_list(uuid,text,integer,jsonb)','EXECUTE') and not has_table_privilege('authenticated','reel_private.discovery_config','SELECT') and not has_table_privilege('service_role','reel_private.discovery_config','SELECT')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('c1111111-1111-4111-8111-111111111111','c2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('c1111111-1111-4111-8111-111111111111','c2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
@@ -248,13 +261,13 @@ case "${1:-}" in
     # The full suite after each step proves cleanup left the exact
     # state the suite's row-count assertions expect. `set -e` stops
     # at the first failing step and propagates its exit code.
-    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2; do
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
       echo "=== formation upgrade full suite after: $step ==="
       bash "$PWD/local.sh" test
     done
-    echo "formation upgrades PASS (8/8)"
+    echo "formation upgrades PASS (9/9)"
     ;;
   stop) "${cli[@]}" stop ;;
   test)
@@ -303,7 +316,9 @@ case "${1:-}" in
     node tests/sprint1-b1-db.mjs
     # Sprint 1 B-2 Plan (.018) after B-1 for the same fixture reason.
     node tests/plan-db.mjs
+    # Sprint 1 B-3 Discovery (.019) after B-2 for the same reason.
+    node tests/discovery-db.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 
