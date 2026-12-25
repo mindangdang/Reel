@@ -30,8 +30,9 @@
 - **존재 비공개**: 인가 실패·차단·자격 미달 상대는
   `PT404 RESOURCE_NOT_FOUND`(PP-C `NOT_FOUND`)로 통일한다. 상대 개인
   동의 상태, 거절 사유, 차단 사실은 어떤 응답에도 포함하지 않는다.
-- **Fence 계약**: `fence_version`은 차단/해제·사진 공개 토글·사진
-  상태 변경·동의 변경·자격 상태 전이에서 전진하는 stale 신호다.
+- **Fence 계약**: `fence_version`(guard와 분리된 `account_fence` 행)은
+  차단/해제·사진 공개 토글·사진 상태 변경·동의 변경·자격 상태
+  전이에서 전진하는 stale 신호다.
   자격 판정 자체는 항상 guard lock 하에서 재검증하며 fence 일치를
   자격 증거로 쓰지 않는다. 자격 writer는 배타 guard를 먼저 잡는다.
 - **Inbox**: Sprint 1 kind(plan/application/consent/reservation/
