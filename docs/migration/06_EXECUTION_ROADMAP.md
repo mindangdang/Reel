@@ -302,20 +302,20 @@ Phase/Task/Gate 매핑은
 참조한다. 공식 Phase/Task/Gate ID와 인수 기준은 유지하고 완화하지
 않는다. 단계 완료 표기는 `LOCAL_COMPLETE` /
 `PROVIDER_INTEGRATED` / `OFFICIAL_GATE_PASS`를 분리하며, 로컬
-완료를 공식 Gate 완료로 승격하지 않는다. P0-A·P0-A.1·P0-B는 병합 완료됐고 P0-C는 이 PR 병합 시 완료되며,
-다음은 P0-D 독립 검증이다.
-설계 동결 여부는 P0-D가 판단한다.
+완료를 공식 Gate 완료로 승격하지 않는다. P0-A·P0-A.1·P0-B·P0-C·P0-D는 병합 완료됐다(PR #114~#118,
+main `b91202a`). P0-D 판정은 Design Freeze CONDITIONAL_GO,
+P1 Entry GO이며 동결 제외 목록은 각 단계 entry condition이다.
 
 | 단계 | 목표 | 담당 | 핵심 게이트 |
 |---|---|---|---|
 | P0-A | 제품 정책 정본화·영향 분석 | Muse | PR #114 병합 완료 |
 | P0-A.1 | Owner 승인 36개 레지스트리 | Muse | PR #115 병합 완료 |
 | P0-B | 핵심 도메인·기술 계약 재설계 (설계만) | Muse | PR #116 병합 완료. 승인 44개 반영 |
-| P0-C | 전체 정본 통합·실행 게이트 정합화 | Muse | 승인 50개 반영. 이 문서 §4.10 |
-| P0-D | 독립 검증·착수 판정 (Gate 2 아님) | Codex | P0-C 병합 후 |
-| P1 | 기존 Foundation 검증·변경 범위 정합화 | Codex/Muse | PR #110·R2 검증 잔여 포함, R2 판정은 여기서 |
-| P2 | 약속 등록 및 팀 추천 | Codex/Muse | P0-D 판정, P1 완료 판정, 관련 PP-OD 확정 |
-| P3 | 상호 수락 및 약속 확정 | Codex/Muse | 수락·예약 PP-OD 확정 |
+| P0-C | 전체 정본 통합·실행 게이트 정합화 | Muse | PR #117 병합 완료. 승인 50개 반영 |
+| P0-D | 독립 검증·착수 판정 (Gate 2 아님) | Muse | PR #118 병합 완료. CONDITIONAL_GO / P1 Entry GO |
+| P1 | 기존 Foundation 검증·변경 범위 정합화 | Muse | Sprint 1 S1-A. PR #110·R2 검증 잔여 포함, R2 판정은 여기서 |
+| P2 | 약속 등록 및 팀 추천 | Muse | Sprint 1 B-2/B-3·S1-C. SD-02 병렬 착수 |
+| P3 | 상호 수락 및 약속 확정 | Muse | Sprint 1 D-1/D-2·S1-E. SD-02 병렬 착수 |
 | P4 | 현금 노쇼 방지금 | Codex/Muse | 방지금 PP-OD 확정, 실제 PG는 P8 |
 | P5 | 제한적 질문 및 연락용 채팅 | Codex/Muse | 질문·채팅 PP-OD 확정 |
 | P6 | 오프라인 만남 및 애프터 | Codex/Muse | 판정·호감 PP-OD 확정 |
@@ -410,6 +410,34 @@ Done, 검증 환경, Gate·외부 제한, handoff를 명시한다. 계약·불�
 - 결정 선행: PG 선정·현금 보관 형태, 피해팀 지급 활성화, 운영 UNKNOWN 조회.
 - DoD: 공급자별 `PROVIDER_INTEGRATED`와 Gate별 PASS/FAIL 증거. 미충족 Gate는 GO로 표기하지 않는다. 검증: staging·실기기.
 - Handoff: 출시 체크리스트와 운영 인수.
+
+#### 4.10.2 Sprint 1 실행 순서 (P1~P3 통합, 2026-12-25 착수)
+
+목표 완료일 2027-01-05. 종료 시 실제 로컬 스택에서 가입→프로필→
+친구 초대→Team 생성→Plan 생성·공개→상대 팀 탐색→미팅 신청·수락→
+전원 명시적 동의→임시 예약 여정이 동작해야 한다. 실제 현금 결제는
+Sprint 2로 인계하고 임시 예약을 최종 Meeting 확정으로 표현하지
+않는다. S1-A~F 전체를 Muse가 담당한다(2026-12-25 Owner 결정).
+실행 정책 SD-01/02와 Sprint 1 Owner 결정 11개는
+[product-policy-delta/04](product-policy-delta/04-owner-technical-decisions.md)
+§0.3이 정본이며, 별도 정책·설계 PR 없이 구현 PR에 계약 보완·
+migration·코드·테스트·문서 갱신을 포함한다.
+
+| 단위 | 내용 | 선행 | 산출 |
+|---|---|---|---|
+| S1-A | Foundation Closure: PR #110 통합 판단, 유지 여정 검증, safety fence·차단 인가, SAFE-R2D-08/INV-R2A-01·02 영향, btree_gist 스파이크 | P0-D GO | 유지 자산 판정, SUPERSEDED 대응표 |
+| B-1 | Foundation adapter: fence_version, discovery 자격 투영, 다중 사진 스키마, inbox kind, 오류 taxonomy | 없음(SD-02) | migration .017, API handoff |
+| B-2 | Plan CRUD·양측 공개 승인·공개 상한 3 | B-1, 결정 1·3·5 | migration .018, PP-C-01/02 |
+| B-3 | Discovery hard filter·랭킹·cursor·사진 발급 재인가 | B-2, 결정 3·9·10 | migration .019, PP-C-03/04 |
+| S1-C | Plan/Discovery SwiftUI (ios/ 정본 유지) | B-2 계약·mock | 실 API 연결 |
+| D-1 | Application·Consent(terms_digest, 활성 발신 상한 10) | B-2, 결정 2·6·8 | migration .020, PP-C-05~08 |
+| D-2 | Reservation EXCLUDE·worker·cascade·충돌 범위 FIFO | D-1, 결정 4·7·11 | migration .021, Sprint 2 결제 인계 상태 |
+| S1-E | Application/Consent/Reservation SwiftUI | D-1 계약·mock | 실 API 연결 |
+| S1-F | 통합 E2E(성공+실패 여정), production readiness | B-3·D-2·S1-C/E | 로컬 실스택 E2E 증거 |
+
+미해결 Foundation 안전성 결함에 의존하는 기능은 통합 완료로
+선언하지 않는다. 공식 Gate, 외부 공급자 활성화, 출시 기준은
+Sprint 1로 완화되지 않으며 병합은 Owner가 수행한다.
 
 ## 5. 의존성 DAG 및 병렬 실행 계획
 
@@ -545,7 +573,7 @@ Codex 담당:
 
 ## 9. 다음 실행 가능 작업
 
-기준선 `27bca14` 시점 (PR #89 병합, R1-A~R1-D·R2-0 완료 기준):
+기준선 `27bca14` 시점의 역사 기록이다. 현재 실행 순서는 §4.10.2 Sprint 1이 정본이다:
 
 1. **이 R1-E PR 병합으로 R1 `LOCAL_COMPLETE` 확정** 후 **R2-A 초대 구현 착수 가능**하다. 입력은 [r2-implementation-handoff.md](r2-implementation-handoff.md) §2 Q1~Q7, 토큰 운반 A(URL fragment), R2-0 primitive이며, 공개 endpoint rate-limit·열거 방지와 관계 인가 wrapper는 R2-A 범위에서 구현·실행 검증한다. 실제 공급자·원격 환경은 건드리지 않는다.
 2. R2-E에서 일반 Home 연결과 중단·응답 유실 상태 반영을, R2-F에서 사진 중단·응답 유실·revision 충돌·JWT 만료·네트워크 끊김의 실제 UI 검증을 수행한다(§4.9.1 이관표). 이관 항목을 완료로 표시하지 않는다.
