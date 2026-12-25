@@ -468,10 +468,7 @@ struct UnconnectedPlanService: PlanService {
                     idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
     func updatePlan(planId: UUID, input: PlanInput, expectedVersion: Int,
                     idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
-    /// Records publish intent + my approval (`plan_publish`).
-    func publishPlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary
-    /// Records my approval of a teammate's publish request
-    /// (`plan_approve`); publishes when both approved + intent.
+    func publishPlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
     func approvePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
     func pausePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
     func closePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
