@@ -1,6 +1,6 @@
 # P0-B 08. API, Security and Client Contracts
 
-> 정책 근거: 승인 44개 전체. 기존 C-01~C-71 계약과의 관계는
+> 정책 근거: 승인 50개 전체 (P0-C 갱신). 기존 C-01~C-71 계약과의 관계는
 > PP-TD-14 처분(신규 ID 신설)을 따른다. 의미가 바뀐 계약은 새 ID를
 > 부여하고 구 ID의 supersede 기록은 P0-C에서 확정한다.
 
@@ -54,7 +54,7 @@
 | PP-C-16 | chat.send / chat.list | user (참가자) | room_id, body → message | 서버 시간 open 구간, 차단·제한 없음 | chat_room |
 | PP-C-17 | attendance.checkin | user (참가자) | meeting_id, 좌표(일시 처리) → 증거 결과 | 체크인 창, 원본 좌표 미저장 | evidence |
 | PP-C-18 | attendance.confirm_counterpart | user (참가자) | meeting_id, 대상, 참석 여부 → 증거 | 상대 팀원 대상만 | evidence |
-| PP-C-19 | interest.send / withdraw | user (참가자) | meeting_id, recipient_id → 상태 | 쌍 기준 활성화 시각 경과 (06 §3.1) | interest 쌍 잠금 |
+| PP-C-19 | interest.send / withdraw | user (참가자) | meeting_id, recipient_id → 상태 | 쌍 기준 활성화 시각 경과, Meeting 종료 후 7일(`interest_closes_at`) 이내 (OD-B5 A, 06 §3.1) | interest 쌍 잠금 |
 | PP-C-20 | interest.list | user (수신자) | meeting_id → 나에게 온 호감 | 수신자 본인만, 제3자 비공개 | 읽기 전용 |
 | PP-C-21 | after.request / accept / decline | user (상호 호감 쌍) | meeting_id, 상대 → 상태 | mutual 성립, 명시 수락만 성립 | after_request |
 | PP-C-22 | friendship.contact_consent | user (friendship 당사자) | friendship_id → 동의 상태 | 양쪽 동의 시에만 연락처 공개 | friendship |
@@ -66,7 +66,7 @@
 
 기존 계약과의 관계 요지: Formation·인증·안전 계약(C-01~C-26 중
 해당분)은 유지, 조건·라운드·투표·크레딧 계약(C-20, C-27, C-30,
-C-54~C-57 등)은 PP-C 계약으로 대체 후보이며 확정은 P0-C 몫이다.
+C-54~C-57 등)은 PP-C 계약으로 대체됐고 확정 대응표는 [../06-contract-supersession.md](../06-contract-supersession.md)다.
 
 ## 3. 인가 설계
 
