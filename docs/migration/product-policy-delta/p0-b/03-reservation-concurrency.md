@@ -190,13 +190,17 @@ receipt/outbox/inbox)와 신규 순서를 하나로 통합한다.
 ```text
 0. live actor session (FOR SHARE), advisory lock (쌍 연산은 id 순)
 1. account_guard 행 집합 (관련 계정 전원, account_id 순 FOR UPDATE)
-   - safety fence는 이 guard 행의 epoch다. 별도 fence_version
-     컬럼을 만들지 않고 account_guard.epoch를 쓴다.
+   - safety fence는 guard 행의 별도 fence_version 컬럼이다
+     (P0-D: epoch는 inbox/outbox 인가 무효화 의미라 재사용 금지).
 2. capability 재검증
-3. team → plan → application → meeting → participant_reservation
-   → payment_obligation → settlement_case
-4. question_quota → question → chat_room → group → reunion_proposal
-   → interest → after_request → friendship
+3. team → plan/plan_version → application/application_consent →
+   meeting → participant_reservation → payment_obligation →
+   payment_intent/provider_payment/refund → settlement_case →
+   settlement_line (P0-D: 누락 Entity 계층 배정)
+4. question_quota → question → chat_room → group/group_member/
+   group_retention_vote → reunion_proposal/reunion_consent →
+   interest → after_request → friendship → attendance_evidence/
+   adjudication → block/report → profile_photo/verification
 5. receipt / operation / outbox / inbox (마지막)
 ```
 
@@ -217,12 +221,31 @@ receipt/outbox/inbox)와 신규 순서를 하나로 통합한다.
 - barging 방지: 예약 획득 TX는 자기보다 먼저 consent_complete에
   도달한 겹치는 대기 application이 있으면 획득을 시도하지 않고
   대기한다. 도달 순서는 consent_complete_at으로 판정한다.
+  (P0-D 수정) "겹치는"은 계정 집합이 교차하고 시간 구간이 겹치는
+  경우로 정의한다. 미커밋 대기 TX가 보이지 않아 순서가 역전되는
+  race를 막기 위해, 동의 완료 TX는 관련 4계정 guard를 잠근 상태에서
+  순서 토큰(consent_complete_at, application_id)을 확정하고, 획득
+  TX도 같은 guard 잠금 하에서 대기 집합을 판정한다. 엄격 FIFO와
+  슬롯 활용의 균형 수준은 Owner 확인 항목으로 남긴다.
 - 대기 상한: consent_complete 대기는
   `min(consent_complete_at + 대기 상한, meeting_starts_at - 최소
   리드타임)`까지만 유지하고 이후 expired로 종료한다.
   대기 상한 수치는 OD-B23과 함께 확정한다.
-- 만료된 tentative 해제: 예약 획득 경로가 관련 계정의 만료된
-  tentative 행을 같은 TX에서 released로 전이한 뒤 삽입을 시도한다.
-  worker 지연이 다른 확정을 무기한 막지 않는다.
+- 만료된 tentative 해제: (P0-D 수정, 구 기회적 해제 폐기) 타 신청의
+  예약 행만 released로 바꾸는 기회적 해제는 금지한다. 만료 전이는
+  신청 단위 TX(신청 종료+예약 해제+환불 행 생성의 원자화)로만
+  수행한다. 획득 경로가 만료 tentative와 충돌하면 대기로 전이하고,
+  승격 worker가 만료 전이를 먼저 수행한 뒤 재시도를 구동한다.
+  worker 지연 상한은 운영 지표로 관리한다.
 - confirmed 예약은 Meeting 종료·취소 시 released로 전이한다.
   종료된 Meeting의 구간은 새 예약과 겹쳐도 무방하다.
+- (P0-D) 예약 4행 삽입 순서는 account_id 오름차순으로 고정한다.
+  EXCLUDE 위반(23P01)만 대기로 전이하고, 교착(40P01)·lock
+  timeout(55P03)은 전체 TX 재시도로 분류한다. `during`에는
+  NOT NULL·`NOT isempty(during)`·하한<상한 CHECK를 둔다.
+- (P0-D) btree_gist fallback(guard 잠금+구간 검사)을 채택하는 경우,
+  예약 writer 전원(동의 완료·승격 worker·재만남·일정 변경)이 관련
+  계정 guard를 account_id 순으로 잠근 뒤 구간 검사를 수행하는
+  프로토콜을 계약으로 확정해야 하며, 그 확정이 OD-B25 해소의
+  대체 조건이 된다. Supabase 실환경 확장 가용성·권한은
+  NOT_VERIFIED이며 P1/P2 스파이크로 앞당겨 확인한다.

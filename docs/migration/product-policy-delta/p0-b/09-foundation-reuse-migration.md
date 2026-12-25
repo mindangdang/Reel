@@ -53,13 +53,13 @@
 
 | 자산 | 등급 | 코드 근거 | 신규 정책 적합성·보안 영향 | migration 의존성·회귀 범위 |
 |---|---|---|---|---|
-| account_guard, epoch, access_revoked | RETAIN_AS_IS | `.001:9`, `.002` change_account_guard | safety fence(03 §6)의 기반. epoch 무효화 패턴 승계 | 없음. 기존 스위트 |
+| account_guard, epoch, access_revoked | MODIFY (P0-D) | `.001:9`, `.002` change_account_guard | epoch는 inbox/outbox 무효화 의미라 safety fence로 재사용 불가. 별도 fence_version 신설, 기존 증거 승계 범위 한정 | fence 분리 회귀 |
 | capability 분리 (formation/matching) | MODIFY | `.002`, `.004` account_capability | 탐색 진입 게이트(PP-OD-13)로 재배치. discovery 자격 투영 신설 | forward migration. identity/profile 스위트 |
 | identity/session/revoked_session | RETAIN_AS_IS | `.002` | PASS·얼굴 상태 분리 유지 | 없음 |
 | profile/interest/consent | MODIFY | `.003`, `.004` | 취향 메타데이터 확장, 공개 범위 동의 문구 개정·재동의 검토 | forward. profile 스위트 |
 | media_asset (active 1개) | MODIFY | `.003:29`, `.004` attest | 다중 사진·AI photo_kind 허용으로 부분 유니크 재설계 필요 | forward. 사진 스위트 + Edge |
 | profile-photo Edge 재인가 패턴 | RETAIN_WITH_ADAPTER | `functions/profile-photo/` | 탐색 사진·답변 미디어 발급의 기준 패턴. PNG 전용 검증기는 JPEG 정책 결정 필요 | Edge 신규 함수. 사진 인가 테스트 |
-| verification originals 분리 | RETAIN_AS_IS | `.003:36-38` 버킷 | 인증 원본 비공개 원칙 유지. AI 사진과 분리 | 없음 |
+| verification originals 분리 | MODIFY (P0-D) | `.003:36-38` 버킷만 존재 | 버킷만 RETAIN. 원본 기록·열람, operator(aal2) 인가, audit_log는 실체 없어 NEW로 신설 | 운영자 표면 신규 검증 |
 | 초대 토큰·배치·선택 대기 | RETAIN_AS_IS | `.005`~`.008`, `.016` | Team 형성 흐름 유지. SAFE-R2D-08 잔여 유지 | 없음. invitation 스위트 |
 | team 활성 쌍 유일성·최대 4팀 | RETAIN_AS_IS | `.009`, `.010` | PP-OD-12와 정합 | 없음. team 스위트 |
 | team_profile revision | RETAIN_WITH_ADAPTER | `.011:179` | 탐색 팀 소개 공개 투영 추가 | forward |
