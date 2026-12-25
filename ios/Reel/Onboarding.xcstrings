@@ -60515,6 +60515,136 @@
           }
         }
       }
+    },
+    "약속 조건이 바뀌었어요. 약속이 다시 공개된 뒤 새 조건에 동의할 수 있어요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "약속 조건이 바뀌었어요. 약속이 다시 공개된 뒤 새 조건에 동의할 수 있어요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plan terms have changed. Once the plan is published again, you can agree to the new terms."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "約束の条件が変わりました。約束が再び公開されたら、新しい条件に同意できます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约定条件已更改。约定再次公开后，你可以同意新条件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "約定條件已更改。約定再次公開後，你可以同意新條件。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las condiciones del plan han cambiado. Cuando el plan se publique de nuevo, podrás aceptar las nuevas condiciones."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les conditions du plan ont changé. Une fois le plan republié, tu pourras accepter les nouvelles conditions."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Bedingungen des Plans haben sich geändert. Sobald der Plan wieder veröffentlicht ist, kannst du den neuen Bedingungen zustimmen."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Điều kiện của kế hoạch đã thay đổi. Khi kế hoạch được đăng lại, bạn có thể đồng ý với điều kiện mới."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เงื่อนไขของแผนเปลี่ยนไปแล้ว เมื่อแผนเผยแพร่อีกครั้ง คุณจะสามารถยอมรับเงื่อนไขใหม่ได้"
+          }
+        }
+      }
+    },
+    "최대 5개까지 고를 수 있어요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최대 5개까지 고를 수 있어요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can pick up to 5."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大5つまで選べます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多可以选择 5 个。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多可以選擇 5 個。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes elegir hasta 5."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu peux en choisir jusqu'à 5."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst bis zu 5 auswählen."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn có thể chọn tối đa 5."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เลือกได้สูงสุด 5 รายการ"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

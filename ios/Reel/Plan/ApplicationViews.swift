@@ -223,7 +223,7 @@ struct ServerApplicationDetailView: View {
         case .confirmed:
             tr("미팅이 확정됐어요.")
         case .reconsentRequired:
-            tr("약속 조건이 바뀌었어요. 새 조건을 확인하고 다시 동의해 주세요.")
+            tr("약속 조건이 바뀌었어요. 약속이 다시 공개된 뒤 새 조건에 동의할 수 있어요.")
         case .declined, .withdrawn, .expired, .invalidated, .paymentFailed:
             tr("이 신청은 마무리됐어요. 다른 팀을 둘러볼 수 있어요.")
         case .unknown:

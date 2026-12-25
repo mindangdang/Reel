@@ -521,6 +521,8 @@ struct ServerPlanEditorView: View {
         formationCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("뭐 하고 놀까요?")).font(.headline)
+                Text(tr("최대 5개까지 고를 수 있어요."))
+                    .font(.footnote).foregroundStyle(.secondary)
                 ChipFlowLayout(spacing: 8, alignment: .leading) {
                     ForEach(suggestions) { option in
                         chip(option.label, selected: activityCodes.contains(option.id)) {
