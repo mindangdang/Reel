@@ -18,7 +18,7 @@ function bundle(files) {
 }
 
 const debugApp = () => bundle({
-  Reel: 'binary DemoOnboardingService DemoMeetService LocalAuthService',
+  Reel: 'binary DemoOnboardingService DemoMeetService DemoPlanService LocalAuthService',
 });
 const cleanReleaseApp = () => bundle({
   Reel: 'binary UnconnectedOnboardingService UnconnectedMeetService',
