@@ -13,9 +13,11 @@ import {
   isDocumentationPath,
   isPlannerCoreOnly,
   plannedJobsPassed,
+  resolveTestMerge,
   runCommands,
   scopeFor,
   scopeForPullRequest,
+  testedBaseSha,
   validatePlanOutputs,
 } from './ci-checks.mjs';
 import { availableNames, databaseMatrices, partition, shardNames } from './test-suite-catalog.mjs';
@@ -366,6 +368,50 @@ test('Planner-core-only diffs skip browser E2E and keep every other check', () =
   assert.equal(scopeForPullRequest(diff, true).ios_app, true);
   assert.equal(scopeForPullRequest({ ...diff, riskyMigration: true }, false).e2e, true);
   assert.equal(scopeForPullRequest(diff, false).e2e, false);
+});
+
+test('Test merge resolution accepts an advanced stacked base, rejects wrong parents', () => {
+  const base = 'a'.repeat(40);
+  const advancedBase = 'b'.repeat(40);
+  const head = 'c'.repeat(40);
+  const descends = (ancestor, descendant) => ancestor === base && descendant === advancedBase;
+  // Ordinary PR against main: parents match the event payload exactly.
+  assert.deepEqual(
+    resolveTestMerge({ parents: `${base} ${head}`, ciBaseSha: base, ciHeadSha: head, isAncestor: descends }),
+    { baseSha: base, baseAdvanced: false });
+  // Stacked PR: the base PR branch advanced between the event and
+  // checkout, so the test merge parent is a descendant of the
+  // payload base. The actual base is tested and flagged advanced.
+  assert.deepEqual(
+    resolveTestMerge({ parents: `${advancedBase} ${head}`, ciBaseSha: base, ciHeadSha: head, isAncestor: descends }),
+    { baseSha: advancedBase, baseAdvanced: true });
+  // Base retargeted after the upper PR merged: the new event payload
+  // carries the new base, and an advance past it resolves the same way.
+  assert.deepEqual(
+    resolveTestMerge({ parents: `${advancedBase} ${head}`, ciBaseSha: advancedBase, ciHeadSha: head, isAncestor: descends }),
+    { baseSha: advancedBase, baseAdvanced: false });
+  // Wrong head parent is never accepted.
+  assert.throws(
+    () => resolveTestMerge({ parents: `${base} ${'d'.repeat(40)}`, ciBaseSha: base, ciHeadSha: head, isAncestor: descends }),
+    /test merge parents/);
+  // A base parent that does not descend from the payload base
+  // (rewritten or unrelated base) is rejected, not silently tested.
+  assert.throws(
+    () => resolveTestMerge({ parents: `${'e'.repeat(40)} ${head}`, ciBaseSha: base, ciHeadSha: head, isAncestor: descends }),
+    /test merge parents/);
+  // Non-merge checkouts and octopus merges are rejected.
+  assert.throws(
+    () => resolveTestMerge({ parents: head, ciBaseSha: base, ciHeadSha: head, isAncestor: descends }),
+    /test merge parents/);
+  assert.throws(
+    () => resolveTestMerge({ parents: `${base} ${head} ${advancedBase}`, ciBaseSha: base, ciHeadSha: head, isAncestor: descends }),
+    /test merge parents/);
+  // The aggregate gate checks the branch against the base the
+  // planner actually tested, falling back to the payload base.
+  assert.equal(testedBaseSha({ base: advancedBase }, base), advancedBase);
+  assert.equal(testedBaseSha({ base: '' }, base), base);
+  assert.equal(testedBaseSha({}, base), base);
+  assert.equal(testedBaseSha(null, base), base);
 });
 
 test('An advanced base forces Full CI except for documentation-only diffs', () => {
