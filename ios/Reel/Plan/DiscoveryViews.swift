@@ -104,7 +104,7 @@ struct ServerDiscoveryView: View {
     private func eligibilityText(_ eligibility: DiscoveryEligibility) -> String {
         var lines: [String] = []
         for reason in eligibility.myReasons {
-            lines.append(switch reason {
+            let line: String = switch reason {
             case "PASS_REQUIRED": tr("본인인증을 마치면 탐색할 수 있어요.")
             case "FACE_VERIFICATION_REQUIRED": tr("얼굴 확인을 마치면 탐색할 수 있어요.")
             case "PHOTO_DISCLOSURE_OFF": tr("미팅 상대에게 프로필 사진 공개를 켜면 탐색할 수 있어요.")
@@ -112,17 +112,19 @@ struct ServerDiscoveryView: View {
             case "UNDERAGE", "AGE_UNVERIFIED": tr("만 19세 이상만 탐색할 수 있어요.")
             case "ACCOUNT_RESTRICTED": tr("계정 이용이 제한돼 탐색할 수 없어요.")
             default: tr("프로필을 마저 채우면 탐색할 수 있어요.")
-            })
+            }
+            lines.append(line)
         }
         if !eligibility.teammateEligible {
             lines.append(tr("팀원도 탐색 준비를 마쳐야 해요."))
         }
         for reason in eligibility.basisReasons {
-            lines.append(switch reason {
+            let line: String = switch reason {
             case "BASIS_PLAN_NOT_PUBLISHED": tr("약속이 공개되면 탐색할 수 있어요.")
             case "BASIS_PLAN_EXPIRED": tr("약속 시간이 지나 탐색할 수 없어요.")
             default: tr("팀 상태 때문에 탐색할 수 없어요.")
-            })
+            }
+            lines.append(line)
         }
         return lines.joined(separator: "\n")
     }

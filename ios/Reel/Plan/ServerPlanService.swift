@@ -242,15 +242,34 @@ struct ServerPlanService: PlanService {
             anywhere: dto.version.anywhere)
     }
 
+    private func photoKind(_ raw: String) -> DiscoveryPhotoKind {
+        switch raw {
+        case "REAL": .real
+        case "AI_GENERATED": .aiGenerated
+        default: .unknown(raw)
+        }
+    }
+
+    private func genderLabel(_ raw: String?) -> String? {
+        switch raw {
+        case "female": "여성"
+        case "male": "남성"
+        case .some(let other): other
+        case nil: nil
+        }
+    }
+
+    private func consentState(_ decision: String?) -> MyConsentState {
+        switch decision {
+        case "consent": .consented
+        case "decline": .declined
+        default: .pending
+        }
+    }
+
     private func photo(_ dto: PhotoDTO) -> DiscoveryPhoto {
-        DiscoveryPhoto(
-            id: dto.photoId,
-            kind: switch dto.photoKind {
-            case "REAL": .real
-            case "AI_GENERATED": .aiGenerated
-            default: .unknown(dto.photoKind)
-            },
-            photoRef: dto.photoId)
+        DiscoveryPhoto(id: dto.photoId, kind: photoKind(dto.photoKind),
+                       photoRef: dto.photoId)
     }
 
     private func member(_ dto: MemberDTO, index: Int) -> DiscoveryMember {
@@ -261,12 +280,7 @@ struct ServerPlanService: PlanService {
                 ?? UUID(),
             nickname: dto.nickname,
             age: dto.verifiedAge,
-            genderLabel: switch dto.verifiedGender {
-            case "female": "여성"
-            case "male": "남성"
-            case .some(let other): other
-            case nil: nil
-            },
+            genderLabel: genderLabel(dto.verifiedGender),
             intro: nil,
             interestLabels: dto.interestIds ?? [],
             photos: dto.photos.sorted { $0.sortOrder < $1.sortOrder }.map(photo))
@@ -290,11 +304,7 @@ struct ServerPlanService: PlanService {
             opponentTeamName: dto.opponentMembers
                 .map(\.nickname).joined(separator: " · "),
             snapshot: terms(dto.terms),
-            myConsentState: switch myDecision {
-            case "consent": .consented
-            case "decline": .declined
-            default: .pending
-            },
+            myConsentState: consentState(myDecision),
             consentDeadline: dto.consentDeadline,
             paymentDeadline: dto.reservation?.paymentDeadline,
             updatedAt: dto.createdAt)
@@ -315,11 +325,7 @@ struct ServerPlanService: PlanService {
                     id: row.accountId,
                     nickname: row.isMe ? "나" : "팀원",
                     isMe: row.isMe,
-                    state: switch row.decision {
-                    case "consent": .consented
-                    case "decline": .declined
-                    default: .pending
-                    })
+                    state: consentState(row.decision))
             },
             opponentProgress: progress,
             reservation: dto.reservation.map {
@@ -333,12 +339,7 @@ struct ServerPlanService: PlanService {
                         ?? UUID(),
                     nickname: member.nickname,
                     age: member.verifiedAge,
-                    genderLabel: switch member.verifiedGender {
-                    case "female": "여성"
-                    case "male": "남성"
-                    case .some(let other): other
-                    case nil: nil
-                    },
+                    genderLabel: genderLabel(member.verifiedGender),
                     intro: nil, interestLabels: [],
                     photos: member.photos.sorted { $0.sortOrder < $1.sortOrder }.map(photo))
             },
