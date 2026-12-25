@@ -307,7 +307,7 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.receipt') is not null")" == t ]] || { echo "Foundation marker missing" >&2; exit 1; }
     "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/foundation.sql
     "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/identity.sql
-    node --test tests/shared.test.ts tests/png-validation.test.ts tests/pg-diagnostic.test.mjs tests/local-worker.test.mjs tests/invitation-worker.test.mjs
+    node --test tests/shared.test.ts tests/png-validation.test.ts tests/pg-diagnostic.test.mjs tests/local-worker.test.mjs tests/invitation-worker.test.mjs tests/reservation-worker.test.mjs
     node tests/http-smoke.mjs
     node tests/profile-http.mjs
     # Local test-only GUC defaults. The Supabase postgres application role
@@ -338,6 +338,14 @@ case "${1:-}" in
     # R2-F HTTP journeys (F-03/F-04/F-11/F-12/F-19/F-22, waiting
     # recovery) with the HTTP suites for the same secret-digest reason.
     node tests/formation-e2e-http.mjs
+    # Sprint 1 HTTP journey with the HTTP suites for the same
+    # secret-digest reason: it installs the Edge invitation secret
+    # digest, drains the invitation worker, and restores the rate
+    # config, so it must run before the DB suites below that
+    # install their own digest and well before sprint1-journey-db
+    # (which replaces the digest, runs the global reservation
+    # worker, and stays last).
+    node tests/sprint1-http.mjs
     node tests/team-db.mjs
     node tests/team-condition-db.mjs
     node tests/safety-db.mjs

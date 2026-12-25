@@ -399,13 +399,24 @@ PP-C 코드 변환은 .017 taxonomy가 정본이다.
   (B-1/B-2/B-3/D-1/D-2 스위트 `tests/sprint1-b1-db.mjs`,
   `tests/plan-db.mjs`, `tests/discovery-db.mjs`,
   `tests/application-db.mjs`, `tests/reservation-db.mjs`,
-  `tests/sprint1-journey-db.mjs` 포함)와
+  `tests/sprint1-journey-db.mjs`, 실스택 HTTP 여정
+  `tests/sprint1-http.mjs`(HTTP 스위트 구간, journey-db보다 앞),
+  worker 드라이버 단위 테스트 `tests/reservation-worker.test.mjs`
+  포함)와
   `bash infrastructure/foundation/local.sh upgrade-sprint1-d2`
   (.020→.021).
 - RPC는 PostgREST `/rest/v1/rpc/<name>`에 authenticated JWT로
   호출한다. 사진은 profile-photo Edge 중계만 허용한다
   (Discovery `?photoId=&basisPlanId=&opponentPlanId=`,
   Application `?photoId=&applicationId=`, 관계 혼합 금지).
+- Reservation worker 드라이버는
+  `infrastructure/foundation/reservation-worker.ts`(포트 +
+  runOnce/loop), 실행 진입점은
+  `reservation-worker-run.mjs --once|--loop`(env로 URL/service-role
+  키 주입, 구조화 JSON 로그)다. 외부 스케줄러 등록은 이 저장소
+  범위 밖이며 연결 지점과 60초 이하 주기 전제는
+  `infrastructure/foundation/README.md` "Reservation worker" 절이
+  정본이다.
 - B-2 병합 시점에 Plan DTO·오류 enum·mock fixture를 확정본으로
   교체하고, D-1/D-2 병합 시점에 Application/Reservation 계약을
   확정본으로 교체한다.
