@@ -1,4 +1,8 @@
-# P0-C Handoff — 정본 통합 입력
+# P0-C Handoff — 정본 통합 입력 (소비 완료, 역사 기록)
+
+> P0-C에서 이 handoff를 소비해 정본 통합을 수행했다. 추가 승인
+> 6개(OD-B1~B6)를 더한 총 50개 기준이며, 다음 단계 입력은
+> [p0-d-handoff.md](p0-d-handoff.md)다.
 
 > P0-B 산출물: [p0-b/00-design-overview.md](p0-b/00-design-overview.md) 이하 13개 문서.
 > 기준선: main `5561799` (PR #114·#115 병합). P0-B는 설계 문서이며

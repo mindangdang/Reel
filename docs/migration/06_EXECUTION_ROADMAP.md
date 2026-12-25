@@ -294,18 +294,24 @@ R1 입력은 B1 도메인 모델, B2 가입 상태 전이, B4 IDN 계약·RTD, B
 - R1~R7 로컬 구현 중 미결정 정책 분기는 비활성으로 남긴다. OD-11은 R8 진입 전까지 결정해야 하며 결정 전 AI는 기존 Swift 프로토콜·비활성 폴백 유지까지만 허용한다. 미결정이면 3-9/5-6/6-10 AI 부분과 관련 Gate가 차단되고, F-17/F-51 폐기·연기는 별도 OD 변경이 필요하다. C-69(Kakao 교통)/OD-12 존폐는 공식 기준대로 Gate 2 전에 결정하며, 미채택 기본값은 승인된 기본값이 아니다.
 - R8 전에는 Gate 2(B10) 판정, 운영 UNKNOWN 5항목(DEP-G1-02) 조회, 신규 환경 프로비저닝, 공급자별 계약·자격·비용·개인정보 처리를 각각 확인·승인받는다. 공급자별 상태는 개별 관리하되, 필수 공급자가 막힌 Gate는 R9에서 GO로 판정하지 않는다. R10 구 환경 종료·삭제와 R11 스토어 제출도 별도 승인이다.
 
-### 4.10 P0~P8 정책 전환 실행 단계 (2026-12-24)
+### 4.10 P0~P8 정책 전환 실행 단계 (P0-C 통합, 2026-12-25)
 
-상세 매핑·단계별 선행 조건/산출물/담당/완료 기준/병렬 범위는
-[product-policy-delta/05-roadmap-mapping.md](product-policy-delta/05-roadmap-mapping.md)가
-정본이며, 아래는 요지다. 공식 Phase/Task/Gate ID와 인수 기준은 유지하고, 인수 기준
-문구 개정은 P0-C 정본 통합에서 승인받기 전까지 기존 기준이 유효하다.
+승인 50개와 P0-B 설계를 반영한 실행 단계 정본이다. R0~R11·공식
+Phase/Task/Gate 매핑은
+[product-policy-delta/05-roadmap-mapping.md](product-policy-delta/05-roadmap-mapping.md)를
+참조한다. 공식 Phase/Task/Gate ID와 인수 기준은 유지하고 완화하지
+않는다. 단계 완료 표기는 `LOCAL_COMPLETE` /
+`PROVIDER_INTEGRATED` / `OFFICIAL_GATE_PASS`를 분리하며, 로컬
+완료를 공식 Gate 완료로 승격하지 않는다. P0-A·P0-A.1·P0-B는 병합 완료됐고 P0-C는 이 PR 병합 시 완료되며,
+다음은 P0-D 독립 검증이다.
+설계 동결 여부는 P0-D가 판단한다.
 
 | 단계 | 목표 | 담당 | 핵심 게이트 |
 |---|---|---|---|
-| P0-A | 제품 정책 정본화·영향 분석 | Muse | 이 PR 병합이 P0-B 착수 조건 |
-| P0-B | 핵심 도메인·기술 계약 재설계 (설계만) | Codex | [p0-b-handoff.md](product-policy-delta/p0-b-handoff.md), OD 임의 확정 금지 |
-| P0-C | 전체 정본 통합·실행 게이트 정합화 | Muse | P0-B 병합 후 |
+| P0-A | 제품 정책 정본화·영향 분석 | Muse | PR #114 병합 완료 |
+| P0-A.1 | Owner 승인 36개 레지스트리 | Muse | PR #115 병합 완료 |
+| P0-B | 핵심 도메인·기술 계약 재설계 (설계만) | Muse | PR #116 병합 완료. 승인 44개 반영 |
+| P0-C | 전체 정본 통합·실행 게이트 정합화 | Muse | 승인 50개 반영. 이 문서 §4.10 |
 | P0-D | 독립 검증·착수 판정 (Gate 2 아님) | Codex | P0-C 병합 후 |
 | P1 | 기존 Foundation 검증·변경 범위 정합화 | Codex/Muse | PR #110·R2 검증 잔여 포함, R2 판정은 여기서 |
 | P2 | 약속 등록 및 팀 추천 | Codex/Muse | P0-D 판정, P1 완료 판정, 관련 PP-OD 확정 |
@@ -321,6 +327,89 @@ R1 입력은 B1 도메인 모델, B2 가입 상태 전이, B4 IDN 계약·RTD, B
 후보다. R5 채팅은 P5로 축소되고 Moment는 보류, R8/R9는 P8(+P7 로컬 통합), R10은
 P8 후반으로 매핑한다. DEP-G1-01/R-04·GAP-027은 현금 전환으로 명제 재정의가 필요하며
 임의 폐쇄하지 않는다.
+
+#### 4.10.1 단계별 정의 (P1~P8)
+
+각 단계는 Goal, Scope/Non-scope, 선행·의존성, Owner Decision,
+Technical Contract, Invariant, Test, 결정 선행조건, Definition of
+Done, 검증 환경, Gate·외부 제한, handoff를 명시한다. 계약·불변식·
+테스트 본문 정본은 p0-b/08·10이며 여기서는 ID만 연결한다.
+미결정 분기는 `POLICY_NOT_DECIDED`로 비활성 구현하거나 결정 후로
+미룬다. P3와 P4는 설계상 상호 의존하므로 계약 선행 확정(동의
+완료→임시 예약→결제→확정 전이)과 실제 구현 순서를 구분한다.
+
+**P1 — Foundation Closure**
+
+- Goal: PR #110 보존·최신 main 통합 계획, R2-F 잔여 검증, 안전·초대·인증 blocker 처분.
+- Scope: Simulator 여정·시각 검수, relaunch 복구, Release 확인, SAFE-R2D-08·INV-R2A-01/02 처분표. Non-scope: 신규 도메인 구현, 조건 모델 증거의 신규 정책 승격.
+- 선행: P0-D 판정 (검증 자체는 병렬 가능). OD: OD-B18, OD-B24 일부.
+- Contract/Invariant/Test: 기존 Formation 계약 유지분. 전용 T-PP 없음. 기존 회귀·upgrade 스위트 재사용.
+- 결정 선행: blocker 처분 방향. DoD: R2 판정이 증거로 성립하거나 보류 사유가 항목별 명시됨. 필수 NOT_RUN이면 `LOCAL_COMPLETE` 선언 보류.
+- 검증 환경: 로컬 실스택 + Simulator(실기기 아님). Gate: R2 판정은 Gate 2 GO가 아니다. 외부 연동 금지.
+- Handoff: P2 착수 입력(유지 자산 목록, 잔여 blocker).
+
+**P2 — Plan and Discovery**
+
+- Goal: Plan·Plan Version, 공개 Plan 상한 3개, 탐색 인가·규칙 랭킹, 성별 hard filter, 실제 사진 ≥1·AI 표시, SwiftUI 탐색 화면.
+- Scope: PP-C-01~04, 25. Non-scope: 신청·결제 활성화, ML 랭킹.
+- 선행: P1 판정. OD: PP-OD-08·12~14·16·25, OD-B3, OD-B4. Contract: PP-C-01~04, 25. Invariant: INV-PP-01, 02, 09. Test: T-PP-01~07, 48.
+- 결정 선행: OD-B3 잔여(제재), OD-B4 잔여(구성 표현), OD-B16 취향 항목, OD-B22 수치, OD-B24 재인증.
+- DoD: 등록→탐색 로컬 여정 PASS, 비인가 사진 접근 거부, 정확 GPS 입력 0건. 검증: 로컬 실스택·SwiftUI 통합. Gate: 로컬 완료만, 외부 연동 금지.
+- Handoff: 탐색 인가 관계와 Plan snapshot을 P3에 전달.
+
+**P3 — Application, Consent and Reservation**
+
+- Goal: 신청·수락·전원 동의, snapshot·terms_digest, 임시 예약, 일정 배타성, 동시성·취소 cascade.
+- Scope: PP-C-05~08, 12. Non-scope: 실제 PG, 이중 확정 게이트 검증은 확정 전이가 있는 P4에서 수행.
+- 선행: P2 후보 관계. OD: PP-OD-06·07·15·17, OD-B2(결제 창 게이트). Contract: PP-C-05~08, 12. Invariant: INV-PP-03, 04, 11, 12. Test: T-PP-08~12, 41, 45~47, 50~52.
+- 결정 선행: OD-B25 btree_gist·fallback(BLOCKING_NOW), OD-B9, OD-B23, worker 스케줄러·DB 권한 확정.
+- DoD: 동의·예약 경합에서 불변식 유지, 멱등·receipt replay. 검증: 동시성 TX 테스트·로컬 실스택. Gate: 로컬 완료만.
+- Handoff: 동의 완료·임시 예약 상태를 P4 결제 입력으로 전달.
+
+**P4 — Cash Payment and Settlement**
+
+- Goal: provider-neutral Payment Port, local fake PG, 결제·환불·정산·대사, 장애 복구·보상 트랜잭션.
+- Scope: PP-C-09~12, 26, 27, 29, 30. Non-scope: 실제 PG 연동, 피해팀 지급 활성화(외부 검토 전 비활성).
+- 선행: P3 확정 전이 계약. OD: PP-OD-01~05, OD-B1, OD-B2. Contract: PP-C-09~12, 26, 27, 29, 30. Invariant: INV-PP-07, 08, 13~15, 17, 18. Test: T-PP-13~20, 40, 42.
+- 결정 선행: OD-B7·OD-B17 외부 검토 착수, OD-B10, OD-B11, 운영자 표면 최소 구현.
+- DoD: 중복 결제·이중 환불 불가, fake 장애 주입 복구, 서버 기록 일치. 검증: fake PG fault-injection·worker crash. Gate: 실제 PG는 P8, 지급 fail-closed 유지.
+- Handoff: 정산 판정 입력을 P6 참석 판정과 연결.
+
+**P5 — Questions and Temporary Chat**
+
+- Goal: 질문 쿼터 3개, 당사자 전용 인가, 일상 공유형 답변, 미디어 업로드·접근 제어, 서버 시간 채팅 개폐.
+- Scope: PP-C-13~16. Non-scope: 독립 피드·미션·보상 복원.
+- 선행: P3 관계 인가, P4 확정 상태. OD: PP-OD-09·10·21·24-S1. Contract: PP-C-13~16. Invariant: INV-PP-06, 09, 10. Test: T-PP-21~26, 49, 52.
+- 결정 선행: OD-B8 보존, OD-B13.
+- DoD: 쿼터 우회·비인가·종료 후 접근 차단 검증. 검증: RLS/인가·로컬 E2E. Gate: 로컬 완료만.
+- Handoff: 신고 증거·보존 정책을 P6·P7에 전달.
+
+**P6 — Attendance, After and Reunion**
+
+- Goal: 참석 증거·판정, 호감 창, 애프터 신청·수락, Friendship·개인 채팅, Group 유지 투표 24시간, 재만남·면제.
+- Scope: PP-C-17~24, 26, 31, 32. Non-scope: GPS 자동 몰수.
+- 선행: P3 확정, P4 정산 계약. OD: PP-OD-02~04·11·19·20·26, OD-B5, OD-B6. Contract: PP-C-17~24, 26, 31, 32. Invariant: INV-PP-03, 09, 16. Test: T-PP-19, 20, 27~39, 43, 44, 49.
+- 결정 선행: OD-B12 수치, OD-B14, OD-B15, OD-B6 잔여.
+- DoD: 판정→정산 멱등성, 호감 공개 규칙, 전원 동의 원자 확정. 검증: 로컬 실스택·동시성. Gate: 로컬 완료만.
+- Handoff: 전 여정 시나리오를 P7에 전달.
+
+**P7 — Local Integration**
+
+- Goal: 실제 로컬 스택 통합, DB/API/Worker/SwiftUI E2E, upgrade·회귀, Release isolation, Gate 증거 준비.
+- Scope: 전 여정 통합. Non-scope: 실제 공급자 연결, Gate GO 선언.
+- 선행: P2~P6 로컬 완료. OD: PP-OD-23, OD-B19, OD-B21 판정 입력. Contract: PP-C-01~34 전체. Test: T-PP-40 및 전 T-PP 재실행, 단계 게이트 표(p0-b/10 §4).
+- 결정 선행: Gate 2 입력 목록 확정, B3~B9 잔여 증거 종합.
+- DoD: 로컬 전 여정 PASS/NOT_RUN 표 완성. 검증: 로컬 실스택. Gate: Gate 2 공식 판정은 P7 말미/P8 진입 전 공식 기준대로 수행하며 이 단계 완료가 GO가 아니다.
+- Handoff: Gate 2 판정 자료와 P8 공급자별 인수 기준.
+
+**P8 — External Providers and Release**
+
+- Goal: 법률·PG 검토, 실제 외부 공급자 연동, 실기기·staging 검증, 운영·보안·정산 검증, 출시 준비.
+- Scope: 공급자별 어댑터·인수, 레거시 제거. Non-scope: Gate 미충족 상태의 활성화.
+- 선행: Gate 2 공식 판정, 프로비저닝·공급자별 승인. OD: OD-B7, OD-B17, OD-B20. Contract: PP-C-09, 10, 30 및 공급자 계약. Test: 공급자별 인수 테스트를 착수 전 신설한다(현재 T-PP 배정 없음).
+- 결정 선행: PG 선정·현금 보관 형태, 피해팀 지급 활성화, 운영 UNKNOWN 조회.
+- DoD: 공급자별 `PROVIDER_INTEGRATED`와 Gate별 PASS/FAIL 증거. 미충족 Gate는 GO로 표기하지 않는다. 검증: staging·실기기.
+- Handoff: 출시 체크리스트와 운영 인수.
 
 ## 5. 의존성 DAG 및 병렬 실행 계획
 

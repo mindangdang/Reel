@@ -1,6 +1,6 @@
 # P0-B 01. 도메인 모델 — ERD, Entity 생명주기, 제약
 
-> 정책 근거: 승인 44개([00 §4](00-design-overview.md)).
+> 정책 근거: 승인 50개([00 §4](00-design-overview.md), P0-C 갱신).
 > 기존 Entity 분류의 코드 근거는 [09-foundation-reuse-migration.md](09-foundation-reuse-migration.md).
 > 이 문서는 논리 모델이다. 물리 테이블명은 구현 단계(P2~P6)에서 확정하되,
 > 제약·불변식은 이 문서가 계약이다. migration은 작성하지 않는다.

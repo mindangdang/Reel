@@ -12,10 +12,47 @@
 > Phase 재번호 정본: **Phase 7 = 웹앱 정비, Phase 8 = Expo 모바일 제거**. 구 번호(7=Expo 제거)로 적힌 표는 이 문서에서 전부 8로 정정했다(04의 RM Target Phase 정정은 04 담당).
 > Wave 기반 실행 계획·작업 배분·진행 상태는 하위 실행 문서인 [06_EXECUTION_ROADMAP.md](06_EXECUTION_ROADMAP.md)가 관리한다. 제품 정책·기술 계약·Phase 완료 조건은 이 문서군이 정본이다.
 
-## 1. 원칙과 Phase 구성
+## 0. P0-C 통합: 신규 정책 migration 전략 (2026-12-25)
+
+> 기준선 main `04eae9a` (PR #114·#115·#116 병합). 승인 50개와
+> P0-B 설계를 반영한다. 아래 §1~§13의 Q11/Q12/Q13·크레딧 전제
+> 서술은 승인 이력이며, 충돌 범위에서는 이 절과
+> [01 §0](01_PRODUCT_SPEC.md), [03 §0](03_TARGET_ARCHITECTURE.md)가
+> 우선한다. 공식 Task 인수 기준과 Gate 조건은 완화하지 않는다.
+> 인수 기준 문구의 개정은 변경 근거와 승인 필요 여부를 기록한
+> 뒤에만 하며, P0-D 검증 이전에 공식 Gate 조건을 완화하지 않는다.
+
+- **Foundation 유지**: migration `.001`~`.016`은 수정하지 않는다.
+  신규 도메인은 `.017` 이후 forward migration으로 추가한다
+  (번호 예약 아님). 현금 결제 테이블은 크레딧 설계와 operation
+  공간을 공유하지 않는다.
+- **재사용·변경·대체**: 자산별 판정 정본은
+  [product-policy-delta/p0-b/09-foundation-reuse-migration.md](product-policy-delta/p0-b/09-foundation-reuse-migration.md)
+  (RETAIN_AS_IS 6 / RETAIN_WITH_ADAPTER 11 / MODIFY 7 /
+  SUPERSEDE 4 / DEFER 2)이며, 계약 처분은
+  [06-contract-supersession.md](product-policy-delta/06-contract-supersession.md)를
+  따른다. Foundation이 검증됐다는 이유로 신규 도메인까지 검증
+  완료로 처리하지 않는다.
+- **전환 경계**: 구 계약(team_condition 단일 행, 라운드·투표,
+  크레딧 예치)은 신규 계약 활성화 순서에 따라 writer를 차단하고,
+  기존 데이터는 Plan으로 이관하지 않으며 보존 후 삭제 정책은
+  OD-B8 결정 후 적용한다. `team_condition_state` 데이터 처분과
+  레거시 제거 조건은 각 단계 handoff에 기록한다.
+- **검증**: clean 설치, upgrade chain, Release isolation 마커
+  확장을 각 단계에서 수행한다. 기존 테스트 증거는 의미가 동일한
+  계약에 한해서만 승계한다. 현재 신규 도메인 검증은 전부
+  NOT_RUN이다.
+- **단계**: 실행 단계 P0~P8과 단계별 정의는
+  [06 §4.10](06_EXECUTION_ROADMAP.md)이 정본이다. R3(Credit)와
+  R4(자동 라운드) 구현은 보류·대체됐고 패턴만 흡수한다.
+- **blocker 유지**: SAFE-R2D-08, INV-R2A-01/02, RTD-02, R2
+  `LOCAL_COMPLETE` 미선언, PR #110 Draft 보존. Clean Baseline
+  프로비저닝·구 환경 종료·삭제는 별도 승인 대상이다.
+
+## 1. 원칙과 Phase 구성 (구정책 전제 포함)
 
 - 각 작업은 독립적으로 검증 가능한 PR 단위다. What(대상·목표 상태), How(구현 방식·계약 유지/변경 범위), Dependencies, Tests, Acceptance Criteria(PASS/FAIL 판정 가능), Rollback을 명시한다.
-- Team Formation과 Team Matching은 순차·독립 도메인이다(D-01/D-02). 개인별 투표는 유지하고 집계는 팀 찬성(Q11), 예치는 매칭 시작 시점(Q12), 약속은 배정 시 자동 성립(Q13)이다.
+- (구정책, §0으로 대체) Team Formation과 Team Matching은 순차·독립 도메인이다(D-01/D-02). 개인별 투표는 유지하고 집계는 팀 찬성(Q11), 예치는 매칭 시작 시점(Q12), 약속은 배정 시 자동 성립(Q13)이다.
 - Expo 모바일은 전환 완료까지 참조 구현으로 동결한다(D-07). 웹앱은 유입·소개·가입·체험·접근성 표면으로 유지·전환하는 별도 트랙이다(D-09, F-61/F-63).
 - **Clean Baseline(Strategy B) 채택은 OD-23으로 승인·확정됐다**(2026-12-20 Owner 결정, A12 Gate 1에서 기록: [phase2a/integration/strategy-comparison.md](phase2a/integration/strategy-comparison.md)). 아래 2B/2C를 Strategy B 전제로 수행한다. 단 신규 Supabase 프로비저닝 실행(2C-01 착수 전)과 기존 환경 종료·데이터 삭제(8-4 전)는 별도 Owner 승인 대상이며 아직 승인되지 않았다. §1.1 Strategy A 대체 경로는 채택되지 않은 대안의 역사 기록으로 유지한다.
 - Phase 2C는 공통 백엔드 기반 골격과 검증된 재사용 로직 구축에 집중한다. 모든 신규 기능의 백엔드를 선행 구현하지 않으며, 2C-03/2C-04의 인수 기준은 골격(테이블+불변식 테스트)까지로 한정하고 액션 구현은 해당 슬라이스에서 한다.

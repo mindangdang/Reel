@@ -791,3 +791,61 @@ PP-OD-05 피해팀 분배는 방향만 승인되고 법률·PG 검토 후 확정
 04 문서 §4에 분리했다. 기존 승인 기록은 삭제하지 않으며, 자동 라운드·6시간 묵시
 동의·크레딧 escrow와의 대체 관계는 §16과 P0-A 분류 문서를 따른다. Gate GO 선언이
 아니며 기술 계약 재설계는 P0-B, 정본 통합은 P0-C다.
+
+## 18. P0-B 기술 설계 처분과 P0-C 정본 통합 (2026-12-25)
+
+> 기준선 main `04eae9a` (PR #114·#115·#116 병합). 기존 승인
+> 기록은 삭제하지 않는다. 이 절은 P0-B 설계 처분과 P0-C 통합
+> 기록이며 설계 동결, R2 `LOCAL_COMPLETE`, Gate GO 선언이 아니다.
+> 설계 동결 여부는 P0-D 독립 검증이 판단한다.
+
+### 18.1 승인 선택 총 50개
+
+P0-A.1 승인 36개(§17), P0-B 착수 추가 승인 8개, P0-C 착수 추가
+승인 6개(OD-B1~B6)를 합쳐 총 50개다. 레지스트리 정본은
+[product-policy-delta/04-owner-technical-decisions.md](../../product-policy-delta/04-owner-technical-decisions.md)
+§0~§0.2이며, 추적표는
+[p0-b/00](../../product-policy-delta/p0-b/00-design-overview.md) §4다.
+PP-OD-05 피해팀 분배만 방향 승인 + EXTERNAL_REVIEW_PENDING이다.
+
+### 18.2 Architecture Decision AD-01~12
+
+모듈러 모놀리스, Plan 신규 Entity, 동의 완료 시 임시 예약,
+현금 결제 신규 도메인, provider-neutral PG 포트와 지급
+fail-closed, 규칙 기반 랭킹, 당사자 전용 인가, 일상 공유의
+답변 형태 편입, AI 사진 표시·인증 사진 분리, 성별 hard filter
+양측 충족, READ COMMITTED+lock order+제약, forward migration만.
+요지는 [03 §0.1](../../03_TARGET_ARCHITECTURE.md), 대안 비교는
+[p0-b/00](../../product-policy-delta/p0-b/00-design-overview.md) §3.
+
+### 18.3 PP-TD-01~16 처분
+
+처분 정본은 [p0-b/11](../../product-policy-delta/p0-b/11-open-decisions.md)
+§3이다. 요지: PP-TD-01 S1·S2 SUPERSEDE·S3~S7 MODIFY, PP-TD-02
+Plan 신규 Entity, PP-TD-03 dedupe·성립 TX, PP-TD-04 탐색 인가·
+사진 발급, PP-TD-05 규칙 랭킹, PP-TD-06 결제 포트·대사,
+PP-TD-07 참석 증거·판정 분리, PP-TD-08 채팅 서버 강제,
+PP-TD-09 질문 쿼터·인가, PP-TD-10 호감·애프터 상태 모델,
+PP-TD-11 알림 공개 필드, PP-TD-12 차단 cascade, PP-TD-13
+journal·receipt(TTL은 OD-B19), PP-TD-14 PP-C 신설과 구 ID 대응표
+(P0-C 이행), PP-TD-15 Baseline 재선별 경계, PP-TD-16 검증 계층 분리.
+
+### 18.4 기존·신규 계약 대응과 supersede 범위
+
+기존 C-01~C-71 처분(RETAIN 37 / MODIFY 20 / SUPERSEDE 12 /
+DEFER 2)과 D-02·D-08·Q11·Q12·Q13·S1~S7·Round/Ballot/ASSIGN·
+Credit/Hold/balance_wait·team_condition_state·Moment/일상 공유·
+Friendship·Group·B4·B9 대응 정본은
+[product-policy-delta/06-contract-supersession.md](../../product-policy-delta/06-contract-supersession.md)다.
+의미가 바뀐 계약은 PP-C-01~34로 신설했고 기존 ID에 덮어쓰지
+않았다. 기존 검증 증거는 의미가 동일한 계약에만 승계한다.
+
+### 18.5 미해결 OD와 단계별 결정 시점
+
+OD-B1~B25 전수 대조와 결정 일정 정본은
+[p0-b/11](../../product-policy-delta/p0-b/11-open-decisions.md) §5다.
+BLOCKING_NOW는 OD-B7(지급 활성화), OD-B18(SAFE-R2D-08·
+INV-R2A-01/02), OD-B25(btree_gist, P3 착수 전)이다. R-04/GAP-027은
+"레거시 결제 경로와 신규 PG 경로의 분리 및 정산 기록 정합성"으로
+명제 재정을 제안하되 폐쇄 선언이 아니며 Owner 승인 전 증거
+기준을 확정하지 않는다.

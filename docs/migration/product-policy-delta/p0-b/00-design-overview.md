@@ -7,6 +7,8 @@
 > P0-B 착수 시 추가 승인 8개 + Owner 추가 지시(일상 공유의 질문 편입)
 > = 총 44개 승인 선택. 추가 8개와 추가 지시는
 > [04 §0.1](../04-owner-technical-decisions.md)에 레지스트리로 기록했다.
+> P0-C 갱신: P0-C 착수 추가 승인 6개(OD-B1~B6)를 더해 총 50개이며
+> [04 §0.2](../04-owner-technical-decisions.md)가 정본이다.
 > PR #110은 Draft로 보존하며 이 설계는 R2 판정을 단정하지 않는다.
 > 외부 공급자 실제 연동·원격 배포는 R8/P8 상당 승인 단계 전까지 금지한다.
 
@@ -14,7 +16,7 @@
 
 | 문서 | 내용 | 주로 답하는 질문 |
 |---|---|---|
-| [00-design-overview.md](00-design-overview.md) | 이 문서. 추적표, 아키텍처 결정과 대안 | 정책 44개가 어디에 반영됐는가 |
+| [00-design-overview.md](00-design-overview.md) | 이 문서. 추적표, 아키텍처 결정과 대안 | 정책 50개가 어디에 반영됐는가 |
 | [01-domain-model.md](01-domain-model.md) | 도메인 경계, ERD, Entity 생명주기, 제약 | 무엇을 저장하는가 |
 | [02-plan-discovery-matching.md](02-plan-discovery-matching.md) | Plan·Discovery·Application/Consent 상태머신 | 어떻게 만나게 되는가 |
 | [03-reservation-concurrency.md](03-reservation-concurrency.md) | 예약 불변식, lock order, interleaving | 동시성에서 무엇이 깨지지 않는가 |
@@ -99,12 +101,12 @@ Expo/RN: 동결 참조 구현. 신규 UI/UX 기준으로 사용하지 않는다.
 | AD-06 | 추천은 규칙 기반 하드 필터 + 결정적 유사도 랭킹. ML 모델 도입 안 함 | 학습 기반 랭킹 | 초기 데이터 없음. 평가 방법·기대 효과를 입증할 수 없음. 입력 경계와 로그만 설계해 후속 평가 가능하게 함 (02 §3.3) |
 | AD-07 | 질문·답변·호감은 당사자 전용 인가를 DB 술어로 강제. 팀 내부 공개 원칙을 승계하지 않음 | 팀 단위 열람 | PP-OD-09-S3, 11-S2가 당사자 전용. 투영(projection) 규칙을 계약에 명시 (05, 06, 08) |
 | AD-08 | 일상 공유는 독립 기능으로 복원하지 않고 질문 답변의 한 형태(answer_kind)로만 편입 | Moment/피드 부활, 편입 거부 | PP-OD-24-S1 영구 폐기 + Owner 추가 지시. 쿼터·1회 답변·당사자 전용을 그대로 적용 (05 §3) |
-| AD-09 | AI 생성 프로필 사진은 표시 메타데이터와 함께 허용하되 인증·얼굴 확인 사진과 저장·인가를 분리. 실제 사진 최소 요구는 Owner 결정으로 분리 | AI 사진 금지, 무표시 허용 | PP-OD-14-S2 B. 표시 신뢰성과 최소 실제 사진은 11 문서 경계 조건 |
-| AD-10 | 성별 조건은 hard filter로 적용하고 상호 조건(양쪽 모두 통과)을 요구 | 소프트 랭킹 신호, 단방향 필터 | PP-OD-08-S1 A. 단방향이면 조건을 건 팀이 원치 않는 상대에게 노출됨. 구성 단위는 11 문서에서 분석 |
+| AD-09 | AI 생성 프로필 사진은 표시 메타데이터와 함께 허용하되 인증·얼굴 확인 사진과 저장·인가를 분리. 실제 사진 최소 1장은 OD-B3 A로 확정 (P0-C) | AI 사진 금지, 무표시 허용 | PP-OD-14-S2 B. 표시 신뢰성과 최소 실제 사진은 11 문서 경계 조건 |
+| AD-10 | 성별 조건은 hard filter로 적용하고 상호 조건(양쪽 모두 통과)을 요구 | 소프트 랭킹 신호, 단방향 필터 | PP-OD-08-S1 A. 단방향이면 조건을 건 팀이 원치 않는 상대에게 노출됨. 구성 단위는 Plan별 상대 팀 구성·양측 충족으로 OD-B4 A 확정 (P0-C) |
 | AD-11 | 동시성은 READ COMMITTED + canonical lock order + UNIQUE/EXCLUDE 제약의 삼중 방어. SERIALIZABLE 전면 적용 안 함 | SERIALIZABLE 기본, 애플리케이션 락만 | 제약이 최종 방어선이면 격리 수준 상향 없이 불변식 유지 가능. 직렬화 실패 재시도 폭증 회피 (03 §4) |
 | AD-12 | 기존 migration `.001`–`.016`은 수정하지 않고 forward migration으로만 확장. Clean Baseline 재선별은 P0-C/P1 경계 유지 | 기존 migration 수정, baseline 즉시 재구축 | AGENTS.md 규칙(적용된 migration 수정 금지)과 OD-23 승인 경계. 09 §5 |
 
-## 4. 승인 정책 44개 추적표
+## 4. 승인 정책 50개 추적표 (P0-B 44개 + P0-C 추가 6개)
 
 상태 표기는 [04 §0](../04-owner-technical-decisions.md)의
 `APPROVED` / `EXTERNAL_REVIEW_PENDING`을 따르고, 추가 8개는
@@ -159,7 +161,14 @@ Expo/RN: 동결 참조 구현. 신규 UI/UX 기준으로 사용하지 않는다.
 | 43 | PP-OD-14-S2 | B | AI 생성 프로필 사진 별도 표시 후 허용 | 02 §3.4, 08 §3.3 |
 | 44 | PP-OD-08-S1 | A | 선택한 성별 조건을 필수 필터(hard filter)로 적용 | 02 §3.2 |
 
-Owner 추가 지시(일상 공유의 질문 편입)는 승인 선택 44개와 별도로
+| 45 | OD-B1 | A | 환불 유예는 만남 시작까지만 (`grace_until` 캡) | 04 §5 |
+| 46 | OD-B2 | A | 결제 최소 잔여 15분, 기한 캡 | 04 §3.2 |
+| 47 | OD-B3 | A | 실제 사진 최소 1장, AI 표시 추가만, AI-only 금지 | 02 §3.4 |
+| 48 | OD-B4 | A | Plan별 상대 팀 성별 구성, 양측 충족 hard filter | 02 §3.2 |
+| 49 | OD-B5 | A | 호감 창 쌍 기준 +30분 ~ 종료 후 7일 | 06 §3.1 |
+| 50 | OD-B6 | B | Group 유지 투표 종료 후 24시간, 전원 동의만 유지 | 07 §2 |
+
+Owner 추가 지시(일상 공유의 질문 편입)는 승인 선택과 별도로
 05 §3에 설계하고, 기존 코드 재사용 조사는 05 §3.3과 09 문서에 기록했다.
 추가 지시와 기존 정책의 충돌은 발견되지 않았다. 단, 일상 공유형 답변의
 미디어 보존·신고 증거 정책은 질문 정책과 동일하게 적용하며 별도
@@ -192,7 +201,7 @@ meeting 상태를 하나의 enum으로 합치지 않는다 (01 §4, 02 §4).
 
 ## 6. 검증과 미해결의 위치
 
-- 핵심 불변식 INV-PP-01~16과 테스트 연결은 [10-verification-matrix.md](10-verification-matrix.md).
+- 핵심 불변식 INV-PP-01~18과 테스트 연결은 [10-verification-matrix.md](10-verification-matrix.md).
   이 단계에서 실행한 테스트는 없으며 전부 `NOT_RUN`이다.
 - 미해결 사항은 [11-open-decisions.md](11-open-decisions.md)에
   `RESOLVED_TECHNICAL` / `OWNER_DECISION_REQUIRED` /
