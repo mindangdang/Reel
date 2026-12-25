@@ -603,7 +603,7 @@ private struct ServerMeTab: View {
                 }
 
                 Section {
-                    Toggle(tr("후보에게 프로필 사진 공개"),
+                    Toggle(tr("미팅 상대에게 프로필 사진 공개"),
                            isOn: Binding(get: { profile?.candidatePhotoDisclosure ?? false },
                                          set: onToggleDisclosure))
                         .tint(ReelBrand.accent)
@@ -614,7 +614,7 @@ private struct ServerMeTab: View {
                         Button(tr("이전 공개 설정 확인")) { onConfirmDisclosure() }
                     }
                     if profile?.candidatePhotoDisclosure == false {
-                        Text(tr("공개 설정이 꺼져 있으면 매칭할 수 없어요."))
+                        Text(tr("꺼져 있으면 상대 팀 탐색과 미팅 신청을 할 수 없어요. 팀원과 초대 관계에서는 그대로 보여요."))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
