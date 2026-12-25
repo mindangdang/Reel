@@ -22,6 +22,9 @@ actor DemoPlanService: PlanService {
     private var planReceipts: [UUID: PlanSummary] = [:]
     private var applicationReceipts: [UUID: ApplicationDetail] = [:]
 
+    /// Interim mock catalog; the server catalog table (.018) will
+    /// confirm the final code set + labels in the handoff. Keep
+    /// this the single replaceable definition.
     static let catalog: [ActivityOption] = [
         ActivityOption(id: "meal", label: "밥"),
         ActivityOption(id: "coffee", label: "카페"),
@@ -64,7 +67,7 @@ actor DemoPlanService: PlanService {
                 activityCodes: ["coffee", "walk"], activityTitles: ["카페", "산책"],
                 startsAt: now.addingTimeInterval(2 * 24 * 3600),
                 endsAt: now.addingTimeInterval(2 * 24 * 3600 + 3 * 3600),
-                regionLabel: "연남동", genderConditionLabel: "상대 팀 구성 제한 없음",
+                regionLabel: "마포구", genderConditionLabel: "상대 팀 구성 제한 없음",
                 genderCompositions: [], version: 1, publishRequested: true,
                 publishApproval: .approved,
                 myPublishApproval: .consented, updatedAt: now),
@@ -73,7 +76,7 @@ actor DemoPlanService: PlanService {
                 activityCodes: ["culture"], activityTitles: ["전시·영화"],
                 startsAt: now.addingTimeInterval(5 * 24 * 3600),
                 endsAt: now.addingTimeInterval(5 * 24 * 3600 + 4 * 3600),
-                regionLabel: "성수동", genderConditionLabel: "여성 1명·남성 1명 팀",
+                regionLabel: "성동구", genderConditionLabel: "여성 1명·남성 1명 팀",
                 genderCompositions: [["female", "male"]], version: 1,
                 publishRequested: true,
                 publishApproval: .awaitingPartner,
@@ -114,7 +117,7 @@ actor DemoPlanService: PlanService {
         let seeded: [ApplicationDetail] = [
             ApplicationDetail(
                 summary: summary("21", .received, .consenting, "연남 산책단",
-                                 snapshot(days: 2, region: "연남동",
+                                 snapshot(days: 2, region: "마포구",
                                           activities: ["카페", "산책"], digest: "demo-digest-21"),
                                  mine: .pending,
                                  consentDeadline: now.addingTimeInterval(20 * 3600)),
@@ -122,7 +125,7 @@ actor DemoPlanService: PlanService {
                 opponentProgress: .inProgress, reservation: nil),
             ApplicationDetail(
                 summary: summary("22", .sent, .applied, "성수 전시회",
-                                 snapshot(days: 5, region: "성수동",
+                                 snapshot(days: 5, region: "성동구",
                                           activities: ["전시·영화"], digest: "demo-digest-22"),
                                  mine: .consented,
                                  consentDeadline: now.addingTimeInterval(22 * 3600)),
@@ -134,7 +137,7 @@ actor DemoPlanService: PlanService {
                 opponentProgress: .inProgress, reservation: nil),
             ApplicationDetail(
                 summary: summary("23", .received, .paymentPending, "망원 러닝크루",
-                                 snapshot(days: 3, region: "망원동",
+                                 snapshot(days: 3, region: "마포구",
                                           activities: ["러닝", "카페"], digest: "demo-digest-23"),
                                  mine: .consented,
                                  paymentDeadline: now.addingTimeInterval(42 * 60)),
@@ -148,7 +151,7 @@ actor DemoPlanService: PlanService {
                     state: .tentative, expiresAt: now.addingTimeInterval(42 * 60))),
             ApplicationDetail(
                 summary: summary("24", .sent, .declined, "홍대 밴드부",
-                                 snapshot(days: 4, region: "홍대",
+                                 snapshot(days: 4, region: "마포구",
                                           activities: ["공연"], digest: "demo-digest-24"),
                                  mine: .consented),
                 myTeamConsents: [
@@ -181,10 +184,10 @@ actor DemoPlanService: PlanService {
             ("한강 피크닉", "돗자리와 보드게임", ["picnic", "boardgame"], "여의도", 2),
             ("을지로 맛집탐험", "노포 투어 중", ["meal", "drinks"], "을지로", 3),
             ("북촌 사진산책", "필름 카메라 들고 걸어요", ["photo", "walk"], "북촌", 3),
-            ("연남 산책단", "주말마다 연남동 골목을 걸어요", ["coffee", "walk"], "연남동", 4),
-            ("성수 전시회", "전시 보고 커피 마시는 팀", ["culture", "coffee"], "성수동", 5),
-            ("망원 러닝크루", "한강 러닝 후 브런치", ["running", "coffee"], "망원동", 6),
-            ("홍대 밴드부", "공연 보러 다녀요", ["performance", "drinks"], "홍대", 7),
+            ("연남 산책단", "주말마다 연남동 골목을 걸어요", ["coffee", "walk"], "마포구", 4),
+            ("성수 전시회", "전시 보고 커피 마시는 팀", ["culture", "coffee"], "성동구", 5),
+            ("망원 러닝크루", "한강 러닝 후 브런치", ["running", "coffee"], "마포구", 6),
+            ("홍대 밴드부", "공연 보러 다녀요", ["performance", "drinks"], "마포구", 7),
         ]
         return teams.enumerated().map { index, team in
             DiscoveryCard(

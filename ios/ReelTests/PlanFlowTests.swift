@@ -35,7 +35,7 @@ final class PlanFlowTests: XCTestCase {
         PlanInput(activityCodes: [activity],
                   startsAt: Date().addingTimeInterval(3 * 24 * 3600),
                   endsAt: Date().addingTimeInterval(3 * 24 * 3600 + 2 * 3600),
-                  regionLabel: "연남동", genderCompositions: [])
+                  regionLabel: "마포구", genderCompositions: [])
     }
 
     // MARK: Plan list / publish cap
@@ -141,18 +141,18 @@ final class PlanFlowTests: XCTestCase {
             planId: UUID(), teamName: "느린 팀", teamIntro: nil, members: [],
             activityCodes: ["coffee"], activityTitles: ["카페"],
             startsAt: Date(), endsAt: Date(),
-            regionLabel: "연남동",
+            regionLabel: "마포구",
             termsPreview: TermsSnapshot(startsAt: Date(), endsAt: Date(),
-                                        regionLabel: "연남동",
+                                        regionLabel: "마포구",
                                         activityTitles: ["카페"],
                                         depositAmountKRW: 10_000, digest: "slow"))
         let fast = DiscoveryCard(
             planId: UUID(), teamName: "빠른 팀", teamIntro: nil, members: [],
             activityCodes: ["walk"], activityTitles: ["산책"],
             startsAt: Date(), endsAt: Date(),
-            regionLabel: "연남동",
+            regionLabel: "마포구",
             termsPreview: TermsSnapshot(startsAt: Date(), endsAt: Date(),
-                                        regionLabel: "연남동",
+                                        regionLabel: "마포구",
                                         activityTitles: ["산책"],
                                         depositAmountKRW: 10_000, digest: "fast"))
         stub.discoveryHandler = { filter in
@@ -265,7 +265,7 @@ final class PlanFlowTests: XCTestCase {
             id: UUID(), teamId: teamId, status: .draft,
             activityCodes: ["coffee"], activityTitles: ["카페"],
             startsAt: Date().addingTimeInterval(86_400),
-            endsAt: Date().addingTimeInterval(90_000), regionLabel: "연남동",
+            endsAt: Date().addingTimeInterval(90_000), regionLabel: "마포구",
             genderConditionLabel: "제한 없음", genderCompositions: [], version: 1,
             publishRequested: false,
             publishApproval: .awaitingPartner, myPublishApproval: .pending,
@@ -337,6 +337,11 @@ final class PlanFlowTests: XCTestCase {
         var reversed = futureInput()
         reversed.endsAt = reversed.startsAt
         XCTAssertFalse(reversed.isSubmittable)
+        XCTAssertTrue(PlanInput.isValidRegionCode("마포구"))
+        XCTAssertTrue(PlanInput.isValidRegionCode("수원시"))
+        XCTAssertFalse(PlanInput.isValidRegionCode("연남동"))
+        XCTAssertFalse(PlanInput.isValidRegionCode("서울"))
+        XCTAssertFalse(PlanInput.isValidRegionCode("seoul-mapo"))
     }
 }
 

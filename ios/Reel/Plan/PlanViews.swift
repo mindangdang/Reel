@@ -574,11 +574,15 @@ struct ServerPlanEditorView: View {
         formationCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("어디서 만날까요?")).font(.headline)
-                TextField(tr("동네 이름 (예: 연남동)"), text: $region)
+                TextField(tr("지역 (예: 마포구)"), text: $region)
                     .disabled(locked)
                     .padding(12)
                     .background(Color.primary.opacity(0.05),
                                 in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                if !region.isEmpty, !PlanInput.isValidRegionCode(region) {
+                    Text(tr("마포구처럼 구·시·군 단위로 적어 주세요."))
+                        .font(.footnote).foregroundStyle(ReelBrand.warning)
+                }
                 Text(tr("정확한 장소는 미팅이 확정된 뒤 정해요."))
                     .font(.footnote).foregroundStyle(.secondary)
             }

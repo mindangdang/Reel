@@ -240,6 +240,10 @@ struct DiscoveryCard: Identifiable, Equatable, Sendable {
 /// photo disclosure, block, shared member, mutual gender condition,
 /// schedule conflict) are always server-enforced and are not part
 /// of this filter.
+/// Discovery narrowing. The confirmed contract adds a server
+/// `p_filter {activityCodes[], regionCodes[]}` (hard narrowing,
+/// cursor bound to the filter hash, epoch restart on change);
+/// until the adapter lands the client narrows loaded cards.
 struct DiscoveryFilter: Equatable, Sendable {
     var activityCode: String?
     var regionLabel: String?
