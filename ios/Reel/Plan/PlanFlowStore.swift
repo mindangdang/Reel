@@ -36,6 +36,7 @@ final class PlanFlowStore {
         var failure: FormationFailure?
         var isLoading = false
         var hasLoaded = false
+        var eligibility: DiscoveryEligibility?
         var hasMore: Bool { nextCursor != nil }
     }
 
@@ -77,6 +78,9 @@ final class PlanFlowStore {
     private(set) var applicationDetails: [UUID: ApplicationDetail] = [:]
     private(set) var applicationDetailFailures: [UUID: FormationFailure] = [:]
     private(set) var discovery = DiscoveryState()
+    /// Photo bytes by photoId, issued through the re-authorizing
+    /// Edge; purged with the session, never persisted.
+    private(set) var photoData: [UUID: Data] = [:]
 
     private var busySlots: [String: Int] = [:]
     private var unknownSlots: Set<String> = []
@@ -104,6 +108,7 @@ final class PlanFlowStore {
         applicationDetails = [:]
         applicationDetailFailures = [:]
         discovery = DiscoveryState()
+        photoData = [:]
         discoverySequence += 1
         syncUnknownSlots()
     }
@@ -289,6 +294,7 @@ final class PlanFlowStore {
             guard generation() == epoch, discoverySequence == sequence else { return }
             discovery.cards = page.cards
             discovery.nextCursor = page.nextCursor
+            discovery.eligibility = page.eligibility
             discovery.isLoading = false
             discovery.hasLoaded = true
         } catch {
@@ -315,6 +321,7 @@ final class PlanFlowStore {
             let known = Set(discovery.cards.map(\.planId))
             discovery.cards += page.cards.filter { !known.contains($0.planId) }
             discovery.nextCursor = page.nextCursor
+            discovery.eligibility = page.eligibility ?? discovery.eligibility
             discovery.failure = nil
             discovery.isLoading = false
         } catch {
@@ -323,6 +330,32 @@ final class PlanFlowStore {
             discovery.failure = FormationFailure(error)
             discovery.isLoading = false
         }
+    }
+
+    /// Loads photo bytes through the re-authorizing Edge path.
+    /// Failure leaves the placeholder; a withdrawn photo simply
+    /// stops issuing (Decision 9) and is evicted from cache.
+    func loadPhoto(photoId: UUID, basisPlanId: UUID? = nil,
+                   opponentPlanId: UUID? = nil,
+                   applicationId: UUID? = nil) async {
+        guard photoData[photoId] == nil else { return }
+        let epoch = generation()
+        do {
+            let data = try await service.photoData(
+                photoId: photoId, basisPlanId: basisPlanId,
+                opponentPlanId: opponentPlanId,
+                applicationId: applicationId)
+            guard generation() == epoch else { return }
+            photoData[photoId] = data
+        } catch {
+            guard generation() == epoch else { return }
+            photoData[photoId] = nil
+        }
+    }
+
+    /// Inbox destination resolution: Plan identity -> owning team.
+    func resolvePlan(id: UUID) async throws -> PlanSummary {
+        try await service.plan(id: id)
     }
 
     // MARK: Application reads

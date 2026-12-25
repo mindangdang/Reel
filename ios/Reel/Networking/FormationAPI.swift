@@ -225,19 +225,37 @@ enum PreviewState: FormationStateEnum, Equatable, Hashable {
 }
 
 enum InboxDestinationKind: FormationStateEnum, Equatable, Hashable {
-    case invitation, invitationBatch, team, unknown(String)
+    case invitation, invitationBatch, team
+    /// Sprint 1 aggregates (handoff 13 §1): destinationId is the
+    /// Plan or Application identity; consent/reservation/meeting
+    /// events also land on the Application screen.
+    case plan, application, consent, reservation, meeting
+    case unknown(String)
     init(rawValue: String) {
         switch rawValue {
         case "invitation": self = .invitation
         case "invitation_batch": self = .invitationBatch
         case "team": self = .team
+        case "plan": self = .plan
+        case "application": self = .application
+        case "consent": self = .consent
+        case "reservation": self = .reservation
+        case "meeting": self = .meeting
         default: self = .unknown(rawValue)
         }
     }
     var rawValue: String {
         switch self {
         case .invitation: "invitation"; case .invitationBatch: "invitation_batch"
-        case .team: "team"; case .unknown(let v): v
+        case .team: "team"; case .plan: "plan"; case .application: "application"
+        case .consent: "consent"; case .reservation: "reservation"
+        case .meeting: "meeting"; case .unknown(let v): v
+        }
+    }
+    var isApplicationDestination: Bool {
+        switch self {
+        case .application, .consent, .reservation, .meeting: true
+        default: false
         }
     }
 }
@@ -937,6 +955,29 @@ struct FormationAPI: Sendable {
         try await client.rpc(name, body: body, bearer: try await tokenProvider(),
                              idempotencyKey: key, idempotencyParameter: "p_idempotency_key",
                              response: type)
+    }
+
+    /// Sprint 1 Plan/Discovery/Application RPCs (handoff 13). Same
+    /// envelope, journal key forwarding, and error mapping as
+    /// Formation; DTOs live in ServerPlanService.
+    func planRead<Body: Encodable, Response: Decodable>(
+        _ name: String, _ body: Body, _ type: Response.Type
+    ) async throws -> Response {
+        try await read(name, body, type)
+    }
+
+    func planMutate<Body: Encodable, Response: Decodable>(
+        _ name: String, _ body: Body, key: UUID, _ type: Response.Type
+    ) async throws -> Response {
+        try await mutate(name, body, key: key, type)
+    }
+
+    /// Re-authorizing photo Edge with relation query items
+    /// (discovery basis/opponent Plan, or application). Returns
+    /// bytes plus the server `x-photo-kind` header.
+    func planPhoto(queryItems: [URLQueryItem]) async throws -> (Data, String?) {
+        try await client.profilePhotoEdge(queryItems: queryItems,
+                                          bearer: try await tokenProvider())
     }
 
     // Invitation

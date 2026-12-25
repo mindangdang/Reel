@@ -107,7 +107,7 @@ final class FormationHomeStore {
         let generationBox = self.generationBox
         self.planFlow = PlanFlowStore(
             runner: runner, defaults: defaults,
-            service: PlanBuild.makeService(),
+            service: ServerPlanService(api: api),
             generation: { generationBox.generation })
         flowStorage = FormationFlowStore(home: self)
     }
@@ -340,6 +340,11 @@ final class FormationHomeStore {
                 batch.invitations.contains { $0.invitationId == event.destinationId }
             }
             return known ? .available : .unavailable
+        case .plan, .application, .consent, .reservation, .meeting:
+            // The destination screen re-queries the server
+            // projection and fails closed there; the inbox relation
+            // itself was already authorized server-side.
+            return .available
         case .unknown:
             return .unavailable
         }

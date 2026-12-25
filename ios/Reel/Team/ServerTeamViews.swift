@@ -51,9 +51,9 @@ struct ServerTeamDetailView: View {
             } else if let team {
                 partnerCard(team)
                 profileCard(team)
-                #if DEBUG || REEL_DEMO
+                // Real backend path (ServerPlanService); the mock
+                // fixture never reaches Release.
                 planCard(team)
-                #endif
                 conditionCard(team)
                 if partnerUserRef(team) != nil { safetyCard(team) }
                 leaveCard

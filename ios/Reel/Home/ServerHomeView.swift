@@ -402,6 +402,11 @@ struct ServerNoticesView: View {
                 case .invitation:
                     ServerInviteRespondView(store: store,
                                             invitationId: event.destinationId)
+                case .plan:
+                    ServerPlanInboxView(store: store, planId: event.destinationId)
+                case .application, .consent, .reservation, .meeting:
+                    ServerApplicationInboxView(store: store,
+                                               applicationId: event.destinationId)
                 case .unknown:
                     ContentUnavailableView(tr("더 이상 이용할 수 없어요"),
                                            systemImage: "bell.slash")
@@ -512,6 +517,18 @@ private struct ServerNoticeRow: View {
         case "formation.team.condition_saved": tr("약속 조건이 올라왔어요")
         case "formation.team.condition_approved": tr("약속 조건이 정해졌어요")
         case "formation.team.condition_rejected": tr("약속 조건을 다시 정해 주세요")
+        case "plan.publish_requested": tr("약속 공개 승인이 필요해요")
+        case "plan.published": tr("약속이 공개됐어요")
+        case "plan.approved": tr("팀원이 약속을 승인했어요")
+        case "plan.updated": tr("약속 조건이 바뀌었어요")
+        case "plan.paused": tr("약속 공개가 멈췄어요")
+        case "plan.closed": tr("약속이 마무리됐어요")
+        case "application.received": tr("미팅 신청이 왔어요")
+        case "application.created": tr("미팅 신청을 보냈어요")
+        case "application.decided": tr("미팅 신청 결과가 나왔어요")
+        case "application.consent_complete": tr("전원 동의했어요")
+        case "application.reconsent_required": tr("조건이 바뀌어 다시 동의가 필요해요")
+        case "reservation.acquired": tr("임시 예약이 잡혔어요")
         default: tr("새 알림이 있어요")
         }
     }

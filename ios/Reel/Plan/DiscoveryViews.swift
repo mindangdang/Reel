@@ -1,8 +1,8 @@
 import SwiftUI
 
 // S1-C Discovery: scrollable opponent-team cards for one basis Plan.
-// Hard filters are server-enforced; the client only narrows by the
-// activity/region chips the user picks and renders the projection.
+// Hard filters are server-enforced; activity/region chips are the
+// server `p_filter` narrowing (cursor restarts on change).
 // AI-generated photos always carry a visible label (PP-OD-14-S2).
 
 struct ServerDiscoveryView: View {
@@ -14,14 +14,7 @@ struct ServerDiscoveryView: View {
 
     private var flow: PlanFlowStore { store.planFlow }
     private var discovery: PlanFlowStore.DiscoveryState { flow.discovery }
-    /// Contract discovery has no filter parameters; chips narrow
-    /// the already-loaded cards locally.
-    private var visibleCards: [DiscoveryCard] {
-        discovery.cards.filter { card in
-            (filter.activityCode.map { card.activityCodes.contains($0) } ?? true)
-                && (filter.regionLabel.map { card.regionLabel == $0 } ?? true)
-        }
-    }
+    private var visibleCards: [DiscoveryCard] { discovery.cards }
 
     var body: some View {
         FormationScreen {
@@ -64,24 +57,31 @@ struct ServerDiscoveryView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 chip(title: tr("전체"), selected: filter == .none) {
-                    filter = .none
+                    applyFilter(.none)
                 }
                 ForEach(basisPlan.activityCodes.indices, id: \.self) { index in
                     let code = basisPlan.activityCodes[index]
                     let title = index < basisPlan.activityTitles.count
                         ? basisPlan.activityTitles[index] : code
                     chip(title: title, selected: filter.activityCode == code) {
-                        filter = DiscoveryFilter(activityCode: code, regionLabel: nil)
+                        applyFilter(DiscoveryFilter(activityCode: code, regionLabel: nil))
                     }
                 }
-                chip(title: basisPlan.regionLabel,
-                     selected: filter.regionLabel == basisPlan.regionLabel) {
-                    filter = DiscoveryFilter(activityCode: nil,
-                                             regionLabel: basisPlan.regionLabel)
+                if !basisPlan.anywhere {
+                    chip(title: basisPlan.regionLabel,
+                         selected: filter.regionLabel == basisPlan.regionLabel) {
+                        applyFilter(DiscoveryFilter(activityCode: nil,
+                                                    regionLabel: basisPlan.regionLabel))
+                    }
                 }
             }
             .padding(.horizontal, 2)
         }
+    }
+
+    private func applyFilter(_ newFilter: DiscoveryFilter) {
+        filter = newFilter
+        Task { await flow.loadDiscovery(basisPlanId: basisPlan.id, filter: newFilter) }
     }
 
     private func chip(title: String, selected: Bool,
@@ -101,6 +101,32 @@ struct ServerDiscoveryView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    private func eligibilityText(_ eligibility: DiscoveryEligibility) -> String {
+        var lines: [String] = []
+        for reason in eligibility.myReasons {
+            lines.append(switch reason {
+            case "PASS_REQUIRED": tr("본인인증을 마치면 탐색할 수 있어요.")
+            case "FACE_VERIFICATION_REQUIRED": tr("얼굴 확인을 마치면 탐색할 수 있어요.")
+            case "PHOTO_DISCLOSURE_OFF": tr("미팅 상대에게 프로필 사진 공개를 켜면 탐색할 수 있어요.")
+            case "REAL_PHOTO_REQUIRED": tr("실제 사진이 한 장 이상 필요해요.")
+            case "UNDERAGE", "AGE_UNVERIFIED": tr("만 19세 이상만 탐색할 수 있어요.")
+            case "ACCOUNT_RESTRICTED": tr("계정 이용이 제한돼 탐색할 수 없어요.")
+            default: tr("프로필을 마저 채우면 탐색할 수 있어요.")
+            })
+        }
+        if !eligibility.teammateEligible {
+            lines.append(tr("팀원도 탐색 준비를 마쳐야 해요."))
+        }
+        for reason in eligibility.basisReasons {
+            lines.append(switch reason {
+            case "BASIS_PLAN_NOT_PUBLISHED": tr("약속이 공개되면 탐색할 수 있어요.")
+            case "BASIS_PLAN_EXPIRED": tr("약속 시간이 지나 탐색할 수 없어요.")
+            default: tr("팀 상태 때문에 탐색할 수 없어요.")
+            })
+        }
+        return lines.joined(separator: "\n")
+    }
+
     @ViewBuilder private var content: some View {
         if discovery.isLoading, discovery.cards.isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
@@ -109,7 +135,7 @@ struct ServerDiscoveryView: View {
             ContentUnavailableView {
                 Label(tr("이 조건의 팀이 아직 없어요"), systemImage: "person.2")
             } description: {
-                Text(tr("불러온 팀 안에서 골라 보는 중이에요. 전체를 보거나 팀을 더 불러와 보세요."))
+                Text(tr("다른 조건으로 둘러보거나 전체를 보세요."))
             }
         } else if discovery.cards.isEmpty {
             if discovery.failure != nil {
@@ -126,6 +152,12 @@ struct ServerDiscoveryView: View {
                     }
                     .buttonStyle(.bordered)
                 }
+            } else if let eligibility = discovery.eligibility, !eligibility.eligible {
+                ContentUnavailableView {
+                    Label(tr("탐색을 시작할 준비가 필요해요"), systemImage: "person.crop.circle.badge.checkmark")
+                } description: {
+                    Text(eligibilityText(eligibility))
+                }
             } else {
                 ContentUnavailableView {
                     Label(tr("아직 맞는 팀이 없어요"), systemImage: "person.2")
@@ -135,7 +167,8 @@ struct ServerDiscoveryView: View {
             }
         } else {
             ForEach(visibleCards) { card in
-                DiscoveryCardView(card: card) { profileCard = card }
+                DiscoveryCardView(store: store, basisPlanId: basisPlan.id,
+                                  card: card) { profileCard = card }
             }
             if discovery.failure != nil {
                 failureRow { Task { await flow.loadMoreDiscovery() } }
@@ -156,17 +189,27 @@ struct ServerDiscoveryView: View {
 }
 
 private struct DiscoveryCardView: View {
+    @Bindable var store: FormationHomeStore
+    let basisPlanId: UUID
     let card: DiscoveryCard
     let onOpen: () -> Void
+
+    private func facePhoto(_ member: DiscoveryMember?) -> UIImage? {
+        guard let photoId = member?.photos.first?.id,
+              let data = store.planFlow.photoData[photoId] else { return nil }
+        return UIImage(data: data)
+    }
 
     var body: some View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 14) {
                     FacePair(size: 60) {
-                        MemberFace(member: card.members.first, size: $0)
+                        MemberFace(member: card.members.first, size: $0,
+                                   photo: facePhoto(card.members.first))
                     } front: { size in
-                        MemberFace(member: card.members.dropFirst().first, size: size)
+                        MemberFace(member: card.members.dropFirst().first, size: size,
+                                   photo: facePhoto(card.members.dropFirst().first))
                     }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(card.teamName).font(.headline).lineLimit(1)
@@ -196,19 +239,28 @@ private struct DiscoveryCardView: View {
         .foregroundStyle(.primary)
         .accessibilityElement(children: .combine)
         .accessibilityHint(tr("팀 프로필 보기"))
+        .task {
+            for member in card.members {
+                if let photoId = member.photos.first?.id {
+                    await store.planFlow.loadPhoto(
+                        photoId: photoId, basisPlanId: basisPlanId,
+                        opponentPlanId: card.planId)
+                }
+            }
+        }
     }
 }
 
 /// Member avatar with the mandatory AI label when any projected
-/// photo is AI-generated. Photo bytes arrive through the
-/// re-authorizing photo path once the backend contract lands; until
-/// then the placeholder face renders and the label still shows.
+/// photo is AI-generated. Bytes come through the re-authorizing
+/// Edge path; the placeholder renders until they arrive.
 struct MemberFace: View {
     let member: DiscoveryMember?
     let size: CGFloat
+    var photo: UIImage? = nil
 
     var body: some View {
-        TeamFace(photo: nil, size: size)
+        TeamFace(photo: photo, size: size)
             .overlay(alignment: .bottom) {
                 if member?.photos.contains(where: { $0.kind.requiresAILabel }) == true {
                     Text(tr("AI 포함"))
@@ -337,7 +389,10 @@ struct DiscoveryTeamProfileView: View {
         formationCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 14) {
-                    MemberFace(member: member, size: 60)
+                    MemberFace(member: member, size: 60,
+                               photo: member.photos.first.flatMap {
+                                   flow.photoData[$0.id].flatMap(UIImage.init(data:))
+                               })
                     VStack(alignment: .leading, spacing: 3) {
                         Text(member.nickname).font(.headline)
                         Text(memberMeta(member))
@@ -353,15 +408,30 @@ struct DiscoveryTeamProfileView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 ForEach(member.photos) { photo in
-                    HStack(spacing: 8) {
-                        Image(systemName: photo.kind.requiresAILabel
-                              ? "wand.and.stars" : "person.crop.rectangle")
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
+                    HStack(spacing: 10) {
+                        if let data = flow.photoData[photo.id],
+                           let image = UIImage(data: data) {
+                            Image(uiImage: image)
+                                .resizable().scaledToFill()
+                                .frame(width: 56, height: 56)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .accessibilityHidden(true)
+                        } else {
+                            Image(systemName: photo.kind.requiresAILabel
+                                  ? "wand.and.stars" : "person.crop.rectangle")
+                                .foregroundStyle(.secondary)
+                                .frame(width: 56, height: 56)
+                                .accessibilityHidden(true)
+                        }
                         Text(photoLabel(photo.kind))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
+                    .task {
+                        await flow.loadPhoto(photoId: photo.id,
+                                             basisPlanId: basisPlan.id,
+                                             opponentPlanId: card.planId)
+                    }
                 }
             }
         }

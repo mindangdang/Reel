@@ -289,6 +289,51 @@ struct FoundationAPIClient: Sendable {
         return data
     }
 
+    /// Photo Edge GET with relation query items; the Edge
+    /// re-authorizes on every request and returns bytes with an
+    /// `x-photo-kind` header. Signed URLs never exist.
+    func profilePhotoEdge(queryItems: [URLQueryItem],
+                          bearer: String) async throws -> (Data, String?) {
+        guard bearer.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil,
+              var components = URLComponents(url: environment.baseURL.appendingPathComponent("functions/v1/profile-photo"), resolvingAgainstBaseURL: false)
+        else { throw FoundationAPIError.authentication }
+        components.queryItems = queryItems
+        guard let url = components.url else { throw FoundationAPIError.configuration }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+        request.setValue(environment.publicKey, forHTTPHeaderField: "apikey")
+        let data: Data
+        let raw: URLResponse
+        do {
+            try Task.checkCancellation()
+            (data, raw) = try await transport(request)
+            try Task.checkCancellation()
+        } catch is CancellationError { throw CancellationError() }
+        catch let error as URLError where error.code == .cancelled { throw CancellationError() }
+        catch { throw FoundationAPIError.transientTransport }
+        guard let http = raw as? HTTPURLResponse else { throw FoundationAPIError.invalidResponse }
+        if let error = try? FoundationJSON.decoder().decode(FoundationEnvelopeError.self, from: data) {
+            let code = Self.safeCode(error.error.code)
+            let status = Self.logicalStatus(code, fallback: http.statusCode)
+            if let seconds = error.error.retryAfterSeconds {
+                throw FoundationAPIError.retryAfter(code: code, status: status, seconds: max(seconds, 1))
+            }
+            throw FoundationAPIError.server(code: code, status: status)
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw FoundationAPIError.server(
+                code: http.statusCode == 401 ? "UNAUTHENTICATED" : "RESOURCE_NOT_FOUND",
+                status: http.statusCode)
+        }
+        let isPNG = data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10])
+        let isJPEG = data.starts(with: [255, 216, 255])
+        guard data.count <= 5 * 1024 * 1024, isPNG || isJPEG else {
+            throw FoundationAPIError.invalidResponse
+        }
+        return (data, http.value(forHTTPHeaderField: "x-photo-kind"))
+    }
+
     private static func logicalStatus(_ code: String, fallback: Int) -> Int {
         switch code {
         case "UNAUTHENTICATED", "SESSION_EXPIRED": 401

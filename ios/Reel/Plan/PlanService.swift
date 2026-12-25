@@ -3,14 +3,12 @@ import Foundation
 // Sprint 1 S1-C/E client boundary: Plan, Discovery, Application,
 // Consent and temporary Reservation.
 //
-// The physical API contract (RPC names, DTO schema, error codes) is
-// owned by the backend work (S1-B/D) and is NOT finalized yet; only
-// the logical contracts PP-C-01~08/11 exist. This file therefore
-// defines client-side projections and a service protocol, never wire
-// DTOs. Screens and the store depend only on this protocol: the
-// explicit mock fixture (Debug/Demo builds only)
-// drives development today, and the server adapter replaces it once
-// the backend contract is confirmed, without screen changes.
+// The physical API contract is fixed by handoff 13 (B-2~D-2
+// confirmed DTO/state/error). This file defines client-side
+// projections and a service protocol; wire DTOs live in
+// ServerPlanService. Screens and the store depend only on this
+// protocol: the server adapter is the production path, and the
+// explicit mock fixture (Debug/Demo builds only) drives tests.
 //
 // Sprint 1 Owner Decisions (2026-12-25) reflected here: publication
 // needs both teammates' explicit approval and a condition change
@@ -117,6 +115,11 @@ struct PlanSummary: Identifiable, Equatable, Sendable {
     /// approve; the server projection says where I stand).
     var myPublishApproval: MyConsentState
     var updatedAt: Date
+    /// Current version identity for publish/approve (contract
+    /// `version.versionId`); nil only in mock fixtures.
+    var versionId: UUID? = nil
+    /// Region is anywhere (contract `anywhere`, regionCode null).
+    var anywhere: Bool = false
 }
 
 /// Editor input. Only the shared slice of the plan is stored
@@ -244,17 +247,28 @@ struct DiscoveryCard: Identifiable, Equatable, Sendable {
     /// Derived terms shown before applying; the digest is submitted
     /// with the application as the applicant's explicit consent.
     var termsPreview: TermsSnapshot
+    var anywhere: Bool = false
     var id: UUID { planId }
+}
+
+/// Own-side discovery eligibility projection (handoff 13 §3):
+/// ineligibility is guidance, not an error. Teammate detail
+/// reasons are never projected.
+struct DiscoveryEligibility: Equatable, Sendable {
+    var eligible: Bool
+    var myReasons: [String]
+    var teammateEligible: Bool
+    var basisReasons: [String]
 }
 
 /// Client-chosen discovery narrowing. Hard filters (eligibility,
 /// photo disclosure, block, shared member, mutual gender condition,
 /// schedule conflict) are always server-enforced and are not part
 /// of this filter.
-/// Discovery narrowing. The confirmed contract adds a server
-/// `p_filter {activityCodes[], regionCodes[]}` (hard narrowing,
-/// cursor bound to the filter hash, epoch restart on change);
-/// until the adapter lands the client narrows loaded cards.
+/// Discovery narrowing sent as the server `p_filter
+/// {activityCodes[], regionCodes[]}` (hard narrowing, cursor bound
+/// to the filter hash, epoch restart on change). The mock fixture
+/// narrows loaded cards locally instead.
 struct DiscoveryFilter: Equatable, Sendable {
     var activityCode: String?
     var regionLabel: String?
@@ -266,6 +280,7 @@ struct DiscoveryPage: Equatable, Sendable {
     /// Opaque server cursor; nil means no further page. Pages may
     /// overlap, so the store dedupes by planId.
     var nextCursor: String?
+    var eligibility: DiscoveryEligibility? = nil
 }
 
 // MARK: - Application / Consent / Reservation projection
@@ -273,7 +288,7 @@ struct DiscoveryPage: Equatable, Sendable {
 enum ApplicationStatus: FormationStateEnum, Equatable, Hashable {
     case applied, consenting, consentComplete, paymentPending, confirmed
     case reconsentRequired
-    case declined, withdrawn, expired, invalidated, paymentFailed
+    case declined, withdrawn, expired, invalidated, paymentFailed, ended
     case unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -288,6 +303,7 @@ enum ApplicationStatus: FormationStateEnum, Equatable, Hashable {
         case "expired": self = .expired
         case "invalidated": self = .invalidated
         case "payment_failed": self = .paymentFailed
+        case "ended": self = .ended
         default: self = .unknown(rawValue)
         }
     }
@@ -304,12 +320,13 @@ enum ApplicationStatus: FormationStateEnum, Equatable, Hashable {
         case .expired: "expired"
         case .invalidated: "invalidated"
         case .paymentFailed: "payment_failed"
+        case .ended: "ended"
         case .unknown(let value): value
         }
     }
     var isEnded: Bool {
         switch self {
-        case .declined, .withdrawn, .expired, .invalidated, .paymentFailed: true
+        case .declined, .withdrawn, .expired, .invalidated, .paymentFailed, .ended: true
         default: false
         }
     }
@@ -439,6 +456,11 @@ struct ApplicationDetail: Identifiable, Equatable, Sendable {
     var myTeamConsents: [TeamConsentMember]
     var opponentProgress: OpponentConsentProgress
     var reservation: ReservationProjection?
+    /// Opponent members by opaque slot (never accountId); photos
+    /// vanish immediately when photo disclosure turns OFF.
+    var opponentMembers: [DiscoveryMember] = []
+    var myPlanId: UUID? = nil
+    var opponentPlanId: UUID? = nil
     var id: UUID { summary.id }
 }
 
@@ -449,6 +471,8 @@ struct ApplicationDetail: Identifiable, Equatable, Sendable {
 /// retry replays the same intent.
 protocol PlanService: Sendable {
     func teamPlans(teamId: UUID) async throws -> TeamPlanList
+    /// Own-team Plan by identity (inbox destination resolution).
+    func plan(id: UUID) async throws -> PlanSummary
     func createPlan(teamId: UUID, input: PlanInput,
                     idempotencyKey: UUID) async throws -> PlanSummary
     func updatePlan(planId: UUID, input: PlanInput, expectedVersion: Int,
@@ -472,13 +496,64 @@ protocol PlanService: Sendable {
                  idempotencyKey: UUID) async throws -> ApplicationDetail
     func decline(applicationId: UUID, idempotencyKey: UUID) async throws -> ApplicationDetail
     func withdraw(applicationId: UUID, idempotencyKey: UUID) async throws -> ApplicationDetail
+
+    /// Photo bytes through the re-authorizing Edge path only.
+    /// Exactly one relation: discovery (basis+opponent Plan) or
+    /// application. Never a storage URL.
+    func photoData(photoId: UUID, basisPlanId: UUID?,
+                   opponentPlanId: UUID?,
+                   applicationId: UUID?) async throws -> Data
 }
 
-/// Release fail-closed implementation until the backend contract is
-/// confirmed and the server adapter lands. Never fabricates data.
+extension PlanService {
+    func photoData(photoId: UUID, basisPlanId: UUID?,
+                   opponentPlanId: UUID?,
+                   applicationId: UUID?) async throws -> Data {
+        throw FormationFailure.generic
+    }
+}
+
+/// Confirmed activity catalog (handoff 13 §2, server table .018;
+/// no catalog RPC, fixed client-side).
+enum PlanCatalog {
+    static let activities: [ActivityOption] = [
+        ActivityOption(id: "meal", label: "식사"),
+        ActivityOption(id: "coffee", label: "카페"),
+        ActivityOption(id: "drinks", label: "술자리"),
+        ActivityOption(id: "culture", label: "문화생활"),
+        ActivityOption(id: "walk", label: "산책"),
+        ActivityOption(id: "running", label: "러닝"),
+        ActivityOption(id: "picnic", label: "피크닉"),
+        ActivityOption(id: "boardgame", label: "보드게임"),
+        ActivityOption(id: "photo", label: "사진"),
+        ActivityOption(id: "performance", label: "공연"),
+        ActivityOption(id: "exercise", label: "운동"),
+        ActivityOption(id: "exhibition", label: "전시"),
+    ]
+    static func title(for code: String) -> String {
+        activities.first { $0.id == code }?.label ?? code
+    }
+    static let genderOptions: [GenderCompositionOption] = [
+        GenderCompositionOption(composition: ["female", "male"], label: "여·남"),
+        GenderCompositionOption(composition: ["female", "female"], label: "여·여"),
+        GenderCompositionOption(composition: ["male", "male"], label: "남·남"),
+    ]
+    static func genderLabel(for compositions: [[String]]) -> String {
+        if compositions.isEmpty { return "제한 없음" }
+        return compositions.map { composition in
+            genderOptions.first { $0.composition == composition.sorted() }?.label
+                ?? composition.joined(separator: "·")
+        }.joined(separator: ", ")
+    }
+}
+
+/// Fail-closed implementation for contexts without a server
+/// session. Never fabricates data; Release uses ServerPlanService
+/// through the server composition root.
 struct UnconnectedPlanService: PlanService {
     private func fail<T>() throws -> T { throw FormationFailure.generic }
     func teamPlans(teamId: UUID) async throws -> TeamPlanList { try fail() }
+    func plan(id: UUID) async throws -> PlanSummary { try fail() }
     func createPlan(teamId: UUID, input: PlanInput,
                     idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
     func updatePlan(planId: UUID, input: PlanInput, expectedVersion: Int,

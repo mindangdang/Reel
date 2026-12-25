@@ -22,23 +22,7 @@ actor DemoPlanService: PlanService {
     private var planReceipts: [UUID: PlanSummary] = [:]
     private var applicationReceipts: [UUID: ApplicationDetail] = [:]
 
-    /// Confirmed server catalog seed (.018, 12 codes). The adapter
-    /// will read the catalog from the server; keep this the single
-    /// replaceable definition until then.
-    static let catalog: [ActivityOption] = [
-        ActivityOption(id: "meal", label: "식사"),
-        ActivityOption(id: "coffee", label: "카페"),
-        ActivityOption(id: "drinks", label: "술자리"),
-        ActivityOption(id: "culture", label: "문화생활"),
-        ActivityOption(id: "walk", label: "산책"),
-        ActivityOption(id: "running", label: "러닝"),
-        ActivityOption(id: "picnic", label: "피크닉"),
-        ActivityOption(id: "boardgame", label: "보드게임"),
-        ActivityOption(id: "photo", label: "사진"),
-        ActivityOption(id: "performance", label: "공연"),
-        ActivityOption(id: "exercise", label: "운동"),
-        ActivityOption(id: "exhibition", label: "전시"),
-    ]
+    static let catalog: [ActivityOption] = PlanCatalog.activities
     static func titles(for codes: [String]) -> [String] {
         codes.map { code in catalog.first { $0.id == code }?.label ?? code }
     }
@@ -234,6 +218,14 @@ actor DemoPlanService: PlanService {
                                         label: "남성 2명 팀"),
             ],
             activitySuggestions: Self.catalog)
+    }
+
+    func plan(id: UUID) async throws -> PlanSummary {
+        await wait()
+        for plans in plansByTeam.values {
+            if let plan = plans.first(where: { $0.id == id }) { return plan }
+        }
+        throw FormationFailure.unavailable
     }
 
     /// Fixture progression: after my approval, the teammate's

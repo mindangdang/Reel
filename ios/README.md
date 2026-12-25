@@ -126,17 +126,18 @@ Formation Home에 들어가지 못하고, 가입 완료 상태에서는 최소 �
   Demo 상태(`AppStore`)는 서버 Home에 들어가지 않으며 Release
   fail-closed 경계는 그대로입니다.
 
-## Sprint 1 Plan·Discovery·신청·동의 (S1-C/E, mock fixture)
+## Sprint 1 Plan·Discovery·신청·동의 (S1-C/E, 서버 어댑터)
 
-서버 Home의 팀 상세 "약속과 미팅" 카드(Debug·Demo 전용 진입점)에서
-들어갑니다. Sprint 1 Owner Decision(양쪽 공개 승인, 신청=표시 조건
-동의, 성별 허용 구성 집합·미설정 제한 없음, 카탈로그 활동 코드,
-교집합 60분)을 반영했습니다. 백엔드 API
-계약(RPC·DTO)이 아직 확정되지 않아, 화면·상태는 `Plan/PlanService.swift`의
-클라이언트 투영과 서비스 경계 뒤에 있고 Debug·Demo에서는 명시적 mock
-fixture(`Plan/PlanDemoService.swift`)가, Release에서는
-`UnconnectedPlanService`가 fail-closed로 동작합니다. 계약이 확정되면
-서비스 구현체만 서버 어댑터로 교체합니다.
+서버 Home의 팀 상세 "약속과 미팅" 카드에서 들어갑니다. Sprint 1
+Owner Decision(양쪽 공개 승인, 신청=표시 조건 동의, 성별 허용 구성
+집합·미설정 제한 없음, 카탈로그 활동 코드, 교집합 60분)을
+반영했습니다. 확정 계약(handoff 13, B-2~D-2) 기준
+`Plan/ServerPlanService.swift`가 실제 RPC(`plan_*`,
+`discovery_list`, `application_*`)와 사진 Edge
+(`profile-photo?photoId=&basisPlanId=&opponentPlanId=` /
+`?photoId=&applicationId=`, `x-photo-kind`)에 연결됩니다. mock
+fixture(`Plan/PlanDemoService.swift`)는 Debug·Demo 테스트 전용이며
+Release에 노출되지 않습니다(release-isolation 검사).
 
 - `Plan/PlanViews.swift`: Plan 목록(공개 n/3 상한 표시)·생성·수정·공개·
   멈춤·종료. 활동·날짜·시간·지역·상대 팀 성별 구성 입력. 성별 구성
@@ -152,7 +153,8 @@ fixture(`Plan/PlanDemoService.swift`)가, Release에서는
   재사용해 모든 mutation에 idempotency key를 붙이고, unknown outcome은
   같은 내용 재확인으로만 풀립니다. 재실행 복구는 서버 투영 재조회입니다.
 - 시험: `ReelTests/PlanFlowTests.swift` (상태 전이·상한·pagination·
-  stale 응답·journal 키 유지). mock 시험은 실서버·Simulator 증거가 아닙니다.
+  stale 응답·journal 키 유지 + 어댑터 wire 계약 transport stub).
+  mock·stub 시험은 실서버·Simulator 증거가 아닙니다.
 
 ## 화면 순서와 넘기는 값
 

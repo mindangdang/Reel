@@ -5,8 +5,8 @@ import XCTest
 // Sprint 1 S1-C/E store/service tests. The Demo fixture and stub
 // services pin client state transitions, pagination, stale-response
 // guards and journal discipline; they are not backend, HTTP or
-// Simulator E2E proof. The physical API contract is unconfirmed, so
-// no wire shape is asserted here.
+// Simulator E2E proof. Adapter tests pin the handoff 13 wire
+// shapes against a transport stub; they are not live-stack proof.
 
 @MainActor
 final class PlanFlowTests: XCTestCase {
@@ -377,6 +377,9 @@ private final class StubPlanService: PlanService, @unchecked Sendable {
         TeamPlanList(plans: [], publishedCount: 0, publishedLimit: 3,
                      genderOptions: [], activitySuggestions: [])
     }
+    func plan(id: UUID) async throws -> PlanSummary {
+        throw FormationFailure.generic
+    }
     func updatePlan(planId: UUID, input: PlanInput, expectedVersion: Int,
                     idempotencyKey: UUID) async throws -> PlanSummary {
         throw FormationFailure.generic
@@ -410,5 +413,182 @@ private final class StubPlanService: PlanService, @unchecked Sendable {
     }
     func withdraw(applicationId: UUID, idempotencyKey: UUID) async throws -> ApplicationDetail {
         throw FormationFailure.generic
+    }
+}
+
+// MARK: - Server adapter (handoff 13 wire contract)
+
+private final class RecordingTransport: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _requests: [(path: String, body: [String: Any])] = []
+    var requests: [(path: String, body: [String: Any])] {
+        lock.withLock { _requests }
+    }
+    var handler: @Sendable (String, [String: Any]) -> (Int, String) = { _, _ in
+        (500, #"{"error":{"code":"INTERNAL"}}"#)
+    }
+
+    func transport(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        let path = request.url?.path ?? ""
+        let body = request.httpBody
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) }
+            as? [String: Any] ?? [:]
+        lock.withLock { _requests.append((path, body)) }
+        let (status, text) = handler(path, body)
+        let response = HTTPURLResponse(url: request.url!, statusCode: status,
+                                       httpVersion: nil,
+                                       headerFields: ["x-photo-kind": "REAL"])!
+        return (Data(text.utf8), response)
+    }
+}
+
+@MainActor
+final class ServerPlanServiceTests: XCTestCase {
+    private let planId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    private let versionId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    private let teamId = "11111111-1111-4111-8111-111111111111"
+
+    private func makeService(_ recorder: RecordingTransport) throws -> ServerPlanService {
+        let environment = try FoundationAPIEnvironment(
+            baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")),
+            publicKey: "synthetic")
+        let client = FoundationAPIClient(
+            environment: environment,
+            transport: { request in try await recorder.transport(request) })
+        return ServerPlanService(api: FormationAPI(
+            client: client, tokenProvider: { "test-token" }))
+    }
+
+    private var planJSON: String {
+        """
+        {"data":{"planId":"\(planId)","teamId":"\(teamId)",
+        "status":"draft","publicationState":"awaiting_teammate_approval",
+        "revision":3,"publishRequestedBy":"22222222-2222-4222-8222-222222222222",
+        "version":{"versionId":"\(versionId)","versionNo":2,
+        "activityCodes":["coffee","walk"],
+        "startsAt":"2026-12-27T18:00:00+09:00",
+        "endsAt":"2026-12-27T21:00:00+09:00",
+        "regionCode":"마포구","anywhere":false,
+        "genderCondition":{"allowedCompositions":[["female","male"]]},
+        "digest":"abc"},
+        "approvals":[{"accountId":"22222222-2222-4222-8222-222222222222",
+        "approved":true,"isMe":true},
+        {"accountId":"33333333-3333-4333-8333-333333333333",
+        "approved":false,"isMe":false}],
+        "publishedAt":null,"expiresAt":null}}
+        """
+    }
+
+    func testPublishFetchesVersionAndForwardsJournalKey() async throws {
+        let recorder = RecordingTransport()
+        let plan = planJSON
+        recorder.handler = { _, _ in (200, plan) }
+        let service = try makeService(recorder)
+        let key = UUID()
+        let summary = try await service.publishPlan(
+            planId: XCTUnwrap(UUID(uuidString: planId)), idempotencyKey: key)
+        XCTAssertEqual(summary.versionId, UUID(uuidString: versionId))
+        XCTAssertTrue(summary.publishRequested)
+        XCTAssertEqual(summary.publishApproval, .awaitingPartner)
+        XCTAssertEqual(summary.myPublishApproval, .consented)
+        XCTAssertEqual(recorder.requests.map(\.path),
+                       ["/rest/v1/rpc/plan_get", "/rest/v1/rpc/plan_publish"])
+        let publish = try XCTUnwrap(recorder.requests.last?.body)
+        XCTAssertEqual(publish["p_version_id"] as? String, versionId)
+        XCTAssertEqual(publish["p_idempotency_key"] as? String,
+                       key.uuidString.lowercased())
+    }
+
+    func testCreateSendsExplicitNullGenderCondition() async throws {
+        let recorder = RecordingTransport()
+        let plan = planJSON
+        recorder.handler = { _, _ in (200, plan) }
+        let service = try makeService(recorder)
+        let input = PlanInput(
+            activityCodes: ["coffee"],
+            startsAt: Date(timeIntervalSince1970: 1_800_000_000),
+            endsAt: Date(timeIntervalSince1970: 1_800_007_200),
+            regionLabel: "마포구", genderCompositions: [])
+        _ = try await service.createPlan(
+            teamId: XCTUnwrap(UUID(uuidString: teamId)), input: input,
+            idempotencyKey: UUID())
+        let body = try XCTUnwrap(recorder.requests.first?.body)
+        XCTAssertTrue(body["p_gender_condition"] is NSNull)
+        XCTAssertEqual(body["p_region_code"] as? String, "마포구")
+        XCTAssertEqual(body["p_anywhere"] as? Bool, false)
+    }
+
+    func testDiscoveryFilterAndEligibilityMapping() async throws {
+        let recorder = RecordingTransport()
+        recorder.handler = { _, _ in
+            (200, """
+            {"data":{"cards":[],"nextCursor":null,
+            "eligibility":{"eligible":false,
+            "myReasons":["PHOTO_DISCLOSURE_OFF"],
+            "teammateEligible":true,"basisReasons":[]}}}
+            """)
+        }
+        let service = try makeService(recorder)
+        let page = try await service.discovery(
+            basisPlanId: XCTUnwrap(UUID(uuidString: planId)),
+            filter: DiscoveryFilter(activityCode: "coffee", regionLabel: nil),
+            cursor: nil)
+        XCTAssertEqual(page.eligibility?.myReasons, ["PHOTO_DISCLOSURE_OFF"])
+        let body = try XCTUnwrap(recorder.requests.first?.body)
+        let filter = try XCTUnwrap(body["p_filter"] as? [String: Any])
+        XCTAssertEqual(filter["activityCodes"] as? [String], ["coffee"])
+        XCTAssertTrue(body["p_cursor"] is NSNull)
+    }
+
+    func testDiscoveryCursorRejectionRestartsEpoch() async throws {
+        let recorder = RecordingTransport()
+        let lock = NSLock()
+        var calls = 0
+        recorder.handler = { _, _ in
+            let call = lock.withLock { () -> Int in calls += 1; return calls }
+            if call == 1 {
+                return (422, #"{"code":"PT422","message":"VALIDATION_FAILED"}"#)
+            }
+            return (200, #"{"data":{"cards":[],"nextCursor":null,"eligibility":null}}"#)
+        }
+        let service = try makeService(recorder)
+        let page = try await service.discovery(
+            basisPlanId: XCTUnwrap(UUID(uuidString: planId)),
+            filter: .none, cursor: "stale-cursor")
+        XCTAssertTrue(page.cards.isEmpty)
+        XCTAssertEqual(recorder.requests.count, 2)
+        XCTAssertTrue(recorder.requests.last?.body["p_cursor"] is NSNull)
+    }
+
+    func testApplicationEndedAndOpponentSlotMapping() async throws {
+        let recorder = RecordingTransport()
+        recorder.handler = { _, _ in
+            (200, """
+            {"data":{"applicationId":"cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            "direction":"incoming","status":"ended",
+            "projectionStatus":"ended",
+            "myPlanId":"\(self.planId)",
+            "opponentPlanId":"dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "terms":{"meetingStartsAt":"2026-12-27T18:00:00+09:00",
+            "meetingEndsAt":"2026-12-27T21:00:00+09:00",
+            "regionCode":"마포구","activityCodes":["coffee"],
+            "termsDigest":"abc"},
+            "consentDeadline":"2026-12-26T18:00:00+09:00",
+            "myTeamConsent":[{"accountId":"22222222-2222-4222-8222-222222222222",
+            "isMe":true,"decision":null}],
+            "opponentMembers":[{"slot":"a","nickname":"상대",
+            "verifiedAge":25,"verifiedGender":"female","photos":[]}],
+            "opponentConsent":"pending","reservation":null,
+            "revision":2,"createdAt":"2026-12-25T18:00:00+09:00"}}
+            """)
+        }
+        let service = try makeService(recorder)
+        let detail = try await service.application(
+            id: XCTUnwrap(UUID(uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")))
+        XCTAssertEqual(detail.summary.status, .ended)
+        XCTAssertTrue(detail.summary.status.isEnded)
+        XCTAssertEqual(detail.opponentProgress, .ended)
+        XCTAssertEqual(detail.opponentMembers.first?.nickname, "상대")
+        XCTAssertEqual(detail.summary.direction, .received)
     }
 }

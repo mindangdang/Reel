@@ -39,7 +39,7 @@ extension ApplicationStatus {
         case .paymentPending: tr("임시 예약 · 결제 대기")
         case .confirmed: tr("미팅 확정")
         case .reconsentRequired: tr("조건이 바뀌어 다시 동의가 필요해요")
-        case .declined, .withdrawn, .expired, .invalidated, .paymentFailed:
+        case .declined, .withdrawn, .expired, .invalidated, .paymentFailed, .ended:
             tr("마무리됐어요")
         case .unknown: tr("상태 확인 중")
         }
@@ -632,5 +632,33 @@ struct ServerPlanEditorView: View {
             notice = flow.hasUnknownOutcome(slot) ? nil : failure.userMessage
             if failure.requiresRefresh { await flow.refreshPlans(teamId: teamId) }
         } catch { notice = FormationFailure.generic.userMessage }
+    }
+}
+
+/// Inbox destination for kind=plan: resolves the owning team from
+/// the server projection, then opens the Plan detail. An ended or
+/// revoked relation fails closed with the generic notice.
+struct ServerPlanInboxView: View {
+    @Bindable var store: FormationHomeStore
+    let planId: UUID
+    @State private var plan: PlanSummary?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let plan {
+                ServerPlanDetailView(store: store, teamId: plan.teamId,
+                                     planId: plan.id)
+            } else if failed {
+                ContentUnavailableView(tr("더 이상 이용할 수 없어요"),
+                                       systemImage: "calendar.badge.exclamationmark")
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task {
+            do { plan = try await store.planFlow.resolvePlan(id: planId) }
+            catch { failed = true }
+        }
     }
 }

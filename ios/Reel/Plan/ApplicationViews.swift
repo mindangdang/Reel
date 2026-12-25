@@ -130,6 +130,9 @@ struct ServerApplicationDetailView: View {
                     failureRow { Task { await flow.refreshApplication(id: applicationId) } }
                 }
                 statusCard(detail)
+                if !detail.opponentMembers.isEmpty {
+                    opponentCard(detail)
+                }
                 termsCard(detail)
                 consentCard(detail)
                 if detail.reservation != nil || detail.summary.status == .paymentPending {
@@ -224,10 +227,40 @@ struct ServerApplicationDetailView: View {
             tr("미팅이 확정됐어요.")
         case .reconsentRequired:
             tr("약속 조건이 바뀌었어요. 약속이 다시 공개된 뒤 새 조건에 동의할 수 있어요.")
-        case .declined, .withdrawn, .expired, .invalidated, .paymentFailed:
+        case .declined, .withdrawn, .expired, .invalidated, .paymentFailed, .ended:
             tr("이 신청은 마무리됐어요. 다른 팀을 둘러볼 수 있어요.")
         case .unknown:
             tr("상태를 확인하고 있어요.")
+        }
+    }
+
+    private func opponentCard(_ detail: ApplicationDetail) -> some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(tr("상대 팀")).font(.headline)
+                ForEach(detail.opponentMembers) { member in
+                    HStack(spacing: 12) {
+                        MemberFace(member: member, size: 48,
+                                   photo: member.photos.first.flatMap {
+                                       flow.photoData[$0.id].flatMap(UIImage.init(data:))
+                                   })
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(member.nickname).font(.subheadline.weight(.semibold))
+                            Text([member.age.map { tr("\($0)세") },
+                                  member.genderLabel].compactMap { $0 }
+                                .joined(separator: " · "))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .task {
+                        if let photoId = member.photos.first?.id {
+                            await flow.loadPhoto(photoId: photoId,
+                                                 applicationId: detail.id)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -436,5 +469,47 @@ struct ServerApplicationDetailView: View {
                 await flow.refreshApplication(id: applicationId)
             }
         } catch { notice = FormationFailure.generic.userMessage }
+    }
+}
+
+/// Inbox destination for application/consent/reservation/meeting:
+/// resolves the owning team from the application projection, then
+/// opens the detail. Ended relations fail closed generically.
+struct ServerApplicationInboxView: View {
+    @Bindable var store: FormationHomeStore
+    let applicationId: UUID
+    @State private var teamId: UUID?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let teamId {
+                ServerApplicationDetailView(store: store, teamId: teamId,
+                                            applicationId: applicationId)
+            } else if failed {
+                ContentUnavailableView(tr("더 이상 이용할 수 없어요"),
+                                       systemImage: "bell.slash")
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task {
+            await store.planFlow.refreshApplication(id: applicationId)
+            guard let detail = store.planFlow.applicationDetails[applicationId],
+                  let myPlanId = detail.myPlanId else {
+                failed = true
+                return
+            }
+            // The owning team is whichever active team holds my Plan.
+            for team in store.activeTeams {
+                await store.planFlow.refreshPlans(teamId: team.teamId)
+                if store.planFlow.planList(teamId: team.teamId).value?
+                    .plans.contains(where: { $0.id == myPlanId }) == true {
+                    teamId = team.teamId
+                    return
+                }
+            }
+            failed = true
+        }
     }
 }
