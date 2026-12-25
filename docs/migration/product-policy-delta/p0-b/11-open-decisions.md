@@ -127,14 +127,15 @@
 | 탈퇴 시 Group 해소, 거절 후 애프터 재신청 불가 | POLICY_NOT_DECIDED (OD-B14/B15) |
 | 거절·만료 투영 | 결과만 공개는 승인 정책. 시점 구분 가능성은 명시 완료 |
 | OD-B1 30분 유예의 만남 시작 캡 | OD-B1 A로 승인 완료 |
-| OD-B2 결제 기한 캡·최소 리드타임 15분 | OD-B2 A로 승인 완료. 기산점은 잔여 (위 §5) |
-| 답변 의무 없음, Plan 공개 양쪽 승인, 신청자 자동 동의, 일정 충돌 제외, 확정 cascade, 방 전체 차단, Group 개시 조건, 교집합 최소 길이, 성별 미설정 제한 없음, venue 1인 설정 | POLICY_NOT_DECIDED (P0-D 전수 목록화, 각 단계 착수 전 Owner 확인) |
+| OD-B2 결제 기한 캡·최소 리드타임 15분 | OD-B2 A 승인 + Sprint 1 결정 4로 기산점 확정: `payment_deadline = min(reservation_acquired_at + 1시간, starts_at)`, 획득 시 15분 재판정. 지연 PG 승인 처분만 잔여 |
+| Plan 공개 양쪽 승인, 신청자 자동 동의(조건 일치 조건부), 일정 충돌 제외, 교집합 최소 길이 60분, 성별 미설정 제한 없음 | Sprint 1 Owner 결정 1·2·3·5·10으로 확정 (레지스트리 §0.3) |
+| 답변 의무 없음, 확정 cascade, 방 전체 차단, Group 개시 조건, venue 설정 권한 | POLICY_NOT_DECIDED (venue는 Sprint 1 동의 제외, Sprint 2 결정 — 결정 11) |
 
 추가 미해결 항목:
 
 | ID | 항목 | 분류 |
 |---|---|---|
-| OD-B23 | 활성 신청 상한, consent_complete 대기 상한, 미결제 반복 처분, 같은 상대 반복 Meeting 제한 | OWNER_DECISION_REQUIRED |
+| OD-B23 | 활성 신청 상한·consent_complete 대기 상한은 Sprint 1 결정 7로 확정(활성 발신 최대 10, 대기 `min(consent_completed_at + 24시간, starts_at - 15분)`). 미결제 반복 처분, 같은 상대 반복 Meeting 제한은 잔여 | PARTIALLY_RESOLVED |
 | OD-B24 | auth_identity 계정당 연결 정책과 UNIQUE 제약, 사진 변경 재인증 연동, 공개 범위 재동의 | OWNER_DECISION_REQUIRED |
 | OD-B25 | btree_gist 가용성 확인과 예약 배타성 fallback 확정 | BLOCKING_NOW (P3 착수 전). fallback은 동시성 설계 자체를 바꾸므로 P3 게이트 조건이다 |
 

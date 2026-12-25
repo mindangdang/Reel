@@ -1,0 +1,239 @@
+# P0-B 13. Sprint 1 API 계약 handoff (B-1 산출, SwiftUI 병렬 구현용)
+
+> B-2(Plan, .018)·B-3(Discovery, .019)·D-1(Application/Consent,
+> .020)·D-2(Reservation, .021)가 구현할 RPC/DTO/상태/오류 계약을
+> SwiftUI(S1-C/E)가 mock으로 병렬 착수할 수 있는 수준으로 고정한다.
+> 정책 근거는 레지스트리 §0.3(SD-01/02, Sprint 1 결정 1~11).
+> 계약 ID는 08의 PP-C-01~08을 따르고, 이 문서와 08이 충돌하면
+> 이 문서의 Sprint 1 확정분이 우선한다. 구현 중 계약 변경이
+> 필요하면 이 문서를 같은 PR에서 갱신하고 SwiftUI 담당에게 알린다.
+
+## 1. 공통 규칙
+
+- **Envelope**: 성공 `{"data": {...}}`, 실패는 PostgREST 오류
+  (sqlstate PT4xx, message=상세 코드) 또는
+  `{"error": {"code": ..., "message": ...}}`. PP-C 코드 매핑 정본은
+  migration .017 `reel_private.error_taxonomy` / `pp_c_error_code()`.
+- **Idempotency**: 모든 쓰기 RPC는 `p_idempotency_key uuid` 필수.
+  receipt scope는 `(principal_id, action, target_id, key)`. 같은
+  key·다른 payload는 `PT422 IDEMPOTENCY_KEY_CONFLICT`
+  (PP-C `IDEMPOTENCY_CONFLICT`). replay는 현재 인가를 통과할 때만
+  envelope를 반환한다.
+- **Client journal 슬롯** (action 이름 고정): `plan_create`,
+  `plan_update`, `plan_publish`, `plan_approve`, `plan_pause`,
+  `plan_close`, `application_create`, `application_consent_decide`,
+  `application_withdraw`. unknown outcome은 같은 key·같은 payload로만
+  재시도한다 (기존 journal 계약 승계).
+- **시각**: 모든 기한 판정은 서버 `clock_timestamp()` 기준, 기한
+  정각까지 유효하다 (결정 6). 클라이언트는 서버가 준 deadline
+  문자열만 표시하고 자체 계산으로 상태를 바꾸지 않는다.
+- **존재 비공개**: 인가 실패·차단·자격 미달 상대는
+  `PT404 RESOURCE_NOT_FOUND`(PP-C `NOT_FOUND`)로 통일한다. 상대 개인
+  동의 상태, 거절 사유, 차단 사실은 어떤 응답에도 포함하지 않는다.
+- **Fence 계약**: `fence_version`(guard와 분리된 `account_fence` 행)은
+  차단/해제·사진 공개 토글·사진 상태 변경·동의 변경·자격 상태
+  전이에서 전진하는 stale 신호다.
+  자격 판정 자체는 항상 guard lock 하에서 재검증하며 fence 일치를
+  자격 증거로 쓰지 않는다. 자격 writer는 배타 guard를 먼저 잡는다.
+- **Inbox**: Sprint 1 kind(plan/application/consent/reservation/
+  meeting) 알림은 `formation_inbox_list/mark_read` →
+  `formation_inbox_relation` → `sprint1_inbox_relation` dispatch로
+  판정한다. 소유 슬라이스(B-2/D-1/D-2)가 relation 본문을 배선하기
+  전까지 목록에 뜨지 않는다(fail-closed).
+- **Capability**: 탐색·신청·동의는 `discoveryEligible`(B-1 .017
+  투영) 기준이다. `matchingEligible`은 deprecated이며 신규 화면은
+  쓰지 않는다. 본인 자격 사유는 `discoveryMissingItems` reason code
+  (`PASS_REQUIRED`, `FACE_VERIFICATION_REQUIRED`, `UNDERAGE`,
+  `AGE_UNVERIFIED`, `PHOTO_DISCLOSURE_OFF`, `REAL_PHOTO_REQUIRED`,
+  `ACCOUNT_RESTRICTED`, `REGISTRATION_INCOMPLETE`,
+  `CONSENT_REQUIRED`, `GENDER_UNVERIFIED`, `PROFILE_INCOMPLETE`,
+  `ACCESS_REVOKED`)로 표시한다.
+
+## 2. Plan (PP-C-01/02, B-2)
+
+### 상태
+
+- `status`: `draft | published | paused | expired | closed`
+- `publicationState` (투영): `draft | awaiting_teammate_approval |
+  published | paused | expired | closed`. 양측 승인 전에는
+  `published`가 되지 않는다 (결정 1).
+- 조건 변경(새 version)은 공개 중 Plan을 즉시 `paused`로 내리고
+  승인을 초기화한다. 재공개는 양측 재승인이 필요하다.
+
+### RPC
+
+| RPC | 입력 | 출력 data | 핵심 규칙 |
+|---|---|---|---|
+| `plan_create` | `p_team_id, p_activity_codes text[], p_starts_at, p_ends_at, p_region_code, p_gender_condition jsonb, p_idempotency_key` | Plan DTO | 팀원만. 활동은 카탈로그 코드만, 구간 최소 60분·미래 구간, 지역 필수 (결정 5) |
+| `plan_update` | `p_plan_id, p_expected_revision, p_activity_codes, p_starts_at, p_ends_at, p_region_code, p_gender_condition, p_idempotency_key` | Plan DTO | 새 version 생성, CAS revision 불일치 `PT409 VERSION_CONFLICT`. 공개 중이면 paused+승인 초기화, 진행 중 신청은 재동의 요구 전이 (결정 8, D-1) |
+| `plan_publish` | `p_plan_id, p_version_id, p_idempotency_key` | Plan DTO | 요청자 승인+공개 의도(`publishRequestedBy`) 기록. 상대 승인 완료 상태면 이 TX에서 상한 검사 후 published |
+| `plan_approve` | `p_plan_id, p_version_id, p_idempotency_key` | Plan DTO | 팀원 승인 기록. 양측 승인+공개 의도 충족 시 상한(팀당 동시 공개 3) 검사 후 published, 초과 `PT409 QUOTA_EXCEEDED`. 공개 의도 없이 양측 승인만으로는 published가 되지 않으며 `publicationState=awaiting_teammate_approval`에 머문다 |
+| `plan_pause` / `plan_close` | `p_plan_id, p_idempotency_key` | Plan DTO | 팀원 누구나. pause는 노출 중단, close는 종료 |
+| `plan_get` / `plan_list_mine` | `p_plan_id` / `p_team_id` | Plan DTO / 목록 | 소속 팀원만. 타 팀 Plan 단건 조회는 Discovery 카드로만 |
+
+### Plan DTO
+
+```json
+{
+  "planId": "uuid", "teamId": "uuid",
+  "status": "draft", "publicationState": "awaiting_teammate_approval",
+  "revision": 3,
+  "version": {
+    "versionId": "uuid", "versionNo": 2,
+    "activityCodes": ["coffee", "walk"],
+    "startsAt": "2026-12-27T18:00:00+09:00",
+    "endsAt": "2026-12-27T21:00:00+09:00",
+    "regionCode": "seoul-mapo",
+    "genderCondition": {"allowedCompositions": [["female", "female"], ["female", "male"]]},
+    "digest": "hex"
+  },
+  "approvals": [{"accountId": "uuid", "approved": true, "isMe": true}],
+  "publishedAt": null, "expiresAt": null
+}
+```
+
+- `genderCondition: null` = 제한 없음. `allowedCompositions`는 상대
+  팀 PASS 검증 성별 구성(정렬된 multiset, 값 `male|female|other`)의
+  허용 집합이며 양측 조건을 모두 충족해야 한다 (결정 3).
+- `approvals`는 소속 팀 내부 투영이다. 상대 팀에게는 노출하지 않는다.
+
+## 3. Discovery (PP-C-03/04, B-3)
+
+### RPC
+
+| RPC | 입력 | 출력 data | 핵심 규칙 |
+|---|---|---|---|
+| `discovery_list` | `p_basis_plan_id, p_cursor text, p_limit int` | `{cards: [...], nextCursor}` | 기준 Plan 필수. 하드 필터 전수 SQL 술어, 결정적 랭킹 `(score desc, startsAt asc, planId asc)`, keyset cursor는 서버 서명 opaque 문자열 |
+| 사진 발급 (Edge) | `basisPlanId, opponentPlanId, photoId` | 사진 바이트 + `x-photo-kind: REAL\|AI_GENERATED` 헤더 | 발급 시점 하드 필터 전수 재평가. 철회된 사진은 즉시 발급 중단 (결정 9). 서명 URL 금지 |
+
+하드 필터: 양 팀 전원 discovery 자격(B-1 투영), 양방향 차단 없음,
+공유 구성원 없음, 자기 팀 제외, 확정 예약과 겹치는 Plan 제외
+(결정 10, tentative는 제외 사유 아님), 성별 양측 hard filter,
+published·미래 구간. 취향은 interests 공개만 하고 랭킹 입력에서
+제외한다 (결정 10).
+
+### 카드 DTO
+
+```json
+{
+  "planId": "uuid", "teamId": "uuid",
+  "activityCodes": ["coffee"], "startsAt": "...", "endsAt": "...",
+  "regionCode": "seoul-mapo",
+  "teamIntro": "string",
+  "members": [{
+    "nickname": "string", "verifiedAge": 23, "verifiedGender": "female",
+    "interestIds": ["coffee", "film"],
+    "photos": [{"photoId": "uuid", "photoKind": "REAL", "sortOrder": 0}]
+  }],
+  "termsPreview": {
+    "meetingStartsAt": "...", "meetingEndsAt": "...",
+    "regionCode": "seoul-mapo", "activityCodes": ["coffee"],
+    "termsDigest": "hex"
+  }
+}
+```
+
+- `termsPreview`는 신청 확인 화면에 표시할 도출 조건(구간 교집합
+  최소 60분, 지역, 활동 교집합)과 그 digest다. 신청 시 이 digest를
+  그대로 제출해야 신청자 명시 동의로 인정된다 (결정 2).
+- 카드에 상대 accountId, 개인 동의 상태, 차단 여부는 없다.
+  `members[].photos`의 AI 사진은 `photoKind`로 반드시 표시한다.
+
+## 4. Application / Consent / Reservation (PP-C-05~08, D-1/D-2)
+
+### 상태
+
+- 내부 상태: `applied → consenting → consent_complete →
+  payment_pending` + 종료 `declined | withdrawn | expired |
+  invalidated | payment_failed`, 재동의 요구는
+  `reconsent_required` (결정 8).
+- **상대 팀 투영** `projectionStatus`:
+  `consent_in_progress | payment_pending | ended`.
+  applied/consenting/reconsent_required/예약 충돌 대기는 구분하지
+  않고, 거절·만료·철회는 사유 없이 `ended` 결과만 보인다
+  (결정 6). 개인별 동의 여부는 상대에게 절대 노출하지 않는다.
+- 자기 팀 투영은 정확한 상태와 자기 팀원 동의 진행, 상대 팀은
+  집계(`opponentConsent: pending|complete`)만 보인다.
+- `payment_pending`은 임시 예약 획득 상태이며 최종 확정 표현을
+  금지한다. Sprint 1 종점이고 Sprint 2 결제 인계 상태다.
+
+### RPC
+
+| RPC | 입력 | 출력 data | 핵심 규칙 |
+|---|---|---|---|
+| `application_create` | `p_my_plan_id, p_opponent_plan_id, p_terms_digest, p_idempotency_key` | Application DTO | 팀원 1인 신청 가능. digest 불일치 `PT409 STATE_CONFLICT`(상세 `TERMS_CHANGED`). 팀당 활성 발신 최대 10, 초과 `PT409 QUOTA_EXCEEDED` (결정 7). 대칭 중복은 후순위 거부 (결정 8). 동의 기한 `min(created+24h, starts_at)` |
+| `application_consent_decide` | `p_application_id, p_decision consent\|decline, p_terms_digest, p_idempotency_key` | Application DTO | 당사자 4인 개인 동의. 구 digest 거부. 4명 도달 시 임시 예약 원자 획득 시도, 충돌 시 consent_complete 대기(상대 투영은 consent_in_progress) |
+| `application_withdraw` | `p_application_id, p_idempotency_key` | Application DTO | 신청 팀원 누구나 (결정 8). 동의 철회는 결제 대기 진입 전까지 (결정 2) |
+| `application_get` / `application_list_mine` | `p_application_id` / `p_direction outgoing\|incoming` | Application DTO / 목록 | 당사 팀원만, 투영 규칙 적용 |
+
+### Application DTO
+
+```json
+{
+  "applicationId": "uuid",
+  "direction": "outgoing",
+  "status": "consenting",
+  "projectionStatus": "consent_in_progress",
+  "terms": {
+    "meetingStartsAt": "...", "meetingEndsAt": "...",
+    "regionCode": "seoul-mapo", "activityCodes": ["coffee"],
+    "termsDigest": "hex"
+  },
+  "consentDeadline": "...",
+  "myTeamConsent": [{"accountId": "uuid", "isMe": true, "decision": "consent"}],
+  "opponentConsent": "pending",
+  "reservation": null,
+  "revision": 1
+}
+```
+
+- 예약 획득 시 `reservation: {"state": "tentative",
+  "acquiredAt": "...", "paymentDeadline": "..."}`.
+  `paymentDeadline = min(acquiredAt + 1시간, meetingStartsAt)`이며
+  획득 시 잔여 15분 미달이면 획득하지 않는다 (결정 4).
+- consent_complete 대기 상한은
+  `min(consentCompletedAt + 24시간, meetingStartsAt - 15분)`이고
+  초과 시 종료된다 (결정 7). 대기 중 결제 시계는 시작되지 않는다.
+- FIFO는 예약 자원이 충돌하는 신청 사이에서만 엄격하다. 독립
+  예약은 전역 FIFO로 차단하지 않는다 (결정 11).
+- venue는 Sprint 1 동의 대상이 아니며 terms에 포함하지 않는다
+  (결정 11).
+
+### 오류 enum (상세 코드)
+
+`VALIDATION_FAILED`, `RESOURCE_NOT_FOUND`, `INVALID_STATE`,
+`VERSION_CONFLICT`, `TERMS_CHANGED`, `QUOTA_EXCEEDED`,
+`RESERVATION_CONFLICT`, `RATE_LIMITED`, `IDEMPOTENCY_KEY_CONFLICT`,
+`PASS_REQUIRED`, `FACE_VERIFICATION_REQUIRED`, `PHOTO_REQUIRED`,
+`ACCOUNT_RESTRICTED`, `REGISTRATION_INCOMPLETE`, `UNAUTHENTICATED`.
+PP-C 코드 변환은 .017 taxonomy가 정본이다.
+
+## 5. Mock fixture 케이스 (SwiftUI 병렬 구현용)
+
+각 케이스는 위 DTO 형태 그대로의 JSON fixture로 만든다.
+
+1. Plan draft → awaiting_teammate_approval → published 전이
+2. 공개 상한 초과 `QUOTA_EXCEEDED`
+3. Discovery 카드 3종: REAL만 / REAL+AI 표시 / 성별 조건 있음
+4. Discovery 빈 결과, cursor 다음 페이지, stale 카드 신청 시
+   `RESOURCE_NOT_FOUND`
+5. 신청 확인 termsPreview → create 성공 / digest 불일치
+   `TERMS_CHANGED`
+6. 동의 진행: 자기 팀 1/2, 상대 pending → 전원 동의 →
+   payment_pending(tentative, paymentDeadline 표시)
+7. 예약 충돌 대기: projectionStatus는 consent_in_progress 유지
+8. 상대 거절/만료: `ended` 결과만, 사유 없음
+9. Plan 변경 재동의 요구: reconsent_required, 새 terms 표시
+10. 자격 미달: discoveryMissingItems 사유별 안내
+
+## 6. 로컬 스택 연결
+
+- `bash infrastructure/foundation/local.sh start` 후
+  `bash infrastructure/foundation/local.sh reset`,
+  검증은 `bash infrastructure/foundation/local.sh test`
+  (B-1 스위트 `tests/sprint1-b1-db.mjs` 포함)와
+  `bash infrastructure/foundation/local.sh upgrade-sprint1-b1`.
+- RPC는 PostgREST `/rest/v1/rpc/<name>`에 authenticated JWT로
+  호출한다. 사진은 profile-photo Edge 중계만 허용한다.
+- B-2 병합 시점에 Plan DTO·오류 enum·mock fixture를 확정본으로
+  교체하고, D-1 병합 시점에 Application 계약을 확정본으로 교체한다.

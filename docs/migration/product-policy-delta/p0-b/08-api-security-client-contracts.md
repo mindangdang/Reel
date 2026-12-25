@@ -27,7 +27,10 @@
   `QUOTA_EXCEEDED`, `RATE_LIMITED`, `IDEMPOTENCY_CONFLICT`,
   `POLICY_NOT_DECIDED`(미결정 분기 비활성), `PROVIDER_UNKNOWN`
   (결과 불명, 재조회 필요). 오류 응답에 상대 개인 정보·거절 사유·
-  차단 사실을 포함하지 않는다.
+  차단 사실을 포함하지 않는다. 기존 PT sqlstate/message 쌍과의
+  매핑은 migration .017의 `reel_private.error_taxonomy` 테이블과
+  `pp_c_error_code()`가 정본이며, 상세 코드(PASS_REQUIRED 등)는
+  envelope message에 보존한다 (Sprint 1 B-1).
 - **Retry**: `STATE_CONFLICT`·`RESERVATION_CONFLICT`는 상태 재조회 후
   판단한다. 네트워크 실패·timeout은 같은 idempotency key로 재시도한다.
   클라이언트 journal이 unknown outcome을 복구한다 (기존 패턴 승계).

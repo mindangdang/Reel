@@ -210,6 +210,23 @@ case "${1:-}" in
     [[ "$(actor_sql f4444444-4444-4444-8444-444444444444 f6666666-6666-4666-8666-666666666666 "public.my_teams()->'data'->>'waitingSelectionCount'")" == 1 ]] || exit 1
     "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; update reel_private.invitation set state='open', acceptance_id=null where id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invite_acceptance where id='f9999999-9999-4999-8999-999999999999'; delete from reel_private.invitation where id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invitation_token where invitation_id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invite_batch where id='f7777777-7777-4777-8777-777777777777'; delete from reel_private.profile where account_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.auth_identity where account_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.user_account where id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from auth.sessions where id in ('f5555555-5555-4555-8555-555555555555','f6666666-6666-4666-8666-666666666666'); delete from auth.users where id in ('f3333333-3333-4333-8333-333333333333','f4444444-4444-4444-8444-444444444444'); commit;"
     ;;
+  upgrade-sprint1-b1)
+    # Sprint 1 B-1 adapter (.017) is the immediate successor of the
+    # waiting-recovery baseline (.016). Seed a pre-.017 account pair
+    # with a single active photo and a block row,
+    # upgrade, prove the adapter defaults (fence 0, REAL sort 0),
+    # trigger wiring and fail-closed Sprint 1 inbox kinds, then
+    # remove only the disposable fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612230016
+    [[ "$("${pg[@]}" -qAt -c "select to_regprocedure('public.invite_my_waiting()') is not null and to_regclass('reel_private.account_fence') is null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('a1111111-1111-4111-8111-111111111111'),('a2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete,pass_status,face_status,verified_age,verified_gender) values ('a1111111-1111-4111-8111-111111111111',true,'verified','verified',25,'female'),('a2222222-2222-4222-8222-222222222222',true,'verified','verified',26,'male'); insert into reel_private.profile(account_id,nickname) values ('a1111111-1111-4111-8111-111111111111','upgrade-b1-a'),('a2222222-2222-4222-8222-222222222222','upgrade-b1-b'); insert into reel_private.consent_record(account_id,policy_id,version,granted) select a.id,p.policy_id,p.version,true from (values ('a1111111-1111-4111-8111-111111111111'::uuid),('a2222222-2222-4222-8222-222222222222'::uuid)) a(id) cross join reel_private.policy_version p where p.active and p.required; insert into storage.objects(id,bucket_id,name,version,metadata) values ('a3333333-3333-4333-8333-333333333333','reel-profile-photos','a1111111-1111-4111-8111-111111111111/a4444444-4444-4444-8444-444444444444.png','v1','{\"size\":128,\"mimetype\":\"image/png\"}'); insert into reel_private.media_asset(id,account_id,state,attested_object_id,attested_version,attested_size) values ('a4444444-4444-4444-8444-444444444444','a1111111-1111-4111-8111-111111111111','active','a3333333-3333-4333-8333-333333333333','v1',128); insert into reel_private.formation_block(blocker,blocked) values ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222')"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select coalesce((select fence_version from reel_private.account_fence where principal_id='a1111111-1111-4111-8111-111111111111'),0)=0 and (select photo_kind||':'||sort_order from reel_private.media_asset where id='a4444444-4444-4444-8444-444444444444')='REAL:0' and reel_private.discovery_eligible('a1111111-1111-4111-8111-111111111111') and reel_private.pp_c_error_code('PT409','RESERVATION_CONFLICT')='RESERVATION_CONFLICT'")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "delete from reel_private.formation_block where blocker='a1111111-1111-4111-8111-111111111111'"
+    [[ "$("${pg[@]}" -qAt -c "select (select fence_version from reel_private.account_fence where principal_id='a1111111-1111-4111-8111-111111111111')=1 and (select fence_version from reel_private.account_fence where principal_id='a2222222-2222-4222-8222-222222222222')=1 and not reel_private.sprint1_inbox_relation('a1111111-1111-4111-8111-111111111111','application','a5555555-5555-4555-8555-555555555555',null)")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; set local storage.allow_delete_query = 'true'; delete from reel_private.media_asset where account_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from storage.objects where id='a3333333-3333-4333-8333-333333333333'; delete from reel_private.consent_record where account_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from reel_private.profile where account_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from reel_private.user_account where id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
@@ -218,13 +235,13 @@ case "${1:-}" in
     # The full suite after each step proves cleanup left the exact
     # state the suite's row-count assertions expect. `set -e` stops
     # at the first failing step and propagates its exit code.
-    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery; do
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
       echo "=== formation upgrade full suite after: $step ==="
       bash "$PWD/local.sh" test
     done
-    echo "formation upgrades PASS (6/6)"
+    echo "formation upgrades PASS (7/7)"
     ;;
   stop) "${cli[@]}" stop ;;
   test)
@@ -268,7 +285,10 @@ case "${1:-}" in
     node tests/team-db.mjs
     node tests/team-condition-db.mjs
     node tests/safety-db.mjs
+    # Sprint 1 B-1 adapter (.017) last: its fixtures must not disturb
+    # earlier suites' row-count assertions.
+    node tests/sprint1-b1-db.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 

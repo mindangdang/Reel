@@ -469,21 +469,77 @@ export function scopeForPullRequest(diff, baseAdvanced) {
   return scopeFor(diff.paths);
 }
 
+// The event payload freezes pull_request.base.sha at event time, but
+// GitHub recomputes the test merge commit from the base branch tip at
+// checkout time. When the base advances in between (routine for
+// stacked PRs, whose base is another PR branch), the merge parents
+// legitimately differ from the payload and a re-run reuses the same
+// payload, so demanding exact equality can never pass again. Accept
+// the actual base parent only when it descends from the payload base
+// (the same base line, advanced) and the head parent still matches
+// the event head exactly; anything else is a wrong or rewritten
+// merge and stays rejected. The planner then diffs against the
+// actual base, treats the advance as baseAdvanced (Full CI unless
+// documentation-only), and publishes the actual base so the
+// aggregate gate can prove the branch did not move again.
+export function resolveTestMerge({ parents, ciBaseSha, ciHeadSha, isAncestor } = {}) {
+  const list = String(parents ?? '').trim().split(/\s+/).filter(Boolean);
+  if (list.length !== 2) {
+    throw new Error('Checkout does not match the PR test merge parents.');
+  }
+  const [baseParent, headParent] = list;
+  if (headParent !== ciHeadSha) {
+    throw new Error('Checkout does not match the PR test merge parents.');
+  }
+  if (baseParent === ciBaseSha) return { baseSha: baseParent, baseAdvanced: false };
+  if (!isAncestor?.(ciBaseSha, baseParent)) {
+    throw new Error('Checkout does not match the PR test merge parents.');
+  }
+  return { baseSha: baseParent, baseAdvanced: true };
+}
+
+// The aggregate gate proves the base branch still points at the base
+// the planner actually tested (its published output), not at the
+// event-time payload base, which a stacked base may have advanced
+// past before checkout. Falls back to the payload for plans that do
+// not publish a base.
+export function testedBaseSha(outputs, ciBaseSha) {
+  const published = outputs?.base;
+  return typeof published === 'string' && published ? published : ciBaseSha;
+}
+
 function writePlan() {
   const { GITHUB_EVENT_NAME, GITHUB_SHA, GITHUB_RUN_ID, CI_BASE_SHA, CI_HEAD_SHA } = process.env;
   const tested = checkoutSha();
   const isPr = GITHUB_EVENT_NAME === 'pull_request';
+  let testedBase = CI_BASE_SHA;
+  let mergeBaseAdvanced = false;
   if (GITHUB_SHA) {
     if (tested !== GITHUB_SHA) throw new Error('Checkout does not match the workflow event SHA.');
     if (isPr) {
       const parents = execFileSync('git', ['show', '-s', '--format=%P', tested], { encoding: 'utf8' }).trim();
-      if (parents !== CI_BASE_SHA + ' ' + CI_HEAD_SHA) throw new Error('Checkout does not match the PR test merge parents.');
+      const resolved = resolveTestMerge({
+        parents,
+        ciBaseSha: CI_BASE_SHA,
+        ciHeadSha: CI_HEAD_SHA,
+        isAncestor: (ancestor, descendant) => {
+          try {
+            execFileSync('git', ['merge-base', '--is-ancestor', ancestor, descendant],
+              { stdio: 'ignore' });
+            return true;
+          } catch {
+            return false;
+          }
+        },
+      });
+      testedBase = resolved.baseSha;
+      mergeBaseAdvanced = resolved.baseAdvanced;
     }
   }
-  const diff = isPr ? pullRequestDiff(CI_BASE_SHA, CI_HEAD_SHA) : null;
-  const baseAdvanced = Boolean(diff && diff.ancestor !== CI_BASE_SHA);
+  const diff = isPr ? pullRequestDiff(testedBase, CI_HEAD_SHA) : null;
+  const baseAdvanced = mergeBaseAdvanced || Boolean(diff && diff.ancestor !== testedBase);
   const scope = scopeForPullRequest(diff, baseAdvanced);
-  const base = isPr && diff ? CI_BASE_SHA : '';
+  const base = isPr && diff ? testedBase : '';
   const outputs = Object.fromEntries(Object.entries({ ...scope, base })
     .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]));
   // The App workflow exposes only appPlanKeys as job outputs; iOS selection is
@@ -497,7 +553,7 @@ function writePlan() {
   const details = [
     '### CI selection',
     `Run ${GITHUB_RUN_ID ?? 'local'} · Checkout ${markdownCode(tested)}`,
-    ...(isPr ? [`PR head ${markdownCode(CI_HEAD_SHA ?? '')} · base ${markdownCode(CI_BASE_SHA ?? '')}`] : []),
+    ...(isPr ? [`PR head ${markdownCode(CI_HEAD_SHA ?? '')} · base ${markdownCode(testedBase ?? '')}`] : []),
     scope.full ? `Full App checks (${baseAdvanced ? 'base advanced' : 'full event, unclassified/high-risk changes, or no usable diff'}). iOS and native-extension run only when their own inputs changed, or on full events and unclassified paths.` :
       `Selective checks for ${diff.paths.length} changed paths. Unselected jobs have no matching changes.`
       + (isPlannerCoreOnly(diff.paths)
@@ -522,7 +578,9 @@ async function verifyResult() {
   }
   await assertBaseCurrent({
     baseRef: process.env.CI_BASE_REF,
-    baseSha: process.env.CI_BASE_SHA,
+    baseSha: process.env.CI_BASE_REF
+      ? testedBaseSha(outputs, process.env.CI_BASE_SHA)
+      : process.env.CI_BASE_SHA,
     repository: process.env.GITHUB_REPOSITORY,
     token: process.env.GITHUB_TOKEN,
   });

@@ -125,9 +125,9 @@ PP-OD-24→24-S1, PP-OD-14→14-S2, PP-OD-08→08-S1.
 | # | ID | 선택 | 확정 정책 | 상태 |
 |---|---|---|---|---|
 | 45 | OD-B1 (PP-OD-03 하위) | A | 당일 약속의 30분 전액 환불 유예는 만남 시작 시점까지만 적용한다. `grace_until = min(confirmed_at + 30분, starts_at)`. 만남 시작 이후에는 참석·귀책 판정 경로를 적용한다. | APPROVED |
-| 46 | OD-B2 (PP-OD-02 하위) | A | 결제 시작을 위한 최소 잔여 시간은 15분이다. 전원 동의 완료 시 만남 시작까지 15분 미만이면 결제 창을 열지 않는다. `payment_deadline = min(consent_completed_at + 1시간, starts_at)`. | APPROVED |
-| 47 | OD-B3 (PP-OD-14 하위) | A | 탐색 자격에 실제 본인 사진 최소 1장이 필수다. AI 생성 사진은 별도 표시 후 추가 사진으로만 허용하고, AI-only 프로필의 탐색 노출은 허용하지 않는다. 본인 인증·얼굴 확인용 사진과 탐색용 사진을 분리한다. | APPROVED (허위 표시 탐지·제재 세부는 잔여) |
-| 48 | OD-B4 (PP-OD-08 하위) | A | 상대 팀의 성별 구성 조건은 Plan 단위로 설정하고, 양측 Plan의 조건을 모두 충족해야 탐색 대상이 된다. 성별 조건은 hard filter이며 성비를 서비스 차원에서 강제하지 않는다. PASS 검증 성별만 입력으로 쓴다. | APPROVED (허용 구성 표현 방식은 잔여) |
+| 46 | OD-B2 (PP-OD-02 하위) | A | 결제 시작을 위한 최소 잔여 시간은 15분이다. 전원 동의 완료 시 만남 시작까지 15분 미만이면 결제 창을 열지 않는다. `payment_deadline = min(consent_completed_at + 1시간, starts_at)`. | APPROVED (기산점은 §0.3 결정 4로 예약 획득 시점으로 변경) |
+| 47 | OD-B3 (PP-OD-14 하위) | A | 탐색 자격에 실제 본인 사진 최소 1장이 필수다. AI 생성 사진은 별도 표시 후 추가 사진으로만 허용하고, AI-only 프로필의 탐색 노출은 허용하지 않는다. 본인 인증·얼굴 확인용 사진과 탐색용 사진을 분리한다. | APPROVED (허위 표시 제재·동일인 검사·AI 비율 자동화는 §0.3 결정 9로 연기, 신고·심사 유지) |
+| 48 | OD-B4 (PP-OD-08 하위) | A | 상대 팀의 성별 구성 조건은 Plan 단위로 설정하고, 양측 Plan의 조건을 모두 충족해야 탐색 대상이 된다. 성별 조건은 hard filter이며 성비를 서비스 차원에서 강제하지 않는다. PASS 검증 성별만 입력으로 쓴다. | APPROVED (허용 구성 표현·미설정 의미는 §0.3 결정 3으로 확정) |
 | 49 | OD-B5 (PP-OD-11 하위) | A | 두 당사자 모두 참석 확인 후 30분부터 예정된 만남 종료 후 7일까지 호감 표시를 허용한다. `interest_opens_at = max(sender_attended_at, recipient_attended_at) + 30분`, `interest_closes_at = meeting.ends_at + 7일`. | APPROVED (판정 정정·철회 세부는 잔여) |
 | 50 | OD-B6 (PP-OD-26 하위) | B | 만남 종료 후 24시간 이내 전원 유지 동의 시에만 Group을 유지한다. `retention_vote_deadline = meeting.ends_at + 24시간`. 미응답 또는 거절 시 Group을 해소한다. 기존 7일 권장안은 이 승인으로 교체됐다. | APPROVED (불참자 투표 자격·유지 후 탈퇴·차단 세부는 잔여) |
 
@@ -158,6 +158,46 @@ PP-OD-24→24-S1, PP-OD-14→14-S2, PP-OD-08→08-S1.
 - OD-B6: 투표 개시는 Meeting 종료 시점의 잠정 참석 판정을
   기준으로 하고, 마감 정각까지의 명시 동의만 유효하다.
   Group 해소는 Meeting·정산·신고 기록 삭제를 의미하지 않는다.
+
+## 0.3 Sprint 1 실행 정책 및 Owner 결정 레지스트리 (2026-12-25)
+
+> Sprint 1(P1~P3 통합, 목표 2027-01-05, 가입→프로필→초대→Team→
+> Plan 공개→탐색→신청·수락→전원 명시 동의→임시 예약, 실제 현금
+> 결제 제외) 착수 시 Owner가 승인한 실행 정책 SD-01/02와 제품
+> 결정 11개다. §0~§0.2의 승인 50개와 번호를 섞지 않는다. 별도
+> 정책 전용 PR 없이 구현 PR에 기록한다.
+
+### 실행 정책
+
+| ID | 확정 정책 | 상태 |
+|---|---|---|
+| SD-01 | 폐기된 조건 초안·승인·매칭 자격 여정의 기능 완성을 요구하지 않는다. 신규 Plan/Consent 모델로 대체하며 폐기 여정은 PASS가 아닌 SUPERSEDED로 구분하고 기존 완료 기준↔신규 검증 대응을 기록한다. 재사용 불변식(인증/capability, CAS/version binding, idempotency, client journal/recovery, 접근 인가, 차단·stale response 방지, 데이터 정합성)의 검증은 유지한다. | APPROVED |
+| SD-02 | 유지 대상 Foundation의 안전성과 신규 기능 선행조건이 확인되면 신규 Plan/Discovery 개발에 병렬 착수할 수 있고 독립 잔여 결함은 병렬 처리한다. 인증 우회, 개인정보 노출, 데이터 정합성 위반, 핵심 안전 cascade, 재사용 계약 미해결 P0/P1, 해당 기능에 직접 영향을 미치는 미승인 정책은 영향받는 기능의 착수를 차단한다. R2 `LOCAL_COMPLETE` 미선언만으로 신규 기능 전체를 차단하지 않으며 공식 Gate·외부 공급자 활성화·출시 기준은 유지한다. | APPROVED |
+
+### Sprint 1 Owner 결정 11개
+
+| # | 확정 정책 | 상태 |
+|---|---|---|
+| 1 | Plan 공개는 팀원 양측의 명시 승인 후에만 가능하다. 조건 변경 시 재승인 전까지 노출을 중단한다. | APPROVED |
+| 2 | 신청 행위를 신청자 본인의 명시 동의로 인정하되, 신청 시 명확히 표시된 조건과 최종 `terms_digest`가 일치해야 한다. 조건 변경 시 재동의한다. 동의 철회는 결제 대기 진입 전까지 허용한다. | APPROVED_WITH_CONDITION |
+| 3 | 성별 조건은 허용 구성 집합으로 표현한다. 미설정은 제한 없음이며 양측 조건을 모두 충족해야 한다. | APPROVED |
+| 4 | 결제 기한과 임시 예약 만료는 예약 획득 시점부터 기산한다. `payment_deadline = min(reservation_acquired_at + 1시간, starts_at)`, 예약 획득 시 최소 잔여 15분을 재판정한다. 기존 OD-B2(#46)의 기산점 변경을 명시적으로 기록한다. 지연 PG 승인 처분은 별도 미해결 정책으로 유지한다. | APPROVED |
+| 5 | 활동은 카탈로그 코드만 허용한다. Plan 및 Meeting 교집합의 최소 시간은 60분이다. | APPROVED |
+| 6 | 동의 기한은 `min(application_created_at + 24시간, starts_at)`이다. 거절·만료의 상대 팀 공개는 결과로 제한한다. 기한 정각까지 유효하며 서버 판정 시각을 일관되게 적용한다. | APPROVED |
+| 7 | consent_complete 대기 상한은 `min(consent_completed_at + 24시간, starts_at - 15분)`이다. 팀당 활성 발신 신청은 최대 10개(수신·종료 신청 제외)이며 별도 rate limit을 적용하고 동시 요청에서도 상한을 보장한다. | APPROVED_WITH_MODIFICATION |
+| 8 | Plan 변경 시 진행 중 신청은 재동의 요구 상태로 전이하고 기존 기한 내 전원 재동의 시 유지한다. 신청 팀원 누구나 신청을 철회할 수 있다. 대칭 중복 신청은 후순위 요청을 거부한다. | APPROVED |
+| 9 | 사진 공개 철회 시 탐색 제외, 신규 신청 차단, 철회된 사진에 대한 기존 접근 권한 즉시 회수. 진행 중 신청 자체는 유지하고 재공개 시 서버 인가를 재평가한다. 허위 표시 제재·동일인 검사·AI 사진 비율 상한 자동화는 연기하고 신고·운영자 심사 경로는 유지한다. | APPROVED_WITH_MODIFICATION |
+| 10 | 취향은 기존 interests 공개만 활용한다. 신규 취향 항목 및 랭킹 입력은 제외한다. 확정 예약과 겹치는 Plan은 탐색에서 제외한다. | APPROVED |
+| 11 | Venue는 Sprint 1 동의 대상에서 제외하고 Sprint 2에서 권한 및 확정 방식을 결정한다. FIFO는 예약 자원이 충돌하는 신청 사이에서 엄격히 보장하고 서로 독립적인 예약까지 전역 FIFO로 차단하지 않는다. | APPROVED_WITH_MODIFICATION |
+
+이 결정으로 P0-D 동결 제외 중 명시 동의 의미·Plan 공개 승인
+(P0D-03), 결제 기한 기산점(P0D-01, 지연 승인 처분 P0D-02는
+잔여), venue·최소 길이(P0D-04 중 Sprint 1 범위)가 해소됐다.
+구현 순서는 B-1 Foundation adapter(.017) → B-2 Plan(.018) →
+B-3 Discovery/사진(.019) → D-1 Application/Consent(.020) →
+D-2 Reservation/worker/cascade(.021)이며 S1-A~F 전체를 Muse가
+담당한다. API 계약 handoff는
+[p0-b/13-sprint1-api-handoff.md](p0-b/13-sprint1-api-handoff.md).
 
 ## 1. Owner Decisions (PP-OD-01~26, 항목별 이력과 P0-A.1 상태)
 
