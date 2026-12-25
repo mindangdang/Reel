@@ -90,9 +90,11 @@ final class PlanFlowTests: XCTestCase {
         let store = demoStore()
         await store.refreshPlans(teamId: teamId)
         let plan = try XCTUnwrap(store.planList(teamId: teamId).value?.plans.first)
-        _ = try await store.updatePlan(plan, input: futureInput())
+        let input = futureInput()
+        _ = try await store.updatePlan(plan, input: input)
         do {
-            _ = try await store.updatePlan(plan, input: futureInput(activity: "meal"))
+            // Same payload, stale revision: the server CAS rejects.
+            _ = try await store.updatePlan(plan, input: input)
             XCTFail("stale version must conflict")
         } catch let failure as FormationFailure {
             XCTAssertEqual(failure, .versionConflict)
