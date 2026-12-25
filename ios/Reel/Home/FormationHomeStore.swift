@@ -45,6 +45,9 @@ final class FormationHomeStore {
     /// Generation guard for flow reads: a response from before
     /// logout/account switch must never apply to the new session.
     var flowGeneration: UUID { generation }
+    /// Plan/Discovery/Application state (Sprint 1 S1-C/E), bound to
+    /// this store's journal runner and session generation.
+    let planFlow: PlanFlowStore
 
     private(set) var teams = Section<FormationMyTeamsResult>()
     private(set) var batches = Section<[FormationInviteBatch]>()
@@ -87,6 +90,12 @@ final class FormationHomeStore {
         // The runner seeds unknown-outcome marks from the preserved
         // journal; seeding executes nothing.
         self.runner = FormationMutationRunner(accountId: accountId, defaults: defaults)
+        // Eager like flowStorage: lazy creation would mutate an
+        // @Observable property during view body evaluation.
+        self.planFlow = PlanFlowStore(
+            runner: runner, defaults: defaults,
+            service: PlanBuild.makeService(),
+            generation: { [weak self] in self?.generation ?? UUID() })
         flowStorage = FormationFlowStore(home: self)
     }
 
@@ -452,5 +461,6 @@ final class FormationHomeStore {
         // only the unknown-outcome marks are session-scoped.
         runner.purge()
         flow.purge()
+        planFlow.purge()
     }
 }

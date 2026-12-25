@@ -1,0 +1,427 @@
+import Foundation
+import Observation
+
+// S1-C/E store: Plan list/editor state, Discovery pagination, and
+// Application/Consent/Reservation projections.
+//
+// Same discipline as FormationFlowStore:
+// - server projection is authoritative; no optimistic updates
+// - every mutation goes through the shared journal runner with a
+//   canonical payload, so unknown outcomes keep the original
+//   idempotency key and only an explicit same-payload retry (or a
+//   confirmed outcome) ends the intent
+// - reads are guarded by the home session generation plus a
+//   per-resource sequence, so a stale response (logout, account
+//   switch, filter change, superseded refresh) never applies
+// - partial failure keeps the last good projection visible with a
+//   failure marker instead of fabricating empty data
+// Relaunch recovery is a fresh server projection read; the journal
+// re-seeds unknown-outcome marks in the runner.
+
+@MainActor
+@Observable
+final class PlanFlowStore {
+    struct Section<Value: Sendable>: Sendable {
+        var value: Value?
+        var failure: FormationFailure?
+        var isLoading = false
+        var hasLoaded: Bool { value != nil }
+    }
+
+    struct DiscoveryState: Sendable {
+        var basisPlanId: UUID?
+        var filter = DiscoveryFilter.none
+        var cards: [DiscoveryCard] = []
+        var nextCursor: String?
+        var failure: FormationFailure?
+        var isLoading = false
+        var hasLoaded = false
+        var hasMore: Bool { nextCursor != nil }
+    }
+
+    enum Slot {
+        static func createPlan(_ teamId: UUID) -> String { "plan_create:\(teamId.uuidString)" }
+        static func updatePlan(_ plan: PlanSummary) -> String {
+            "plan_update:\(plan.id.uuidString):\(plan.version)"
+        }
+        static func publishPlan(_ planId: UUID) -> String { "plan_publish:\(planId.uuidString)" }
+        static func pausePlan(_ planId: UUID) -> String { "plan_pause:\(planId.uuidString)" }
+        static func closePlan(_ planId: UUID) -> String { "plan_close:\(planId.uuidString)" }
+        static func apply(basisPlanId: UUID, targetPlanId: UUID) -> String {
+            "application_apply:\(basisPlanId.uuidString):\(targetPlanId.uuidString)"
+        }
+        /// Consent binds to the terms digest; a changed digest is a
+        /// new intent, so an unfinished old-digest consent can never
+        /// block consenting to the new terms.
+        static func consent(_ detail: ApplicationDetail) -> String {
+            "application_consent:\(detail.id.uuidString):\(detail.summary.snapshot.digest)"
+        }
+        static func decline(_ applicationId: UUID) -> String {
+            "application_decline:\(applicationId.uuidString)"
+        }
+        static func withdraw(_ applicationId: UUID) -> String {
+            "application_withdraw:\(applicationId.uuidString)"
+        }
+    }
+
+    private let runner: FormationMutationRunner
+    private let defaults: UserDefaults
+    private let service: any PlanService
+    private let generation: @MainActor () -> UUID
+
+    private(set) var planLists: [UUID: Section<TeamPlanList>] = [:]
+    private(set) var applicationLists: [UUID: Section<[ApplicationSummary]>] = [:]
+    private(set) var applicationDetails: [UUID: ApplicationDetail] = [:]
+    private(set) var applicationDetailFailures: [UUID: FormationFailure] = [:]
+    private(set) var discovery = DiscoveryState()
+
+    private var busySlots: [String: Int] = [:]
+    private var unknownSlots: Set<String> = []
+    private var planSequences: [UUID: Int] = [:]
+    private var applicationSequences: [UUID: Int] = [:]
+    private var detailSequences: [UUID: Int] = [:]
+    private var discoverySequence = 0
+
+    init(runner: FormationMutationRunner, defaults: UserDefaults,
+         service: any PlanService,
+         generation: @escaping @MainActor () -> UUID) {
+        self.runner = runner
+        self.defaults = defaults
+        self.service = service
+        self.generation = generation
+        syncUnknownSlots()
+    }
+
+    func isBusy(_ slot: String) -> Bool { (busySlots[slot] ?? 0) > 0 }
+    func hasUnknownOutcome(_ slot: String) -> Bool { unknownSlots.contains(slot) }
+
+    func purge() {
+        planLists = [:]
+        applicationLists = [:]
+        applicationDetails = [:]
+        applicationDetailFailures = [:]
+        discovery = DiscoveryState()
+        discoverySequence += 1
+        syncUnknownSlots()
+    }
+
+    private func syncUnknownSlots() {
+        unknownSlots = runner.mutations.unknownOutcomeSlots
+    }
+
+    // MARK: Canonical mutation payloads
+
+    private struct PlanPayload: Encodable {
+        let teamId: String?
+        let planId: String?
+        let activities: [String]
+        let startsAt: Int
+        let endsAt: Int
+        let region: String
+        let genderOptionIds: [String]
+        let expectedVersion: Int?
+        /// `input` must already be normalized: the payload is the
+        /// canonical form of exactly what the service receives.
+        init(teamId: UUID?, planId: UUID?, input: PlanInput, expectedVersion: Int?) {
+            self.teamId = teamId?.uuidString
+            self.planId = planId?.uuidString
+            activities = input.activityCodes
+            startsAt = Int(input.startsAt.timeIntervalSince1970)
+            endsAt = Int(input.endsAt.timeIntervalSince1970)
+            region = input.regionLabel
+            genderOptionIds = input.genderOptionIds
+            self.expectedVersion = expectedVersion
+        }
+    }
+
+    private struct IdPayload: Encodable {
+        let id: String
+        let basisPlanId: String?
+        let digest: String?
+    }
+
+    private func run<Value: Sendable>(
+        slot: String,
+        payload: some Encodable,
+        operation: @escaping @Sendable (any PlanService, UUID) async throws -> Value
+    ) async throws -> Value {
+        // Identify a payload mismatch locally before dispatch so the
+        // UI can keep fields editable for identical re-entry instead
+        // of treating it as a dispatched unknown outcome.
+        let journal = MutationJournal(defaults: defaults, account: runner.accountId)
+        if journal.pendingSlots().contains(slot),
+           (try? journal.matches(slot, payload)) != true {
+            throw FormationFlowError.payloadMismatch
+        }
+        busySlots[slot, default: 0] += 1
+        defer {
+            busySlots[slot, default: 1] -= 1
+            if busySlots[slot] == 0 { busySlots[slot] = nil }
+            syncUnknownSlots()
+        }
+        let epoch = generation()
+        let service = self.service
+        return try await runner.performMutation(
+            slot: slot, payload: payload,
+            isEpochCurrent: { [generation = self.generation] in generation() == epoch }
+        ) { key in
+            try await operation(service, key)
+        }
+    }
+
+    // MARK: Plan reads
+
+    func planList(teamId: UUID) -> Section<TeamPlanList> {
+        planLists[teamId] ?? Section()
+    }
+
+    func refreshPlans(teamId: UUID) async {
+        let epoch = generation()
+        let sequence = (planSequences[teamId] ?? 0) + 1
+        planSequences[teamId] = sequence
+        var section = planLists[teamId] ?? Section()
+        section.isLoading = true
+        planLists[teamId] = section
+        do {
+            let list = try await service.teamPlans(teamId: teamId)
+            guard generation() == epoch, planSequences[teamId] == sequence else { return }
+            planLists[teamId] = Section(value: list, failure: nil, isLoading: false)
+        } catch {
+            guard generation() == epoch, planSequences[teamId] == sequence else { return }
+            var failed = planLists[teamId] ?? Section()
+            failed.failure = FormationFailure(error)
+            failed.isLoading = false
+            planLists[teamId] = failed
+        }
+    }
+
+    // MARK: Plan mutations
+
+    @discardableResult
+    func createPlan(teamId: UUID, input: PlanInput) async throws -> PlanSummary {
+        let input = input.normalized()
+        let created = try await run(
+            slot: Slot.createPlan(teamId),
+            payload: PlanPayload(teamId: teamId, planId: nil, input: input,
+                                 expectedVersion: nil)
+        ) { service, key in
+            try await service.createPlan(teamId: teamId, input: input, idempotencyKey: key)
+        }
+        await refreshPlans(teamId: teamId)
+        return created
+    }
+
+    @discardableResult
+    func updatePlan(_ plan: PlanSummary, input: PlanInput) async throws -> PlanSummary {
+        let input = input.normalized()
+        let updated = try await run(
+            slot: Slot.updatePlan(plan),
+            payload: PlanPayload(teamId: nil, planId: plan.id, input: input,
+                                 expectedVersion: plan.version)
+        ) { service, key in
+            try await service.updatePlan(planId: plan.id, input: input,
+                                         expectedVersion: plan.version,
+                                         idempotencyKey: key)
+        }
+        await refreshPlans(teamId: plan.teamId)
+        await refreshApplications(teamId: plan.teamId)
+        return updated
+    }
+
+    @discardableResult
+    func publishPlan(_ plan: PlanSummary) async throws -> PlanSummary {
+        try await planTransition(plan, slot: Slot.publishPlan(plan.id)) { service, key in
+            try await service.publishPlan(planId: plan.id, idempotencyKey: key)
+        }
+    }
+
+    @discardableResult
+    func pausePlan(_ plan: PlanSummary) async throws -> PlanSummary {
+        try await planTransition(plan, slot: Slot.pausePlan(plan.id)) { service, key in
+            try await service.pausePlan(planId: plan.id, idempotencyKey: key)
+        }
+    }
+
+    @discardableResult
+    func closePlan(_ plan: PlanSummary) async throws -> PlanSummary {
+        try await planTransition(plan, slot: Slot.closePlan(plan.id)) { service, key in
+            try await service.closePlan(planId: plan.id, idempotencyKey: key)
+        }
+    }
+
+    private func planTransition(
+        _ plan: PlanSummary, slot: String,
+        operation: @escaping @Sendable (any PlanService, UUID) async throws -> PlanSummary
+    ) async throws -> PlanSummary {
+        let result = try await run(
+            slot: slot,
+            payload: IdPayload(id: plan.id.uuidString, basisPlanId: nil, digest: nil),
+            operation: operation)
+        await refreshPlans(teamId: plan.teamId)
+        return result
+    }
+
+    // MARK: Discovery
+
+    /// Starts (or restarts) discovery for a basis Plan. A filter or
+    /// basis change resets pagination; the sequence guard drops any
+    /// page that lands after a newer query started.
+    func loadDiscovery(basisPlanId: UUID, filter: DiscoveryFilter) async {
+        let epoch = generation()
+        discoverySequence += 1
+        let sequence = discoverySequence
+        discovery = DiscoveryState(basisPlanId: basisPlanId, filter: filter,
+                                   cards: [], nextCursor: nil, failure: nil,
+                                   isLoading: true, hasLoaded: false)
+        do {
+            let page = try await service.discovery(basisPlanId: basisPlanId,
+                                                   filter: filter, cursor: nil)
+            guard generation() == epoch, discoverySequence == sequence else { return }
+            discovery.cards = page.cards
+            discovery.nextCursor = page.nextCursor
+            discovery.isLoading = false
+            discovery.hasLoaded = true
+        } catch {
+            guard generation() == epoch, discoverySequence == sequence else { return }
+            discovery.failure = FormationFailure(error)
+            discovery.isLoading = false
+            discovery.hasLoaded = true
+        }
+    }
+
+    func loadMoreDiscovery() async {
+        guard let basisPlanId = discovery.basisPlanId,
+              let cursor = discovery.nextCursor, !discovery.isLoading else { return }
+        let epoch = generation()
+        let sequence = discoverySequence
+        let filter = discovery.filter
+        discovery.isLoading = true
+        do {
+            let page = try await service.discovery(basisPlanId: basisPlanId,
+                                                   filter: filter, cursor: cursor)
+            // Append only onto the exact query that asked for it.
+            guard generation() == epoch, discoverySequence == sequence,
+                  discovery.nextCursor == cursor else { return }
+            let known = Set(discovery.cards.map(\.planId))
+            discovery.cards += page.cards.filter { !known.contains($0.planId) }
+            discovery.nextCursor = page.nextCursor
+            discovery.failure = nil
+            discovery.isLoading = false
+        } catch {
+            guard generation() == epoch, discoverySequence == sequence else { return }
+            // Keep already-loaded cards; the footer offers a retry.
+            discovery.failure = FormationFailure(error)
+            discovery.isLoading = false
+        }
+    }
+
+    // MARK: Application reads
+
+    func applicationList(teamId: UUID) -> Section<[ApplicationSummary]> {
+        applicationLists[teamId] ?? Section()
+    }
+
+    func refreshApplications(teamId: UUID) async {
+        let epoch = generation()
+        let sequence = (applicationSequences[teamId] ?? 0) + 1
+        applicationSequences[teamId] = sequence
+        var section = applicationLists[teamId] ?? Section()
+        section.isLoading = true
+        applicationLists[teamId] = section
+        do {
+            let list = try await service.applications(teamId: teamId)
+            guard generation() == epoch,
+                  applicationSequences[teamId] == sequence else { return }
+            applicationLists[teamId] = Section(value: list, failure: nil, isLoading: false)
+        } catch {
+            guard generation() == epoch,
+                  applicationSequences[teamId] == sequence else { return }
+            var failed = applicationLists[teamId] ?? Section()
+            failed.failure = FormationFailure(error)
+            failed.isLoading = false
+            applicationLists[teamId] = failed
+        }
+    }
+
+    func refreshApplication(id: UUID) async {
+        let epoch = generation()
+        let sequence = (detailSequences[id] ?? 0) + 1
+        detailSequences[id] = sequence
+        do {
+            let detail = try await service.application(id: id)
+            guard generation() == epoch, detailSequences[id] == sequence else { return }
+            applicationDetails[id] = detail
+            applicationDetailFailures[id] = nil
+        } catch {
+            guard generation() == epoch, detailSequences[id] == sequence else { return }
+            applicationDetailFailures[id] = FormationFailure(error)
+        }
+    }
+
+    // MARK: Application mutations
+
+    @discardableResult
+    func apply(basisPlan: PlanSummary, target: DiscoveryCard) async throws -> ApplicationDetail {
+        let detail = try await run(
+            slot: Slot.apply(basisPlanId: basisPlan.id, targetPlanId: target.planId),
+            payload: IdPayload(id: target.planId.uuidString,
+                               basisPlanId: basisPlan.id.uuidString,
+                               digest: String(target.version))
+        ) { service, key in
+            try await service.apply(basisPlanId: basisPlan.id,
+                                    targetPlanId: target.planId,
+                                    expectedVersion: target.version,
+                                    idempotencyKey: key)
+        }
+        detailSequences[detail.id, default: 0] += 1
+        applicationDetails[detail.id] = detail
+        await refreshApplications(teamId: basisPlan.teamId)
+        return detail
+    }
+
+    @discardableResult
+    func consent(_ detail: ApplicationDetail) async throws -> ApplicationDetail {
+        try await applicationTransition(
+            detail, slot: Slot.consent(detail),
+            payload: IdPayload(id: detail.id.uuidString, basisPlanId: nil,
+                               digest: detail.summary.snapshot.digest)
+        ) { service, key in
+            try await service.consent(applicationId: detail.id,
+                                      digest: detail.summary.snapshot.digest,
+                                      idempotencyKey: key)
+        }
+    }
+
+    @discardableResult
+    func decline(_ detail: ApplicationDetail) async throws -> ApplicationDetail {
+        try await applicationTransition(
+            detail, slot: Slot.decline(detail.id),
+            payload: IdPayload(id: detail.id.uuidString, basisPlanId: nil, digest: nil)
+        ) { service, key in
+            try await service.decline(applicationId: detail.id, idempotencyKey: key)
+        }
+    }
+
+    @discardableResult
+    func withdraw(_ detail: ApplicationDetail) async throws -> ApplicationDetail {
+        try await applicationTransition(
+            detail, slot: Slot.withdraw(detail.id),
+            payload: IdPayload(id: detail.id.uuidString, basisPlanId: nil, digest: nil)
+        ) { service, key in
+            try await service.withdraw(applicationId: detail.id, idempotencyKey: key)
+        }
+    }
+
+    private func applicationTransition(
+        _ detail: ApplicationDetail, slot: String, payload: IdPayload,
+        operation: @escaping @Sendable (any PlanService, UUID) async throws -> ApplicationDetail
+    ) async throws -> ApplicationDetail {
+        let result = try await run(slot: slot, payload: payload, operation: operation)
+        // Invalidate any read that started before this mutation so
+        // its late response cannot overwrite the confirmed result.
+        detailSequences[result.id, default: 0] += 1
+        applicationDetails[result.id] = result
+        applicationDetailFailures[result.id] = nil
+        return result
+    }
+}

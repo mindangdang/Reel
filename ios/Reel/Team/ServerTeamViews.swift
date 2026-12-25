@@ -51,6 +51,9 @@ struct ServerTeamDetailView: View {
             } else if let team {
                 partnerCard(team)
                 profileCard(team)
+                #if DEBUG || REEL_DEMO
+                planCard(team)
+                #endif
                 conditionCard(team)
                 if partnerUserRef(team) != nil { safetyCard(team) }
                 leaveCard
@@ -155,6 +158,44 @@ struct ServerTeamDetailView: View {
                           || profileName.count > 12 || profileIntro.count > 30)
             }
         }
+    }
+
+    /// Sprint 1 S1-C/E entry: Plan list (create/publish/discovery)
+    /// and received/sent applications for this team. The legacy
+    /// condition card below stays until the backend contract
+    /// supersedes it (SD-01); new journeys start from Plan.
+    @ViewBuilder private func planCard(_ team: FormationTeam) -> some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tr("약속과 미팅")).font(.headline)
+                Text(tr("친구와의 약속을 올려 상대 팀을 만나요."))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                NavigationLink {
+                    ServerPlanListView(store: store, teamId: teamId)
+                } label: {
+                    planEntryLabel(tr("우리 팀 약속"))
+                }
+                NavigationLink {
+                    ServerApplicationListView(store: store, teamId: teamId)
+                } label: {
+                    planEntryLabel(tr("받은·보낸 신청"))
+                }
+            }
+        }
+    }
+
+    private func planEntryLabel(_ title: String) -> some View {
+        HStack(spacing: 4) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.primary)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder private func conditionCard(_ team: FormationTeam) -> some View {

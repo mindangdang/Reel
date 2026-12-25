@@ -753,6 +753,7 @@ enum FormationFailure: Error, Equatable, Sendable {
     case inviteExpired
     case alreadyResponded
     case teamLimitReached
+    case planLimitReached
     case duplicate
     case invalidState
     case validation
@@ -806,6 +807,7 @@ enum FormationFailure: Error, Equatable, Sendable {
             case "INVITE_EXPIRED": self = .inviteExpired
             case "INVITE_ALREADY_RESPONDED": self = .alreadyResponded
             case "TEAM_LIMIT_REACHED": self = .teamLimitReached
+            case "PLAN_LIMIT_REACHED", "PLAN_LIMIT": self = .planLimitReached
             case "DUPLICATE_TEAM", "DUPLICATE_REQUEST", "ALREADY_SELECTED": self = .duplicate
             case "INVALID_STATE", "DEMOGRAPHICS_CHANGE_PENDING": self = .invalidState
             case "VALIDATION_FAILED": self = .validation
@@ -832,6 +834,7 @@ enum FormationFailure: Error, Equatable, Sendable {
         case .inviteExpired: "초대가 만료됐어요"
         case .alreadyResponded: "이미 응답한 초대예요"
         case .teamLimitReached: "팀은 최대 4개까지 만들 수 있어요"
+        case .planLimitReached: "공개 중인 약속이 상한에 닿았어요"
         case .duplicate: "이미 진행 중이에요"
         case .invalidState, .forbidden: "지금은 진행할 수 없어요"
         case .validation: "입력값을 확인해 주세요"
@@ -866,7 +869,7 @@ enum FormationFailure: Error, Equatable, Sendable {
         switch self {
         case .accountRestricted, .registrationIncomplete, .unavailable,
              .versionConflict, .inviteInvalid, .inviteExpired,
-             .alreadyResponded, .teamLimitReached, .duplicate,
+             .alreadyResponded, .teamLimitReached, .planLimitReached, .duplicate,
              .invalidState, .validation, .forbidden,
              .reauthenticationRequired:
             true
@@ -886,7 +889,7 @@ enum FormationFailure: Error, Equatable, Sendable {
     var requiresRefresh: Bool {
         switch self {
         case .versionConflict, .unavailable, .invalidState, .duplicate,
-             .teamLimitReached, .alreadyResponded, .unknownOutcome,
+             .teamLimitReached, .planLimitReached, .alreadyResponded, .unknownOutcome,
              .forbidden, .idempotencyConflict, .rateLimited,
              .providerUnavailable: true
         default: false
