@@ -16,7 +16,7 @@
 4. **삭제보다 종료 상태.** 도메인 행은 물리 삭제하지 않고 종료 상태와
    보존 정책으로 관리한다. 개인정보 삭제는 식별자 분리(pseudonymize)로
    수행하며 금전·안전 기록의 참조 무결성을 깨지 않는다.
-5. **서버 시간 정본.** 모든 기한 판정은 DB 서버 시간(`now()`) 기준이다.
+5. **서버 시간 정본.** 모든 기한 판정은 DB 서버 시간 기준이며, 잠금 획득 후 `clock_timestamp()`로 재판정한다 (P0-D: `now()`는 TX 시작 시각이라 잠금 대기 후 경계를 넘는 커밋을 막지 못한다). 기간(7일·24시간 등)은 절대시간 duration이다.
    클라이언트 시간은 표시용이다.
 
 ## 2. 논리 ERD
@@ -165,7 +165,7 @@ invalidated / payment_failed`. `consent_complete`와 `payment_pending`의
 |---|---|---|
 | group | origin_meeting_id UNIQUE, status(formed/retention_voting/retained/dissolved) | MODIFY (생성 시점·유지 조건 변경) |
 | group_member | group_id, account_id, left_at | MODIFY |
-| group_retention_vote | group_id, account_id, decision(retain/decline), decided_at, deadline | NEW |
+| group_retention_vote | group_id, meeting_id(회차), account_id, decision(retain/decline), decided_at, deadline, UNIQUE(group_id, meeting_id, account_id) (P0-D) | NEW |
 | reunion_proposal | group_id, proposer_id, starts_at, ends_at, region_code, activity_codes, waiver_requested, status, terms_digest | NEW |
 | reunion_consent | proposal_id, account_id, consent_meeting, consent_waiver, decided_at | NEW |
 

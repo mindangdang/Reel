@@ -12,11 +12,15 @@
   확정) / `user+eligible`(PASS+얼굴+제한 없음) / `operator`(aal2) /
   `worker`(서버 전용) / `provider-webhook`(서명 검증).
 - **Idempotency**: 모든 쓰기 계약은 클라이언트 idempotency key를
-  필수로 받는다. scope는 `(actor_id, operation, key)`이며
+  필수로 받는다. scope는 실제 receipt PK 기준
+  `(principal_id, action, target_id, idempotency_key)`이며 (P0-D)
   operation_receipt에 request_digest와 결과 snapshot을 기록한다.
-  같은 key·다른 digest는 `IDEMPOTENCY_CONFLICT` 오류다.
+  같은 key·다른 digest는 `IDEMPOTENCY_CONFLICT` 오류다. replay는
+  현재 인가 술어를 통과한 경우에만 envelope를 반환하고, 아니면
+  존재 비공개 오류 또는 현재 투영으로 교체한다.
 - **Transaction**: 계약별 TX 경계는 03 §4.3 표를 따르고, lock order는
-  03 §4.1 canonical order를 따른다.
+  03 §7.1 통합 순서를 단일 정본으로 따른다 (P0-D: §4.1 인용 폐기).
+  기한 판정은 잠금 획득 후 `clock_timestamp()`로 재판정한다.
 - **Error taxonomy**: `UNAUTHENTICATED`, `FORBIDDEN`(존재 비공개와
   동일 응답), `NOT_FOUND`(존재 비공개), `VALIDATION`,
   `STATE_CONFLICT`(전이 불가), `RESERVATION_CONFLICT`,
@@ -39,17 +43,17 @@
 | PP-C-01 | plan.create / plan.update | user (팀원) | team_id, 활동·구간·지역 → plan_version | 팀원 자격, 구간 미래 | plan 행 |
 | PP-C-02 | plan.publish / pause / close | user+eligible (팀원) | plan_id → status | 공개 상한 3, 팀원 양쪽 공개 승인. 사진 동의 OFF는 탐색 제외 사유이지 공개 차단 사유가 아님 | team→plan (03 §5.1) |
 | PP-C-03 | discovery.list | user+eligible | 기준 plan_id, cursor, 필터 → Plan 카드 목록 | §3.1 하드 필터 전부, 성별 hard filter 상호 조건 | 읽기 전용, epoch snapshot |
-| PP-C-04 | discovery.photo_issue | user+eligible | plan_id, photo_id → 사진 바이트 (Edge 중계) | 탐색 인가 관계 유효, AI 표시 메타데이터 포함 | Edge, 발급 기록 |
+| PP-C-04 | discovery.photo_issue | user+eligible | 기준 plan_id, 상대 plan_id, photo_id → 사진 바이트 (Edge 중계, `x-photo-kind` 헤더) | 탐색 인가 관계 유효, 하드 필터 전수 재평가, AI 표시 메타데이터 포함 (P0-D) | Edge, 발급 기록 |
 | PP-C-05 | application.create | user+eligible (팀원 1인) | 내 plan, 상대 plan → application | 신청 시점 재검증 전부 (02 §4.1) | team→plan→application |
 | PP-C-06 | application.consent | user+eligible (당사자 4인) | application_id, terms_digest → 상태 | digest 일치, 기한 내, 차단 없음 | guard→team→plan→application→reservation (03 §7.1) |
-| PP-C-07 | application.decline / withdraw | user+eligible | application_id → 종료 상태 | 당사자 자격. 사유 입력 없음 | application |
+| PP-C-07 | application.decline / withdraw | user (당사자, 제한 중에도 허용) | application_id → 종료 상태 | 당사자 자격. 사유 입력 없음. 확정 전 취소도 이 계약으로 수행 (P0-D) | guard→application |
 | PP-C-08 | application.get | user (당사 팀원) | application_id → 팀 단위 투영 | 상대 개인 동의 상태 비공개 투영 | 읽기 전용 |
-| PP-C-09 | payment.intent_create | user (obligation 본인) | obligation_id, idempotency key → providerRef | payment_pending, 기한 내, 본인 obligation | obligation |
+| PP-C-09 | payment.intent_create | user (obligation 본인) | obligation_id, idempotency key → providerRef | payment_pending, 기한 내, 본인 obligation, obligation status=due (P0-D) | application→obligation |
 | PP-C-10 | payment.webhook | provider-webhook | 서명 검증 이벤트 → inbox 기록 | 서명·timestamp·event dedupe, 금액·통화 일치 | guard→application→obligation→inbox (03 §7.1) |
 | PP-C-11 | payment.status | user (본인) | obligation_id → 상태 | 본인만. 타인에게는 결제 진행 중/완료의 이진 상태만 투영하고 인원수·개인 상태는 공개하지 않음 | 읽기 전용 |
-| PP-C-12 | meeting.cancel | user (참가자) | meeting_id, 사유 코드 → 취소/심사 상태 | 확정 후 취소 규칙 (04 §5) | meeting→obligation |
+| PP-C-12 | meeting.cancel | user (참가자) | meeting_id, 사유 코드 → 취소/심사 상태 | 확정 후 취소 규칙 (04 §5). 확정 전 취소는 PP-C-07 | application→meeting→reservation→obligation |
 | PP-C-13 | question.send | user (참가자) | meeting_id, recipient_id, body, key → question | 확정 후, 상대 팀원 수신자, 쿼터<3, 차단 없음, 내용 제한 | guard→meeting→quota→question |
-| PP-C-14 | question.answer | user (수신자) | question_id, kind, body/media → answer | 답변 1회, 당사자 전용 | question→answer |
+| PP-C-14 | question.answer | user (수신자) | question_id, kind, body/media → answer | 답변 1회, 당사자 전용. 미디어는 reserve(question_id+답변자+key 결합)→업로드→finalize 원자 결합, 발급은 당사자 재인가 Edge 중계만 (P0-D) | question→answer |
 | PP-C-15 | question.list | user (당사자) | meeting_id → 내 질문·답변 | asker/recipient 본인만 | 읽기 전용 |
 | PP-C-16 | chat.send / chat.list | user (참가자) | room_id, body → message | 서버 시간 open 구간, 차단·제한 없음 | chat_room |
 | PP-C-17 | attendance.checkin | user (참가자) | meeting_id, 좌표(일시 처리) → 증거 결과 | 체크인 창, 원본 좌표 미저장 | evidence |
@@ -58,8 +62,8 @@
 | PP-C-20 | interest.list | user (수신자) | meeting_id → 나에게 온 호감 | 수신자 본인만, 제3자 비공개 | 읽기 전용 |
 | PP-C-21 | after.request / accept / decline | user (상호 호감 쌍) | meeting_id, 상대 → 상태 | mutual 성립, 명시 수락만 성립 | after_request |
 | PP-C-22 | friendship.contact_consent | user (friendship 당사자) | friendship_id → 동의 상태 | 양쪽 동의 시에만 연락처 공개 | friendship |
-| PP-C-23 | group.retention_vote | user (구성원) | group_id, retain/decline → 결과 | 투표 기한 내, 결과만 공개 | group |
-| PP-C-24 | reunion.propose / consent | user (구성원) | group_id, snapshot, waiver 동의 → 상태 | 전원 동의, 예약 충돌 검사 | guard→reservation→obligation→group (03 §7.1) |
+| PP-C-23 | group.retention_vote | user (구성원) | group_id, meeting_id(회차), retain/decline → 결과 | 투표 기한 내, 결과만 공개 (P0-D 회차 식별) | group |
+| PP-C-24 | reunion.propose / consent | user (구성원) | group_id, snapshot, waiver 동의 → 상태 | 전원 동의, 예약 충돌 검사, 충돌 시 consent_complete 대기 (P0-D) | guard→group→reunion_proposal→reservation→obligation (03 §7.1) |
 | PP-C-25 | safety.report / block | user | 대상, category → 접수 | 기존 taxonomy, 차단 cascade fence | safety fence |
 | PP-C-26 | operator.adjudicate | operator (aal2) | case_id, 판정 → 확정 | 심사 권한, 감사 기록 필수 | settlement_case |
 | PP-C-27 | worker.expire / settle / reconcile | worker | 대상 행 claim → 전이 | lease + precondition 재확인 | 03 §5.6 |
@@ -197,8 +201,16 @@ C-54~C-57 등)은 PP-C 계약으로 대체됐고 확정 대응표는 [../06-cont
 - **Realtime 인가**: invalidation 채널은 사용자별 inbox 채널만
   구독할 수 있다. Meeting 단위 broadcast 채널로 질문·호감 발생
   시점을 전파하지 않는다.
-- **Safety cascade 실행 모델**: 차단 TX는 guard epoch 증가와
-  cascade 작업 outbox 기록까지만 원자적으로 수행한다. 신청
+- **Safety cascade 실행 모델**: (P0-D) safety fence는 account_guard
+  epoch와 분리한 별도 fence_version으로 둔다. epoch 증가는 기존
+  inbox/outbox 인가를 무효화하므로 fence로 재사용하지 않는다.
+  차단 TX는 fence_version 증가와 cascade 작업 outbox 기록까지만
+  원자적으로 수행한다. 차단·신고 진입 인가는 FK-backed 관계 집합
+  (활성 application 상대, Meeting 참가자, 질문 당사자, Group
+  구성원, Friendship 상대, 기존 팀 파트너)으로 판정해 존재
+  오라클 없이 신규 관계를 수용한다. 모든 읽기 계약
+  (question.list, interest.list, chat.list 포함) 술어에 차단 검사를
+  명시해 cascade 완료 전 열람 공백을 없앤다. 신청
   무효화, Group 해소, Friendship 종료, 채팅·질문 차단은 각 도메인
   전이 함수가 worker로 멱등하게 실행하며, 부분 실패는 재시도로
   복구한다. cascade 완료 전에도 인가 술어(차단 검사)가 신규 행위를
@@ -213,6 +225,12 @@ C-54~C-57 등)은 PP-C 계약으로 대체됐고 확정 대응표는 [../06-cont
   PP-C-31 direct_chat.send/list, PP-C-32 group.get /
   reunion.decline·withdraw, PP-C-33 safety.unblock,
   PP-C-34 account.deletion·restriction appeal 경로.
+  (P0-D 판정) A 동결 차단: PP-C-28(venue 동의 범위), PP-C-29
+  (이의 기간 상태머신), PP-C-32 중 reunion.decline·withdraw.
+  B 단계 착수 전 상세화(entry condition): PP-C-31(P6 전),
+  PP-C-33(P3 전), PP-C-34(P1 종료 전). C 구현 시 결정:
+  PP-C-30(공개 필드는 B 수준 고정), PP-C-32 중 group.get.
+  PP-C-28·33·34의 Phase 배정은 06 §4.10.1에 명시한다.
   운영자 계약 PP-C-26은 취소 심사, 참석 판정 확정, 신고 처분,
   대사 해소를 포함한다.
 - **알림 종류 추가**: payment_failed, cancel_review_decided,

@@ -14,7 +14,7 @@
 | Concurrent transaction | 03 §5 interleaving 재현 | 기존 동시성 테스트 패턴 승계 |
 | RLS/grant/authorization | 직접 테이블 접근 거부, IDOR, 존재 비공개 | 기존 인가 테스트 패턴 승계 |
 | API contract | PP-C 계약 schema·오류 taxonomy·멱등 replay | 신규 |
-| Fake PG fault-injection | 04 §4 F1~F15 | local fake provider (04 §8) |
+| Fake PG fault-injection | 04 §4 F1~F16 | local fake provider (04 §8) |
 | Worker crash/recovery | lease 만료, stale worker, outbox 재처리 | 기존 worker 테스트 패턴 승계 |
 | Migration/upgrade | forward migration clean/upgrade | 기존 upgrade 스위트 패턴 승계 |
 | SwiftUI integration | 화면·상태·journal 복구 | PR #110 검증 잔여와 분리 (P1) |
@@ -68,7 +68,7 @@
 | P1 | PR #110 Simulator 여정·시각 검수, R2 판정 근거 | 필수 항목 NOT_RUN이면 LOCAL_COMPLETE 선언 보류 |
 | P2 | Plan·탐색 로컬 여정, 비인가 사진 거부 | 정확 GPS 입력 0건 확인 |
 | P3 | 동시 수락·철회·만료 경합 이중 확정 0건 | receipt replay 포함 |
-| P4 | fake PG fault-injection F1~F15 | 실제 PG는 P8 |
+| P4 | fake PG fault-injection F1~F16 | 실제 PG는 P8 |
 | P5 | 쿼터 우회·비인가 접근·종료 후 접근 차단 | 일상 공유형 답변 포함 |
 | P6 | 판정→정산 연쇄 멱등성, 호감 공개 규칙 | 자동 몰수 부재 확인 |
 | P7 | 전 여정 로컬 E2E PASS/NOT_RUN 표 | Gate 2 판정 입력, GO 선언 아님 |
@@ -97,3 +97,32 @@ P2 게이트의 OD-B3(AI 사진 최소 요구)과 OD-B4(성별 필터 단위)는
 P0-C 추가 승인으로 확정됐으므로 확정 정책을 검증 기준으로 쓴다.
 잔여 세부(허위 표시 제재, 구성 표현 방식)는 P2 착수 전 확정한다.
 AI-only 노출 제외는 확정 정책으로 검증한다.
+
+## 6. P0-D 보완 (전부 NOT_RUN)
+
+INV-PP-14~18 정의: 14 동일 provider_payment에 대한 활성 환불은
+1개 이하이며 obligation당 누적 유출은 10,000원 이하. 15 몰수는
+귀책 개인 obligation에만 귀속되고 참석자·면책자는 전액 환불
+대상이다. 16 GPS 증거만으로 몰수 전이가 발생하지 않는다.
+17 waived obligation에는 금전 line이 존재하지 않는다. 18 피해팀
+지급 line은 외부 검토 전 존재하지 않으며 지급 총액은 몰수 총액을
+초과하지 않는다.
+
+| Test ID | 시나리오 | Phase |
+|---|---|---|
+| T-PP-53 | 기한 내 승인·지연 webhook·만료 worker 경합의 결정성 | P4 |
+| T-PP-54 | 만료 tentative 기회적 해제 부재, 신청 단위 만료 원자성 | P3 |
+| T-PP-55 | refund·settlement line 이중 유출 상한 위반 시도 거부 | P4 |
+| T-PP-56 | paid 이후 새 intent 생성 거부, lease 재claim 외부 호출 dedupe | P4 |
+| T-PP-57 | 차단 후 webhook 확정 거부, 읽기 계약 차단 술어 | P3/P5 |
+| T-PP-58 | Plan 변경 race에서 구 digest 확정 거부 | P3 |
+| T-PP-59 | 미커밋 대기자 FIFO 역전 부재, 삽입 순서 교착 부재 | P3 |
+| T-PP-60 | OD-B1 캡·OD-B2 15분·OD-B3 AI-only·OD-B6 24시간 경계 직전/동일/직후 | P2/P4/P6 |
+| T-PP-61 | Group 투표 2회차 분리, 과거 decline 무영향 | P6 |
+| T-PP-62 | 동시 확정 Meeting 유일성, digest 직접 삽입 거부, 지급 상한 | P3/P4 |
+
+동시성 테스트는 결정적 interleaving 하네스(배리어)를 요구하며
+단순 병렬 실행으로 대체하지 않는다. 각 T-PP는 계층·경계값 쌍·
+oracle을 구현 PR에서 명시한다. 미결정 기본안을 기대값으로 박은
+기존 테스트(T-PP-44·46·49)는 해당 Owner 결정 전까지
+POLICY_NOT_DECIDED로 취급한다.

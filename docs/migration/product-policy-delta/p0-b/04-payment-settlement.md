@@ -137,12 +137,19 @@ refund: requested → processing → succeeded / failed / unknown
 3. 귀책 불참자: 몰수 line. 몰수 금액은 내부 원장에
    `forfeit_suspense` 계정으로 기록한다. 이는 회계 기록이며
    현금 보관의 법적 성격을 주장하지 않는다.
-4. 피해팀 지급 line은 `payout_pending` 상태로만 생성하고 실행하지
-   않는다. 외부 검토 완료와 Owner 확정 전에는 지급 전이가
-   비활성이다 (fail-closed).
+4. (P0-D 수정) 피해팀 지급 line은 외부 검토 완료와 Owner 확정
+   전에는 생성 자체를 하지 않는다 (§9·01 §3.5와 단일 정본).
+   지급 의무 후보는 settlement_case의 held_external_review 상태와
+   판정 기록으로만 보존한다 (fail-closed).
 5. 이의제기 기간 중에는 정산을 확정하지 않는다. 기간 수치는
    11 문서 Owner 확인 항목이다.
-6. 판정 정정 시 보상 line을 추가한다 (F13).
+6. 판정 정정 시 보상 line을 추가한다 (F13). (P0-D) line 유일성은
+   (case_id, account_id, kind, adjudication_version)으로 두어
+   2회 이상 정정을 수용하고, obligation은 terminal에서 직접
+   역전이하지 않고 case 재개+보상 line으로만 정정한다. 몰수는
+   귀속 확정 전까지 obligation `held`(forfeit_pending 성격)로
+   두고 forfeited 확정 전이는 외부 검토 전 비활성이다. case는
+   외부 검토 해소 전까지 held_external_review로 열어 둔다.
 
 GPS만으로 자동 몰수하는 전이는 존재하지 않는다. 몰수는 판정 확정
 (상대 확인 일치 또는 운영 심사) 이후에만 가능하다.
@@ -156,7 +163,7 @@ GPS만으로 자동 몰수하는 전이는 존재하지 않는다. 몰수는 판
 |---|---|---|
 | 방지금 보관 | 플랫폼이 현금을 보관하는 형태의 허용성, 전자금융·선불 수단 해당 여부 | 실제 PG 연동 자체를 시작하지 않음 (P8 게이트) |
 | 몰수 | 몰수 약관의 유효성, 소비자 보호 | 몰수 line은 기록만, 귀속 확정 전이 비활성 |
-| 피해팀 지급 | 지급의 법적 성격, 세무, 부정 수급 | payout_pending 보류 (위 §6) |
+| 피해팀 지급 | 지급의 법적 성격, 세무, 부정 수급 | 지급 line 미생성, case held_external_review 보류 (위 §6) |
 | 환불 | 청약철회·환불 기한 의무 | 정책 환불 규칙은 유지하되 법정 의무가 더 강하면 그쪽 우선으로 계약에 명시 |
 | PG 계약 | 계약 주체, 수수료, 정산 주기, 부분 취소 지원 | provider-neutral 포트만 구현, fake로 검증 |
 
@@ -171,6 +178,7 @@ PaymentProviderPort
   getPayment(providerRef) -> status, amount, approvedAt
   refund(providerPaymentId, amount, idempotencyKey) -> refundRef
   getRefund(refundRef) -> status
+  getByIdempotencyKey(idempotencyKey) -> providerRef, status  (P0-D)
   verifyWebhook(headers, body) -> event (서명 검증, replay 방지)
 ```
 
@@ -193,7 +201,19 @@ PaymentProviderPort
   전액 refund 행을 생성한다. 이중 결제가 사용자에게 남지 않는다.
 - **intent 생성 순서**: intent 생성 TX는 통합 lock order
   (03 §7.1)에 따라 application 행을 잠그고 payment_pending 상태와
-  기한을 확인한 뒤 obligation을 잠근다.
+  기한을 확인한 뒤 obligation을 잠근다. (P0-D) obligation
+  status=due 검사를 의무화해 paid 이후 새 intent 생성을 차단한다.
+  intent/refund는 행 생성 commit → 외부 호출 → 참조 기록의
+  2단계로 수행하고, 재claim 시 재호출 전에
+  getByIdempotencyKey로 결과 확정을 강제한다 (provider dedupe
+  보장은 PG 선정 조건). refund는 provider_payment_id에 결속하고
+  활성 환불은 provider_payment당 1개로 제한하며, obligation당
+  누적 금전 유출(refund+settlement line)은 10,000원을 초과할 수
+  없다 (단일 원장 게이트). 금액·통화 불일치·미지 승인도
+  provider_payment 행으로 기록해 환불 의무를 자동 생성하고, 대사
+  자동 환불은 확정 Meeting 연결 결제를 제외한다. webhook 확정 TX는
+  guard fence·차단·제한 검사를 precondition에 포함하며, 실패 시
+  확정 포기+전원 환불로 수렴한다.
 - **webhook 판정 기준**: 결제 기한 준수 여부는 검증된 PG 승인
   시각(approved_at)으로 판정한다. 기한 내 승인됐으나 webhook이
   늦게 도착한 결제는 유효하다. 승인 시각을 신뢰할 수 없는
