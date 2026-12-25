@@ -57915,7 +57915,267 @@
             }
           }
         }
+      },
+    "이 조건의 팀이 아직 없어요": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 조건의 팀이 아직 없어요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No teams match this yet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この条件のチームはまだありません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有符合此条件的队伍"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有符合此條件的隊伍"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay equipos con esta condición"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune équipe ne correspond encore"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Teams mit dieser Bedingung"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa có đội nào khớp điều kiện này"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ยังไม่มีทีมที่ตรงเงื่อนไขนี้"
+          }
+        }
       }
+    },
+    "불러온 팀 안에서 골라 보는 중이에요. 전체를 보거나 팀을 더 불러와 보세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "불러온 팀 안에서 골라 보는 중이에요. 전체를 보거나 팀을 더 불러와 보세요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're filtering the teams already loaded. View all or load more teams."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込んだチームの中で絞り込んでいます。すべて見るか、もっと読み込んでみてください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在已加载的队伍中筛选。查看全部或加载更多队伍吧。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在已載入的隊伍中篩選。查看全部或載入更多隊伍吧。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estás filtrando los equipos ya cargados. Mira todos o carga más equipos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu filtres parmi les équipes déjà chargées. Affiche tout ou charge plus d'équipes."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du filterst die bereits geladenen Teams. Zeige alle oder lade mehr Teams."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn đang lọc trong các đội đã tải. Xem tất cả hoặc tải thêm đội."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "คุณกำลังกรองจากทีมที่โหลดแล้ว ดูทั้งหมดหรือโหลดทีมเพิ่ม"
+          }
+        }
+      }
+    },
+    "방지금 1인 %lld원 · 전원 동의 후 결제하면 확정": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방지금 1인 %lld원 · 전원 동의 후 결제하면 확정"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No-show deposit: %lld KRW per person · confirmed once everyone agrees and pays"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預かり金 1人%lldウォン · 全員同意して支払うと確定"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "爽约押金每人 %lld 韩元 · 全员同意并付款后确认"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "爽約押金每人 %lld 韓元 · 全員同意並付款後確認"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depósito por inasistencia: %lld KRW por persona · se confirma cuando todos aceptan y pagan"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dépôt en cas d'absence : %lld KRW par personne · confirmé quand tout le monde accepte et paie"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaution für Nichterscheinen: %lld KRW pro Person · bestätigt, wenn alle zustimmen und zahlen"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiền đặt cọc chống vắng mặt: %lld KRW mỗi người · xác nhận khi mọi người đồng ý và thanh toán"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เงินมัดจำกันไม่มาตามนัด คนละ %lld วอน · ยืนยันเมื่อทุกคนยินยอมและชำระเงิน"
+          }
+        }
+      }
+    },
+    "공개 요청하고 승인하기": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공개 요청하고 승인하기"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request publishing and approve"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公開をリクエストして承認"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求公开并同意"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請求公開並同意"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solicitar publicación y aprobar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demander la publication et approuver"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veröffentlichung anfragen und zustimmen"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yêu cầu công khai và đồng ý"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ขอเผยแพร่และยินยอม"
+          }
+        }
+      }
+    }
   },
   "version": "1.0"
 }

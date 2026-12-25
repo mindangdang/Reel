@@ -800,14 +800,16 @@ enum FormationFailure: Error, Equatable, Sendable {
             case "ACCOUNT_RESTRICTED": self = .accountRestricted
             case "REGISTRATION_INCOMPLETE": self = .registrationIncomplete
             case "RESOURCE_NOT_FOUND": self = .unavailable
-            case "VERSION_CONFLICT", "CONSENT_VERSION_STALE": self = .versionConflict
+            case "VERSION_CONFLICT", "CONSENT_VERSION_STALE", "TERMS_CHANGED":
+                self = .versionConflict
             case "IDEMPOTENCY_KEY_CONFLICT": self = .idempotencyConflict
             case "RATE_LIMITED", "INVITE_RESEND_TOO_SOON": self = .rateLimited(retryAfterSeconds: nil)
             case "INVITE_INVALID": self = .inviteInvalid
             case "INVITE_EXPIRED": self = .inviteExpired
             case "INVITE_ALREADY_RESPONDED": self = .alreadyResponded
             case "TEAM_LIMIT_REACHED": self = .teamLimitReached
-            case "PLAN_LIMIT_REACHED", "PLAN_LIMIT": self = .planLimitReached
+            case "PLAN_LIMIT_REACHED", "PLAN_LIMIT", "QUOTA_EXCEEDED":
+                self = .planLimitReached
             case "DUPLICATE_TEAM", "DUPLICATE_REQUEST", "ALREADY_SELECTED": self = .duplicate
             case "INVALID_STATE", "DEMOGRAPHICS_CHANGE_PENDING": self = .invalidState
             case "VALIDATION_FAILED": self = .validation

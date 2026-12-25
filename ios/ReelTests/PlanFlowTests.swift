@@ -31,11 +31,11 @@ final class PlanFlowTests: XCTestCase {
             generation: { fixed })
     }
 
-    private func futureInput(activity: String = "cafe") -> PlanInput {
+    private func futureInput(activity: String = "coffee") -> PlanInput {
         PlanInput(activityCodes: [activity],
                   startsAt: Date().addingTimeInterval(3 * 24 * 3600),
                   endsAt: Date().addingTimeInterval(3 * 24 * 3600 + 2 * 3600),
-                  regionLabel: "연남동", genderOptionIds: [])
+                  regionLabel: "연남동", genderCompositions: [])
     }
 
     // MARK: Plan list / publish cap
@@ -124,32 +124,37 @@ final class PlanFlowTests: XCTestCase {
                 }
             }
         }
+        // Contract discovery has no filter parameters; the service
+        // returns the ranked page regardless of the local filter.
         await store.loadDiscovery(
             basisPlanId: basis.id,
             filter: DiscoveryFilter(activityCode: "running", regionLabel: nil))
-        XCTAssertEqual(store.discovery.cards.count, 1)
-        XCTAssertEqual(store.discovery.cards.first?.teamName, "망원 러닝크루")
-        await store.loadDiscovery(
-            basisPlanId: basis.id,
-            filter: DiscoveryFilter(activityCode: "nope", regionLabel: nil))
-        XCTAssertTrue(store.discovery.cards.isEmpty)
-        XCTAssertNil(store.discovery.failure)
+        XCTAssertEqual(store.discovery.cards.count, 3)
+        XCTAssertTrue(store.discovery.cards.allSatisfy { !$0.termsPreview.digest.isEmpty })
     }
 
     func testStaleDiscoveryResponseIsDropped() async throws {
         let stub = StubPlanService()
         let slow = DiscoveryCard(
             planId: UUID(), teamName: "느린 팀", teamIntro: nil, members: [],
-            activityCodes: ["cafe"], activityTitles: ["카페"],
+            activityCodes: ["coffee"], activityTitles: ["카페"],
             startsAt: Date(), endsAt: Date(),
-            regionLabel: "연남동", version: 1)
+            regionLabel: "연남동",
+            termsPreview: TermsSnapshot(startsAt: Date(), endsAt: Date(),
+                                        regionLabel: "연남동",
+                                        activityTitles: ["카페"],
+                                        depositAmountKRW: 10_000, digest: "slow"))
         let fast = DiscoveryCard(
             planId: UUID(), teamName: "빠른 팀", teamIntro: nil, members: [],
             activityCodes: ["walk"], activityTitles: ["산책"],
             startsAt: Date(), endsAt: Date(),
-            regionLabel: "연남동", version: 1)
+            regionLabel: "연남동",
+            termsPreview: TermsSnapshot(startsAt: Date(), endsAt: Date(),
+                                        regionLabel: "연남동",
+                                        activityTitles: ["산책"],
+                                        depositAmountKRW: 10_000, digest: "fast"))
         stub.discoveryHandler = { filter in
-            if filter.activityCode == "cafe" {
+            if filter.activityCode == "coffee" {
                 try await Task.sleep(for: .milliseconds(200))
                 return DiscoveryPage(cards: [slow], nextCursor: nil)
             }
@@ -160,7 +165,7 @@ final class PlanFlowTests: XCTestCase {
         let first = Task {
             await store.loadDiscovery(
                 basisPlanId: basis,
-                filter: DiscoveryFilter(activityCode: "cafe", regionLabel: nil))
+                filter: DiscoveryFilter(activityCode: "coffee", regionLabel: nil))
         }
         try await Task.sleep(for: .milliseconds(30))
         await store.loadDiscovery(
@@ -256,10 +261,11 @@ final class PlanFlowTests: XCTestCase {
         let stub = StubPlanService()
         let created = PlanSummary(
             id: UUID(), teamId: teamId, status: .draft,
-            activityCodes: ["cafe"], activityTitles: ["카페"],
+            activityCodes: ["coffee"], activityTitles: ["카페"],
             startsAt: Date().addingTimeInterval(86_400),
             endsAt: Date().addingTimeInterval(90_000), regionLabel: "연남동",
-            genderConditionLabel: "제한 없음", genderOptionIds: [], version: 1,
+            genderConditionLabel: "제한 없음", genderCompositions: [], version: 1,
+            publishRequested: false,
             publishApproval: .awaitingPartner, myPublishApproval: .pending,
             updatedAt: Date())
         stub.createPlanHandler = { attempt, _ in
@@ -371,6 +377,9 @@ private final class StubPlanService: PlanService, @unchecked Sendable {
     func publishPlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary {
         throw FormationFailure.generic
     }
+    func approvePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary {
+        throw FormationFailure.generic
+    }
     func pausePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary {
         throw FormationFailure.generic
     }
@@ -381,7 +390,7 @@ private final class StubPlanService: PlanService, @unchecked Sendable {
     func application(id: UUID) async throws -> ApplicationDetail {
         throw FormationFailure.generic
     }
-    func apply(basisPlanId: UUID, targetPlanId: UUID, expectedVersion: Int,
+    func apply(basisPlanId: UUID, targetPlanId: UUID, termsDigest: String,
                idempotencyKey: UUID) async throws -> ApplicationDetail {
         throw FormationFailure.generic
     }

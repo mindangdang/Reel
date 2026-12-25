@@ -314,15 +314,15 @@ struct ServerPlanDetailView: View {
                     .buttonStyle(.plain)
                 }
                 if plan.status == .draft || plan.status == .paused {
-                    unknownNotice(slot: PlanFlowStore.Slot.publishPlan(plan.id)) {
+                    unknownNotice(slot: publishSlot(plan)) {
                         Task { await publish(plan) }
                     }
-                    WaitAction(symbol: "", title: plan.myPublishApproval == .pending
-                               ? tr("공개 승인하기") : tr("약속 공개하기")) {
+                    WaitAction(symbol: "", title: plan.publishRequested
+                               ? tr("공개 승인하기") : tr("공개 요청하고 승인하기")) {
                         Task { await publish(plan) }
                     }
-                    .disabled(flow.isBusy(PlanFlowStore.Slot.publishPlan(plan.id))
-                              || flow.hasUnknownOutcome(PlanFlowStore.Slot.publishPlan(plan.id))
+                    .disabled(flow.isBusy(publishSlot(plan))
+                              || flow.hasUnknownOutcome(publishSlot(plan))
                               || plan.myPublishApproval == .consented
                               || (list.map { $0.publishedCount >= $0.publishedLimit } ?? false))
                     if plan.myPublishApproval == .consented {
@@ -390,13 +390,22 @@ struct ServerPlanDetailView: View {
         }
     }
 
+    private func publishSlot(_ plan: PlanSummary) -> String {
+        plan.publishRequested ? PlanFlowStore.Slot.approvePlan(plan.id)
+            : PlanFlowStore.Slot.publishPlan(plan.id)
+    }
+
     private func publish(_ plan: PlanSummary) async {
         notice = nil
         do {
-            _ = try await flow.publishPlan(plan)
+            if plan.publishRequested {
+                _ = try await flow.approvePlan(plan)
+            } else {
+                _ = try await flow.publishPlan(plan)
+            }
             Haptic.success()
         } catch let failure as FormationFailure {
-            notice = flow.hasUnknownOutcome(PlanFlowStore.Slot.publishPlan(plan.id))
+            notice = flow.hasUnknownOutcome(publishSlot(plan))
                 ? nil : failure.userMessage
             if failure.requiresRefresh { await flow.refreshPlans(teamId: teamId) }
         } catch { notice = FormationFailure.generic.userMessage }
@@ -439,7 +448,7 @@ struct ServerPlanEditorView: View {
     @State private var startsAt = ServerPlanEditorView.defaultStart
     @State private var endsAt = ServerPlanEditorView.defaultStart.addingTimeInterval(3 * 3600)
     @State private var region = ""
-    @State private var genderOptionIds: [String] = []
+    @State private var genderCompositions: [[String]] = []
     /// True only when this screen instance dispatched the mutation:
     /// then the fields are the journaled payload and stay locked.
     /// After relaunch the payload is unknown locally, so the fields
@@ -462,7 +471,7 @@ struct ServerPlanEditorView: View {
     }
     private var input: PlanInput {
         PlanInput(activityCodes: activityCodes, startsAt: startsAt, endsAt: endsAt,
-                  regionLabel: region, genderOptionIds: genderOptionIds)
+                  regionLabel: region, genderCompositions: genderCompositions)
     }
     private var locked: Bool { payloadKnown && flow.hasUnknownOutcome(slot) }
 
@@ -502,7 +511,7 @@ struct ServerPlanEditorView: View {
                 startsAt = plan.startsAt
                 endsAt = plan.endsAt
                 region = plan.regionLabel
-                genderOptionIds = plan.genderOptionIds
+                genderCompositions = plan.genderCompositions
             }
         }
         .announcesWarning(notice)
@@ -583,16 +592,16 @@ struct ServerPlanEditorView: View {
                 ChipFlowLayout(spacing: 8, alignment: .leading) {
                     ForEach(genderOptions) { option in
                         chip(option.label,
-                             selected: genderOptionIds.contains(option.id)) {
-                            if genderOptionIds.contains(option.id) {
-                                genderOptionIds.removeAll { $0 == option.id }
+                             selected: genderCompositions.contains(option.composition)) {
+                            if genderCompositions.contains(option.composition) {
+                                genderCompositions.removeAll { $0 == option.composition }
                             } else {
-                                genderOptionIds.append(option.id)
+                                genderCompositions.append(option.composition)
                             }
                         }
                     }
                 }
-                Text(genderOptionIds.isEmpty
+                Text(genderCompositions.isEmpty
                      ? tr("고르지 않으면 상대 팀 구성에 제한이 없어요.")
                      : tr("고른 구성 중 하나와 양쪽 모두 맞는 팀에게만 서로 보여요."))
                     .font(.footnote).foregroundStyle(.secondary)

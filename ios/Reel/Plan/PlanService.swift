@@ -78,12 +78,13 @@ enum PlanPublishApproval: FormationStateEnum, Equatable, Hashable {
     }
 }
 
-/// One server-provided opponent gender-composition choice. The set of
-/// expressions is undecided (OD-B4 residual), so options and labels
-/// always come from the server projection.
+/// One allowed opponent gender composition: a sorted multiset of
+/// PASS-verified genders (contract `allowedCompositions`). The
+/// condition is a set of these; empty means no restriction.
 struct GenderCompositionOption: Identifiable, Equatable, Sendable {
-    let id: String
+    let composition: [String]
     let label: String
+    var id: String { composition.joined(separator: "+") }
 }
 
 /// One catalog activity. Plans carry codes only (Owner Decision 5);
@@ -105,9 +106,12 @@ struct PlanSummary: Identifiable, Equatable, Sendable {
     /// Server-rendered label of the opponent gender condition.
     var genderConditionLabel: String
     /// Allowed opponent compositions; empty means no restriction.
-    var genderOptionIds: [String]
-    /// Immutable plan_version number; edits create a new version.
+    var genderCompositions: [[String]]
+    /// Plan revision for CAS updates (contract `revision`).
     var version: Int
+    /// Whether a teammate recorded publish intent
+    /// (`publishRequestedBy`); approval alone does not publish.
+    var publishRequested: Bool
     var publishApproval: PlanPublishApproval
     /// My own publication-approval state (both teammates must
     /// approve; the server projection says where I stand).
@@ -124,7 +128,7 @@ struct PlanInput: Equatable, Sendable {
     var endsAt: Date
     var regionLabel: String
     /// Allowed opponent compositions; empty means no restriction.
-    var genderOptionIds: [String]
+    var genderCompositions: [[String]]
 
     /// Client-side form completeness only (required fields present,
     /// end after start, start in the future). Catalog membership
@@ -150,10 +154,15 @@ struct PlanInput: Equatable, Sendable {
         func minute(_ date: Date) -> Date {
             Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 60).rounded(.down) * 60)
         }
+        var seenCompositions = Set<String>()
+        let compositions = genderCompositions
+            .map { $0.sorted() }
+            .filter { !$0.isEmpty && seenCompositions.insert($0.joined(separator: "+")).inserted }
+            .sorted { $0.joined(separator: "+") < $1.joined(separator: "+") }
         return PlanInput(activityCodes: canonical(activityCodes),
                          startsAt: minute(startsAt), endsAt: minute(endsAt),
                          regionLabel: regionLabel.trimmingCharacters(in: .whitespaces),
-                         genderOptionIds: canonical(genderOptionIds))
+                         genderCompositions: compositions)
     }
 }
 
@@ -221,8 +230,9 @@ struct DiscoveryCard: Identifiable, Equatable, Sendable {
     var startsAt: Date
     var endsAt: Date
     var regionLabel: String
-    /// Plan version seen in discovery; applying revalidates it.
-    var version: Int
+    /// Derived terms shown before applying; the digest is submitted
+    /// with the application as the applicant's explicit consent.
+    var termsPreview: TermsSnapshot
     var id: UUID { planId }
 }
 
@@ -428,7 +438,11 @@ protocol PlanService: Sendable {
                     idempotencyKey: UUID) async throws -> PlanSummary
     func updatePlan(planId: UUID, input: PlanInput, expectedVersion: Int,
                     idempotencyKey: UUID) async throws -> PlanSummary
+    /// Records publish intent + my approval (`plan_publish`).
     func publishPlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary
+    /// Records my approval of a teammate's publish request
+    /// (`plan_approve`); publishes when both approved + intent.
+    func approvePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary
     func pausePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary
     func closePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary
 
@@ -437,7 +451,7 @@ protocol PlanService: Sendable {
 
     func applications(teamId: UUID) async throws -> [ApplicationSummary]
     func application(id: UUID) async throws -> ApplicationDetail
-    func apply(basisPlanId: UUID, targetPlanId: UUID, expectedVersion: Int,
+    func apply(basisPlanId: UUID, targetPlanId: UUID, termsDigest: String,
                idempotencyKey: UUID) async throws -> ApplicationDetail
     func consent(applicationId: UUID, digest: String,
                  idempotencyKey: UUID) async throws -> ApplicationDetail
@@ -454,14 +468,18 @@ struct UnconnectedPlanService: PlanService {
                     idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
     func updatePlan(planId: UUID, input: PlanInput, expectedVersion: Int,
                     idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
-    func publishPlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
+    /// Records publish intent + my approval (`plan_publish`).
+    func publishPlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary
+    /// Records my approval of a teammate's publish request
+    /// (`plan_approve`); publishes when both approved + intent.
+    func approvePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
     func pausePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
     func closePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
     func discovery(basisPlanId: UUID, filter: DiscoveryFilter,
                    cursor: String?) async throws -> DiscoveryPage { try fail() }
     func applications(teamId: UUID) async throws -> [ApplicationSummary] { try fail() }
     func application(id: UUID) async throws -> ApplicationDetail { try fail() }
-    func apply(basisPlanId: UUID, targetPlanId: UUID, expectedVersion: Int,
+    func apply(basisPlanId: UUID, targetPlanId: UUID, termsDigest: String,
                idempotencyKey: UUID) async throws -> ApplicationDetail { try fail() }
     func consent(applicationId: UUID, digest: String,
                  idempotencyKey: UUID) async throws -> ApplicationDetail { try fail() }

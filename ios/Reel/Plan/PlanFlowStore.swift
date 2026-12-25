@@ -39,25 +39,28 @@ final class PlanFlowStore {
         var hasMore: Bool { nextCursor != nil }
     }
 
+    /// Journal slots use the contract action names (handoff 13 §1)
+    /// plus the target identity the intent is bound to.
     enum Slot {
         static func createPlan(_ teamId: UUID) -> String { "plan_create:\(teamId.uuidString)" }
         static func updatePlan(_ plan: PlanSummary) -> String {
             "plan_update:\(plan.id.uuidString):\(plan.version)"
         }
         static func publishPlan(_ planId: UUID) -> String { "plan_publish:\(planId.uuidString)" }
+        static func approvePlan(_ planId: UUID) -> String { "plan_approve:\(planId.uuidString)" }
         static func pausePlan(_ planId: UUID) -> String { "plan_pause:\(planId.uuidString)" }
         static func closePlan(_ planId: UUID) -> String { "plan_close:\(planId.uuidString)" }
         static func apply(basisPlanId: UUID, targetPlanId: UUID) -> String {
-            "application_apply:\(basisPlanId.uuidString):\(targetPlanId.uuidString)"
+            "application_create:\(basisPlanId.uuidString):\(targetPlanId.uuidString)"
         }
         /// Consent binds to the terms digest; a changed digest is a
         /// new intent, so an unfinished old-digest consent can never
         /// block consenting to the new terms.
         static func consent(_ detail: ApplicationDetail) -> String {
-            "application_consent:\(detail.id.uuidString):\(detail.summary.snapshot.digest)"
+            "application_consent_decide:\(detail.id.uuidString):\(detail.summary.snapshot.digest)"
         }
         static func decline(_ applicationId: UUID) -> String {
-            "application_decline:\(applicationId.uuidString)"
+            "application_consent_decide:\(applicationId.uuidString):decline"
         }
         static func withdraw(_ applicationId: UUID) -> String {
             "application_withdraw:\(applicationId.uuidString)"
@@ -118,7 +121,7 @@ final class PlanFlowStore {
         let startsAt: Int
         let endsAt: Int
         let region: String
-        let genderOptionIds: [String]
+        let genderCompositions: [[String]]
         let expectedVersion: Int?
         /// `input` must already be normalized: the payload is the
         /// canonical form of exactly what the service receives.
@@ -129,7 +132,7 @@ final class PlanFlowStore {
             startsAt = Int(input.startsAt.timeIntervalSince1970)
             endsAt = Int(input.endsAt.timeIntervalSince1970)
             region = input.regionLabel
-            genderOptionIds = input.genderOptionIds
+            genderCompositions = input.genderCompositions
             self.expectedVersion = expectedVersion
         }
     }
@@ -232,6 +235,13 @@ final class PlanFlowStore {
     func publishPlan(_ plan: PlanSummary) async throws -> PlanSummary {
         try await planTransition(plan, slot: Slot.publishPlan(plan.id)) { service, key in
             try await service.publishPlan(planId: plan.id, idempotencyKey: key)
+        }
+    }
+
+    @discardableResult
+    func approvePlan(_ plan: PlanSummary) async throws -> PlanSummary {
+        try await planTransition(plan, slot: Slot.approvePlan(plan.id)) { service, key in
+            try await service.approvePlan(planId: plan.id, idempotencyKey: key)
         }
     }
 
@@ -366,11 +376,11 @@ final class PlanFlowStore {
             slot: Slot.apply(basisPlanId: basisPlan.id, targetPlanId: target.planId),
             payload: IdPayload(id: target.planId.uuidString,
                                basisPlanId: basisPlan.id.uuidString,
-                               digest: String(target.version))
+                               digest: target.termsPreview.digest)
         ) { service, key in
             try await service.apply(basisPlanId: basisPlan.id,
                                     targetPlanId: target.planId,
-                                    expectedVersion: target.version,
+                                    termsDigest: target.termsPreview.digest,
                                     idempotencyKey: key)
         }
         detailSequences[detail.id, default: 0] += 1

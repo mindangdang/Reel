@@ -14,6 +14,14 @@ struct ServerDiscoveryView: View {
 
     private var flow: PlanFlowStore { store.planFlow }
     private var discovery: PlanFlowStore.DiscoveryState { flow.discovery }
+    /// Contract discovery has no filter parameters; chips narrow
+    /// the already-loaded cards locally.
+    private var visibleCards: [DiscoveryCard] {
+        discovery.cards.filter { card in
+            (filter.activityCode.map { card.activityCodes.contains($0) } ?? true)
+                && (filter.regionLabel.map { card.regionLabel == $0 } ?? true)
+        }
+    }
 
     var body: some View {
         FormationScreen {
@@ -57,7 +65,6 @@ struct ServerDiscoveryView: View {
             HStack(spacing: 8) {
                 chip(title: tr("전체"), selected: filter == .none) {
                     filter = .none
-                    Task { await flow.loadDiscovery(basisPlanId: basisPlan.id, filter: filter) }
                 }
                 ForEach(basisPlan.activityCodes.indices, id: \.self) { index in
                     let code = basisPlan.activityCodes[index]
@@ -65,16 +72,12 @@ struct ServerDiscoveryView: View {
                         ? basisPlan.activityTitles[index] : code
                     chip(title: title, selected: filter.activityCode == code) {
                         filter = DiscoveryFilter(activityCode: code, regionLabel: nil)
-                        Task {
-                            await flow.loadDiscovery(basisPlanId: basisPlan.id, filter: filter)
-                        }
                     }
                 }
                 chip(title: basisPlan.regionLabel,
                      selected: filter.regionLabel == basisPlan.regionLabel) {
                     filter = DiscoveryFilter(activityCode: nil,
                                              regionLabel: basisPlan.regionLabel)
-                    Task { await flow.loadDiscovery(basisPlanId: basisPlan.id, filter: filter) }
                 }
             }
             .padding(.horizontal, 2)
@@ -102,6 +105,12 @@ struct ServerDiscoveryView: View {
         if discovery.isLoading, discovery.cards.isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
             OnboardingCaption(text: tr("맞는 팀을 찾고 있어요"))
+        } else if visibleCards.isEmpty, discovery.hasLoaded, filter != .none {
+            ContentUnavailableView {
+                Label(tr("이 조건의 팀이 아직 없어요"), systemImage: "person.2")
+            } description: {
+                Text(tr("불러온 팀 안에서 골라 보는 중이에요. 전체를 보거나 팀을 더 불러와 보세요."))
+            }
         } else if discovery.cards.isEmpty {
             if discovery.failure != nil {
                 ContentUnavailableView {
@@ -125,7 +134,7 @@ struct ServerDiscoveryView: View {
                 }
             }
         } else {
-            ForEach(discovery.cards) { card in
+            ForEach(visibleCards) { card in
                 DiscoveryCardView(card: card) { profileCard = card }
             }
             if discovery.failure != nil {
@@ -229,13 +238,10 @@ struct DiscoveryTeamProfileView: View {
     private var applySlot: String {
         PlanFlowStore.Slot.apply(basisPlanId: basisPlan.id, targetPlanId: card.planId)
     }
-    /// Display-only derivation of the terms applying would consent
-    /// to; the server snapshot stays authoritative (OD-2/OD-5).
-    private var overlap: (startsAt: Date, endsAt: Date) {
-        (max(basisPlan.startsAt, card.startsAt), min(basisPlan.endsAt, card.endsAt))
-    }
+    /// Server-derived terms preview; its digest is submitted with
+    /// the application as the applicant's consent (OD-2/OD-5).
     private var overlapIsEnough: Bool {
-        overlap.endsAt.timeIntervalSince(overlap.startsAt) >= 3600
+        card.termsPreview.endsAt.timeIntervalSince(card.termsPreview.startsAt) >= 3600
     }
 
     var body: some View {
@@ -311,16 +317,17 @@ struct DiscoveryTeamProfileView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(tr("신청하면 동의하게 되는 조건")).font(.headline)
                 if overlapIsEnough {
-                    Label(PlanFormat.range(overlap.startsAt, overlap.endsAt),
+                    Label(PlanFormat.range(card.termsPreview.startsAt,
+                                           card.termsPreview.endsAt),
                           systemImage: "calendar").font(.subheadline)
                 } else {
                     OnboardingCaption(
                         text: tr("겹치는 시간이 1시간보다 짧아 신청할 수 없어요."),
                         isWarning: true)
                 }
-                Label(card.regionLabel, systemImage: "mappin.and.ellipse")
+                Label(card.termsPreview.regionLabel, systemImage: "mappin.and.ellipse")
                     .font(.subheadline)
-                Label(tr("방지금 1인 10000원 · 전원 동의 후 결제하면 확정"),
+                Label(tr("방지금 1인 \(card.termsPreview.depositAmountKRW)원 · 전원 동의 후 결제하면 확정"),
                       systemImage: "won.circle").font(.subheadline)
             }
         }

@@ -24,7 +24,7 @@ actor DemoPlanService: PlanService {
 
     static let catalog: [ActivityOption] = [
         ActivityOption(id: "meal", label: "밥"),
-        ActivityOption(id: "cafe", label: "카페"),
+        ActivityOption(id: "coffee", label: "카페"),
         ActivityOption(id: "drinks", label: "술 한잔"),
         ActivityOption(id: "activity", label: "액티비티"),
         ActivityOption(id: "culture", label: "전시·영화"),
@@ -61,11 +61,12 @@ actor DemoPlanService: PlanService {
         let seeded = [
             PlanSummary(
                 id: UUID(), teamId: teamId, status: .published,
-                activityCodes: ["cafe", "walk"], activityTitles: ["카페", "산책"],
+                activityCodes: ["coffee", "walk"], activityTitles: ["카페", "산책"],
                 startsAt: now.addingTimeInterval(2 * 24 * 3600),
                 endsAt: now.addingTimeInterval(2 * 24 * 3600 + 3 * 3600),
                 regionLabel: "연남동", genderConditionLabel: "상대 팀 구성 제한 없음",
-                genderOptionIds: [], version: 1, publishApproval: .approved,
+                genderCompositions: [], version: 1, publishRequested: true,
+                publishApproval: .approved,
                 myPublishApproval: .consented, updatedAt: now),
             PlanSummary(
                 id: UUID(), teamId: teamId, status: .draft,
@@ -73,7 +74,8 @@ actor DemoPlanService: PlanService {
                 startsAt: now.addingTimeInterval(5 * 24 * 3600),
                 endsAt: now.addingTimeInterval(5 * 24 * 3600 + 4 * 3600),
                 regionLabel: "성수동", genderConditionLabel: "여성 1명·남성 1명 팀",
-                genderOptionIds: ["mixed"], version: 1,
+                genderCompositions: [["female", "male"]], version: 1,
+                publishRequested: true,
                 publishApproval: .awaitingPartner,
                 myPublishApproval: .pending, updatedAt: now),
         ]
@@ -179,9 +181,9 @@ actor DemoPlanService: PlanService {
             ("한강 피크닉", "돗자리와 보드게임", ["picnic", "boardgame"], "여의도", 2),
             ("을지로 맛집탐험", "노포 투어 중", ["meal", "drinks"], "을지로", 3),
             ("북촌 사진산책", "필름 카메라 들고 걸어요", ["photo", "walk"], "북촌", 3),
-            ("연남 산책단", "주말마다 연남동 골목을 걸어요", ["cafe", "walk"], "연남동", 4),
-            ("성수 전시회", "전시 보고 커피 마시는 팀", ["culture", "cafe"], "성수동", 5),
-            ("망원 러닝크루", "한강 러닝 후 브런치", ["running", "cafe"], "망원동", 6),
+            ("연남 산책단", "주말마다 연남동 골목을 걸어요", ["coffee", "walk"], "연남동", 4),
+            ("성수 전시회", "전시 보고 커피 마시는 팀", ["culture", "coffee"], "성수동", 5),
+            ("망원 러닝크루", "한강 러닝 후 브런치", ["running", "coffee"], "망원동", 6),
             ("홍대 밴드부", "공연 보러 다녀요", ["performance", "drinks"], "홍대", 7),
         ]
         return teams.enumerated().map { index, team in
@@ -198,7 +200,14 @@ actor DemoPlanService: PlanService {
                 activityCodes: team.2, activityTitles: Self.titles(for: team.2),
                 startsAt: now.addingTimeInterval(team.4 * 24 * 3600),
                 endsAt: now.addingTimeInterval(team.4 * 24 * 3600 + 3 * 3600),
-                regionLabel: team.3, version: 1)
+                regionLabel: team.3,
+                termsPreview: TermsSnapshot(
+                    startsAt: now.addingTimeInterval(team.4 * 24 * 3600),
+                    endsAt: now.addingTimeInterval(team.4 * 24 * 3600 + 3 * 3600),
+                    regionLabel: team.3,
+                    activityTitles: Self.titles(for: team.2),
+                    depositAmountKRW: 10_000,
+                    digest: "demo-terms-\(index)"))
         }
     }
 
@@ -213,9 +222,12 @@ actor DemoPlanService: PlanService {
             publishedCount: plans.filter { $0.status == .published }.count,
             publishedLimit: 3,
             genderOptions: [
-                GenderCompositionOption(id: "mixed", label: "여성 1명·남성 1명 팀"),
-                GenderCompositionOption(id: "female", label: "여성 2명 팀"),
-                GenderCompositionOption(id: "male", label: "남성 2명 팀"),
+                GenderCompositionOption(composition: ["female", "male"],
+                                        label: "여성 1명·남성 1명 팀"),
+                GenderCompositionOption(composition: ["female", "female"],
+                                        label: "여성 2명 팀"),
+                GenderCompositionOption(composition: ["male", "male"],
+                                        label: "남성 2명 팀"),
             ],
             activitySuggestions: Self.catalog)
     }
@@ -228,6 +240,7 @@ actor DemoPlanService: PlanService {
         var published = plans.filter { $0.status == .published }.count
         for index in plans.indices
         where plans[index].publishApproval == .awaitingPartner
+            && plans[index].publishRequested
             && plans[index].myPublishApproval == .consented
             && (plans[index].status == .draft || plans[index].status == .paused)
             && published < 3 {
@@ -250,8 +263,9 @@ actor DemoPlanService: PlanService {
             activityTitles: Self.titles(for: input.activityCodes),
             startsAt: input.startsAt,
             endsAt: input.endsAt, regionLabel: input.regionLabel,
-            genderConditionLabel: genderLabel(for: input.genderOptionIds),
-            genderOptionIds: input.genderOptionIds, version: 1,
+            genderConditionLabel: genderLabel(for: input.genderCompositions),
+            genderCompositions: input.genderCompositions, version: 1,
+            publishRequested: false,
             publishApproval: .awaitingPartner,
             myPublishApproval: .pending, updatedAt: Date())
         plans.append(created)
@@ -276,8 +290,8 @@ actor DemoPlanService: PlanService {
             updated.startsAt = input.startsAt
             updated.endsAt = input.endsAt
             updated.regionLabel = input.regionLabel
-            updated.genderOptionIds = input.genderOptionIds
-            updated.genderConditionLabel = genderLabel(for: input.genderOptionIds)
+            updated.genderCompositions = input.genderCompositions
+            updated.genderConditionLabel = genderLabel(for: input.genderCompositions)
             updated.myPublishApproval = .pending
             updated.version += 1
             updated.updatedAt = Date()
@@ -308,8 +322,30 @@ actor DemoPlanService: PlanService {
                 throw FormationFailure.planLimitReached
             }
             plans[index].myPublishApproval = .consented
+            plans[index].publishRequested = true
             if plans[index].publishApproval == .approved
                 || plans[index].publishApproval == .notRequired {
+                plans[index].status = .published
+                plans[index].publishApproval = .approved
+            }
+        }
+        planReceipts[idempotencyKey] = result
+        return result
+    }
+
+    func approvePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary {
+        await wait()
+        if let receipt = planReceipts[idempotencyKey] { return receipt }
+        let result = try transition(planId: planId) { plans, index in
+            let published = plans.filter { $0.status == .published }.count
+            guard plans[index].status == .published || published < 3 else {
+                throw FormationFailure.planLimitReached
+            }
+            plans[index].myPublishApproval = .consented
+            // Both approved + publish intent publishes in this TX;
+            // approval alone stays awaiting (contract plan_approve).
+            if plans[index].publishRequested,
+               plans[index].publishApproval == .awaitingPartner {
                 plans[index].status = .published
                 plans[index].publishApproval = .approved
             }
@@ -356,17 +392,16 @@ actor DemoPlanService: PlanService {
         throw FormationFailure.unavailable
     }
 
-    private func genderLabel(for optionIds: [String]) -> String {
-        if optionIds.isEmpty { return "상대 팀 구성 제한 없음" }
-        let labels = optionIds.map { optionId in
-            switch optionId {
-            case "mixed": "여성 1명·남성 1명 팀"
-            case "female": "여성 2명 팀"
-            case "male": "남성 2명 팀"
-            default: optionId
+    private func genderLabel(for compositions: [[String]]) -> String {
+        if compositions.isEmpty { return "상대 팀 구성 제한 없음" }
+        return compositions.map { composition in
+            switch composition.sorted() {
+            case ["female", "male"]: "여성 1명·남성 1명 팀"
+            case ["female", "female"]: "여성 2명 팀"
+            case ["male", "male"]: "남성 2명 팀"
+            default: composition.joined(separator: "·")
             }
-        }
-        return labels.joined(separator: " 또는 ")
+        }.joined(separator: " 또는 ")
     }
 
     private func markReconsent(teamId: UUID) {
@@ -392,13 +427,10 @@ actor DemoPlanService: PlanService {
     func discovery(basisPlanId: UUID, filter: DiscoveryFilter,
                    cursor: String?) async throws -> DiscoveryPage {
         await wait()
-        var cards = discoveryCards()
-        if let activity = filter.activityCode {
-            cards = cards.filter { $0.activityCodes.contains(activity) }
-        }
-        if let region = filter.regionLabel {
-            cards = cards.filter { $0.regionLabel == region }
-        }
+        // Contract discovery_list has no filter parameters; the
+        // client narrows already-loaded cards locally.
+        _ = filter
+        let cards = discoveryCards()
         let pageSize = 3
         let offset = cursor.flatMap(Int.init) ?? 0
         guard offset < cards.count else {
@@ -424,13 +456,13 @@ actor DemoPlanService: PlanService {
         throw FormationFailure.unavailable
     }
 
-    func apply(basisPlanId: UUID, targetPlanId: UUID, expectedVersion: Int,
+    func apply(basisPlanId: UUID, targetPlanId: UUID, termsDigest: String,
                idempotencyKey: UUID) async throws -> ApplicationDetail {
         await wait()
         if let receipt = applicationReceipts[idempotencyKey] { return receipt }
         guard let card = discoveryCards().first(where: { $0.planId == targetPlanId })
         else { throw FormationFailure.unavailable }
-        guard card.version == expectedVersion else {
+        guard card.termsPreview.digest == termsDigest else {
             throw FormationFailure.versionConflict
         }
         // The basis Plan's team owns the new application.
