@@ -1,6 +1,14 @@
 import Foundation
 import Observation
 
+/// Reference box for the session generation so child stores can
+/// read the current generation without capturing the home store
+/// during its initialization.
+@MainActor
+final class SessionGenerationBox {
+    var generation = UUID()
+}
+
 /// Server-backed Home state (R2-E-1a). Every value is a server projection:
 /// active teams from `my_teams`, invitation batches from `invite_batches`,
 /// notices from `formation_inbox_list`. Demo/AppStore state never enters
@@ -61,7 +69,11 @@ final class FormationHomeStore {
     /// composition root can route to login / restricted / onboarding.
     private(set) var sessionFailure: FormationFailure?
 
-    private var generation = UUID()
+    private let generationBox = SessionGenerationBox()
+    private var generation: UUID {
+        get { generationBox.generation }
+        set { generationBox.generation = newValue }
+    }
     private var refreshSequence = 0
     private var refreshTask: Task<Void, Never>?
     private var refreshQueued = false
@@ -92,10 +104,11 @@ final class FormationHomeStore {
         self.runner = FormationMutationRunner(accountId: accountId, defaults: defaults)
         // Eager like flowStorage: lazy creation would mutate an
         // @Observable property during view body evaluation.
+        let generationBox = self.generationBox
         self.planFlow = PlanFlowStore(
             runner: runner, defaults: defaults,
             service: PlanBuild.makeService(),
-            generation: { [weak self] in self?.generation ?? UUID() })
+            generation: { generationBox.generation })
         flowStorage = FormationFlowStore(home: self)
     }
 
