@@ -58,17 +58,25 @@
   `published`가 되지 않는다 (결정 1).
 - 조건 변경(새 version)은 공개 중 Plan을 즉시 `paused`로 내리고
   승인을 초기화한다. 재공개는 양측 재승인이 필요하다.
+- `plan_pause`도 승인을 초기화한다(approval_round 전진). pause 후
+  재공개는 양측 재승인+공개 의도가 다시 필요하다. 승인 자체에
+  시간 만료는 없다.
+- 구간이 지난 Plan은 `expired`로 투영되고 승인·공개가 거부된다.
+  소유 팀원의 `plan_update`로 미래 구간을 주면 `draft`로 되살아나며
+  승인은 초기화된다. `closed`만 종료 상태다.
+- 공개 완성 시점에 활동 코드가 카탈로그에서 폐기됐으면 공개가
+  거부된다(`PT409 INVALID_STATE`).
 
 ### RPC
 
 | RPC | 입력 | 출력 data | 핵심 규칙 |
 |---|---|---|---|
-| `plan_create` | `p_team_id, p_activity_codes text[], p_starts_at, p_ends_at, p_region_code, p_gender_condition jsonb, p_idempotency_key` | Plan DTO | 팀원만. 활동은 카탈로그 코드만, 구간 최소 60분·미래 구간, 지역 필수 (결정 5) |
-| `plan_update` | `p_plan_id, p_expected_revision, p_activity_codes, p_starts_at, p_ends_at, p_region_code, p_gender_condition, p_idempotency_key` | Plan DTO | 새 version 생성, CAS revision 불일치 `PT409 VERSION_CONFLICT`. 공개 중이면 paused+승인 초기화, 진행 중 신청은 재동의 요구 전이 (결정 8, D-1) |
+| `plan_create` | `p_team_id, p_activity_codes text[], p_starts_at, p_ends_at, p_region_code, p_anywhere boolean, p_gender_condition jsonb, p_idempotency_key` | Plan DTO | 팀원만. 활동은 카탈로그 코드만(최대 5개), 구간 최소 60분·미래 구간, 지역 필수 (결정 5) |
+| `plan_update` | `p_plan_id, p_expected_revision, p_activity_codes, p_starts_at, p_ends_at, p_region_code, p_anywhere, p_gender_condition, p_idempotency_key` | Plan DTO | 새 version 생성, CAS revision 불일치 `PT409 VERSION_CONFLICT`. 공개 중이면 paused+승인 초기화, 진행 중 신청은 재동의 요구 전이 (결정 8, D-1) |
 | `plan_publish` | `p_plan_id, p_version_id, p_idempotency_key` | Plan DTO | 요청자 승인+공개 의도(`publishRequestedBy`) 기록. 상대 승인 완료 상태면 이 TX에서 상한 검사 후 published |
-| `plan_approve` | `p_plan_id, p_version_id, p_idempotency_key` | Plan DTO | 팀원 승인 기록. 양측 승인+공개 의도 충족 시 상한(팀당 동시 공개 3) 검사 후 published, 초과 `PT409 QUOTA_EXCEEDED`. 공개 의도 없이 양측 승인만으로는 published가 되지 않으며 `publicationState=awaiting_teammate_approval`에 머문다 |
+| `plan_approve` | `p_plan_id, p_version_id, p_idempotency_key` | Plan DTO | 팀원 승인 기록. 양측 승인+공개 의도 충족 시 상한(팀당 동시 공개 3) 검사 후 published, 초과 `PT409 QUOTA_EXCEEDED`. 공개 의도 없이 양측 승인만으로는 published가 되지 않으며 `publicationState`는 `draft`(또는 `paused`)에 머문다. `awaiting_teammate_approval`은 공개 의도가 있고 양측 승인이 아직 완성되지 않은 상태다 |
 | `plan_pause` / `plan_close` | `p_plan_id, p_idempotency_key` | Plan DTO | 팀원 누구나. pause는 노출 중단, close는 종료 |
-| `plan_get` / `plan_list_mine` | `p_plan_id` / `p_team_id` | Plan DTO / 목록 | 소속 팀원만. 타 팀 Plan 단건 조회는 Discovery 카드로만 |
+| `plan_get` / `plan_list_mine` | `p_plan_id` / `p_team_id` | Plan DTO / `{plans: [Plan DTO]}` | 소속 팀원만. 타 팀 Plan 단건 조회는 Discovery 카드로만 |
 
 ### Plan DTO
 
@@ -76,13 +84,13 @@
 {
   "planId": "uuid", "teamId": "uuid",
   "status": "draft", "publicationState": "awaiting_teammate_approval",
-  "revision": 3,
+  "revision": 3, "publishRequestedBy": null,
   "version": {
     "versionId": "uuid", "versionNo": 2,
     "activityCodes": ["coffee", "walk"],
     "startsAt": "2026-12-27T18:00:00+09:00",
     "endsAt": "2026-12-27T21:00:00+09:00",
-    "regionCode": "seoul-mapo",
+    "regionCode": "마포구", "anywhere": false,
     "genderCondition": {"allowedCompositions": [["female", "female"], ["female", "male"]]},
     "digest": "hex"
   },
@@ -91,6 +99,16 @@
 }
 ```
 
+- `regionCode`는 기존 .011 규칙을 승계한다: `^[가-힣]{1,12}[구시군]$`,
+  특별시/광역시 및 서울시 등 광역 코드는 거부하고, `anywhere=true`와
+  상호배타다(anywhere면 `regionCode: null`). 지역 카탈로그 RPC는
+  없으며 라벨은 코드 자체다.
+- 활동 카탈로그는 서버 테이블 `activity_catalog`(.018 신설)가 정본이며
+  카탈로그 RPC 없이 아래 목록을 클라이언트에 고정한다. active 코드만
+  허용하고 추가·폐기는 운영자 migration으로만 한다.
+  `meal` 식사, `coffee` 카페, `drinks` 술자리, `culture` 문화생활,
+  `walk` 산책, `running` 러닝, `picnic` 피크닉, `boardgame` 보드게임,
+  `photo` 사진, `performance` 공연, `exercise` 운동, `exhibition` 전시.
 - `genderCondition: null` = 제한 없음. `allowedCompositions`는 상대
   팀 PASS 검증 성별 구성(정렬된 multiset, 값 `male|female|other`)의
   허용 집합이며 양측 조건을 모두 충족해야 한다 (결정 3).
@@ -102,7 +120,7 @@
 
 | RPC | 입력 | 출력 data | 핵심 규칙 |
 |---|---|---|---|
-| `discovery_list` | `p_basis_plan_id, p_cursor text, p_limit int` | `{cards: [...], nextCursor}` | 기준 Plan 필수. 하드 필터 전수 SQL 술어, 결정적 랭킹 `(score desc, startsAt asc, planId asc)`, keyset cursor는 서버 서명 opaque 문자열 |
+| `discovery_list` | `p_basis_plan_id, p_cursor text, p_limit int, p_filter jsonb` | `{cards: [...], nextCursor}` | 기준 Plan 필수. 하드 필터 전수 SQL 술어, 결정적 랭킹 `(score desc, startsAt asc, planId asc)`, keyset cursor는 서버 서명 opaque 문자열. 선택 필터 `p_filter={activityCodes[], regionCodes[]}`는 hard narrowing(활동 교집합·지역 일치)이며 cursor는 필터 해시에 결합된다. 필터가 바뀌면 cursor를 버리고 epoch를 재시작한다 |
 | 사진 발급 (Edge) | `basisPlanId, opponentPlanId, photoId` | 사진 바이트 + `x-photo-kind: REAL\|AI_GENERATED` 헤더 | 발급 시점 하드 필터 전수 재평가. 철회된 사진은 즉시 발급 중단 (결정 9). 서명 URL 금지 |
 
 하드 필터: 양 팀 전원 discovery 자격(B-1 투영), 양방향 차단 없음,
@@ -117,7 +135,7 @@ published·미래 구간. 취향은 interests 공개만 하고 랭킹 입력에�
 {
   "planId": "uuid", "teamId": "uuid",
   "activityCodes": ["coffee"], "startsAt": "...", "endsAt": "...",
-  "regionCode": "seoul-mapo",
+  "regionCode": "마포구",
   "teamIntro": "string",
   "members": [{
     "nickname": "string", "verifiedAge": 23, "verifiedGender": "female",
@@ -126,7 +144,7 @@ published·미래 구간. 취향은 interests 공개만 하고 랭킹 입력에�
   }],
   "termsPreview": {
     "meetingStartsAt": "...", "meetingEndsAt": "...",
-    "regionCode": "seoul-mapo", "activityCodes": ["coffee"],
+    "regionCode": "마포구", "activityCodes": ["coffee"],
     "termsDigest": "hex"
   }
 }
@@ -175,7 +193,7 @@ published·미래 구간. 취향은 interests 공개만 하고 랭킹 입력에�
   "projectionStatus": "consent_in_progress",
   "terms": {
     "meetingStartsAt": "...", "meetingEndsAt": "...",
-    "regionCode": "seoul-mapo", "activityCodes": ["coffee"],
+    "regionCode": "마포구", "activityCodes": ["coffee"],
     "termsDigest": "hex"
   },
   "consentDeadline": "...",

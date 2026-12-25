@@ -227,6 +227,19 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select (select fence_version from reel_private.account_guard where principal_id='a1111111-1111-4111-8111-111111111111')=1 and (select fence_version from reel_private.account_guard where principal_id='a2222222-2222-4222-8222-222222222222')=1 and not reel_private.sprint1_inbox_relation('a1111111-1111-4111-8111-111111111111','application','a5555555-5555-4555-8555-555555555555',null)")" == t ]] || exit 1
     "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.media_asset where account_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from storage.objects where id='a3333333-3333-4333-8333-333333333333'; delete from reel_private.consent_record where account_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from reel_private.profile where account_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from reel_private.user_account where id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); commit;"
     ;;
+  upgrade-sprint1-b2)
+    # Sprint 1 B-2 Plan (.018) is the immediate successor of the B-1
+    # adapter (.017). Seed a pre-.018 account pair, upgrade, prove the
+    # Plan tables/catalog/RPCs exist with grants locked down, then
+    # remove only the disposable fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612250017
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.error_taxonomy') is not null and to_regclass('reel_private.plan') is null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('b1111111-1111-4111-8111-111111111111'),('b2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('b1111111-1111-4111-8111-111111111111',true),('b2222222-2222-4222-8222-222222222222',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.plan') is not null and to_regclass('reel_private.plan_version') is not null and to_regclass('reel_private.plan_version_approval') is not null and (select count(*) from reel_private.activity_catalog where active)=12 and has_function_privilege('authenticated','public.plan_create(uuid,text[],timestamptz,timestamptz,text,boolean,jsonb,uuid)','EXECUTE') and not has_function_privilege('anon','public.plan_create(uuid,text[],timestamptz,timestamptz,text,boolean,jsonb,uuid)','EXECUTE') and not has_table_privilege('authenticated','reel_private.plan','SELECT')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('b1111111-1111-4111-8111-111111111111','b2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('b1111111-1111-4111-8111-111111111111','b2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
@@ -235,13 +248,13 @@ case "${1:-}" in
     # The full suite after each step proves cleanup left the exact
     # state the suite's row-count assertions expect. `set -e` stops
     # at the first failing step and propagates its exit code.
-    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1; do
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
       echo "=== formation upgrade full suite after: $step ==="
       bash "$PWD/local.sh" test
     done
-    echo "formation upgrades PASS (7/7)"
+    echo "formation upgrades PASS (8/8)"
     ;;
   stop) "${cli[@]}" stop ;;
   test)
@@ -288,7 +301,9 @@ case "${1:-}" in
     # Sprint 1 B-1 adapter (.017) last: its fixtures must not disturb
     # earlier suites' row-count assertions.
     node tests/sprint1-b1-db.mjs
+    # Sprint 1 B-2 Plan (.018) after B-1 for the same fixture reason.
+    node tests/plan-db.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 
