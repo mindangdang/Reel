@@ -767,6 +767,7 @@ enum FormationFailure: Error, Equatable, Sendable {
     case versionConflict
     case idempotencyConflict
     case rateLimited(retryAfterSeconds: Int?)
+    case resendTooSoon(retryAfterSeconds: Int?)
     case inviteInvalid
     case inviteExpired
     case alreadyResponded
@@ -806,8 +807,11 @@ enum FormationFailure: Error, Equatable, Sendable {
         case .configuration: self = .generic
         case .invalidResponse, .transport, .transientTransport: self = .unknownOutcome
         case .retryAfter(let code, _, let seconds):
-            self = code == "INVITE_RESEND_TOO_SOON" || code == "RATE_LIMITED"
-                ? .rateLimited(retryAfterSeconds: seconds) : .generic
+            switch code {
+            case "INVITE_RESEND_TOO_SOON": self = .resendTooSoon(retryAfterSeconds: seconds)
+            case "RATE_LIMITED": self = .rateLimited(retryAfterSeconds: seconds)
+            default: self = .generic
+            }
         case .server(let code, let status):
             // A 5xx may have committed server-side; it is never a
             // confirmed failure (provider-unavailable is the exception:
@@ -824,7 +828,8 @@ enum FormationFailure: Error, Equatable, Sendable {
             case "VERSION_CONFLICT", "CONSENT_VERSION_STALE", "TERMS_CHANGED":
                 self = .versionConflict
             case "IDEMPOTENCY_KEY_CONFLICT": self = .idempotencyConflict
-            case "RATE_LIMITED", "INVITE_RESEND_TOO_SOON": self = .rateLimited(retryAfterSeconds: nil)
+            case "RATE_LIMITED": self = .rateLimited(retryAfterSeconds: nil)
+            case "INVITE_RESEND_TOO_SOON": self = .resendTooSoon(retryAfterSeconds: nil)
             case "INVITE_INVALID": self = .inviteInvalid
             case "INVITE_EXPIRED": self = .inviteExpired
             case "INVITE_ALREADY_RESPONDED": self = .alreadyResponded
@@ -857,7 +862,8 @@ enum FormationFailure: Error, Equatable, Sendable {
         case .unavailable: "더 이상 이용할 수 없어요"
         case .versionConflict: "최신 상태로 새로고침했어요"
         case .idempotencyConflict: "다시 시도해주세요"
-        case .rateLimited: "잠시 후 다시 시도해주세요"
+        case .resendTooSoon(let seconds?): "\(seconds)초 후 다시 시도해주세요"
+        case .rateLimited, .resendTooSoon(nil): "잠시 후 다시 시도해주세요"
         case .inviteInvalid: "유효하지 않은 초대예요"
         case .inviteExpired: "초대가 만료됐어요"
         case .alreadyResponded: "이미 응답한 초대예요"
@@ -899,7 +905,7 @@ enum FormationFailure: Error, Equatable, Sendable {
     var isConfirmedRejection: Bool {
         switch self {
         case .accountRestricted, .registrationIncomplete, .unavailable,
-             .versionConflict, .inviteInvalid, .inviteExpired,
+             .versionConflict, .inviteInvalid, .inviteExpired, .resendTooSoon,
              .alreadyResponded, .teamLimitReached, .planLimitReached, .duplicate,
              .invalidState, .validation, .forbidden,
              .reauthenticationRequired, .paymentDeadlinePassed,
@@ -922,7 +928,7 @@ enum FormationFailure: Error, Equatable, Sendable {
         switch self {
         case .versionConflict, .unavailable, .invalidState, .duplicate,
              .teamLimitReached, .planLimitReached, .alreadyResponded, .unknownOutcome,
-             .forbidden, .idempotencyConflict, .rateLimited,
+             .forbidden, .idempotencyConflict, .rateLimited, .resendTooSoon,
              .providerUnavailable, .paymentDeadlinePassed,
              .paymentAlreadyPaid, .paymentIntentActive: true
         default: false

@@ -273,6 +273,22 @@ final class FormationHomeTests: XCTestCase {
         XCTAssertFalse(FoundationAPIError.server(code: "INVALID_STATE", status: 409).isUnknownOutcome)
     }
 
+    func testResendCooldownReleasesOnlyFreshInvitationAction() {
+        let cooldown = FormationFailure(FoundationAPIError.retryAfter(
+            code: "INVITE_RESEND_TOO_SOON", status: 429, seconds: 179))
+        XCTAssertEqual(cooldown.userMessage, "179초 후 다시 시도해주세요")
+        XCTAssertTrue(cooldown.requiresRefresh)
+        XCTAssertFalse(cooldown.allowsAutomaticRetry)
+        XCTAssertTrue(cooldown.finishesJournalIntent(isRetryOfUnfinishedIntent: false))
+        XCTAssertFalse(cooldown.finishesJournalIntent(isRetryOfUnfinishedIntent: true))
+
+        let noDelay = FormationFailure(FoundationAPIError.server(
+            code: "INVITE_RESEND_TOO_SOON", status: 429))
+        XCTAssertEqual(noDelay.userMessage, "잠시 후 다시 시도해주세요")
+        XCTAssertTrue(noDelay.finishesJournalIntent(isRetryOfUnfinishedIntent: false))
+        XCTAssertFalse(noDelay.finishesJournalIntent(isRetryOfUnfinishedIntent: true))
+    }
+
     // E1A-08 + E1A-09: lost response keeps key; duplicate mutation dropped
     func testE1A08UnknownOutcomeKeepsIdempotencyKey() async throws {
         let store = try homeStore(teams: myTeamsJSON(count: 0))

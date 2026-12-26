@@ -369,13 +369,10 @@ final class OnboardingSmokeTests: XCTestCase {
         see("Synthetic local profile")
         see("마포구")
         tap("foundation-complete")
-        see("가입을 완료했어요", timeout: 30)
-        see("서버 매칭 자격 미충족")
+        assertLiveFormationHome()
         restart()
-        see("가입을 완료했어요", timeout: 30)
-        see("Synthetic A")
-        see("서버 매칭 자격 미충족")
-        tap("로그아웃")
+        assertLiveFormationHome()
+        signOutFromLiveFormationHome()
         see("Reel 로컬 로그인", timeout: 30)
         signIn(secondEmail, secondPassword)
         XCTAssertFalse(app.staticTexts["Synthetic A"].exists)
@@ -391,6 +388,21 @@ final class OnboardingSmokeTests: XCTestCase {
         see("Reel 로컬 로그인", timeout: 30)
     }
 
+    private func assertLiveFormationHome() {
+        XCTAssertTrue(app.navigationBars["내 팀"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["알림"].isHittable)
+        app.tabBars.buttons["나"].tap()
+        see("Synthetic A")
+        see("본인인증과 얼굴 확인을 마치면 매칭할 수 있어요")
+    }
+
+    private func signOutFromLiveFormationHome() {
+        let logout = app.buttons["로그아웃"].firstMatch
+        for _ in 0..<4 where !logout.isHittable { app.swipeUp() }
+        tap("로그아웃")
+        tap(app.sheets.buttons["로그아웃"], "로그아웃 확인", file: #filePath, line: #line)
+    }
+
     func testLiveUnderageWithdrawalWhenConfigured() throws {
         let env = ProcessInfo.processInfo.environment
         guard let key = env["REEL_LOCAL_PUBLIC_KEY"], let email = env["REEL_LOCAL_UI_UNDERAGE_EMAIL"],
@@ -402,8 +414,13 @@ final class OnboardingSmokeTests: XCTestCase {
         app.launchEnvironment = ["REEL_LOCAL_PUBLIC_KEY": key]
         app.launch()
         // A failed preceding UI test can leave its real session in Keychain.
-        let logout = app.buttons["로그아웃"].firstMatch
-        if logout.exists { tap("로그아웃") }
+        let meTab = app.tabBars.buttons["나"]
+        if meTab.waitForExistence(timeout: 3) {
+            meTab.tap()
+            signOutFromLiveFormationHome()
+        } else if app.buttons["로그아웃"].firstMatch.exists {
+            tap("로그아웃")
+        }
         see("Reel 로컬 로그인", timeout: 30)
         enterLiveCredentials(email: email, password: password)
         tap("로그인 / 가입")
