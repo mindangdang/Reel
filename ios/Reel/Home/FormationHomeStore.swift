@@ -1,6 +1,14 @@
 import Foundation
 import Observation
 
+/// Reference box for the session generation so child stores can
+/// read the current generation without capturing the home store
+/// during its initialization.
+@MainActor
+final class SessionGenerationBox {
+    var generation = UUID()
+}
+
 /// Server-backed Home state (R2-E-1a). Every value is a server projection:
 /// active teams from `my_teams`, invitation batches from `invite_batches`,
 /// notices from `formation_inbox_list`. Demo/AppStore state never enters
@@ -45,6 +53,12 @@ final class FormationHomeStore {
     /// Generation guard for flow reads: a response from before
     /// logout/account switch must never apply to the new session.
     var flowGeneration: UUID { generation }
+    /// Plan/Discovery/Application state (Sprint 1 S1-C/E), bound to
+    /// this store's journal runner and session generation.
+    let planFlow: PlanFlowStore
+    /// Meeting payment/question/chat/attendance state
+    /// (Sprint 2 S2-E), same runner and generation.
+    let meetingFlow: MeetingFlowStore
 
     private(set) var teams = Section<FormationMyTeamsResult>()
     private(set) var batches = Section<[FormationInviteBatch]>()
@@ -58,7 +72,11 @@ final class FormationHomeStore {
     /// composition root can route to login / restricted / onboarding.
     private(set) var sessionFailure: FormationFailure?
 
-    private var generation = UUID()
+    private let generationBox = SessionGenerationBox()
+    private var generation: UUID {
+        get { generationBox.generation }
+        set { generationBox.generation = newValue }
+    }
     private var refreshSequence = 0
     private var refreshTask: Task<Void, Never>?
     private var refreshQueued = false
@@ -87,6 +105,17 @@ final class FormationHomeStore {
         // The runner seeds unknown-outcome marks from the preserved
         // journal; seeding executes nothing.
         self.runner = FormationMutationRunner(accountId: accountId, defaults: defaults)
+        // Eager like flowStorage: lazy creation would mutate an
+        // @Observable property during view body evaluation.
+        let generationBox = self.generationBox
+        self.planFlow = PlanFlowStore(
+            runner: runner, defaults: defaults,
+            service: ServerPlanService(api: api),
+            generation: { generationBox.generation })
+        self.meetingFlow = MeetingFlowStore(
+            runner: runner, defaults: defaults,
+            service: ServerMeetingService(api: api),
+            generation: { generationBox.generation })
         flowStorage = FormationFlowStore(home: self)
     }
 
@@ -318,6 +347,11 @@ final class FormationHomeStore {
                 batch.invitations.contains { $0.invitationId == event.destinationId }
             }
             return known ? .available : .unavailable
+        case .plan, .application, .consent, .reservation, .meeting:
+            // The destination screen re-queries the server
+            // projection and fails closed there; the inbox relation
+            // itself was already authorized server-side.
+            return .available
         case .unknown:
             return .unavailable
         }
@@ -452,5 +486,7 @@ final class FormationHomeStore {
         // only the unknown-outcome marks are session-scoped.
         runner.purge()
         flow.purge()
+        planFlow.purge()
+        meetingFlow.purge()
     }
 }

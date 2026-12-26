@@ -225,19 +225,37 @@ enum PreviewState: FormationStateEnum, Equatable, Hashable {
 }
 
 enum InboxDestinationKind: FormationStateEnum, Equatable, Hashable {
-    case invitation, invitationBatch, team, unknown(String)
+    case invitation, invitationBatch, team
+    /// Sprint 1 aggregates (handoff 13 §1): destinationId is the
+    /// Plan or Application identity; consent/reservation/meeting
+    /// events also land on the Application screen.
+    case plan, application, consent, reservation, meeting
+    case unknown(String)
     init(rawValue: String) {
         switch rawValue {
         case "invitation": self = .invitation
         case "invitation_batch": self = .invitationBatch
         case "team": self = .team
+        case "plan": self = .plan
+        case "application": self = .application
+        case "consent": self = .consent
+        case "reservation": self = .reservation
+        case "meeting": self = .meeting
         default: self = .unknown(rawValue)
         }
     }
     var rawValue: String {
         switch self {
         case .invitation: "invitation"; case .invitationBatch: "invitation_batch"
-        case .team: "team"; case .unknown(let v): v
+        case .team: "team"; case .plan: "plan"; case .application: "application"
+        case .consent: "consent"; case .reservation: "reservation"
+        case .meeting: "meeting"; case .unknown(let v): v
+        }
+    }
+    var isApplicationDestination: Bool {
+        switch self {
+        case .application, .consent, .reservation, .meeting: true
+        default: false
         }
     }
 }
@@ -753,12 +771,16 @@ enum FormationFailure: Error, Equatable, Sendable {
     case inviteExpired
     case alreadyResponded
     case teamLimitReached
+    case planLimitReached
     case duplicate
     case invalidState
     case validation
     case forbidden
     case reauthenticationRequired
     case providerUnavailable
+    case paymentDeadlinePassed
+    case paymentAlreadyPaid
+    case paymentIntentActive
     /// Transport/timeout/5xx: the mutation may have committed. Keep the
     /// same idempotency key; never fabricate success or confirmed failure.
     case unknownOutcome
@@ -799,19 +821,27 @@ enum FormationFailure: Error, Equatable, Sendable {
             case "ACCOUNT_RESTRICTED": self = .accountRestricted
             case "REGISTRATION_INCOMPLETE": self = .registrationIncomplete
             case "RESOURCE_NOT_FOUND": self = .unavailable
-            case "VERSION_CONFLICT", "CONSENT_VERSION_STALE": self = .versionConflict
+            case "VERSION_CONFLICT", "CONSENT_VERSION_STALE", "TERMS_CHANGED":
+                self = .versionConflict
             case "IDEMPOTENCY_KEY_CONFLICT": self = .idempotencyConflict
             case "RATE_LIMITED", "INVITE_RESEND_TOO_SOON": self = .rateLimited(retryAfterSeconds: nil)
             case "INVITE_INVALID": self = .inviteInvalid
             case "INVITE_EXPIRED": self = .inviteExpired
             case "INVITE_ALREADY_RESPONDED": self = .alreadyResponded
             case "TEAM_LIMIT_REACHED": self = .teamLimitReached
+            case "PLAN_LIMIT_REACHED", "PLAN_LIMIT", "QUOTA_EXCEEDED":
+                self = .planLimitReached
             case "DUPLICATE_TEAM", "DUPLICATE_REQUEST", "ALREADY_SELECTED": self = .duplicate
             case "INVALID_STATE", "DEMOGRAPHICS_CHANGE_PENDING": self = .invalidState
             case "VALIDATION_FAILED": self = .validation
             case "FORBIDDEN": self = .forbidden
             case "PHOTO_REAUTH_REQUIRED", "REAUTHENTICATION_REQUIRED": self = .reauthenticationRequired
             case "PROVIDER_UNAVAILABLE": self = .providerUnavailable
+            case "PAYMENT_DEADLINE_PASSED": self = .paymentDeadlinePassed
+            case "PAYMENT_ALREADY_PAID": self = .paymentAlreadyPaid
+            case "PAYMENT_INTENT_ACTIVE": self = .paymentIntentActive
+            case "QUESTION_QUOTA_EXCEEDED", "ANSWER_ALREADY_EXISTS", "CHAT_NOT_OPEN", "CHECKIN_WINDOW_CLOSED":
+                self = .invalidState
             case "PASS_REQUIRED", "FACE_VERIFICATION_REQUIRED", "CANDIDATE_PHOTO_DISCLOSURE_REQUIRED",
                  "CONSENT_REQUIRED", "PHOTO_REQUIRED": self = .forbidden
             default: self = .generic
@@ -832,11 +862,15 @@ enum FormationFailure: Error, Equatable, Sendable {
         case .inviteExpired: "초대가 만료됐어요"
         case .alreadyResponded: "이미 응답한 초대예요"
         case .teamLimitReached: "팀은 최대 4개까지 만들 수 있어요"
+        case .planLimitReached: "공개 중인 약속이 상한에 닿았어요"
         case .duplicate: "이미 진행 중이에요"
         case .invalidState, .forbidden: "지금은 진행할 수 없어요"
         case .validation: "입력값을 확인해 주세요"
         case .reauthenticationRequired: "본인 확인이 필요해요"
         case .providerUnavailable: "일시적으로 이용할 수 없어요"
+        case .paymentDeadlinePassed: "결제 기한이 지났어요"
+        case .paymentAlreadyPaid: "이미 결제했어요"
+        case .paymentIntentActive: "결제가 진행 중이에요"
         case .unknownOutcome: "결과를 확인 중이에요"
         case .generic: "문제가 생겼어요"
         }
@@ -866,9 +900,10 @@ enum FormationFailure: Error, Equatable, Sendable {
         switch self {
         case .accountRestricted, .registrationIncomplete, .unavailable,
              .versionConflict, .inviteInvalid, .inviteExpired,
-             .alreadyResponded, .teamLimitReached, .duplicate,
+             .alreadyResponded, .teamLimitReached, .planLimitReached, .duplicate,
              .invalidState, .validation, .forbidden,
-             .reauthenticationRequired:
+             .reauthenticationRequired, .paymentDeadlinePassed,
+             .paymentAlreadyPaid, .paymentIntentActive:
             true
         case .unauthenticated, .idempotencyConflict, .rateLimited,
              .providerUnavailable, .unknownOutcome, .generic:
@@ -886,9 +921,10 @@ enum FormationFailure: Error, Equatable, Sendable {
     var requiresRefresh: Bool {
         switch self {
         case .versionConflict, .unavailable, .invalidState, .duplicate,
-             .teamLimitReached, .alreadyResponded, .unknownOutcome,
+             .teamLimitReached, .planLimitReached, .alreadyResponded, .unknownOutcome,
              .forbidden, .idempotencyConflict, .rateLimited,
-             .providerUnavailable: true
+             .providerUnavailable, .paymentDeadlinePassed,
+             .paymentAlreadyPaid, .paymentIntentActive: true
         default: false
         }
     }
@@ -932,6 +968,46 @@ struct FormationAPI: Sendable {
         try await client.rpc(name, body: body, bearer: try await tokenProvider(),
                              idempotencyKey: key, idempotencyParameter: "p_idempotency_key",
                              response: type)
+    }
+
+    /// Sprint 1 Plan/Discovery/Application RPCs (handoff 13). Same
+    /// envelope, journal key forwarding, and error mapping as
+    /// Formation; DTOs live in ServerPlanService.
+    func planRead<Body: Encodable, Response: Decodable>(
+        _ name: String, _ body: Body, _ type: Response.Type
+    ) async throws -> Response {
+        try await read(name, body, type)
+    }
+
+    func planMutate<Body: Encodable, Response: Decodable>(
+        _ name: String, _ body: Body, key: UUID, _ type: Response.Type
+    ) async throws -> Response {
+        try await mutate(name, body, key: key, type)
+    }
+
+    /// Re-authorizing photo Edge with relation query items
+    /// (discovery basis/opponent Plan, or application). Returns
+    /// bytes plus the server `x-photo-kind` header.
+    func planPhoto(queryItems: [URLQueryItem]) async throws -> (Data, String?) {
+        try await client.profilePhotoEdge(queryItems: queryItems,
+                                          bearer: try await tokenProvider())
+    }
+
+    /// Sprint 2 Meeting RPCs (handoff 14/16): payment_* is
+    /// the .024 contract; meeting_* is the landed .025
+    /// contract. Same envelope, journal
+    /// key forwarding, and error mapping as Formation/Plan;
+    /// DTOs live in ServerMeetingService.
+    func meetingRead<Body: Encodable, Response: Decodable>(
+        _ name: String, _ body: Body, _ type: Response.Type
+    ) async throws -> Response {
+        try await read(name, body, type)
+    }
+
+    func meetingMutate<Body: Encodable, Response: Decodable>(
+        _ name: String, _ body: Body, key: UUID, _ type: Response.Type
+    ) async throws -> Response {
+        try await mutate(name, body, key: key, type)
     }
 
     // Invitation

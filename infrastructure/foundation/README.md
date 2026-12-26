@@ -51,8 +51,120 @@ covered by `tests/invitation-db.mjs` in `local.sh test`; use
 `bash infrastructure/foundation/local.sh upgrade-waiting-recovery` for
 the `.015` to latest forward-upgrade check with a pre-existing live
 selection wait seeded before the upgrade.
+Use `bash infrastructure/foundation/local.sh upgrade-formation-all` to run
+every Formation direct upgrade in predecessor order, each asserting its
+own step invariants, with the full `local.sh test` suite once after the
+final step; the first failure stops the chain. CI runs this command in
+the Backend foundation workflow.
 `pgcrypto` is the sole added extension; verify its installed version with
 `select extversion from pg_extension where extname='pgcrypto';` on the local DB.
+
+## Reservation worker
+
+Sprint 1 expiry/promotion materialization is driven by
+`reservation-worker.ts` (port + `runOnce`/`loop`) through the
+service-role RPCs `reservation_worker_candidates` /
+`reservation_worker_process` (migrations `.021` + `.022`/
+`.023` hardening). Execution budget (AUD2-04): one run
+drains claim chunks up to a drain deadline (`--max-drain-ms`,
+default 45s for `--once`, the interval for `--loop`) checked
+before every claim and every process call; each claim is
+sized to the remaining budget at the per-application budget
+(`--per-application-budget-ms`, default 250ms, so about
+180 applications per default run) and one RPC is bounded by
+`--rpc-timeout-ms` (default 15s), so a run's wall time is at
+most max-drain + rpc-timeout instead of chunk-size times a
+slow RPC. Claimed rows unattempted at the deadline are
+reported `deferred` and stay leased to the driver (the loop
+reclaims them next iteration; a restart recovers them at
+lease expiry), and timed-out process calls are reported
+`timedOut` within `failed`. The claim chunk must also fit
+its lease at the per-application budget or the driver
+refuses the combination. Server claims reserve a fair
+per-phase quota (payment expiry / wait-cap expiry / consent
+expiry / promote: `floor(limit/4)` each plus rotating
+remainder slots, AUD2-03) and rotate promote attempts
+behind unattempted waiters (`last_worker_attempt_at`
+ordering), so neither a waiting head nor an expiry flood
+starves the other phases at any batch size; FIFO
+acquisition among conflicting waiters is unchanged. The
+executable entry point is `reservation-worker-run.mjs`:
+
+```sh
+SUPABASE_URL=http://127.0.0.1:55321 \
+SUPABASE_SERVICE_ROLE_KEY=<local service role key> \
+node infrastructure/foundation/reservation-worker-run.mjs --once
+node infrastructure/foundation/reservation-worker-run.mjs --loop
+```
+
+No scheduler is registered by this repository. The connection
+point for operations is exactly one of: invoke `--once` from an
+external scheduler (cron, pg_cron `net.http_post`, hosted
+scheduler) or run `--loop` as a long-lived process. Either way
+the cadence must be at most 60 seconds (the loop refuses longer
+intervals and schedules start-to-start: sleep is
+`max(0, interval - elapsed)`, never a full interval stacked on
+the run duration): until the worker runs, a due application keeps its
+last projection and an unreleased expired tentative keeps
+blocking conflicting acquisition. Duplicate drivers are safe —
+the server lease/advisory protocol turns overlapping work into
+`skipped`/`noop` — and a crashed driver recovers through lease
+expiry with no local state. The script refuses non-loopback URLs
+unless `REEL_RESERVATION_WORKER_ALLOW_REMOTE=1` is set (and then
+requires HTTPS); the service-role key is injected only through
+the environment and never logged. Hosted scheduling, key custody
+for a deployed worker, and alerting on the structured JSON run
+log remain separate operations decisions; Sprint 2 payment must
+keep the same cadence premise against the payment deadline
+(handoff 13 section 4).
+
+## Payment foundation (Sprint 2 S2-A, migration `.024`)
+
+Provider-neutral cash deposit domain; no real PG is selected,
+configured or called (P8 gate). The schema accepts only provider
+`fake`; `payment-provider.ts` is the port plus the deterministic
+fault-injectable fake, and `payment-refund-worker.ts` drives
+`payment_refund_claim` -> provider refund -> event ingest with
+provider idempotency on reclaim. Domain transitions live in SQL:
+obligations (KRW 10,000 per person, server-derived) are created
+with the tentative reservation, `payment_intent_create` enforces
+one active intent per obligation, `payment_provider_event_ingest`
+(service-role) dedupes by `(provider, event_id)` and confirms the
+meeting only when all four obligations are paid, and
+`payment_cancel` applies the 6-hour / 30-minute-grace full-refund
+windows. Amount mismatches and unknown refunds go to
+`reconciliation_case` with no automated money movement, and
+`settlement_line` has no victim-payout kind. Contract and
+blocked items: `docs/migration/product-policy-delta/p0-b/14-sprint2-payment-handoff.md`.
+Verify with `node tests/payment-db.mjs` in `local.sh test` and
+`bash infrastructure/foundation/local.sh upgrade-sprint2-payment`
+for the `.023` to latest forward-upgrade check.
+
+## Meeting lifecycle (Sprint 2 S2-C/D, migration `.025`)
+
+Stacked on the payment foundation; Owner decisions 1-7
+(2026-12-26, registry section 0.4) replace the `.024`
+fail-closed dispositions: a delayed approval inside the
+deadline is valid however late the webhook arrives, past the
+deadline (or after termination) it refunds in full without
+reviving confirmation, and one person's outside-window
+cancellation cancels the whole meeting with only the
+canceller held. The confirmed application gains a `meeting`
+projection (venue with unanimous-consent changes, questions
+with a 3-per-person quota and daily-share answer kind, group
+chat open 6h before start to the scheduled end with 7-day
+read / 90-day purge, GPS check-in evidence without raw
+coordinates, versioned attendance adjudication, settlement
+with 48h disputes and 7-day operator review, interest /
+after / friendship). Attendees refund at settlement; the
+fault candidate stays held under `held_external_review` with
+the pre-decided equal-split victim distribution recorded
+only -- no payout line exists before legal/PG review.
+Contract: `docs/migration/product-policy-delta/p0-b/15-sprint2-meeting-handoff.md`.
+Verify with `node tests/meeting-db.mjs` in `local.sh test`
+and `bash infrastructure/foundation/local.sh
+upgrade-sprint2-meeting` for the `.024` to latest
+forward-upgrade check.
 
 ## Boundaries
 - PostgREST verifies Bearer token signature/expiry; actor uses auth.uid/role,

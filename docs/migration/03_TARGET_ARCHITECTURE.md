@@ -1,12 +1,93 @@
 # 03. 목표 아키텍처 (Phase 1.5 확정본)
 
+> **P0-C 통합 (2026-12-25):** 승인 50개와 P0-B 설계를 §0에
+> 통합했다([01 §0](01_PRODUCT_SPEC.md),
+> [product-policy-delta/](product-policy-delta/README.md)). 이 문서의
+> 자동 라운드·크레딧 예치·ASSIGN 관련 계약은 §0과 계약 대응표로
+> 대체된 승인 이력이며 신규 구현의 목표 계약으로 사용하지 않는다.
+
+
 > **Q11~Q13 Delta (기준선 #75):** §4.1/§6의 횡단 경계는 [공동 TX](phase2b/state-concurrency/transaction-boundaries.md) 및 [RTD](phase2b/api-contracts/remaining-technical-decisions.md) 적용. START 2인 승인·원자 Hold 및 대기, VOTE 후보별 resolution, ASSIGN 4인 예약+자동 Group/Appointment+Hold 승계, END 미배정 전액 반환. 4인 약속 동의/72h 폐기. 충돌하는 기존 상세는 superseded.
 
 > 기준선: main `8d119cf` (PR #47·#48 병합). 확정 결정 D-01~D-13([01 §5.1](01_PRODUCT_SPEC.md))이 기존 가설·제안보다 우선한다.
 > 관측 사실 / 확정 결정 / 설계 제안 / 미결정을 구분한다. ID 체계: `F-` `C-` `TD-` `RM-` `T-` `OD-` `D-` `MT-`.
 > **Clean Baseline(B) 채택은 OD-23으로 승인·확정됐다**(2026-12-20 Owner 결정, [phase2a/integration/strategy-comparison.md](phase2a/integration/strategy-comparison.md)). 단 신규 Supabase 프로비저닝 실행과 기존 환경 종료·데이터 삭제는 별도 승인 대상이며 아직 승인되지 않았다. 본 문서의 Baseline B 서술은 채택 확정 전제이며, Strategy A(전진 마이그레이션) fallback(§1)은 역사적 대안 기록으로만 유지한다. Feature는 총 63건(REQUIRED 44, F-23 폐기·F-62 복수 팀 관리·F-63 웹 표면 포함), OD는 총 23건(RESOLVED 2 / PARTIALLY_RESOLVED 18 / OPEN 2 / DEFERRED 1)이다([01](01_PRODUCT_SPEC.md) 정본, OD-13은 Q8/Q10으로 OPEN에서 이동). 2026-12-20 Owner Decision(B1의 OD-02/03/07/09/10과 Q1~Q10) 반영은 B1 산출물([phase2b/domain-model/decision-register.md](phase2b/domain-model/decision-register.md))을 따른다. 기준선은 main `c0690ab`(PR #75 병합)이며, 2026-12-20 저녁 Q11(팀 투표)·Q12(매칭 시작 예치)·Q13(자동 약속 성립)이 Q5와 기존 투표·예치·약속 성립 규칙 중 충돌하는 부분을 supersede한다([phase2b/matching-policy-delta/](phase2b/matching-policy-delta/README.md)). 공동 TX/RTD Delta가 이전 충돌 설계를 대체한다. 공식 Gate 조건은 유지한다. 2026-12-21 Owner Decision R1 Q1-A/Q2-A/Q3-A/Q4-A/Q5-B/Q6-B를 반영했다(2026-12-20 Q1~Q13과 구분, 기록은 [r1-contract-handoff.md](r1-contract-handoff.md) §3·§8).
 
-## 1. 목표 구조 (확정 결정 반영)
+## 0. P0-C 통합 아키텍처 정본 (2026-12-25)
+
+> 기준선 main `04eae9a` (PR #114·#115·#116 병합). 승인 50개와
+> P0-B 설계를 이 문서에 통합한다. 세부 계약의 단일 정본 경로는
+> [product-policy-delta/p0-b/](product-policy-delta/p0-b/00-design-overview.md)
+> 문서군이며, 이 절은 요지와 참조만 둔다. 아래 §1~§9의 자동
+> 라운드·크레딧·ASSIGN 서술은 승인 이력·재사용 패턴 근거로
+> 보존하되 활성 목표 계약이 아니다. 설계 동결·Gate GO 선언이
+> 아니며 P0-D 독립 검증을 거친다.
+
+- **구조**: 모듈러 모놀리스. PostgreSQL RPC(SECURITY DEFINER)가
+  도메인 쓰기·인가 판정의 정본, Edge Functions는 사진 발급·결제
+  webhook·공급자 어댑터 경계, worker는 만료·정산·대사, Realtime은
+  invalidation 전용이다. 논리 도메인 분리는 배포 단위 분리가 아니다.
+  상세는 [p0-b/00](product-policy-delta/p0-b/00-design-overview.md) §2.
+- **도메인 경계**: Identity/Profile/Verification, Team/Plan,
+  Discovery/Application/Consent, Reservation/Meeting,
+  Payment/Commitment/Refund/Settlement, Question/Answer/Chat,
+  Attendance/Interest/After, Group/Reunion/Friendship,
+  Safety/Moderation/Notification. 데이터 소유권·ERD·Entity
+  생명주기·제약은 [p0-b/01](product-policy-delta/p0-b/01-domain-model.md).
+- **상태머신·TX**: 신청·동의·예약·결제·Meeting 상태 축을 분리한다.
+  전원 동의 완료 시 임시 예약을 원자 획득하고 전원 결제 시 확정
+  예약으로 승격한다. canonical lock order, 격리 수준, interleaving은
+  [p0-b/03](product-policy-delta/p0-b/03-reservation-concurrency.md).
+- **결제**: 현금 방지금은 신규 도메인이다. provider-neutral PG
+  포트 + local fake, outbox/inbox/reconciliation, 보상 트랜잭션으로
+  복구한다. 피해팀 지급·몰수 귀속은 법률·PG 검토 전 fail-closed로
+  보류한다. [p0-b/04](product-policy-delta/p0-b/04-payment-settlement.md).
+- **인가**: RLS deny-by-default + SECURITY DEFINER RPC 인가,
+  IDOR 존재 비공개, 사진 발급 시 하드 필터 재평가와 Edge 재인가,
+  질문·호감 당사자 전용, 채팅 서버 시간 강제, 차단 cascade fence.
+  [p0-b/08](product-policy-delta/p0-b/08-api-security-client-contracts.md).
+- **Foundation**: migration `.001`~`.016`은 수정하지 않고 forward
+  migration으로만 확장한다. 재사용 매트릭스 30행
+  (RETAIN_AS_IS 6 / RETAIN_WITH_ADAPTER 11 / MODIFY 7 /
+  SUPERSEDE 4 / DEFER 2)은
+  [p0-b/09](product-policy-delta/p0-b/09-foundation-reuse-migration.md).
+
+### 0.1 핵심 아키텍처 결정 AD-01~12 (요지)
+
+| ID | 결정 |
+|---|---|
+| AD-01 | 모듈러 모놀리스 유지. 마이크로서비스·브로커·랭킹 서버 없음 |
+| AD-02 | Plan 신규 Entity. `team_condition_state` 단일 행 대체 |
+| AD-03 | 동의 완료 시 임시 예약 획득, 전원 결제 시 확정 승격 |
+| AD-04 | 현금 결제 신규 도메인. Credit/Hold 잔액 의미 재사용 금지 |
+| AD-05 | provider-neutral PG 포트 + fake. 피해팀 지급 fail-closed |
+| AD-06 | 규칙 기반 hard filter + 결정적 랭킹. ML 없음 |
+| AD-07 | 질문·답변·호감 당사자 전용 인가를 DB 술어로 강제 |
+| AD-08 | 일상 공유는 `answer_kind` 답변 형태로만 편입 |
+| AD-09 | AI 사진 표시 허용, 인증 사진과 분리. 실제 사진 ≥1 확정 |
+| AD-10 | 성별 hard filter, Plan 단위·양측 충족, PASS 성별만 |
+| AD-11 | READ COMMITTED + lock order + UNIQUE/EXCLUDE 삼중 방어 |
+| AD-12 | `.001`~`.016` 무수정, forward migration만 |
+
+대안 비교 전문은 [p0-b/00](product-policy-delta/p0-b/00-design-overview.md) §3.
+
+### 0.2 계약 카탈로그와 불변식 (참조 정본)
+
+- 신규 계약 PP-C-01~34의 본문 정본은
+  [p0-b/08](product-policy-delta/p0-b/08-api-security-client-contracts.md)
+  §1~§2·§6이다. 각 계약은 principal, 입출력, 인가 술어,
+  idempotency, TX 경계, lock order, precondition, 오류 taxonomy,
+  retry, side effect, 알림·audit를 포함한다.
+- 기존 C-01~C-71과의 대응(RETAIN 37 / MODIFY 20 / SUPERSEDE 12 /
+  DEFER 2)은
+  [product-policy-delta/06-contract-supersession.md](product-policy-delta/06-contract-supersession.md)가
+  정본이다. §4의 C 행은 이력으로 보존한다.
+- 핵심 불변식 INV-PP-01~18과 테스트 T-PP-01~52 연결은
+  [p0-b/10](product-policy-delta/p0-b/10-verification-matrix.md)이
+  정본이며 전부 NOT_RUN이다. 정책→계약→불변식→테스트→단계
+  추적은 같은 문서 §2를 따른다.
+
+## 1. 목표 구조 (확정 결정 반영, 구정책 서술 포함)
 
 | 컴포넌트 | 역할 | 근거 |
 |---|---|---|
@@ -68,7 +149,13 @@ Expo 모바일: 동결 참조 구현. 기존 Supabase 환경: 동결 참조, 폐
 
 세션: Supabase Auth, refresh token은 Keychain, 앱 재시작 시 복원, 가입 진행 상태는 서버 상태(가입 의도 바인딩)에서 재개한다. D-10으로 Bundle ID·세션 승계 의무가 없어 신규 환경 재로그인을 전제한다. 홈 상태는 전역 행동(PASS 미완료 등)과 팀별 상태 배열(최대 4팀)로 분리한다(C-43/C-51).
 
-## 4. API Contract Matrix (C-01~C-71)
+## 4. API Contract Matrix (C-01~C-71, 구계약 이력)
+
+> P0-C 표기: 신규 계약 정본은 PP-C-01~34
+> ([p0-b/08](product-policy-delta/p0-b/08-api-security-client-contracts.md))이고
+> 기존 C-* 처분은
+> [06-contract-supersession.md](product-policy-delta/06-contract-supersession.md)를
+> 따른다. 아래 C 행을 활성 계약으로 읽지 않는다.
 
 C-01~C-23은 현 `OnboardingService` 23메서드에 대응하고, C-24~C-49는 감사에서 신설한 계약, C-50~C-65는 Phase 1.5에서 D-결정으로 신설이 필요해진 계약, C-66~C-71은 리뷰(B M-8)에서 누락이 확인돼 신설한 계약이다. 전수 영향 검토 결과: **변경 35 / 무변경 6 / 폐기·보류 8(C-06 폐기, C-18 흡수, C-35 조건부, C-45~C-49) / 신규 22(C-50~C-71) = 총 71, 유지 계약 63(조건부 C-35/C-69 포함)**. (C-35는 OD-11에서 FastAPI가 채택될 때만 baseline에 포함되므로 무변경에서 폐기·보류로 재분류했다. 2026-12-20 B1 재분류: C-06 변경→폐기·보류(OD-07 결정), C-05/C-29/C-31/C-37/C-42 무변경→변경(OD-03/07/10 결정).) 각 계약에 기존 구현, 목표 계약, 인증, 변경 이유(D-ID), 의존성, 검증 방법을 명시했다. Auth 표기: `anon`=비인증, `authenticated`=인증됐으나 가입 확정(C-12) 전, `user`=가입 확정(PASS·얼굴 미완료 포함), `user+eligible`=가입 확정+PASS 완료+얼굴 확인 완료+계정 제한 없음(매칭 자격), `aal2`=운영자 MFA, `worker`=워커 secret, `internal`=서버 내부 이벤트(클라이언트 호출 불가). 모든 팀·매칭 계약은 `team_id`를 명시 인자로 받고, 최대 4팀 상한은 실제 생성된 활성 팀만 산입하며(초대·수락·선택 대기 제외) 팀 확정(C-14) 한 지점의 양쪽 원자 검사로만 강제한다(발송·수락 검사는 점유 없는 사전 안내 검사, OD-02 결정). PASS 이전 Formation 허용은 확정됐고(OD-03 결정) Formation 계약 Auth는 `user`다.
 
@@ -169,7 +256,9 @@ Expo Zod에 종속된 계약을 클라이언트 독립 계약으로 분리하는
 - 오류: §3 오류 체계. 네트워크 재시도는 멱등 계약에만, 지수 백오프+상한. 취소는 오류 표시 없이 전파한다.
 - 관측성: 현재 Swift 로깅 0건이다. PII를 제외한 구조화 로깅/크래시 수집을 도입하되, 전화번호·위치·토큰은 기록하지 않는다. 공급자(Sentry 등)는 OD-16.
 
-## 6. 핵심 도메인 상태 전이와 무결성
+## 6. 핵심 도메인 상태 전이와 무결성 (구정책 서술 포함)
+
+> P0-C 표기: 현행 상태머신·불변식 정본은 §0.2 참조를 따른다.
 
 서버가 강제하는 불변조건이며, Swift는 이 전이를 표시만 한다. 규칙 수치는 현행 문서/코드 기준이고 충돌 항목은 OD로 분리했다.
 

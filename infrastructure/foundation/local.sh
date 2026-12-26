@@ -210,6 +210,155 @@ case "${1:-}" in
     [[ "$(actor_sql f4444444-4444-4444-8444-444444444444 f6666666-6666-4666-8666-666666666666 "public.my_teams()->'data'->>'waitingSelectionCount'")" == 1 ]] || exit 1
     "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; update reel_private.invitation set state='open', acceptance_id=null where id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invite_acceptance where id='f9999999-9999-4999-8999-999999999999'; delete from reel_private.invitation where id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invitation_token where invitation_id='f8888888-8888-4888-8888-888888888888'; delete from reel_private.invite_batch where id='f7777777-7777-4777-8777-777777777777'; delete from reel_private.profile where account_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.auth_identity where account_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.user_account where id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from auth.sessions where id in ('f5555555-5555-4555-8555-555555555555','f6666666-6666-4666-8666-666666666666'); delete from auth.users where id in ('f3333333-3333-4333-8333-333333333333','f4444444-4444-4444-8444-444444444444'); commit;"
     ;;
+  upgrade-sprint1-b1)
+    # Sprint 1 B-1 adapter (.017) is the immediate successor of the
+    # waiting-recovery baseline (.016). Seed a pre-.017 account pair
+    # with a single active photo and a block row,
+    # upgrade, prove the adapter defaults (fence 0, REAL sort 0),
+    # trigger wiring and fail-closed Sprint 1 inbox kinds, then
+    # remove only the disposable fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612230016
+    [[ "$("${pg[@]}" -qAt -c "select to_regprocedure('public.invite_my_waiting()') is not null and to_regclass('reel_private.account_fence') is null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('a1111111-1111-4111-8111-111111111111'),('a2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete,pass_status,face_status,verified_age,verified_gender) values ('a1111111-1111-4111-8111-111111111111',true,'verified','verified',25,'female'),('a2222222-2222-4222-8222-222222222222',true,'verified','verified',26,'male'); insert into reel_private.profile(account_id,nickname) values ('a1111111-1111-4111-8111-111111111111','upgrade-b1-a'),('a2222222-2222-4222-8222-222222222222','upgrade-b1-b'); insert into reel_private.consent_record(account_id,policy_id,version,granted) select a.id,p.policy_id,p.version,true from (values ('a1111111-1111-4111-8111-111111111111'::uuid),('a2222222-2222-4222-8222-222222222222'::uuid)) a(id) cross join reel_private.policy_version p where p.active and p.required; insert into storage.objects(id,bucket_id,name,version,metadata) values ('a3333333-3333-4333-8333-333333333333','reel-profile-photos','a1111111-1111-4111-8111-111111111111/a4444444-4444-4444-8444-444444444444.png','v1','{\"size\":128,\"mimetype\":\"image/png\"}'); insert into reel_private.media_asset(id,account_id,state,attested_object_id,attested_version,attested_size) values ('a4444444-4444-4444-8444-444444444444','a1111111-1111-4111-8111-111111111111','active','a3333333-3333-4333-8333-333333333333','v1',128); insert into reel_private.formation_block(blocker,blocked) values ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222')"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select coalesce((select fence_version from reel_private.account_fence where principal_id='a1111111-1111-4111-8111-111111111111'),0)=0 and (select photo_kind||':'||sort_order from reel_private.media_asset where id='a4444444-4444-4444-8444-444444444444')='REAL:0' and reel_private.discovery_eligible('a1111111-1111-4111-8111-111111111111') and reel_private.pp_c_error_code('PT409','RESERVATION_CONFLICT')='RESERVATION_CONFLICT'")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "delete from reel_private.formation_block where blocker='a1111111-1111-4111-8111-111111111111'"
+    [[ "$("${pg[@]}" -qAt -c "select (select fence_version from reel_private.account_fence where principal_id='a1111111-1111-4111-8111-111111111111')=1 and (select fence_version from reel_private.account_fence where principal_id='a2222222-2222-4222-8222-222222222222')=1 and not reel_private.sprint1_inbox_relation('a1111111-1111-4111-8111-111111111111','application','a5555555-5555-4555-8555-555555555555',null)")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; set local storage.allow_delete_query = 'true'; delete from reel_private.media_asset where account_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from storage.objects where id='a3333333-3333-4333-8333-333333333333'; delete from reel_private.consent_record where account_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from reel_private.profile where account_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from reel_private.user_account where id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
+  upgrade-sprint1-b2)
+    # Sprint 1 B-2 Plan (.018) is the immediate successor of the B-1
+    # adapter (.017). Seed a pre-.018 account pair, upgrade, prove the
+    # Plan tables/catalog/RPCs exist with grants locked down, then
+    # remove only the disposable fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612250017
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.error_taxonomy') is not null and to_regclass('reel_private.plan') is null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('b1111111-1111-4111-8111-111111111111'),('b2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('b1111111-1111-4111-8111-111111111111',true),('b2222222-2222-4222-8222-222222222222',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.plan') is not null and to_regclass('reel_private.plan_version') is not null and to_regclass('reel_private.plan_version_approval') is not null and (select count(*) from reel_private.activity_catalog where active)=12 and has_function_privilege('authenticated','public.plan_create(uuid,text[],timestamptz,timestamptz,text,boolean,jsonb,uuid)','EXECUTE') and not has_function_privilege('anon','public.plan_create(uuid,text[],timestamptz,timestamptz,text,boolean,jsonb,uuid)','EXECUTE') and not has_table_privilege('authenticated','reel_private.plan','SELECT')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('b1111111-1111-4111-8111-111111111111','b2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('b1111111-1111-4111-8111-111111111111','b2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
+  upgrade-sprint1-b3)
+    # Sprint 1 B-3 Discovery (.019) is the immediate successor of
+    # the B-2 Plan backend (.018). Seed a pre-.019 account pair,
+    # upgrade, prove the Discovery RPCs/cursor key exist with grants
+    # locked down, then remove only the disposable fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612250018
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.plan') is not null and to_regprocedure('public.discovery_list(uuid,text,integer,jsonb)') is null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('c1111111-1111-4111-8111-111111111111'),('c2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('c1111111-1111-4111-8111-111111111111',true),('c2222222-2222-4222-8222-222222222222',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.discovery_config') is not null and (select count(*) from reel_private.discovery_config)=1 and has_function_privilege('authenticated','public.discovery_list(uuid,text,integer,jsonb)','EXECUTE') and has_function_privilege('authenticated','public.discovery_photo_access(uuid,uuid,uuid)','EXECUTE') and not has_function_privilege('anon','public.discovery_list(uuid,text,integer,jsonb)','EXECUTE') and not has_table_privilege('authenticated','reel_private.discovery_config','SELECT') and not has_table_privilege('service_role','reel_private.discovery_config','SELECT')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('c1111111-1111-4111-8111-111111111111','c2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('c1111111-1111-4111-8111-111111111111','c2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
+  upgrade-sprint1-d1)
+    # Sprint 1 D-1 Application/Consent (.020) is the immediate
+    # successor of the B-3 Discovery backend (.019). Seed a pre-.020
+    # account pair, upgrade, prove the Application tables/RPCs and
+    # the TERMS_CHANGED taxonomy row exist with grants locked down,
+    # then remove only the disposable fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612250019
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.discovery_config') is not null and to_regclass('reel_private.application') is null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('d1111111-1111-4111-8111-111111111111'),('d2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('d1111111-1111-4111-8111-111111111111',true),('d2222222-2222-4222-8222-222222222222',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.application') is not null and to_regclass('reel_private.application_consent') is not null and reel_private.pp_c_error_code('PT409','TERMS_CHANGED')='STATE_CONFLICT' and has_function_privilege('authenticated','public.application_create(uuid,uuid,text,uuid)','EXECUTE') and has_function_privilege('authenticated','public.application_consent_decide(uuid,text,text,uuid)','EXECUTE') and has_function_privilege('authenticated','public.application_photo_access(uuid,uuid)','EXECUTE') and not has_function_privilege('anon','public.application_create(uuid,uuid,text,uuid)','EXECUTE') and not has_table_privilege('authenticated','reel_private.application','SELECT') and not has_table_privilege('service_role','reel_private.application_consent','SELECT')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
+  upgrade-sprint1-d2)
+    # Sprint 1 D-2 Reservation/worker (.021) is the immediate
+    # successor of the D-1 Application/Consent backend (.020).
+    # Seed a pre-.021 account pair, upgrade, prove the reservation
+    # tables, btree_gist EXCLUDE constraint and service-role-only
+    # worker RPCs exist with grants locked down, then remove only
+    # the disposable fixture. Hosted btree_gist availability stays
+    # NOT_VERIFIED; this proves the local stack only.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612250020
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.application') is not null and to_regclass('reel_private.participant_reservation') is null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('d3333333-3333-4333-8333-333333333333'),('d4444444-4444-4444-8444-444444444444'); insert into reel_private.user_account(id,registration_complete) values ('d3333333-3333-4333-8333-333333333333',true),('d4444444-4444-4444-8444-444444444444',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.application_reservation') is not null and to_regclass('reel_private.participant_reservation') is not null and exists (select 1 from pg_extension where extname='btree_gist') and exists (select 1 from pg_constraint where conrelid='reel_private.participant_reservation'::regclass and contype='x') and has_function_privilege('service_role','public.reservation_worker_run(integer,text)','EXECUTE') and has_function_privilege('service_role','public.reservation_worker_process(uuid,text)','EXECUTE') and not has_function_privilege('authenticated','public.reservation_worker_run(integer,text)','EXECUTE') and not has_function_privilege('anon','public.reservation_worker_process(uuid,text)','EXECUTE') and not has_table_privilege('authenticated','reel_private.participant_reservation','SELECT') and not has_table_privilege('service_role','reel_private.application_reservation','SELECT')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('d3333333-3333-4333-8333-333333333333','d4444444-4444-4444-8444-444444444444'); delete from reel_private.account_guard where principal_id in ('d3333333-3333-4333-8333-333333333333','d4444444-4444-4444-8444-444444444444'); commit;"
+    ;;
+  upgrade-sprint1-hardening)
+    # Sprint 1 hardening (.022) is the immediate successor of
+    # the D-2 Reservation/worker backend (.021). Seed a pre-.022
+    # account pair, upgrade, prove the worker attempt column,
+    # envelope impls, quota select and counter prelock exist
+    # with grants locked down, then remove only the fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612250021
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.application_reservation') is not null and not exists (select 1 from information_schema.columns where table_schema='reel_private' and table_name='application' and column_name='last_worker_attempt_at')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('e1111111-1111-4111-8111-111111111111'),('e2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('e1111111-1111-4111-8111-111111111111',true),('e2222222-2222-4222-8222-222222222222',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select exists (select 1 from information_schema.columns where table_schema='reel_private' and table_name='application' and column_name='last_worker_attempt_at') and to_regprocedure('reel_private.application_create_impl(uuid,uuid,uuid,uuid,uuid,text,uuid,text)') is not null and to_regprocedure('reel_private.application_consent_decide_impl(uuid,uuid,text,text,uuid,text,uuid)') is not null and to_regprocedure('reel_private.reservation_worker_select(integer,text,boolean)') is not null and to_regprocedure('reel_private.application_counter_prelock(uuid[])') is not null and has_function_privilege('authenticated','public.application_create(uuid,uuid,text,uuid)','EXECUTE') and has_function_privilege('service_role','public.reservation_worker_candidates(integer,text,integer)','EXECUTE') and not has_function_privilege('authenticated','public.reservation_worker_candidates(integer,text,integer)','EXECUTE') and not has_function_privilege('authenticated','reel_private.application_create_impl(uuid,uuid,uuid,uuid,uuid,text,uuid,text)','EXECUTE')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('e1111111-1111-4111-8111-111111111111','e2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('e1111111-1111-4111-8111-111111111111','e2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
+  upgrade-sprint1-aud2)
+    # Sprint 1 AUD2 hardening (.023) is the immediate successor
+    # of the Sprint 1 hardening backend (.022). Seed a pre-.023
+    # account pair, upgrade, prove the rotation sequence exists
+    # with grants locked down and the rate-limit wrappers keep
+    # their authenticated-only grants, then remove the fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612260022
+    [[ "$("${pg[@]}" -qAt -c "select to_regprocedure('reel_private.reservation_worker_select(integer,text,boolean)') is not null and to_regclass('reel_private.reservation_worker_rotation_seq') is null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('f1111111-1111-4111-8111-111111111111'),('f2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('f1111111-1111-4111-8111-111111111111',true),('f2222222-2222-4222-8222-222222222222',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.reservation_worker_rotation_seq') is not null and (select count(*) from reel_private.user_account where id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'))=2 and has_function_privilege('authenticated','public.application_create(uuid,uuid,text,uuid)','EXECUTE') and has_function_privilege('authenticated','public.application_consent_decide(uuid,text,text,uuid)','EXECUTE') and not has_sequence_privilege('authenticated','reel_private.reservation_worker_rotation_seq','USAGE') and not has_sequence_privilege('service_role','reel_private.reservation_worker_rotation_seq','USAGE') and not has_function_privilege('authenticated','reel_private.reservation_worker_select(integer,text,boolean)','EXECUTE')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('f1111111-1111-4111-8111-111111111111','f2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
+  upgrade-sprint2-payment)
+    # Sprint 2 S2-A Payment Foundation (.024) is the immediate
+    # successor of the Sprint 1 AUD2 hardening backend (.023).
+    # Seed a pre-.024 account pair, upgrade, prove the payment
+    # aggregates and RPC grants exist with the fake-only
+    # provider check, then remove only the fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612260023
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.application_reservation') is not null and to_regclass('reel_private.payment_obligation') is null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('a1111111-1111-4111-8111-111111111111'),('a2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('a1111111-1111-4111-8111-111111111111',true),('a2222222-2222-4222-8222-222222222222',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.payment_obligation') is not null and to_regclass('reel_private.payment_intent') is not null and to_regclass('reel_private.provider_event_inbox') is not null and to_regclass('reel_private.payment_refund') is not null and to_regclass('reel_private.settlement_case') is not null and to_regclass('reel_private.reconciliation_case') is not null and (select count(*) from reel_private.user_account where id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'))=2 and has_function_privilege('authenticated','public.payment_intent_create(uuid,uuid)','EXECUTE') and has_function_privilege('service_role','public.payment_provider_event_ingest(text,text,text,jsonb)','EXECUTE') and not has_function_privilege('authenticated','public.payment_provider_event_ingest(text,text,text,jsonb)','EXECUTE') and not has_function_privilege('authenticated','reel_private.payment_maybe_confirm(uuid)','EXECUTE')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
+  upgrade-sprint2-meeting)
+    # Sprint 2 S2-C/D Meeting Lifecycle (.025) is the immediate
+    # successor of the S2-A payment foundation (.024). Seed a
+    # pre-.025 account pair, upgrade, prove the meeting
+    # aggregates and RPC grants exist with operator paths
+    # service-only, then remove only the fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612260024
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.payment_obligation') is not null and to_regclass('reel_private.meeting') is null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('a1111111-1111-4111-8111-111111111111'),('a2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('a1111111-1111-4111-8111-111111111111',true),('a2222222-2222-4222-8222-222222222222',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.meeting') is not null and to_regclass('reel_private.meeting_question') is not null and to_regclass('reel_private.meeting_chat_message') is not null and to_regclass('reel_private.attendance_adjudication') is not null and to_regclass('reel_private.meeting_interest') is not null and to_regclass('reel_private.friendship') is not null and (select count(*) from reel_private.user_account where id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'))=2 and has_function_privilege('authenticated','public.meeting_question_send(uuid,text,text,uuid)','EXECUTE') and has_function_privilege('service_role','public.meeting_worker_run(integer)','EXECUTE') and not has_function_privilege('authenticated','public.meeting_worker_run(integer)','EXECUTE') and not has_function_privilege('authenticated','reel_private.settlement_open(reel_private.meeting)','EXECUTE')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
+  upgrade-formation-all)
+    # Every Formation direct upgrade in predecessor order. Each step
+    # resets to its immediate predecessor version (isolation from the
+    # previous step's data), seeds pre-existing rows, migrates to
+    # latest, asserts its step invariants and removes only its own
+    # fixture. The full suite runs once after the final step (the
+    # workflow also runs it on the clean install and the early
+    # upgrades): re-running it after every step made the chain exceed
+    # the CI job timeout as steps accumulated, and each step's reset
+    # already isolates it from the previous step's cleanup. `set -e`
+    # stops at the first failing step and propagates its exit code.
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting; do
+      echo "=== formation upgrade: $step ==="
+      bash "$PWD/local.sh" "$step"
+      echo "=== formation upgrade PASS: $step ==="
+    done
+    echo "=== formation upgrade full suite after final step ==="
+    bash "$PWD/local.sh" test
+    echo "formation upgrades PASS (15/15)"
+    ;;
   stop) "${cli[@]}" stop ;;
   test)
     # Fixed local host/port; no URL or remote credentials accepted.
@@ -218,7 +367,7 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.receipt') is not null")" == t ]] || { echo "Foundation marker missing" >&2; exit 1; }
     "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/foundation.sql
     "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/identity.sql
-    node --test tests/shared.test.ts tests/png-validation.test.ts tests/pg-diagnostic.test.mjs tests/local-worker.test.mjs tests/invitation-worker.test.mjs
+    node --test tests/shared.test.ts tests/png-validation.test.ts tests/pg-diagnostic.test.mjs tests/local-worker.test.mjs tests/invitation-worker.test.mjs tests/reservation-worker.test.mjs tests/payment-provider.test.mjs
     node tests/http-smoke.mjs
     node tests/profile-http.mjs
     # Local test-only GUC defaults. The Supabase postgres application role
@@ -249,10 +398,53 @@ case "${1:-}" in
     # R2-F HTTP journeys (F-03/F-04/F-11/F-12/F-19/F-22, waiting
     # recovery) with the HTTP suites for the same secret-digest reason.
     node tests/formation-e2e-http.mjs
+    # Sprint 1 HTTP journey with the HTTP suites for the same
+    # secret-digest reason: it installs the Edge invitation secret
+    # digest, drains the invitation worker, and restores the rate
+    # config, so it must run before the DB suites below that
+    # install their own digest and well before sprint1-journey-db
+    # (which replaces the digest, runs the global reservation
+    # worker, and stays last).
+    node tests/sprint1-http.mjs
     node tests/team-db.mjs
     node tests/team-condition-db.mjs
     node tests/safety-db.mjs
+    # Sprint 1 B-1 adapter (.017) last: its fixtures must not disturb
+    # earlier suites' row-count assertions.
+    node tests/sprint1-b1-db.mjs
+    # Sprint 1 B-2 Plan (.018) after B-1 for the same fixture reason.
+    node tests/plan-db.mjs
+    # Sprint 1 B-3 Discovery (.019) after B-2 for the same reason.
+    node tests/discovery-db.mjs
+    # Sprint 1 D-1 Application/Consent (.020) after B-3 for the
+    # same fixture reason.
+    node tests/application-db.mjs
+    # Sprint 1 D-2 Reservation/worker (.021) after D-1 for the
+    # same fixture reason.
+    node tests/reservation-db.mjs
+    # Sprint 1 hardening (.022/.023) after D-2 for the same fixture
+    # reason; it drains pre-existing worker phases, restores
+    # the rate config it narrows, and stays before journey-db.
+    node tests/hardening-db.mjs
+    # Sprint 2 S2-A Payment Foundation (.024) after hardening
+    # for the same fixture reason; it confirms and cancels its
+    # own meetings and drains its own refund claims.
+    node tests/payment-db.mjs
+    # Sprint 2 S2-C/D Meeting Lifecycle (.025) after payment
+    # for the same fixture reason; it confirms, completes and
+    # settles its own meetings and drains its own refunds.
+    node tests/meeting-db.mjs
+    # Sprint 1 S1-F integration journey after D-2 for the same
+    # fixture reason; RPC journey signup-to-tentative-reservation.
+    # It replaces the invitation secret digest and runs the global
+    # reservation worker, so it stays after the DB suites.
+    node tests/sprint1-journey-db.mjs
+    # Sprint 2 S2-F integration journey last: signup-to-settlement
+    # over .017-.025 plus expiry/duplicate/outsider/block
+    # negatives. It replaces the invitation secret digest again
+    # and runs the global meeting/reservation workers.
+    node tests/sprint2-journey-db.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 

@@ -13,9 +13,11 @@ import {
   isDocumentationPath,
   isPlannerCoreOnly,
   plannedJobsPassed,
+  resolveTestMerge,
   runCommands,
   scopeFor,
   scopeForPullRequest,
+  testedBaseSha,
   validatePlanOutputs,
 } from './ci-checks.mjs';
 import { availableNames, databaseMatrices, partition, shardNames } from './test-suite-catalog.mjs';
@@ -88,6 +90,10 @@ test('PR job plans are additive and unclassified inputs run Full CI', () => {
     ['ios/Reel/Shared/Navigation.swift', ['ios_app', 'ios_ui', 'ios_release'], ['full', 'native_extension']],
     ['ios/Reel/Assets.xcassets/ReelLogo.imageset/logo.png', ['ios_app', 'ios_ui', 'ios_release'], ['full']],
     ['ios/ReelTests/OnboardingModelTests.swift', ['ios_app'], ['full', 'static', 'ios_ui', 'ios_release']],
+    // A checker-only change must run the checker against the real
+    // Release bundle in the macOS job, not only its unit tests.
+    ['scripts/check-release-isolation.mjs', ['static', 'ios_app', 'ios_release'], ['full', 'ios_ui']],
+    ['scripts/check-release-isolation.test.mjs', ['static', 'ios_app', 'ios_release'], ['full', 'ios_ui']],
     ['ios/ReelUITests/OnboardingSmokeTests.swift', ['ios_app', 'ios_ui'], ['full', 'static', 'ios_release']],
     ['ios/docs/screenshots/example.jpg', [], ['static', 'ios_app']],
     ['frontend/plugins/reel-communication-notifications/ios/AvatarReference.swift', ['native_extension', 'database_needed'], ['full', 'ios_app']],
@@ -362,6 +368,50 @@ test('Planner-core-only diffs skip browser E2E and keep every other check', () =
   assert.equal(scopeForPullRequest(diff, true).ios_app, true);
   assert.equal(scopeForPullRequest({ ...diff, riskyMigration: true }, false).e2e, true);
   assert.equal(scopeForPullRequest(diff, false).e2e, false);
+});
+
+test('Test merge resolution accepts an advanced stacked base, rejects wrong parents', () => {
+  const base = 'a'.repeat(40);
+  const advancedBase = 'b'.repeat(40);
+  const head = 'c'.repeat(40);
+  const descends = (ancestor, descendant) => ancestor === base && descendant === advancedBase;
+  // Ordinary PR against main: parents match the event payload exactly.
+  assert.deepEqual(
+    resolveTestMerge({ parents: `${base} ${head}`, ciBaseSha: base, ciHeadSha: head, isAncestor: descends }),
+    { baseSha: base, baseAdvanced: false });
+  // Stacked PR: the base PR branch advanced between the event and
+  // checkout, so the test merge parent is a descendant of the
+  // payload base. The actual base is tested and flagged advanced.
+  assert.deepEqual(
+    resolveTestMerge({ parents: `${advancedBase} ${head}`, ciBaseSha: base, ciHeadSha: head, isAncestor: descends }),
+    { baseSha: advancedBase, baseAdvanced: true });
+  // Base retargeted after the upper PR merged: the new event payload
+  // carries the new base, and an advance past it resolves the same way.
+  assert.deepEqual(
+    resolveTestMerge({ parents: `${advancedBase} ${head}`, ciBaseSha: advancedBase, ciHeadSha: head, isAncestor: descends }),
+    { baseSha: advancedBase, baseAdvanced: false });
+  // Wrong head parent is never accepted.
+  assert.throws(
+    () => resolveTestMerge({ parents: `${base} ${'d'.repeat(40)}`, ciBaseSha: base, ciHeadSha: head, isAncestor: descends }),
+    /test merge parents/);
+  // A base parent that does not descend from the payload base
+  // (rewritten or unrelated base) is rejected, not silently tested.
+  assert.throws(
+    () => resolveTestMerge({ parents: `${'e'.repeat(40)} ${head}`, ciBaseSha: base, ciHeadSha: head, isAncestor: descends }),
+    /test merge parents/);
+  // Non-merge checkouts and octopus merges are rejected.
+  assert.throws(
+    () => resolveTestMerge({ parents: head, ciBaseSha: base, ciHeadSha: head, isAncestor: descends }),
+    /test merge parents/);
+  assert.throws(
+    () => resolveTestMerge({ parents: `${base} ${head} ${advancedBase}`, ciBaseSha: base, ciHeadSha: head, isAncestor: descends }),
+    /test merge parents/);
+  // The aggregate gate checks the branch against the base the
+  // planner actually tested, falling back to the payload base.
+  assert.equal(testedBaseSha({ base: advancedBase }, base), advancedBase);
+  assert.equal(testedBaseSha({ base: '' }, base), base);
+  assert.equal(testedBaseSha({}, base), base);
+  assert.equal(testedBaseSha(null, base), base);
 });
 
 test('An advanced base forces Full CI except for documentation-only diffs', () => {
@@ -732,4 +782,28 @@ test('Suite diagnostics retain structured codes and never copy credential or fix
   assert.equal(failureDetails(new Error('Supabase migration failed', {
     cause: { stdout: 'SQLSTATE: 42703\nprivate_value=example', status: 1 },
   })), 'SQLSTATE 42703, exit/system code 1');
+});
+
+test('Formation upgrade chain covers every direct upgrade command', () => {
+  // A future upgrade-* command added to local.sh but not to the
+  // upgrade-formation-all chain (or the workflow) would silently not
+  // run in CI, recreating the PR #108 coverage gap.
+  const localSh = readFileSync(
+    join(import.meta.dirname, '..', 'infrastructure/foundation/local.sh'), 'utf8');
+  const commands = [...localSh.matchAll(/^ {2}(upgrade-[a-z0-9-]+)\)/gm)].map((m) => m[1]);
+  const chain = localSh.match(/for step in ([^;]+); do/)?.[1].trim().split(/\s+/) ?? [];
+  // Run individually by the Backend foundation workflow steps.
+  const individual = ['upgrade-r1a', 'upgrade-r1b', 'upgrade-r2-foundation'];
+  assert.deepEqual(
+    commands.filter((name) => name !== 'upgrade-formation-all').sort(),
+    [...individual, ...chain].sort());
+  const workflow = readFileSync(
+    join(import.meta.dirname, '..', '.github/workflows/backend-foundation.yml'), 'utf8');
+  for (const name of [...individual, 'upgrade-formation-all']) {
+    assert.ok(workflow.includes(`local.sh ${name}`), `workflow runs ${name}`);
+  }
+  const iosWorkflow = readFileSync(
+    join(import.meta.dirname, '..', '.github/workflows/ios-app.yml'), 'utf8');
+  assert.ok(iosWorkflow.includes('node scripts/check-release-isolation.mjs'),
+    'iOS workflow runs the Release isolation checker');
 });
