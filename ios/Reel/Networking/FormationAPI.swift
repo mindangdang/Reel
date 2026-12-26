@@ -778,6 +778,9 @@ enum FormationFailure: Error, Equatable, Sendable {
     case forbidden
     case reauthenticationRequired
     case providerUnavailable
+    case paymentDeadlinePassed
+    case paymentAlreadyPaid
+    case paymentIntentActive
     /// Transport/timeout/5xx: the mutation may have committed. Keep the
     /// same idempotency key; never fabricate success or confirmed failure.
     case unknownOutcome
@@ -834,6 +837,11 @@ enum FormationFailure: Error, Equatable, Sendable {
             case "FORBIDDEN": self = .forbidden
             case "PHOTO_REAUTH_REQUIRED", "REAUTHENTICATION_REQUIRED": self = .reauthenticationRequired
             case "PROVIDER_UNAVAILABLE": self = .providerUnavailable
+            case "PAYMENT_DEADLINE_PASSED": self = .paymentDeadlinePassed
+            case "PAYMENT_ALREADY_PAID": self = .paymentAlreadyPaid
+            case "PAYMENT_INTENT_ACTIVE": self = .paymentIntentActive
+            case "QUESTION_QUOTA_EXCEEDED", "ANSWER_ALREADY_EXISTS", "CHAT_NOT_OPEN", "CHECKIN_WINDOW_CLOSED":
+                self = .invalidState
             case "PASS_REQUIRED", "FACE_VERIFICATION_REQUIRED", "CANDIDATE_PHOTO_DISCLOSURE_REQUIRED",
                  "CONSENT_REQUIRED", "PHOTO_REQUIRED": self = .forbidden
             default: self = .generic
@@ -860,6 +868,9 @@ enum FormationFailure: Error, Equatable, Sendable {
         case .validation: "입력값을 확인해 주세요"
         case .reauthenticationRequired: "본인 확인이 필요해요"
         case .providerUnavailable: "일시적으로 이용할 수 없어요"
+        case .paymentDeadlinePassed: "결제 기한이 지났어요"
+        case .paymentAlreadyPaid: "이미 결제했어요"
+        case .paymentIntentActive: "결제가 진행 중이에요"
         case .unknownOutcome: "결과를 확인 중이에요"
         case .generic: "문제가 생겼어요"
         }
@@ -891,7 +902,8 @@ enum FormationFailure: Error, Equatable, Sendable {
              .versionConflict, .inviteInvalid, .inviteExpired,
              .alreadyResponded, .teamLimitReached, .planLimitReached, .duplicate,
              .invalidState, .validation, .forbidden,
-             .reauthenticationRequired:
+             .reauthenticationRequired, .paymentDeadlinePassed,
+             .paymentAlreadyPaid, .paymentIntentActive:
             true
         case .unauthenticated, .idempotencyConflict, .rateLimited,
              .providerUnavailable, .unknownOutcome, .generic:
@@ -911,7 +923,8 @@ enum FormationFailure: Error, Equatable, Sendable {
         case .versionConflict, .unavailable, .invalidState, .duplicate,
              .teamLimitReached, .planLimitReached, .alreadyResponded, .unknownOutcome,
              .forbidden, .idempotencyConflict, .rateLimited,
-             .providerUnavailable: true
+             .providerUnavailable, .paymentDeadlinePassed,
+             .paymentAlreadyPaid, .paymentIntentActive: true
         default: false
         }
     }
@@ -978,6 +991,23 @@ struct FormationAPI: Sendable {
     func planPhoto(queryItems: [URLQueryItem]) async throws -> (Data, String?) {
         try await client.profilePhotoEdge(queryItems: queryItems,
                                           bearer: try await tokenProvider())
+    }
+
+    /// Sprint 2 Meeting RPCs (handoff 14/16): payment_* is
+    /// the .024 contract; meeting_* is the landed .025
+    /// contract. Same envelope, journal
+    /// key forwarding, and error mapping as Formation/Plan;
+    /// DTOs live in ServerMeetingService.
+    func meetingRead<Body: Encodable, Response: Decodable>(
+        _ name: String, _ body: Body, _ type: Response.Type
+    ) async throws -> Response {
+        try await read(name, body, type)
+    }
+
+    func meetingMutate<Body: Encodable, Response: Decodable>(
+        _ name: String, _ body: Body, key: UUID, _ type: Response.Type
+    ) async throws -> Response {
+        try await mutate(name, body, key: key, type)
     }
 
     // Invitation

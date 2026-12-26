@@ -343,7 +343,8 @@ struct ServerPlanService: PlanService {
                     age: member.verifiedAge,
                     genderLabel: genderLabel(member.verifiedGender),
                     intro: nil, interestLabels: [],
-                    photos: member.photos.sorted { $0.sortOrder < $1.sortOrder }.map(photo))
+                    photos: member.photos.sorted { $0.sortOrder < $1.sortOrder }.map(photo),
+                    slot: member.slot)
             },
             myPlanId: dto.myPlanId,
             opponentPlanId: dto.opponentPlanId)

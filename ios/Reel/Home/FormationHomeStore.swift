@@ -56,6 +56,9 @@ final class FormationHomeStore {
     /// Plan/Discovery/Application state (Sprint 1 S1-C/E), bound to
     /// this store's journal runner and session generation.
     let planFlow: PlanFlowStore
+    /// Meeting payment/question/chat/attendance state
+    /// (Sprint 2 S2-E), same runner and generation.
+    let meetingFlow: MeetingFlowStore
 
     private(set) var teams = Section<FormationMyTeamsResult>()
     private(set) var batches = Section<[FormationInviteBatch]>()
@@ -108,6 +111,10 @@ final class FormationHomeStore {
         self.planFlow = PlanFlowStore(
             runner: runner, defaults: defaults,
             service: ServerPlanService(api: api),
+            generation: { generationBox.generation })
+        self.meetingFlow = MeetingFlowStore(
+            runner: runner, defaults: defaults,
+            service: ServerMeetingService(api: api),
             generation: { generationBox.generation })
         flowStorage = FormationFlowStore(home: self)
     }
@@ -480,5 +487,6 @@ final class FormationHomeStore {
         runner.purge()
         flow.purge()
         planFlow.purge()
+        meetingFlow.purge()
     }
 }
