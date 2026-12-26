@@ -59,6 +59,40 @@ the Backend foundation workflow.
 `pgcrypto` is the sole added extension; verify its installed version with
 `select extversion from pg_extension where extname='pgcrypto';` on the local DB.
 
+## Reservation worker
+
+Sprint 1 expiry/promotion materialization is driven by
+`reservation-worker.ts` (port + `runOnce`/`loop`) through the
+service-role RPCs `reservation_worker_candidates` /
+`reservation_worker_process` (migration `.021`). The executable
+entry point is `reservation-worker-run.mjs`:
+
+```sh
+SUPABASE_URL=http://127.0.0.1:55321 \
+SUPABASE_SERVICE_ROLE_KEY=<local service role key> \
+node infrastructure/foundation/reservation-worker-run.mjs --once
+node infrastructure/foundation/reservation-worker-run.mjs --loop
+```
+
+No scheduler is registered by this repository. The connection
+point for operations is exactly one of: invoke `--once` from an
+external scheduler (cron, pg_cron `net.http_post`, hosted
+scheduler) or run `--loop` as a long-lived process. Either way
+the cadence must be at most 60 seconds (the loop refuses longer
+intervals): until the worker runs, a due application keeps its
+last projection and an unreleased expired tentative keeps
+blocking conflicting acquisition. Duplicate drivers are safe —
+the server lease/advisory protocol turns overlapping work into
+`skipped`/`noop` — and a crashed driver recovers through lease
+expiry with no local state. The script refuses non-loopback URLs
+unless `REEL_RESERVATION_WORKER_ALLOW_REMOTE=1` is set (and then
+requires HTTPS); the service-role key is injected only through
+the environment and never logged. Hosted scheduling, key custody
+for a deployed worker, and alerting on the structured JSON run
+log remain separate operations decisions; Sprint 2 payment must
+keep the same cadence premise against the payment deadline
+(handoff 13 section 4).
+
 ## Boundaries
 - PostgREST verifies Bearer token signature/expiry; actor uses auth.uid/role,
   rejects anonymous/privileged users. Diagnostic RPC returns only boolean.
