@@ -845,7 +845,8 @@ enum FormationFailure: Error, Equatable, Sendable {
             case "PAYMENT_DEADLINE_PASSED": self = .paymentDeadlinePassed
             case "PAYMENT_ALREADY_PAID": self = .paymentAlreadyPaid
             case "PAYMENT_INTENT_ACTIVE": self = .paymentIntentActive
-            case "QUESTION_QUOTA_EXCEEDED", "ANSWER_ALREADY_EXISTS", "CHAT_NOT_OPEN", "CHECKIN_WINDOW_CLOSED":
+            case "QUESTION_QUOTA_EXCEEDED", "ANSWER_ALREADY_EXISTS", "CHAT_NOT_OPEN", "CHECKIN_WINDOW_CLOSED",
+                 "GROUP_RETENTION_CLOSED", "REUNION_NOT_ELIGIBLE":
                 self = .invalidState
             case "PASS_REQUIRED", "FACE_VERIFICATION_REQUIRED", "CANDIDATE_PHOTO_DISCLOSURE_REQUIRED",
                  "CONSENT_REQUIRED", "PHOTO_REQUIRED": self = .forbidden
@@ -1011,6 +1012,21 @@ struct FormationAPI: Sendable {
     }
 
     func meetingMutate<Body: Encodable, Response: Decodable>(
+        _ name: String, _ body: Body, key: UUID, _ type: Response.Type
+    ) async throws -> Response {
+        try await mutate(name, body, key: key, type)
+    }
+
+    /// Sprint 3 Group/Reunion RPCs (.028, handoff 16): same
+    /// envelope, journal key forwarding, and error mapping as
+    /// Formation/Plan/Meeting; DTOs live in ServerGroupService.
+    func groupRead<Body: Encodable, Response: Decodable>(
+        _ name: String, _ body: Body, _ type: Response.Type
+    ) async throws -> Response {
+        try await read(name, body, type)
+    }
+
+    func groupMutate<Body: Encodable, Response: Decodable>(
         _ name: String, _ body: Body, key: UUID, _ type: Response.Type
     ) async throws -> Response {
         try await mutate(name, body, key: key, type)
