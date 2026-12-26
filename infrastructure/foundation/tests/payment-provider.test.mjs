@@ -1,0 +1,143 @@
+// Unit tests for the S2-A fake provider + refund worker driver
+// (../payment-provider.ts, ../payment-refund-worker.ts). The
+// domain transitions themselves are covered against a real
+// database by payment-db.mjs; here the port contract is pinned:
+// idempotent createIntent/refund, fault injection, event
+// payloads, and worker outcome accounting.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  FakePaymentProvider, PAYMENT_AMOUNT_KRW,
+} from '../payment-provider.ts';
+import {runRefundWorkerOnce} from '../payment-refund-worker.ts';
+
+test('fake approve: idempotent intent, event payload', async () => {
+  const provider = new FakePaymentProvider(
+    () => new Date('2026-12-26T00:00:00.000Z'));
+  const first = await provider.createIntent({
+    obligationId: 'obl-1', idempotencyKey: 'key-1',
+    amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW',
+  });
+  const replay = await provider.createIntent({
+    obligationId: 'obl-1', idempotencyKey: 'key-1',
+    amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW',
+  });
+  assert.equal(replay.providerRef, first.providerRef);
+  provider.bindIntent(first.providerRef, 'intent-1');
+  const event = provider.paymentEvent(first.providerRef);
+  assert.equal(event.provider, 'fake');
+  assert.equal(event.eventType, 'payment.approved');
+  assert.equal(event.payload.intentId, 'intent-1');
+  assert.equal(event.payload.amountKrw, 10000);
+  assert.equal(event.payload.approvedAt,
+               '2026-12-26T00:00:00.000Z');
+  const lookup = await provider.getByIdempotencyKey('key-1');
+  assert.equal(lookup.status, 'approved');
+  assert.equal(await provider.getByIdempotencyKey('nope'), null);
+});
+
+test('fake rejects non-server amount', async () => {
+  const provider = new FakePaymentProvider();
+  await assert.rejects(provider.createIntent({
+    obligationId: 'obl-1', idempotencyKey: 'key-x',
+    amountKrw: 9000, currency: 'KRW',
+  }), /server-derived/);
+});
+
+test('fake decline and unknown outcomes', async () => {
+  const provider = new FakePaymentProvider();
+  provider.queuePaymentOutcome(
+    {kind: 'decline', failureCode: 'card_declined'});
+  provider.queuePaymentOutcome({kind: 'unknown'});
+  const declined = await provider.createIntent({
+    obligationId: 'obl-1', idempotencyKey: 'key-d',
+    amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW',
+  });
+  provider.bindIntent(declined.providerRef, 'intent-d');
+  assert.equal(provider.paymentEvent(declined.providerRef)
+    .eventType, 'payment.failed');
+  const unknown = await provider.createIntent({
+    obligationId: 'obl-2', idempotencyKey: 'key-u',
+    amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW',
+  });
+  provider.bindIntent(unknown.providerRef, 'intent-u');
+  assert.equal(provider.paymentEvent(unknown.providerRef)
+    .eventType, 'payment.unknown');
+  assert.equal((await provider.getPayment(unknown.providerRef))
+    .status, 'unknown');
+});
+
+test('fake delayed approval carries provider approvedAt',
+  async () => {
+    const provider = new FakePaymentProvider();
+    provider.queuePaymentOutcome({
+      kind: 'approve',
+      approvedAt: '2026-12-26T02:00:00.000Z',
+    });
+    const intent = await provider.createIntent({
+      obligationId: 'obl-1', idempotencyKey: 'key-late',
+      amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW',
+    });
+    provider.bindIntent(intent.providerRef, 'intent-late');
+    assert.equal(provider.paymentEvent(intent.providerRef)
+      .payload.approvedAt, '2026-12-26T02:00:00.000Z');
+  });
+
+test('refund worker: outcomes ingested once, errors isolated',
+  async () => {
+    const provider = new FakePaymentProvider();
+    provider.queueRefundOutcome({kind: 'succeed'});
+    provider.queueRefundOutcome(
+      {kind: 'fail', failureCode: 'account_closed'});
+    provider.queueRefundOutcome({kind: 'unknown'});
+    const ingested = [];
+    const refunds = [1, 2, 3].map(n => ({
+      refundId: `refund-${n}`,
+      obligationId: `obl-${n}`,
+      providerPaymentId: `pp-${n}`,
+      accountId: `acct-${n}`,
+      amountKrw: PAYMENT_AMOUNT_KRW,
+      currency: 'KRW',
+      reasonCode: 'payment_window_expired',
+      idempotencyKey: `refund-key-${n}`,
+      providerPaymentRef: `fake-pay-${n}`,
+    }));
+    const port = {
+      async claim() { return refunds; },
+      async ingest(event) {
+        ingested.push(event);
+        return {resultCode: 'ok'};
+      },
+    };
+    const summary = await runRefundWorkerOnce(
+      port, provider, {workerId: 'test-worker'});
+    assert.deepEqual(summary, {
+      claimed: 3, succeeded: 1, failed: 1, unknown: 1,
+      errors: 0,
+    });
+    assert.deepEqual(ingested.map(e => e.eventType), [
+      'refund.succeeded', 'refund.failed', 'refund.unknown',
+    ]);
+    assert.equal(ingested[0].payload.refundId, 'refund-1');
+    // Re-running the same refund key returns the same provider
+    // refund instead of paying twice.
+    const again = await provider.refund({
+      providerPaymentRef: 'fake-pay-1',
+      amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW',
+      idempotencyKey: 'refund-key-1',
+    });
+    assert.equal(again.providerRefundRef,
+                 ingested[0].payload.providerRefundRef);
+  });
+
+test('refund worker validates limit and worker id', async () => {
+  const provider = new FakePaymentProvider();
+  const port = {
+    async claim() { return []; },
+    async ingest() { return {resultCode: 'ok'}; },
+  };
+  await assert.rejects(runRefundWorkerOnce(
+    port, provider, {workerId: 'w', limit: 0}), /1\.\.500/);
+  await assert.rejects(runRefundWorkerOnce(
+    port, provider, {workerId: ''}), /1\.\.128/);
+});
