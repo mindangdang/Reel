@@ -434,6 +434,10 @@ case "${1:-}" in
     # for the same fixture reason; it confirms, completes and
     # settles its own meetings and drains its own refunds.
     node tests/meeting-db.mjs
+    # Sprint 3 S3-C Group/Reunion (.028) after meeting for the
+    # same fixture reason; it retains/dissolves its own Groups
+    # and confirms waived/paid reunion meetings.
+    node tests/group-reunion-db.mjs
     # Sprint 1 S1-F integration journey after D-2 for the same
     # fixture reason; RPC journey signup-to-tentative-reservation.
     # It replaces the invitation secret digest and runs the global
