@@ -1,11 +1,14 @@
 // Unit tests for the reservation worker driver
 // (../reservation-worker.ts) with a mock port. The server lease /
 // advisory protocol itself is covered against a real database by
-// reservation-db.mjs; here the mock reproduces its observable
-// contract (claim exclusion, skipped on a foreign live lease,
-// reclaim after lease expiry) to pin the driver's behavior:
-// idle, batch processing, duplicate-lease refusal, restart
-// reclaim, and per-application error isolation.
+// reservation-db.mjs and hardening-db.mjs; here the mock
+// reproduces its observable contract (claim exclusion, skipped
+// on a foreign live lease, reclaim after lease expiry) to pin
+// the driver's behavior: idle, batch processing, duplicate-lease
+// refusal, restart reclaim, per-application error isolation,
+// deadline scheduling, full-batch drain with its time cap and
+// no-progress guard, and claim chunk / lease validation
+// (AUD-S1-03).
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -206,11 +209,13 @@ test('loop keeps cadence, survives a failed run, keeps worker id',
     const events = [];
     const sleeps = [];
     let attempt = 0;
+    let clock = 0;
     const workerIds = [];
     const port = {
       async candidates(limit, workerId) {
         workerIds.push(workerId);
         attempt += 1;
+        clock += 250;
         if (attempt === 2) throw new Error('transport down');
         return attempt === 1 ? ['app-1'] : [];
       },
@@ -221,14 +226,18 @@ test('loop keeps cadence, survives a failed run, keeps worker id',
     const {iterations, summaries} = await runReservationWorkerLoop(port, {
       intervalMs: 1000,
       maxIterations: 3,
-      sleep: async ms => { sleeps.push(ms); },
+      now: () => clock,
+      sleep: async ms => { sleeps.push(ms); clock += ms; },
       onEvent: event => events.push(event.type),
     });
     assert.equal(iterations, 3);
     assert.equal(summaries.length, 2);
     assert.equal(summaries[0].acquired, 1);
     assert.equal(summaries[1].idle, true);
-    assert.deepEqual(sleeps, [1000, 1000]);
+    // Deadline scheduling: each run consumed 250ms of its
+    // 1000ms start-to-start slot, so only the remainder sleeps.
+    // Stacking a full interval would stretch cadence to 1250ms.
+    assert.deepEqual(sleeps, [750, 750]);
     assert.deepEqual(events,
       ['run_complete', 'run_error', 'run_complete']);
     // One lease-owner identity for the loop's whole lifetime.
@@ -270,6 +279,27 @@ test('option validation enforces server bounds and 60s cadence',
     await assert.rejects(
       runReservationWorkerLoop(port, {intervalMs: 60_001}),
       /VALIDATION_FAILED/);
+    // Claim chunk / lease combination: 500 applications at the
+    // default 250ms budget need a 125s lease; 60s would expire
+    // mid-chunk. A longer lease or a smaller budget fits.
+    await assert.rejects(
+      runReservationWorkerOnce(port, {limit: 500, leaseSeconds: 60}),
+      /VALIDATION_FAILED/);
+    await assert.rejects(
+      runReservationWorkerOnce(port, {limit: 100, leaseSeconds: 10}),
+      /VALIDATION_FAILED/);
+    const fitted = await runReservationWorkerOnce(port,
+      {limit: 500, leaseSeconds: 125});
+    assert.equal(fitted.idle, true);
+    const budgeted = await runReservationWorkerOnce(port,
+      {limit: 500, leaseSeconds: 60, perApplicationBudgetMs: 100});
+    assert.equal(budgeted.idle, true);
+    await assert.rejects(
+      runReservationWorkerOnce(port, {maxDrainMs: 0}),
+      /VALIDATION_FAILED/);
+    await assert.rejects(
+      runReservationWorkerOnce(port, {maxDrainMs: 300_001}),
+      /VALIDATION_FAILED/);
     // Exactly 60 seconds is the documented premise bound.
     const {iterations} = await runReservationWorkerLoop(port, {
       intervalMs: 60_000, maxIterations: 1,
@@ -283,4 +313,117 @@ test('default worker ids are unique per driver instance', () => {
     () => createReservationWorkerId()));
   assert.equal(ids.size, 100);
   for (const id of ids) assert.ok(id.length <= 128);
+});
+
+test('loop sleeps zero when a run overruns its cadence slot',
+  async () => {
+    const sleeps = [];
+    let clock = 0;
+    const port = {
+      async candidates() { clock += 1500; return []; },
+      async process() { throw new Error('unreachable'); },
+    };
+    const {iterations} = await runReservationWorkerLoop(port, {
+      intervalMs: 1000,
+      maxIterations: 3,
+      now: () => clock,
+      sleep: async ms => { sleeps.push(ms); },
+    });
+    assert.equal(iterations, 3);
+    // max(0, interval - elapsed): an overrun starts the next
+    // run immediately instead of adding a full interval.
+    assert.deepEqual(sleeps, [0, 0]);
+  });
+
+test('run drains full chunks until a partial claim', async () => {
+  const chunks = [['a1', 'a2'], ['a3', 'a4'], ['a5']];
+  const processed = [];
+  const port = {
+    async candidates() { return chunks.shift() ?? []; },
+    async process(applicationId) {
+      processed.push(applicationId);
+      return {applicationId, action: 'expired'};
+    },
+  };
+  const summary = await runReservationWorkerOnce(port,
+    {workerId: 'w-drain', limit: 2, leaseSeconds: 30});
+  assert.deepEqual(processed, ['a1', 'a2', 'a3', 'a4', 'a5']);
+  assert.equal(summary.chunks, 3);
+  assert.equal(summary.claimed, 5);
+  assert.equal(summary.expired, 5);
+  assert.equal(summary.drainStopped, 'partial');
+  assert.equal(summary.idle, false);
+});
+
+test('drain stops at the total time cap between chunks', async () => {
+  let clock = 0;
+  let claims = 0;
+  const port = {
+    async candidates() {
+      claims += 1;
+      return ['app-' + claims + 'a', 'app-' + claims + 'b'];
+    },
+    async process(applicationId) {
+      clock += 400;
+      return {applicationId, action: 'waiting'};
+    },
+  };
+  const summary = await runReservationWorkerOnce(port, {
+    workerId: 'w-cap', limit: 2, leaseSeconds: 30,
+    maxDrainMs: 1000, now: () => clock,
+  });
+  // Chunk 1 ends at 800ms (< cap, drain continues), chunk 2
+  // ends at 1600ms: the cap stops further claims even though
+  // every chunk came back full. A claimed chunk is finished
+  // whole; the cap never abandons leased rows mid-chunk.
+  assert.equal(summary.chunks, 2);
+  assert.equal(summary.claimed, 4);
+  assert.equal(summary.drainStopped, 'time_cap');
+  assert.equal(summary.durationMs, 1600);
+});
+
+test('drain does not re-process waiting or failed ids', async () => {
+  // A waiting row keeps its lease cleared server-side and a
+  // failed row stays leased to this driver, so the next claim
+  // can return the same full chunk. The drain must stop
+  // instead of spinning on it until the time cap.
+  let claims = 0;
+  const processed = [];
+  const port = {
+    async candidates() {
+      claims += 1;
+      return ['app-1', 'app-2'];
+    },
+    async process(applicationId) {
+      processed.push(applicationId);
+      if (applicationId === 'app-2') throw new Error('boom');
+      return {applicationId, action: 'waiting'};
+    },
+  };
+  const summary = await runReservationWorkerOnce(port,
+    {workerId: 'w-spin', limit: 2, leaseSeconds: 30});
+  assert.deepEqual(processed, ['app-1', 'app-2']);
+  assert.equal(claims, 2);
+  assert.equal(summary.chunks, 2);
+  assert.equal(summary.claimed, 2);
+  assert.equal(summary.waiting, 1);
+  assert.equal(summary.failed, 1);
+  assert.equal(summary.drainStopped, 'no_progress');
+});
+
+test('drain continues past repeated ids to fresh work', async () => {
+  const chunks = [['app-1', 'app-2'], ['app-1', 'app-3'], []];
+  const processed = [];
+  const port = {
+    async candidates() { return chunks.shift() ?? []; },
+    async process(applicationId) {
+      processed.push(applicationId);
+      return {applicationId, action: 'waiting'};
+    },
+  };
+  const summary = await runReservationWorkerOnce(port,
+    {workerId: 'w-mixed', limit: 2, leaseSeconds: 30});
+  assert.deepEqual(processed, ['app-1', 'app-2', 'app-3']);
+  assert.equal(summary.claimed, 3);
+  assert.equal(summary.drainStopped, 'partial');
 });

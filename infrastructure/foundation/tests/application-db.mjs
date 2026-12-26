@@ -170,6 +170,17 @@ function callError(account, expression) {
     'expected RPC error: ' + expression);
   return message;
 }
+// .022 AUD-S1-05: business errors after the rate bucket is
+// consumed return a formation_error_envelope instead of
+// raising, so the bucket increment commits. Pre-consumption
+// errors (validation, replay, preliminary shed, party lock)
+// still raise and go through callError above.
+function callEnvelope(account, expression, code) {
+  const result = call(account, expression);
+  assert.equal(result.error?.code, code, JSON.stringify(result));
+  assert.equal(result.data, undefined);
+  return result.error;
+}
 const callAsync = (account, expression) => new Promise(resolve => {
   execFile(psql, args, {env, timeout: 20000},
     (error, stdout, stderr) => {
@@ -181,7 +192,13 @@ const callAsync = (account, expression) => new Promise(resolve => {
       // lines include the JWT claims JSON from set_config.
       const last = stdout.trim().split('\n').pop();
       if (last.startsWith('{')) {
-        resolve({ok: true, data: JSON.parse(last).data});
+        const parsed = JSON.parse(last);
+        if (parsed.error) {
+          resolve({ok: false, message: parsed.error.code,
+            error: parsed.error});
+        } else {
+          resolve({ok: true, data: parsed.data});
+        }
       } else {
         resolve({ok: false, message: last});
       }
@@ -287,10 +304,10 @@ check('create binds displayed digest and records applicant consent', () => {
 
 check('all-member explicit consent gate', () => {
   // Stale digest consent is rejected, never counted.
-  assert.match(callError(away.a,
+  callEnvelope(away.a,
     `public.application_consent_decide(${uuid(app1.applicationId)},
-      'consent', '${'1'.repeat(64)}', ${uuid(randomUUID())})`),
-    /TERMS_CHANGED/);
+      'consent', '${'1'.repeat(64)}', ${uuid(randomUUID())})`,
+    'TERMS_CHANGED');
   const revisionBefore = getApp(home.a, app1.applicationId).revision;
   decide(home.b, app1.applicationId, 'consent', digest1);
   let view = getApp(home.a, app1.applicationId);
@@ -317,9 +334,10 @@ check('all-member explicit consent gate', () => {
   assert.equal(done.projectionStatus, 'payment_pending');
   assert.equal(done.reservation.state, 'tentative');
   const revision = done.revision;
-  assert.match(callError(away.b,
+  callEnvelope(away.b,
     `public.application_consent_decide(${uuid(app1.applicationId)},
-      'consent', '${digest1}', ${uuid(randomUUID())})`), /PT409/);
+      'consent', '${digest1}', ${uuid(randomUUID())})`,
+    'INVALID_STATE');
   assert.equal(getApp(home.a, app1.applicationId).revision, revision);
   const inbox = call(home.a, 'public.formation_inbox_list(100)').data;
   assert.ok(JSON.stringify(inbox)
@@ -331,9 +349,10 @@ check('consent withdrawal after payment-pending is rejected', () => {
   // consent_complete wait) is covered in reservation-db; here the
   // reservation is already held, so withdrawal is closed
   // (Decision 2) until a cascade or the worker ends it.
-  assert.match(callError(away.a,
+  callEnvelope(away.a,
     `public.application_consent_decide(${uuid(app1.applicationId)},
-      'withdraw', '${digest1}', ${uuid(randomUUID())})`), /PT409/);
+      'withdraw', '${digest1}', ${uuid(randomUUID())})`,
+    'INVALID_STATE');
   assert.equal(internalStatus(app1.applicationId), 'payment_pending');
   call(away.a, `public.plan_pause(${uuid(away.plan.planId)},
     ${uuid(randomUUID())})`);
@@ -349,14 +368,14 @@ const app2 = createApp(home2.a, home2.plan.planId, away2.plan.planId,
   digest2);
 check('symmetric and same-direction duplicates reject the later request', () => {
   const reverseDigest = termsDigest(away2.plan.planId, home2.plan.planId);
-  assert.match(callError(away2.a,
+  callEnvelope(away2.a,
     `public.application_create(${uuid(away2.plan.planId)},
       ${uuid(home2.plan.planId)}, '${reverseDigest}',
-      ${uuid(randomUUID())})`), /PT409/);
-  assert.match(callError(home2.b,
+      ${uuid(randomUUID())})`, 'INVALID_STATE');
+  callEnvelope(home2.b,
     `public.application_create(${uuid(home2.plan.planId)},
       ${uuid(away2.plan.planId)}, '${digest2}',
-      ${uuid(randomUUID())})`), /PT409/);
+      ${uuid(randomUUID())})`, 'INVALID_STATE');
 });
 
 check('any applicant teammate withdraws; target cannot withdraw', () => {
@@ -383,7 +402,13 @@ check('decline exposes result only, never the person or a reason', () => {
   const view = getApp(home2.a, app.applicationId);
   assert.equal(view.status, 'ended');
   assert.equal(view.projectionStatus, 'ended');
-  assert.equal(view.opponentConsent, 'pending');
+  // .022 P2-2: the ended DTO is result-only -- no opponent
+  // members, terms or consent detail on either side.
+  assert.equal(view.opponentConsent, null);
+  assert.deepEqual(view.opponentMembers, []);
+  assert.deepEqual(view.myTeamConsent, []);
+  assert.equal(view.terms, null);
+  assert.equal(view.opponentPlanId, null);
   const raw = JSON.stringify(view);
   assert.ok(!raw.includes(away2.b.id));
   assert.ok(!raw.includes('declined'));
@@ -473,14 +498,15 @@ check('plan change requires re-consent on the new digest', () => {
   // Old-digest consent is rejected. Consent is also blocked
   // while the changed Plan is unpublished (condition change
   // pauses exposure until both teammates re-approve).
-  assert.match(callError(home4.a,
+  callEnvelope(home4.a,
     `public.application_consent_decide(${uuid(app.applicationId)},
-      'consent', '${digest}', ${uuid(randomUUID())})`),
-    /TERMS_CHANGED/);
+      'consent', '${digest}', ${uuid(randomUUID())})`,
+    'TERMS_CHANGED');
   const next = view.terms.termsDigest;
-  assert.match(callError(home4.a,
+  callEnvelope(home4.a,
     `public.application_consent_decide(${uuid(app.applicationId)},
-      'consent', '${next}', ${uuid(randomUUID())})`), /PT409/);
+      'consent', '${next}', ${uuid(randomUUID())})`,
+    'INVALID_STATE');
   republishPlan(home4.a, home4.b, home4.plan.planId);
   decide(home4.a, app.applicationId, 'consent', next);
   decide(home4.b, app.applicationId, 'consent', next);
@@ -542,10 +568,10 @@ check('gender condition change blocks consent until cured', () => {
   const view = getApp(away4c.a, app.applicationId);
   // The opponent composition (female+male) no longer satisfies
   // the hard filter, so consent cannot complete on these terms.
-  assert.match(callError(away4c.a,
+  callEnvelope(away4c.a,
     `public.application_consent_decide(${uuid(app.applicationId)},
       'consent', '${view.terms.termsDigest}',
-      ${uuid(randomUUID())})`), /PT409/);
+      ${uuid(randomUUID())})`, 'INVALID_STATE');
   assert.equal(internalStatus(app.applicationId), 'reconsent_required');
 });
 
@@ -797,11 +823,11 @@ check('active outgoing cap is 10 and terminal rows are excluded', () => {
       termsDigest(capHome.plan.planId, target.plan.planId)));
   }
   const extra = quotaTargets[10];
-  assert.match(callError(capHome.b,
+  callEnvelope(capHome.b,
     `public.application_create(${uuid(capHome.plan.planId)},
       ${uuid(extra.plan.planId)},
       '${termsDigest(capHome.plan.planId, extra.plan.planId)}',
-      ${uuid(randomUUID())})`), /QUOTA_EXCEEDED/);
+      ${uuid(randomUUID())})`, 'QUOTA_EXCEEDED');
   // Ending one frees exactly one slot.
   call(capHome.b, `public.application_withdraw(
     ${uuid(sent[0].applicationId)}, ${uuid(randomUUID())})`);

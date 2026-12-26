@@ -63440,6 +63440,136 @@
           }
         }
       }
+    },
+    "약속 내용이 바뀌었어요. 최신 내용을 확인하고 다시 승인해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "약속 내용이 바뀌었어요. 최신 내용을 확인하고 다시 승인해 주세요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plan changed. Please review the latest version and approve again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "約束の内容が変わりました。最新の内容を確認して、もう一度承認してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约定内容已变更。请确认最新内容后重新批准。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "約定內容已變更。請確認最新內容後重新批准。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El plan cambió. Revisa la versión más reciente y aprueba de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le plan a changé. Vérifiez la dernière version et approuvez à nouveau."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Plan hat sich geändert. Bitte prüfe die neueste Version und genehmige erneut."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kế hoạch đã thay đổi. Hãy xem phiên bản mới nhất và phê duyệt lại."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "แผนมีการเปลี่ยนแปลง โปรดตรวจสอบเวอร์ชันล่าสุดและอนุมัติอีกครั้ง"
+          }
+        }
+      }
+    },
+    "지역이 ‘어디서나’인 약속은 아직 앱에서 고칠 수 없어요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지역이 ‘어디서나’인 약속은 아직 앱에서 고칠 수 없어요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plans set to “anywhere” can't be edited in the app yet."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地域が「どこでも」の約束は、まだアプリで編集できません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地区为“任意地点”的约定目前还不能在应用内修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地區為「任意地點」的約定目前還不能在應用程式內修改。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los planes con ubicación «en cualquier lugar» aún no se pueden editar en la app."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les plans définis sur « partout » ne peuvent pas encore être modifiés dans l'app."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pläne mit „überall“ als Region können in der App noch nicht bearbeitet werden."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kế hoạch đặt khu vực là “bất cứ đâu” hiện chưa sửa được trong ứng dụng."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "แผนที่ตั้งภูมิภาคเป็น “ที่ไหนก็ได้” ยังแก้ไขในแอปไม่ได้"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

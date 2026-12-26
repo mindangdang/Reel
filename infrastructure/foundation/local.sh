@@ -283,6 +283,20 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.application_reservation') is not null and to_regclass('reel_private.participant_reservation') is not null and exists (select 1 from pg_extension where extname='btree_gist') and exists (select 1 from pg_constraint where conrelid='reel_private.participant_reservation'::regclass and contype='x') and has_function_privilege('service_role','public.reservation_worker_run(integer,text)','EXECUTE') and has_function_privilege('service_role','public.reservation_worker_process(uuid,text)','EXECUTE') and not has_function_privilege('authenticated','public.reservation_worker_run(integer,text)','EXECUTE') and not has_function_privilege('anon','public.reservation_worker_process(uuid,text)','EXECUTE') and not has_table_privilege('authenticated','reel_private.participant_reservation','SELECT') and not has_table_privilege('service_role','reel_private.application_reservation','SELECT')")" == t ]] || exit 1
     "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('d3333333-3333-4333-8333-333333333333','d4444444-4444-4444-8444-444444444444'); delete from reel_private.account_guard where principal_id in ('d3333333-3333-4333-8333-333333333333','d4444444-4444-4444-8444-444444444444'); commit;"
     ;;
+  upgrade-sprint1-hardening)
+    # Sprint 1 hardening (.022) is the immediate successor of
+    # the D-2 Reservation/worker backend (.021). Seed a pre-.022
+    # account pair, upgrade, prove the worker attempt column,
+    # envelope impls, quota select and counter prelock exist
+    # with grants locked down, then remove only the fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612250021
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.application_reservation') is not null and not exists (select 1 from information_schema.columns where table_schema='reel_private' and table_name='application' and column_name='last_worker_attempt_at')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('e1111111-1111-4111-8111-111111111111'),('e2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('e1111111-1111-4111-8111-111111111111',true),('e2222222-2222-4222-8222-222222222222',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select exists (select 1 from information_schema.columns where table_schema='reel_private' and table_name='application' and column_name='last_worker_attempt_at') and to_regprocedure('reel_private.application_create_impl(uuid,uuid,uuid,uuid,uuid,text,uuid,text)') is not null and to_regprocedure('reel_private.application_consent_decide_impl(uuid,uuid,text,text,uuid,text,uuid)') is not null and to_regprocedure('reel_private.reservation_worker_select(integer,text,boolean)') is not null and to_regprocedure('reel_private.application_counter_prelock(uuid[])') is not null and has_function_privilege('authenticated','public.application_create(uuid,uuid,text,uuid)','EXECUTE') and has_function_privilege('service_role','public.reservation_worker_candidates(integer,text,integer)','EXECUTE') and not has_function_privilege('authenticated','public.reservation_worker_candidates(integer,text,integer)','EXECUTE') and not has_function_privilege('authenticated','reel_private.application_create_impl(uuid,uuid,uuid,uuid,uuid,text,uuid,text)','EXECUTE')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('e1111111-1111-4111-8111-111111111111','e2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('e1111111-1111-4111-8111-111111111111','e2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
@@ -294,14 +308,14 @@ case "${1:-}" in
     # the CI job timeout as steps accumulated, and each step's reset
     # already isolates it from the previous step's cleanup. `set -e`
     # stops at the first failing step and propagates its exit code.
-    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2; do
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
       echo "=== formation upgrade PASS: $step ==="
     done
     echo "=== formation upgrade full suite after final step ==="
     bash "$PWD/local.sh" test
-    echo "formation upgrades PASS (11/11)"
+    echo "formation upgrades PASS (12/12)"
     ;;
   stop) "${cli[@]}" stop ;;
   test)
@@ -366,12 +380,16 @@ case "${1:-}" in
     # Sprint 1 D-2 Reservation/worker (.021) after D-1 for the
     # same fixture reason.
     node tests/reservation-db.mjs
+    # Sprint 1 hardening (.022) after D-2 for the same fixture
+    # reason; it drains pre-existing worker phases, restores
+    # the rate config it narrows, and stays before journey-db.
+    node tests/hardening-db.mjs
     # Sprint 1 S1-F integration journey after D-2 for the same
     # fixture reason; RPC journey signup-to-tentative-reservation.
     # It replaces the invitation secret digest and runs the global
     # reservation worker, so it must stay last.
     node tests/sprint1-journey-db.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 

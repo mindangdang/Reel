@@ -64,8 +64,20 @@ the Backend foundation workflow.
 Sprint 1 expiry/promotion materialization is driven by
 `reservation-worker.ts` (port + `runOnce`/`loop`) through the
 service-role RPCs `reservation_worker_candidates` /
-`reservation_worker_process` (migration `.021`). The executable
-entry point is `reservation-worker-run.mjs`:
+`reservation_worker_process` (migrations `.021` + `.022`
+hardening). One run drains full claim chunks up to a total
+time cap (`--max-drain-ms`, default 45s for `--once`, the
+interval for `--loop`; checked between chunks, a claimed
+chunk is always finished), and the claim chunk must fit its
+lease at the per-application budget (`--per-application-budget-ms`,
+default 250ms) or the driver refuses the combination. Server
+claims reserve a per-phase quota (payment expiry / wait-cap
+expiry / consent expiry / promote) and rotate promote
+attempts behind unattempted waiters
+(`last_worker_attempt_at` ordering), so neither a waiting
+head nor an expiry flood starves the other phases; FIFO
+acquisition among conflicting waiters is unchanged. The
+executable entry point is `reservation-worker-run.mjs`:
 
 ```sh
 SUPABASE_URL=http://127.0.0.1:55321 \
@@ -79,7 +91,9 @@ point for operations is exactly one of: invoke `--once` from an
 external scheduler (cron, pg_cron `net.http_post`, hosted
 scheduler) or run `--loop` as a long-lived process. Either way
 the cadence must be at most 60 seconds (the loop refuses longer
-intervals): until the worker runs, a due application keeps its
+intervals and schedules start-to-start: sleep is
+`max(0, interval - elapsed)`, never a full interval stacked on
+the run duration): until the worker runs, a due application keeps its
 last projection and an unreleased expired tentative keeps
 blocking conflicting acquisition. Duplicate drivers are safe —
 the server lease/advisory protocol turns overlapping work into

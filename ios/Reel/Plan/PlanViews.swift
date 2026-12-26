@@ -208,7 +208,18 @@ struct ServerPlanDetailView: View {
     let planId: UUID
     @State private var notice: String?
     @State private var asksClose = false
+    /// The publish/approve intent this screen dispatched, fixed
+    /// at tap time (action + displayed version). Unknown-outcome
+    /// notice/retry bind to it, never to the current projection,
+    /// whose `publishRequested`/version may have moved since.
+    @State private var publishIntent: PublishIntent?
     @Environment(\.dismiss) private var dismiss
+
+    private struct PublishIntent {
+        let slot: String
+        let plan: PlanSummary
+        let isApprove: Bool
+    }
 
     private var flow: PlanFlowStore { store.planFlow }
     private var list: TeamPlanList? { flow.planList(teamId: teamId).value }
@@ -303,15 +314,24 @@ struct ServerPlanDetailView: View {
                 }
                 .buttonStyle(.plain)
                 if !plan.status.isEnded, plan.status.isKnown {
-                    NavigationLink {
-                        ServerPlanEditorView(
-                            store: store, teamId: teamId, plan: plan,
-                            genderOptions: list?.genderOptions ?? [],
-                            suggestions: list?.activitySuggestions ?? [])
-                    } label: {
-                        actionLabel(tr("약속 고치기"), symbol: "pencil")
+                    if plan.canEditInClient {
+                        NavigationLink {
+                            ServerPlanEditorView(
+                                store: store, teamId: teamId, plan: plan,
+                                genderOptions: list?.genderOptions ?? [],
+                                suggestions: list?.activitySuggestions ?? [])
+                        } label: {
+                            actionLabel(tr("약속 고치기"), symbol: "pencil")
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        // Editing would silently convert an
+                        // anywhere Plan to a district Plan
+                        // (AUD-S1-06); block with guidance until
+                        // an anywhere editor exists.
+                        Text(tr("지역이 ‘어디서나’인 약속은 아직 앱에서 고칠 수 없어요."))
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
                 }
                 if plan.status == .draft || plan.status == .paused {
                     unknownNotice(slot: publishSlot(plan)) {
@@ -390,24 +410,76 @@ struct ServerPlanDetailView: View {
         }
     }
 
+    /// Effective publish/approve slot: the dispatched intent if
+    /// this screen sent one, else any unfinished journal intent
+    /// for the Plan (e.g. after relaunch), else the projection's
+    /// next action. The projection alone never redefines an
+    /// unfinished intent.
     private func publishSlot(_ plan: PlanSummary) -> String {
-        plan.publishRequested ? PlanFlowStore.Slot.approvePlan(plan.id)
-            : PlanFlowStore.Slot.publishPlan(plan.id)
+        if let publishIntent, publishIntent.plan.id == plan.id {
+            return publishIntent.slot
+        }
+        if let pending = flow.unknownPublishIntent(planId: plan.id) {
+            return pending.slot
+        }
+        return plan.publishRequested
+            ? PlanFlowStore.Slot.approvePlan(plan)
+            : PlanFlowStore.Slot.publishPlan(plan)
     }
 
     private func publish(_ plan: PlanSummary) async {
         notice = nil
+        // Resolve the intent to dispatch: an unfinished intent
+        // replays exactly (same action, same displayed version,
+        // same journal key); only a fresh tap binds to the
+        // currently displayed version.
+        let intentPlan: PlanSummary
+        let isApprove: Bool
+        if let publishIntent, publishIntent.plan.id == plan.id,
+           flow.hasUnknownOutcome(publishIntent.slot) {
+            intentPlan = publishIntent.plan
+            isApprove = publishIntent.isApprove
+        } else if let pending = flow.unknownPublishIntent(planId: plan.id) {
+            var replay = plan
+            replay.versionId = pending.versionId
+            intentPlan = replay
+            isApprove = pending.isApprove
+        } else {
+            intentPlan = plan
+            isApprove = plan.publishRequested
+        }
+        let intent = PublishIntent(
+            slot: isApprove ? PlanFlowStore.Slot.approvePlan(intentPlan)
+                : PlanFlowStore.Slot.publishPlan(intentPlan),
+            plan: intentPlan, isApprove: isApprove)
+        publishIntent = intent
         do {
-            if plan.publishRequested {
-                _ = try await flow.approvePlan(plan)
+            if isApprove {
+                _ = try await flow.approvePlan(intentPlan)
             } else {
-                _ = try await flow.publishPlan(plan)
+                _ = try await flow.publishPlan(intentPlan)
             }
+            publishIntent = nil
             Haptic.success()
+        } catch FormationFlowError.payloadMismatch {
+            notice = tr("이전 요청과 같은 내용으로 확인해 주세요.")
         } catch let failure as FormationFailure {
-            notice = flow.hasUnknownOutcome(publishSlot(plan))
-                ? nil : failure.userMessage
-            if failure.requiresRefresh { await flow.refreshPlans(teamId: teamId) }
+            if flow.hasUnknownOutcome(intent.slot) {
+                notice = nil
+            } else if failure == .versionConflict {
+                // PT409: the Plan changed after it was displayed.
+                // Refresh and ask the user to re-check the latest
+                // contents; never auto-approve the new version.
+                publishIntent = nil
+                await flow.refreshPlans(teamId: teamId)
+                notice = tr("약속 내용이 바뀌었어요. 최신 내용을 확인하고 다시 승인해 주세요.")
+            } else {
+                publishIntent = nil
+                notice = failure.userMessage
+                if failure.requiresRefresh {
+                    await flow.refreshPlans(teamId: teamId)
+                }
+            }
         } catch { notice = FormationFailure.generic.userMessage }
     }
 
@@ -478,6 +550,11 @@ struct ServerPlanEditorView: View {
     var body: some View {
         FormationScreen {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            if plan?.canEditInClient == false {
+                OnboardingCaption(
+                    text: tr("지역이 ‘어디서나’인 약속은 아직 앱에서 고칠 수 없어요."),
+                    isWarning: true)
+            }
             if flow.hasUnknownOutcome(slot) {
                 OnboardingCaption(
                     text: locked
@@ -492,11 +569,12 @@ struct ServerPlanEditorView: View {
             OnboardingPrimaryButton(
                 title: plan == nil ? tr("약속 올리기") : tr("고친 내용 저장"),
                 isWide: true, showsArrow: false,
-                isBusy: flow.isBusy(slot), isReady: input.isSubmittable
+                isBusy: flow.isBusy(slot),
+                isReady: input.isSubmittable && plan?.canEditInClient != false
             ) {
                 Task { await save() }
             }
-            .disabled(flow.isBusy(slot))
+            .disabled(flow.isBusy(slot) || plan?.canEditInClient == false)
             if plan?.status == .published {
                 OnboardingCaption(
                     text: tr("공개 중인 약속을 고치면 두 팀원이 다시 승인할 때까지 상대 팀에게 보이지 않고, 진행 중인 신청은 새 조건으로 다시 동의가 필요해요."))

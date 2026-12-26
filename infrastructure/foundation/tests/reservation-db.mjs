@@ -171,6 +171,12 @@ function callError(account, expression) {
     'expected RPC error: ' + expression);
   return message;
 }
+// .022 AUD-S1-05 envelope errors (see application-db.mjs).
+function callEnvelope(account, expression, code) {
+  const result = call(account, expression);
+  assert.equal(result.error?.code, code, JSON.stringify(result));
+  return result.error;
+}
 const callAsync = (account, expression) => new Promise(resolve => {
   execFile(psql, args, {env, timeout: 20000},
     (error, stdout, stderr) => {
@@ -331,9 +337,10 @@ check('all-member consent acquires tentative reservation atomically', () => {
     call(outsider, 'public.formation_inbox_list(100)').data);
   assert.ok(!outsiderInbox.includes('reservation.acquired'));
   // Consent withdrawal ends at payment-pending entry (Decision 2).
-  assert.match(callError(away.a,
+  callEnvelope(away.a,
     `public.application_consent_decide(${uuid(app1.applicationId)},
-      'withdraw', '${digest}', ${uuid(randomUUID())})`), /PT409/);
+      'withdraw', '${digest}', ${uuid(randomUUID())})`,
+    'INVALID_STATE');
   assert.match(callError(home.a,
     `public.application_withdraw(${uuid(app1.applicationId)},
       ${uuid(randomUUID())})`), /PT409/);
