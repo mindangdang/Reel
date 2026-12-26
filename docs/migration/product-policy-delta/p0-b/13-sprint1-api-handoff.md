@@ -14,6 +14,25 @@
   (sqlstate PT4xx, message=상세 코드) 또는
   `{"error": {"code": ..., "message": ...}}`. PP-C 코드 매핑 정본은
   migration .017 `reel_private.error_taxonomy` / `pp_c_error_code()`.
+  **.022 AUD-S1-05**: `application_create` /
+  `application_consent_decide`는 rate bucket 소비 **이후**의
+  비즈니스 오류(`INVALID_STATE`/`TERMS_CHANGED`/
+  `QUOTA_EXCEEDED`/`RESOURCE_NOT_FOUND`/`ACCOUNT_RESTRICTED`/
+  `RATE_LIMITED`)를 envelope로 반환한다(본문 subtransaction
+  롤백, bucket 증가는 커밋되어 실패 시도도 durable하게 소모,
+  `RATE_LIMITED`는 `retryAfterSeconds` 포함, HTTP status는
+  `response.status` GUC로 taxonomy 값). 소비 **이전** 오류
+  (검증·actor·replay 인가·create preliminary 자격/digest shed·
+  decide 당사자 잠금)는 기존대로 PT sqlstate로 raise하고
+  소모하지 않는다. 클라이언트는 이 두 RPC에서 두 transport를
+  모두 처리해야 하며, envelope 오류는 그 시도의 확정된
+  비즈니스 실패다(receipt 미저장, 같은 key 재시도는 새 시도로
+  다시 소모; 성공 응답 유실 시에만 receipt replay가 무소모로
+  복구). Swift `FoundationAPIClient`의 `knownCode`/
+  `logicalStatus`에는 `TERMS_CHANGED`·`QUOTA_EXCEEDED`(409)가
+  이미 등록돼 있고 `FormationFailure`도 각각 versionConflict/
+  planLimitReached로 매핑하므로, envelope 오류는 확정 실패로
+  journal이 정리된다(2026-12-26 main `c5ee824` 실측).
 - **Idempotency**: 모든 쓰기 RPC는 `p_idempotency_key uuid` 필수.
   receipt scope는 `(principal_id, action, target_id, key)`. 같은
   key·다른 payload는 `PT422 IDEMPOTENCY_KEY_CONFLICT`
@@ -215,8 +234,8 @@ D-1 (.020)·D-2 (.021) 구현 확정본이다. 전원 동의 완료 시 임시
 
 | RPC | 입력 | 출력 data | 핵심 규칙 |
 |---|---|---|---|
-| `application_create` | `p_my_plan_id, p_opponent_plan_id, p_terms_digest, p_idempotency_key` | Application DTO | 팀원 1인 신청 가능, 신청 행위=신청자 명시 동의 행 동시 기록. 신청 시점 `discovery_pair_eligible` 재검증, 자격 실패는 전부 동일 `PT404 RESOURCE_NOT_FOUND`(stale 카드·차단·사진 공개 철회 구분 불가). digest 불일치 `PT409 TERMS_CHANGED`. 팀당 활성 발신 최대 10(수신·종료·기한 경과 제외, 잠금 TX 보장), 초과 `PT409 QUOTA_EXCEEDED` (결정 7). 대칭·동방향 중복은 후순위 `PT409 INVALID_STATE` (결정 8) |
-| `application_consent_decide` | `p_application_id, p_decision consent\|decline\|withdraw, p_terms_digest, p_idempotency_key` | Application DTO | 당사자 4인 개인 동의. consent는 현재 digest만 유효, 구 digest `TERMS_CHANGED`. decline/withdraw는 종료 행위라 digest를 강제하지 않는다. 4명 도달 시 `consent_complete` 전이 + D-2 예약 hook 호출(대기 투영은 consent_in_progress). 결제 대기 진입 후 철회 불가 `PT409`. 제한 계정은 consent 불가·decline/withdraw 가능 |
+| `application_create` | `p_my_plan_id, p_opponent_plan_id, p_terms_digest, p_idempotency_key` | Application DTO | 팀원 1인 신청 가능, 신청 행위=신청자 명시 동의 행 동시 기록. 신청 시점 `discovery_pair_eligible` 재검증, 자격 실패는 전부 동일 `RESOURCE_NOT_FOUND`(stale 카드·차단·사진 공개 철회 구분 불가; preliminary shed는 PT404 raise, 잠금 후 재검증 실패는 .022 envelope). digest 불일치 `TERMS_CHANGED`(preliminary는 PT409 raise, 잠금 후는 envelope). 팀당 활성 발신 최대 10(수신·종료·기한 경과 제외, 잠금 TX 보장), 초과 envelope `QUOTA_EXCEEDED` (결정 7). 대칭·동방향 중복은 후순위 envelope `INVALID_STATE` (결정 8) |
+| `application_consent_decide` | `p_application_id, p_decision consent\|decline\|withdraw, p_terms_digest, p_idempotency_key` | Application DTO | 당사자 4인 개인 동의. consent는 현재 digest만 유효, 구 digest envelope `TERMS_CHANGED`. decline/withdraw는 종료 행위라 digest를 강제하지 않는다. 4명 도달 시 `consent_complete` 전이 + D-2 예약 hook 호출(대기 투영은 consent_in_progress). 결제 대기 진입 후 철회 불가 envelope `INVALID_STATE`. 제한 계정은 consent 불가(envelope `ACCOUNT_RESTRICTED`)·decline/withdraw 가능 |
 | `application_withdraw` | `p_application_id, p_idempotency_key` | Application DTO | 신청 팀원 누구나 (결정 8), 상대 팀은 `PT403`(거절은 decide의 decline). 이미 철회된 신청 재호출은 멱등 성공 |
 | `application_get` / `application_list_mine` | `p_application_id` / `p_direction outgoing\|incoming` | Application DTO / `{applications: [...]}` 최신순 최대 100 | 당사 팀원만, 그 외 존재 숨김 `PT404`, 투영 규칙 적용 |
 | `application_photo_access` | `p_application_id, p_photo_id` | `{photoId, photoKind, issueToken}` | 상대 팀원 사진만. 활성 신청 + 사진 공개 ON + 차단 없음 재평가, 실패는 전부 동일 `PT404`. profile-photo Edge `?photoId=&applicationId=` 중계 전용, storage 경로는 클라이언트에 노출되지 않는다 |
@@ -272,8 +291,17 @@ D-1 (.020)·D-2 (.021) 구현 확정본이다. 전원 동의 완료 시 임시
   payment_pending)에서만 증가한다. 개인 동의로는 증가하지
   않으므로 동의 타이밍이 새지 않는다. `opponentMembers`의
   사진 참조는 사진 공개 OFF 즉시 사라진다.
-  Plan pause/close, 팀 해체, 당사자 간 차단은 진행 중 신청을
+- Plan pause/close, 팀 해체, 당사자 간 차단은 진행 중 신청을
   `invalidated`로 종료한다. 차단 해제는 복원하지 않는다.
+- **.022 P2-2 종료/차단 DTO 축소**: 종료·동의 기한 경과·당사자
+  차단·팀 해체 상태의 DTO는 결과 전용이다 — 필드 집합은
+  유지하되 `opponentMembers: []`, `myTeamConsent: []`,
+  `terms: null`, `opponentPlanId: null`,
+  `opponentConsent: null`, `consentDeadline: null`,
+  `reservation: null`이고 `status`/`projectionStatus`는
+  `ended`다. 클라이언트 DTO 타입은 이 필드들의 null/빈 값을
+  허용해야 한다. idempotency replay도 현재 인가(신청 잠금 +
+  계정 상태)를 재검사하고 축소된 현재 투영을 반환한다.
 - 사진 공개 동의는 미팅 상대에 대한 프로필 사진 공개 동의다
   (결정 9 명확화 2026-12-25). OFF 즉시 Discovery/Application
   사진 인가가 회수되고 신규 신청이 차단되지만, 진행 중 신청은
@@ -399,12 +427,15 @@ PP-C 코드 변환은 .017 taxonomy가 정본이다.
   (B-1/B-2/B-3/D-1/D-2 스위트 `tests/sprint1-b1-db.mjs`,
   `tests/plan-db.mjs`, `tests/discovery-db.mjs`,
   `tests/application-db.mjs`, `tests/reservation-db.mjs`,
-  `tests/sprint1-journey-db.mjs`, 실스택 HTTP 여정
+  `tests/hardening-db.mjs`(.022), `tests/sprint1-journey-db.mjs`,
+  실스택 HTTP 여정
   `tests/sprint1-http.mjs`(HTTP 스위트 구간, journey-db보다 앞),
   worker 드라이버 단위 테스트 `tests/reservation-worker.test.mjs`
   포함)와
   `bash infrastructure/foundation/local.sh upgrade-sprint1-d2`
-  (.020→.021).
+  (.020→.021),
+  `bash infrastructure/foundation/local.sh upgrade-sprint1-hardening`
+  (.021→.022).
 - RPC는 PostgREST `/rest/v1/rpc/<name>`에 authenticated JWT로
   호출한다. 사진은 profile-photo Edge 중계만 허용한다
   (Discovery `?photoId=&basisPlanId=&opponentPlanId=`,
@@ -413,10 +444,19 @@ PP-C 코드 변환은 .017 taxonomy가 정본이다.
   `infrastructure/foundation/reservation-worker.ts`(포트 +
   runOnce/loop), 실행 진입점은
   `reservation-worker-run.mjs --once|--loop`(env로 URL/service-role
-  키 주입, 구조화 JSON 로그)다. 외부 스케줄러 등록은 이 저장소
-  범위 밖이며 연결 지점과 60초 이하 주기 전제는
-  `infrastructure/foundation/README.md` "Reservation worker" 절이
-  정본이다.
+  키 주입, 구조화 JSON 로그)다. .022부터 한 run은 full claim
+  chunk를 총 시간 상한(`--max-drain-ms`)까지 drain하고, loop
+  주기는 start-to-start deadline scheduling
+  (`sleep = max(0, interval - elapsed)`)이며, claim chunk는
+  신청당 예산(`--per-application-budget-ms`, 기본 250ms) 기준
+  lease 안에 들어야 한다. 서버 claim은 phase별 quota
+  (결제 만료/대기 상한 만료/동의 만료/promote 각
+  `ceil(limit/4)` 예약 후 phase 순서 backfill)와 promote 시도
+  회전(`last_worker_attempt_at` 정렬)으로 starvation을 막고,
+  충돌 신청 간 strict FIFO 획득 규칙은 그대로다. 외부
+  스케줄러 등록은 이 저장소 범위 밖이며 연결 지점과 60초 이하
+  주기 전제는 `infrastructure/foundation/README.md`
+  "Reservation worker" 절이 정본이다.
 - B-2 병합 시점에 Plan DTO·오류 enum·mock fixture를 확정본으로
   교체하고, D-1/D-2 병합 시점에 Application/Reservation 계약을
   확정본으로 교체한다.

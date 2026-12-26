@@ -47,8 +47,16 @@ final class PlanFlowStore {
         static func updatePlan(_ plan: PlanSummary) -> String {
             "plan_update:\(plan.id.uuidString):\(plan.version)"
         }
-        static func publishPlan(_ planId: UUID) -> String { "plan_publish:\(planId.uuidString)" }
-        static func approvePlan(_ planId: UUID) -> String { "plan_approve:\(planId.uuidString)" }
+        /// Publish/approve bind to the displayed version identity
+        /// (consent-digest pattern): approving a newer version is
+        /// a new intent, and an unfinished old-version intent can
+        /// never be silently re-bound to the current version.
+        static func publishPlan(_ plan: PlanSummary) -> String {
+            "plan_publish:\(plan.id.uuidString):\(plan.versionId?.uuidString ?? "none")"
+        }
+        static func approvePlan(_ plan: PlanSummary) -> String {
+            "plan_approve:\(plan.id.uuidString):\(plan.versionId?.uuidString ?? "none")"
+        }
         static func pausePlan(_ planId: UUID) -> String { "plan_pause:\(planId.uuidString)" }
         static func closePlan(_ planId: UUID) -> String { "plan_close:\(planId.uuidString)" }
         static func apply(basisPlanId: UUID, targetPlanId: UUID) -> String {
@@ -58,7 +66,7 @@ final class PlanFlowStore {
         /// new intent, so an unfinished old-digest consent can never
         /// block consenting to the new terms.
         static func consent(_ detail: ApplicationDetail) -> String {
-            "application_consent_decide:\(detail.id.uuidString):\(detail.summary.snapshot.digest)"
+            "application_consent_decide:\(detail.id.uuidString):\(detail.summary.snapshot?.digest ?? "none")"
         }
         static func decline(_ applicationId: UUID) -> String {
             "application_consent_decide:\(applicationId.uuidString):decline"
@@ -146,6 +154,9 @@ final class PlanFlowStore {
         let id: String
         let basisPlanId: String?
         let digest: String?
+        /// Displayed Plan version for publish/approve; nil (and
+        /// therefore absent from the canonical payload) elsewhere.
+        var versionId: String? = nil
     }
 
     private func run<Value: Sendable>(
@@ -221,6 +232,9 @@ final class PlanFlowStore {
 
     @discardableResult
     func updatePlan(_ plan: PlanSummary, input: PlanInput) async throws -> PlanSummary {
+        // The editor writes district regions only; updating an
+        // anywhere Plan would silently convert it (AUD-S1-06).
+        guard plan.canEditInClient else { throw FormationFailure.validation }
         let input = input.normalized()
         let updated = try await run(
             slot: Slot.updatePlan(plan),
@@ -238,16 +252,65 @@ final class PlanFlowStore {
 
     @discardableResult
     func publishPlan(_ plan: PlanSummary) async throws -> PlanSummary {
-        try await planTransition(plan, slot: Slot.publishPlan(plan.id)) { service, key in
-            try await service.publishPlan(planId: plan.id, idempotencyKey: key)
+        let versionId = try displayedVersionId(plan, slot: Slot.publishPlan(plan))
+        return try await planTransition(
+            plan, slot: Slot.publishPlan(plan),
+            payload: IdPayload(id: plan.id.uuidString, basisPlanId: nil,
+                               digest: nil, versionId: versionId.uuidString)
+        ) { service, key in
+            try await service.publishPlan(planId: plan.id, versionId: versionId,
+                                          idempotencyKey: key)
         }
     }
 
     @discardableResult
     func approvePlan(_ plan: PlanSummary) async throws -> PlanSummary {
-        try await planTransition(plan, slot: Slot.approvePlan(plan.id)) { service, key in
-            try await service.approvePlan(planId: plan.id, idempotencyKey: key)
+        let versionId = try displayedVersionId(plan, slot: Slot.approvePlan(plan))
+        return try await planTransition(
+            plan, slot: Slot.approvePlan(plan),
+            payload: IdPayload(id: plan.id.uuidString, basisPlanId: nil,
+                               digest: nil, versionId: versionId.uuidString)
+        ) { service, key in
+            try await service.approvePlan(planId: plan.id, versionId: versionId,
+                                          idempotencyKey: key)
         }
+    }
+
+    /// The version the user saw, or fail closed: a projection
+    /// without a version identity, or a different unfinished
+    /// publish/approve intent for this Plan, must never dispatch
+    /// an approval of whatever version is current now.
+    private func displayedVersionId(_ plan: PlanSummary, slot: String) throws -> UUID {
+        guard let versionId = plan.versionId else {
+            throw FormationFailure.versionConflict
+        }
+        if let pending = unknownPublishIntent(planId: plan.id),
+           pending.slot != slot {
+            throw FormationFlowError.payloadMismatch
+        }
+        return versionId
+    }
+
+    /// An unfinished publish/approve intent for this Plan, fixed
+    /// by its journal slot (action + displayed version), not by
+    /// the current projection: `publishRequested` or the version
+    /// may have moved since dispatch (or since relaunch).
+    func unknownPublishIntent(planId: UUID)
+        -> (slot: String, isApprove: Bool, versionId: UUID)? {
+        for slot in unknownSlots {
+            for (prefix, isApprove) in [("plan_publish:", false),
+                                        ("plan_approve:", true)] {
+                guard slot.hasPrefix(prefix) else { continue }
+                let parts = slot.dropFirst(prefix.count)
+                    .split(separator: ":", maxSplits: 1)
+                guard parts.count == 2,
+                      UUID(uuidString: String(parts[0])) == planId,
+                      let versionId = UUID(uuidString: String(parts[1]))
+                else { continue }
+                return (slot, isApprove, versionId)
+            }
+        }
+        return nil
     }
 
     @discardableResult
@@ -266,11 +329,13 @@ final class PlanFlowStore {
 
     private func planTransition(
         _ plan: PlanSummary, slot: String,
+        payload: IdPayload? = nil,
         operation: @escaping @Sendable (any PlanService, UUID) async throws -> PlanSummary
     ) async throws -> PlanSummary {
         let result = try await run(
             slot: slot,
-            payload: IdPayload(id: plan.id.uuidString, basisPlanId: nil, digest: nil),
+            payload: payload ?? IdPayload(id: plan.id.uuidString,
+                                          basisPlanId: nil, digest: nil),
             operation: operation)
         await refreshPlans(teamId: plan.teamId)
         return result
@@ -297,6 +362,7 @@ final class PlanFlowStore {
             discovery.eligibility = page.eligibility
             discovery.isLoading = false
             discovery.hasLoaded = true
+            evictUnreferencedPhotos()
         } catch {
             guard generation() == epoch, discoverySequence == sequence else { return }
             discovery.failure = FormationFailure(error)
@@ -318,12 +384,25 @@ final class PlanFlowStore {
             // Append only onto the exact query that asked for it.
             guard generation() == epoch, discoverySequence == sequence,
                   discovery.nextCursor == cursor else { return }
-            let known = Set(discovery.cards.map(\.planId))
-            discovery.cards += page.cards.filter { !known.contains($0.planId) }
-            discovery.nextCursor = page.nextCursor
+            if page.restartedEpoch {
+                // The cursor was rejected (PT422) and this is a
+                // fresh first page: replace the stale epoch, never
+                // append onto it. If the restarted epoch hands back
+                // the very cursor that just failed, pagination
+                // would loop restart->same cursor forever, so it
+                // stops here instead.
+                discovery.cards = page.cards
+                discovery.nextCursor = page.nextCursor == cursor
+                    ? nil : page.nextCursor
+            } else {
+                let known = Set(discovery.cards.map(\.planId))
+                discovery.cards += page.cards.filter { !known.contains($0.planId) }
+                discovery.nextCursor = page.nextCursor
+            }
             discovery.eligibility = page.eligibility ?? discovery.eligibility
             discovery.failure = nil
             discovery.isLoading = false
+            evictUnreferencedPhotos()
         } catch {
             guard generation() == epoch, discoverySequence == sequence else { return }
             // Keep already-loaded cards; the footer offers a retry.
@@ -345,12 +424,43 @@ final class PlanFlowStore {
                 photoId: photoId, basisPlanId: basisPlanId,
                 opponentPlanId: opponentPlanId,
                 applicationId: applicationId)
-            guard generation() == epoch else { return }
+            // Cache only while a current projection still
+            // references the photo: a refresh that dropped the
+            // relation (block, disclosure OFF, epoch restart) must
+            // not be undone by a late-arriving load.
+            guard generation() == epoch,
+                  referencedPhotoIds.contains(photoId) else { return }
             photoData[photoId] = data
         } catch {
             guard generation() == epoch else { return }
             photoData[photoId] = nil
         }
+    }
+
+    /// Photo identities referenced by current projections
+    /// (discovery cards + application opponent members).
+    private var referencedPhotoIds: Set<UUID> {
+        var ids = Set<UUID>()
+        for card in discovery.cards {
+            for member in card.members {
+                ids.formUnion(member.photos.map(\.id))
+            }
+        }
+        for detail in applicationDetails.values {
+            for member in detail.opponentMembers {
+                ids.formUnion(member.photos.map(\.id))
+            }
+        }
+        return ids
+    }
+
+    /// Drops cached bytes for photos no current projection
+    /// references, so a withdrawn/blocked/restarted relation's
+    /// photos do not linger in memory after a refresh
+    /// (Decision 9). Called after every projection replacement.
+    private func evictUnreferencedPhotos() {
+        let referenced = referencedPhotoIds
+        photoData = photoData.filter { referenced.contains($0.key) }
     }
 
     /// Inbox destination resolution: Plan identity -> owning team.
@@ -395,6 +505,7 @@ final class PlanFlowStore {
             guard generation() == epoch, detailSequences[id] == sequence else { return }
             applicationDetails[id] = detail
             applicationDetailFailures[id] = nil
+            evictUnreferencedPhotos()
         } catch {
             guard generation() == epoch, detailSequences[id] == sequence else { return }
             applicationDetailFailures[id] = FormationFailure(error)
@@ -418,19 +529,25 @@ final class PlanFlowStore {
         }
         detailSequences[detail.id, default: 0] += 1
         applicationDetails[detail.id] = detail
+        evictUnreferencedPhotos()
         await refreshApplications(teamId: basisPlan.teamId)
         return detail
     }
 
     @discardableResult
     func consent(_ detail: ApplicationDetail) async throws -> ApplicationDetail {
-        try await applicationTransition(
+        // An ended projection carries no terms (snapshot nil);
+        // consent can never bind to fabricated terms.
+        guard let digest = detail.summary.snapshot?.digest else {
+            throw FormationFailure.invalidState
+        }
+        return try await applicationTransition(
             detail, slot: Slot.consent(detail),
             payload: IdPayload(id: detail.id.uuidString, basisPlanId: nil,
-                               digest: detail.summary.snapshot.digest)
+                               digest: digest)
         ) { service, key in
             try await service.consent(applicationId: detail.id,
-                                      digest: detail.summary.snapshot.digest,
+                                      digest: digest,
                                       idempotencyKey: key)
         }
     }
@@ -465,6 +582,7 @@ final class PlanFlowStore {
         detailSequences[result.id, default: 0] += 1
         applicationDetails[result.id] = result
         applicationDetailFailures[result.id] = nil
+        evictUnreferencedPhotos()
         return result
     }
 }

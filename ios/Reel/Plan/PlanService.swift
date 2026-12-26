@@ -116,10 +116,17 @@ struct PlanSummary: Identifiable, Equatable, Sendable {
     var myPublishApproval: MyConsentState
     var updatedAt: Date
     /// Current version identity for publish/approve (contract
-    /// `version.versionId`); nil only in mock fixtures.
+    /// `version.versionId`). Publish/approve bind to the version
+    /// the user actually saw; a nil identity fails closed in the
+    /// store instead of approving whatever is current server-side.
     var versionId: UUID? = nil
     /// Region is anywhere (contract `anywhere`, regionCode null).
     var anywhere: Bool = false
+    /// The editor only writes district regions (`p_anywhere`
+    /// false); editing an anywhere Plan would silently convert it
+    /// to a district Plan, so the client blocks editing until an
+    /// anywhere editor exists (AUD-S1-06, no product decision).
+    var canEditInClient: Bool { !anywhere }
 }
 
 /// Editor input. Only the shared slice of the plan is stored
@@ -144,14 +151,14 @@ struct PlanInput: Equatable, Sendable {
     }
 
     /// Region code shape (contract): Hangul district ending in
-    /// 구/시/군, no metropolitan-wide names; the code itself is the
-    /// display label. `anywhere` is mutually exclusive server-side
-    /// and not offered in this editor yet.
+    /// 구/시/군, never a metropolitan-wide (광역) name such as
+    /// 서울시/서울특별시/부산광역시; the code itself is the display
+    /// label. Delegates to the Formation rule so the client
+    /// mirrors the server exactly (AUD-S1-06). `anywhere` is
+    /// mutually exclusive server-side and not offered in this
+    /// editor yet.
     static func isValidRegionCode(_ value: String) -> Bool {
-        let trimmed = value.trimmingCharacters(in: .whitespaces)
-        return trimmed.range(
-            of: "^[가-힣]{1,12}[구시군]$",
-            options: .regularExpression) != nil
+        FormationConditionValidation.isValidRegionCode(value)
     }
 
     /// The exact value sent to the service and digested into the
@@ -281,6 +288,10 @@ struct DiscoveryPage: Equatable, Sendable {
     /// overlap, so the store dedupes by planId.
     var nextCursor: String?
     var eligibility: DiscoveryEligibility? = nil
+    /// The server rejected the supplied cursor (PT422) and this
+    /// page is a restarted epoch (first page), not a continuation:
+    /// the store must replace loaded cards, never append.
+    var restartedEpoch: Bool = false
 }
 
 // MARK: - Application / Consent / Reservation projection
@@ -444,7 +455,10 @@ struct ApplicationSummary: Identifiable, Equatable, Sendable {
     var direction: ApplicationDirection
     var status: ApplicationStatus
     var opponentTeamName: String
-    var snapshot: TermsSnapshot
+    /// Nil only for the result-only ended projection (.022 P2-2):
+    /// terminal/blocked applications carry `terms: null`, so no
+    /// terms may be fabricated for display or consent.
+    var snapshot: TermsSnapshot?
     var myConsentState: MyConsentState
     var consentDeadline: Date?
     var paymentDeadline: Date?
@@ -477,11 +491,17 @@ protocol PlanService: Sendable {
                     idempotencyKey: UUID) async throws -> PlanSummary
     func updatePlan(planId: UUID, input: PlanInput, expectedVersion: Int,
                     idempotencyKey: UUID) async throws -> PlanSummary
-    /// Records publish intent + my approval (`plan_publish`).
-    func publishPlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary
+    /// Records publish intent + my approval (`plan_publish`),
+    /// bound to the exact version shown to the user. A stale
+    /// `versionId` is a PT409 version conflict, never silently
+    /// re-bound to the server's current version (AUD-S1-01/02).
+    func publishPlan(planId: UUID, versionId: UUID,
+                     idempotencyKey: UUID) async throws -> PlanSummary
     /// Records my approval of a teammate's publish request
-    /// (`plan_approve`); publishes when both approved + intent.
-    func approvePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary
+    /// (`plan_approve`) for the exact version shown; publishes
+    /// when both approved + intent.
+    func approvePlan(planId: UUID, versionId: UUID,
+                     idempotencyKey: UUID) async throws -> PlanSummary
     func pausePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary
     func closePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary
 
@@ -558,8 +578,10 @@ struct UnconnectedPlanService: PlanService {
                     idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
     func updatePlan(planId: UUID, input: PlanInput, expectedVersion: Int,
                     idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
-    func publishPlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
-    func approvePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
+    func publishPlan(planId: UUID, versionId: UUID,
+                     idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
+    func approvePlan(planId: UUID, versionId: UUID,
+                     idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
     func pausePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
     func closePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary { try fail() }
     func discovery(basisPlanId: UUID, filter: DiscoveryFilter,

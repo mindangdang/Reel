@@ -55,7 +55,8 @@ actor DemoPlanService: PlanService {
                 regionLabel: "마포구", genderConditionLabel: "상대 팀 구성 제한 없음",
                 genderCompositions: [], version: 1, publishRequested: true,
                 publishApproval: .approved,
-                myPublishApproval: .consented, updatedAt: now),
+                myPublishApproval: .consented, updatedAt: now,
+                versionId: UUID()),
             PlanSummary(
                 id: UUID(), teamId: teamId, status: .draft,
                 activityCodes: ["culture"], activityTitles: ["전시·영화"],
@@ -65,7 +66,8 @@ actor DemoPlanService: PlanService {
                 genderCompositions: [["female", "male"]], version: 1,
                 publishRequested: true,
                 publishApproval: .awaitingPartner,
-                myPublishApproval: .pending, updatedAt: now),
+                myPublishApproval: .pending, updatedAt: now,
+                versionId: UUID()),
         ]
         plansByTeam[teamId] = seeded
         return seeded
@@ -263,7 +265,8 @@ actor DemoPlanService: PlanService {
             genderCompositions: input.genderCompositions, version: 1,
             publishRequested: false,
             publishApproval: .awaitingPartner,
-            myPublishApproval: .pending, updatedAt: Date())
+            myPublishApproval: .pending, updatedAt: Date(),
+            versionId: UUID())
         plans.append(created)
         plansByTeam[teamId] = plans
         planReceipts[idempotencyKey] = created
@@ -290,6 +293,9 @@ actor DemoPlanService: PlanService {
             updated.genderConditionLabel = genderLabel(for: input.genderCompositions)
             updated.myPublishApproval = .pending
             updated.version += 1
+            // A condition change is a new version identity; prior
+            // publish/approve intents bind to the old one.
+            updated.versionId = UUID()
             updated.updatedAt = Date()
             if updated.status == .published {
                 // Fixture projection: an edited published Plan leaves
@@ -309,10 +315,14 @@ actor DemoPlanService: PlanService {
     /// Records MY publication approval. The Plan becomes published
     /// only when both teammates approved (OD-1); until then it
     /// stays unpublished and unexposed.
-    func publishPlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary {
+    func publishPlan(planId: UUID, versionId: UUID,
+                     idempotencyKey: UUID) async throws -> PlanSummary {
         await wait()
         if let receipt = planReceipts[idempotencyKey] { return receipt }
         let result = try transition(planId: planId) { plans, index in
+            guard plans[index].versionId == versionId else {
+                throw FormationFailure.versionConflict
+            }
             let published = plans.filter { $0.status == .published }.count
             guard plans[index].status == .published || published < 3 else {
                 throw FormationFailure.planLimitReached
@@ -329,10 +339,14 @@ actor DemoPlanService: PlanService {
         return result
     }
 
-    func approvePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary {
+    func approvePlan(planId: UUID, versionId: UUID,
+                     idempotencyKey: UUID) async throws -> PlanSummary {
         await wait()
         if let receipt = planReceipts[idempotencyKey] { return receipt }
         let result = try transition(planId: planId) { plans, index in
+            guard plans[index].versionId == versionId else {
+                throw FormationFailure.versionConflict
+            }
             let published = plans.filter { $0.status == .published }.count
             guard plans[index].status == .published || published < 3 else {
                 throw FormationFailure.planLimitReached
@@ -407,7 +421,9 @@ actor DemoPlanService: PlanService {
             && applications[index].summary.status != .paymentPending {
             applications[index].summary.status = .reconsentRequired
             applications[index].summary.myConsentState = .pending
-            applications[index].summary.snapshot.digest += "-v2"
+            if applications[index].summary.snapshot != nil {
+                applications[index].summary.snapshot?.digest += "-v2"
+            }
             applications[index].myTeamConsents = applications[index].myTeamConsents.map {
                 var member = $0
                 member.state = .pending
@@ -522,7 +538,7 @@ actor DemoPlanService: PlanService {
             guard detail.summary.status.isActive,
                   detail.summary.status != .paymentPending
             else { throw FormationFailure.invalidState }
-            guard detail.summary.snapshot.digest == digest else {
+            guard detail.summary.snapshot?.digest == digest else {
                 throw FormationFailure.versionConflict
             }
             detail.summary.myConsentState = .consented
@@ -541,7 +557,8 @@ actor DemoPlanService: PlanService {
             }
             if myTeamDone, detail.opponentProgress == .complete {
                 let deadline = min(Date().addingTimeInterval(3600),
-                                   detail.summary.snapshot.startsAt)
+                                   detail.summary.snapshot?.startsAt
+                                       ?? Date().addingTimeInterval(3600))
                 detail.summary.status = .paymentPending
                 detail.summary.paymentDeadline = deadline
                 detail.reservation = ReservationProjection(state: .tentative,

@@ -102,6 +102,13 @@ function callError(account, expression) {
     'expected RPC error: ' + expression);
   return message;
 }
+// .022 AUD-S1-05 envelope errors (see application-db.mjs).
+function callEnvelope(account, expression, code) {
+  const message = run(errorSql(account, expression)).split('\n').pop();
+  const result = JSON.parse(message);
+  assert.equal(result.error?.code, code, message);
+  return result.error;
+}
 
 // Ops fixture: invitation secret digest (the Edge secret itself is
 // only ever passed as an RPC argument, like the client relay does).
@@ -432,10 +439,10 @@ check('plan change requires re-consent on new terms', () => {
   assert.equal(view.status, 'reconsent_required');
   assert.notEqual(view.terms.termsDigest, digest);
   assert.equal(view.opponentConsent, 'pending');
-  assert.match(callError(h.a,
+  callEnvelope(h.a,
     `public.application_consent_decide(${uuid(app.applicationId)},
-      'consent', '${digest}', ${uuid(randomUUID())})`),
-    /TERMS_CHANGED/);
+      'consent', '${digest}', ${uuid(randomUUID())})`,
+    'TERMS_CHANGED');
   // Re-publish (both approvals) then full re-consent completes.
   const changed = call(h.a, `public.plan_get(${uuid(h.plan.planId)})`);
   call(h.a, `public.plan_publish(${uuid(h.plan.planId)},

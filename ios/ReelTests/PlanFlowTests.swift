@@ -66,7 +66,7 @@ final class PlanFlowTests: XCTestCase {
             XCTFail("publish beyond the cap must fail")
         } catch let failure as FormationFailure {
             XCTAssertEqual(failure, .planLimitReached)
-            XCTAssertFalse(store.hasUnknownOutcome(PlanFlowStore.Slot.publishPlan(extra.id)))
+            XCTAssertFalse(store.hasUnknownOutcome(PlanFlowStore.Slot.publishPlan(extra)))
         }
     }
 
@@ -155,7 +155,7 @@ final class PlanFlowTests: XCTestCase {
                                         regionLabel: "마포구",
                                         activityTitles: ["산책"],
                                         depositAmountKRW: 10_000, digest: "fast"))
-        stub.discoveryHandler = { filter in
+        stub.discoveryHandler = { filter, _ in
             if filter.activityCode == "coffee" {
                 try await Task.sleep(for: .milliseconds(200))
                 return DiscoveryPage(cards: [slow], nextCursor: nil)
@@ -193,7 +193,8 @@ final class PlanFlowTests: XCTestCase {
         XCTAssertEqual(consented.summary.status, .paymentPending)
         XCTAssertEqual(consented.reservation?.state, .tentative)
         let deadline = try XCTUnwrap(consented.summary.paymentDeadline)
-        XCTAssertLessThanOrEqual(deadline, consented.summary.snapshot.startsAt)
+        XCTAssertLessThanOrEqual(deadline,
+                                 try XCTUnwrap(consented.summary.snapshot).startsAt)
         // Tentative is not a confirmed Meeting.
         XCTAssertNotEqual(consented.summary.status, .confirmed)
     }
@@ -248,7 +249,7 @@ final class PlanFlowTests: XCTestCase {
                 .first { $0.direction == .received && $0.status == .consenting })
         await store.refreshApplication(id: received.id)
         var detail = try XCTUnwrap(store.applicationDetails[received.id])
-        detail.summary.snapshot.digest = "stale-digest"
+        detail.summary.snapshot?.digest = "stale-digest"
         do {
             _ = try await store.consent(detail)
             XCTFail("stale digest consent must conflict")
@@ -342,6 +343,191 @@ final class PlanFlowTests: XCTestCase {
         XCTAssertFalse(PlanInput.isValidRegionCode("연남동"))
         XCTAssertFalse(PlanInput.isValidRegionCode("서울"))
         XCTAssertFalse(PlanInput.isValidRegionCode("seoul-mapo"))
+        // Metropolitan-wide (광역) names are not district codes
+        // (AUD-S1-06), matching the server/Formation rule.
+        XCTAssertFalse(PlanInput.isValidRegionCode("서울시"))
+        XCTAssertFalse(PlanInput.isValidRegionCode("서울특별시"))
+        XCTAssertFalse(PlanInput.isValidRegionCode("부산광역시"))
+        XCTAssertFalse(PlanInput.isValidRegionCode("인천시"))
+        var metro = futureInput()
+        metro.regionLabel = "서울시"
+        XCTAssertFalse(metro.isSubmittable)
+    }
+
+    func testAnywherePlanIsNotEditableInClient() async throws {
+        var plan = makePlan(versionId: UUID())
+        XCTAssertTrue(plan.canEditInClient)
+        plan.anywhere = true
+        plan.regionLabel = "어디서나"
+        XCTAssertFalse(plan.canEditInClient)
+        // The store refuses the update outright instead of
+        // silently converting anywhere to a district region.
+        let store = makeStore(service: StubPlanService())
+        do {
+            _ = try await store.updatePlan(plan, input: futureInput())
+            XCTFail("anywhere Plan update must be blocked")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .validation)
+        }
+    }
+
+    // MARK: Publish/approve version binding (AUD-S1-01/02)
+
+    private func makePlan(versionId: UUID?) -> PlanSummary {
+        PlanSummary(
+            id: UUID(), teamId: teamId, status: .draft,
+            activityCodes: ["coffee"], activityTitles: ["카페"],
+            startsAt: Date().addingTimeInterval(86_400),
+            endsAt: Date().addingTimeInterval(90_000), regionLabel: "마포구",
+            genderConditionLabel: "제한 없음", genderCompositions: [], version: 1,
+            publishRequested: true,
+            publishApproval: .awaitingPartner, myPublishApproval: .pending,
+            updatedAt: Date(), versionId: versionId)
+    }
+
+    func testApproveBindsToDisplayedVersionNotServerCurrent() async throws {
+        // Displayed v1, server already at v2: the approval request
+        // must carry v1 and be rejected (PT409), never re-bound
+        // to v2 behind the user's back.
+        let displayed = UUID()
+        let serverCurrent = UUID()
+        let stub = StubPlanService()
+        let approvedPlan = makePlan(versionId: serverCurrent)
+        stub.approveHandler = { versionId, _ in
+            guard versionId == serverCurrent else {
+                throw FormationFailure.versionConflict
+            }
+            return approvedPlan
+        }
+        let store = makeStore(service: stub)
+        do {
+            _ = try await store.approvePlan(makePlan(versionId: displayed))
+            XCTFail("stale displayed version must conflict")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .versionConflict)
+        }
+        XCTAssertEqual(stub.approveVersionIds, [displayed])
+    }
+
+    func testPublishUnknownOutcomeRetryReplaysSameVersionAndKey() async throws {
+        let displayed = UUID()
+        let plan = makePlan(versionId: displayed)
+        let stub = StubPlanService()
+        stub.publishHandler = { _, _ in
+            if stub.publishVersionIds.count == 1 {
+                throw FormationFailure.unknownOutcome
+            }
+            return plan
+        }
+        let store = makeStore(service: stub)
+        do {
+            _ = try await store.publishPlan(plan)
+            XCTFail("first attempt is an unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        XCTAssertTrue(store.hasUnknownOutcome(PlanFlowStore.Slot.publishPlan(plan)))
+        XCTAssertEqual(store.unknownPublishIntent(planId: plan.id)?.versionId,
+                       displayed)
+        XCTAssertEqual(store.unknownPublishIntent(planId: plan.id)?.isApprove,
+                       false)
+        // Approving a newer version while the old intent is
+        // unfinished is refused locally without dispatching.
+        var newer = plan
+        newer.versionId = UUID()
+        do {
+            _ = try await store.publishPlan(newer)
+            XCTFail("new version must not bypass the unfinished intent")
+        } catch FormationFlowError.payloadMismatch {
+            XCTAssertEqual(stub.publishVersionIds, [displayed])
+        }
+        // The identical intent retries with the same version+key.
+        _ = try await store.publishPlan(plan)
+        XCTAssertEqual(stub.publishVersionIds, [displayed, displayed])
+        XCTAssertEqual(stub.publishKeys.count, 2)
+        XCTAssertEqual(stub.publishKeys[0], stub.publishKeys[1])
+        XCTAssertFalse(store.hasUnknownOutcome(PlanFlowStore.Slot.publishPlan(plan)))
+        XCTAssertNil(store.unknownPublishIntent(planId: plan.id))
+    }
+
+    // MARK: Discovery epoch restart / photo cache
+
+    private func makeCard(name: String, photoId: UUID? = nil) -> DiscoveryCard {
+        DiscoveryCard(
+            planId: UUID(), teamName: name, teamIntro: nil,
+            members: photoId.map { id in
+                [DiscoveryMember(
+                    id: UUID(), nickname: "상대", age: 24,
+                    genderLabel: "여성", intro: nil, interestLabels: [],
+                    photos: [DiscoveryPhoto(id: id, kind: .real,
+                                            photoRef: id)])]
+            } ?? [],
+            activityCodes: ["coffee"], activityTitles: ["카페"],
+            startsAt: Date(), endsAt: Date(), regionLabel: "마포구",
+            termsPreview: TermsSnapshot(
+                startsAt: Date(), endsAt: Date(), regionLabel: "마포구",
+                activityTitles: ["카페"], depositAmountKRW: 10_000,
+                digest: "digest-\(name)"))
+    }
+
+    func testDiscoveryEpochRestartReplacesAndCannotLoop() async throws {
+        let stub = StubPlanService()
+        let first = makeCard(name: "첫 팀")
+        let restarted = makeCard(name: "재시작 팀")
+        stub.discoveryHandler = { _, cursor in
+            if cursor == nil {
+                return DiscoveryPage(cards: [first], nextCursor: "c1")
+            }
+            // PT422 restart: fresh first page, but it hands back
+            // the cursor that just failed.
+            return DiscoveryPage(cards: [restarted], nextCursor: "c1",
+                                 restartedEpoch: true)
+        }
+        let store = makeStore(service: stub)
+        await store.loadDiscovery(basisPlanId: UUID(), filter: .none)
+        XCTAssertEqual(store.discovery.cards.map(\.teamName), ["첫 팀"])
+        await store.loadMoreDiscovery()
+        // Replaced, not appended onto the stale epoch; pagination
+        // stops instead of looping restart -> same cursor.
+        XCTAssertEqual(store.discovery.cards.map(\.teamName), ["재시작 팀"])
+        XCTAssertFalse(store.discovery.hasMore)
+        let calls = stub.discoveryCalls
+        await store.loadMoreDiscovery()
+        XCTAssertEqual(stub.discoveryCalls, calls)
+        XCTAssertEqual(store.discovery.cards.map(\.teamName), ["재시작 팀"])
+    }
+
+    func testPhotoCacheEvictsUnreferencedPhotosOnRefresh() async throws {
+        let photoId = UUID()
+        let withPhoto = makeCard(name: "사진 팀", photoId: photoId)
+        let without = makeCard(name: "다른 팀")
+        let stub = StubPlanService()
+        let box = LockedBox<[DiscoveryCard]>([withPhoto])
+        stub.discoveryHandler = { _, _ in
+            DiscoveryPage(cards: box.value, nextCursor: nil)
+        }
+        stub.photoHandler = { _ in Data([0x01]) }
+        let store = makeStore(service: stub)
+        let basis = UUID()
+        await store.loadDiscovery(basisPlanId: basis, filter: .none)
+        await store.loadPhoto(photoId: photoId, basisPlanId: basis,
+                              opponentPlanId: withPhoto.planId)
+        XCTAssertNotNil(store.photoData[photoId])
+        // Refresh drops the relation: its photo bytes are evicted.
+        box.value = [without]
+        await store.loadDiscovery(basisPlanId: basis, filter: .none)
+        XCTAssertNil(store.photoData[photoId])
+    }
+}
+
+/// Thread-safe cell for stub handlers in tests.
+private final class LockedBox<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value: Value
+    init(_ value: Value) { _value = value }
+    var value: Value {
+        get { lock.withLock { _value } }
+        set { lock.withLock { _value = newValue } }
     }
 }
 
@@ -349,17 +535,37 @@ final class PlanFlowTests: XCTestCase {
 /// rest fail closed like the unconnected service.
 private final class StubPlanService: PlanService, @unchecked Sendable {
     private let lock = NSLock()
-    var discoveryHandler: (@Sendable (DiscoveryFilter) async throws -> DiscoveryPage)?
+    var discoveryHandler:
+        (@Sendable (DiscoveryFilter, String?) async throws -> DiscoveryPage)?
     var createPlanHandler: (@Sendable (Int, UUID) async throws -> PlanSummary)?
+    var publishHandler: (@Sendable (UUID, UUID) async throws -> PlanSummary)?
+    var approveHandler: (@Sendable (UUID, UUID) async throws -> PlanSummary)?
+    var photoHandler: (@Sendable (UUID) async throws -> Data)?
     private var _createAttempts = 0
     private var _createKeys: [UUID] = []
+    private var _discoveryCalls = 0
+    private var _publishVersionIds: [UUID] = []
+    private var _publishKeys: [UUID] = []
+    private var _approveVersionIds: [UUID] = []
     var createAttempts: Int { lock.withLock { _createAttempts } }
     var createKeys: [UUID] { lock.withLock { _createKeys } }
+    var discoveryCalls: Int { lock.withLock { _discoveryCalls } }
+    var publishVersionIds: [UUID] { lock.withLock { _publishVersionIds } }
+    var publishKeys: [UUID] { lock.withLock { _publishKeys } }
+    var approveVersionIds: [UUID] { lock.withLock { _approveVersionIds } }
 
     func discovery(basisPlanId: UUID, filter: DiscoveryFilter,
                    cursor: String?) async throws -> DiscoveryPage {
         guard let discoveryHandler else { throw FormationFailure.generic }
-        return try await discoveryHandler(filter)
+        lock.withLock { _discoveryCalls += 1 }
+        return try await discoveryHandler(filter, cursor)
+    }
+
+    func photoData(photoId: UUID, basisPlanId: UUID?,
+                   opponentPlanId: UUID?,
+                   applicationId: UUID?) async throws -> Data {
+        guard let photoHandler else { throw FormationFailure.generic }
+        return try await photoHandler(photoId)
     }
 
     func createPlan(teamId: UUID, input: PlanInput,
@@ -384,11 +590,20 @@ private final class StubPlanService: PlanService, @unchecked Sendable {
                     idempotencyKey: UUID) async throws -> PlanSummary {
         throw FormationFailure.generic
     }
-    func publishPlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary {
-        throw FormationFailure.generic
+    func publishPlan(planId: UUID, versionId: UUID,
+                     idempotencyKey: UUID) async throws -> PlanSummary {
+        lock.withLock {
+            _publishVersionIds.append(versionId)
+            _publishKeys.append(idempotencyKey)
+        }
+        guard let publishHandler else { throw FormationFailure.generic }
+        return try await publishHandler(versionId, idempotencyKey)
     }
-    func approvePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary {
-        throw FormationFailure.generic
+    func approvePlan(planId: UUID, versionId: UUID,
+                     idempotencyKey: UUID) async throws -> PlanSummary {
+        lock.withLock { _approveVersionIds.append(versionId) }
+        guard let approveHandler else { throw FormationFailure.generic }
+        return try await approveHandler(versionId, idempotencyKey)
     }
     func pausePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary {
         throw FormationFailure.generic
@@ -479,24 +694,41 @@ final class ServerPlanServiceTests: XCTestCase {
         """
     }
 
-    func testPublishFetchesVersionAndForwardsJournalKey() async throws {
+    func testPublishForwardsDisplayedVersionAndJournalKey() async throws {
+        // AUD-S1-01/02: the displayed version is forwarded as-is;
+        // the adapter never re-fetches the server's current
+        // version (no plan_get), so a stale screen gets PT409
+        // instead of silently approving a newer version.
         let recorder = RecordingTransport()
         let plan = planJSON
         recorder.handler = { _, _ in (200, plan) }
         let service = try makeService(recorder)
         let key = UUID()
+        let displayedVersionId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
         let summary = try await service.publishPlan(
-            planId: XCTUnwrap(UUID(uuidString: planId)), idempotencyKey: key)
+            planId: XCTUnwrap(UUID(uuidString: planId)),
+            versionId: XCTUnwrap(UUID(uuidString: displayedVersionId)),
+            idempotencyKey: key)
         XCTAssertEqual(summary.versionId, UUID(uuidString: versionId))
         XCTAssertTrue(summary.publishRequested)
         XCTAssertEqual(summary.publishApproval, .awaitingPartner)
         XCTAssertEqual(summary.myPublishApproval, .consented)
         XCTAssertEqual(recorder.requests.map(\.path),
-                       ["/rest/v1/rpc/plan_get", "/rest/v1/rpc/plan_publish"])
+                       ["/rest/v1/rpc/plan_publish"])
         let publish = try XCTUnwrap(recorder.requests.last?.body)
-        XCTAssertEqual(publish["p_version_id"] as? String, versionId)
+        XCTAssertEqual(publish["p_version_id"] as? String, displayedVersionId)
         XCTAssertEqual(publish["p_idempotency_key"] as? String,
                        key.uuidString.lowercased())
+        // Approve forwards the displayed version the same way.
+        _ = try await service.approvePlan(
+            planId: XCTUnwrap(UUID(uuidString: planId)),
+            versionId: XCTUnwrap(UUID(uuidString: displayedVersionId)),
+            idempotencyKey: UUID())
+        XCTAssertEqual(recorder.requests.map(\.path),
+                       ["/rest/v1/rpc/plan_publish",
+                        "/rest/v1/rpc/plan_approve"])
+        XCTAssertEqual(recorder.requests.last?.body["p_version_id"] as? String,
+                       displayedVersionId)
     }
 
     func testCreateSendsExplicitNullGenderCondition() async throws {
@@ -556,11 +788,16 @@ final class ServerPlanServiceTests: XCTestCase {
             basisPlanId: XCTUnwrap(UUID(uuidString: planId)),
             filter: .none, cursor: "stale-cursor")
         XCTAssertTrue(page.cards.isEmpty)
+        XCTAssertTrue(page.restartedEpoch)
         XCTAssertEqual(recorder.requests.count, 2)
         XCTAssertTrue(recorder.requests.last?.body["p_cursor"] is NSNull)
     }
 
-    func testApplicationEndedAndOpponentSlotMapping() async throws {
+    func testApplicationEndedResultOnlyNullMapping() async throws {
+        // .022 P2-2: terminal/blocked DTO is result-only — terms,
+        // opponentPlanId, opponentConsent, consentDeadline and
+        // reservation are null and both member lists are empty.
+        // The client must decode it without fabricating terms.
         let recorder = RecordingTransport()
         recorder.handler = { _, _ in
             (200, """
@@ -568,17 +805,9 @@ final class ServerPlanServiceTests: XCTestCase {
             "direction":"incoming","status":"ended",
             "projectionStatus":"ended",
             "myPlanId":"\(self.planId)",
-            "opponentPlanId":"dddddddd-dddd-4ddd-8ddd-dddddddddddd",
-            "terms":{"meetingStartsAt":"2026-12-27T18:00:00+09:00",
-            "meetingEndsAt":"2026-12-27T21:00:00+09:00",
-            "regionCode":"마포구","activityCodes":["coffee"],
-            "termsDigest":"abc"},
-            "consentDeadline":"2026-12-26T18:00:00+09:00",
-            "myTeamConsent":[{"accountId":"22222222-2222-4222-8222-222222222222",
-            "isMe":true,"decision":null}],
-            "opponentMembers":[{"slot":"a","nickname":"상대",
-            "verifiedAge":25,"verifiedGender":"female","photos":[]}],
-            "opponentConsent":"pending","reservation":null,
+            "opponentPlanId":null,"terms":null,"consentDeadline":null,
+            "myTeamConsent":[],"opponentMembers":[],
+            "opponentConsent":null,"reservation":null,
             "revision":2,"createdAt":"2026-12-25T18:00:00+09:00"}}
             """)
         }
@@ -588,7 +817,12 @@ final class ServerPlanServiceTests: XCTestCase {
         XCTAssertEqual(detail.summary.status, .ended)
         XCTAssertTrue(detail.summary.status.isEnded)
         XCTAssertEqual(detail.opponentProgress, .ended)
-        XCTAssertEqual(detail.opponentMembers.first?.nickname, "상대")
+        XCTAssertNil(detail.summary.snapshot)
+        XCTAssertNil(detail.opponentPlanId)
+        XCTAssertNil(detail.summary.consentDeadline)
+        XCTAssertNil(detail.reservation)
+        XCTAssertTrue(detail.opponentMembers.isEmpty)
+        XCTAssertTrue(detail.myTeamConsents.isEmpty)
         XCTAssertEqual(detail.summary.direction, .received)
     }
 }

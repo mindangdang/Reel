@@ -6,6 +6,15 @@
 //   SUPABASE_SERVICE_ROLE_KEY=<local service role key> \
 //   node reservation-worker-run.mjs --once
 //   node reservation-worker-run.mjs --loop [--interval-ms 30000]
+//   [--limit N] [--lease-seconds N] [--max-drain-ms N]
+//   [--per-application-budget-ms N] [--worker-id ID]
+//
+// One run drains full claim chunks up to the drain time cap
+// (default 45s for --once, the interval for --loop); the loop
+// cadence is start-to-start (sleep = max(0, interval -
+// elapsed)). The claim chunk must fit its lease at the
+// per-application budget (default 250ms): combinations that
+// would expire mid-chunk are refused as VALIDATION_FAILED.
 //
 // Environment (never printed, never accepted on the command line):
 //   REEL_RESERVATION_WORKER_SUPABASE_URL / SUPABASE_URL
@@ -58,6 +67,10 @@ for (let i = 0; i < args.length; i++) {
     options.leaseSeconds = Number(value());
   } else if (arg === '--interval-ms') {
     options.intervalMs = Number(value());
+  } else if (arg === '--max-drain-ms') {
+    options.maxDrainMs = Number(value());
+  } else if (arg === '--per-application-budget-ms') {
+    options.perApplicationBudgetMs = Number(value());
   } else if (arg === '--worker-id') {
     options.workerId = value();
   } else {
@@ -153,6 +166,9 @@ const logSummary = summary => console.log(JSON.stringify({
   ts: new Date().toISOString(),
   event: 'reservation_worker_run',
   workerId: summary.workerId,
+  chunks: summary.chunks,
+  drainStopped: summary.drainStopped,
+  durationMs: summary.durationMs,
   claimed: summary.claimed,
   expired: summary.expired,
   acquired: summary.acquired,
@@ -176,6 +192,8 @@ if (mode === 'once') {
       workerId,
       limit: options.limit,
       leaseSeconds: options.leaseSeconds,
+      maxDrainMs: options.maxDrainMs,
+      perApplicationBudgetMs: options.perApplicationBudgetMs,
     });
     logSummary(summary);
     process.exit(summary.failed > 0 ? 1 : 0);
@@ -194,6 +212,8 @@ try {
     workerId,
     limit: options.limit,
     leaseSeconds: options.leaseSeconds,
+    maxDrainMs: options.maxDrainMs,
+    perApplicationBudgetMs: options.perApplicationBudgetMs,
     intervalMs: options.intervalMs,
     signal: controller.signal,
     onEvent(event) {

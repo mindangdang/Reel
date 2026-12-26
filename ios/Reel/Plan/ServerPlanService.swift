@@ -123,12 +123,14 @@ struct ServerPlanService: PlanService {
         let status: String
         let projectionStatus: String
         let myPlanId: UUID
-        let opponentPlanId: UUID
-        let terms: TermsDTO
+        // Ended/blocked projections (.022 P2-2) null these fields;
+        // consentDeadline/reservation were already optional.
+        let opponentPlanId: UUID?
+        let terms: TermsDTO?
         let consentDeadline: Date?
         let myTeamConsent: [ConsentRow]
         let opponentMembers: [OpponentMember]
-        let opponentConsent: String
+        let opponentConsent: String?
         let reservation: Reservation?
         let revision: Int
         let createdAt: Date
@@ -303,7 +305,7 @@ struct ServerPlanService: PlanService {
             status: ApplicationStatus(rawValue: dto.status),
             opponentTeamName: dto.opponentMembers
                 .map(\.nickname).joined(separator: " · "),
-            snapshot: terms(dto.terms),
+            snapshot: dto.terms.map(terms),
             myConsentState: consentState(myDecision),
             consentDeadline: dto.consentDeadline,
             paymentDeadline: dto.reservation?.paymentDeadline,
@@ -410,20 +412,14 @@ struct ServerPlanService: PlanService {
         return planSummary(dto)
     }
 
-    /// Publish/approve bind to the current version; fetch it first
-    /// so a stale screen cannot approve a superseded version. The
-    /// journal key is forwarded unchanged, so an unknown-outcome
-    /// retry replays the same intent.
-    private func currentVersionId(planId: UUID) async throws -> UUID {
-        let dto = try await api.planRead(
-            "plan_get",
-            PlanIdBody(p_plan_id: planId.uuidString.lowercased()),
-            PlanDTO.self)
-        return dto.version.versionId
-    }
-
-    func publishPlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary {
-        let versionId = try await currentVersionId(planId: planId)
+    /// Publish/approve bind to the version the user actually saw
+    /// (AUD-S1-01/02): the displayed `versionId` is forwarded
+    /// unchanged and never re-fetched, so a teammate's intervening
+    /// edit surfaces as PT409 instead of being silently approved.
+    /// The journal key is forwarded unchanged, so an
+    /// unknown-outcome retry replays the identical intent.
+    func publishPlan(planId: UUID, versionId: UUID,
+                     idempotencyKey: UUID) async throws -> PlanSummary {
         let dto = try await api.planMutate(
             "plan_publish",
             PlanVersionBody(p_plan_id: planId.uuidString.lowercased(),
@@ -432,8 +428,8 @@ struct ServerPlanService: PlanService {
         return planSummary(dto)
     }
 
-    func approvePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary {
-        let versionId = try await currentVersionId(planId: planId)
+    func approvePlan(planId: UUID, versionId: UUID,
+                     idempotencyKey: UUID) async throws -> PlanSummary {
         let dto = try await api.planMutate(
             "plan_approve",
             PlanVersionBody(p_plan_id: planId.uuidString.lowercased(),
@@ -479,15 +475,20 @@ struct ServerPlanService: PlanService {
                 DiscoveryDTO.self)
         }
         let dto: DiscoveryDTO
+        var restartedEpoch = false
         do {
             dto = try await fetch(cursor: cursor)
         } catch {
             // A cursor bound to a changed basis/filter (or tampered)
             // is PT422: drop it and restart the epoch once. A
             // genuinely invalid filter fails again and surfaces.
+            // The restart is signalled to the store, which replaces
+            // loaded cards instead of appending a first page onto
+            // a stale epoch.
             guard cursor != nil,
                   FormationFailure(error) == .validation else { throw error }
             dto = try await fetch(cursor: nil)
+            restartedEpoch = true
         }
         return DiscoveryPage(
             cards: dto.cards.map { card in
@@ -513,7 +514,8 @@ struct ServerPlanService: PlanService {
                     eligible: $0.eligible, myReasons: $0.myReasons,
                     teammateEligible: $0.teammateEligible,
                     basisReasons: $0.basisReasons)
-            })
+            },
+            restartedEpoch: restartedEpoch)
     }
 
     // MARK: Application

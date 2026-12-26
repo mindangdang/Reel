@@ -85,13 +85,19 @@ private struct ApplicationRow: View {
     var body: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(application.opponentTeamName).font(.headline).lineLimit(1)
-                Text(verbatim: application.snapshot.activityTitles.joined(separator: " · ")
-                     + " · " + PlanFormat.range(application.snapshot.startsAt,
-                                                application.snapshot.endsAt))
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                Text(application.snapshot.regionLabel)
-                    .font(.footnote).foregroundStyle(.secondary)
+                // Ended projections (.022 P2-2) are result-only:
+                // no opponent name and no terms to show.
+                if !application.opponentTeamName.isEmpty {
+                    Text(application.opponentTeamName).font(.headline).lineLimit(1)
+                }
+                if let snapshot = application.snapshot {
+                    Text(verbatim: snapshot.activityTitles.joined(separator: " · ")
+                         + " · " + PlanFormat.range(snapshot.startsAt,
+                                                    snapshot.endsAt))
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(snapshot.regionLabel)
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 0)
             PlanStatusPill(text: application.status.label,
@@ -133,8 +139,12 @@ struct ServerApplicationDetailView: View {
                 if !detail.opponentMembers.isEmpty {
                     opponentCard(detail)
                 }
-                termsCard(detail)
-                consentCard(detail)
+                if let snapshot = detail.summary.snapshot {
+                    termsCard(snapshot)
+                }
+                if !detail.myTeamConsents.isEmpty {
+                    consentCard(detail)
+                }
                 if detail.reservation != nil || detail.summary.status == .paymentPending {
                     reservationCard(detail)
                 }
@@ -196,7 +206,9 @@ struct ServerApplicationDetailView: View {
         formationCard {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(detail.summary.opponentTeamName).font(.headline)
+                    if !detail.summary.opponentTeamName.isEmpty {
+                        Text(detail.summary.opponentTeamName).font(.headline)
+                    }
                     Spacer(minLength: 0)
                     PlanStatusPill(text: detail.summary.status.label,
                                    emphasized: detail.summary.status == .paymentPending
@@ -264,8 +276,7 @@ struct ServerApplicationDetailView: View {
         }
     }
 
-    private func termsCard(_ detail: ApplicationDetail) -> some View {
-        let snapshot = detail.summary.snapshot
+    private func termsCard(_ snapshot: TermsSnapshot) -> some View {
         return formationCard {
             VStack(alignment: .leading, spacing: 8) {
                 Text(tr("동의할 조건")).font(.headline)
