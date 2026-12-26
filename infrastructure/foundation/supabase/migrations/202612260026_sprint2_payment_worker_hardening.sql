@@ -43,6 +43,69 @@ begin
   return v_refund_id;
 end $$;
 
+-- Keep the viewer's disposition visible after reservation release. The
+-- existing client reads myIntent to suppress a second charge after refresh.
+create or replace function reel_private.payment_dto(
+  p_app reel_private.application, p_viewer uuid
+) returns jsonb language plpgsql stable set search_path = '' as $$
+declare v_reservation reel_private.application_reservation%rowtype;
+declare v_mine reel_private.payment_obligation%rowtype;
+declare v_paid integer;
+declare v_total integer;
+begin
+  select * into v_reservation
+    from reel_private.application_reservation
+    where application_id = p_app.id
+    order by (status in ('tentative', 'confirmed')) desc, created_at desc, id desc
+    limit 1;
+  if not found then
+    return jsonb_build_object(
+      'applicationId', p_app.id,
+      'applicationStatus', p_app.status,
+      'reservationState', null,
+      'amountKrw', 10000, 'currency', 'KRW',
+      'myObligation', null, 'paidCount', 0, 'totalCount', 0,
+      'paymentDeadline', null, 'confirmedAt', null,
+      'graceUntil', null, 'fullRefundUntil', null);
+  end if;
+  select * into v_mine from reel_private.payment_obligation
+    where application_reservation_id = v_reservation.id
+      and account_id = p_viewer;
+  select count(*) filter (where status in ('paid', 'waived')),
+         count(*)
+    into v_paid, v_total
+  from reel_private.payment_obligation
+  where application_reservation_id = v_reservation.id;
+  return jsonb_build_object(
+    'applicationId', p_app.id,
+    'applicationStatus', p_app.status,
+    'reservationState', v_reservation.status,
+    'amountKrw', 10000, 'currency', 'KRW',
+    'myObligation', case when v_mine.id is null then null
+      else jsonb_build_object(
+        'obligationId', v_mine.id, 'status', v_mine.status,
+        'paidAt', v_mine.paid_at,
+        'refundedAt', v_mine.refunded_at) end,
+    'myIntent', (select jsonb_build_object(
+        'status', i.status, 'failureCode', i.failure_code)
+      from reel_private.payment_intent i
+      where i.obligation_id = v_mine.id
+      order by (i.status in ('created', 'processing', 'unknown')) desc,
+        i.created_at desc, i.id desc limit 1),
+    'paidCount', v_paid, 'totalCount', v_total,
+    'paymentDeadline', v_reservation.payment_deadline,
+    'confirmedAt', v_reservation.confirmed_at,
+    'graceUntil', case
+      when v_reservation.confirmed_at is null then null
+      else least(v_reservation.confirmed_at
+                   + interval '30 minutes',
+                 v_reservation.starts_at) end,
+    'fullRefundUntil',
+      reel_private.payment_full_refund_until(v_reservation),
+    'meetingStartsAt', v_reservation.starts_at,
+    'meetingEndsAt', v_reservation.ends_at);
+end $$;
+
 create or replace function public.payment_intent_create(
   p_application_id uuid, p_idempotency_key uuid
 ) returns jsonb language plpgsql volatile security definer

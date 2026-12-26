@@ -405,6 +405,7 @@ check('intent idempotency and one active intent', () => {
     intentId: retry.intentId,
   });
   assert.equal(unknown.resultCode, 'intent_unknown');
+  assert.equal(payStatus(home.a, app1.applicationId).myIntent.status, 'unknown');
   assert.match(callError(home.a,
     `public.payment_intent_create(${uuid(app1.applicationId)},
        ${uuid(randomUUID())})`),
@@ -487,6 +488,7 @@ check('duplicate webhook and duplicate approval refund', () => {
   const claimed = claimRefunds(1);
   const cancelled = payCancel(away.b, app1.applicationId);
   assert.equal(cancelled.outcome, 'cancelled_full_refund');
+  assert.equal(cancelled.payment.myObligation.status, 'refund_pending');
   const duplicate = claimed.find(r => r.reasonCode === 'duplicate_approval');
   assert.ok(duplicate);
   assert.equal(settleRefund(duplicate).resultCode, 'refund_succeeded');
@@ -501,6 +503,7 @@ check('confirmed cancel >6h before start refunds everyone', () => {
   const claimed = claimRefunds();
   assert.equal(claimed.length, 4);
   for (const refund of claimed) settleRefund(refund);
+  assert.equal(payStatus(home.a, app1.applicationId).myObligation.status, 'refunded');
   assert.equal(scalar(`select count(*) from
     reel_private.payment_obligation
     where application_id = ${uuid(app1.applicationId)}
