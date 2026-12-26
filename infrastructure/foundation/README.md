@@ -118,6 +118,30 @@ log remain separate operations decisions; Sprint 2 payment must
 keep the same cadence premise against the payment deadline
 (handoff 13 section 4).
 
+## Payment foundation (Sprint 2 S2-A, migration `.024`)
+
+Provider-neutral cash deposit domain; no real PG is selected,
+configured or called (P8 gate). The schema accepts only provider
+`fake`; `payment-provider.ts` is the port plus the deterministic
+fault-injectable fake, and `payment-refund-worker.ts` drives
+`payment_refund_claim` -> provider refund -> event ingest with
+provider idempotency on reclaim. Domain transitions live in SQL:
+obligations (KRW 10,000 per person, server-derived) are created
+with the tentative reservation, `payment_intent_create` enforces
+one active intent per obligation, `payment_provider_event_ingest`
+(service-role) dedupes by `(provider, event_id)` and confirms the
+meeting only when all four obligations are paid, and
+`payment_cancel` applies the 6-hour / 30-minute-grace full-refund
+windows. Undecided policy is fail-closed: delayed approvals,
+amount mismatches and unknown refunds go to `reconciliation_case`
+with no automated money movement, outside-window cancellation
+holds obligations in a `held_external_review` settlement case,
+and `settlement_line` has no victim-payout kind. Contract and
+blocked items: `docs/migration/product-policy-delta/p0-b/14-sprint2-payment-handoff.md`.
+Verify with `node tests/payment-db.mjs` in `local.sh test` and
+`bash infrastructure/foundation/local.sh upgrade-sprint2-payment`
+for the `.023` to latest forward-upgrade check.
+
 ## Boundaries
 - PostgREST verifies Bearer token signature/expiry; actor uses auth.uid/role,
   rejects anonymous/privileged users. Diagnostic RPC returns only boolean.
