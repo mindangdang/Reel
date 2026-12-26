@@ -132,15 +132,39 @@ one active intent per obligation, `payment_provider_event_ingest`
 (service-role) dedupes by `(provider, event_id)` and confirms the
 meeting only when all four obligations are paid, and
 `payment_cancel` applies the 6-hour / 30-minute-grace full-refund
-windows. Undecided policy is fail-closed: delayed approvals,
-amount mismatches and unknown refunds go to `reconciliation_case`
-with no automated money movement, outside-window cancellation
-holds obligations in a `held_external_review` settlement case,
-and `settlement_line` has no victim-payout kind. Contract and
+windows. Amount mismatches and unknown refunds go to
+`reconciliation_case` with no automated money movement, and
+`settlement_line` has no victim-payout kind. Contract and
 blocked items: `docs/migration/product-policy-delta/p0-b/14-sprint2-payment-handoff.md`.
 Verify with `node tests/payment-db.mjs` in `local.sh test` and
 `bash infrastructure/foundation/local.sh upgrade-sprint2-payment`
 for the `.023` to latest forward-upgrade check.
+
+## Meeting lifecycle (Sprint 2 S2-C/D, migration `.025`)
+
+Stacked on the payment foundation; Owner decisions 1-7
+(2026-12-26, registry section 0.4) replace the `.024`
+fail-closed dispositions: a delayed approval inside the
+deadline is valid however late the webhook arrives, past the
+deadline (or after termination) it refunds in full without
+reviving confirmation, and one person's outside-window
+cancellation cancels the whole meeting with only the
+canceller held. The confirmed application gains a `meeting`
+projection (venue with unanimous-consent changes, questions
+with a 3-per-person quota and daily-share answer kind, group
+chat open 6h before start to the scheduled end with 7-day
+read / 90-day purge, GPS check-in evidence without raw
+coordinates, versioned attendance adjudication, settlement
+with 48h disputes and 7-day operator review, interest /
+after / friendship). Attendees refund at settlement; the
+fault candidate stays held under `held_external_review` with
+the pre-decided equal-split victim distribution recorded
+only -- no payout line exists before legal/PG review.
+Contract: `docs/migration/product-policy-delta/p0-b/15-sprint2-meeting-handoff.md`.
+Verify with `node tests/meeting-db.mjs` in `local.sh test`
+and `bash infrastructure/foundation/local.sh
+upgrade-sprint2-meeting` for the `.024` to latest
+forward-upgrade check.
 
 ## Boundaries
 - PostgREST verifies Bearer token signature/expiry; actor uses auth.uid/role,

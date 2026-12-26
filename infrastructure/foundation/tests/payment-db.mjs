@@ -2,11 +2,12 @@
 // creation on reservation acquisition, server-derived KRW
 // 10,000, one active intent, provider-event inbox dedupe,
 // all-paid confirmation, duplicate-approval refund, delayed
-// approval held for reconciliation (fail-closed), amount
-// mismatch, payment-window expiry refunds, full-refund
-// cancellation (6h rule and 30m grace), outside-window
-// cancellation held for fault review with no automated
-// forfeiture/refund/payout, refund worker claim/retry and
+// approval refunded in full without revival (Sprint 2
+// decision 1, .025), amount mismatch, payment-window expiry
+// refunds, full-refund cancellation (6h rule and 30m grace),
+// outside-window personal cancellation cancelling the whole
+// meeting with only the canceller held (decision 2), refund
+// worker claim/retry and
 // grants. Synthetic accounts only; direct SQL fixtures stand
 // in for provider state and clock movement, exactly like the
 // other *-db suites. Runs after hardening-db in local.sh.
@@ -528,7 +529,7 @@ check('amount mismatch is reconciled, never applied', () => {
       and o.application_id = ${uuid(app2.applicationId)}`), '1');
 });
 
-check('delayed approval held fail-closed, no auto refund', () => {
+check('delayed approval refunded in full, no revival (decision 1)', () => {
   const deadline = scalar(`select payment_deadline from
     reel_private.payment_obligation
     where application_id = ${uuid(app2.applicationId)}
@@ -537,24 +538,31 @@ check('delayed approval held fail-closed, no auto refund', () => {
     .toISOString();
   const {result} = approve(home2.b, app2.applicationId,
                            {approvedAt: lateAt});
-  assert.equal(result.resultCode, 'late_approval_held');
+  assert.equal(result.resultCode,
+               'late_approval_refund_created');
+  // The obligation never becomes paid and confirmation is
+  // never revived; the charge refunds in full instead.
   assert.equal(obligationState(app2.applicationId, home2.b.id),
                'due');
-  assert.equal(refundCount(app2.applicationId), '0');
+  assert.equal(internalStatus(app2.applicationId),
+               'payment_pending');
+  assert.equal(refundCount(app2.applicationId, 'requested'), '1');
   assert.equal(scalar(`select count(*) from
     reel_private.reconciliation_case c
     join reel_private.payment_obligation o
       on o.id = c.obligation_id
     where c.kind = 'late_approval_disposition_pending'
-      and c.status = 'open'
-      and o.application_id = ${uuid(app2.applicationId)}`), '1');
-  assert.equal(scalar(`select status from
-    reel_private.provider_payment
-    where held_reason = 'late_approval_disposition_pending'`),
-    'held');
+      and o.application_id = ${uuid(app2.applicationId)}`), '0');
+  const lateRefund = claimRefunds()
+    .filter(r => r.reasonCode === 'late_approval');
+  assert.equal(lateRefund.length, 1);
+  assert.equal(settleRefund(lateRefund[0]).resultCode,
+               'refund_succeeded');
+  assert.equal(obligationState(app2.applicationId, home2.b.id),
+               'due');
 });
 
-check('window expiry refunds paid, expires due, late stays held',
+check('window expiry refunds paid and expires due',
   () => {
     approve(away2.a, app2.applicationId);
     assert.equal(obligationState(app2.applicationId, away2.a.id),
@@ -635,7 +643,7 @@ const home4 = makePairPlan(soon);
 const away4 = makePairPlan(soon);
 const {app: app4} = applyAndConsent(
   home4, away4, home4.plan.planId, away4.plan.planId);
-check('outside window: held for fault review, nothing moves',
+check('outside window: personal cancel, only canceller held (decision 2)',
   () => {
     payAll(home4, away4, app4.applicationId);
     assert.equal(internalStatus(app4.applicationId), 'confirmed');
@@ -645,19 +653,40 @@ check('outside window: held for fault review, nothing moves',
                - interval '31 minutes'
          where application_id = ${uuid(app4.applicationId)}`);
     const held = payCancel(home4.b, app4.applicationId);
-    assert.equal(held.outcome, 'held_external_review');
-    // Meeting stays confirmed; money neither refunds nor
-    // forfeits; no settlement line (and no payout kind exists).
-    assert.equal(internalStatus(app4.applicationId), 'confirmed');
-    assert.equal(refundCount(app4.applicationId), '0');
+    assert.equal(held.outcome, 'cancelled_fault_held');
+    // The whole meeting cancels; only the canceller is held
+    // as the fault candidate, everyone else refunds in full.
+    // No settlement line (and no payout kind exists).
+    assert.equal(internalStatus(app4.applicationId), 'cancelled');
+    assert.equal(refundCount(app4.applicationId, 'requested'),
+                 '3');
     assert.equal(scalar(`select count(*) from
       reel_private.payment_obligation
       where application_id = ${uuid(app4.applicationId)}
-        and status = 'held'`), '4');
-    assert.equal(scalar(`select status from
+        and status = 'held'`), '1');
+    assert.equal(obligationState(app4.applicationId, home4.b.id),
+                 'held');
+    assert.equal(scalar(`select status || ':' || reason_code
+      || ':' || victim_distribution
+      from reel_private.settlement_case
+      where application_id = ${uuid(app4.applicationId)}`),
+      'held_external_review:personal_cancellation'
+      + ':equal_split_victim_team');
+    assert.equal(scalar(`select fault_account_id from
       reel_private.settlement_case
       where application_id = ${uuid(app4.applicationId)}`),
-      'held_external_review');
+      home4.b.id);
+    assert.equal(scalar(`select status from
+      reel_private.meeting
+      where application_id = ${uuid(app4.applicationId)}`),
+      'cancelled');
+    for (const refund of claimRefunds()) settleRefund(refund);
+    assert.equal(scalar(`select count(*) from
+      reel_private.payment_obligation
+      where application_id = ${uuid(app4.applicationId)}
+        and status = 'refunded'`), '3');
+    assert.equal(obligationState(app4.applicationId, home4.b.id),
+                 'held');
     assert.equal(scalar(`select count(*) from
       reel_private.settlement_line l
       join reel_private.settlement_case c

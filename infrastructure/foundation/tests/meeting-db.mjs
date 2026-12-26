@@ -1,0 +1,912 @@
+// Sprint 2 S2-C/D Meeting Lifecycle DB tests (.025):
+// Owner decisions 1-7 (2026-12-26) -- delayed-approval
+// refund without revival, personal cancellation fault,
+// venue first-set/change-consent, questions (quota 3,
+// parties-only, tombstone, daily-share answer), group chat
+// window + 7d read + 90d purge with report preservation,
+// attendance check-in (200m/100m/window, no raw GPS),
+// settlement (attendee refund, fault held, 48h dispute,
+// operator review, equal-split record, no payout line),
+// interest/after/friendship, block/restricted/non-participant
+// gates, concurrency (quota race, duplicate webhook,
+// chat-close race). Synthetic accounts only; direct SQL
+// fixtures move clocks exactly like the other *-db suites.
+// Runs after payment-db in local.sh.
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {execFile, execFileSync} from 'node:child_process';
+import {pgDiagnostic} from './pg-diagnostic.mjs';
+
+const psql = process.env.REEL_TEST_PSQL || 'psql';
+const host = process.env.REEL_TEST_PGHOST || '127.0.0.1';
+const port = process.env.REEL_TEST_PGPORT || '55322';
+const database = process.env.REEL_TEST_PGDATABASE || 'postgres';
+assert.match(port, /^[0-9]{2,5}$/);
+assert.match(database, /^[a-zA-Z0-9_]+$/);
+const args = ['-X', '-h', host, '-p', port, '-U', 'postgres',
+  '-d', database, '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-qAt'];
+const env = {
+  PATH: process.env.PATH,
+  PGPASSWORD: process.env.REEL_TEST_PGPASSWORD || 'postgres',
+  PGCONNECT_TIMEOUT: '5', PGSSLMODE: 'disable',
+  PGOPTIONS: '-c statement_timeout=15000',
+};
+function run(input, stage = 'statement') {
+  try {
+    return execFileSync(psql, args, {
+      env, input, encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'], timeout: 20000,
+    }).trim();
+  } catch (error) {
+    throw new Error(pgDiagnostic(stage, error.stderr, error.code));
+  }
+}
+const sql = statement => run(statement + ';\n');
+const scalar = sql;
+const bool = statement => scalar(statement) === 't';
+const uuid = value => {
+  assert.match(value, /^[0-9a-f-]{36}$/);
+  return `'${value}'::uuid`;
+};
+let passed = 0;
+const check = (name, action) => {
+  action();
+  passed += 1;
+  console.log('PASS payment: ' + name);
+};
+
+function addPhoto(accountId, {kind = 'REAL', sort = 0} = {}) {
+  const photoId = randomUUID();
+  const objectId = randomUUID();
+  sql(`insert into storage.objects(id, bucket_id, name, version, metadata)
+       values (${uuid(objectId)}, 'reel-profile-photos',
+         '${accountId}/${photoId}.png', 'v1',
+         '{"size": 128, "mimetype": "image/png"}'::jsonb)`);
+  sql(`insert into reel_private.media_asset(
+         id, account_id, state, photo_kind, sort_order,
+         attested_object_id, attested_version, attested_size)
+       values (${uuid(photoId)}, ${uuid(accountId)}, 'active',
+         '${kind}', ${sort}, ${uuid(objectId)}, 'v1', 128)`);
+  return photoId;
+}
+
+function makeAccount({gender = 'female', disclosure = true} = {}) {
+  const id = randomUUID();
+  const authId = randomUUID();
+  const sessionId = randomUUID();
+  sql(`insert into auth.users(id) values (${uuid(authId)})`);
+  sql(`insert into auth.sessions(id, user_id)
+       values (${uuid(sessionId)}, ${uuid(authId)})`);
+  sql(`insert into reel_private.account_guard(principal_id)
+       values (${uuid(id)})`);
+  sql(`insert into reel_private.user_account(
+         id, registration_complete, pass_status, face_status,
+         account_state, verified_age, verified_gender)
+       values (${uuid(id)}, true, 'verified', 'verified',
+         'normal', 25, '${gender}')`);
+  sql(`insert into reel_private.auth_identity(auth_user_id, account_id)
+       values (${uuid(authId)}, ${uuid(id)})`);
+  sql(`insert into reel_private.profile(
+         account_id, nickname, candidate_photo_disclosure)
+       values (${uuid(id)}, 'app-fixture', ${disclosure})`);
+  sql(`insert into reel_private.consent_record(
+         account_id, policy_id, version, granted)
+       select ${uuid(id)}, policy_id, version, true
+       from reel_private.policy_version where active and required`);
+  const photoIds = [addPhoto(id)];
+  return {id, authId, sessionId, photoIds};
+}
+
+function makeTeam(a, b) {
+  const teamId = randomUUID();
+  const batchId = randomUUID();
+  const invitationId = randomUUID();
+  const acceptanceId = randomUUID();
+  const [low, high] = [a.id, b.id].sort();
+  sql(`begin;
+    insert into reel_private.invite_batch(id, inviter, kind)
+      values (${uuid(batchId)}, ${uuid(a.id)}, 'link');
+    insert into reel_private.invitation_token(
+        invitation_id, issuer, digest, expires_at)
+      values (${uuid(invitationId)}, ${uuid(a.id)},
+        extensions.digest(convert_to('${invitationId}', 'UTF8'), 'sha256'),
+        clock_timestamp() + interval '1 day');
+    insert into reel_private.invitation(
+        id, batch_id, inviter, kind, channel, state, expires_at)
+      values (${uuid(invitationId)}, ${uuid(batchId)}, ${uuid(a.id)},
+        'link', 'link_share', 'open',
+        clock_timestamp() + interval '1 day');
+    insert into reel_private.invite_acceptance(
+        id, batch_id, invitation_id, inviter, accepter, state,
+        wait_expires_at)
+      values (${uuid(acceptanceId)}, ${uuid(batchId)},
+        ${uuid(invitationId)}, ${uuid(a.id)}, ${uuid(b.id)}, 'waiting',
+        clock_timestamp() + interval '7 days');
+    update reel_private.invitation
+      set state = 'accepted', acceptance_id = ${uuid(acceptanceId)}
+      where id = ${uuid(invitationId)};
+    insert into reel_private.team(
+        id, inviter, accepter, account_low, account_high,
+        source_batch_id, source_acceptance_id)
+      values (${uuid(teamId)}, ${uuid(a.id)}, ${uuid(b.id)},
+        ${uuid(low)}, ${uuid(high)}, ${uuid(batchId)},
+        ${uuid(acceptanceId)});
+    update reel_private.invite_acceptance
+      set state = 'selected', selected_team_id = ${uuid(teamId)}
+      where id = ${uuid(acceptanceId)};
+    insert into reel_private.formation_active_team_pair(
+        account_low, account_high, team_id)
+      values (${uuid(low)}, ${uuid(high)}, ${uuid(teamId)});
+    commit`);
+  return teamId;
+}
+
+function actorSql(account, expression) {
+  return `begin; set local role authenticated;
+    select set_config('request.jwt.claim.sub', '${account.authId}', true);
+    select set_config('request.jwt.claim.role', 'authenticated', true);
+    select set_config('request.jwt.claims', jsonb_build_object(
+      'sub', '${account.authId}', 'session_id', '${account.sessionId}',
+      'role', 'authenticated', 'is_anonymous', false)::text, true);
+    select ${expression}; commit;`;
+}
+const call = (account, expression) =>
+  JSON.parse(run(actorSql(account, expression)).split('\n')
+    .filter(line => line.startsWith('{')).pop());
+// pg-diagnostic deliberately strips server messages, so expected
+// errors are captured in SQL to assert the exact error code name
+// (TERMS_CHANGED vs QUOTA_EXCEEDED share SQLSTATE PT409).
+function errorSql(account, expression) {
+  return actorSql(account, '1').replace('select 1; commit;',
+    `create temp table _rpc_error(msg text) on commit drop;
+     do $do$ declare v jsonb; begin
+       v := ${expression};
+       insert into _rpc_error values (v::text);
+     exception when others then
+       insert into _rpc_error values (sqlstate || ':' || sqlerrm);
+     end $do$;
+     select msg from _rpc_error; commit;`);
+}
+function callError(account, expression) {
+  const message = run(errorSql(account, expression)).split('\n').pop();
+  assert.ok(!message.startsWith('{'),
+    'expected RPC error: ' + expression);
+  return message;
+}
+// .022 AUD-S1-05 envelope errors (see application-db.mjs).
+function callEnvelope(account, expression, code) {
+  const result = call(account, expression);
+  assert.equal(result.error?.code, code, JSON.stringify(result));
+  return result.error;
+}
+const callAsync = (account, expression) => new Promise(resolve => {
+  execFile(psql, args, {env, timeout: 20000},
+    (error, stdout, stderr) => {
+      if (error) {
+        resolve({ok: false, message: pgDiagnostic('async', stderr, error.code)});
+        return;
+      }
+      // The last line is the captured result or error; earlier
+      // lines include the JWT claims JSON from set_config.
+      const last = stdout.trim().split('\n').pop();
+      if (last.startsWith('{')) {
+        resolve({ok: true, data: JSON.parse(last).data});
+      } else {
+        resolve({ok: false, message: last});
+      }
+    }).stdin.end(errorSql(account, expression));
+});
+
+const day = 24 * 3600 * 1000;
+const hour = 3600 * 1000;
+const iso = offsetMs => new Date(Date.now() + offsetMs).toISOString();
+const starts = iso(3 * day);
+const ends = iso(3 * day + 3 * hour);
+
+function publishPlan(teamId, a, b, overrides = {}) {
+  const o = {
+    codes: `array['coffee']`, starts, ends,
+    region: `'마포구'`, anywhere: 'false', gender: 'null', ...overrides,
+  };
+  const draft = call(a, `public.plan_create(${uuid(teamId)}, ${o.codes},
+    '${o.starts}'::timestamptz, '${o.ends}'::timestamptz,
+    ${o.region}, ${o.anywhere}, ${o.gender}::jsonb,
+    ${uuid(randomUUID())})`).data;
+  call(a, `public.plan_publish(${uuid(draft.planId)},
+    ${uuid(draft.version.versionId)}, ${uuid(randomUUID())})`);
+  const live = call(b, `public.plan_approve(${uuid(draft.planId)},
+    ${uuid(draft.version.versionId)}, ${uuid(randomUUID())})`).data;
+  assert.equal(live.status, 'published');
+  return live;
+}
+
+function republishPlan(a, b, planId) {
+  const current = call(a, `public.plan_get(${uuid(planId)})`).data;
+  call(a, `public.plan_publish(${uuid(planId)},
+    ${uuid(current.version.versionId)}, ${uuid(randomUUID())})`);
+  const live = call(b, `public.plan_approve(${uuid(planId)},
+    ${uuid(current.version.versionId)}, ${uuid(randomUUID())})`).data;
+  assert.equal(live.status, 'published');
+  return live;
+}
+
+function makePairPlan(overrides = {}) {
+  const a = makeAccount({gender: 'female'});
+  const b = makeAccount({gender: 'male'});
+  const teamId = makeTeam(a, b);
+  const plan = publishPlan(teamId, a, b, overrides);
+  return {a, b, teamId, plan};
+}
+
+const termsDigest = (myPlanId, opponentPlanId) => scalar(
+  `select reel_private.meeting_terms(
+     (select current_version_id from reel_private.plan
+      where id = ${uuid(myPlanId)}),
+     (select current_version_id from reel_private.plan
+      where id = ${uuid(opponentPlanId)}))->>'termsDigest'`);
+const createApp = (account, myPlanId, opponentPlanId, digest, key) =>
+  call(account, `public.application_create(${uuid(myPlanId)},
+    ${uuid(opponentPlanId)}, '${digest}',
+    ${uuid(key || randomUUID())})`).data;
+const decide = (account, applicationId, decision, digest, key) =>
+  call(account, `public.application_consent_decide(
+    ${uuid(applicationId)}, '${decision}', '${digest}',
+    ${uuid(key || randomUUID())})`).data;
+const getApp = (account, applicationId) =>
+  call(account, `public.application_get(${uuid(applicationId)})`).data;
+const internalStatus = applicationId => scalar(
+  `select status from reel_private.application
+   where id = ${uuid(applicationId)}`);
+const activeParticipants = applicationId => scalar(
+  `select count(*) from reel_private.participant_reservation
+   where application_id = ${uuid(applicationId)}
+     and status in ('tentative', 'confirmed')`);
+const activeReservation = applicationId => scalar(
+  `select count(*) from reel_private.application_reservation
+   where application_id = ${uuid(applicationId)}
+     and status in ('tentative', 'confirmed')`);
+// Applicant consented at creation; the other three decide here.
+function consentAll(home, away, applicationId, digest) {
+  decide(home.b, applicationId, 'consent', digest);
+  decide(away.a, applicationId, 'consent', digest);
+  return decide(away.b, applicationId, 'consent', digest);
+}
+function applyAndConsent(home, away, homePlanId, awayPlanId) {
+  const digest = termsDigest(homePlanId, awayPlanId);
+  const app = createApp(home.a, homePlanId, awayPlanId, digest);
+  const done = consentAll(home, away, app.applicationId, digest);
+  return {app, digest, done};
+}
+const workerRun = (limit = 100, worker = 'test-worker') => JSON.parse(
+  scalar(`select public.reservation_worker_run(${limit}, '${worker}')`)
+).data;
+const workerProcess = (applicationId, worker = 'test-worker') =>
+  JSON.parse(scalar(
+    `select public.reservation_worker_process(
+       ${uuid(applicationId)}, '${worker}')`)).data;
+const workerCandidates = (limit, worker, leaseSeconds) => JSON.parse(
+  scalar(`select public.reservation_worker_candidates(
+    ${limit}, '${worker}', ${leaseSeconds})`)).data.applicationIds;
+const sqlAsync = statement => new Promise(resolve => {
+  execFile(psql, args, {env, timeout: 20000},
+    (error, stdout, stderr) => {
+      if (error) {
+        resolve({ok: false,
+          message: pgDiagnostic('async', stderr, error.code),
+          out: stdout.trim()});
+        return;
+      }
+      resolve({ok: true, out: stdout.trim()});
+    }).stdin.end(statement + ';\n');
+});
+
+// --- Payment helpers -------------------------------------------------
+let eventSeq = 0;
+const ingest = (eventType, payload, eventId) => JSON.parse(scalar(
+  `select public.payment_provider_event_ingest('fake',
+     '${eventId || 'evt-' + (++eventSeq) + '-' + randomUUID()}',
+     '${eventType}', '${JSON.stringify(payload)}'::jsonb)`)).data;
+const intentCreate = (account, applicationId, key) =>
+  call(account, `public.payment_intent_create(
+    ${uuid(applicationId)}, ${uuid(key || randomUUID())})`).data;
+const payStatus = (account, applicationId) =>
+  call(account, `public.payment_status(${uuid(applicationId)})`).data;
+const payCancel = (account, applicationId, key) =>
+  call(account, `public.payment_cancel(
+    ${uuid(applicationId)}, ${uuid(key || randomUUID())})`).data;
+function approve(account, applicationId, overrides = {}) {
+  const intent = intentCreate(account, applicationId);
+  const result = ingest('payment.approved', {
+    intentId: intent.intentId,
+    providerPaymentRef: overrides.ref || 'fake-pay-' + randomUUID(),
+    amountKrw: overrides.amountKrw ?? 10000,
+    currency: overrides.currency ?? 'KRW',
+    approvedAt: overrides.approvedAt || new Date().toISOString(),
+  }, overrides.eventId);
+  return {intent, result};
+}
+const obligationState = (applicationId, accountId) => scalar(
+  `select status from reel_private.payment_obligation
+   where application_id = ${uuid(applicationId)}
+     and account_id = ${uuid(accountId)}
+   order by created_at desc limit 1`);
+const refundCount = (applicationId, status) => scalar(
+  `select count(*) from reel_private.payment_refund r
+   join reel_private.payment_obligation o on o.id = r.obligation_id
+   where o.application_id = ${uuid(applicationId)}
+     ${status ? `and r.status = '${status}'` : ''}`);
+const claimRefunds = (limit = 100, worker = 'pay-worker') =>
+  JSON.parse(scalar(
+    `select public.payment_refund_claim(${limit}, '${worker}', 60)`)
+  ).data.refunds;
+const settleRefund = (refund, outcome = 'succeeded') => ingest(
+  'refund.' + outcome, {
+    refundId: refund.refundId,
+    providerRefundRef: 'fake-refund-' + randomUUID(),
+    failureCode: 'account_closed',
+  });
+function payAll(home, away, applicationId) {
+  approve(home.a, applicationId);
+  approve(home.b, applicationId);
+  approve(away.a, applicationId);
+  return approve(away.b, applicationId);
+}
+
+// --- Meeting helpers -------------------------------------------------
+const mCall = (account, fn, args) =>
+  call(account, `public.${fn}(${args})`).data;
+const meetingStatus = (account, appId) =>
+  mCall(account, 'meeting_status', uuid(appId));
+function confirmedMeeting(overrides) {
+  const home = makePairPlan(overrides);
+  const away = makePairPlan(overrides);
+  const {app} = applyAndConsent(
+    home, away, home.plan.planId, away.plan.planId);
+  const last = payAll(home, away, app.applicationId);
+  assert.equal(last.result.resultCode, 'confirmed');
+  return {home, away, appId: app.applicationId};
+}
+// Fixture clock movement: shift the whole meeting window.
+function shiftMeeting(appId, startsOffsetMs, endsOffsetMs) {
+  const s = iso(startsOffsetMs);
+  const e = iso(endsOffsetMs);
+  sql(`update reel_private.application
+       set meeting_starts_at = '${s}', meeting_ends_at = '${e}',
+           consent_deadline = least(consent_deadline,
+                                    '${s}'::timestamptz)
+       where id = ${uuid(appId)}`);
+  sql(`update reel_private.application_reservation
+       set starts_at = '${s}', ends_at = '${e}',
+           acquired_at = '${s}'::timestamptz
+             - interval '2 days',
+           payment_deadline = '${s}'::timestamptz
+             - interval '2 days' + interval '1 hour'
+       where application_id = ${uuid(appId)}
+         and status in ('tentative', 'confirmed')`);
+  sql(`update reel_private.participant_reservation
+       set starts_at = '${s}', ends_at = '${e}'
+       where application_id = ${uuid(appId)}
+         and status in ('tentative', 'confirmed')`);
+  sql(`update reel_private.meeting
+       set starts_at = '${s}', ends_at = '${e}',
+           chat_opens_at = greatest(confirmed_at,
+             '${s}'::timestamptz - interval '6 hours'),
+           chat_closes_at = '${e}'
+       where application_id = ${uuid(appId)}`);
+}
+const workerRunMeeting = () => JSON.parse(scalar(
+  `select public.meeting_worker_run(50)`)).data;
+const VENUE = {lat: 37.5665, lng: 126.9780};
+
+// --- Main lifecycle --------------------------------------------------
+const A = confirmedMeeting();
+const outsider = makeAccount({gender: 'male'});
+check('meeting projection, chat scheduled, outsider hidden', () => {
+  const status = meetingStatus(A.home.a, A.appId);
+  assert.equal(status.status, 'confirmed');
+  assert.equal(status.chatState, 'scheduled');
+  assert.equal(status.venue, null);
+  assert.equal(status.participants.length, 4);
+  assert.deepEqual(
+    status.participants.map(p => p.ref).sort(),
+    ['me', 'opponent_a', 'opponent_b', 'teammate']);
+  assert.match(callError(outsider,
+    `public.meeting_status(${uuid(A.appId)})`),
+    /PT404:RESOURCE_NOT_FOUND/);
+  assert.match(callError(outsider,
+    `public.meeting_question_list(${uuid(A.appId)})`),
+    /PT404:RESOURCE_NOT_FOUND/);
+  assert.match(callError(outsider,
+    `public.meeting_chat_list(${uuid(A.appId)}, 10)`),
+    /PT404:RESOURCE_NOT_FOUND/);
+});
+
+check('venue: first set immediate, change needs unanimous consent', () => {
+  const set = mCall(A.home.a, 'meeting_venue_set',
+    `${uuid(A.appId)}, '광화문역 3번 출구', ${VENUE.lat}, ${VENUE.lng}, ${uuid(randomUUID())}`);
+  assert.equal(set.venue.label, '광화문역 3번 출구');
+  assert.equal(set.venue.version, 1);
+  const change = mCall(A.away.a, 'meeting_venue_set',
+    `${uuid(A.appId)}, '시청역 1번 출구', ${VENUE.lat}, ${VENUE.lng}, ${uuid(randomUUID())}`);
+  assert.equal(change.venue.version, 1);
+  assert.equal(change.pendingVenue.version, 2);
+  assert.equal(change.pendingVenue.proposedByMe, true);
+  const pendingId = change.pendingVenue.venueId;
+  // A second change while one is pending is rejected.
+  assert.match(callError(A.home.b,
+    `public.meeting_venue_set(${uuid(A.appId)}, '다른곳', ${VENUE.lat}, ${VENUE.lng}, ${uuid(randomUUID())})`),
+    /PT409:VENUE_CHANGE_CONSENT_REQUIRED/);
+  for (const who of [A.home.a, A.home.b, A.away.b]) {
+    const decided = mCall(who, 'meeting_venue_decide',
+      `${uuid(A.appId)}, ${uuid(pendingId)}, 'consent', ${uuid(randomUUID())}`);
+    assert.equal(decided.venue.version, 1);
+  }
+  const done = mCall(A.away.a, 'meeting_venue_decide',
+    `${uuid(A.appId)}, ${uuid(pendingId)}, 'consent', ${uuid(randomUUID())}`);
+  assert.equal(done.venue.version, 2);
+  assert.equal(done.pendingVenue, null);
+  // Rejected change leaves the active venue untouched.
+  const change2 = mCall(A.home.b, 'meeting_venue_set',
+    `${uuid(A.appId)}, '종각역', ${VENUE.lat}, ${VENUE.lng}, ${uuid(randomUUID())}`);
+  const rejected = mCall(A.away.b, 'meeting_venue_decide',
+    `${uuid(A.appId)}, ${uuid(change2.pendingVenue.venueId)}, 'reject', ${uuid(randomUUID())}`);
+  assert.equal(rejected.venue.version, 2);
+  assert.equal(rejected.pendingVenue, null);
+});
+
+let question1;
+check('questions: quota, parties-only, answer once, daily-share', () => {
+  const sent = mCall(A.home.a, 'meeting_question_send',
+    `${uuid(A.appId)}, 'a', '주말에는 주로 뭐 하세요?', ${uuid(randomUUID())}`);
+  question1 = sent.question;
+  assert.equal(sent.quotaUsed, 1);
+  assert.equal(question1.recipientRef, 'opponent_a');
+  // Contact inducement is rejected and consumes no quota.
+  assert.match(callError(A.home.a,
+    `public.meeting_question_send(${uuid(A.appId)}, 'a', '카톡 아이디 알려주세요', ${uuid(randomUUID())})`),
+    /PT422:VALIDATION_FAILED/);
+  // Teammate and the other opponent see nothing of the pair.
+  assert.equal(mCall(A.home.b, 'meeting_question_list',
+    uuid(A.appId)).questions.length, 0);
+  assert.equal(mCall(A.away.b, 'meeting_question_list',
+    uuid(A.appId)).questions.length, 0);
+  const received = mCall(A.away.a, 'meeting_question_list',
+    uuid(A.appId));
+  assert.equal(received.questions.length, 1);
+  assert.equal(received.questions[0].askerRef, 'opponent_a');
+  const answered = mCall(A.away.a, 'meeting_answer_send',
+    `${uuid(A.appId)}, ${uuid(question1.questionId)}, 'text', '등산이요', null, ${uuid(randomUUID())}`);
+  assert.equal(answered.question.status, 'answered');
+  assert.equal(answered.question.answer.body, '등산이요');
+  assert.match(callError(A.away.a,
+    `public.meeting_answer_send(${uuid(A.appId)}, ${uuid(question1.questionId)}, 'text', '수정', null, ${uuid(randomUUID())})`),
+    /PT409:ANSWER_ALREADY_EXISTS/);
+  // The asker cannot answer their own question (existence-hidden).
+  assert.match(callError(A.home.a,
+    `public.meeting_answer_send(${uuid(A.appId)}, ${uuid(question1.questionId)}, 'text', '셀프', null, ${uuid(randomUUID())})`),
+    /PT404:RESOURCE_NOT_FOUND/);
+  // Daily-share answer kind.
+  const q2 = mCall(A.home.a, 'meeting_question_send',
+    `${uuid(A.appId)}, 'b', '오늘 뭐 하셨어요?', ${uuid(randomUUID())}`).question;
+  const daily = mCall(A.away.b, 'meeting_answer_send',
+    `${uuid(A.appId)}, ${uuid(q2.questionId)}, 'daily_share', '한강 산책', 'media/daily-1', ${uuid(randomUUID())}`);
+  assert.equal(daily.question.answer.answerKind, 'daily_share');
+  assert.equal(daily.question.answer.mediaRef, 'media/daily-1');
+  // Third question fills the quota; the fourth is rejected.
+  const q3 = mCall(A.home.a, 'meeting_question_send',
+    `${uuid(A.appId)}, 'a', '좋아하는 음식은?', ${uuid(randomUUID())}`).question;
+  assert.match(callError(A.home.a,
+    `public.meeting_question_send(${uuid(A.appId)}, 'a', '네번째', ${uuid(randomUUID())})`),
+    /PT409:QUESTION_QUOTA_EXCEEDED/);
+  // Deleting tombstones the body and never restores quota.
+  const deleted = mCall(A.home.a, 'meeting_question_delete',
+    `${uuid(A.appId)}, ${uuid(q3.questionId)}, ${uuid(randomUUID())}`);
+  assert.equal(deleted.question.status, 'deleted');
+  assert.equal(deleted.question.body, null);
+  assert.match(callError(A.home.a,
+    `public.meeting_question_send(${uuid(A.appId)}, 'a', '다시', ${uuid(randomUUID())})`),
+    /PT409:QUESTION_QUOTA_EXCEEDED/);
+  assert.equal(mCall(A.home.a, 'meeting_question_list',
+    uuid(A.appId)).quotaUsed, 3);
+});
+
+check('chat opens 6h before start; contact gate; read window', () => {
+  assert.match(callError(A.home.a,
+    `public.meeting_chat_send(${uuid(A.appId)}, '안녕하세요', ${uuid(randomUUID())})`),
+    /PT409:CHAT_NOT_OPEN/);
+  shiftMeeting(A.appId, 2 * hour, 5 * hour);
+  assert.equal(meetingStatus(A.home.a, A.appId).chatState, 'open');
+  const sent = mCall(A.home.a, 'meeting_chat_send',
+    `${uuid(A.appId)}, '안녕하세요, 광화문에서 봐요', ${uuid(randomUUID())}`);
+  assert.equal(sent.message.senderRef, 'me');
+  mCall(A.away.a, 'meeting_chat_send',
+    `${uuid(A.appId)}, '네 좋아요', ${uuid(randomUUID())}`);
+  assert.match(callError(A.away.b,
+    `public.meeting_chat_send(${uuid(A.appId)}, '010-1234-5678 로 연락해요', ${uuid(randomUUID())})`),
+    /PT422:VALIDATION_FAILED/);
+  const list = mCall(A.home.b, 'meeting_chat_list',
+    `${uuid(A.appId)}, 10`);
+  assert.equal(list.messages.length, 2);
+  assert.deepEqual(list.messages.map(m => m.senderRef),
+    ['teammate', 'opponent_a']);
+});
+
+check('attendance: window, radius, accuracy, counterpart', () => {
+  // Starts in 2h: check-in window not open yet.
+  assert.match(callError(A.home.a,
+    `public.meeting_checkin(${uuid(A.appId)}, ${VENUE.lat}, ${VENUE.lng}, 10, ${uuid(randomUUID())})`),
+    /PT409:CHECKIN_WINDOW_CLOSED/);
+  shiftMeeting(A.appId, -10 * 60 * 1000, 170 * 60 * 1000);
+  const checkin = (who, lat, lng, acc) => mCall(who,
+    'meeting_checkin',
+    `${uuid(A.appId)}, ${lat}, ${lng}, ${acc}, ${uuid(randomUUID())}`);
+  assert.equal(checkin(A.home.a, VENUE.lat, VENUE.lng, 10)
+    .checkinResult, 'within_radius');
+  // Accuracy worse than 100m is inconclusive, never absence.
+  assert.equal(checkin(A.home.b, VENUE.lat, VENUE.lng, 150)
+    .checkinResult, 'inconclusive');
+  assert.equal(checkin(A.away.a, 37.6000, 127.0500, 10)
+    .checkinResult, 'outside_radius');
+  assert.equal(checkin(A.away.b, VENUE.lat, VENUE.lng, 20)
+    .checkinResult, 'within_radius');
+  // Raw coordinates are stored nowhere in evidence.
+  assert.equal(scalar(`select count(*) from
+    information_schema.columns
+    where table_schema = 'reel_private'
+      and table_name = 'attendance_evidence'
+      and column_name in ('latitude', 'longitude')`), '0');
+  mCall(A.away.a, 'meeting_attendance_confirm',
+    `${uuid(A.appId)}, 'a', 'attended', ${uuid(randomUUID())}`);
+  mCall(A.home.a, 'meeting_attendance_confirm',
+    `${uuid(A.appId)}, 'b', 'attended', ${uuid(randomUUID())}`);
+  mCall(A.home.a, 'meeting_attendance_confirm',
+    `${uuid(A.appId)}, 'a', 'absent', ${uuid(randomUUID())}`);
+  const status = mCall(A.home.a, 'meeting_attendance_status',
+    uuid(A.appId));
+  const byRef = Object.fromEntries(
+    status.participants.map(p => [p.ref, p]));
+  assert.equal(byRef.me.adjudication.status, 'attended');
+  assert.equal(byRef.me.adjudication.basis,
+               'gps_and_counterpart');
+  assert.ok(byRef.me.attendedAt);
+  assert.equal(byRef.opponent_b.adjudication.status, 'attended');
+  assert.equal(byRef.teammate.adjudication.status, 'pending');
+  assert.equal(byRef.opponent_a.adjudication.status, 'pending');
+  assert.equal(byRef.opponent_a.adjudication.basis,
+               'counterpart_absent');
+});
+
+let friendshipId;
+check('interest window, mutual, after accept, friendship', () => {
+  // attended_at + 30m has not passed yet.
+  assert.match(callError(A.home.a,
+    `public.meeting_interest_send(${uuid(A.appId)}, 'b', ${uuid(randomUUID())})`),
+    /PT409:INTEREST_NOT_OPEN/);
+  sql(`update reel_private.meeting_participant
+       set attended_at = clock_timestamp() - interval '31 minutes'
+       where account_id in (${uuid(A.home.a.id)},
+                            ${uuid(A.away.b.id)})`);
+  const sent = mCall(A.home.a, 'meeting_interest_send',
+    `${uuid(A.appId)}, 'b', ${uuid(randomUUID())}`);
+  assert.equal(sent.mutual, false);
+  // Recipient sees the sender immediately; teammate sees none.
+  const received = mCall(A.away.b, 'meeting_interest_list',
+    uuid(A.appId));
+  assert.equal(received.interests.length, 1);
+  assert.equal(received.interests[0].direction, 'received');
+  assert.equal(received.interests[0].counterpartRef,
+               'opponent_a');
+  assert.equal(mCall(A.home.b, 'meeting_interest_list',
+    uuid(A.appId)).interests.length, 0);
+  // After requires mutual interest.
+  assert.match(callError(A.home.a,
+    `public.meeting_after_request(${uuid(A.appId)}, 'b', ${uuid(randomUUID())})`),
+    /PT409:AFTER_NOT_ELIGIBLE/);
+  const back = mCall(A.away.b, 'meeting_interest_send',
+    `${uuid(A.appId)}, 'a', ${uuid(randomUUID())}`);
+  assert.equal(back.mutual, true);
+  const request = mCall(A.home.a, 'meeting_after_request',
+    `${uuid(A.appId)}, 'b', ${uuid(randomUUID())}`);
+  assert.equal(request.status, 'requested');
+  const accepted = mCall(A.away.b, 'meeting_after_decide',
+    `${uuid(A.appId)}, ${uuid(request.afterRequestId)}, 'accept', ${uuid(randomUUID())}`);
+  assert.equal(accepted.status, 'accepted');
+  friendshipId = accepted.friendshipId;
+  assert.ok(friendshipId);
+  mCall(A.home.a, 'friendship_chat_send',
+    `${uuid(friendshipId)}, '오늘 즐거웠어요', ${uuid(randomUUID())}`);
+  const chat = mCall(A.away.b, 'friendship_chat_list',
+    `${uuid(friendshipId)}, 10`);
+  assert.equal(chat.messages.length, 1);
+  assert.equal(chat.messages[0].senderRef, 'friend');
+  assert.equal(chat.contactExchange.mutualConsent, false);
+  const consent1 = mCall(A.home.a, 'friendship_contact_consent',
+    `${uuid(friendshipId)}, ${uuid(randomUUID())}`);
+  assert.equal(consent1.mutualConsent, false);
+  const consent2 = mCall(A.away.b, 'friendship_contact_consent',
+    `${uuid(friendshipId)}, ${uuid(randomUUID())}`);
+  assert.equal(consent2.mutualConsent, true);
+  assert.match(callError(A.away.b,
+    `public.meeting_after_request(${uuid(A.appId)}, 'a', ${uuid(randomUUID())})`),
+    /PT409:AFTER_NOT_ELIGIBLE/);
+});
+
+check('worker completes, settles attendees, holds fault candidates', () => {
+  // Unanswered question expires at completion.
+  mCall(A.away.a, 'meeting_question_send',
+    `${uuid(A.appId)}, 'a', '다음에 또 봐요?', ${uuid(randomUUID())}`);
+  shiftMeeting(A.appId, -3 * hour, -60 * 1000);
+  const ran = workerRunMeeting();
+  assert.ok(ran.completed >= 1);
+  assert.equal(internalStatus(A.appId), 'completed');
+  assert.equal(meetingStatus(A.home.a, A.appId).status,
+               'completed');
+  assert.equal(scalar(`select count(*) from
+    reel_private.meeting_question q
+    join reel_private.meeting m on m.id = q.meeting_id
+    where m.application_id = ${uuid(A.appId)}
+      and q.status = 'expired'`), '1');
+  // Attendees refund immediately; pending verdicts held.
+  assert.equal(obligationState(A.appId, A.home.a.id),
+               'refund_pending');
+  assert.equal(obligationState(A.appId, A.away.b.id),
+               'refund_pending');
+  assert.equal(obligationState(A.appId, A.home.b.id), 'held');
+  assert.equal(obligationState(A.appId, A.away.a.id), 'held');
+  const status = mCall(A.home.a, 'meeting_attendance_status',
+    uuid(A.appId));
+  assert.equal(status.settlement.status,
+               'held_external_review');
+  assert.equal(status.settlement.victimDistribution,
+               'equal_split_victim_team');
+  assert.ok(status.settlement.disputeDeadlineAt);
+  assert.ok(status.settlement.reviewDeadlineAt);
+  for (const refund of claimRefunds()
+      .filter(r => r.reasonCode === 'attendance_refund')) {
+    settleRefund(refund);
+  }
+  assert.equal(obligationState(A.appId, A.home.a.id), 'refunded');
+  // Chat stays readable for 7 days after close.
+  const chat = mCall(A.home.a, 'meeting_chat_list',
+    `${uuid(A.appId)}, 10`);
+  assert.equal(chat.chatState, 'read_only');
+  assert.equal(chat.messages.length, 2);
+});
+
+check('dispute 48h, operator review, no payout line', () => {
+  const disputed = mCall(A.home.b, 'meeting_dispute_file',
+    `${uuid(A.appId)}, '배터리가 나갔어요', ${uuid(randomUUID())}`);
+  const mine = disputed.attendance.participants
+    .find(p => p.ref === 'me');
+  assert.equal(mine.adjudication.status, 'disputed');
+  // Past the 48h deadline a dispute is closed.
+  sql(`update reel_private.settlement_case
+       set dispute_deadline_at = clock_timestamp()
+             - interval '1 minute'
+       where application_id = ${uuid(A.appId)}`);
+  assert.match(callError(A.away.a,
+    `public.meeting_dispute_file(${uuid(A.appId)}, '늦은 이의', ${uuid(randomUUID())})`),
+    /PT409:DISPUTE_WINDOW_CLOSED/);
+  // Operator review: excused refunds, fault stays held with a
+  // forfeit record only -- no payout line can exist.
+  const review = (accountId, verdict) => JSON.parse(scalar(
+    `select public.meeting_settlement_review(
+       ${uuid(A.appId)}, ${uuid(accountId)}, '${verdict}')`)).data;
+  assert.equal(review(A.home.b.id, 'absent_excused')
+    .settlementStatus, 'held_external_review');
+  for (const refund of claimRefunds()
+      .filter(r => r.reasonCode === 'attendance_refund')) {
+    settleRefund(refund);
+  }
+  assert.equal(obligationState(A.appId, A.home.b.id), 'refunded');
+  const fault = review(A.away.a.id, 'absent_fault');
+  assert.equal(fault.settlementStatus, 'held_external_review');
+  assert.equal(fault.victimDistribution,
+               'equal_split_victim_team');
+  assert.equal(obligationState(A.appId, A.away.a.id), 'held');
+  assert.equal(scalar(`select count(*) from
+    reel_private.settlement_line l
+    join reel_private.settlement_case c
+      on c.id = l.settlement_case_id
+    where c.application_id = ${uuid(A.appId)}
+      and l.kind = 'forfeit_record'`), '1');
+  assert.equal(bool(`select exists (
+    select 1 from pg_constraint
+    where conname = 'settlement_line_kind_check'
+      and pg_get_constraintdef(oid) like '%victim%')`), false);
+});
+
+check('chat purge after 90d preserves reported evidence', () => {
+  const messages = mCall(A.home.a, 'meeting_chat_list',
+    `${uuid(A.appId)}, 10`).messages;
+  const target = messages.find(m => m.senderRef === 'opponent_a');
+  const reported = mCall(A.home.a, 'meeting_report',
+    `${uuid(A.appId)}, 'a', 'rude', 'chat_message', ${uuid(target.messageId)}, '신고합니다', ${uuid(randomUUID())}`);
+  assert.ok(reported.report.reportId);
+  const closedAt = iso(-91 * day);
+  sql(`update reel_private.meeting
+       set chat_closes_at = '${closedAt}',
+           ends_at = '${closedAt}',
+           starts_at = '${closedAt}'::timestamptz
+             - interval '3 hours',
+           chat_opens_at = '${closedAt}'::timestamptz
+             - interval '9 hours'
+       where application_id = ${uuid(A.appId)}`);
+  const ran = workerRunMeeting();
+  assert.ok(ran.chatPurged >= 1);
+  assert.equal(scalar(`select body is not null from
+    reel_private.meeting_chat_message
+    where id = ${uuid(target.messageId)}`), 't');
+  assert.equal(scalar(`select count(*) from
+    reel_private.meeting_chat_message m
+    join reel_private.meeting mt on mt.id = m.meeting_id
+    where mt.application_id = ${uuid(A.appId)}
+      and m.status = 'purged' and m.body is null`), '1');
+  // Past the 7-day read window participants see nothing.
+  assert.equal(mCall(A.home.a, 'meeting_chat_list',
+    `${uuid(A.appId)}, 10`).messages.length, 0);
+});
+
+// --- Block / restricted ----------------------------------------------
+const B = confirmedMeeting();
+check('block closes group surfaces; restricted cannot send', () => {
+  shiftMeeting(B.appId, 2 * hour, 5 * hour);
+  mCall(B.home.a, 'meeting_chat_send',
+    `${uuid(B.appId)}, '안녕하세요', ${uuid(randomUUID())}`);
+  call(B.home.a, `public.application_safety_block(
+    ${uuid(B.appId)}, 'a', ${uuid(randomUUID())})`);
+  assert.equal(internalStatus(B.appId), 'confirmed');
+  assert.match(callError(B.home.b,
+    `public.meeting_chat_send(${uuid(B.appId)}, '계속해요', ${uuid(randomUUID())})`),
+    /PT409:CHAT_NOT_OPEN/);
+  assert.equal(mCall(B.home.b, 'meeting_chat_list',
+    `${uuid(B.appId)}, 10`).messages.length, 0);
+  assert.match(callError(B.home.a,
+    `public.meeting_question_send(${uuid(B.appId)}, 'a', '질문', ${uuid(randomUUID())})`),
+    /PT409:INVALID_STATE/);
+  sql(`update reel_private.user_account
+       set account_state = 'restricted'
+       where id = ${uuid(B.away.b.id)}`);
+  assert.match(callError(B.away.b,
+    `public.meeting_question_send(${uuid(B.appId)}, 'a', '질문', ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  sql(`update reel_private.user_account
+       set account_state = 'normal'
+       where id = ${uuid(B.away.b.id)}`);
+});
+
+// --- Concurrency ------------------------------------------------------
+const C = confirmedMeeting();
+const quotaRace = await Promise.all([0, 1, 2, 3].map(i =>
+  callAsync(C.home.a,
+    `public.meeting_question_send(${uuid(C.appId)}, 'a', '동시 질문 ${i}', ${uuid(randomUUID())})`)));
+check('quota race result', () => {
+  assert.equal(quotaRace.filter(r => r.ok).length, 3);
+  assert.equal(quotaRace.filter(r =>
+    !r.ok && /QUESTION_QUOTA_EXCEEDED/.test(r.message)).length, 1);
+  assert.equal(scalar(`select used_count from
+    reel_private.meeting_question_quota q
+    join reel_private.meeting m on m.id = q.meeting_id
+    where m.application_id = ${uuid(C.appId)}
+      and q.asker_id = ${uuid(C.home.a.id)}`), '3');
+});
+
+const D = (() => {
+  const home = makePairPlan();
+  const away = makePairPlan();
+  const {app} = applyAndConsent(
+    home, away, home.plan.planId, away.plan.planId);
+  return {home, away, appId: app.applicationId};
+})();
+const dupIntent = intentCreate(D.home.a, D.appId);
+const dupEvent = 'dup-race-' + randomUUID();
+const dupPayload = JSON.stringify({
+  intentId: dupIntent.intentId,
+  providerPaymentRef: 'fake-pay-' + randomUUID(),
+  amountKrw: 10000, currency: 'KRW',
+  approvedAt: new Date().toISOString(),
+});
+const dupRace = await Promise.all([0, 1].map(() => sqlAsync(
+  `select public.payment_provider_event_ingest('fake',
+     '${dupEvent}', 'payment.approved',
+     '${dupPayload}'::jsonb)`)));
+check('duplicate webhook race pays exactly once', () => {
+  assert.ok(dupRace.every(r => r.ok));
+  const results = dupRace.map(r =>
+    JSON.parse(r.out.split('\n').pop()).data);
+  assert.equal(results.filter(r => r.duplicate).length, 1);
+  assert.equal(obligationState(D.appId, D.home.a.id), 'paid');
+  assert.equal(scalar(`select count(*) from
+    reel_private.provider_payment pp
+    join reel_private.payment_obligation o
+      on o.id = pp.obligation_id
+    where o.application_id = ${uuid(D.appId)}`), '1');
+});
+
+check('expiry race: late approvals refund, never revive', () => {
+  const intentAwayA = intentCreate(D.away.a, D.appId);
+  const intentAwayB = intentCreate(D.away.b, D.appId);
+  const deadline = scalar(`select payment_deadline from
+    reel_private.payment_obligation
+    where application_id = ${uuid(D.appId)}
+      and account_id = ${uuid(D.away.a.id)}`);
+  sql(`update reel_private.application_reservation
+       set payment_deadline = clock_timestamp()
+             - interval '2 minutes',
+           acquired_at = clock_timestamp()
+             - interval '61 minutes'
+       where application_id = ${uuid(D.appId)}`);
+  sql(`update reel_private.payment_obligation
+       set payment_deadline = clock_timestamp()
+             - interval '2 minutes'
+       where application_id = ${uuid(D.appId)}`);
+  assert.equal(workerProcess(D.appId).action, 'expired');
+  assert.equal(internalStatus(D.appId), 'expired');
+  // Approved after the deadline: full refund (decision 1).
+  const late = ingest('payment.approved', {
+    intentId: intentAwayA.intentId,
+    providerPaymentRef: 'fake-pay-' + randomUUID(),
+    amountKrw: 10000, currency: 'KRW',
+    approvedAt: new Date(Date.parse(deadline) + 60000)
+      .toISOString(),
+  });
+  assert.equal(late.resultCode, 'late_approval_refund_created');
+  // Approved inside the deadline but delivered after expiry:
+  // still refunded, confirmation never revives.
+  const inTime = ingest('payment.approved', {
+    intentId: intentAwayB.intentId,
+    providerPaymentRef: 'fake-pay-' + randomUUID(),
+    amountKrw: 10000, currency: 'KRW',
+    approvedAt: new Date(Date.parse(deadline) - 60000)
+      .toISOString(),
+  });
+  assert.equal(inTime.resultCode, 'late_approval_refund_created');
+  assert.equal(internalStatus(D.appId), 'expired');
+  assert.equal(scalar(`select count(*) from
+    reel_private.payment_refund r
+    join reel_private.payment_obligation o
+      on o.id = r.obligation_id
+    where o.application_id = ${uuid(D.appId)}
+      and r.reason_code = 'late_approval'
+      and r.status = 'requested'`), '2');
+});
+
+const E = confirmedMeeting();
+shiftMeeting(E.appId, -2 * hour, 800);
+const chatRace = await Promise.all(
+  [E.home.a, E.home.b, E.away.a, E.away.b].map(who =>
+    callAsync(who,
+      `public.meeting_chat_send(${uuid(E.appId)}, '마감 직전', ${uuid(randomUUID())})`)));
+check('chat close race: no message commits at/after close', () => {
+  for (const r of chatRace) {
+    assert.ok(r.ok || /CHAT_NOT_OPEN/.test(r.message),
+      JSON.stringify(r));
+  }
+  assert.equal(scalar(`select count(*) from
+    reel_private.meeting_chat_message m
+    join reel_private.meeting mt on mt.id = m.meeting_id
+    where mt.application_id = ${uuid(E.appId)}
+      and m.created_at >= mt.chat_closes_at`), '0');
+});
+
+check('grants: meeting auth-only, operator service-only', () => {
+  const priv = (role, fn) => bool(
+    `select has_function_privilege('${role}', '${fn}', 'EXECUTE')`);
+  assert.equal(priv('authenticated',
+    'public.meeting_question_send(uuid,text,text,uuid)'), true);
+  assert.equal(priv('authenticated',
+    'public.meeting_worker_run(integer)'), false);
+  assert.equal(priv('authenticated',
+    'public.meeting_settlement_review(uuid,uuid,text)'), false);
+  assert.equal(priv('service_role',
+    'public.meeting_worker_run(integer)'), true);
+  assert.equal(priv('anon', 'public.meeting_status(uuid)'), false);
+  assert.equal(bool(`select has_table_privilege(
+    'authenticated', 'reel_private.meeting_question',
+    'SELECT')`), false);
+  assert.equal(bool(`select has_table_privilege(
+    'authenticated', 'reel_private.attendance_evidence',
+    'SELECT')`), false);
+});
+
+console.log(`meeting-db PASS (${passed} checks)`);
