@@ -801,12 +801,13 @@ check('quota race result', () => {
 // A broken meeting must not roll back a healthy neighbor or consume
 // the next batch. Roll back all synthetic changes before later races.
 check('worker isolates a broken meeting and escalates overdue review once', () => {
+  // The meeting constraint requires chat_closes_at to equal ends_at exactly.
   const result = sql(`begin;
     update reel_private.meeting
-      set starts_at = clock_timestamp() - interval '3 hours',
-          ends_at = clock_timestamp() - interval '1 hour',
-          chat_opens_at = clock_timestamp() - interval '9 hours',
-          chat_closes_at = clock_timestamp() - interval '1 hour'
+      set starts_at = statement_timestamp() - interval '3 hours',
+          ends_at = statement_timestamp() - interval '1 hour',
+          chat_opens_at = statement_timestamp() - interval '9 hours',
+          chat_closes_at = statement_timestamp() - interval '1 hour'
       where application_id in (${uuid(B.appId)}, ${uuid(C.appId)});
     update reel_private.application set status = 'completed'
       where id = ${uuid(B.appId)};
@@ -814,8 +815,8 @@ check('worker isolates a broken meeting and escalates overdue review once', () =
     select status from reel_private.meeting
       where application_id = ${uuid(C.appId)};
     update reel_private.settlement_case set
-      dispute_deadline_at = clock_timestamp() - interval '6 days',
-      review_deadline_at = clock_timestamp() - interval '1 day'
+      dispute_deadline_at = statement_timestamp() - interval '6 days',
+      review_deadline_at = statement_timestamp() - interval '1 day'
       where application_id = ${uuid(C.appId)};
     select public.lifecycle_worker_backlog()->'data'->>'overdueReviews';
     select public.meeting_worker_run(50)->'data'->>'reviewEscalated';
