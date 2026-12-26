@@ -798,6 +798,37 @@ check('quota race result', () => {
       and q.asker_id = ${uuid(C.home.a.id)}`), '3');
 });
 
+// A broken meeting must not roll back a healthy neighbor or consume
+// the next batch. Roll back all synthetic changes before later races.
+check('worker isolates a broken meeting and escalates overdue review once', () => {
+  const result = sql(`begin;
+    update reel_private.meeting
+      set starts_at = clock_timestamp() - interval '3 hours',
+          ends_at = clock_timestamp() - interval '1 hour',
+          chat_opens_at = clock_timestamp() - interval '9 hours',
+          chat_closes_at = clock_timestamp() - interval '1 hour'
+      where application_id in (${uuid(B.appId)}, ${uuid(C.appId)});
+    update reel_private.application set status = 'completed'
+      where id = ${uuid(B.appId)};
+    select public.meeting_worker_run(50)->'data';
+    select status from reel_private.meeting
+      where application_id = ${uuid(C.appId)};
+    update reel_private.settlement_case set
+      dispute_deadline_at = clock_timestamp() - interval '6 days',
+      review_deadline_at = clock_timestamp() - interval '1 day'
+      where application_id = ${uuid(C.appId)};
+    select public.lifecycle_worker_backlog()->'data'->>'overdueReviews';
+    select public.meeting_worker_run(50)->'data'->>'reviewEscalated';
+    select public.meeting_worker_run(50)->'data'->>'reviewEscalated';
+    rollback`).split('\n');
+  const [run, status, overdue, escalated, again] = result;
+  assert.equal(JSON.parse(run).failed, 1);
+  assert.equal(status, 'completed');
+  assert.ok(Number(overdue) >= 1);
+  assert.ok(Number(escalated) >= 1);
+  assert.equal(again, '0');
+});
+
 const D = (() => {
   const home = makePairPlan();
   const away = makePairPlan();
@@ -887,8 +918,8 @@ const raceId = applyAndConsent(raceHome, raceAway,
 for (const account of [raceHome.a, raceHome.b, raceAway.a]) approve(account, raceId);
 const lastIntent = intentCreate(raceAway.b, raceId);
 sql(`update reel_private.application_reservation
-  set acquired_at = clock_timestamp() - interval '62 minutes',
-      payment_deadline = clock_timestamp() - interval '2 minutes'
+  set acquired_at = statement_timestamp() - interval '62 minutes',
+      payment_deadline = statement_timestamp() - interval '2 minutes'
   where application_id = ${uuid(raceId)}`);
 sql(`update reel_private.payment_obligation o
   set payment_deadline = r.payment_deadline

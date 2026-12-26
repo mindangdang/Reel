@@ -1540,9 +1540,10 @@ begin
   -- Canonical lock order (application before meeting, as in
   -- meeting_lock): candidates are read unlocked, then each
   -- application is locked before its meeting row.
+  -- Reunion meetings have their own worker and no application lock key.
   for v_meeting in
     select * from reel_private.meeting
-    where status = 'confirmed' and ends_at <= v_now
+    where application_id is not null and status = 'confirmed' and ends_at <= v_now
     order by last_worker_failure_at nulls first, ends_at, id
     limit p_limit
   loop
@@ -1656,7 +1657,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
                          'consent_complete', 'payment_pending')
         and reel_private.reservation_worker_due_kind(a) is not null),
     'meetings', (select count(*) from reel_private.meeting
-      where status = 'confirmed' and ends_at <= statement_timestamp()),
+      where application_id is not null and status = 'confirmed' and ends_at <= statement_timestamp()),
     'refunds', (select count(*) from reel_private.payment_refund
       where status in ('requested', 'processing')),
     'unknownRefunds', (select count(*) from reel_private.payment_refund
