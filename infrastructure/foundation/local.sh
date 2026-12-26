@@ -287,16 +287,20 @@ case "${1:-}" in
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
     # previous step's data), seeds pre-existing rows, migrates to
-    # latest, asserts invariants and removes only its own fixture.
-    # The full suite after each step proves cleanup left the exact
-    # state the suite's row-count assertions expect. `set -e` stops
-    # at the first failing step and propagates its exit code.
+    # latest, asserts its step invariants and removes only its own
+    # fixture. The full suite runs once after the final step (the
+    # workflow also runs it on the clean install and the early
+    # upgrades): re-running it after every step made the chain exceed
+    # the CI job timeout as steps accumulated, and each step's reset
+    # already isolates it from the previous step's cleanup. `set -e`
+    # stops at the first failing step and propagates its exit code.
     for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
-      echo "=== formation upgrade full suite after: $step ==="
-      bash "$PWD/local.sh" test
+      echo "=== formation upgrade PASS: $step ==="
     done
+    echo "=== formation upgrade full suite after final step ==="
+    bash "$PWD/local.sh" test
     echo "formation upgrades PASS (11/11)"
     ;;
   stop) "${cli[@]}" stop ;;
