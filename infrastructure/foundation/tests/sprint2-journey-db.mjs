@@ -18,6 +18,7 @@
 // replaces the invitation secret digest and runs the global
 // meeting/reservation workers. Plan window +9 days isolates
 // discovery from earlier suites' fixtures.
+import {assertRefundLines, shiftMeeting} from './sprint2-fixtures.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID, randomBytes, createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -343,33 +344,6 @@ const mCall = (account, fn, args) =>
 const meetingStatus = (account, appId) =>
   mCall(account, 'meeting_status', uuid(appId));
 // Fixture clock movement: shift the whole meeting window.
-function shiftMeeting(appId, startsOffsetMs, endsOffsetMs) {
-  const s = iso(startsOffsetMs);
-  const e = iso(endsOffsetMs);
-  sql(`update reel_private.application
-       set meeting_starts_at = '${s}', meeting_ends_at = '${e}',
-           consent_deadline = least(consent_deadline,
-                                    '${s}'::timestamptz)
-       where id = ${uuid(appId)}`);
-  sql(`update reel_private.application_reservation
-       set starts_at = '${s}', ends_at = '${e}',
-           acquired_at = '${s}'::timestamptz
-             - interval '2 days',
-           payment_deadline = '${s}'::timestamptz
-             - interval '2 days' + interval '1 hour'
-       where application_id = ${uuid(appId)}
-         and status in ('tentative', 'confirmed')`);
-  sql(`update reel_private.participant_reservation
-       set starts_at = '${s}', ends_at = '${e}'
-       where application_id = ${uuid(appId)}
-         and status in ('tentative', 'confirmed')`);
-  sql(`update reel_private.meeting
-       set starts_at = '${s}', ends_at = '${e}',
-           chat_opens_at = greatest(confirmed_at,
-             '${s}'::timestamptz - interval '6 hours'),
-           chat_closes_at = '${e}'
-       where application_id = ${uuid(appId)}`);
-}
 const workerRunMeeting = () => JSON.parse(scalar(
   `select public.meeting_worker_run(50)`)).data;
 const VENUE = {lat: 37.5665, lng: 126.9780};
@@ -470,7 +444,7 @@ check('group chat opens 6h before start', () => {
   assert.match(callError(home.a,
     `public.meeting_chat_send(${uuid(appId)}, '안녕하세요', ${uuid(randomUUID())})`),
     /PT409:CHAT_NOT_OPEN/);
-  shiftMeeting(appId, 2 * hour, 5 * hour);
+  shiftMeeting(sql, appId, 2 * hour, 5 * hour);
   assert.equal(meetingStatus(home.a, appId).chatState, 'open');
   mCall(home.a, 'meeting_chat_send',
     `${uuid(appId)}, '안녕하세요, 광화문에서 봐요', ${uuid(randomUUID())}`);
@@ -485,7 +459,7 @@ check('group chat opens 6h before start', () => {
 });
 
 check('attendance check-in and counterpart confirmation', () => {
-  shiftMeeting(appId, -10 * 60 * 1000, 170 * 60 * 1000);
+  shiftMeeting(sql, appId, -10 * 60 * 1000, 170 * 60 * 1000);
   for (const who of [home.a, home.b, away.a, away.b]) {
     const result = mCall(who, 'meeting_checkin',
       `${uuid(appId)}, ${VENUE.lat}, ${VENUE.lng}, 10, ${uuid(randomUUID())}`);
@@ -527,7 +501,7 @@ check('mutual interest and after form a friendship', () => {
 });
 
 check('worker completes and attendance refunds settle', () => {
-  shiftMeeting(appId, -3 * hour, -60 * 1000);
+  shiftMeeting(sql, appId, -3 * hour, -60 * 1000);
   const ran = workerRunMeeting();
   assert.ok(ran.completed >= 1);
   assert.equal(internalStatus(appId), 'completed');
@@ -542,11 +516,7 @@ check('worker completes and attendance refunds settle', () => {
   for (const who of [home.a, home.b, away.a, away.b]) {
     assert.equal(obligationState(appId, who.id), 'refunded');
   }
-  assert.equal(scalar(`select count(*) from reel_private.settlement_line l
-    join reel_private.settlement_case c on c.id = l.settlement_case_id
-    join reel_private.payment_obligation o on o.id = l.obligation_id
-    where c.application_id = ${uuid(appId)} and l.kind = 'refund'
-      and o.status = 'refunded' and l.amount_krw = 10000`), '4');
+  assertRefundLines(sql, appId);
   const chat = mCall(home.a, 'meeting_chat_list',
     `${uuid(appId)}, 10`);
   assert.equal(chat.chatState, 'read_only');
@@ -608,7 +578,7 @@ check('block closes group surfaces, meeting stays confirmed', () => {
   consentRest(blHome, blAway, blAppId, digest);
   const last = payAll(blHome, blAway, blAppId);
   assert.equal(last.result.resultCode, 'confirmed');
-  shiftMeeting(blAppId, 2 * hour, 5 * hour);
+  shiftMeeting(sql, blAppId, 2 * hour, 5 * hour);
   mCall(blHome.a, 'meeting_chat_send',
     `${uuid(blAppId)}, '안녕하세요', ${uuid(randomUUID())}`);
   call(blHome.a, `public.application_safety_block(
