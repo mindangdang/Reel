@@ -494,8 +494,9 @@ final class MeetingFlowStore {
     func answerQuestion(applicationId: UUID, questionId: UUID,
                         kind: AnswerKind, body: String?,
                         mediaRef: String?) async throws -> MeetingQuestion {
-        let body = body?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let body = (body?.isEmpty == true) ? nil : body
+        let trimmedBody = body?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = (trimmedBody?.isEmpty == true) ? nil : trimmedBody
         switch kind {
         case .text:
             guard body != nil, mediaRef == nil else {
@@ -656,9 +657,10 @@ final class MeetingFlowStore {
     @discardableResult
     func fileDispute(applicationId: UUID,
                      statement: String?) async throws -> AttendanceStatus {
-        let statement = statement?
+        let trimmedStatement = statement?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let statement = (statement?.isEmpty == true) ? nil : statement
+        let statement = (trimmedStatement?.isEmpty == true)
+            ? nil : trimmedStatement
         guard statement.map({ $0.count <= 2000 }) ?? true else {
             throw FormationFailure.validation
         }
@@ -680,9 +682,10 @@ final class MeetingFlowStore {
                 reason: FormationReportReason,
                 context: MeetingReportContext, contextRefId: UUID?,
                 statement: String?) async throws -> MeetingReportResult {
-        let statement = statement?
+        let trimmedStatement = statement?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let statement = (statement?.isEmpty == true) ? nil : statement
+        let statement = (trimmedStatement?.isEmpty == true)
+            ? nil : trimmedStatement
         // "other" needs detail (report taxonomy rule); the
         // server only validates reason format/length.
         guard targetSlot == "a" || targetSlot == "b",
