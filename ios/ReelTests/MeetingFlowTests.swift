@@ -2,7 +2,9 @@ import Foundation
 import XCTest
 @testable import Reel
 
-// Sprint 2 S2-E store/service tests. Demo/stub services pin
+// Sprint 2 S2-E store/service tests, extended by S3-A
+// (venue consent, answer/chat deletion, settlement dispute,
+// meeting report, answer kinds). Demo/stub services pin
 // client transitions, stale guards and journal discipline;
 // adapter tests pin the .024 payment wire shapes and the
 // landed .025 meeting shapes against a transport stub. None of
@@ -112,11 +114,122 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
+    func testDemoVenueSetThenChangeNeedsConsent() async throws {
+        let store = makeStore(service: DemoMeetingService())
+        let coordinate = CheckInCoordinate(latitude: 37.5, longitude: 127.0,
+                                           accuracyMeters: 10)
+        let first = try await store.setVenue(
+            applicationId: applicationId, label: "홍대입구역 앞",
+            coordinate: coordinate)
+        XCTAssertEqual(first.venue?.label, "홍대입구역 앞")
+        XCTAssertNil(first.pendingVenue)
+
+        let proposed = try await store.setVenue(
+            applicationId: applicationId, label: "합정역 앞",
+            coordinate: coordinate)
+        // A change never activates on proposal alone; the
+        // active venue stays until unanimous consent.
+        XCTAssertEqual(proposed.venue?.label, "홍대입구역 앞")
+        let pending = try XCTUnwrap(proposed.pendingVenue)
+        XCTAssertEqual(pending.consentCount, 0)
+        XCTAssertTrue(pending.proposedByMe)
+
+        let consented = try await store.decideVenue(
+            applicationId: applicationId, venueId: pending.venue.venueId,
+            decision: .consent)
+        XCTAssertEqual(consented.pendingVenue?.consentCount, 1)
+        XCTAssertEqual(consented.pendingVenue?.myDecision, .consent)
+        XCTAssertEqual(consented.venue?.label, "홍대입구역 앞")
+
+        let rejected = try await store.decideVenue(
+            applicationId: applicationId, venueId: pending.venue.venueId,
+            decision: .reject)
+        XCTAssertNil(rejected.pendingVenue)
+        XCTAssertEqual(rejected.venue?.label, "홍대입구역 앞")
+    }
+
+    func testDemoAnswerAndChatDeletionAndDisputeAndReport() async throws {
+        let store = makeStore(service: DemoMeetingService())
+        // Seed a question to me through the demo service by
+        // answering flow: send mine, then delete chat/answer
+        // paths use their own fixtures below.
+        let mine = try await store.sendQuestion(
+            applicationId: applicationId, recipientSlot: "a", body: "질문")
+        XCTAssertTrue(mine.canDelete)
+        XCTAssertFalse(mine.canDeleteAnswer)
+
+        let message = try await store.sendChat(
+            applicationId: applicationId, body: "안녕하세요")
+        XCTAssertTrue(message.canDelete)
+        _ = try await store.deleteChat(
+            applicationId: applicationId, messageId: message.id)
+        await store.refreshChat(applicationId: applicationId)
+        let chat = try XCTUnwrap(store.chat(applicationId: applicationId).value)
+        XCTAssertNil(chat.messages.first?.body)
+        XCTAssertEqual(chat.messages.first?.deleted, true)
+
+        await store.refreshAttendance(applicationId: applicationId)
+        let before = try XCTUnwrap(
+            store.attendance(applicationId: applicationId).value)
+        XCTAssertEqual(before.settlement?.isHeldForReview, true)
+        XCTAssertEqual(before.settlement?.canFileDispute(now: Date()), true)
+        let disputed = try await store.fileDispute(
+            applicationId: applicationId, statement: "현장에 있었어요")
+        XCTAssertEqual(disputed.myState, .disputed)
+        XCTAssertEqual(disputed.settlement?.myObligationStatus, .held)
+
+        let report = try await store.report(
+            applicationId: applicationId, targetSlot: "a",
+            reason: .rude, context: .meeting, contextRefId: nil,
+            statement: nil)
+        XCTAssertEqual(report.state, "submitted")
+
+        // "other" without detail fails closed before dispatch.
+        do {
+            _ = try await store.report(
+                applicationId: applicationId, targetSlot: "a",
+                reason: .other, context: .meeting, contextRefId: nil,
+                statement: "  ")
+            XCTFail("other report needs detail")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .validation)
+        }
+    }
+
+    func testAnswerKindValidationFailsClosed() async throws {
+        let store = makeStore(service: DemoMeetingService())
+        let question = try await store.sendQuestion(
+            applicationId: applicationId, recipientSlot: "a", body: "질문")
+        // daily_share without a media_ref never dispatches:
+        // .025 has no media issuance RPC.
+        do {
+            _ = try await store.answerQuestion(
+                applicationId: applicationId, questionId: question.id,
+                kind: .dailyShare, body: nil, mediaRef: nil)
+            XCTFail("daily_share needs media_ref")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .validation)
+        }
+        do {
+            _ = try await store.answerQuestion(
+                applicationId: applicationId, questionId: question.id,
+                kind: .text, body: "답", mediaRef: "media-1")
+            XCTFail("text answer must not carry media_ref")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .validation)
+        }
+    }
+
     func testUnknownEnumValuesFailClosed() {
         XCTAssertEqual(ObligationStatus(rawValue: "future"), .unknown("future"))
         XCTAssertEqual(ApplicationStatus(rawValue: "cancelled"), .cancelled)
         XCTAssertTrue(ApplicationStatus.cancelled.isEnded)
         XCTAssertFalse(PaymentIntentStatus(rawValue: "unknown").canPayLike)
+        XCTAssertEqual(AnswerKind(rawValue: "daily_share"), .dailyShare)
+        XCTAssertEqual(AnswerKind(rawValue: "future"), .unknown("future"))
+        XCTAssertEqual(VenueDecision(rawValue: "consent"), .consent)
+        XCTAssertEqual(MeetingState(rawValue: "completed"), .completed)
+        XCTAssertEqual(ChatState(rawValue: "read_only"), .readOnly)
     }
 }
 
@@ -133,13 +246,20 @@ private struct FailingMeetingService: MeetingService {
     func cancelMeeting(applicationId: UUID, idempotencyKey: UUID) async throws -> PaymentCancelResult { try fail() }
     func questions(applicationId: UUID) async throws -> QuestionList { try fail() }
     func sendQuestion(applicationId: UUID, recipientSlot: String, body: String, idempotencyKey: UUID) async throws -> MeetingQuestion { try fail() }
-    func answerQuestion(applicationId: UUID, questionId: UUID, body: String, idempotencyKey: UUID) async throws -> MeetingQuestion { try fail() }
+    func meetingDetail(applicationId: UUID) async throws -> MeetingDetail { try fail() }
+    func setVenue(applicationId: UUID, label: String, latitude: Double, longitude: Double, idempotencyKey: UUID) async throws -> MeetingDetail { try fail() }
+    func decideVenue(applicationId: UUID, venueId: UUID, decision: VenueDecision, idempotencyKey: UUID) async throws -> MeetingDetail { try fail() }
+    func answerQuestion(applicationId: UUID, questionId: UUID, kind: AnswerKind, body: String?, mediaRef: String?, idempotencyKey: UUID) async throws -> MeetingQuestion { try fail() }
     func deleteQuestion(applicationId: UUID, questionId: UUID, idempotencyKey: UUID) async throws -> MeetingQuestion { try fail() }
+    func deleteAnswer(applicationId: UUID, answerId: UUID, idempotencyKey: UUID) async throws -> UUID { try fail() }
     func chat(applicationId: UUID, cursor: String?) async throws -> ChatList { try fail() }
     func sendChat(applicationId: UUID, body: String, idempotencyKey: UUID) async throws -> ChatMessage { try fail() }
+    func deleteChat(applicationId: UUID, messageId: UUID, idempotencyKey: UUID) async throws -> UUID { try fail() }
     func attendance(applicationId: UUID) async throws -> AttendanceStatus { try fail() }
     func checkIn(applicationId: UUID, coordinate: CheckInCoordinate, idempotencyKey: UUID) async throws -> CheckInResult { try fail() }
     func confirmCounterpart(applicationId: UUID, slot: String, attended: Bool, idempotencyKey: UUID) async throws -> AttendanceStatus { try fail() }
+    func fileDispute(applicationId: UUID, statement: String?, idempotencyKey: UUID) async throws -> AttendanceStatus { try fail() }
+    func report(applicationId: UUID, targetSlot: String, reason: FormationReportReason, context: MeetingReportContext, contextRefId: UUID?, statement: String?, idempotencyKey: UUID) async throws -> MeetingReportResult { try fail() }
 }
 
 private actor MeetingGate {
@@ -177,13 +297,20 @@ private struct GatedMeetingService: MeetingService {
     func cancelMeeting(applicationId: UUID, idempotencyKey: UUID) async throws -> PaymentCancelResult { try fail() }
     func questions(applicationId: UUID) async throws -> QuestionList { try fail() }
     func sendQuestion(applicationId: UUID, recipientSlot: String, body: String, idempotencyKey: UUID) async throws -> MeetingQuestion { try fail() }
-    func answerQuestion(applicationId: UUID, questionId: UUID, body: String, idempotencyKey: UUID) async throws -> MeetingQuestion { try fail() }
+    func meetingDetail(applicationId: UUID) async throws -> MeetingDetail { try fail() }
+    func setVenue(applicationId: UUID, label: String, latitude: Double, longitude: Double, idempotencyKey: UUID) async throws -> MeetingDetail { try fail() }
+    func decideVenue(applicationId: UUID, venueId: UUID, decision: VenueDecision, idempotencyKey: UUID) async throws -> MeetingDetail { try fail() }
+    func answerQuestion(applicationId: UUID, questionId: UUID, kind: AnswerKind, body: String?, mediaRef: String?, idempotencyKey: UUID) async throws -> MeetingQuestion { try fail() }
     func deleteQuestion(applicationId: UUID, questionId: UUID, idempotencyKey: UUID) async throws -> MeetingQuestion { try fail() }
+    func deleteAnswer(applicationId: UUID, answerId: UUID, idempotencyKey: UUID) async throws -> UUID { try fail() }
     func chat(applicationId: UUID, cursor: String?) async throws -> ChatList { try fail() }
     func sendChat(applicationId: UUID, body: String, idempotencyKey: UUID) async throws -> ChatMessage { try fail() }
+    func deleteChat(applicationId: UUID, messageId: UUID, idempotencyKey: UUID) async throws -> UUID { try fail() }
     func attendance(applicationId: UUID) async throws -> AttendanceStatus { try fail() }
     func checkIn(applicationId: UUID, coordinate: CheckInCoordinate, idempotencyKey: UUID) async throws -> CheckInResult { try fail() }
     func confirmCounterpart(applicationId: UUID, slot: String, attended: Bool, idempotencyKey: UUID) async throws -> AttendanceStatus { try fail() }
+    func fileDispute(applicationId: UUID, statement: String?, idempotencyKey: UUID) async throws -> AttendanceStatus { try fail() }
+    func report(applicationId: UUID, targetSlot: String, reason: FormationReportReason, context: MeetingReportContext, contextRefId: UUID?, statement: String?, idempotencyKey: UUID) async throws -> MeetingReportResult { try fail() }
 }
 
 // MARK: - Server adapter (.024 wire contract)
@@ -461,7 +588,9 @@ final class ServerMeetingServiceTests: XCTestCase {
 
     func testMeetingErrorCodesAreConfirmedRejections() async throws {
         for code in ["QUESTION_QUOTA_EXCEEDED", "CHAT_NOT_OPEN",
-                     "CHECKIN_WINDOW_CLOSED", "ANSWER_ALREADY_EXISTS"] {
+                     "CHECKIN_WINDOW_CLOSED", "ANSWER_ALREADY_EXISTS",
+                     "VENUE_CHANGE_CONSENT_REQUIRED",
+                     "DISPUTE_WINDOW_CLOSED"] {
             let recorder = MeetingRecordingTransport()
             recorder.handler = { _, _ in
                 (409, "{\"code\":\"PT409\",\"message\":\"\(code)\"}")
@@ -476,7 +605,177 @@ final class ServerMeetingServiceTests: XCTestCase {
                 let failure = FormationFailure(error)
                 XCTAssertEqual(failure, .invalidState, code)
                 XCTAssertTrue(failure.isConfirmedRejection, code)
+                XCTAssertTrue(failure.requiresRefresh, code)
             }
         }
+    }
+
+    // MARK: S3-A wire contract (venue/dispute/report/delete)
+
+    private var venueMeetingJSON: String {
+        """
+        {"data":{"applicationId":"\(applicationId)",
+        "meetingId":"dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "status":"confirmed",
+        "startsAt":"2026-12-29T18:00:00+09:00",
+        "endsAt":"2026-12-29T21:00:00+09:00",
+        "confirmedAt":"2026-12-27T18:00:00+09:00",
+        "chatOpensAt":"2026-12-29T12:00:00+09:00",
+        "chatClosesAt":"2026-12-29T21:00:00+09:00",
+        "chatState":"scheduled",
+        "venue":{"venueId":"55555555-5555-4555-8555-555555555555",
+        "version":1,"label":"홍대입구역 앞","latitude":37.557,
+        "longitude":126.924},
+        "pendingVenue":{"venueId":"66666666-6666-4666-8666-666666666666",
+        "version":2,"label":"합정역 앞","latitude":37.549,
+        "longitude":126.913,"proposedByMe":false,
+        "myDecision":null,"consentCount":2},
+        "participants":[
+          {"ref":"me","nickname":"민준","attendedAt":null},
+          {"ref":"opponent_a","nickname":"상대A","attendedAt":null}],
+        "revision":3}}
+        """
+    }
+
+    func testVenueWireMapping() async throws {
+        let recorder = MeetingRecordingTransport()
+        let meeting = venueMeetingJSON
+        recorder.handler = { _, _ in (200, meeting) }
+        let service = try makeService(recorder)
+        let id = try XCTUnwrap(UUID(uuidString: applicationId))
+
+        let detail = try await service.meetingDetail(applicationId: id)
+        XCTAssertEqual(detail.venue?.label, "홍대입구역 앞")
+        XCTAssertEqual(detail.pendingVenue?.consentCount, 2)
+        XCTAssertEqual(detail.pendingVenue?.proposedByMe, false)
+        XCTAssertNil(detail.pendingVenue?.myDecision)
+        XCTAssertEqual(detail.participants.last?.slot, "a")
+
+        let key = UUID()
+        _ = try await service.setVenue(
+            applicationId: id, label: "합정역 앞",
+            latitude: 37.549, longitude: 126.913, idempotencyKey: key)
+        let set = try XCTUnwrap(recorder.requests.first {
+            $0.path.hasSuffix("meeting_venue_set") })
+        XCTAssertEqual(set.body["p_label"] as? String, "합정역 앞")
+        XCTAssertEqual(set.body["p_idempotency_key"] as? String,
+                       key.uuidString.lowercased())
+
+        let venueId = try XCTUnwrap(
+            UUID(uuidString: "66666666-6666-4666-8666-666666666666"))
+        _ = try await service.decideVenue(
+            applicationId: id, venueId: venueId, decision: .consent,
+            idempotencyKey: UUID())
+        let decide = try XCTUnwrap(recorder.requests.first {
+            $0.path.hasSuffix("meeting_venue_decide") })
+        XCTAssertEqual(decide.body["p_decision"] as? String, "consent")
+        XCTAssertEqual(decide.body["p_venue_id"] as? String,
+                       "66666666-6666-4666-8666-666666666666")
+    }
+
+    func testDeleteDisputeReportWireMapping() async throws {
+        let recorder = MeetingRecordingTransport()
+        let meeting = meetingStatusJSON
+        let applicationId = self.applicationId
+        recorder.handler = { path, _ in
+            if path.hasSuffix("meeting_status") { return (200, meeting) }
+            if path.hasSuffix("meeting_answer_delete") {
+                return (200, """
+                {"data":{"answerId":"99999999-9999-4999-8999-999999999999",
+                "status":"deleted"}}
+                """)
+            }
+            if path.hasSuffix("meeting_chat_delete") {
+                return (200, """
+                {"data":{"messageId":"12121212-1212-4212-8212-121212121212",
+                "status":"deleted"}}
+                """)
+            }
+            if path.hasSuffix("meeting_dispute_file") {
+                return (200, """
+                {"data":{"attendance":{"applicationId":"\(applicationId)",
+                "meetingStatus":"completed",
+                "checkinOpensAt":"2026-12-29T17:30:00+09:00",
+                "checkinClosesAt":"2026-12-29T18:30:00+09:00",
+                "participants":[
+                  {"ref":"me","attendedAt":null,
+                   "adjudication":{"status":"disputed","basis":"dispute",
+                   "provisional":true,"version":2,"notifiedAt":null}}],
+                "settlement":{"status":"held_external_review",
+                "reasonCode":"attendance_adjudication",
+                "disputeDeadlineAt":"2026-12-31T21:00:00+09:00",
+                "reviewDeadlineAt":"2027-01-05T21:00:00+09:00",
+                "victimDistribution":"equal_split_victim_team",
+                "faultRef":"me","myObligationStatus":"held"}}}}
+                """)
+            }
+            if path.hasSuffix("meeting_report") {
+                return (200, """
+                {"data":{"report":{"reportId":"77777777-7777-4777-8777-777777777777",
+                "state":"submitted",
+                "createdAt":"2026-12-29T13:00:00+09:00"}}}
+                """)
+            }
+            return (500, #"{"error":{"code":"INTERNAL"}}"#)
+        }
+        let service = try makeService(recorder)
+        let id = try XCTUnwrap(UUID(uuidString: applicationId))
+
+        let answerId = try XCTUnwrap(
+            UUID(uuidString: "99999999-9999-4999-8999-999999999999"))
+        _ = try await service.deleteAnswer(
+            applicationId: id, answerId: answerId, idempotencyKey: UUID())
+        let messageId = try XCTUnwrap(
+            UUID(uuidString: "12121212-1212-4212-8212-121212121212"))
+        _ = try await service.deleteChat(
+            applicationId: id, messageId: messageId, idempotencyKey: UUID())
+
+        let disputed = try await service.fileDispute(
+            applicationId: id, statement: "현장에 있었어요",
+            idempotencyKey: UUID())
+        XCTAssertEqual(disputed.myState, .disputed)
+        XCTAssertEqual(disputed.settlement?.status, "held_external_review")
+        XCTAssertEqual(disputed.settlement?.myObligationStatus, .held)
+        XCTAssertEqual(disputed.settlement?.faultRef, "me")
+        XCTAssertNotNil(disputed.settlement?.disputeDeadlineAt)
+
+        let report = try await service.report(
+            applicationId: id, targetSlot: "a", reason: .unsafe,
+            context: .chatMessage, contextRefId: messageId,
+            statement: nil, idempotencyKey: UUID())
+        XCTAssertEqual(report.state, "submitted")
+        let reportBody = try XCTUnwrap(recorder.requests.first {
+            $0.path.hasSuffix("meeting_report") }?.body)
+        XCTAssertEqual(reportBody["p_target_slot"] as? String, "a")
+        XCTAssertEqual(reportBody["p_reason_code"] as? String, "unsafe")
+        XCTAssertEqual(reportBody["p_context_kind"] as? String, "chat_message")
+        XCTAssertEqual(reportBody["p_context_ref_id"] as? String,
+                       "12121212-1212-4212-8212-121212121212")
+        XCTAssertTrue(reportBody["p_statement"] is NSNull)
+    }
+
+    func testDailyShareAnswerDecodes() async throws {
+        let recorder = MeetingRecordingTransport()
+        let meeting = meetingStatusJSON
+        recorder.handler = { path, _ in
+            if path.hasSuffix("meeting_status") { return (200, meeting) }
+            return (200, """
+            {"data":{"questions":[{"questionId":"ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "askerRef":"me","recipientRef":"opponent_a","body":"오늘 뭐 했어요?",
+            "status":"answered","createdAt":"2026-12-27T18:30:00+09:00",
+            "answer":{"answerId":"99999999-9999-4999-8999-999999999999",
+            "answerKind":"daily_share","body":null,"mediaRef":"media-1",
+            "status":"sent","createdAt":"2026-12-27T18:40:00+09:00"}}],
+            "quotaUsed":1,"quotaLimit":3}}
+            """)
+        }
+        let service = try makeService(recorder)
+        let list = try await service.questions(
+            applicationId: XCTUnwrap(UUID(uuidString: applicationId)))
+        let answer = try XCTUnwrap(list.questions.first?.answer)
+        XCTAssertEqual(answer.kind, .dailyShare)
+        XCTAssertEqual(answer.mediaRef, "media-1")
+        XCTAssertNil(answer.body)
+        XCTAssertFalse(try XCTUnwrap(list.questions.first).canDeleteAnswer)
     }
 }

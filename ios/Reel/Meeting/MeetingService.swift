@@ -1,8 +1,11 @@
 import Foundation
 
-// Sprint 2 S2-E client boundary: payment waiting, confirmed
-// Meeting detail, questions/answers, temporary group chat,
-// attendance and refund/settlement status.
+// Sprint 2 S2-E client boundary, extended by Sprint 3 S3-A:
+// payment waiting, confirmed Meeting detail (venue set /
+// venue change with all-party consent), questions/answers
+// (answer kinds, question/answer deletion), temporary group
+// chat (message deletion), attendance, settlement status /
+// dispute, and meeting-context report.
 //
 // Contract status (handoff 16, aligned 2026-12-26):
 // - payment_status / payment_intent_create / payment_cancel
@@ -107,12 +110,43 @@ struct MyPaymentIntent: Equatable, Sendable {
 }
 
 /// Settlement projection for the refund/settlement screen.
-/// payment_status does not carry it in .024/.025 (the .025
-/// settlement projection lives on meeting_attendance_status);
-/// decoded here if a later migration adds it.
+/// payment_status does not carry it in .024/.025; the .025
+/// projection lives on meeting_attendance_status.settlement
+/// and is consumed through AttendanceStatus (S3-A). The
+/// payment_status copy stays decodable if a later migration
+/// adds it there. Settlement money movement itself is
+/// server/operator territory: meeting_settlement_review is
+/// service-role only in .025 and is never called here.
 struct SettlementProjection: Equatable, Sendable {
+    /// open / held / held_external_review / closed (.024
+    /// check constraint); unknown values stay visible as
+    /// "확인 중" and never enable an action.
     var status: String
     var reasonCode: String?
+    var disputeDeadlineAt: Date? = nil
+    var reviewDeadlineAt: Date? = nil
+    /// Pre-decided distribution policy string
+    /// (equal_split_victim_team) or nil. Display only; the
+    /// payout itself stays held_external_review pending
+    /// legal/PG review (Owner decision 7).
+    var victimDistribution: String? = nil
+    /// Fault candidate as a ref (me/teammate/opponent_a/
+    /// opponent_b), never an accountId.
+    var faultRef: String? = nil
+    var myObligationStatus: ObligationStatus? = nil
+
+    var isHeldForReview: Bool { status == "held_external_review" }
+    var isClosed: Bool { status == "closed" }
+    /// UI gating only, mirroring meeting_dispute_file: case
+    /// held for review, my obligation held, inside the 48h
+    /// dispute window. The server re-judges under lock and
+    /// answers DISPUTE_WINDOW_CLOSED; the client clock never
+    /// decides the verdict.
+    func canFileDispute(now: Date) -> Bool {
+        isHeldForReview
+            && myObligationStatus == .held
+            && disputeDeadlineAt.map { now <= $0 } == true
+    }
 }
 
 /// payment_status projection (.024 confirmed). Participant
@@ -215,11 +249,40 @@ enum QuestionState: FormationStateEnum {
     }
 }
 
+/// .025 answer kinds. daily_share carries a media_ref
+/// instead of (or besides) text; no .025 RPC issues that
+/// media_ref, so composing a daily_share answer stays
+/// fail-closed until the media slice lands, while received
+/// daily_share answers render from this projection.
+enum AnswerKind: FormationStateEnum {
+    case text, dailyShare, unknown(String)
+    init(rawValue: String) {
+        switch rawValue {
+        case "text": self = .text
+        case "daily_share": self = .dailyShare
+        default: self = .unknown(rawValue)
+        }
+    }
+    var rawValue: String {
+        switch self {
+        case .text: "text"
+        case .dailyShare: "daily_share"
+        case .unknown(let value): value
+        }
+    }
+}
+
 struct MeetingAnswer: Equatable, Sendable {
     let answerId: UUID
+    var kind: AnswerKind = .text
     /// Nil when tombstoned. Answers are immutable once sent
     /// (Owner approval); there is no edit action.
     var body: String?
+    /// Opaque media reference for daily_share answers; nil
+    /// for text and after deletion. No fetch contract exists
+    /// in .025, so the UI shows a placeholder, never a
+    /// fabricated image.
+    var mediaRef: String? = nil
     var createdAt: Date
     var deleted: Bool = false
 }
@@ -239,6 +302,13 @@ struct MeetingQuestion: Identifiable, Equatable, Sendable {
     var createdAt: Date
     var canAnswer: Bool { !isMine && answer == nil && body != nil }
     var canDelete: Bool { isMine && body != nil }
+    /// The answer is mine exactly when the question was sent
+    /// to me; only the answerer may tombstone it
+    /// (meeting_answer_delete, existence-hiding 404 else).
+    var canDeleteAnswer: Bool {
+        guard !isMine, let answer, !answer.deleted else { return false }
+        return answer.body != nil || answer.mediaRef != nil
+    }
 }
 
 struct QuestionList: Equatable, Sendable {
@@ -256,9 +326,17 @@ struct ChatMessage: Identifiable, Equatable, Sendable {
     let id: UUID
     var isMine: Bool
     var senderNickname: String
+    /// Opponent slot ("a"/"b") when the sender is an
+    /// opponent; nil for me/teammate. Report targeting uses
+    /// this slot only, never an accountId.
+    var senderSlot: String? = nil
     var body: String?
     var createdAt: Date
     var deleted: Bool = false
+    /// Only the sender may tombstone a message
+    /// (meeting_chat_delete); purged/deleted rows have no
+    /// body left to delete.
+    var canDelete: Bool { isMine && !deleted && body != nil }
 }
 
 struct ChatList: Equatable, Sendable {
@@ -340,6 +418,157 @@ struct AttendanceStatus: Equatable, Sendable {
     var checkInClosesAt: Date?
     var canCheckIn: Bool
     var counterparts: [CounterpartAttendance]
+    /// .025 settlement projection (nil until a settlement
+    /// case opens). Consumed read-only plus dispute filing;
+    /// review/payout stay operator-side.
+    var settlement: SettlementProjection? = nil
+}
+
+// MARK: - Meeting detail / venue (.025 meeting_status)
+
+enum MeetingState: FormationStateEnum {
+    case confirmed, completed, cancelled, unknown(String)
+    init(rawValue: String) {
+        switch rawValue {
+        case "confirmed": self = .confirmed
+        case "completed": self = .completed
+        case "cancelled": self = .cancelled
+        default: self = .unknown(rawValue)
+        }
+    }
+    var rawValue: String {
+        switch self {
+        case .confirmed: "confirmed"
+        case .completed: "completed"
+        case .cancelled: "cancelled"
+        case .unknown(let value): value
+        }
+    }
+}
+
+enum ChatState: FormationStateEnum {
+    case scheduled, open, readOnly, closed, cancelled, unknown(String)
+    init(rawValue: String) {
+        switch rawValue {
+        case "scheduled": self = .scheduled
+        case "open": self = .open
+        case "read_only": self = .readOnly
+        case "closed": self = .closed
+        case "cancelled": self = .cancelled
+        default: self = .unknown(rawValue)
+        }
+    }
+    var rawValue: String {
+        switch self {
+        case .scheduled: "scheduled"
+        case .open: "open"
+        case .readOnly: "read_only"
+        case .closed: "closed"
+        case .cancelled: "cancelled"
+        case .unknown(let value): value
+        }
+    }
+}
+
+/// Participant-only venue. Coordinates are the check-in
+/// reference point only, never a matching input, and the
+/// worker clears them after settlement closes.
+struct MeetingVenue: Identifiable, Equatable, Sendable {
+    let venueId: UUID
+    var version: Int
+    var label: String
+    var latitude: Double
+    var longitude: Double
+    var id: UUID { venueId }
+}
+
+enum VenueDecision: FormationStateEnum {
+    case consent, reject, unknown(String)
+    init(rawValue: String) {
+        switch rawValue {
+        case "consent": self = .consent
+        case "reject": self = .reject
+        default: self = .unknown(rawValue)
+        }
+    }
+    var rawValue: String {
+        switch self {
+        case .consent: "consent"
+        case .reject: "reject"
+        case .unknown(let value): value
+        }
+    }
+}
+
+/// A proposed venue change. It activates only on unanimous
+/// explicit consent of all four participants (the proposer
+/// included; there is no auto-consent), and any rejection
+/// leaves the active venue untouched.
+struct PendingMeetingVenue: Equatable, Sendable {
+    var venue: MeetingVenue
+    var proposedByMe: Bool
+    var myDecision: VenueDecision?
+    var consentCount: Int
+    /// Four participants; the server activates at >= 4.
+    var consentTotal: Int = 4
+}
+
+struct MeetingParticipant: Identifiable, Equatable, Sendable {
+    var ref: String
+    var nickname: String?
+    var attendedAt: Date?
+    var id: String { ref }
+    var slot: String? {
+        switch ref {
+        case "opponent_a": "a"
+        case "opponent_b": "b"
+        default: nil
+        }
+    }
+}
+
+/// meeting_status projection. This is the only source of
+/// venue/pendingVenue and participant nicknames.
+struct MeetingDetail: Equatable, Sendable {
+    let applicationId: UUID
+    var status: MeetingState
+    var startsAt: Date
+    var endsAt: Date
+    var chatOpensAt: Date
+    var chatClosesAt: Date
+    var chatState: ChatState
+    var venue: MeetingVenue?
+    var pendingVenue: PendingMeetingVenue?
+    var participants: [MeetingParticipant]
+    var revision: Int
+
+    /// Venue set/change is judged server-side (confirmed
+    /// and before starts_at, no pair blocked); this only
+    /// gates the form. A pending change blocks a new
+    /// proposal (VENUE_CHANGE_CONSENT_REQUIRED).
+    func canProposeVenue(now: Date) -> Bool {
+        status == .confirmed && now < startsAt && pendingVenue == nil
+    }
+    func canDecideVenue(now: Date) -> Bool {
+        status == .confirmed && now < startsAt && pendingVenue != nil
+    }
+}
+
+// MARK: - Meeting-context report (.025 meeting_report)
+
+/// Evidence linkage kinds the server validates against this
+/// Meeting and the report target.
+enum MeetingReportContext: String, Equatable, Sendable {
+    case question, answer, chatMessage = "chat_message", meeting
+}
+
+struct MeetingReportResult: Equatable, Sendable {
+    let reportId: UUID
+    /// submitted / under_review / resolved / rejected as
+    /// projected; unknown values render as 접수됨 only when
+    /// the RPC itself succeeded.
+    var state: String
+    var createdAt: Date
 }
 
 /// Transient coordinates for one check-in tap. Sent once,
@@ -356,6 +585,14 @@ struct CheckInCoordinate: Equatable, Sendable {
 /// Every mutation takes the journal idempotency key from the
 /// store and forwards it unchanged.
 protocol MeetingService: Sendable {
+    func meetingDetail(applicationId: UUID) async throws -> MeetingDetail
+    func setVenue(applicationId: UUID, label: String,
+                  latitude: Double, longitude: Double,
+                  idempotencyKey: UUID) async throws -> MeetingDetail
+    func decideVenue(applicationId: UUID, venueId: UUID,
+                     decision: VenueDecision,
+                     idempotencyKey: UUID) async throws -> MeetingDetail
+
     func paymentStatus(applicationId: UUID) async throws -> PaymentStatus
     func createPaymentIntent(applicationId: UUID,
                              idempotencyKey: UUID) async throws -> PaymentIntentResult
@@ -365,20 +602,36 @@ protocol MeetingService: Sendable {
     func questions(applicationId: UUID) async throws -> QuestionList
     func sendQuestion(applicationId: UUID, recipientSlot: String, body: String,
                       idempotencyKey: UUID) async throws -> MeetingQuestion
-    func answerQuestion(applicationId: UUID, questionId: UUID, body: String,
+    func answerQuestion(applicationId: UUID, questionId: UUID,
+                        kind: AnswerKind, body: String?, mediaRef: String?,
                         idempotencyKey: UUID) async throws -> MeetingQuestion
     func deleteQuestion(applicationId: UUID, questionId: UUID,
                         idempotencyKey: UUID) async throws -> MeetingQuestion
+    func deleteAnswer(applicationId: UUID, answerId: UUID,
+                      idempotencyKey: UUID) async throws -> UUID
 
     func chat(applicationId: UUID, cursor: String?) async throws -> ChatList
     func sendChat(applicationId: UUID, body: String,
                   idempotencyKey: UUID) async throws -> ChatMessage
+    func deleteChat(applicationId: UUID, messageId: UUID,
+                    idempotencyKey: UUID) async throws -> UUID
 
     func attendance(applicationId: UUID) async throws -> AttendanceStatus
     func checkIn(applicationId: UUID, coordinate: CheckInCoordinate,
                  idempotencyKey: UUID) async throws -> CheckInResult
     func confirmCounterpart(applicationId: UUID, slot: String, attended: Bool,
                             idempotencyKey: UUID) async throws -> AttendanceStatus
+    /// Disputes my own provisional verdict inside the 48h
+    /// window; returns the refreshed attendance/settlement
+    /// projection. Never moves money.
+    func fileDispute(applicationId: UUID, statement: String?,
+                     idempotencyKey: UUID) async throws -> AttendanceStatus
+
+    func report(applicationId: UUID, targetSlot: String,
+                reason: FormationReportReason,
+                context: MeetingReportContext, contextRefId: UUID?,
+                statement: String?,
+                idempotencyKey: UUID) async throws -> MeetingReportResult
 }
 
 /// Fail-closed implementation for contexts without a server
@@ -387,18 +640,25 @@ protocol MeetingService: Sendable {
 /// through the server composition root.
 struct UnconnectedMeetingService: MeetingService {
     private func fail<T>() throws -> T { throw FormationFailure.generic }
+    func meetingDetail(applicationId: UUID) async throws -> MeetingDetail { try fail() }
+    func setVenue(applicationId: UUID, label: String, latitude: Double, longitude: Double, idempotencyKey: UUID) async throws -> MeetingDetail { try fail() }
+    func decideVenue(applicationId: UUID, venueId: UUID, decision: VenueDecision, idempotencyKey: UUID) async throws -> MeetingDetail { try fail() }
     func paymentStatus(applicationId: UUID) async throws -> PaymentStatus { try fail() }
     func createPaymentIntent(applicationId: UUID, idempotencyKey: UUID) async throws -> PaymentIntentResult { try fail() }
     func cancelMeeting(applicationId: UUID, idempotencyKey: UUID) async throws -> PaymentCancelResult { try fail() }
     func questions(applicationId: UUID) async throws -> QuestionList { try fail() }
     func sendQuestion(applicationId: UUID, recipientSlot: String, body: String, idempotencyKey: UUID) async throws -> MeetingQuestion { try fail() }
-    func answerQuestion(applicationId: UUID, questionId: UUID, body: String, idempotencyKey: UUID) async throws -> MeetingQuestion { try fail() }
+    func answerQuestion(applicationId: UUID, questionId: UUID, kind: AnswerKind, body: String?, mediaRef: String?, idempotencyKey: UUID) async throws -> MeetingQuestion { try fail() }
     func deleteQuestion(applicationId: UUID, questionId: UUID, idempotencyKey: UUID) async throws -> MeetingQuestion { try fail() }
+    func deleteAnswer(applicationId: UUID, answerId: UUID, idempotencyKey: UUID) async throws -> UUID { try fail() }
     func chat(applicationId: UUID, cursor: String?) async throws -> ChatList { try fail() }
     func sendChat(applicationId: UUID, body: String, idempotencyKey: UUID) async throws -> ChatMessage { try fail() }
+    func deleteChat(applicationId: UUID, messageId: UUID, idempotencyKey: UUID) async throws -> UUID { try fail() }
     func attendance(applicationId: UUID) async throws -> AttendanceStatus { try fail() }
     func checkIn(applicationId: UUID, coordinate: CheckInCoordinate, idempotencyKey: UUID) async throws -> CheckInResult { try fail() }
     func confirmCounterpart(applicationId: UUID, slot: String, attended: Bool, idempotencyKey: UUID) async throws -> AttendanceStatus { try fail() }
+    func fileDispute(applicationId: UUID, statement: String?, idempotencyKey: UUID) async throws -> AttendanceStatus { try fail() }
+    func report(applicationId: UUID, targetSlot: String, reason: FormationReportReason, context: MeetingReportContext, contextRefId: UUID?, statement: String?, idempotencyKey: UUID) async throws -> MeetingReportResult { try fail() }
 }
 
 enum MeetingBuild {

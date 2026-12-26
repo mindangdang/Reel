@@ -10,11 +10,84 @@ import Foundation
 // screen state reachable.
 
 actor DemoMeetingService: MeetingService {
+    private var details: [UUID: MeetingDetail] = [:]
     private var payments: [UUID: PaymentStatus] = [:]
     private var questionLists: [UUID: QuestionList] = [:]
     private var chats: [UUID: ChatList] = [:]
     private var attendances: [UUID: AttendanceStatus] = [:]
     private var receipts: [UUID: UUID] = [:]
+
+    private func seedDetail(_ applicationId: UUID) -> MeetingDetail {
+        if let existing = details[applicationId] { return existing }
+        let now = Date()
+        let seeded = MeetingDetail(
+            applicationId: applicationId, status: .confirmed,
+            startsAt: now.addingTimeInterval(3 * 24 * 3600),
+            endsAt: now.addingTimeInterval(3 * 24 * 3600 + 3 * 3600),
+            chatOpensAt: now.addingTimeInterval(3 * 24 * 3600 - 6 * 3600),
+            chatClosesAt: now.addingTimeInterval(3 * 24 * 3600 + 3 * 3600),
+            chatState: .scheduled, venue: nil, pendingVenue: nil,
+            participants: [
+                MeetingParticipant(ref: "me", nickname: "나", attendedAt: nil),
+                MeetingParticipant(ref: "teammate", nickname: "동료", attendedAt: nil),
+                MeetingParticipant(ref: "opponent_a", nickname: "상대 1", attendedAt: nil),
+                MeetingParticipant(ref: "opponent_b", nickname: "상대 2", attendedAt: nil),
+            ],
+            revision: 1)
+        details[applicationId] = seeded
+        return seeded
+    }
+
+    func meetingDetail(applicationId: UUID) async throws -> MeetingDetail {
+        seedDetail(applicationId)
+    }
+
+    func setVenue(applicationId: UUID, label: String,
+                  latitude: Double, longitude: Double,
+                  idempotencyKey: UUID) async throws -> MeetingDetail {
+        var detail = seedDetail(applicationId)
+        guard detail.pendingVenue == nil else {
+            throw FormationFailure.invalidState
+        }
+        let venue = MeetingVenue(
+            venueId: UUID(), version: (detail.venue?.version ?? 0) + 1,
+            label: label, latitude: latitude, longitude: longitude)
+        if detail.venue == nil {
+            detail.venue = venue
+        } else {
+            detail.pendingVenue = PendingMeetingVenue(
+                venue: venue, proposedByMe: true,
+                myDecision: nil, consentCount: 0)
+        }
+        detail.revision += 1
+        details[applicationId] = detail
+        return detail
+    }
+
+    func decideVenue(applicationId: UUID, venueId: UUID,
+                     decision: VenueDecision,
+                     idempotencyKey: UUID) async throws -> MeetingDetail {
+        var detail = seedDetail(applicationId)
+        guard var pending = detail.pendingVenue,
+              pending.venue.venueId == venueId else {
+            throw FormationFailure.invalidState
+        }
+        if decision == .reject {
+            detail.pendingVenue = nil
+        } else {
+            // Fixture only: my consent is recorded; activation
+            // still needs the other three participants, which
+            // the demo never fabricates.
+            if pending.myDecision != .consent {
+                pending.consentCount += 1
+            }
+            pending.myDecision = .consent
+            detail.pendingVenue = pending
+        }
+        detail.revision += 1
+        details[applicationId] = detail
+        return detail
+    }
 
     private func seedPayment(_ applicationId: UUID) -> PaymentStatus {
         if let existing = payments[applicationId] { return existing }
@@ -115,7 +188,8 @@ actor DemoMeetingService: MeetingService {
         return question
     }
 
-    func answerQuestion(applicationId: UUID, questionId: UUID, body: String,
+    func answerQuestion(applicationId: UUID, questionId: UUID,
+                        kind: AnswerKind, body: String?, mediaRef: String?,
                         idempotencyKey: UUID) async throws -> MeetingQuestion {
         var list = seedQuestions(applicationId)
         guard let index = list.questions.firstIndex(where: { $0.id == questionId }),
@@ -123,10 +197,25 @@ actor DemoMeetingService: MeetingService {
             throw FormationFailure.invalidState
         }
         list.questions[index].answer = MeetingAnswer(
-            answerId: UUID(), body: body, createdAt: Date())
+            answerId: UUID(), kind: kind, body: body,
+            mediaRef: mediaRef, createdAt: Date())
         list.questions[index].state = .answered
         questionLists[applicationId] = list
         return list.questions[index]
+    }
+
+    func deleteAnswer(applicationId: UUID, answerId: UUID,
+                      idempotencyKey: UUID) async throws -> UUID {
+        var list = seedQuestions(applicationId)
+        guard let index = list.questions.firstIndex(
+            where: { $0.answer?.answerId == answerId }) else {
+            throw FormationFailure.unavailable
+        }
+        list.questions[index].answer?.body = nil
+        list.questions[index].answer?.mediaRef = nil
+        list.questions[index].answer?.deleted = true
+        questionLists[applicationId] = list
+        return answerId
     }
 
     func deleteQuestion(applicationId: UUID, questionId: UUID,
@@ -168,6 +257,19 @@ actor DemoMeetingService: MeetingService {
         return message
     }
 
+    func deleteChat(applicationId: UUID, messageId: UUID,
+                    idempotencyKey: UUID) async throws -> UUID {
+        var chat = seedChat(applicationId)
+        guard let index = chat.messages.firstIndex(
+            where: { $0.id == messageId }) else {
+            throw FormationFailure.unavailable
+        }
+        chat.messages[index].body = nil
+        chat.messages[index].deleted = true
+        chats[applicationId] = chat
+        return messageId
+    }
+
     private func seedAttendance(_ applicationId: UUID) -> AttendanceStatus {
         if let existing = attendances[applicationId] { return existing }
         let now = Date()
@@ -181,7 +283,14 @@ actor DemoMeetingService: MeetingService {
                                       state: .pending, myConfirmation: nil),
                 CounterpartAttendance(slot: "b", nickname: "상대 2",
                                       state: .pending, myConfirmation: nil),
-            ])
+            ],
+            settlement: SettlementProjection(
+                status: "held_external_review",
+                reasonCode: "attendance_adjudication",
+                disputeDeadlineAt: now.addingTimeInterval(48 * 3600),
+                reviewDeadlineAt: now.addingTimeInterval(7 * 24 * 3600),
+                victimDistribution: "equal_split_victim_team",
+                faultRef: "me", myObligationStatus: .held))
         attendances[applicationId] = seeded
         return seeded
     }
@@ -208,6 +317,25 @@ actor DemoMeetingService: MeetingService {
         }
         attendances[applicationId] = attendance
         return attendance
+    }
+
+    func fileDispute(applicationId: UUID, statement: String?,
+                     idempotencyKey: UUID) async throws -> AttendanceStatus {
+        var attendance = seedAttendance(applicationId)
+        guard attendance.settlement?.canFileDispute(now: Date()) == true
+        else { throw FormationFailure.invalidState }
+        attendance.myState = .disputed
+        attendances[applicationId] = attendance
+        return attendance
+    }
+
+    func report(applicationId: UUID, targetSlot: String,
+                reason: FormationReportReason,
+                context: MeetingReportContext, contextRefId: UUID?,
+                statement: String?,
+                idempotencyKey: UUID) async throws -> MeetingReportResult {
+        MeetingReportResult(reportId: UUID(), state: "submitted",
+                            createdAt: Date())
     }
 }
 #endif
