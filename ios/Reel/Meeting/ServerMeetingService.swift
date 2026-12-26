@@ -726,7 +726,7 @@ struct ServerMeetingService: MeetingService {
                        p_reason_code: reason.rawValue,
                        p_context_kind: FormationNullable(context.rawValue),
                        p_context_ref_id: FormationNullable(
-                           contextRefId.map(id)),
+                           contextRefId.map { id($0) }),
                        p_statement: FormationNullable(statement)),
             key: idempotencyKey, ReportDTO.self)
         return MeetingReportResult(reportId: dto.report.reportId,

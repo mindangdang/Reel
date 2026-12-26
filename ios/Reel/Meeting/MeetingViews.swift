@@ -318,9 +318,9 @@ struct ServerMeetingView: View {
 
     // MARK: Venue (S3-A, meeting_venue_set/decide)
 
-    @ViewBuilder private var venueCard: some View {
+    private var venueCard: some View {
         let section = flow.detail(applicationId: applicationId)
-        formationCard {
+        return formationCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(tr("만남 장소")).font(.headline)
@@ -576,8 +576,8 @@ struct ServerMeetingView: View {
     // MARK: Settlement status (S3-A, consume-only)
 
     @ViewBuilder private var settlementCard: some View {
-        let section = flow.attendance(applicationId: applicationId)
-        if let settlement = section.value?.settlement {
+        if let settlement = flow.attendance(applicationId: applicationId)
+            .value?.settlement {
             formationCard {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
