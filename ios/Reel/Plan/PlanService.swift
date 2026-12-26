@@ -239,6 +239,11 @@ struct DiscoveryMember: Identifiable, Equatable, Sendable {
     var intro: String?
     var interestLabels: [String]
     var photos: [DiscoveryPhoto]
+    /// Opaque opponent slot ("a"/"b") on Application
+    /// projections, for slot-addressed Sprint 2 actions
+    /// (question recipient, attendance confirmation). Nil on
+    /// Discovery cards, which have no such relation yet.
+    var slot: String? = nil
 }
 
 struct DiscoveryCard: Identifiable, Equatable, Sendable {
@@ -297,7 +302,7 @@ struct DiscoveryPage: Equatable, Sendable {
 // MARK: - Application / Consent / Reservation projection
 
 enum ApplicationStatus: FormationStateEnum, Equatable, Hashable {
-    case applied, consenting, consentComplete, paymentPending, confirmed
+    case applied, consenting, consentComplete, paymentPending, confirmed, cancelled
     case reconsentRequired
     case declined, withdrawn, expired, invalidated, paymentFailed, ended
     case unknown(String)
@@ -308,6 +313,7 @@ enum ApplicationStatus: FormationStateEnum, Equatable, Hashable {
         case "consent_complete": self = .consentComplete
         case "payment_pending": self = .paymentPending
         case "confirmed": self = .confirmed
+        case "cancelled": self = .cancelled
         case "reconsent_required": self = .reconsentRequired
         case "declined": self = .declined
         case "withdrawn": self = .withdrawn
@@ -325,6 +331,7 @@ enum ApplicationStatus: FormationStateEnum, Equatable, Hashable {
         case .consentComplete: "consent_complete"
         case .paymentPending: "payment_pending"
         case .confirmed: "confirmed"
+        case .cancelled: "cancelled"
         case .reconsentRequired: "reconsent_required"
         case .declined: "declined"
         case .withdrawn: "withdrawn"
@@ -337,7 +344,7 @@ enum ApplicationStatus: FormationStateEnum, Equatable, Hashable {
     }
     var isEnded: Bool {
         switch self {
-        case .declined, .withdrawn, .expired, .invalidated, .paymentFailed, .ended: true
+        case .declined, .withdrawn, .expired, .invalidated, .paymentFailed, .ended, .cancelled: true
         default: false
         }
     }

@@ -38,6 +38,7 @@ extension ApplicationStatus {
         case .consentComplete: tr("동의 완료 · 자리 확인 중")
         case .paymentPending: tr("임시 예약 · 결제 대기")
         case .confirmed: tr("미팅 확정")
+        case .cancelled: tr("미팅 취소됨")
         case .reconsentRequired: tr("조건이 바뀌어 다시 동의가 필요해요")
         case .declined, .withdrawn, .expired, .invalidated, .paymentFailed, .ended:
             tr("마무리됐어요")

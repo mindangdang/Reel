@@ -148,6 +148,11 @@ struct ServerApplicationDetailView: View {
                 if detail.reservation != nil || detail.summary.status == .paymentPending {
                     reservationCard(detail)
                 }
+                if detail.summary.status == .paymentPending
+                    || detail.summary.status == .confirmed
+                    || detail.summary.status == .cancelled {
+                    meetingCard(detail)
+                }
                 if detail.summary.status.isActive {
                     actionCard(detail)
                 }
@@ -237,6 +242,8 @@ struct ServerApplicationDetailView: View {
             tr("임시 예약이 잡혔어요. 아직 미팅이 확정된 건 아니에요.")
         case .confirmed:
             tr("미팅이 확정됐어요.")
+        case .cancelled:
+            tr("미팅이 취소됐어요. 환불 상태는 미팅 화면에서 확인할 수 있어요.")
         case .reconsentRequired:
             tr("약속 조건이 바뀌었어요. 약속이 다시 공개된 뒤 새 조건에 동의할 수 있어요.")
         case .declined, .withdrawn, .expired, .invalidated, .paymentFailed, .ended:
@@ -376,6 +383,36 @@ struct ServerApplicationDetailView: View {
         }
     }
 
+    private func meetingCard(_ detail: ApplicationDetail) -> some View {
+        NavigationLink {
+            ServerMeetingView(store: store, teamId: teamId,
+                              applicationId: detail.id)
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(detail.summary.status == .confirmed
+                         ? tr("확정된 미팅") : tr("결제 · 미팅"))
+                        .font(.headline)
+                    Text(detail.summary.status == .paymentPending
+                         ? tr("방지금 결제와 참가자 진행 상황을 확인해요.")
+                         : tr("질문, 채팅, 출석과 환불 상태를 확인해요."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(16)
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .foregroundStyle(.primary)
+            .background(Color.primary.opacity(0.05),
+                        in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
     @ViewBuilder private func actionCard(_ detail: ApplicationDetail) -> some View {
         formationCard {
             VStack(alignment: .leading, spacing: 8) {
@@ -397,7 +434,7 @@ struct ServerApplicationDetailView: View {
                     .disabled(flow.isBusy(PlanFlowStore.Slot.consent(detail)))
                 }
                 if detail.summary.status == .paymentPending {
-                    Text(tr("결제 대기 중에는 신청을 거절·철회할 수 없어요. 기한이 지나면 자동으로 마무리돼요."))
+                    Text(tr("결제와 취소는 미팅 화면에서 진행해요. 기한이 지나면 임시 예약이 해제돼요."))
                         .font(.footnote).foregroundStyle(.secondary)
                 } else {
                     HStack(spacing: 4) {

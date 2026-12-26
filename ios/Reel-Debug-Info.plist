@@ -7,6 +7,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>미팅 출석 체크인 때만 현재 위치를 확인해요. 원본 좌표는 저장하지 않아요.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
