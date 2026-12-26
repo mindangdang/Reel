@@ -725,6 +725,32 @@ check('payment_pending cancel refunds paid in full', () => {
                'refunded');
 });
 
+check('late success of failed attempt and approval of unknown retry', () => {
+  const left = makePairPlan();
+  const right = makePairPlan();
+  const {app} = applyAndConsent(left, right, left.plan.planId, right.plan.planId);
+  const first = intentCreate(left.a, app.applicationId);
+  ingest('payment.failed', {intentId: first.intentId, failureCode: 'card_declined'});
+  const retry = intentCreate(left.a, app.applicationId);
+  ingest('payment.unknown', {intentId: retry.intentId});
+  const approveAttempt = intent => ingest('payment.approved', {
+    intentId: intent.intentId, providerPaymentRef: 'fake-pay-' + randomUUID(),
+    amountKrw: 10000, currency: 'KRW', approvedAt: new Date().toISOString(),
+  });
+  assert.equal(approveAttempt(first).resultCode, 'obligation_paid');
+  assert.equal(payStatus(left.a, app.applicationId).myIntent.status, 'unknown');
+  assert.equal(approveAttempt(retry).resultCode, 'duplicate_approval_refund_created');
+  const status = payStatus(left.a, app.applicationId);
+  assert.equal(status.myObligation.status, 'paid');
+  assert.equal(status.myIntent.status, 'succeeded');
+  assert.equal(status.myIntent.failureCode, null);
+  assert.equal(refundCount(app.applicationId, 'requested'), '1');
+  const duplicate = claimRefunds(1)[0];
+  assert.equal(duplicate.reasonCode, 'duplicate_approval');
+  assert.equal(settleRefund(duplicate).resultCode, 'refund_succeeded');
+  assert.equal(obligationState(app.applicationId, left.a.id), 'paid');
+});
+
 check('grants: ingest/claim service-only, intent auth-only', () => {
   const priv = (role, fn) => bool(
     `select has_function_privilege('${role}', '${fn}', 'EXECUTE')`);
