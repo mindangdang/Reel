@@ -334,6 +334,59 @@ struct FoundationAPIClient: Sendable {
         return (data, http.value(forHTTPHeaderField: "x-photo-kind"))
     }
 
+    /// Daily-share answer media Edge (.029, S3-E): POST uploads
+    /// the reserved PNG, GET reads committed bytes. The Edge
+    /// re-authorizes the question-party predicate before and
+    /// after moving bytes; every authorization failure is the
+    /// same RESOURCE_NOT_FOUND (no existence oracle).
+    func answerMediaEdge(queryItems: [URLQueryItem], png: Data?,
+                         bearer: String) async throws -> Data {
+        guard bearer.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil,
+              var components = URLComponents(url: environment.baseURL.appendingPathComponent("functions/v1/answer-media"), resolvingAgainstBaseURL: false)
+        else { throw FoundationAPIError.authentication }
+        components.queryItems = queryItems
+        guard let url = components.url else { throw FoundationAPIError.configuration }
+        var request = URLRequest(url: url)
+        request.httpMethod = png == nil ? "GET" : "POST"
+        request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+        request.setValue(environment.publicKey, forHTTPHeaderField: "apikey")
+        request.setValue("image/png", forHTTPHeaderField: "Content-Type")
+        request.httpBody = png
+        let data: Data
+        let raw: URLResponse
+        do {
+            try Task.checkCancellation()
+            (data, raw) = try await transport(request)
+            try Task.checkCancellation()
+        } catch is CancellationError { throw CancellationError() }
+        catch let error as URLError where error.code == .cancelled { throw CancellationError() }
+        catch { throw FoundationAPIError.transientTransport }
+        guard let http = raw as? HTTPURLResponse else { throw FoundationAPIError.invalidResponse }
+        if let error = try? FoundationJSON.decoder().decode(FoundationEnvelopeError.self, from: data) {
+            let code = Self.safeCode(error.error.code)
+            let status = Self.logicalStatus(code, fallback: http.statusCode)
+            if let seconds = error.error.retryAfterSeconds {
+                throw FoundationAPIError.retryAfter(code: code, status: status, seconds: max(seconds, 1))
+            }
+            throw FoundationAPIError.server(code: code, status: status)
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw FoundationAPIError.server(
+                code: http.statusCode == 401 ? "UNAUTHENTICATED" : "RESOURCE_NOT_FOUND",
+                status: http.statusCode)
+        }
+        if png != nil {
+            struct Upload: Decodable { let uploaded: Bool }
+            guard let result = try? FoundationJSON.decoder().decode(FoundationData<Upload>.self, from: data), result.data.uploaded
+            else { throw FoundationAPIError.invalidResponse }
+            return Data()
+        }
+        guard http.value(forHTTPHeaderField: "Content-Type") == "image/png",
+              data.count <= 5 * 1024 * 1024, data.starts(with: [137,80,78,71,13,10,26,10])
+        else { throw FoundationAPIError.invalidResponse }
+        return data
+    }
+
     private static func logicalStatus(_ code: String, fallback: Int) -> Int {
         switch code {
         case "UNAUTHENTICATED", "SESSION_EXPIRED": 401
@@ -344,7 +397,10 @@ struct FoundationAPIClient: Sendable {
              "INVITE_ALREADY_RESPONDED", "TEAM_LIMIT_REACHED", "DUPLICATE_TEAM", "DUPLICATE_REQUEST", "ALREADY_SELECTED",
              "TERMS_CHANGED", "QUOTA_EXCEEDED", "RESERVATION_CONFLICT", "PLAN_LIMIT_REACHED",
              "PAYMENT_DEADLINE_PASSED", "PAYMENT_ALREADY_PAID", "PAYMENT_INTENT_ACTIVE",
-             "QUESTION_QUOTA_EXCEEDED", "ANSWER_ALREADY_EXISTS", "CHAT_NOT_OPEN", "CHECKIN_WINDOW_CLOSED": 409
+             "QUESTION_QUOTA_EXCEEDED", "ANSWER_ALREADY_EXISTS", "CHAT_NOT_OPEN", "CHECKIN_WINDOW_CLOSED",
+             "VENUE_CHANGE_CONSENT_REQUIRED", "DISPUTE_WINDOW_CLOSED",
+             "INTEREST_NOT_OPEN", "AFTER_NOT_ELIGIBLE",
+             "GROUP_RETENTION_CLOSED", "REUNION_NOT_ELIGIBLE": 409
         case "INVITE_INVALID": 404
         case "INVITE_EXPIRED": 410
         case "RATE_LIMITED", "INVITE_RESEND_TOO_SOON": 429
@@ -369,7 +425,10 @@ struct FoundationAPIClient: Sendable {
                      "TEAM_LIMIT_REACHED", "DUPLICATE_TEAM", "DUPLICATE_REQUEST", "ALREADY_SELECTED",
                      "TERMS_CHANGED", "QUOTA_EXCEEDED", "RESERVATION_CONFLICT", "PLAN_LIMIT_REACHED",
                      "PAYMENT_DEADLINE_PASSED", "PAYMENT_ALREADY_PAID", "PAYMENT_INTENT_ACTIVE",
-                     "QUESTION_QUOTA_EXCEEDED", "ANSWER_ALREADY_EXISTS", "CHAT_NOT_OPEN", "CHECKIN_WINDOW_CLOSED"]
+                     "QUESTION_QUOTA_EXCEEDED", "ANSWER_ALREADY_EXISTS", "CHAT_NOT_OPEN", "CHECKIN_WINDOW_CLOSED",
+                     "VENUE_CHANGE_CONSENT_REQUIRED", "DISPUTE_WINDOW_CLOSED",
+                     "INTEREST_NOT_OPEN", "AFTER_NOT_ELIGIBLE",
+                     "GROUP_RETENTION_CLOSED", "REUNION_NOT_ELIGIBLE"]
         return known.contains(code) ? code : nil
     }
 }

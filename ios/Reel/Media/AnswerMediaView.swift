@@ -10,9 +10,11 @@ struct AnswerMediaView: View {
     let key: AnswerMediaKey
     @State private var store: AnswerMediaStore
 
-    init(key: AnswerMediaKey, service: AnswerMediaService) {
+    init(key: AnswerMediaKey, service: AnswerMediaService,
+         cache: AnswerMediaCache = AnswerMediaCache()) {
         self.key = key
-        _store = State(initialValue: AnswerMediaStore(service: service))
+        _store = State(initialValue: AnswerMediaStore(
+            service: service, cache: cache))
     }
 
     var body: some View {
