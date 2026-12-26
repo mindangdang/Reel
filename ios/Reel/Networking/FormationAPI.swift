@@ -230,6 +230,12 @@ enum InboxDestinationKind: FormationStateEnum, Equatable, Hashable {
     /// Plan or Application identity; consent/reservation/meeting
     /// events also land on the Application screen.
     case plan, application, consent, reservation, meeting
+    /// Sprint 3 aggregates (.029): question/venue/interest/
+    /// after/payment/settlement destinationId is the
+    /// Application identity; group is the Group identity and
+    /// reunion the proposal identity.
+    case question, venue, interest, after
+    case payment, settlement, group, reunion
     case unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -241,6 +247,14 @@ enum InboxDestinationKind: FormationStateEnum, Equatable, Hashable {
         case "consent": self = .consent
         case "reservation": self = .reservation
         case "meeting": self = .meeting
+        case "question": self = .question
+        case "venue": self = .venue
+        case "interest": self = .interest
+        case "after": self = .after
+        case "payment": self = .payment
+        case "settlement": self = .settlement
+        case "group": self = .group
+        case "reunion": self = .reunion
         default: self = .unknown(rawValue)
         }
     }
@@ -249,12 +263,18 @@ enum InboxDestinationKind: FormationStateEnum, Equatable, Hashable {
         case .invitation: "invitation"; case .invitationBatch: "invitation_batch"
         case .team: "team"; case .plan: "plan"; case .application: "application"
         case .consent: "consent"; case .reservation: "reservation"
-        case .meeting: "meeting"; case .unknown(let v): v
+        case .meeting: "meeting"
+        case .question: "question"; case .venue: "venue"
+        case .interest: "interest"; case .after: "after"
+        case .payment: "payment"; case .settlement: "settlement"
+        case .group: "group"; case .reunion: "reunion"
+        case .unknown(let v): v
         }
     }
     var isApplicationDestination: Bool {
         switch self {
-        case .application, .consent, .reservation, .meeting: true
+        case .application, .consent, .reservation, .meeting,
+             .question, .venue, .payment, .settlement: true
         default: false
         }
     }
@@ -845,7 +865,10 @@ enum FormationFailure: Error, Equatable, Sendable {
             case "PAYMENT_DEADLINE_PASSED": self = .paymentDeadlinePassed
             case "PAYMENT_ALREADY_PAID": self = .paymentAlreadyPaid
             case "PAYMENT_INTENT_ACTIVE": self = .paymentIntentActive
-            case "QUESTION_QUOTA_EXCEEDED", "ANSWER_ALREADY_EXISTS", "CHAT_NOT_OPEN", "CHECKIN_WINDOW_CLOSED":
+            case "QUESTION_QUOTA_EXCEEDED", "ANSWER_ALREADY_EXISTS", "CHAT_NOT_OPEN", "CHECKIN_WINDOW_CLOSED",
+                 "VENUE_CHANGE_CONSENT_REQUIRED", "DISPUTE_WINDOW_CLOSED",
+                 "INTEREST_NOT_OPEN", "AFTER_NOT_ELIGIBLE",
+                 "GROUP_RETENTION_CLOSED", "REUNION_NOT_ELIGIBLE":
                 self = .invalidState
             case "PASS_REQUIRED", "FACE_VERIFICATION_REQUIRED", "CANDIDATE_PHOTO_DISCLOSURE_REQUIRED",
                  "CONSENT_REQUIRED", "PHOTO_REQUIRED": self = .forbidden
@@ -1011,6 +1034,21 @@ struct FormationAPI: Sendable {
     }
 
     func meetingMutate<Body: Encodable, Response: Decodable>(
+        _ name: String, _ body: Body, key: UUID, _ type: Response.Type
+    ) async throws -> Response {
+        try await mutate(name, body, key: key, type)
+    }
+
+    /// Sprint 3 Group/Reunion RPCs (.028, handoff 16): same
+    /// envelope, journal key forwarding, and error mapping as
+    /// Formation/Plan/Meeting; DTOs live in ServerGroupService.
+    func groupRead<Body: Encodable, Response: Decodable>(
+        _ name: String, _ body: Body, _ type: Response.Type
+    ) async throws -> Response {
+        try await read(name, body, type)
+    }
+
+    func groupMutate<Body: Encodable, Response: Decodable>(
         _ name: String, _ body: Body, key: UUID, _ type: Response.Type
     ) async throws -> Response {
         try await mutate(name, body, key: key, type)
@@ -1317,6 +1355,45 @@ struct FormationAPI: Sendable {
     func markInboxRead(eventId: UUID) async throws -> FormationMarkReadResult {
         try await read("formation_inbox_mark_read", MarkReadBody(p_event_id: eventId),
                        FormationMarkReadResult.self)
+    }
+
+    // Daily-share answer media (.029): reserve is an RPC;
+    // upload/read go through the re-authorizing Edge relay.
+    private struct AnswerMediaReserveBody: Encodable {
+        let p_application_id: UUID
+        let p_question_id: UUID
+    }
+    func answerMediaReserve(applicationId: UUID, questionId: UUID,
+                            idempotencyKey: UUID) async throws -> AnswerMediaReservation {
+        try await mutate("answer_media_reserve",
+                         AnswerMediaReserveBody(p_application_id: applicationId,
+                                                p_question_id: questionId),
+                         key: idempotencyKey, AnswerMediaReservation.self)
+    }
+
+    func answerMediaUpload(applicationId: UUID, questionId: UUID,
+                           mediaId: UUID, pngData: Data) async throws {
+        _ = try await client.answerMediaEdge(
+            queryItems: Self.answerMediaQuery(applicationId, questionId, mediaId),
+            png: pngData, bearer: try await tokenProvider())
+    }
+
+    func answerMediaFetch(applicationId: UUID, questionId: UUID,
+                          mediaId: UUID) async throws -> Data {
+        try await client.answerMediaEdge(
+            queryItems: Self.answerMediaQuery(applicationId, questionId, mediaId),
+            png: nil, bearer: try await tokenProvider())
+    }
+
+    private static func answerMediaQuery(
+        _ applicationId: UUID, _ questionId: UUID, _ mediaId: UUID
+    ) -> [URLQueryItem] {
+        [URLQueryItem(name: "applicationId",
+                      value: applicationId.uuidString.lowercased()),
+         URLQueryItem(name: "questionId",
+                      value: questionId.uuidString.lowercased()),
+         URLQueryItem(name: "mediaId",
+                      value: mediaId.uuidString.lowercased())]
     }
 
     // Relation profile photo bytes (Edge re-authorizes every read).
