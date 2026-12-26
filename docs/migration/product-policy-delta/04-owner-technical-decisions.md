@@ -199,6 +199,32 @@ D-2 Reservation/worker/cascade(.021)이며 S1-A~F 전체를 Muse가
 담당한다. API 계약 handoff는
 [p0-b/13-sprint1-api-handoff.md](p0-b/13-sprint1-api-handoff.md).
 
+## 0.4 Sprint 2 Owner 결정 레지스트리 (2026-12-26)
+
+> Sprint 2(S2-A 결제 기반 `.024`, PR #129) 후속 S2-C/D 미팅
+> 라이프사이클 구현 착수 시 Owner가 승인한 결정 7개다.
+> §0~§0.2의 승인 50개, §0.3의 Sprint 1 결정 11개와 번호를
+> 섞지 않는다. 별도 정책 전용 PR 없이 구현 PR(stacked,
+> `.025_sprint2_meeting_lifecycle`)에 기록한다. 이 결정으로
+> Sprint 1 결정 4의 지연 PG 승인 처분 미해결 항목과
+> P0-D 동결 제외 중 취소 단위·venue 권한이 해소됐다.
+> 피해자 지급 활성화는 여전히 법률·PG 검토 전 금지다
+> (PP-OD-05 EXTERNAL_REVIEW_PENDING 유지).
+
+| # | 확정 정책 | 상태 |
+|---|---|---|
+| 1 | 지연 승인: provider `approved_at <= payment_deadline`이면 webhook 도착이 늦어도 유효하다. 기한 초과 승인 또는 신청 종료 후 도착한 승인은 전액 환불하고 확정을 부활시키지 않는다. | APPROVED |
+| 2 | 개인 취소는 Meeting 전체를 취소한다. 귀책 후보는 취소한 개인뿐이며 나머지 전원은 전액 환불한다. | APPROVED |
+| 3 | 출석 체크인 창은 시작 −30분~+30분, 반경 200m, GPS 정확도 100m 초과는 inconclusive(불참 증거 아님). Venue는 최초 누구나 설정 가능하고 변경은 전원 재동의가 필요하다. GPS 원본 좌표는 저장하지 않는다. | APPROVED |
+| 4 | 이의제기는 잠정 판정 통지 후 48시간, 운영 심사는 7일 이내. 미응답은 동의로 간주하지 않는다. 참석자는 정산 시 즉시 환불하고 귀책 후보는 held로 둔다. | APPROVED |
+| 5 | 질문 삭제 시 쿼터는 복원하지 않는다. 답변 수정은 불가하고 삭제 본문은 tombstone 처리한다(신고 증거는 운영자 측 보존). | APPROVED |
+| 6 | 그룹 채팅은 종료 후 7일 열람 가능하고 90일 후 삭제한다. 신고 증거는 보존한다. | APPROVED |
+| 7 | 피해자 보상은 `held_external_review`로 유지한다. 분배는 피해팀 균등으로 사전 결정해 기록만 하고 지급 line은 생성하지 않는다. | APPROVED (지급 활성화는 EXTERNAL_REVIEW_PENDING) |
+
+구현 위치는
+[p0-b/15-sprint2-meeting-handoff.md](p0-b/15-sprint2-meeting-handoff.md)를
+따른다.
+
 ## 1. Owner Decisions (PP-OD-01~26, 항목별 이력과 P0-A.1 상태)
 
 ### PP-OD-01. 방지금 단위: 개인별 vs 팀별

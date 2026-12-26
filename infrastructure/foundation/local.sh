@@ -325,6 +325,20 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.payment_obligation') is not null and to_regclass('reel_private.payment_intent') is not null and to_regclass('reel_private.provider_event_inbox') is not null and to_regclass('reel_private.payment_refund') is not null and to_regclass('reel_private.settlement_case') is not null and to_regclass('reel_private.reconciliation_case') is not null and (select count(*) from reel_private.user_account where id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'))=2 and has_function_privilege('authenticated','public.payment_intent_create(uuid,uuid)','EXECUTE') and has_function_privilege('service_role','public.payment_provider_event_ingest(text,text,text,jsonb)','EXECUTE') and not has_function_privilege('authenticated','public.payment_provider_event_ingest(text,text,text,jsonb)','EXECUTE') and not has_function_privilege('authenticated','reel_private.payment_maybe_confirm(uuid)','EXECUTE')")" == t ]] || exit 1
     "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); commit;"
     ;;
+  upgrade-sprint2-meeting)
+    # Sprint 2 S2-C/D Meeting Lifecycle (.025) is the immediate
+    # successor of the S2-A payment foundation (.024). Seed a
+    # pre-.025 account pair, upgrade, prove the meeting
+    # aggregates and RPC grants exist with operator paths
+    # service-only, then remove only the fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612260024
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.payment_obligation') is not null and to_regclass('reel_private.meeting') is null")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('a1111111-1111-4111-8111-111111111111'),('a2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('a1111111-1111-4111-8111-111111111111',true),('a2222222-2222-4222-8222-222222222222',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.meeting') is not null and to_regclass('reel_private.meeting_question') is not null and to_regclass('reel_private.meeting_chat_message') is not null and to_regclass('reel_private.attendance_adjudication') is not null and to_regclass('reel_private.meeting_interest') is not null and to_regclass('reel_private.friendship') is not null and (select count(*) from reel_private.user_account where id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'))=2 and has_function_privilege('authenticated','public.meeting_question_send(uuid,text,text,uuid)','EXECUTE') and has_function_privilege('service_role','public.meeting_worker_run(integer)','EXECUTE') and not has_function_privilege('authenticated','public.meeting_worker_run(integer)','EXECUTE') and not has_function_privilege('authenticated','reel_private.settlement_open(reel_private.meeting)','EXECUTE')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('a1111111-1111-4111-8111-111111111111','a2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
@@ -336,14 +350,14 @@ case "${1:-}" in
     # the CI job timeout as steps accumulated, and each step's reset
     # already isolates it from the previous step's cleanup. `set -e`
     # stops at the first failing step and propagates its exit code.
-    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment; do
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
       echo "=== formation upgrade PASS: $step ==="
     done
     echo "=== formation upgrade full suite after final step ==="
     bash "$PWD/local.sh" test
-    echo "formation upgrades PASS (14/14)"
+    echo "formation upgrades PASS (15/15)"
     ;;
   stop) "${cli[@]}" stop ;;
   test)
@@ -416,12 +430,21 @@ case "${1:-}" in
     # for the same fixture reason; it confirms and cancels its
     # own meetings and drains its own refund claims.
     node tests/payment-db.mjs
+    # Sprint 2 S2-C/D Meeting Lifecycle (.025) after payment
+    # for the same fixture reason; it confirms, completes and
+    # settles its own meetings and drains its own refunds.
+    node tests/meeting-db.mjs
     # Sprint 1 S1-F integration journey after D-2 for the same
     # fixture reason; RPC journey signup-to-tentative-reservation.
     # It replaces the invitation secret digest and runs the global
-    # reservation worker, so it must stay last.
+    # reservation worker, so it stays after the DB suites.
     node tests/sprint1-journey-db.mjs
+    # Sprint 2 S2-F integration journey last: signup-to-settlement
+    # over .017-.025 plus expiry/duplicate/outsider/block
+    # negatives. It replaces the invitation secret digest again
+    # and runs the global meeting/reservation workers.
+    node tests/sprint2-journey-db.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 
