@@ -1,0 +1,664 @@
+import SwiftUI
+
+// S1-C Plan screens. Visual language follows the server Home canon:
+// FormationScreen + formationCard (radius 24), FacePair/TeamFace,
+// OnboardingCaption, WaitAction, ReelBrand semantic colors only, so
+// Dark Mode and Dynamic Type follow the system. Data is only the
+// PlanFlowStore server projection (mock fixture in Debug/Demo).
+
+enum PlanFormat {
+    static func range(_ startsAt: Date, _ endsAt: Date) -> String {
+        let day = startsAt.formatted(date: .abbreviated, time: .omitted)
+        let start = startsAt.formatted(date: .omitted, time: .shortened)
+        let end = endsAt.formatted(date: .omitted, time: .shortened)
+        return "\(day) \(start)–\(end)"
+    }
+    static func deadline(_ date: Date) -> String {
+        date.formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
+extension PlanStatus {
+    var label: String {
+        switch self {
+        case .draft: tr("작성 중")
+        case .published: tr("공개 중")
+        case .paused: tr("공개 멈춤")
+        case .expired: tr("기간 지남")
+        case .closed: tr("종료됨")
+        case .unknown: tr("상태 확인 중")
+        }
+    }
+}
+
+extension ApplicationStatus {
+    var label: String {
+        switch self {
+        case .applied, .consenting: tr("동의 진행 중")
+        case .consentComplete: tr("동의 완료 · 자리 확인 중")
+        case .paymentPending: tr("임시 예약 · 결제 대기")
+        case .confirmed: tr("미팅 확정")
+        case .reconsentRequired: tr("조건이 바뀌어 다시 동의가 필요해요")
+        case .declined, .withdrawn, .expired, .invalidated, .paymentFailed, .ended:
+            tr("마무리됐어요")
+        case .unknown: tr("상태 확인 중")
+        }
+    }
+}
+
+/// Small status pill used across Plan/Application rows.
+struct PlanStatusPill: View {
+    let text: String
+    var emphasized = false
+    var body: some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(emphasized ? AnyShapeStyle(.white)
+                             : AnyShapeStyle(.secondary))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(emphasized ? AnyShapeStyle(ReelBrand.accent)
+                        : AnyShapeStyle(Color.primary.opacity(0.07)),
+                        in: Capsule())
+    }
+}
+
+// MARK: - Plan 목록
+
+struct ServerPlanListView: View {
+    @Bindable var store: FormationHomeStore
+    let teamId: UUID
+    @State private var notice: String?
+
+    private var flow: PlanFlowStore { store.planFlow }
+    private var section: PlanFlowStore.Section<TeamPlanList> { flow.planList(teamId: teamId) }
+
+    var body: some View {
+        FormationScreen {
+            if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            if let list = section.value {
+                if section.failure != nil {
+                    failureRow { Task { await flow.refreshPlans(teamId: teamId) } }
+                }
+                headerCard(list)
+                if list.plans.isEmpty {
+                    emptyCard
+                }
+                ForEach(list.plans) { plan in
+                    NavigationLink {
+                        ServerPlanDetailView(store: store, teamId: teamId, planId: plan.id)
+                    } label: {
+                        PlanRow(plan: plan)
+                    }
+                    .buttonStyle(.plain)
+                }
+                NavigationLink {
+                    ServerPlanEditorView(store: store, teamId: teamId, plan: nil,
+                                         genderOptions: list.genderOptions,
+                                         suggestions: list.activitySuggestions)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "plus")
+                            .font(.body.weight(.bold))
+                            .frame(width: 44, height: 44)
+                            .background(Color.primary.opacity(0.07), in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tr("새 약속 올리기")).font(.headline)
+                            Text(tr("친구와의 약속을 넓혀 상대 팀을 만나요."))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(16)
+                    .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.12),
+                                          style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
+                    }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.primary)
+            } else if section.failure != nil {
+                ContentUnavailableView {
+                    Label(tr("약속을 불러오지 못했어요"), systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(tr("연결을 확인하고 다시 시도해 주세요."))
+                } actions: {
+                    Button(tr("다시 시도")) { Task { await flow.refreshPlans(teamId: teamId) } }
+                        .buttonStyle(.bordered)
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                OnboardingCaption(text: tr("약속을 불러오고 있어요"))
+            }
+        }
+        .navigationTitle(tr("우리 팀 약속"))
+        .task { await flow.refreshPlans(teamId: teamId) }
+        .refreshable { await flow.refreshPlans(teamId: teamId) }
+        .announcesWarning(notice)
+    }
+
+    private func headerCard(_ list: TeamPlanList) -> some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(tr("공개 중인 약속")).font(.headline)
+                    Spacer(minLength: 0)
+                    PlanStatusPill(
+                        text: tr("\(list.publishedCount)/\(list.publishedLimit)"),
+                        emphasized: list.publishedCount >= list.publishedLimit)
+                }
+                Text(list.publishedCount >= list.publishedLimit
+                     ? tr("공개 상한에 닿았어요. 다른 약속을 멈추면 새로 공개할 수 있어요.")
+                     : tr("약속을 공개하면 조건이 맞는 상대 팀에게 보여요. 전체 일정이 아니라 고른 시간만 공유해요."))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var emptyCard: some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tr("아직 올린 약속이 없어요")).font(.headline)
+                Text(tr("활동·날짜·시간·지역을 골라 약속을 올려 보세요."))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+func failureRow(retry: @escaping () -> Void) -> some View {
+    HStack(spacing: 8) {
+        OnboardingCaption(text: tr("일부 정보를 불러오지 못했어요."), isWarning: true)
+        WaitAction(symbol: "", title: tr("다시 시도")) { retry() }
+    }
+}
+
+private struct PlanRow: View {
+    let plan: PlanSummary
+    var body: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(plan.activityTitles.joined(separator: " · "))
+                    .font(.headline).lineLimit(1)
+                Text(verbatim: PlanFormat.range(plan.startsAt, plan.endsAt))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Text(plan.regionLabel)
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            PlanStatusPill(text: plan.status.label,
+                           emphasized: plan.status == .published)
+        }
+        .padding(16)
+        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .foregroundStyle(.primary)
+        .background(Color.primary.opacity(0.05),
+                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Plan 상세
+
+struct ServerPlanDetailView: View {
+    @Bindable var store: FormationHomeStore
+    let teamId: UUID
+    let planId: UUID
+    @State private var notice: String?
+    @State private var asksClose = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var flow: PlanFlowStore { store.planFlow }
+    private var list: TeamPlanList? { flow.planList(teamId: teamId).value }
+    private var plan: PlanSummary? { list?.plans.first { $0.id == planId } }
+
+    var body: some View {
+        FormationScreen {
+            if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            if let plan {
+                summaryCard(plan)
+                if plan.publishApproval == .awaitingPartner, plan.status != .published {
+                    formationCard {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(tr("팀원 확인을 기다리고 있어요")).font(.headline)
+                            Text(tr("공개 전에 팀원이 약속 내용을 확인해요."))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                actionCard(plan)
+            } else if flow.planList(teamId: teamId).hasLoaded {
+                ContentUnavailableView {
+                    Label(tr("더 이상 이용할 수 없어요"), systemImage: "calendar.badge.exclamationmark")
+                } description: {
+                    Text(tr("약속이 종료됐거나 볼 수 없는 상태예요."))
+                }
+            } else if flow.planList(teamId: teamId).failure != nil {
+                ContentUnavailableView {
+                    Label(tr("약속을 불러오지 못했어요"), systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(tr("연결을 확인하고 다시 시도해 주세요."))
+                } actions: {
+                    Button(tr("다시 시도")) { Task { await flow.refreshPlans(teamId: teamId) } }
+                        .buttonStyle(.bordered)
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+            }
+        }
+        .navigationTitle(tr("약속"))
+        .task { await flow.refreshPlans(teamId: teamId) }
+        .refreshable { await flow.refreshPlans(teamId: teamId) }
+        .confirmationDialog(tr("이 약속을 종료할까요?"), isPresented: $asksClose,
+                            titleVisibility: .visible) {
+            Button(tr("약속 종료"), role: .destructive) {
+                if let plan { Task { await close(plan) } }
+            }
+            Button(tr("취소"), role: .cancel) {}
+        } message: {
+            Text(tr("진행 중인 신청은 마무리되고, 원래 친구와의 약속은 그대로예요."))
+        }
+        .announcesWarning(notice)
+    }
+
+    private func summaryCard(_ plan: PlanSummary) -> some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(plan.activityTitles.joined(separator: " · ")).font(.headline)
+                    Spacer(minLength: 0)
+                    PlanStatusPill(text: plan.status.label,
+                                   emphasized: plan.status == .published)
+                }
+                Label(PlanFormat.range(plan.startsAt, plan.endsAt),
+                      systemImage: "calendar")
+                    .font(.subheadline)
+                Label(plan.regionLabel, systemImage: "mappin.and.ellipse")
+                    .font(.subheadline)
+                Label(plan.genderConditionLabel, systemImage: "person.2")
+                    .font(.subheadline)
+                Text(tr("공유되는 건 이 활동·시간·지역뿐이에요. 나머지 일정은 보이지 않아요."))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private func actionCard(_ plan: PlanSummary) -> some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 4) {
+                if plan.status == .published {
+                    NavigationLink {
+                        ServerDiscoveryView(store: store, basisPlan: plan)
+                    } label: {
+                        actionLabel(tr("상대 팀 둘러보기"), symbol: "person.2.fill")
+                    }
+                    .buttonStyle(.plain)
+                }
+                NavigationLink {
+                    ServerApplicationListView(store: store, teamId: teamId)
+                } label: {
+                    actionLabel(tr("받은·보낸 신청"), symbol: "tray.full")
+                }
+                .buttonStyle(.plain)
+                if !plan.status.isEnded, plan.status.isKnown {
+                    NavigationLink {
+                        ServerPlanEditorView(
+                            store: store, teamId: teamId, plan: plan,
+                            genderOptions: list?.genderOptions ?? [],
+                            suggestions: list?.activitySuggestions ?? [])
+                    } label: {
+                        actionLabel(tr("약속 고치기"), symbol: "pencil")
+                    }
+                    .buttonStyle(.plain)
+                }
+                if plan.status == .draft || plan.status == .paused {
+                    unknownNotice(slot: publishSlot(plan)) {
+                        Task { await publish(plan) }
+                    }
+                    WaitAction(symbol: "", title: plan.publishRequested
+                               ? tr("공개 승인하기") : tr("공개 요청하고 승인하기")) {
+                        Task { await publish(plan) }
+                    }
+                    .disabled(flow.isBusy(publishSlot(plan))
+                              || flow.hasUnknownOutcome(publishSlot(plan))
+                              || plan.myPublishApproval == .consented
+                              || (list.map { $0.publishedCount >= $0.publishedLimit } ?? false))
+                    if plan.myPublishApproval == .consented {
+                        Text(tr("내 승인은 끝났어요. 팀원이 승인하면 공개돼요."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Text(tr("두 팀원 모두 승인해야 공개돼요."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if let list, list.publishedCount >= list.publishedLimit {
+                        Text(tr("공개 중인 약속이 \(list.publishedLimit)개라 더 공개할 수 없어요."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                if plan.status == .published {
+                    unknownNotice(slot: PlanFlowStore.Slot.pausePlan(plan.id)) {
+                        Task { await pause(plan) }
+                    }
+                    WaitAction(symbol: "", title: tr("공개 멈추기")) {
+                        Task { await pause(plan) }
+                    }
+                    .disabled(flow.isBusy(PlanFlowStore.Slot.pausePlan(plan.id))
+                              || flow.hasUnknownOutcome(PlanFlowStore.Slot.pausePlan(plan.id)))
+                }
+                if !plan.status.isEnded, plan.status.isKnown {
+                    unknownNotice(slot: PlanFlowStore.Slot.closePlan(plan.id)) {
+                        Task { await close(plan) }
+                    }
+                    WaitAction(symbol: "", title: tr("약속 종료하기")) { asksClose = true }
+                        .disabled(flow.isBusy(PlanFlowStore.Slot.closePlan(plan.id))
+                                  || flow.hasUnknownOutcome(PlanFlowStore.Slot.closePlan(plan.id)))
+                }
+            }
+        }
+    }
+
+    private func actionLabel(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(ReelBrand.accent)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func unknownNotice(slot: String,
+                                            retry: @escaping () -> Void) -> some View {
+        if flow.hasUnknownOutcome(slot) {
+            VStack(spacing: 6) {
+                OnboardingCaption(
+                    text: tr("이전 요청의 결과를 확인하지 못했어요. 같은 내용으로 다시 확인해 주세요."),
+                    isWarning: true)
+                WaitAction(symbol: "", title: tr("같은 요청으로 다시 확인")) { retry() }
+                    .disabled(flow.isBusy(slot))
+            }
+        }
+    }
+
+    private func publishSlot(_ plan: PlanSummary) -> String {
+        plan.publishRequested ? PlanFlowStore.Slot.approvePlan(plan.id)
+            : PlanFlowStore.Slot.publishPlan(plan.id)
+    }
+
+    private func publish(_ plan: PlanSummary) async {
+        notice = nil
+        do {
+            if plan.publishRequested {
+                _ = try await flow.approvePlan(plan)
+            } else {
+                _ = try await flow.publishPlan(plan)
+            }
+            Haptic.success()
+        } catch let failure as FormationFailure {
+            notice = flow.hasUnknownOutcome(publishSlot(plan))
+                ? nil : failure.userMessage
+            if failure.requiresRefresh { await flow.refreshPlans(teamId: teamId) }
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+
+    private func pause(_ plan: PlanSummary) async {
+        notice = nil
+        do {
+            _ = try await flow.pausePlan(plan)
+        } catch let failure as FormationFailure {
+            notice = flow.hasUnknownOutcome(PlanFlowStore.Slot.pausePlan(plan.id))
+                ? nil : failure.userMessage
+            if failure.requiresRefresh { await flow.refreshPlans(teamId: teamId) }
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+
+    private func close(_ plan: PlanSummary) async {
+        notice = nil
+        do {
+            _ = try await flow.closePlan(plan)
+            dismiss()
+        } catch let failure as FormationFailure {
+            notice = flow.hasUnknownOutcome(PlanFlowStore.Slot.closePlan(plan.id))
+                ? nil : failure.userMessage
+            if failure.requiresRefresh { await flow.refreshPlans(teamId: teamId) }
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+}
+
+// MARK: - Plan 편집
+
+struct ServerPlanEditorView: View {
+    @Bindable var store: FormationHomeStore
+    let teamId: UUID
+    let plan: PlanSummary?
+    let genderOptions: [GenderCompositionOption]
+    let suggestions: [ActivityOption]
+
+    @State private var activityCodes: [String] = []
+    @State private var startsAt = ServerPlanEditorView.defaultStart
+    @State private var endsAt = ServerPlanEditorView.defaultStart.addingTimeInterval(3 * 3600)
+    @State private var region = ""
+    @State private var genderCompositions: [[String]] = []
+    /// True only when this screen instance dispatched the mutation:
+    /// then the fields are the journaled payload and stay locked.
+    /// After relaunch the payload is unknown locally, so the fields
+    /// stay editable for identical re-entry (existing pattern).
+    @State private var payloadKnown = false
+
+    private static var defaultStart: Date {
+        let tomorrow = Date().addingTimeInterval(24 * 3600)
+        return Date(timeIntervalSince1970:
+            (tomorrow.timeIntervalSince1970 / 3600).rounded(.down) * 3600)
+    }
+    @State private var notice: String?
+    @State private var loaded = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var flow: PlanFlowStore { store.planFlow }
+    private var slot: String {
+        plan.map { PlanFlowStore.Slot.updatePlan($0) }
+            ?? PlanFlowStore.Slot.createPlan(teamId)
+    }
+    private var input: PlanInput {
+        PlanInput(activityCodes: activityCodes, startsAt: startsAt, endsAt: endsAt,
+                  regionLabel: region, genderCompositions: genderCompositions)
+    }
+    private var locked: Bool { payloadKnown && flow.hasUnknownOutcome(slot) }
+
+    var body: some View {
+        FormationScreen {
+            if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            if flow.hasUnknownOutcome(slot) {
+                OnboardingCaption(
+                    text: locked
+                        ? tr("이전 요청의 결과를 확인하지 못했어요. 같은 내용으로 다시 확인해 주세요.")
+                        : tr("이전 요청의 결과를 확인하지 못했어요. 그때 입력한 내용과 똑같이 입력해 다시 확인해 주세요."),
+                    isWarning: true)
+            }
+            activityCard
+            timeCard
+            regionCard
+            genderCard
+            OnboardingPrimaryButton(
+                title: plan == nil ? tr("약속 올리기") : tr("고친 내용 저장"),
+                isWide: true, showsArrow: false,
+                isBusy: flow.isBusy(slot), isReady: input.isSubmittable
+            ) {
+                Task { await save() }
+            }
+            .disabled(flow.isBusy(slot))
+            if plan?.status == .published {
+                OnboardingCaption(
+                    text: tr("공개 중인 약속을 고치면 두 팀원이 다시 승인할 때까지 상대 팀에게 보이지 않고, 진행 중인 신청은 새 조건으로 다시 동의가 필요해요."))
+            }
+        }
+        .navigationTitle(plan == nil ? tr("새 약속") : tr("약속 고치기"))
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            if let plan {
+                activityCodes = plan.activityCodes
+                startsAt = plan.startsAt
+                endsAt = plan.endsAt
+                region = plan.regionLabel
+                genderCompositions = plan.genderCompositions
+            }
+        }
+        .announcesWarning(notice)
+    }
+
+    private var activityCard: some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(tr("뭐 하고 놀까요?")).font(.headline)
+                Text(tr("최대 5개까지 고를 수 있어요."))
+                    .font(.footnote).foregroundStyle(.secondary)
+                ChipFlowLayout(spacing: 8, alignment: .leading) {
+                    ForEach(suggestions) { option in
+                        chip(option.label, selected: activityCodes.contains(option.id)) {
+                            if activityCodes.contains(option.id) {
+                                activityCodes.removeAll { $0 == option.id }
+                            } else {
+                                activityCodes.append(option.id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func chip(_ title: String, selected: Bool,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(selected ? AnyShapeStyle(.white)
+                                 : AnyShapeStyle(.primary))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .background(selected ? AnyShapeStyle(ReelBrand.accent)
+                            : AnyShapeStyle(Color.primary.opacity(0.07)),
+                            in: Capsule())
+        }
+        .buttonStyle(TapStyle())
+        .disabled(locked)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var timeCard: some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(tr("언제 만날까요?")).font(.headline)
+                DatePicker(tr("시작"), selection: $startsAt,
+                           in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                    .disabled(locked)
+                DatePicker(tr("끝"), selection: $endsAt,
+                           in: startsAt..., displayedComponents: [.date, .hourAndMinute])
+                    .disabled(locked)
+                Text(tr("이 시간만 상대 팀에게 공유돼요."))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var regionCard: some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(tr("어디서 만날까요?")).font(.headline)
+                TextField(tr("지역 (예: 마포구)"), text: $region)
+                    .disabled(locked)
+                    .padding(12)
+                    .background(Color.primary.opacity(0.05),
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                if !region.isEmpty, !PlanInput.isValidRegionCode(region) {
+                    Text(tr("마포구처럼 구·시·군 단위로 적어 주세요."))
+                        .font(.footnote).foregroundStyle(ReelBrand.warning)
+                }
+                Text(tr("정확한 장소는 미팅이 확정된 뒤 정해요."))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var genderCard: some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(tr("어떤 팀을 만날까요?")).font(.headline)
+                ChipFlowLayout(spacing: 8, alignment: .leading) {
+                    ForEach(genderOptions) { option in
+                        chip(option.label,
+                             selected: genderCompositions.contains(option.composition)) {
+                            if genderCompositions.contains(option.composition) {
+                                genderCompositions.removeAll { $0 == option.composition }
+                            } else {
+                                genderCompositions.append(option.composition)
+                            }
+                        }
+                    }
+                }
+                Text(genderCompositions.isEmpty
+                     ? tr("고르지 않으면 상대 팀 구성에 제한이 없어요.")
+                     : tr("고른 구성 중 하나와 양쪽 모두 맞는 팀에게만 서로 보여요."))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func save() async {
+        notice = nil
+        payloadKnown = true
+        do {
+            if let plan {
+                _ = try await flow.updatePlan(plan, input: input)
+            } else {
+                _ = try await flow.createPlan(teamId: teamId, input: input)
+            }
+            Haptic.success()
+            dismiss()
+        } catch FormationFlowError.payloadMismatch {
+            notice = tr("이전 요청과 같은 내용으로 입력해 주세요.")
+        } catch let failure as FormationFailure {
+            notice = flow.hasUnknownOutcome(slot) ? nil : failure.userMessage
+            if failure.requiresRefresh { await flow.refreshPlans(teamId: teamId) }
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+}
+
+/// Inbox destination for kind=plan: resolves the owning team from
+/// the server projection, then opens the Plan detail. An ended or
+/// revoked relation fails closed with the generic notice.
+struct ServerPlanInboxView: View {
+    @Bindable var store: FormationHomeStore
+    let planId: UUID
+    @State private var plan: PlanSummary?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let plan {
+                ServerPlanDetailView(store: store, teamId: plan.teamId,
+                                     planId: plan.id)
+            } else if failed {
+                ContentUnavailableView(tr("더 이상 이용할 수 없어요"),
+                                       systemImage: "calendar.badge.exclamationmark")
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task {
+            do { plan = try await store.planFlow.resolvePlan(id: planId) }
+            catch { failed = true }
+        }
+    }
+}

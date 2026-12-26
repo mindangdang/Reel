@@ -18,6 +18,7 @@ import { pathToFileURL } from 'node:url';
 export const forbiddenInRelease = [
   'DemoOnboardingService',
   'DemoMeetService',
+  'DemoPlanService',
   'LocalAuthService',
   'LocalOnboardingRoot',
   'LocalOnboardingController',
@@ -32,7 +33,7 @@ export const forbiddenInRelease = [
 
 // Present in every Debug build; absence means the scan target is
 // wrong and the Release result would be meaningless.
-export const requiredInDebug = ['DemoOnboardingService', 'DemoMeetService'];
+export const requiredInDebug = ['DemoOnboardingService', 'DemoMeetService', 'DemoPlanService'];
 
 function bundleFiles(root) {
   const files = [];
