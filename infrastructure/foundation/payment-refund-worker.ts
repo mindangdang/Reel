@@ -59,6 +59,7 @@ export async function runRefundWorkerOnce(
     limit?: number;
     workerId: string;
     leaseSeconds?: number;
+    deadlineMs?: number;
   },
 ): Promise<RefundWorkerSummary> {
   const limit = options.limit ?? REFUND_WORKER_DEFAULT_LIMIT;
@@ -78,6 +79,7 @@ export async function runRefundWorkerOnce(
     unknown: 0, errors: 0,
   };
   for (const refund of refunds) {
+    if (options.deadlineMs !== undefined && performance.now() >= options.deadlineMs) break;
     try {
       const result = await provider.refund({
         providerPaymentRef: refund.providerPaymentRef,
@@ -100,7 +102,12 @@ export async function runRefundWorkerOnce(
                 ? {failureCode: result.failureCode} : {}),
             },
           };
-      await port.ingest(event);
+      const {resultCode} = await port.ingest(event);
+      if (resultCode !== `refund_${result.status}` &&
+          !(result.status === 'succeeded' && resultCode === 'refund_already_succeeded')) {
+        summary.errors += 1;
+        continue;
+      }
       if (result.status === 'succeeded') summary.succeeded += 1;
       else if (result.status === 'failed') summary.failed += 1;
       else summary.unknown += 1;

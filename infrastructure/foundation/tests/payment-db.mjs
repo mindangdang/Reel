@@ -405,6 +405,7 @@ check('intent idempotency and one active intent', () => {
     intentId: retry.intentId,
   });
   assert.equal(unknown.resultCode, 'intent_unknown');
+  assert.equal(payStatus(home.a, app1.applicationId).myIntent.status, 'unknown');
   assert.match(callError(home.a,
     `public.payment_intent_create(${uuid(app1.applicationId)},
        ${uuid(randomUUID())})`),
@@ -483,25 +484,26 @@ check('duplicate webhook and duplicate approval refund', () => {
   const redelivered = ingest('payment.approved', payload, eventId);
   assert.equal(redelivered.duplicate, true);
   assert.equal(refundCount(app1.applicationId, 'requested'), '1');
-  const claimed = claimRefunds()
-    .filter(r => r.reasonCode === 'duplicate_approval');
-  assert.equal(claimed.length, 1);
-  const settled = settleRefund(claimed[0]);
-  assert.equal(settled.resultCode, 'refund_succeeded');
-  // The duplicate refund does not unsettle the paid obligation.
+  // The original refund is now pending when the duplicate settles.
+  const claimed = claimRefunds(1);
+  const cancelled = payCancel(away.b, app1.applicationId);
+  assert.equal(cancelled.outcome, 'cancelled_full_refund');
+  assert.equal(cancelled.payment.myObligation.status, 'refund_pending');
+  const duplicate = claimed.find(r => r.reasonCode === 'duplicate_approval');
+  assert.ok(duplicate);
+  assert.equal(settleRefund(duplicate).resultCode, 'refund_succeeded');
   assert.equal(obligationState(app1.applicationId, home.a.id),
-               'paid');
-  assert.equal(internalStatus(app1.applicationId), 'confirmed');
+               'refund_pending');
+  assert.equal(internalStatus(app1.applicationId), 'cancelled');
 });
 
 check('confirmed cancel >6h before start refunds everyone', () => {
-  const cancelled = payCancel(away.b, app1.applicationId);
-  assert.equal(cancelled.outcome, 'cancelled_full_refund');
   assert.equal(internalStatus(app1.applicationId), 'cancelled');
   assert.equal(refundCount(app1.applicationId, 'requested'), '4');
   const claimed = claimRefunds();
   assert.equal(claimed.length, 4);
   for (const refund of claimed) settleRefund(refund);
+  assert.equal(payStatus(home.a, app1.applicationId).myObligation.status, 'refunded');
   assert.equal(scalar(`select count(*) from
     reel_private.payment_obligation
     where application_id = ${uuid(app1.applicationId)}
@@ -556,6 +558,10 @@ check('delayed approval refunded in full, no revival (decision 1)', () => {
   const lateRefund = claimRefunds()
     .filter(r => r.reasonCode === 'late_approval');
   assert.equal(lateRefund.length, 1);
+  assert.equal(settleRefund(lateRefund[0], 'unknown').resultCode, 'refund_unknown');
+  assert.equal(settleRefund(lateRefund[0], 'failed').resultCode, 'refund_unknown');
+  assert.equal(claimRefunds().some(r =>
+    r.providerPaymentId === lateRefund[0].providerPaymentId), false);
   assert.equal(settleRefund(lateRefund[0]).resultCode,
                'refund_succeeded');
   assert.equal(obligationState(app2.applicationId, home2.b.id),
@@ -656,7 +662,7 @@ check('outside window: personal cancel, only canceller held (decision 2)',
     assert.equal(held.outcome, 'cancelled_fault_held');
     // The whole meeting cancels; only the canceller is held
     // as the fault candidate, everyone else refunds in full.
-    // No settlement line (and no payout kind exists).
+    // Three refund dispositions and no payout kind.
     assert.equal(internalStatus(app4.applicationId), 'cancelled');
     assert.equal(refundCount(app4.applicationId, 'requested'),
                  '3');
@@ -691,8 +697,10 @@ check('outside window: personal cancel, only canceller held (decision 2)',
       reel_private.settlement_line l
       join reel_private.settlement_case c
         on c.id = l.settlement_case_id
-      where c.application_id = ${uuid(app4.applicationId)}`),
-      '0');
+      where c.application_id = ${uuid(app4.applicationId)}
+        and l.kind = 'refund' and l.amount_krw = 10000`), '3');
+    assert.equal(scalar(`select victim_team_id from reel_private.settlement_case
+      where application_id = ${uuid(app4.applicationId)}`), away4.teamId);
     assert.equal(bool(`select exists (
       select 1 from pg_constraint
       where conname = 'settlement_line_kind_check'
@@ -715,6 +723,32 @@ check('payment_pending cancel refunds paid in full', () => {
   for (const refund of claimRefunds()) settleRefund(refund);
   assert.equal(obligationState(app5.applicationId, home5.a.id),
                'refunded');
+});
+
+check('late success of failed attempt and approval of unknown retry', () => {
+  const left = makePairPlan();
+  const right = makePairPlan();
+  const {app} = applyAndConsent(left, right, left.plan.planId, right.plan.planId);
+  const first = intentCreate(left.a, app.applicationId);
+  ingest('payment.failed', {intentId: first.intentId, failureCode: 'card_declined'});
+  const retry = intentCreate(left.a, app.applicationId);
+  ingest('payment.unknown', {intentId: retry.intentId});
+  const approveAttempt = intent => ingest('payment.approved', {
+    intentId: intent.intentId, providerPaymentRef: 'fake-pay-' + randomUUID(),
+    amountKrw: 10000, currency: 'KRW', approvedAt: new Date().toISOString(),
+  });
+  assert.equal(approveAttempt(first).resultCode, 'obligation_paid');
+  assert.equal(payStatus(left.a, app.applicationId).myIntent.status, 'unknown');
+  assert.equal(approveAttempt(retry).resultCode, 'duplicate_approval_refund_created');
+  const status = payStatus(left.a, app.applicationId);
+  assert.equal(status.myObligation.status, 'paid');
+  assert.equal(status.myIntent.status, 'succeeded');
+  assert.equal(status.myIntent.failureCode, null);
+  assert.equal(refundCount(app.applicationId, 'requested'), '1');
+  const duplicate = claimRefunds(1)[0];
+  assert.equal(duplicate.reasonCode, 'duplicate_approval');
+  assert.equal(settleRefund(duplicate).resultCode, 'refund_succeeded');
+  assert.equal(obligationState(app.applicationId, left.a.id), 'paid');
 });
 
 check('grants: ingest/claim service-only, intent auth-only', () => {

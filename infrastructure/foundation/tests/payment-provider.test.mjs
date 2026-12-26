@@ -106,7 +106,7 @@ test('refund worker: outcomes ingested once, errors isolated',
       async claim() { return refunds; },
       async ingest(event) {
         ingested.push(event);
-        return {resultCode: 'ok'};
+        return {resultCode: event.eventType.replace('.', '_')};
       },
     };
     const summary = await runRefundWorkerOnce(
@@ -140,4 +140,19 @@ test('refund worker validates limit and worker id', async () => {
     port, provider, {workerId: 'w', limit: 0}), /1\.\.500/);
   await assert.rejects(runRefundWorkerOnce(
     port, provider, {workerId: ''}), /1\.\.128/);
+});
+
+test('refund reclaim after restart uses stable references and distinct event IDs', async () => {
+  const refund = async key => {
+    const provider = new FakePaymentProvider();
+    const result = await provider.refund({
+      providerPaymentRef: 'charge', amountKrw: 10000, currency: 'KRW',
+      idempotencyKey: key,
+    });
+    provider.bindRefund(result.providerRefundRef, key);
+    return provider.refundEvent(result.providerRefundRef);
+  };
+  const first = await refund('one');
+  assert.deepEqual(await refund('one'), first);
+  assert.notEqual((await refund('two')).eventId, first.eventId);
 });
