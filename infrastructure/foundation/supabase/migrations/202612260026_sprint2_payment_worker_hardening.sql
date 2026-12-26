@@ -529,21 +529,12 @@ begin
             status = 'refund_pending',
             updated_at = clock_timestamp()
           where id = v_payment.id;
-          update reel_private.payment_intent set
-            status = 'succeeded', provider_ref = v_ref,
-            updated_at = clock_timestamp()
-          where id = v_intent.id
-            and status in ('created', 'processing', 'unknown');
           v_result := 'late_approval_refund_created';
         else
           update reel_private.provider_payment set
             status = 'approved', held_reason = null,
             updated_at = clock_timestamp()
           where id = v_payment.id;
-          update reel_private.payment_intent set
-            status = 'succeeded', provider_ref = v_ref,
-            updated_at = clock_timestamp()
-          where id = v_intent.id;
           update reel_private.payment_obligation set
             status = 'paid', paid_at = v_approved_at,
             revision = revision + 1,
@@ -554,6 +545,14 @@ begin
           if v_result = 'awaiting_payment' then
             v_result := 'obligation_paid';
           end if;
+        end if;
+        -- An accepted charge settles its own attempt even when it needs a
+        -- refund. Keep the first provider reference on a repeated attempt.
+        if v_payment.id is not null and v_amount = 10000 and v_currency = 'KRW' then
+          update reel_private.payment_intent set
+            status = 'succeeded', provider_ref = v_ref, failure_code = null,
+            updated_at = clock_timestamp()
+          where id = v_intent.id and status <> 'succeeded';
         end if;
       end if;
     end if;
@@ -747,6 +746,19 @@ begin
   return jsonb_build_object('data', jsonb_build_object(
     'refunds', v_rows));
 end $$;
+
+-- Repair attempts with recorded valid charges, excluding held mismatches.
+update reel_private.payment_intent i
+set status = 'succeeded', provider_ref = coalesce(i.provider_ref, p.provider_payment_ref),
+    failure_code = null, updated_at = clock_timestamp()
+from (
+  select distinct on (intent_id) intent_id, provider_payment_ref
+  from reel_private.provider_payment
+  where status in ('approved', 'refund_pending', 'refunded')
+    and amount_krw = 10000 and currency = 'KRW'
+  order by intent_id, created_at, id
+) p
+where i.id = p.intent_id and (i.status <> 'succeeded' or i.failure_code is not null);
 
 -- Repair .025 duplicate-refund projections only with an outstanding primary command.
 update reel_private.payment_obligation o
