@@ -840,7 +840,7 @@ enum FormationFailure: Error, Equatable, Sendable {
             case "PAYMENT_DEADLINE_PASSED": self = .paymentDeadlinePassed
             case "PAYMENT_ALREADY_PAID": self = .paymentAlreadyPaid
             case "PAYMENT_INTENT_ACTIVE": self = .paymentIntentActive
-            case "QUESTION_QUOTA_EXCEEDED", "CHAT_CLOSED", "ATTENDANCE_WINDOW_CLOSED":
+            case "QUESTION_QUOTA_EXCEEDED", "ANSWER_ALREADY_EXISTS", "CHAT_NOT_OPEN", "CHECKIN_WINDOW_CLOSED":
                 self = .invalidState
             case "PASS_REQUIRED", "FACE_VERIFICATION_REQUIRED", "CANDIDATE_PHOTO_DISCLOSURE_REQUIRED",
                  "CONSENT_REQUIRED", "PHOTO_REQUIRED": self = .forbidden
@@ -993,9 +993,9 @@ struct FormationAPI: Sendable {
                                           bearer: try await tokenProvider())
     }
 
-    /// Sprint 2 Meeting RPCs (handoff 14/15): payment_* is
-    /// the confirmed .024 contract; question_*/chat_*/
-    /// attendance_* are proposed .025. Same envelope, journal
+    /// Sprint 2 Meeting RPCs (handoff 14/16): payment_* is
+    /// the .024 contract; meeting_* is the landed .025
+    /// contract. Same envelope, journal
     /// key forwarding, and error mapping as Formation/Plan;
     /// DTOs live in ServerMeetingService.
     func meetingRead<Body: Encodable, Response: Decodable>(

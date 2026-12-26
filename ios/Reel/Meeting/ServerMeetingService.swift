@@ -1,18 +1,24 @@
 import Foundation
 
-// Server adapter for Sprint 2 S2-E.
+// Server adapter for Sprint 2 S2-E, aligned to the landed
+// backend contract (handoff 16):
 //
 // - payment_status / payment_intent_create / payment_cancel
-//   are the confirmed .024 contract (PR #129, handoff 14).
+//   are the .024 contract (PR #129, handoff 14); .025
+//   (PR #131) replaced payment_cancel semantics: outside the
+//   full-refund window one person's cancel cancels the whole
+//   Meeting and the outcome is `cancelled_fault_held`.
 //   Amount/currency are never parameters; the journal key is
 //   forwarded unchanged as p_idempotency_key.
-// - question_*/chat_*/attendance_* are the proposed .025
-//   contract (handoff 15, PP-C-13~18). Until .025 lands these
-//   calls fail as ordinary server errors and the screens show
-//   the failure state; no result is ever fabricated.
-// - Optional proposed fields (myIntent, settlement) decode
-//   when present and are ignored when absent, so the .024
-//   DTO keeps working unchanged.
+// - meeting_question_*/meeting_answer_send/meeting_chat_*/
+//   meeting_attendance_status/meeting_checkin/
+//   meeting_attendance_confirm/meeting_status are the .025
+//   contract. People are addressed by opponent slot ("a"/"b")
+//   and projected back as refs (me/teammate/opponent_a/
+//   opponent_b); nicknames come from meeting_status
+//   participants. Fields .025 does not project (myIntent,
+//   myConfirmation, chat cursor) stay absent/nil and the UI
+//   degrades instead of fabricating them.
 
 struct ServerMeetingService: MeetingService {
     let api: FormationAPI
@@ -49,7 +55,8 @@ struct ServerMeetingService: MeetingService {
         // Absent in the no-reservation .024 projection.
         let meetingStartsAt: Date?
         let meetingEndsAt: Date?
-        // Proposed .025 additions.
+        // Not projected by .024/.025; decoded if a later
+        // migration adds them, ignored while absent.
         let myIntent: IntentDTO?
         let settlement: SettlementDTO?
     }
@@ -70,64 +77,93 @@ struct ServerMeetingService: MeetingService {
         let payment: PaymentDTO
     }
 
+    /// meeting_status projection (.025): the only source of
+    /// participant nicknames and chat open/close instants.
+    private struct MeetingParticipantDTO: Decodable {
+        let ref: String
+        let nickname: String?
+        let attendedAt: Date?
+    }
+    private struct MeetingStatusDTO: Decodable {
+        let applicationId: UUID
+        let status: String
+        let startsAt: Date
+        let endsAt: Date
+        let chatOpensAt: Date
+        let chatClosesAt: Date
+        let chatState: String
+        let participants: [MeetingParticipantDTO]
+    }
+
     private struct AnswerDTO: Decodable {
         let answerId: UUID
+        let answerKind: String
         let body: String?
+        let mediaRef: String?
+        let status: String
         let createdAt: Date
-        let deleted: Bool?
     }
     private struct QuestionDTO: Decodable {
         let questionId: UUID
-        let isMine: Bool
-        let counterpartNickname: String
-        let counterpartSlot: String?
+        let askerRef: String
+        let recipientRef: String
         let body: String?
-        let state: String
-        let answer: AnswerDTO?
+        let status: String
         let createdAt: Date
+        let answer: AnswerDTO?
     }
     private struct QuestionListDTO: Decodable {
         let questions: [QuestionDTO]
         let quotaUsed: Int
         let quotaLimit: Int
-        let canSend: Bool
+    }
+    private struct QuestionResultDTO: Decodable {
+        let question: QuestionDTO
+        let quotaUsed: Int?
+        let quotaLimit: Int?
     }
 
     private struct ChatMessageDTO: Decodable {
         let messageId: UUID
-        let isMine: Bool
-        let senderNickname: String
+        let senderRef: String
         let body: String?
+        let status: String
         let createdAt: Date
-        let deleted: Bool?
     }
     private struct ChatListDTO: Decodable {
         let messages: [ChatMessageDTO]
-        let opensAt: Date?
-        let closesAt: Date?
-        let readUntil: Date?
-        let canSend: Bool
-        let canRead: Bool
-        let nextCursor: String?
+        let chatState: String
+    }
+    private struct ChatSendDTO: Decodable {
+        let message: ChatMessageDTO
     }
 
-    private struct CounterpartDTO: Decodable {
-        let slot: String
-        let nickname: String
-        let state: String
-        let myConfirmation: Bool?
+    private struct AdjudicationDTO: Decodable {
+        let status: String
+        let basis: String?
+        let provisional: Bool?
+        let version: Int?
+        let notifiedAt: Date?
+    }
+    private struct AttendanceParticipantDTO: Decodable {
+        let ref: String
+        let attendedAt: Date?
+        let adjudication: AdjudicationDTO?
     }
     private struct AttendanceDTO: Decodable {
-        let myState: String
-        let myCheckedInAt: Date?
-        let checkInOpensAt: Date?
-        let checkInClosesAt: Date?
-        let canCheckIn: Bool
-        let counterparts: [CounterpartDTO]
+        let applicationId: UUID
+        let meetingStatus: String
+        let checkinOpensAt: Date
+        let checkinClosesAt: Date
+        let participants: [AttendanceParticipantDTO]
     }
     private struct CheckInDTO: Decodable {
-        let result: String
-        let checkedInAt: Date?
+        let checkinResult: String
+        let distanceBucket: String?
+        let attendance: AttendanceDTO
+    }
+    private struct ConfirmDTO: Decodable {
+        let attendance: AttendanceDTO
     }
 
     // MARK: Request bodies
@@ -140,10 +176,12 @@ struct ServerMeetingService: MeetingService {
         let p_recipient_slot: String
         let p_body: String
     }
-    private struct QuestionAnswerBody: Encodable {
+    private struct AnswerSendBody: Encodable {
         let p_application_id: String
         let p_question_id: String
+        let p_answer_kind: String
         let p_body: String
+        let p_media_ref: FormationNullable<String>
     }
     private struct QuestionDeleteBody: Encodable {
         let p_application_id: String
@@ -151,7 +189,6 @@ struct ServerMeetingService: MeetingService {
     }
     private struct ChatListBody: Encodable {
         let p_application_id: String
-        let p_cursor: FormationNullable<String>
         let p_limit: Int
     }
     private struct ChatSendBody: Encodable {
@@ -162,12 +199,12 @@ struct ServerMeetingService: MeetingService {
         let p_application_id: String
         let p_latitude: Double
         let p_longitude: Double
-        let p_accuracy_meters: Double
+        let p_accuracy_m: Int
     }
     private struct ConfirmBody: Encodable {
         let p_application_id: String
-        let p_slot: String
-        let p_attended: Bool
+        let p_target_slot: String
+        let p_result: String
     }
 
     // MARK: Mapping
@@ -201,47 +238,100 @@ struct ServerMeetingService: MeetingService {
             })
     }
 
-    private func question(_ dto: QuestionDTO) -> MeetingQuestion {
-        MeetingQuestion(
+    private func slot(forRef ref: String) -> String? {
+        switch ref {
+        case "opponent_a": "a"
+        case "opponent_b": "b"
+        default: nil
+        }
+    }
+
+    private func nickname(forRef ref: String,
+                          in meeting: MeetingStatusDTO?) -> String {
+        if ref == "me" { return "나" }
+        return meeting?.participants.first { $0.ref == ref }?.nickname
+            ?? "상대"
+    }
+
+    private func question(_ dto: QuestionDTO,
+                          meeting: MeetingStatusDTO?) -> MeetingQuestion {
+        let isMine = dto.askerRef == "me"
+        let counterpartRef = isMine ? dto.recipientRef : dto.askerRef
+        return MeetingQuestion(
             id: dto.questionId,
-            isMine: dto.isMine,
-            counterpartNickname: dto.counterpartNickname,
-            counterpartSlot: dto.counterpartSlot,
+            isMine: isMine,
+            counterpartNickname: nickname(forRef: counterpartRef,
+                                          in: meeting),
+            counterpartSlot: slot(forRef: counterpartRef),
             body: dto.body,
-            state: QuestionState(rawValue: dto.state),
+            state: QuestionState(rawValue: dto.status),
             answer: dto.answer.map {
                 MeetingAnswer(answerId: $0.answerId, body: $0.body,
                               createdAt: $0.createdAt,
-                              deleted: $0.deleted ?? ($0.body == nil))
+                              deleted: $0.status == "deleted")
             },
             createdAt: dto.createdAt)
     }
 
-    private func message(_ dto: ChatMessageDTO) -> ChatMessage {
-        ChatMessage(id: dto.messageId, isMine: dto.isMine,
-                    senderNickname: dto.senderNickname, body: dto.body,
+    private func message(_ dto: ChatMessageDTO,
+                         meeting: MeetingStatusDTO?) -> ChatMessage {
+        ChatMessage(id: dto.messageId, isMine: dto.senderRef == "me",
+                    senderNickname: nickname(forRef: dto.senderRef,
+                                             in: meeting),
+                    body: dto.body,
                     createdAt: dto.createdAt,
-                    deleted: dto.deleted ?? (dto.body == nil))
+                    deleted: dto.status == "deleted")
     }
 
-    private func attendance(_ dto: AttendanceDTO) -> AttendanceStatus {
-        AttendanceStatus(
-            myState: AttendanceState(rawValue: dto.myState),
-            myCheckedInAt: dto.myCheckedInAt,
-            checkInOpensAt: dto.checkInOpensAt,
-            checkInClosesAt: dto.checkInClosesAt,
-            canCheckIn: dto.canCheckIn,
-            counterparts: dto.counterparts.map {
-                CounterpartAttendance(
-                    slot: $0.slot, nickname: $0.nickname,
-                    state: AttendanceState(rawValue: $0.state),
-                    myConfirmation: $0.myConfirmation)
+    private func attendance(_ dto: AttendanceDTO,
+                            meeting: MeetingStatusDTO?) -> AttendanceStatus {
+        let mine = dto.participants.first { $0.ref == "me" }
+        // UI gating only: the server re-judges the window
+        // under lock (CHECKIN_WINDOW_CLOSED); the client
+        // clock never decides the verdict.
+        let now = Date()
+        let canCheckIn = dto.meetingStatus != "cancelled"
+            && now >= dto.checkinOpensAt && now <= dto.checkinClosesAt
+        return AttendanceStatus(
+            myState: AttendanceState(
+                rawValue: mine?.adjudication?.status ?? "pending"),
+            // attendedAt is stamped when adjudication first
+            // reaches attended; it is the server evidence the
+            // store reconciles an unknown check-in against.
+            myCheckedInAt: mine?.attendedAt,
+            checkInOpensAt: dto.checkinOpensAt,
+            checkInClosesAt: dto.checkinClosesAt,
+            canCheckIn: canCheckIn,
+            counterparts: dto.participants.compactMap { participant in
+                guard let slot = slot(forRef: participant.ref) else {
+                    return nil
+                }
+                return CounterpartAttendance(
+                    slot: slot,
+                    nickname: nickname(forRef: participant.ref,
+                                       in: meeting),
+                    state: AttendanceState(
+                        rawValue: participant.adjudication?.status
+                            ?? "pending"),
+                    // .025 does not project my own confirmation;
+                    // buttons render unselected, never guessed.
+                    myConfirmation: nil)
             })
     }
 
     private func id(_ value: UUID) -> String { value.uuidString.lowercased() }
 
-    // MARK: Payment (.024 confirmed)
+    /// Nicknames/chat window live only on meeting_status.
+    /// A failure here must not mask the primary read, so it
+    /// degrades to placeholder nicknames instead of throwing.
+    private func meetingStatus(applicationId: UUID) async -> MeetingStatusDTO? {
+        try? await api.meetingRead(
+            "meeting_status",
+            ApplicationIdBody(p_application_id: id(applicationId)),
+            MeetingStatusDTO.self)
+    }
+
+    // MARK: Payment (.024, cancel semantics .025)
 
     func paymentStatus(applicationId: UUID) async throws -> PaymentStatus {
         let dto = try await api.meetingRead(
@@ -278,101 +368,137 @@ struct ServerMeetingService: MeetingService {
             payment: payment(dto.payment))
     }
 
-    // MARK: Questions (proposed .025)
+    // MARK: Questions (.025)
 
     func questions(applicationId: UUID) async throws -> QuestionList {
         let dto = try await api.meetingRead(
-            "question_list",
+            "meeting_question_list",
             ApplicationIdBody(p_application_id: id(applicationId)),
             QuestionListDTO.self)
-        return QuestionList(questions: dto.questions.map(question),
-                            quotaUsed: dto.quotaUsed,
-                            quotaLimit: dto.quotaLimit,
-                            canSend: dto.canSend)
+        let meeting = await meetingStatus(applicationId: applicationId)
+        // Server rule: confirmed and before ends_at, quota
+        // remaining. Derived for UI gating; the server
+        // re-judges on send (QUESTION_QUOTA_EXCEEDED /
+        // INVALID_STATE).
+        let canSend = meeting?.status == "confirmed"
+            && dto.quotaUsed < dto.quotaLimit
+        return QuestionList(
+            questions: dto.questions.map { question($0, meeting: meeting) },
+            quotaUsed: dto.quotaUsed,
+            quotaLimit: dto.quotaLimit,
+            canSend: canSend)
     }
 
     func sendQuestion(applicationId: UUID, recipientSlot: String, body: String,
                       idempotencyKey: UUID) async throws -> MeetingQuestion {
         let dto = try await api.meetingMutate(
-            "question_send",
+            "meeting_question_send",
             QuestionSendBody(p_application_id: id(applicationId),
                              p_recipient_slot: recipientSlot, p_body: body),
-            key: idempotencyKey, QuestionDTO.self)
-        return question(dto)
+            key: idempotencyKey, QuestionResultDTO.self)
+        let meeting = await meetingStatus(applicationId: applicationId)
+        return question(dto.question, meeting: meeting)
     }
 
     func answerQuestion(applicationId: UUID, questionId: UUID, body: String,
                         idempotencyKey: UUID) async throws -> MeetingQuestion {
+        // Text answers only; daily_share media issuance is a
+        // later slice (media_ref stays null).
         let dto = try await api.meetingMutate(
-            "question_answer",
-            QuestionAnswerBody(p_application_id: id(applicationId),
-                               p_question_id: id(questionId), p_body: body),
-            key: idempotencyKey, QuestionDTO.self)
-        return question(dto)
+            "meeting_answer_send",
+            AnswerSendBody(p_application_id: id(applicationId),
+                           p_question_id: id(questionId),
+                           p_answer_kind: "text", p_body: body,
+                           p_media_ref: FormationNullable(nil)),
+            key: idempotencyKey, QuestionResultDTO.self)
+        let meeting = await meetingStatus(applicationId: applicationId)
+        return question(dto.question, meeting: meeting)
     }
 
     func deleteQuestion(applicationId: UUID, questionId: UUID,
                         idempotencyKey: UUID) async throws -> MeetingQuestion {
         let dto = try await api.meetingMutate(
-            "question_delete",
+            "meeting_question_delete",
             QuestionDeleteBody(p_application_id: id(applicationId),
                                p_question_id: id(questionId)),
-            key: idempotencyKey, QuestionDTO.self)
-        return question(dto)
+            key: idempotencyKey, QuestionResultDTO.self)
+        let meeting = await meetingStatus(applicationId: applicationId)
+        return question(dto.question, meeting: meeting)
     }
 
-    // MARK: Chat (proposed .025)
+    // MARK: Chat (.025)
 
     func chat(applicationId: UUID, cursor: String?) async throws -> ChatList {
+        // .025 has no cursor: the latest page (limit 200 max)
+        // in ascending order. Older history beyond one page
+        // is not reachable until the server adds paging, so
+        // nextCursor stays nil and load-older is a no-op.
+        _ = cursor
         let dto = try await api.meetingRead(
-            "chat_list",
-            ChatListBody(p_application_id: id(applicationId),
-                         p_cursor: FormationNullable(cursor), p_limit: 50),
+            "meeting_chat_list",
+            ChatListBody(p_application_id: id(applicationId), p_limit: 200),
             ChatListDTO.self)
-        return ChatList(messages: dto.messages.map(message),
-                        opensAt: dto.opensAt, closesAt: dto.closesAt,
-                        readUntil: dto.readUntil, canSend: dto.canSend,
-                        canRead: dto.canRead, nextCursor: dto.nextCursor)
+        let meeting = await meetingStatus(applicationId: applicationId)
+        let closesAt = meeting?.chatClosesAt
+        return ChatList(
+            messages: dto.messages.map { message($0, meeting: meeting) },
+            opensAt: meeting?.chatOpensAt,
+            closesAt: closesAt,
+            readUntil: closesAt?.addingTimeInterval(7 * 24 * 3600),
+            canSend: dto.chatState == "open",
+            canRead: dto.chatState == "open"
+                || dto.chatState == "read_only",
+            nextCursor: nil)
     }
 
     func sendChat(applicationId: UUID, body: String,
                   idempotencyKey: UUID) async throws -> ChatMessage {
         let dto = try await api.meetingMutate(
-            "chat_send",
+            "meeting_chat_send",
             ChatSendBody(p_application_id: id(applicationId), p_body: body),
-            key: idempotencyKey, ChatMessageDTO.self)
-        return message(dto)
+            key: idempotencyKey, ChatSendDTO.self)
+        return message(dto.message, meeting: nil)
     }
 
-    // MARK: Attendance (proposed .025)
+    // MARK: Attendance (.025)
 
     func attendance(applicationId: UUID) async throws -> AttendanceStatus {
         let dto = try await api.meetingRead(
-            "attendance_status",
+            "meeting_attendance_status",
             ApplicationIdBody(p_application_id: id(applicationId)),
             AttendanceDTO.self)
-        return attendance(dto)
+        let meeting = await meetingStatus(applicationId: applicationId)
+        return attendance(dto, meeting: meeting)
     }
 
     func checkIn(applicationId: UUID, coordinate: CheckInCoordinate,
                  idempotencyKey: UUID) async throws -> CheckInResult {
         let dto = try await api.meetingMutate(
-            "attendance_checkin",
+            "meeting_checkin",
             CheckInBody(p_application_id: id(applicationId),
                         p_latitude: coordinate.latitude,
                         p_longitude: coordinate.longitude,
-                        p_accuracy_meters: coordinate.accuracyMeters),
+                        p_accuracy_m: Int(coordinate.accuracyMeters.rounded())),
             key: idempotencyKey, CheckInDTO.self)
-        return CheckInResult(rawValue: dto.result)
+        // within_radius/outside_radius/inconclusive; a closed
+        // window is the CHECKIN_WINDOW_CLOSED error instead.
+        switch dto.checkinResult {
+        case "within_radius": return .accepted
+        case "outside_radius": return .tooFar
+        case "inconclusive": return .inconclusive
+        default: return CheckInResult(rawValue: dto.checkinResult)
+        }
     }
 
     func confirmCounterpart(applicationId: UUID, slot: String, attended: Bool,
                             idempotencyKey: UUID) async throws -> AttendanceStatus {
         let dto = try await api.meetingMutate(
-            "attendance_confirm_counterpart",
+            "meeting_attendance_confirm",
             ConfirmBody(p_application_id: id(applicationId),
-                        p_slot: slot, p_attended: attended),
-            key: idempotencyKey, AttendanceDTO.self)
-        return attendance(dto)
+                        p_target_slot: slot,
+                        p_result: attended ? "attended" : "absent"),
+            key: idempotencyKey, ConfirmDTO.self)
+        let meeting = await meetingStatus(applicationId: applicationId)
+        return attendance(dto.attendance, meeting: meeting)
     }
 }

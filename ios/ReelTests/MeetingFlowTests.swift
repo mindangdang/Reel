@@ -5,7 +5,7 @@ import XCTest
 // Sprint 2 S2-E store/service tests. Demo/stub services pin
 // client transitions, stale guards and journal discipline;
 // adapter tests pin the .024 payment wire shapes and the
-// proposed .025 shapes against a transport stub. None of
+// landed .025 meeting shapes against a transport stub. None of
 // this is backend, HTTP or Simulator E2E proof.
 
 @MainActor
@@ -320,5 +320,163 @@ final class ServerMeetingServiceTests: XCTestCase {
             applicationId: XCTUnwrap(UUID(uuidString: applicationId)))
         XCTAssertFalse(status.canPay)
         XCTAssertNil(status.meetingStartsAt)
+    }
+
+    // MARK: .025 meeting wire contract (PR #131)
+
+    private var meetingStatusJSON: String {
+        """
+        {"data":{"applicationId":"\(applicationId)",
+        "meetingId":"dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "status":"confirmed",
+        "startsAt":"2026-12-29T18:00:00+09:00",
+        "endsAt":"2026-12-29T21:00:00+09:00",
+        "confirmedAt":"2026-12-27T18:00:00+09:00",
+        "chatOpensAt":"2026-12-29T12:00:00+09:00",
+        "chatClosesAt":"2026-12-29T21:00:00+09:00",
+        "chatState":"scheduled","venue":null,"pendingVenue":null,
+        "participants":[
+          {"ref":"me","nickname":"민준","attendedAt":null},
+          {"ref":"teammate","nickname":"동료","attendedAt":null},
+          {"ref":"opponent_a","nickname":"상대A","attendedAt":null},
+          {"ref":"opponent_b","nickname":"상대B","attendedAt":null}],
+        "revision":1}}
+        """
+    }
+
+    func testQuestionWireMapping() async throws {
+        let recorder = MeetingRecordingTransport()
+        let meeting = meetingStatusJSON
+        recorder.handler = { path, _ in
+            if path.hasSuffix("meeting_status") { return (200, meeting) }
+            if path.hasSuffix("meeting_question_send") {
+                return (200, """
+                {"data":{"question":{"questionId":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+                "askerRef":"me","recipientRef":"opponent_b","body":"질문",
+                "status":"sent","createdAt":"2026-12-27T19:00:00+09:00",
+                "answer":null},"quotaUsed":1,"quotaLimit":3}}
+                """)
+            }
+            return (200, """
+            {"data":{"questions":[{"questionId":"ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "askerRef":"opponent_a","recipientRef":"me","body":"받은 질문",
+            "status":"answered","createdAt":"2026-12-27T18:30:00+09:00",
+            "answer":{"answerId":"99999999-9999-4999-8999-999999999999",
+            "answerKind":"text","body":"답변","mediaRef":null,
+            "status":"sent","createdAt":"2026-12-27T18:40:00+09:00"}}],
+            "quotaUsed":0,"quotaLimit":3}}
+            """)
+        }
+        let service = try makeService(recorder)
+        let id = try XCTUnwrap(UUID(uuidString: applicationId))
+        let list = try await service.questions(applicationId: id)
+        XCTAssertTrue(list.canSend)
+        XCTAssertEqual(list.questions.first?.counterpartNickname, "상대A")
+        XCTAssertEqual(list.questions.first?.counterpartSlot, "a")
+        XCTAssertEqual(list.questions.first?.answer?.body, "답변")
+
+        let key = UUID()
+        let sent = try await service.sendQuestion(
+            applicationId: id, recipientSlot: "b", body: "질문",
+            idempotencyKey: key)
+        XCTAssertTrue(sent.isMine)
+        XCTAssertEqual(sent.counterpartNickname, "상대B")
+        let send = try XCTUnwrap(recorder.requests.first {
+            $0.path.hasSuffix("meeting_question_send") })
+        XCTAssertEqual(send.body["p_recipient_slot"] as? String, "b")
+        XCTAssertEqual(send.body["p_idempotency_key"] as? String,
+                       key.uuidString.lowercased())
+    }
+
+    func testChatAndAttendanceWireMapping() async throws {
+        let recorder = MeetingRecordingTransport()
+        let meeting = meetingStatusJSON
+        let applicationId = self.applicationId
+        recorder.handler = { path, _ in
+            if path.hasSuffix("meeting_status") { return (200, meeting) }
+            if path.hasSuffix("meeting_chat_list") {
+                return (200, """
+                {"data":{"messages":[{"messageId":"12121212-1212-4212-8212-121212121212",
+                "senderRef":"opponent_a","body":"안녕하세요","status":"sent",
+                "createdAt":"2026-12-29T12:01:00+09:00"}],"chatState":"open"}}
+                """)
+            }
+            if path.hasSuffix("meeting_checkin") {
+                return (200, """
+                {"data":{"checkinResult":"within_radius",
+                "distanceBucket":"within_200m",
+                "attendance":{"applicationId":"\(applicationId)",
+                "meetingStatus":"confirmed",
+                "checkinOpensAt":"2026-12-29T17:30:00+09:00",
+                "checkinClosesAt":"2026-12-29T18:30:00+09:00",
+                "participants":[
+                  {"ref":"me","attendedAt":"2026-12-29T17:55:00+09:00",
+                   "adjudication":{"status":"attended","basis":"gps_only",
+                   "provisional":true,"version":1,"notifiedAt":null}},
+                  {"ref":"opponent_a","attendedAt":null,
+                   "adjudication":null}]}}}
+                """)
+            }
+            return (200, """
+            {"data":{"applicationId":"\(applicationId)",
+            "meetingStatus":"confirmed",
+            "checkinOpensAt":"2026-12-29T17:30:00+09:00",
+            "checkinClosesAt":"2026-12-29T18:30:00+09:00",
+            "participants":[
+              {"ref":"me","attendedAt":null,"adjudication":null},
+              {"ref":"opponent_a","attendedAt":null,
+               "adjudication":{"status":"pending","basis":"no_evidence",
+               "provisional":true,"version":1,"notifiedAt":null}}],
+            "settlement":null}}
+            """)
+        }
+        let service = try makeService(recorder)
+        let id = try XCTUnwrap(UUID(uuidString: applicationId))
+
+        let chat = try await service.chat(applicationId: id, cursor: nil)
+        XCTAssertTrue(chat.canSend)
+        XCTAssertEqual(chat.messages.first?.senderNickname, "상대A")
+        XCTAssertNil(chat.nextCursor)
+        let listBody = try XCTUnwrap(recorder.requests.first {
+            $0.path.hasSuffix("meeting_chat_list") }?.body)
+        XCTAssertEqual(listBody["p_limit"] as? Int, 200)
+        XCTAssertNil(listBody["p_cursor"])
+
+        let attendance = try await service.attendance(applicationId: id)
+        XCTAssertEqual(attendance.counterparts.first?.slot, "a")
+        XCTAssertEqual(attendance.counterparts.first?.nickname, "상대A")
+        XCTAssertNil(attendance.counterparts.first?.myConfirmation)
+
+        let result = try await service.checkIn(
+            applicationId: id,
+            coordinate: CheckInCoordinate(latitude: 37.5, longitude: 127.0,
+                                          accuracyMeters: 12.4),
+            idempotencyKey: UUID())
+        XCTAssertEqual(result, .accepted)
+        let checkinBody = try XCTUnwrap(recorder.requests.first {
+            $0.path.hasSuffix("meeting_checkin") }?.body)
+        XCTAssertEqual(checkinBody["p_accuracy_m"] as? Int, 12)
+        XCTAssertNil(checkinBody["p_accuracy_meters"])
+    }
+
+    func testMeetingErrorCodesAreConfirmedRejections() async throws {
+        for code in ["QUESTION_QUOTA_EXCEEDED", "CHAT_NOT_OPEN",
+                     "CHECKIN_WINDOW_CLOSED", "ANSWER_ALREADY_EXISTS"] {
+            let recorder = MeetingRecordingTransport()
+            recorder.handler = { _, _ in
+                (409, "{\"code\":\"PT409\",\"message\":\"\(code)\"}")
+            }
+            let service = try makeService(recorder)
+            do {
+                _ = try await service.sendChat(
+                    applicationId: XCTUnwrap(UUID(uuidString: applicationId)),
+                    body: "x", idempotencyKey: UUID())
+                XCTFail("\(code) must be rejected")
+            } catch {
+                let failure = FormationFailure(error)
+                XCTAssertEqual(failure, .invalidState, code)
+                XCTAssertTrue(failure.isConfirmedRejection, code)
+            }
+        }
     }
 }

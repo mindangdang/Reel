@@ -4,23 +4,23 @@ import Foundation
 // Meeting detail, questions/answers, temporary group chat,
 // attendance and refund/settlement status.
 //
-// Contract status (handoff 15):
-// - CONFIRMED (.024, PR #129): payment_status /
-//   payment_intent_create / payment_cancel DTOs and the
-//   PAYMENT_* error codes. The server adapter calls exactly
-//   those RPCs; amounts are server-derived, never sent.
-// - PROPOSED (.025 in parallel): question/chat/attendance
-//   RPC names and DTO fields below follow P0-B 05/06/08
-//   (PP-C-13~18) plus the Owner approvals of 2026-12-26:
+// Contract status (handoff 16, aligned 2026-12-26):
+// - payment_status / payment_intent_create / payment_cancel
+//   are the .024 contract (PR #129); .025 (PR #131) replaced
+//   payment_cancel semantics (one person's cancel cancels the
+//   whole Meeting; outside the refund window only the
+//   canceller is held, outcome cancelled_fault_held).
+//   Amounts are server-derived, never sent.
+// - meeting_question_*/meeting_answer_send/meeting_chat_*/
+//   meeting_attendance_*/meeting_checkin/meeting_status are
+//   the landed .025 contract. Owner approvals of 2026-12-26:
 //   delayed approval judged by provider approvedAt against
-//   the deadline, one person's cancellation cancels the whole
-//   Meeting, attendance check-in window startsAt-30m..+30m
-//   within 200m, question deletion does not restore quota and
-//   answers cannot be edited, chat stays readable for 7 days
-//   after it closes. Every proposed field is decoded
-//   tolerantly (unknown enum values fail closed) and listed
-//   as a contract query in handoff 15; nothing here invents a
-//   server decision the projection did not report.
+//   the deadline, attendance check-in window startsAt-30m..
+//   +30m within 200m, question deletion does not restore
+//   quota and answers cannot be edited, chat stays readable
+//   for 7 days after it closes. Unknown enum values fail
+//   closed; nothing here invents a server decision the
+//   projection did not report.
 //
 // Identity: .024 has no separate meeting row, so a Meeting is
 // keyed by its applicationId. Opponent people are addressed
@@ -96,18 +96,20 @@ struct MyObligation: Equatable, Sendable {
     var refundedAt: Date?
 }
 
-/// Proposed .025 addition to payment_status: my latest intent
-/// so failure/retry is distinguishable from "not started".
-/// Absent in .024; the UI then relies on obligation status
-/// plus PAYMENT_INTENT_ACTIVE only.
+/// Not projected by .024/.025 payment_status: my latest
+/// intent so failure/retry is distinguishable from "not
+/// started". Decoded if a later migration adds it; until
+/// then the UI relies on obligation status plus
+/// PAYMENT_INTENT_ACTIVE only.
 struct MyPaymentIntent: Equatable, Sendable {
     var status: PaymentIntentStatus
     var failureCode: String?
 }
 
-/// Proposed .025 addition: settlement projection for the
-/// refund/settlement screen. .024 exposes only the obligation
-/// status (held/refund_pending/refunded).
+/// Settlement projection for the refund/settlement screen.
+/// payment_status does not carry it in .024/.025 (the .025
+/// settlement projection lives on meeting_attendance_status);
+/// decoded here if a later migration adds it.
 struct SettlementProjection: Equatable, Sendable {
     var status: String
     var reasonCode: String?
@@ -160,18 +162,23 @@ struct PaymentIntentResult: Equatable, Sendable {
 }
 
 enum PaymentCancelOutcome: FormationStateEnum {
-    case cancelledFullRefund, heldExternalReview, unknown(String)
+    /// .025: whole Meeting cancelled, canceller held as the
+    /// fault candidate, everyone else refunded in full.
+    case cancelledFullRefund, cancelledFaultHeld, unknown(String)
     init(rawValue: String) {
         switch rawValue {
         case "cancelled_full_refund": self = .cancelledFullRefund
-        case "held_external_review": self = .heldExternalReview
+        case "cancelled_fault_held": self = .cancelledFaultHeld
+        // .024 outcome, superseded by .025 decision 2; kept
+        // decodable for receipts replayed across the upgrade.
+        case "held_external_review": self = .cancelledFaultHeld
         default: self = .unknown(rawValue)
         }
     }
     var rawValue: String {
         switch self {
         case .cancelledFullRefund: "cancelled_full_refund"
-        case .heldExternalReview: "held_external_review"
+        case .cancelledFaultHeld: "cancelled_fault_held"
         case .unknown(let value): value
         }
     }
@@ -184,7 +191,7 @@ struct PaymentCancelResult: Equatable, Sendable {
     var payment: PaymentStatus
 }
 
-// MARK: - Questions (proposed .025, PP-C-13~15)
+// MARK: - Questions (.025, PP-C-13~15)
 
 enum QuestionState: FormationStateEnum {
     case sent, answered, deleted, expired, unknown(String)
@@ -243,7 +250,7 @@ struct QuestionList: Equatable, Sendable {
     var quotaRemaining: Int { max(quotaLimit - quotaUsed, 0) }
 }
 
-// MARK: - Temporary group chat (proposed .025, PP-C-16)
+// MARK: - Temporary group chat (.025, PP-C-16)
 
 struct ChatMessage: Identifiable, Equatable, Sendable {
     let id: UUID
@@ -266,7 +273,7 @@ struct ChatList: Equatable, Sendable {
     var nextCursor: String? = nil
 }
 
-// MARK: - Attendance (proposed .025, PP-C-17/18)
+// MARK: - Attendance (.025, PP-C-17/18)
 
 enum AttendanceState: FormationStateEnum {
     case pending, attended, absentExcused, absentFault, disputed

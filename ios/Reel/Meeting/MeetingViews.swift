@@ -390,8 +390,8 @@ struct ServerMeetingView: View {
         notice = nil
         do {
             let result = try await flow.cancel(applicationId: applicationId)
-            notice = result.outcome == .heldExternalReview
-                ? tr("취소 사유 확인이 필요해요. 미팅은 아직 확정 상태예요.")
+            notice = result.outcome == .cancelledFaultHeld
+                ? tr("미팅이 취소됐어요. 취소한 분의 방지금은 확인 후 처리돼요.")
                 : nil
             await store.planFlow.refreshApplication(id: applicationId)
             await store.planFlow.refreshApplications(teamId: teamId)

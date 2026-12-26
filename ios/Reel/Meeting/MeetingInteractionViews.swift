@@ -2,7 +2,7 @@ import CoreLocation
 import SwiftUI
 
 // S2-E question/answer, temporary group chat and attendance
-// screens (proposed .025 contract, handoff 15). Owner
+// screens (.025 contract, handoff 16). Owner
 // approvals rendered here: question deletion does not
 // restore quota, answers cannot be edited, chat is readable
 // for 7 days after closing, attendance check-in is
