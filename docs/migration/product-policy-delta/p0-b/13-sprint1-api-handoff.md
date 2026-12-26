@@ -121,22 +121,37 @@
 
 | RPC | 입력 | 출력 data | 핵심 규칙 |
 |---|---|---|---|
-| `discovery_list` | `p_basis_plan_id, p_cursor text, p_limit int, p_filter jsonb` | `{cards: [...], nextCursor}` | 기준 Plan 필수. 하드 필터 전수 SQL 술어, 결정적 랭킹 `(score desc, startsAt asc, planId asc)`, keyset cursor는 서버 서명 opaque 문자열. 선택 필터 `p_filter={activityCodes[], regionCodes[]}`는 hard narrowing(활동 교집합·지역 일치)이며 cursor는 필터 해시에 결합된다. 필터가 바뀌면 cursor를 버리고 epoch를 재시작한다 |
-| 사진 발급 (Edge) | `basisPlanId, opponentPlanId, photoId` | 사진 바이트 + `x-photo-kind: REAL\|AI_GENERATED` 헤더 | 발급 시점 하드 필터 전수 재평가. 철회된 사진은 즉시 발급 중단 (결정 9). 서명 URL 금지 |
+| `discovery_list` | `p_basis_plan_id, p_cursor text, p_limit int, p_filter jsonb` | `{cards: [...], nextCursor, eligibility}` | 기준 Plan 필수(소유 팀원만, 아니면 PT404). 하드 필터 전수 SQL 술어, 결정적 랭킹 `(score desc, startsAt asc, planId asc)`(score는 응답에 없음), keyset cursor는 서버 서명 opaque 문자열로 기준 Plan·기준 version·필터 해시에 결합된다. 필터·기준이 바뀌거나 cursor가 변조되면 PT422이므로 cursor를 버리고 epoch를 재시작한다. `p_limit` 기본 20, 최대 50으로 clamp, 1 미만 PT422. 선택 필터 `p_filter={activityCodes[], regionCodes[]}`는 hard narrowing(활동 교집합·지역 일치 또는 anywhere)이며 알 수 없는 키·코드·지역 형식은 PT422 |
+| `discovery_photo_access` (Edge 경유) | `p_basis_plan_id, p_opponent_plan_id, p_photo_id` | `{photoId, photoKind, issueToken}` (Edge가 service-role 전용 `discovery_photo_resolve`로 토큰을 풀어 바이트+`x-photo-kind` 헤더로 변환) | 발급 시점 하드 필터 전수 재평가. 철회된 사진은 즉시 발급 중단 (결정 9). 인가 실패는 전부 동일 PT404. 저장 경로에는 상대 accountId가 포함되므로 클라이언트에 반환하지 않는다. 서명 URL 금지. Edge URL은 `profile-photo?photoId=&basisPlanId=&opponentPlanId=`이며 두 Plan id가 모두 있어야 탐색 경로다 |
 
-하드 필터: 양 팀 전원 discovery 자격(B-1 투영), 양방향 차단 없음,
-공유 구성원 없음, 자기 팀 제외, 확정 예약과 겹치는 Plan 제외
-(결정 10, tentative는 제외 사유 아님), 성별 양측 hard filter,
-published·미래 구간. 취향은 interests 공개만 하고 랭킹 입력에서
-제외한다 (결정 10).
+하드 필터: 양 팀 전원 discovery 자격(B-1 투영: PASS+얼굴+19세+
+사진공개 ON+실사진 ≥1+제한 제외), 양방향 차단 없음, 공유 구성원
+없음, 자기 팀 제외, 확정 예약과 겹치는 Plan 제외(결정 10,
+tentative는 제외 사유 아님; 예약 테이블은 D-2 .021이라 B-3은
+술어 구조 `discovery_reservation_conflict` 연결점만 두고 D-2가
+본문을 교체한다), 성별 양측 hard filter, 양쪽 published·미래,
+지역 호환(동일 지역 또는 한쪽 anywhere), Meeting 교집합 미래
+60분 이상, 폐기된 활동 코드 제외. 취향은 interests 공개만 하고
+랭킹 입력에서 제외한다 (결정 10). 랭킹은 시간 겹침·지역 티어·
+활동 교집합의 결정적 가중합이다.
+
+본인 측 자격 미달은 오류가 아니라 `eligibility` 투영으로 온다:
+`{eligible, myReasons: [reason code], teammateEligible: bool,
+basisReasons: [BASIS_PLAN_NOT_PUBLISHED|BASIS_PLAN_EXPIRED|
+TEAM_NOT_ACTIVE]}`. 팀원 상세 사유는 투영하지 않는다. 탐색·사진
+발급에는 actor rate limit(PT429 `RATE_LIMITED`)이 있으며 수치는
+로컬 임시값으로 정책 승격 대상이 아니다. 사진 발급은 Edge가
+최초·최종 재인가로 2회 호출하므로 실효 한도는 그 절반이다.
+인가 실패한 사진 probing은 존재 오라클 방지를 위해 quota를
+소모하지 않는다.
 
 ### 카드 DTO
 
 ```json
 {
-  "planId": "uuid", "teamId": "uuid",
+  "planId": "uuid", "planVersionId": "uuid", "teamId": "uuid",
   "activityCodes": ["coffee"], "startsAt": "...", "endsAt": "...",
-  "regionCode": "마포구",
+  "regionCode": "마포구", "anywhere": false,
   "teamIntro": "string",
   "members": [{
     "nickname": "string", "verifiedAge": 23, "verifiedGender": "female",
@@ -152,26 +167,43 @@ published·미래 구간. 취향은 interests 공개만 하고 랭킹 입력에�
 ```
 
 - `termsPreview`는 신청 확인 화면에 표시할 도출 조건(구간 교집합
-  최소 60분, 지역, 활동 교집합)과 그 digest다. 신청 시 이 digest를
-  그대로 제출해야 신청자 명시 동의로 인정된다 (결정 2).
+  최소 60분, 지역, 활동 교집합; 교집합이 비면 신청 Plan 활동)과
+  그 digest다. 신청 시 이 digest를 그대로 제출해야 신청자 명시
+  동의로 인정된다 (결정 2). 도출 정본은 .019
+  `reel_private.meeting_terms(신청 version, 상대 version)`이며
+  D-1은 재도출하지 않고 이 함수를 호출해 snapshot을 저장한다.
 - 카드에 상대 accountId, 개인 동의 상태, 차단 여부는 없다.
   `members[].photos`의 AI 사진은 `photoKind`로 반드시 표시한다.
 
 ## 4. Application / Consent / Reservation (PP-C-05~08, D-1/D-2)
 
+D-1 (.020) 구현 확정본이다. 예약 획득·FIFO·대기 상한 worker는
+D-2이며, D-1에서 `reservation`은 항상 `null`이다.
+
 ### 상태
 
 - 내부 상태: `applied → consenting → consent_complete →
   payment_pending` + 종료 `declined | withdrawn | expired |
-  invalidated | payment_failed`, 재동의 요구는
-  `reconsent_required` (결정 8).
+  invalidated`, 재동의 요구는 `reconsent_required` (결정 8).
+  `payment_failed`는 Sprint 2 결제 상태로 D-1에 없다.
+- DTO `status` 투영: 종료·기한 경과는 사유·주체 없이 `ended`,
+  `payment_pending`은 그대로, `reconsent_required`는 그대로
+  (양 팀 모두 새 terms 재동의가 필요하므로 구분이 필요하다),
+  그 외 `applied | consenting | consent_complete`(예약 대기
+  포함)는 전부 `consenting`으로 보인다. applied/consenting
+  구분과 예약 충돌 대기는 상대에게 드러나지 않는다 (결정 6).
 - **상대 팀 투영** `projectionStatus`:
   `consent_in_progress | payment_pending | ended`.
-  applied/consenting/reconsent_required/예약 충돌 대기는 구분하지
-  않고, 거절·만료·철회는 사유 없이 `ended` 결과만 보인다
-  (결정 6). 개인별 동의 여부는 상대에게 절대 노출하지 않는다.
-- 자기 팀 투영은 정확한 상태와 자기 팀원 동의 진행, 상대 팀은
-  집계(`opponentConsent: pending|complete`)만 보인다.
+  개인별 동의 여부는 상대에게 절대 노출하지 않는다.
+- 자기 팀 투영은 자기 팀원 동의 진행이 정확하고, 상대 팀은
+  집계(`opponentConsent: pending|complete`, 양쪽 모두 현재
+  digest에 동의했을 때만 complete)만 보인다. 상대 accountId는
+  DTO·알림 어디에도 없다.
+- 동의 기한 `min(application_created_at + 24h, meetingStartsAt)`,
+  정각 포함(서버 clock 기준). 기한 경과 신청은 조회·결정·동일
+  pair 재신청 시점에 `expired`로 물질화되고, 목록에서는 논리
+  투영으로 `ended`로 보인다. 나머지 물질화와 consent_complete
+  대기 상한 만료는 D-2 worker 몫이다.
 - `payment_pending`은 임시 예약 획득 상태이며 최종 확정 표현을
   금지한다. Sprint 1 종점이고 Sprint 2 결제 인계 상태다.
 
@@ -179,10 +211,12 @@ published·미래 구간. 취향은 interests 공개만 하고 랭킹 입력에�
 
 | RPC | 입력 | 출력 data | 핵심 규칙 |
 |---|---|---|---|
-| `application_create` | `p_my_plan_id, p_opponent_plan_id, p_terms_digest, p_idempotency_key` | Application DTO | 팀원 1인 신청 가능. digest 불일치 `PT409 STATE_CONFLICT`(상세 `TERMS_CHANGED`). 팀당 활성 발신 최대 10, 초과 `PT409 QUOTA_EXCEEDED` (결정 7). 대칭 중복은 후순위 거부 (결정 8). 동의 기한 `min(created+24h, starts_at)` |
-| `application_consent_decide` | `p_application_id, p_decision consent\|decline, p_terms_digest, p_idempotency_key` | Application DTO | 당사자 4인 개인 동의. 구 digest 거부. 4명 도달 시 임시 예약 원자 획득 시도, 충돌 시 consent_complete 대기(상대 투영은 consent_in_progress) |
-| `application_withdraw` | `p_application_id, p_idempotency_key` | Application DTO | 신청 팀원 누구나 (결정 8). 동의 철회는 결제 대기 진입 전까지 (결정 2) |
-| `application_get` / `application_list_mine` | `p_application_id` / `p_direction outgoing\|incoming` | Application DTO / 목록 | 당사 팀원만, 투영 규칙 적용 |
+| `application_create` | `p_my_plan_id, p_opponent_plan_id, p_terms_digest, p_idempotency_key` | Application DTO | 팀원 1인 신청 가능, 신청 행위=신청자 명시 동의 행 동시 기록. 신청 시점 `discovery_pair_eligible` 재검증, 자격 실패는 전부 동일 `PT404 RESOURCE_NOT_FOUND`(stale 카드·차단·사진 공개 철회 구분 불가). digest 불일치 `PT409 TERMS_CHANGED`. 팀당 활성 발신 최대 10(수신·종료·기한 경과 제외, 잠금 TX 보장), 초과 `PT409 QUOTA_EXCEEDED` (결정 7). 대칭·동방향 중복은 후순위 `PT409 INVALID_STATE` (결정 8) |
+| `application_consent_decide` | `p_application_id, p_decision consent\|decline\|withdraw, p_terms_digest, p_idempotency_key` | Application DTO | 당사자 4인 개인 동의. consent는 현재 digest만 유효, 구 digest `TERMS_CHANGED`. decline/withdraw는 종료 행위라 digest를 강제하지 않는다. 4명 도달 시 `consent_complete` 전이 + D-2 예약 hook 호출(대기 투영은 consent_in_progress). 결제 대기 진입 후 철회 불가 `PT409`. 제한 계정은 consent 불가·decline/withdraw 가능 |
+| `application_withdraw` | `p_application_id, p_idempotency_key` | Application DTO | 신청 팀원 누구나 (결정 8), 상대 팀은 `PT403`(거절은 decide의 decline). 이미 철회된 신청 재호출은 멱등 성공 |
+| `application_get` / `application_list_mine` | `p_application_id` / `p_direction outgoing\|incoming` | Application DTO / `{applications: [...]}` 최신순 최대 100 | 당사 팀원만, 그 외 존재 숨김 `PT404`, 투영 규칙 적용 |
+| `application_photo_access` | `p_application_id, p_photo_id` | `{photoId, photoKind, issueToken}` | 상대 팀원 사진만. 활성 신청 + 사진 공개 ON + 차단 없음 재평가, 실패는 전부 동일 `PT404`. profile-photo Edge `?photoId=&applicationId=` 중계 전용, storage 경로는 클라이언트에 노출되지 않는다 |
+| `application_safety_block` / `application_safety_report` | `p_application_id, p_slot a\|b, p_idempotency_key` / `+ p_reason_code, p_statement` | safety DTO | DTO `opponentMembers[].slot`로 상대를 지목한다. accountId는 서버 내부에서만 변환되고 클라이언트에 노출되지 않는다. 차단 시 진행 중 신청은 `invalidated`로 종료된다 |
 
 ### Application DTO
 
@@ -192,6 +226,8 @@ published·미래 구간. 취향은 interests 공개만 하고 랭킹 입력에�
   "direction": "outgoing",
   "status": "consenting",
   "projectionStatus": "consent_in_progress",
+  "myPlanId": "uuid",
+  "opponentPlanId": "uuid",
   "terms": {
     "meetingStartsAt": "...", "meetingEndsAt": "...",
     "regionCode": "마포구", "activityCodes": ["coffee"],
@@ -199,9 +235,13 @@ published·미래 구간. 취향은 interests 공개만 하고 랭킹 입력에�
   },
   "consentDeadline": "...",
   "myTeamConsent": [{"accountId": "uuid", "isMe": true, "decision": "consent"}],
+  "opponentMembers": [{"slot": "a", "nickname": "...", "verifiedAge": 25,
+    "verifiedGender": "female",
+    "photos": [{"photoId": "uuid", "photoKind": "REAL", "sortOrder": 0}]}],
   "opponentConsent": "pending",
   "reservation": null,
-  "revision": 1
+  "revision": 1,
+  "createdAt": "..."
 }
 ```
 
@@ -216,6 +256,36 @@ published·미래 구간. 취향은 interests 공개만 하고 랭킹 입력에�
   예약은 전역 FIFO로 차단하지 않는다 (결정 11).
 - venue는 Sprint 1 동의 대상이 아니며 terms에 포함하지 않는다
   (결정 11).
+- Plan 조건 변경 시 진행 중 신청은 새 terms 재도출 후
+  `reconsent_required`로 전이하고 기존 동의는 무효다. 동일
+  조건으로 되돌려 digest가 같아져도 consent generation이
+  올라가 전원 재동의가 필요하다. 원래 동의 기한은 유지(새
+  시작 시각으로 상한)된다. 동의는 양 Plan이 snapshot version
+  으로 공개 중이고 성별 hard filter를 만족할 때만 기록된다.
+  조건 변경으로 미공개 상태인 동안 동의는 `PT409`이며, 재공개
+  후 기한 내 재동의로 유지된다.
+- DTO `revision`은 공개 전이(생성·재동의 요구·종료·D-2
+  payment_pending)에서만 증가한다. 개인 동의로는 증가하지
+  않으므로 동의 타이밍이 새지 않는다. `opponentMembers`의
+  사진 참조는 사진 공개 OFF 즉시 사라진다.
+  Plan pause/close, 팀 해체, 당사자 간 차단은 진행 중 신청을
+  `invalidated`로 종료한다. 차단 해제는 복원하지 않는다.
+- 사진 공개 동의는 미팅 상대에 대한 프로필 사진 공개 동의다
+  (결정 9 명확화 2026-12-25). OFF 즉시 Discovery/Application
+  사진 인가가 회수되고 신규 신청이 차단되지만, 진행 중 신청은
+  유지되며 동의도 계속할 수 있다. Formation 관계(유효 초대·
+  현재 팀원) 사진 인가는 OFF와 무관하게 유지되고, 중첩 관계는
+  유효한 독립 인가로 접근할 수 있으나 차단·계정 안전 제한이
+  우선한다. verification originals는 어떤 관계에서도 비공개다.
+  SwiftUI 설정 라벨은 ‘미팅 상대에게 프로필 사진 공개’다.
+- 알림 kind는 `application`(received/created/decided)과
+  `consent`(consent_complete/reconsent_required)이며 전부
+  결과만 담는다. D-2 hook은
+  `application_consent_completed(application_id)`와
+  `application_reservation_release(application_id, reason)`로,
+  D-1 본문은 no-op이다. 상대 팀원이 제한 계정이면 동의 완료
+  자체는 막지 않으므로, D-2 예약 획득·결제 대기 진입에서
+  제한 계정 게이트를 다시 판정해야 한다.
 
 ### 오류 enum (상세 코드)
 
@@ -249,9 +319,14 @@ PP-C 코드 변환은 .017 taxonomy가 정본이다.
 - `bash infrastructure/foundation/local.sh start` 후
   `bash infrastructure/foundation/local.sh reset`,
   검증은 `bash infrastructure/foundation/local.sh test`
-  (B-1 스위트 `tests/sprint1-b1-db.mjs` 포함)와
-  `bash infrastructure/foundation/local.sh upgrade-sprint1-b1`.
+  (B-1/B-2/B-3/D-1 스위트 `tests/sprint1-b1-db.mjs`,
+  `tests/plan-db.mjs`, `tests/discovery-db.mjs`,
+  `tests/application-db.mjs` 포함)와
+  `bash infrastructure/foundation/local.sh upgrade-sprint1-d1`
+  (.019→.020).
 - RPC는 PostgREST `/rest/v1/rpc/<name>`에 authenticated JWT로
-  호출한다. 사진은 profile-photo Edge 중계만 허용한다.
+  호출한다. 사진은 profile-photo Edge 중계만 허용한다
+  (Discovery `?photoId=&basisPlanId=&opponentPlanId=`,
+  Application `?photoId=&applicationId=`, 관계 혼합 금지).
 - B-2 병합 시점에 Plan DTO·오류 enum·mock fixture를 확정본으로
   교체하고, D-1 병합 시점에 Application 계약을 확정본으로 교체한다.

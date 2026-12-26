@@ -363,7 +363,18 @@ function restoreRates() {
       window_seconds=case scope
         when 'invite_preview_global' then 60
         when 'invite_respond_actor' then 60
-        when 'invite_respond_global' then 60 else 3600 end,
+        when 'invite_respond_global' then 60
+        when 'discovery_list_actor' then 60
+        when 'discovery_photo_actor' then 60
+        when 'application_photo_actor' then 60
+        when 'invite_create_actor' then 3600
+        when 'invite_phone_actor' then 3600
+        when 'invite_manage_actor' then 3600
+        when 'safety_block_actor' then 3600
+        when 'safety_report_actor' then 3600
+        when 'application_create_actor' then 3600
+        when 'application_consent_actor' then 3600
+        else window_seconds end,
       max_attempts=case scope
         when 'invite_preview_global' then 300
         when 'invite_respond_actor' then 60
@@ -372,7 +383,13 @@ function restoreRates() {
         when 'invite_phone_actor' then 30
         when 'invite_manage_actor' then 120
         when 'safety_block_actor' then 60
-        when 'safety_report_actor' then 30 end;
+        when 'safety_report_actor' then 30
+        when 'discovery_list_actor' then 120
+        when 'discovery_photo_actor' then 600
+        when 'application_create_actor' then 60
+        when 'application_consent_actor' then 240
+        when 'application_photo_actor' then 600
+        else max_attempts end;
     delete from reel_private.formation_rate_bucket`);
 }
 function highRates() {
