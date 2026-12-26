@@ -1,9 +1,10 @@
 import Foundation
 import Observation
 
-// S2-E store: payment, questions, chat, attendance and
-// refund/settlement projections for one Meeting
-// (applicationId).
+// S2-E store, extended by S3-A: meeting detail/venue,
+// payment, questions/answers, chat, attendance,
+// settlement/dispute and report projections for one
+// Meeting (applicationId).
 //
 // Same discipline as PlanFlowStore:
 // - server projection is authoritative; no optimistic
@@ -29,6 +30,12 @@ final class MeetingFlowStore {
     }
 
     enum Slot {
+        static func venueSet(_ applicationId: UUID) -> String {
+            "venue_set:\(applicationId.uuidString)"
+        }
+        static func venueDecide(_ venueId: UUID) -> String {
+            "venue_decide:\(venueId.uuidString)"
+        }
         static func pay(_ applicationId: UUID) -> String {
             "payment_intent_create:\(applicationId.uuidString)"
         }
@@ -44,14 +51,29 @@ final class MeetingFlowStore {
         static func deleteQuestion(_ questionId: UUID) -> String {
             "question_delete:\(questionId.uuidString)"
         }
+        static func deleteAnswer(_ answerId: UUID) -> String {
+            "answer_delete:\(answerId.uuidString)"
+        }
         static func sendChat(_ applicationId: UUID) -> String {
             "chat_send:\(applicationId.uuidString)"
+        }
+        static func deleteChat(_ messageId: UUID) -> String {
+            "chat_delete:\(messageId.uuidString)"
         }
         static func checkIn(_ applicationId: UUID) -> String {
             "attendance_checkin:\(applicationId.uuidString)"
         }
         static func confirm(_ applicationId: UUID, slot: String) -> String {
             "attendance_confirm_counterpart:\(applicationId.uuidString):\(slot)"
+        }
+        static func dispute(_ applicationId: UUID) -> String {
+            "settlement_dispute:\(applicationId.uuidString)"
+        }
+        static func report(_ applicationId: UUID, slot: String,
+                           context: MeetingReportContext,
+                           contextRefId: UUID?) -> String {
+            "meeting_report:\(applicationId.uuidString):\(slot)"
+                + ":\(context.rawValue):\(contextRefId?.uuidString ?? "-")"
         }
     }
 
@@ -60,6 +82,7 @@ final class MeetingFlowStore {
     private let service: any MeetingService
     private let generation: @MainActor () -> UUID
 
+    private(set) var details: [UUID: Section<MeetingDetail>] = [:]
     private(set) var payments: [UUID: Section<PaymentStatus>] = [:]
     private(set) var questionLists: [UUID: Section<QuestionList>] = [:]
     private(set) var chats: [UUID: Section<ChatList>] = [:]
@@ -73,6 +96,13 @@ final class MeetingFlowStore {
     /// replays the identical payload. Never persisted; the
     /// journal holds only its HMAC digest.
     private var pendingCheckIn: [UUID: CheckInCoordinate] = [:]
+    /// Venue proposal captured for an unfinished intent, in
+    /// memory only, same discipline as pendingCheckIn: an
+    /// explicit same-session retry replays the identical
+    /// label/coordinate payload; after relaunch the journal
+    /// digest alone guards the slot and a changed payload is
+    /// refused instead of silently re-keyed.
+    private var pendingVenue: [UUID: (label: String, coordinate: CheckInCoordinate)] = [:]
 
     init(runner: FormationMutationRunner, defaults: UserDefaults,
          service: any MeetingService,
@@ -88,11 +118,13 @@ final class MeetingFlowStore {
     func hasUnknownOutcome(_ slot: String) -> Bool { unknownSlots.contains(slot) }
 
     func purge() {
+        details = [:]
         payments = [:]
         questionLists = [:]
         chats = [:]
         attendances = [:]
         pendingCheckIn = [:]
+        pendingVenue = [:]
         sequences = sequences.mapValues { $0 + 1 }
         syncUnknownSlots()
     }
@@ -103,6 +135,10 @@ final class MeetingFlowStore {
 
     // MARK: Canonical mutation payloads
 
+    /// Canonical journal payload. Optional fields encode
+    /// only when present (synthesized encodeIfPresent), so
+    /// adding S3-A fields does not change the digest of any
+    /// pre-existing intent.
     private struct IdPayload: Encodable {
         let applicationId: String
         var slot: String? = nil
@@ -112,6 +148,16 @@ final class MeetingFlowStore {
         var latitude: Double? = nil
         var longitude: Double? = nil
         var accuracyMeters: Double? = nil
+        var label: String? = nil
+        var venueId: String? = nil
+        var decision: String? = nil
+        var answerId: String? = nil
+        var messageId: String? = nil
+        var answerKind: String? = nil
+        var mediaRef: String? = nil
+        var reasonCode: String? = nil
+        var contextKind: String? = nil
+        var contextRefId: String? = nil
     }
 
     private func run<Value: Sendable>(
@@ -171,6 +217,30 @@ final class MeetingFlowStore {
             failed.failure = FormationFailure(error)
             failed.isLoading = false
             payments[applicationId] = failed
+        }
+    }
+
+    func detail(applicationId: UUID) -> Section<MeetingDetail> {
+        details[applicationId] ?? Section()
+    }
+    func refreshMeetingDetail(applicationId: UUID) async {
+        let key = "detail:\(applicationId)"
+        let epoch = generation()
+        let sequence = nextSequence(key)
+        var section = details[applicationId] ?? Section()
+        section.isLoading = true
+        details[applicationId] = section
+        do {
+            let value = try await service.meetingDetail(
+                applicationId: applicationId)
+            guard isCurrent(key, sequence, epoch) else { return }
+            details[applicationId] = Section(value: value)
+        } catch {
+            guard isCurrent(key, sequence, epoch) else { return }
+            var failed = details[applicationId] ?? Section()
+            failed.failure = FormationFailure(error)
+            failed.isLoading = false
+            details[applicationId] = failed
         }
     }
 
@@ -283,6 +353,76 @@ final class MeetingFlowStore {
         }
     }
 
+    // MARK: Venue mutations
+
+    /// The proposal captured for the first dispatch is
+    /// reused on an explicit same-session retry, so the
+    /// journal payload (and key) stay identical.
+    func venueProposal(applicationId: UUID, label: String,
+                       fresh: CheckInCoordinate)
+        -> (label: String, coordinate: CheckInCoordinate) {
+        if hasUnknownOutcome(Slot.venueSet(applicationId)),
+           let pending = pendingVenue[applicationId] {
+            return pending
+        }
+        return (label, fresh)
+    }
+
+    @discardableResult
+    func setVenue(applicationId: UUID, label: String,
+                  coordinate: CheckInCoordinate) async throws -> MeetingDetail {
+        let label = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !label.isEmpty, label.count <= 200,
+              (-90...90).contains(coordinate.latitude),
+              (-180...180).contains(coordinate.longitude) else {
+            throw FormationFailure.validation
+        }
+        pendingVenue[applicationId] = (label, coordinate)
+        do {
+            let value = try await run(
+                slot: Slot.venueSet(applicationId),
+                payload: IdPayload(applicationId: applicationId.uuidString,
+                                   latitude: coordinate.latitude,
+                                   longitude: coordinate.longitude,
+                                   label: label)
+            ) { service, key in
+                try await service.setVenue(
+                    applicationId: applicationId, label: label,
+                    latitude: coordinate.latitude,
+                    longitude: coordinate.longitude,
+                    idempotencyKey: key)
+            }
+            pendingVenue[applicationId] = nil
+            details[applicationId] = Section(value: value)
+            return value
+        } catch {
+            if !hasUnknownOutcome(Slot.venueSet(applicationId)) {
+                pendingVenue[applicationId] = nil
+            }
+            throw error
+        }
+    }
+
+    @discardableResult
+    func decideVenue(applicationId: UUID, venueId: UUID,
+                     decision: VenueDecision) async throws -> MeetingDetail {
+        guard decision == .consent || decision == .reject else {
+            throw FormationFailure.validation
+        }
+        let value = try await run(
+            slot: Slot.venueDecide(venueId),
+            payload: IdPayload(applicationId: applicationId.uuidString,
+                               venueId: venueId.uuidString,
+                               decision: decision.rawValue)
+        ) { service, key in
+            try await service.decideVenue(
+                applicationId: applicationId, venueId: venueId,
+                decision: decision, idempotencyKey: key)
+        }
+        details[applicationId] = Section(value: value)
+        return value
+    }
+
     // MARK: Payment mutations
 
     /// Creates the payment intent only. A created intent is
@@ -340,18 +480,65 @@ final class MeetingFlowStore {
     @discardableResult
     func answerQuestion(applicationId: UUID, questionId: UUID,
                         body: String) async throws -> MeetingQuestion {
-        let body = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        try await answerQuestion(applicationId: applicationId,
+                                 questionId: questionId, kind: .text,
+                                 body: body, mediaRef: nil)
+    }
+
+    /// Answer kinds mirror the .025 validation exactly:
+    /// text needs a body and no media_ref; daily_share
+    /// needs a media_ref (body optional). No .025 RPC
+    /// issues a media_ref, so a daily_share compose without
+    /// one fails closed here instead of dispatching.
+    @discardableResult
+    func answerQuestion(applicationId: UUID, questionId: UUID,
+                        kind: AnswerKind, body: String?,
+                        mediaRef: String?) async throws -> MeetingQuestion {
+        let body = body?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = (body?.isEmpty == true) ? nil : body
+        switch kind {
+        case .text:
+            guard body != nil, mediaRef == nil else {
+                throw FormationFailure.validation
+            }
+        case .dailyShare:
+            guard let mediaRef, !mediaRef.isEmpty, mediaRef.count <= 300
+            else { throw FormationFailure.validation }
+        case .unknown:
+            throw FormationFailure.validation
+        }
         let question = try await run(
             slot: Slot.answerQuestion(questionId),
             payload: IdPayload(applicationId: applicationId.uuidString,
-                               questionId: questionId.uuidString, body: body)
+                               questionId: questionId.uuidString, body: body,
+                               answerKind: kind == .text ? nil : kind.rawValue,
+                               mediaRef: mediaRef)
         ) { service, key in
             try await service.answerQuestion(
                 applicationId: applicationId, questionId: questionId,
-                body: body, idempotencyKey: key)
+                kind: kind, body: body, mediaRef: mediaRef,
+                idempotencyKey: key)
         }
         await refreshQuestions(applicationId: applicationId)
         return question
+    }
+
+    /// Tombstones my answer; the question and its quota are
+    /// untouched and the answer cannot be re-sent.
+    @discardableResult
+    func deleteAnswer(applicationId: UUID,
+                      answerId: UUID) async throws -> UUID {
+        let deleted = try await run(
+            slot: Slot.deleteAnswer(answerId),
+            payload: IdPayload(applicationId: applicationId.uuidString,
+                               answerId: answerId.uuidString)
+        ) { service, key in
+            try await service.deleteAnswer(
+                applicationId: applicationId, answerId: answerId,
+                idempotencyKey: key)
+        }
+        await refreshQuestions(applicationId: applicationId)
+        return deleted
     }
 
     /// Deletion tombstones the body and does not restore the
@@ -386,6 +573,22 @@ final class MeetingFlowStore {
         }
         await refreshChat(applicationId: applicationId)
         return message
+    }
+
+    @discardableResult
+    func deleteChat(applicationId: UUID,
+                    messageId: UUID) async throws -> UUID {
+        let deleted = try await run(
+            slot: Slot.deleteChat(messageId),
+            payload: IdPayload(applicationId: applicationId.uuidString,
+                               messageId: messageId.uuidString)
+        ) { service, key in
+            try await service.deleteChat(
+                applicationId: applicationId, messageId: messageId,
+                idempotencyKey: key)
+        }
+        await refreshChat(applicationId: applicationId)
+        return deleted
     }
 
     // MARK: Attendance mutations
@@ -443,5 +646,64 @@ final class MeetingFlowStore {
         }
         attendances[applicationId] = Section(value: value)
         return value
+    }
+
+    // MARK: Settlement dispute / report mutations
+
+    /// Filing never moves money and never decides the
+    /// verdict; it marks my adjudication disputed for
+    /// operator review inside the 48h window.
+    @discardableResult
+    func fileDispute(applicationId: UUID,
+                     statement: String?) async throws -> AttendanceStatus {
+        let statement = statement?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let statement = (statement?.isEmpty == true) ? nil : statement
+        guard statement.map({ $0.count <= 2000 }) ?? true else {
+            throw FormationFailure.validation
+        }
+        let value = try await run(
+            slot: Slot.dispute(applicationId),
+            payload: IdPayload(applicationId: applicationId.uuidString,
+                               body: statement)
+        ) { service, key in
+            try await service.fileDispute(
+                applicationId: applicationId, statement: statement,
+                idempotencyKey: key)
+        }
+        attendances[applicationId] = Section(value: value)
+        return value
+    }
+
+    @discardableResult
+    func report(applicationId: UUID, targetSlot: String,
+                reason: FormationReportReason,
+                context: MeetingReportContext, contextRefId: UUID?,
+                statement: String?) async throws -> MeetingReportResult {
+        let statement = statement?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let statement = (statement?.isEmpty == true) ? nil : statement
+        // "other" needs detail (report taxonomy rule); the
+        // server only validates reason format/length.
+        guard targetSlot == "a" || targetSlot == "b",
+              statement.map({ $0.count <= 2000 }) ?? true,
+              reason != .other || statement != nil else {
+            throw FormationFailure.validation
+        }
+        return try await run(
+            slot: Slot.report(applicationId, slot: targetSlot,
+                              context: context, contextRefId: contextRefId),
+            payload: IdPayload(applicationId: applicationId.uuidString,
+                               slot: targetSlot, body: statement,
+                               reasonCode: reason.rawValue,
+                               contextKind: context.rawValue,
+                               contextRefId: contextRefId?.uuidString)
+        ) { service, key in
+            try await service.report(
+                applicationId: applicationId, targetSlot: targetSlot,
+                reason: reason, context: context,
+                contextRefId: contextRefId, statement: statement,
+                idempotencyKey: key)
+        }
     }
 }
