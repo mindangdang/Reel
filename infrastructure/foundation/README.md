@@ -64,18 +64,29 @@ the Backend foundation workflow.
 Sprint 1 expiry/promotion materialization is driven by
 `reservation-worker.ts` (port + `runOnce`/`loop`) through the
 service-role RPCs `reservation_worker_candidates` /
-`reservation_worker_process` (migrations `.021` + `.022`
-hardening). One run drains full claim chunks up to a total
-time cap (`--max-drain-ms`, default 45s for `--once`, the
-interval for `--loop`; checked between chunks, a claimed
-chunk is always finished), and the claim chunk must fit its
-lease at the per-application budget (`--per-application-budget-ms`,
-default 250ms) or the driver refuses the combination. Server
-claims reserve a per-phase quota (payment expiry / wait-cap
-expiry / consent expiry / promote) and rotate promote
-attempts behind unattempted waiters
-(`last_worker_attempt_at` ordering), so neither a waiting
-head nor an expiry flood starves the other phases; FIFO
+`reservation_worker_process` (migrations `.021` + `.022`/
+`.023` hardening). Execution budget (AUD2-04): one run
+drains claim chunks up to a drain deadline (`--max-drain-ms`,
+default 45s for `--once`, the interval for `--loop`) checked
+before every claim and every process call; each claim is
+sized to the remaining budget at the per-application budget
+(`--per-application-budget-ms`, default 250ms, so about
+180 applications per default run) and one RPC is bounded by
+`--rpc-timeout-ms` (default 15s), so a run's wall time is at
+most max-drain + rpc-timeout instead of chunk-size times a
+slow RPC. Claimed rows unattempted at the deadline are
+reported `deferred` and stay leased to the driver (the loop
+reclaims them next iteration; a restart recovers them at
+lease expiry), and timed-out process calls are reported
+`timedOut` within `failed`. The claim chunk must also fit
+its lease at the per-application budget or the driver
+refuses the combination. Server claims reserve a fair
+per-phase quota (payment expiry / wait-cap expiry / consent
+expiry / promote: `floor(limit/4)` each plus rotating
+remainder slots, AUD2-03) and rotate promote attempts
+behind unattempted waiters (`last_worker_attempt_at`
+ordering), so neither a waiting head nor an expiry flood
+starves the other phases at any batch size; FIFO
 acquisition among conflicting waiters is unchanged. The
 executable entry point is `reservation-worker-run.mjs`:
 

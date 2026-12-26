@@ -86,9 +86,27 @@ final class PlanFlowStore {
     private(set) var applicationDetails: [UUID: ApplicationDetail] = [:]
     private(set) var applicationDetailFailures: [UUID: FormationFailure] = [:]
     private(set) var discovery = DiscoveryState()
-    /// Photo bytes by photoId, issued through the re-authorizing
-    /// Edge; purged with the session, never persisted.
-    private(set) var photoData: [UUID: Data] = [:]
+
+    /// The relation a photo authorization was issued for
+    /// (AUD2-01): discovery (basis + opponent Plan) or one
+    /// Application. Bytes authorized under one relation are
+    /// never reused for another, even for the same photoId;
+    /// each relation re-authorizes through the Edge.
+    enum PhotoScope: Hashable, Sendable {
+        case discovery(basisPlanId: UUID, opponentPlanId: UUID)
+        case application(UUID)
+    }
+
+    struct PhotoCacheKey: Hashable, Sendable {
+        let scope: PhotoScope
+        let photoId: UUID
+    }
+
+    /// Photo bytes by (relation scope, photoId), issued through
+    /// the re-authorizing Edge; purged with the session, never
+    /// persisted. Read through `cachedPhoto(...)` so a view can
+    /// only render bytes its own relation authorized.
+    private(set) var photoData: [PhotoCacheKey: Data] = [:]
 
     private var busySlots: [String: Int] = [:]
     private var unknownSlots: Set<String> = []
@@ -96,6 +114,17 @@ final class PlanFlowStore {
     private var applicationSequences: [UUID: Int] = [:]
     private var detailSequences: [UUID: Int] = [:]
     private var discoverySequence = 0
+    /// Owning team per Application, learned from list reads and
+    /// `apply`, so a list refresh can tell "this team's
+    /// Application disappeared" from another team's detail.
+    private var applicationTeamIds: [UUID: UUID] = [:]
+    /// Last reconciled photo references per scope; a change
+    /// bumps that scope's generation so a photo load dispatched
+    /// before a withdrawal (or before a re-disclosure) can
+    /// never re-cache bytes afterwards (AUD2-01).
+    private var referencedPhotosByScope: [PhotoScope: Set<UUID>] = [:]
+    private var photoScopeGenerations: [PhotoScope: Int] = [:]
+    private var photoCacheEpoch = 0
 
     init(runner: FormationMutationRunner, defaults: UserDefaults,
          service: any PlanService,
@@ -117,8 +146,27 @@ final class PlanFlowStore {
         applicationDetailFailures = [:]
         discovery = DiscoveryState()
         photoData = [:]
+        applicationTeamIds = [:]
+        referencedPhotosByScope = [:]
+        photoScopeGenerations = [:]
+        photoCacheEpoch += 1
         discoverySequence += 1
         syncUnknownSlots()
+    }
+
+    /// Bytes this relation authorized, if still cached. There
+    /// is deliberately no photoId-only lookup (AUD2-01).
+    func cachedPhoto(photoId: UUID, applicationId: UUID) -> Data? {
+        photoData[PhotoCacheKey(scope: .application(applicationId),
+                                photoId: photoId)]
+    }
+
+    func cachedPhoto(photoId: UUID, basisPlanId: UUID,
+                     opponentPlanId: UUID) -> Data? {
+        photoData[PhotoCacheKey(
+            scope: .discovery(basisPlanId: basisPlanId,
+                              opponentPlanId: opponentPlanId),
+            photoId: photoId)]
     }
 
     private func syncUnknownSlots() {
@@ -281,12 +329,16 @@ final class PlanFlowStore {
     /// publish/approve intent for this Plan, must never dispatch
     /// an approval of whatever version is current now.
     private func displayedVersionId(_ plan: PlanSummary, slot: String) throws -> UUID {
-        guard let versionId = plan.versionId else {
-            throw FormationFailure.versionConflict
-        }
+        // An unfinished intent for another slot — including a
+        // legacy version-less slot (AUD2-05) — refuses dispatch
+        // before anything else, so it is never re-bound to the
+        // displayed version under a new key.
         if let pending = unknownPublishIntent(planId: plan.id),
            pending.slot != slot {
             throw FormationFlowError.payloadMismatch
+        }
+        guard let versionId = plan.versionId else {
+            throw FormationFailure.versionConflict
         }
         return versionId
     }
@@ -295,20 +347,46 @@ final class PlanFlowStore {
     /// by its journal slot (action + displayed version), not by
     /// the current projection: `publishRequested` or the version
     /// may have moved since dispatch (or since relaunch).
+    /// `versionId` is nil for a legacy intent journaled before
+    /// slots carried the version identity (AUD2-05): such an
+    /// intent is still unfinished, so it blocks any new-key
+    /// publish/approve for this Plan (`displayedVersionId`)
+    /// instead of being silently discarded and re-executed. It
+    /// can only end by receipt replay/reconciliation of the
+    /// original intent, never by re-binding it to the version
+    /// displayed now, which the user may never have approved.
     func unknownPublishIntent(planId: UUID)
-        -> (slot: String, isApprove: Bool, versionId: UUID)? {
+        -> (slot: String, isApprove: Bool, versionId: UUID?)? {
         for slot in unknownSlots {
-            for (prefix, isApprove) in [("plan_publish:", false),
-                                        ("plan_approve:", true)] {
-                guard slot.hasPrefix(prefix) else { continue }
-                let parts = slot.dropFirst(prefix.count)
-                    .split(separator: ":", maxSplits: 1)
-                guard parts.count == 2,
-                      UUID(uuidString: String(parts[0])) == planId,
-                      let versionId = UUID(uuidString: String(parts[1]))
-                else { continue }
-                return (slot, isApprove, versionId)
+            if let parsed = Self.parsePublishIntentSlot(slot, planId: planId) {
+                return (slot, parsed.isApprove, parsed.versionId)
             }
+        }
+        return nil
+    }
+
+    /// Parses a publish/approve journal slot for `planId`:
+    /// current `plan_publish:<planId>:<versionId>`, plus the
+    /// legacy `plan_publish:<planId>` and unbound
+    /// `plan_publish:<planId>:none` forms (AUD2-05). A slot for
+    /// another Plan or action, or with a malformed version, is
+    /// not this Plan's intent.
+    static func parsePublishIntentSlot(_ slot: String, planId: UUID)
+        -> (isApprove: Bool, versionId: UUID?)? {
+        for (prefix, isApprove) in [("plan_publish:", false),
+                                    ("plan_approve:", true)] {
+            guard slot.hasPrefix(prefix) else { continue }
+            let parts = slot.dropFirst(prefix.count)
+                .split(separator: ":", maxSplits: 1)
+            guard let first = parts.first,
+                  UUID(uuidString: String(first)) == planId
+            else { return nil }
+            guard parts.count == 2, parts[1] != "none" else {
+                return (isApprove, nil)
+            }
+            guard let versionId = UUID(uuidString: String(parts[1]))
+            else { return nil }
+            return (isApprove, versionId)
         }
         return nil
     }
@@ -362,12 +440,17 @@ final class PlanFlowStore {
             discovery.eligibility = page.eligibility
             discovery.isLoading = false
             discovery.hasLoaded = true
-            evictUnreferencedPhotos()
+            reconcilePhotoCache()
         } catch {
             guard generation() == epoch, discoverySequence == sequence else { return }
             discovery.failure = FormationFailure(error)
             discovery.isLoading = false
             discovery.hasLoaded = true
+            // The reset already dropped the cards, so their
+            // photos lose their authorizing relation here too;
+            // keeping the bytes would let a later card revive
+            // them without re-authorization (AUD2-01).
+            reconcilePhotoCache()
         }
     }
 
@@ -402,7 +485,7 @@ final class PlanFlowStore {
             discovery.eligibility = page.eligibility ?? discovery.eligibility
             discovery.failure = nil
             discovery.isLoading = false
-            evictUnreferencedPhotos()
+            reconcilePhotoCache()
         } catch {
             guard generation() == epoch, discoverySequence == sequence else { return }
             // Keep already-loaded cards; the footer offers a retry.
@@ -411,56 +494,116 @@ final class PlanFlowStore {
         }
     }
 
-    /// Loads photo bytes through the re-authorizing Edge path.
-    /// Failure leaves the placeholder; a withdrawn photo simply
-    /// stops issuing (Decision 9) and is evicted from cache.
+    /// Loads photo bytes through the re-authorizing Edge path,
+    /// for exactly one relation (AUD2-01). The relation's
+    /// current projection must reference the photo, at dispatch
+    /// and again when the response lands, under the same scope
+    /// generation: a refresh that dropped the relation (block,
+    /// disclosure OFF, termination, epoch restart) must not be
+    /// undone by a late-arriving load, and a withdrawal followed
+    /// by re-disclosure still requires a fresh authorization
+    /// instead of reviving the pre-withdrawal response. Failure
+    /// leaves the placeholder and evicts only this relation's
+    /// bytes; another relation's independent authorization for
+    /// the same photoId is unaffected.
     func loadPhoto(photoId: UUID, basisPlanId: UUID? = nil,
                    opponentPlanId: UUID? = nil,
                    applicationId: UUID? = nil) async {
-        guard photoData[photoId] == nil else { return }
+        let scope: PhotoScope
+        if let applicationId, basisPlanId == nil, opponentPlanId == nil {
+            scope = .application(applicationId)
+        } else if applicationId == nil, let basisPlanId, let opponentPlanId {
+            scope = .discovery(basisPlanId: basisPlanId,
+                               opponentPlanId: opponentPlanId)
+        } else {
+            return
+        }
+        let key = PhotoCacheKey(scope: scope, photoId: photoId)
+        guard photoData[key] == nil,
+              currentReferencedPhotosByScope[scope]?.contains(photoId) == true
+        else { return }
         let epoch = generation()
+        let cacheEpoch = photoCacheEpoch
+        let scopeGeneration = photoScopeGenerations[scope] ?? 0
+        func isCurrent() -> Bool {
+            generation() == epoch && photoCacheEpoch == cacheEpoch
+                && (photoScopeGenerations[scope] ?? 0) == scopeGeneration
+                && currentReferencedPhotosByScope[scope]?
+                    .contains(photoId) == true
+        }
         do {
             let data = try await service.photoData(
                 photoId: photoId, basisPlanId: basisPlanId,
                 opponentPlanId: opponentPlanId,
                 applicationId: applicationId)
-            // Cache only while a current projection still
-            // references the photo: a refresh that dropped the
-            // relation (block, disclosure OFF, epoch restart) must
-            // not be undone by a late-arriving load.
-            guard generation() == epoch,
-                  referencedPhotoIds.contains(photoId) else { return }
-            photoData[photoId] = data
+            guard isCurrent() else { return }
+            photoData[key] = data
         } catch {
-            guard generation() == epoch else { return }
-            photoData[photoId] = nil
+            guard isCurrent() else { return }
+            photoData[key] = nil
         }
     }
 
-    /// Photo identities referenced by current projections
-    /// (discovery cards + application opponent members).
-    private var referencedPhotoIds: Set<UUID> {
-        var ids = Set<UUID>()
-        for card in discovery.cards {
-            for member in card.members {
-                ids.formUnion(member.photos.map(\.id))
+    /// Photo identities referenced by current projections, per
+    /// authorizing relation (discovery cards + application
+    /// opponent members). An ended or result-only Application
+    /// references nothing, whatever a stale cached detail still
+    /// carries; unknown future statuses fail closed.
+    private var currentReferencedPhotosByScope: [PhotoScope: Set<UUID>] {
+        var referenced: [PhotoScope: Set<UUID>] = [:]
+        if let basisPlanId = discovery.basisPlanId {
+            for card in discovery.cards {
+                let scope = PhotoScope.discovery(
+                    basisPlanId: basisPlanId, opponentPlanId: card.planId)
+                for member in card.members {
+                    referenced[scope, default: []]
+                        .formUnion(member.photos.map(\.id))
+                }
             }
         }
-        for detail in applicationDetails.values {
+        for detail in applicationDetails.values
+        where !detail.summary.status.isEnded
+            && detail.summary.snapshot != nil {
+            if case .unknown = detail.summary.status { continue }
+            let scope = PhotoScope.application(detail.id)
             for member in detail.opponentMembers {
-                ids.formUnion(member.photos.map(\.id))
+                referenced[scope, default: []]
+                    .formUnion(member.photos.map(\.id))
             }
         }
-        return ids
+        return referenced
     }
 
-    /// Drops cached bytes for photos no current projection
-    /// references, so a withdrawn/blocked/restarted relation's
-    /// photos do not linger in memory after a refresh
-    /// (Decision 9). Called after every projection replacement.
-    private func evictUnreferencedPhotos() {
-        let referenced = referencedPhotoIds
-        photoData = photoData.filter { referenced.contains($0.key) }
+    /// Drops cached bytes no current projection references
+    /// under their own relation, so a withdrawn/blocked/ended
+    /// relation's photos do not linger after a refresh
+    /// (Decision 9), and bumps the generation of every scope
+    /// whose reference set changed so in-flight loads from
+    /// before the change cannot re-cache. Called after every
+    /// projection replacement or invalidation.
+    private func reconcilePhotoCache() {
+        let current = currentReferencedPhotosByScope
+        for scope in Set(current.keys).union(referencedPhotosByScope.keys)
+        where current[scope] != referencedPhotosByScope[scope] {
+            photoScopeGenerations[scope, default: 0] += 1
+        }
+        referencedPhotosByScope = current
+        photoData = photoData.filter {
+            current[$0.key.scope]?.contains($0.key.photoId) == true
+        }
+    }
+
+    /// An ended/result-only detail carries no opponent members
+    /// (server .022 projection), whatever the source returned:
+    /// the store never keeps rendering a terminated relation's
+    /// opponent profile from cache (AUD2-01).
+    private func normalizedDetail(_ detail: ApplicationDetail)
+        -> ApplicationDetail {
+        guard detail.summary.status.isEnded
+                || detail.summary.snapshot == nil else { return detail }
+        var normalized = detail
+        normalized.opponentMembers = []
+        return normalized
     }
 
     /// Inbox destination resolution: Plan identity -> owning team.
@@ -486,6 +629,7 @@ final class PlanFlowStore {
             guard generation() == epoch,
                   applicationSequences[teamId] == sequence else { return }
             applicationLists[teamId] = Section(value: list, failure: nil, isLoading: false)
+            invalidateDetails(fromList: list, teamId: teamId)
         } catch {
             guard generation() == epoch,
                   applicationSequences[teamId] == sequence else { return }
@@ -496,6 +640,42 @@ final class PlanFlowStore {
         }
     }
 
+    /// A list refresh is also a detail invalidation signal
+    /// (AUD2-01): an Application this team no longer lists, or
+    /// lists as ended/result-only, must not keep its cached
+    /// opponent profile and photos alive, and a detail read
+    /// dispatched before the refresh must not restore them.
+    /// A summary newer than the cached detail likewise drops
+    /// the detail's opponent members until the detail itself
+    /// is re-read, so a photo withdrawal the list cannot show
+    /// directly is never rendered from the stale detail.
+    private func invalidateDetails(fromList list: [ApplicationSummary],
+                                   teamId: UUID) {
+        let listed = Set(list.map(\.id))
+        for (id, owner) in applicationTeamIds
+        where owner == teamId && !listed.contains(id) {
+            detailSequences[id, default: 0] += 1
+            applicationDetails[id] = nil
+            applicationDetailFailures[id] = .unavailable
+            applicationTeamIds[id] = nil
+        }
+        for summary in list {
+            applicationTeamIds[summary.id] = teamId
+            guard var detail = applicationDetails[summary.id] else { continue }
+            if summary.status.isEnded || summary.snapshot == nil {
+                detailSequences[summary.id, default: 0] += 1
+                detail.summary = summary
+                applicationDetails[summary.id] = normalizedDetail(detail)
+            } else if summary.updatedAt > detail.summary.updatedAt {
+                detailSequences[summary.id, default: 0] += 1
+                detail.summary = summary
+                detail.opponentMembers = []
+                applicationDetails[summary.id] = detail
+            }
+        }
+        reconcilePhotoCache()
+    }
+
     func refreshApplication(id: UUID) async {
         let epoch = generation()
         let sequence = (detailSequences[id] ?? 0) + 1
@@ -503,12 +683,23 @@ final class PlanFlowStore {
         do {
             let detail = try await service.application(id: id)
             guard generation() == epoch, detailSequences[id] == sequence else { return }
-            applicationDetails[id] = detail
+            applicationDetails[id] = normalizedDetail(detail)
             applicationDetailFailures[id] = nil
-            evictUnreferencedPhotos()
+            reconcilePhotoCache()
         } catch {
             guard generation() == epoch, detailSequences[id] == sequence else { return }
             applicationDetailFailures[id] = FormationFailure(error)
+            // Fail closed on the opponent profile (AUD2-01): a
+            // denied/blocked read is indistinguishable here from
+            // a transient failure, and keeping the last detail's
+            // members and photos would keep rendering a relation
+            // the server may have just revoked. The summary and
+            // failure marker stay for the retry surface.
+            if var detail = applicationDetails[id] {
+                detail.opponentMembers = []
+                applicationDetails[id] = detail
+            }
+            reconcilePhotoCache()
         }
     }
 
@@ -528,8 +719,9 @@ final class PlanFlowStore {
                                     idempotencyKey: key)
         }
         detailSequences[detail.id, default: 0] += 1
-        applicationDetails[detail.id] = detail
-        evictUnreferencedPhotos()
+        applicationDetails[detail.id] = normalizedDetail(detail)
+        applicationTeamIds[detail.id] = basisPlan.teamId
+        reconcilePhotoCache()
         await refreshApplications(teamId: basisPlan.teamId)
         return detail
     }
@@ -580,9 +772,9 @@ final class PlanFlowStore {
         // Invalidate any read that started before this mutation so
         // its late response cannot overwrite the confirmed result.
         detailSequences[result.id, default: 0] += 1
-        applicationDetails[result.id] = result
+        applicationDetails[result.id] = normalizedDetail(result)
         applicationDetailFailures[result.id] = nil
-        evictUnreferencedPhotos()
+        reconcilePhotoCache()
         return result
     }
 }

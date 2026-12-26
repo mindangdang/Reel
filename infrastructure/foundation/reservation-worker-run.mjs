@@ -7,14 +7,20 @@
 //   node reservation-worker-run.mjs --once
 //   node reservation-worker-run.mjs --loop [--interval-ms 30000]
 //   [--limit N] [--lease-seconds N] [--max-drain-ms N]
-//   [--per-application-budget-ms N] [--worker-id ID]
+//   [--per-application-budget-ms N] [--rpc-timeout-ms N]
+//   [--worker-id ID]
 //
-// One run drains full claim chunks up to the drain time cap
-// (default 45s for --once, the interval for --loop); the loop
-// cadence is start-to-start (sleep = max(0, interval -
-// elapsed)). The claim chunk must fit its lease at the
-// per-application budget (default 250ms): combinations that
-// would expire mid-chunk are refused as VALIDATION_FAILED.
+// One run drains claim chunks up to the drain deadline
+// (default 45s for --once, the interval for --loop), checked
+// before every claim and process call; chunks are sized to
+// the remaining budget and one RPC is bounded by
+// --rpc-timeout-ms (default 15s, the transport abort below),
+// so a run's wall time is at most max-drain + rpc-timeout
+// (AUD2-04). The loop cadence is start-to-start (sleep =
+// max(0, interval - elapsed)). The claim chunk must fit its
+// lease at the per-application budget (default 250ms):
+// combinations that would expire mid-chunk are refused as
+// VALIDATION_FAILED.
 //
 // Environment (never printed, never accepted on the command line):
 //   REEL_RESERVATION_WORKER_SUPABASE_URL / SUPABASE_URL
@@ -71,6 +77,8 @@ for (let i = 0; i < args.length; i++) {
     options.maxDrainMs = Number(value());
   } else if (arg === '--per-application-budget-ms') {
     options.perApplicationBudgetMs = Number(value());
+  } else if (arg === '--rpc-timeout-ms') {
+    options.rpcTimeoutMs = Number(value());
   } else if (arg === '--worker-id') {
     options.workerId = value();
   } else {
@@ -176,6 +184,8 @@ const logSummary = summary => console.log(JSON.stringify({
   noop: summary.noop,
   skipped: summary.skipped,
   failed: summary.failed,
+  timedOut: summary.timedOut,
+  deferred: summary.deferred,
   idle: summary.idle,
 }));
 const logError = error => console.log(JSON.stringify({
@@ -194,6 +204,7 @@ if (mode === 'once') {
       leaseSeconds: options.leaseSeconds,
       maxDrainMs: options.maxDrainMs,
       perApplicationBudgetMs: options.perApplicationBudgetMs,
+      rpcTimeoutMs: options.rpcTimeoutMs,
     });
     logSummary(summary);
     process.exit(summary.failed > 0 ? 1 : 0);
@@ -214,6 +225,7 @@ try {
     leaseSeconds: options.leaseSeconds,
     maxDrainMs: options.maxDrainMs,
     perApplicationBudgetMs: options.perApplicationBudgetMs,
+    rpcTimeoutMs: options.rpcTimeoutMs,
     intervalMs: options.intervalMs,
     signal: controller.signal,
     onEvent(event) {

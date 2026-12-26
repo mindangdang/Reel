@@ -254,7 +254,9 @@ struct ServerApplicationDetailView: View {
                     HStack(spacing: 12) {
                         MemberFace(member: member, size: 48,
                                    photo: member.photos.first.flatMap {
-                                       flow.photoData[$0.id].flatMap(UIImage.init(data:))
+                                       flow.cachedPhoto(photoId: $0.id,
+                                                        applicationId: detail.id)
+                                           .flatMap(UIImage.init(data:))
                                    })
                         VStack(alignment: .leading, spacing: 2) {
                             Text(member.nickname).font(.subheadline.weight(.semibold))
