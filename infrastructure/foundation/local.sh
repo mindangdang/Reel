@@ -367,7 +367,7 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.receipt') is not null")" == t ]] || { echo "Foundation marker missing" >&2; exit 1; }
     "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/foundation.sql
     "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/identity.sql
-    node --test tests/shared.test.ts tests/png-validation.test.ts tests/pg-diagnostic.test.mjs tests/local-worker.test.mjs tests/invitation-worker.test.mjs tests/reservation-worker.test.mjs tests/payment-provider.test.mjs
+    node --test tests/shared.test.ts tests/png-validation.test.ts tests/answer-media-auth.test.ts tests/pg-diagnostic.test.mjs tests/local-worker.test.mjs tests/invitation-worker.test.mjs tests/reservation-worker.test.mjs tests/payment-provider.test.mjs
     node tests/http-smoke.mjs
     node tests/profile-http.mjs
     # Local test-only GUC defaults. The Supabase postgres application role
@@ -438,6 +438,10 @@ case "${1:-}" in
     # same fixture reason; it retains/dissolves its own Groups
     # and confirms waived/paid reunion meetings.
     node tests/group-reunion-db.mjs
+    # Sprint 3 S3-E Media/Inbox (.029) after group-reunion for
+    # the same fixture reason; answer-media authorization
+    # matrix + inbox kind mapping/payload hygiene.
+    node tests/media-inbox-db.mjs
     # Sprint 1 S1-F integration journey after D-2 for the same
     # fixture reason; RPC journey signup-to-tentative-reservation.
     # It replaces the invitation secret digest and runs the global
