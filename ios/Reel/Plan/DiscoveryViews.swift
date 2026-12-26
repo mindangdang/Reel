@@ -198,7 +198,9 @@ private struct DiscoveryCardView: View {
 
     private func facePhoto(_ member: DiscoveryMember?) -> UIImage? {
         guard let photoId = member?.photos.first?.id,
-              let data = store.planFlow.photoData[photoId] else { return nil }
+              let data = store.planFlow.cachedPhoto(photoId: photoId,
+                                                     basisPlanId: basisPlanId,
+                                                     opponentPlanId: card.planId) else { return nil }
         return UIImage(data: data)
     }
 
@@ -393,7 +395,10 @@ struct DiscoveryTeamProfileView: View {
                 HStack(spacing: 14) {
                     MemberFace(member: member, size: 60,
                                photo: member.photos.first.flatMap {
-                                   flow.photoData[$0.id].flatMap(UIImage.init(data:))
+                                   flow.cachedPhoto(photoId: $0.id,
+                                                    basisPlanId: basisPlan.id,
+                                                    opponentPlanId: card.planId)
+                                   .flatMap(UIImage.init(data:))
                                })
                     VStack(alignment: .leading, spacing: 3) {
                         Text(member.nickname).font(.headline)
@@ -411,7 +416,9 @@ struct DiscoveryTeamProfileView: View {
                 }
                 ForEach(member.photos) { photo in
                     HStack(spacing: 10) {
-                        if let data = flow.photoData[photo.id],
+                        if let data = flow.cachedPhoto(photoId: photo.id,
+                                               basisPlanId: basisPlan.id,
+                                               opponentPlanId: card.planId),
                            let image = UIImage(data: data) {
                             Image(uiImage: image)
                                 .resizable().scaledToFill()
