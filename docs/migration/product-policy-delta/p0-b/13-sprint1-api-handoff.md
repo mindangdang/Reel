@@ -28,11 +28,11 @@
   모두 처리해야 하며, envelope 오류는 그 시도의 확정된
   비즈니스 실패다(receipt 미저장, 같은 key 재시도는 새 시도로
   다시 소모; 성공 응답 유실 시에만 receipt replay가 무소모로
-  복구). Swift `FoundationAPIClient`는 envelope를 이미 파싱하나
-  `knownCode`/`logicalStatus`에 `TERMS_CHANGED`·`QUOTA_EXCEEDED`
-  (409)가 없어 현재는 unknown outcome으로 남는다 — SwiftUI
-  담당이 두 코드를 추가해야 확정 실패로 journal을 정리할 수
-  있다.
+  복구). Swift `FoundationAPIClient`의 `knownCode`/
+  `logicalStatus`에는 `TERMS_CHANGED`·`QUOTA_EXCEEDED`(409)가
+  이미 등록돼 있고 `FormationFailure`도 각각 versionConflict/
+  planLimitReached로 매핑하므로, envelope 오류는 확정 실패로
+  journal이 정리된다(2026-12-26 main `c5ee824` 실측).
 - **Idempotency**: 모든 쓰기 RPC는 `p_idempotency_key uuid` 필수.
   receipt scope는 `(principal_id, action, target_id, key)`. 같은
   key·다른 payload는 `PT422 IDEMPOTENCY_KEY_CONFLICT`
