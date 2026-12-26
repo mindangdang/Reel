@@ -277,7 +277,7 @@ struct LocalOnboardingRoot: View {
                 if let gender = profile?.gender.flatMap(Gender.init(rawValue:)) { Text("자기신고 성별: " + gender.label) }
                 if let age = profile?.verifiedAge { Text("인증된 나이: " + String(age)) }
                 if let gender = profile?.verifiedGender.flatMap(Gender.init(rawValue:)) { Text("인증된 성별: " + gender.label) }
-                Toggle("후보에게 프로필 사진 공개", isOn: Binding(get: { profile?.candidatePhotoDisclosure ?? false },
+                Toggle("미팅 상대에게 프로필 사진 공개", isOn: Binding(get: { profile?.candidatePhotoDisclosure ?? false },
                                                                set: { controller.setDisclosure($0) }))
                 if controller.hasUnconfirmedDisclosure {
                     Text("이전 공개 설정의 결과를 확인하지 못했어요. 먼저 확인해 주세요.")
@@ -288,7 +288,7 @@ struct LocalOnboardingRoot: View {
                 Text(capability?.matchingEligible == true ? "서버 매칭 자격 충족 · 기능 미연동" : "서버 매칭 자격 미충족")
                     .font(.footnote).accessibilityIdentifier("foundation-matching")
                 if profile?.candidatePhotoDisclosure == false {
-                    Text("공개 설정이 꺼져 있으면 매칭할 수 없어요.").font(.footnote)
+                    Text("꺼져 있으면 상대 팀 탐색과 미팅 신청을 할 수 없어요. 팀원과 초대 관계에서는 그대로 보여요.").font(.footnote)
                 }
                 VStack(spacing: 10) {
                     Button("닉네임 수정") { controller.edit(.step(.nickname)) }
