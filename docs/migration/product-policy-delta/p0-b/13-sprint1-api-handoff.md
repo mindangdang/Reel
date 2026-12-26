@@ -121,22 +121,37 @@
 
 | RPC | 입력 | 출력 data | 핵심 규칙 |
 |---|---|---|---|
-| `discovery_list` | `p_basis_plan_id, p_cursor text, p_limit int, p_filter jsonb` | `{cards: [...], nextCursor}` | 기준 Plan 필수. 하드 필터 전수 SQL 술어, 결정적 랭킹 `(score desc, startsAt asc, planId asc)`, keyset cursor는 서버 서명 opaque 문자열. 선택 필터 `p_filter={activityCodes[], regionCodes[]}`는 hard narrowing(활동 교집합·지역 일치)이며 cursor는 필터 해시에 결합된다. 필터가 바뀌면 cursor를 버리고 epoch를 재시작한다 |
-| 사진 발급 (Edge) | `basisPlanId, opponentPlanId, photoId` | 사진 바이트 + `x-photo-kind: REAL\|AI_GENERATED` 헤더 | 발급 시점 하드 필터 전수 재평가. 철회된 사진은 즉시 발급 중단 (결정 9). 서명 URL 금지 |
+| `discovery_list` | `p_basis_plan_id, p_cursor text, p_limit int, p_filter jsonb` | `{cards: [...], nextCursor, eligibility}` | 기준 Plan 필수(소유 팀원만, 아니면 PT404). 하드 필터 전수 SQL 술어, 결정적 랭킹 `(score desc, startsAt asc, planId asc)`(score는 응답에 없음), keyset cursor는 서버 서명 opaque 문자열로 기준 Plan·기준 version·필터 해시에 결합된다. 필터·기준이 바뀌거나 cursor가 변조되면 PT422이므로 cursor를 버리고 epoch를 재시작한다. `p_limit` 기본 20, 최대 50으로 clamp, 1 미만 PT422. 선택 필터 `p_filter={activityCodes[], regionCodes[]}`는 hard narrowing(활동 교집합·지역 일치 또는 anywhere)이며 알 수 없는 키·코드·지역 형식은 PT422 |
+| `discovery_photo_access` (Edge 경유) | `p_basis_plan_id, p_opponent_plan_id, p_photo_id` | `{photoId, photoKind, issueToken}` (Edge가 service-role 전용 `discovery_photo_resolve`로 토큰을 풀어 바이트+`x-photo-kind` 헤더로 변환) | 발급 시점 하드 필터 전수 재평가. 철회된 사진은 즉시 발급 중단 (결정 9). 인가 실패는 전부 동일 PT404. 저장 경로에는 상대 accountId가 포함되므로 클라이언트에 반환하지 않는다. 서명 URL 금지. Edge URL은 `profile-photo?photoId=&basisPlanId=&opponentPlanId=`이며 두 Plan id가 모두 있어야 탐색 경로다 |
 
-하드 필터: 양 팀 전원 discovery 자격(B-1 투영), 양방향 차단 없음,
-공유 구성원 없음, 자기 팀 제외, 확정 예약과 겹치는 Plan 제외
-(결정 10, tentative는 제외 사유 아님), 성별 양측 hard filter,
-published·미래 구간. 취향은 interests 공개만 하고 랭킹 입력에서
-제외한다 (결정 10).
+하드 필터: 양 팀 전원 discovery 자격(B-1 투영: PASS+얼굴+19세+
+사진공개 ON+실사진 ≥1+제한 제외), 양방향 차단 없음, 공유 구성원
+없음, 자기 팀 제외, 확정 예약과 겹치는 Plan 제외(결정 10,
+tentative는 제외 사유 아님; 예약 테이블은 D-2 .021이라 B-3은
+술어 구조 `discovery_reservation_conflict` 연결점만 두고 D-2가
+본문을 교체한다), 성별 양측 hard filter, 양쪽 published·미래,
+지역 호환(동일 지역 또는 한쪽 anywhere), Meeting 교집합 미래
+60분 이상, 폐기된 활동 코드 제외. 취향은 interests 공개만 하고
+랭킹 입력에서 제외한다 (결정 10). 랭킹은 시간 겹침·지역 티어·
+활동 교집합의 결정적 가중합이다.
+
+본인 측 자격 미달은 오류가 아니라 `eligibility` 투영으로 온다:
+`{eligible, myReasons: [reason code], teammateEligible: bool,
+basisReasons: [BASIS_PLAN_NOT_PUBLISHED|BASIS_PLAN_EXPIRED|
+TEAM_NOT_ACTIVE]}`. 팀원 상세 사유는 투영하지 않는다. 탐색·사진
+발급에는 actor rate limit(PT429 `RATE_LIMITED`)이 있으며 수치는
+로컬 임시값으로 정책 승격 대상이 아니다. 사진 발급은 Edge가
+최초·최종 재인가로 2회 호출하므로 실효 한도는 그 절반이다.
+인가 실패한 사진 probing은 존재 오라클 방지를 위해 quota를
+소모하지 않는다.
 
 ### 카드 DTO
 
 ```json
 {
-  "planId": "uuid", "teamId": "uuid",
+  "planId": "uuid", "planVersionId": "uuid", "teamId": "uuid",
   "activityCodes": ["coffee"], "startsAt": "...", "endsAt": "...",
-  "regionCode": "마포구",
+  "regionCode": "마포구", "anywhere": false,
   "teamIntro": "string",
   "members": [{
     "nickname": "string", "verifiedAge": 23, "verifiedGender": "female",
@@ -152,8 +167,11 @@ published·미래 구간. 취향은 interests 공개만 하고 랭킹 입력에�
 ```
 
 - `termsPreview`는 신청 확인 화면에 표시할 도출 조건(구간 교집합
-  최소 60분, 지역, 활동 교집합)과 그 digest다. 신청 시 이 digest를
-  그대로 제출해야 신청자 명시 동의로 인정된다 (결정 2).
+  최소 60분, 지역, 활동 교집합; 교집합이 비면 신청 Plan 활동)과
+  그 digest다. 신청 시 이 digest를 그대로 제출해야 신청자 명시
+  동의로 인정된다 (결정 2). 도출 정본은 .019
+  `reel_private.meeting_terms(신청 version, 상대 version)`이며
+  D-1은 재도출하지 않고 이 함수를 호출해 snapshot을 저장한다.
 - 카드에 상대 accountId, 개인 동의 상태, 차단 여부는 없다.
   `members[].photos`의 AI 사진은 `photoKind`로 반드시 표시한다.
 
@@ -249,8 +267,10 @@ PP-C 코드 변환은 .017 taxonomy가 정본이다.
 - `bash infrastructure/foundation/local.sh start` 후
   `bash infrastructure/foundation/local.sh reset`,
   검증은 `bash infrastructure/foundation/local.sh test`
-  (B-1 스위트 `tests/sprint1-b1-db.mjs` 포함)와
-  `bash infrastructure/foundation/local.sh upgrade-sprint1-b1`.
+  (B-1/B-2/B-3 스위트 `tests/sprint1-b1-db.mjs`,
+  `tests/plan-db.mjs`, `tests/discovery-db.mjs` 포함)와
+  `bash infrastructure/foundation/local.sh upgrade-sprint1-b3`
+  (.018→.019).
 - RPC는 PostgREST `/rest/v1/rpc/<name>`에 authenticated JWT로
   호출한다. 사진은 profile-photo Edge 중계만 허용한다.
 - B-2 병합 시점에 Plan DTO·오류 enum·mock fixture를 확정본으로
