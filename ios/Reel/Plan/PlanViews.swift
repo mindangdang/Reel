@@ -435,22 +435,30 @@ struct ServerPlanDetailView: View {
         // currently displayed version.
         let intentPlan: PlanSummary
         let isApprove: Bool
+        // A legacy unfinished intent (AUD2-05) has no version to
+        // replay: keep its own slot so the unknown-outcome
+        // notice stays bound to it, and let the store refuse
+        // the dispatch instead of minting a new key.
+        var pendingSlot: String?
         if let publishIntent, publishIntent.plan.id == plan.id,
            flow.hasUnknownOutcome(publishIntent.slot) {
             intentPlan = publishIntent.plan
             isApprove = publishIntent.isApprove
+            pendingSlot = publishIntent.slot
         } else if let pending = flow.unknownPublishIntent(planId: plan.id) {
             var replay = plan
             replay.versionId = pending.versionId
             intentPlan = replay
             isApprove = pending.isApprove
+            pendingSlot = pending.slot
         } else {
             intentPlan = plan
             isApprove = plan.publishRequested
         }
         let intent = PublishIntent(
-            slot: isApprove ? PlanFlowStore.Slot.approvePlan(intentPlan)
-                : PlanFlowStore.Slot.publishPlan(intentPlan),
+            slot: pendingSlot ?? (isApprove
+                ? PlanFlowStore.Slot.approvePlan(intentPlan)
+                : PlanFlowStore.Slot.publishPlan(intentPlan)),
             plan: intentPlan, isApprove: isApprove)
         publishIntent = intent
         do {

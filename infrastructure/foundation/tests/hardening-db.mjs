@@ -1,11 +1,16 @@
-// Sprint 1 hardening DB tests (.022): AUD-S1-03 worker phase
-// quota + promote-attempt rotation with the FIFO invariant
-// intact, AUD-S1-05 rate-limit envelope conversion (failed
-// attempts durably consume the bucket, body subtransaction
-// rolls back, retryAfterSeconds preserved, pre-consumption
-// errors still raise uncharged), P2-1 counter lock order under
-// concurrent cascades, and P2-2 result-only ended/blocked DTO
-// with replay re-authorization. Synthetic accounts only;
+// Sprint 1 hardening DB tests (.022 + .023 AUD2): AUD-S1-03
+// worker phase quota + promote-attempt rotation with the FIFO
+// invariant intact, AUD-S1-05 rate-limit envelope conversion
+// (failed attempts durably consume the bucket, body
+// subtransaction rolls back, retryAfterSeconds preserved,
+// pre-consumption errors still raise uncharged), P2-1 counter
+// lock order under concurrent cascades, P2-2 result-only
+// ended/blocked DTO with replay re-authorization, AUD2-02
+// rate-limit boundary before opponent locks (a limited
+// attempt never queues on opponent guards/Team/Plan rows,
+// concurrent same-key replay stays free), and AUD2-03 fair
+// rotating phase quota (no phase excluded at any limit
+// 1..500 under a sustained backlog). Synthetic accounts only;
 // direct SQL fixtures stand in for provider-verified state and
 // clock movement, exactly like the other *-db suites. Runs
 // after reservation-db and before sprint1-journey-db in
@@ -404,6 +409,101 @@ check('decide failure envelope commits bucket, replay is free', () => {
     'application_consent_actor', rateAway.a.id), afterSuccess);
 });
 
+// --- AUD2-02: rate-limit boundary before opponent locks ----------
+// A limited attempt must return RATE_LIMITED without queueing
+// on the opponent lock set. Hold the opponent Plan row (create)
+// / a party guard (decide) for 3s in another transaction: .022
+// blocked ~2.6s on those locks before refusing; .023 consumes
+// first and returns immediately. Concurrent same-key attempts
+// still replay free (receipt advisory serialization).
+await (async () => {
+  const home = makePairPlan();
+  const away = makePairPlan();
+  const digest = termsDigest(home.plan.planId, away.plan.planId);
+  const app = createApp(home.a, home.plan.planId,
+    away.plan.planId, digest);
+  setRateMax('application_create_actor', 1);
+  try {
+    const holder = sqlAsync(
+      `begin; select 1 from reel_private.plan
+       where id = ${uuid(away.plan.planId)} for update;
+       select pg_sleep(3); commit`);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    const started = Date.now();
+    callEnvelope(home.a,
+      `public.application_create(${uuid(home.plan.planId)},
+        ${uuid(away.plan.planId)}, '${digest}',
+        ${uuid(randomUUID())})`, 'RATE_LIMITED');
+    assert.ok(Date.now() - started < 1500,
+      'limited create queued on the opponent Plan lock');
+    await holder;
+  } finally {
+    setRateMax('application_create_actor', 60);
+  }
+  decide(away.a, app.applicationId, 'consent', digest);
+  setRateMax('application_consent_actor', 1);
+  try {
+    const holder = sqlAsync(
+      `begin; select 1 from reel_private.account_guard
+       where principal_id = ${uuid(away.b.id)} for update;
+       select pg_sleep(3); commit`);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    const started = Date.now();
+    callEnvelope(away.a,
+      `public.application_consent_decide(
+        ${uuid(app.applicationId)}, 'consent', '${digest}',
+        ${uuid(randomUUID())})`, 'RATE_LIMITED');
+    assert.ok(Date.now() - started < 1500,
+      'limited decide queued on a party guard lock');
+    await holder;
+  } finally {
+    setRateMax('application_consent_actor', 240);
+  }
+  // The allowed path still takes the canonical locks and
+  // succeeds after the holders release.
+  decide(away.b, app.applicationId, 'consent', digest);
+  // Concurrent same-key create/decide: one attempt consumes,
+  // the duplicate replays the committed receipt for free.
+  const home2 = makePairPlan();
+  const away2 = makePairPlan();
+  const digest2 = termsDigest(home2.plan.planId, away2.plan.planId);
+  const createKey = randomUUID();
+  const creates = await Promise.all([
+    callAsync(home2.a,
+      `public.application_create(${uuid(home2.plan.planId)},
+        ${uuid(away2.plan.planId)}, '${digest2}',
+        ${uuid(createKey)})`),
+    callAsync(home2.a,
+      `public.application_create(${uuid(home2.plan.planId)},
+        ${uuid(away2.plan.planId)}, '${digest2}',
+        ${uuid(createKey)})`),
+  ]);
+  assert.ok(creates.every(entry => entry.ok),
+    JSON.stringify(creates));
+  assert.equal(creates[0].data.applicationId,
+    creates[1].data.applicationId);
+  assert.equal(
+    bucketAttempts('application_create_actor', home2.a.id), 1);
+  const decideKey = randomUUID();
+  const decides = await Promise.all([
+    callAsync(away2.a,
+      `public.application_consent_decide(
+        ${uuid(creates[0].data.applicationId)}, 'consent',
+        '${digest2}', ${uuid(decideKey)})`),
+    callAsync(away2.a,
+      `public.application_consent_decide(
+        ${uuid(creates[0].data.applicationId)}, 'consent',
+        '${digest2}', ${uuid(decideKey)})`),
+  ]);
+  assert.ok(decides.every(entry => entry.ok),
+    JSON.stringify(decides));
+  assert.equal(
+    bucketAttempts('application_consent_actor', away2.a.id), 1);
+  passed += 1;
+  console.log(
+    'PASS hardening: rate-limited attempts skip opponent locks');
+})();
+
 // --- P2-2: result-only DTO and replay re-authorization ------------
 check('ended DTO is result-only and replay re-authorizes', () => {
   const active = getApp(rateHome.a, rateApp.applicationId);
@@ -642,6 +742,113 @@ check('attempt rotation never breaks strict FIFO acquisition', () => {
       .action, 'waiting');
 });
 
+// --- AUD2-03: fair rotating quota, no phase excluded --------------
+// Seed a sustained backlog in all four phases and select at
+// the batch sizes .022 starved (1/2/3 excluded whole expiry
+// phases; 5/6/9 gave consent expiry no slot at all). Every
+// claim must give each phase floor(limit/4) or ceil(limit/4)
+// slots, and four consecutive claims -- one full rotation --
+// must total exactly limit slots per phase. Selection is the
+// non-claiming variant so the backlog stays sustained.
+function seedWorkerPhase(home, away, phase) {
+  if (phase === 0) {
+    const id = directApplication(home, away, {
+      status: 'payment_pending', consentCompleteAgoSeconds: 3600,
+    });
+    sql(`insert into reel_private.application_reservation(
+           application_id, consent_generation, status, starts_at,
+           ends_at, acquired_at, payment_deadline)
+         values (${uuid(id)}, 1, 'tentative',
+           '${starts}'::timestamptz, '${ends}'::timestamptz,
+           clock_timestamp() - interval '2 hours',
+           clock_timestamp() - interval '61 minutes')`);
+    return id;
+  }
+  if (phase === 1) {
+    return directApplication(home, away, {
+      consentCompleteAgoSeconds: 25 * 3600,
+    });
+  }
+  if (phase === 2) {
+    return directApplication(home, away, {
+      status: 'applied', consentDeadlinePast: true,
+    });
+  }
+  return directApplication(home, away, {
+    consentCompleteAgoSeconds: 3600,
+  });
+}
+check('worker quota is fair at every limit under sustained backlog',
+  () => {
+    // Drain as the earlier quota check's worker first: its
+    // claimed-but-unprocessed expiry rows are still leased to
+    // it and would otherwise occupy quota slots in the
+    // non-claiming selection below.
+    workerRun(500, 'hardening-worker');
+    workerRun(500, 'aud2-drain');
+    workerRun(500, 'aud2-drain');
+    const home = makePairPlan();
+    const away = makePairPlan();
+    const byPhase = [[], [], [], []];
+    for (let phase = 0; phase < 4; phase += 1) {
+      for (let i = 0; i < 12; i += 1) {
+        byPhase[phase].push(seedWorkerPhase(home, away, phase));
+      }
+    }
+    const selectCounts = limit => {
+      const ids = JSON.parse(scalar(
+        `select to_jsonb(reel_private.reservation_worker_select(
+           ${limit}, null, false))`));
+      const counts = [0, 0, 0, 0];
+      for (const id of ids) {
+        const phase = byPhase.findIndex(list => list.includes(id));
+        if (phase >= 0) counts[phase] += 1;
+      }
+      return {total: ids.length, counts};
+    };
+    try {
+      for (const limit of [1, 2, 3, 4, 5, 6, 9]) {
+        const totals = [0, 0, 0, 0];
+        for (let callNo = 0; callNo < 4; callNo += 1) {
+          const {total, counts} = selectCounts(limit);
+          assert.equal(total, limit,
+            `limit=${limit} claim not full under backlog`);
+          for (let phase = 0; phase < 4; phase += 1) {
+            assert.ok(
+              counts[phase] === Math.floor(limit / 4)
+                || counts[phase] === Math.ceil(limit / 4),
+              `limit=${limit} phase=${phase} counts=${counts}`);
+            totals[phase] += counts[phase];
+          }
+          if (limit >= 4) {
+            assert.ok(counts.every(count => count >= 1),
+              `limit=${limit} excluded a phase: ${counts}`);
+          }
+        }
+        assert.deepEqual(totals, [limit, limit, limit, limit],
+          `limit=${limit} rotation totals`);
+      }
+      // Limit 500: quota 125/phase, the whole seeded backlog
+      // is selected (leftover waiting promotes from earlier
+      // checks may add to the claim, never displace seeds).
+      const wide = selectCounts(500);
+      assert.deepEqual(wide.counts, [12, 12, 12, 12]);
+    } finally {
+      const seeded = byPhase.flat();
+      sql(`update reel_private.application_reservation
+           set status = 'expired',
+             released_at = clock_timestamp(),
+             release_reason = 'expired'
+           where application_id = any (array[${seeded.map(
+             id => uuid(id)).join(',')}])`);
+      sql(`update reel_private.application
+           set status = 'expired',
+             decided_at = clock_timestamp()
+           where id = any (array[${seeded.map(
+             id => uuid(id)).join(',')}])`);
+    }
+  });
+
 // --- P2-1: counter lock order under concurrent cascades -----------
 await (async () => {
   const t1 = makePairPlan();
@@ -710,7 +917,12 @@ check('hardening grants stay locked down', () => {
        'execute')
      and not has_function_privilege('authenticated',
        'public.reservation_worker_candidates(integer,text,integer)',
-       'execute')`), true);
+       'execute')
+     and not has_sequence_privilege('authenticated',
+       'reel_private.reservation_worker_rotation_seq', 'usage')
+     and not has_sequence_privilege('service_role',
+       'reel_private.reservation_worker_rotation_seq', 'usage')`),
+    true);
 });
 
 console.log(`hardening-db PASS (${passed} checks)`);

@@ -24,7 +24,13 @@
   `response.status` GUC로 taxonomy 값). 소비 **이전** 오류
   (검증·actor·replay 인가·create preliminary 자격/digest shed·
   decide 당사자 잠금)는 기존대로 PT sqlstate로 raise하고
-  소모하지 않는다. 클라이언트는 이 두 RPC에서 두 transport를
+  소모하지 않는다. **.023 AUD2-02**: bucket 소비는 상대
+  guard/Team/Plan/application 잠금 **이전**이다(create는
+  preliminary shed 이후, decide는 잠금 없는 당사자 확인
+  이후). 제한된 시도는 상대 잠금에 대기하지 않고 즉시
+  `RATE_LIMITED` envelope를 받으며, 존재 비공개(비당사자
+  PT404 무소모)와 동시 같은-key replay 무소모는 그대로다.
+  클라이언트는 이 두 RPC에서 두 transport를
   모두 처리해야 하며, envelope 오류는 그 시도의 확정된
   비즈니스 실패다(receipt 미저장, 같은 key 재시도는 새 시도로
   다시 소모; 성공 응답 유실 시에만 receipt replay가 무소모로
@@ -427,7 +433,7 @@ PP-C 코드 변환은 .017 taxonomy가 정본이다.
   (B-1/B-2/B-3/D-1/D-2 스위트 `tests/sprint1-b1-db.mjs`,
   `tests/plan-db.mjs`, `tests/discovery-db.mjs`,
   `tests/application-db.mjs`, `tests/reservation-db.mjs`,
-  `tests/hardening-db.mjs`(.022), `tests/sprint1-journey-db.mjs`,
+  `tests/hardening-db.mjs`(.022/.023), `tests/sprint1-journey-db.mjs`,
   실스택 HTTP 여정
   `tests/sprint1-http.mjs`(HTTP 스위트 구간, journey-db보다 앞),
   worker 드라이버 단위 테스트 `tests/reservation-worker.test.mjs`
@@ -435,7 +441,9 @@ PP-C 코드 변환은 .017 taxonomy가 정본이다.
   `bash infrastructure/foundation/local.sh upgrade-sprint1-d2`
   (.020→.021),
   `bash infrastructure/foundation/local.sh upgrade-sprint1-hardening`
-  (.021→.022).
+  (.021→.022),
+  `bash infrastructure/foundation/local.sh upgrade-sprint1-aud2`
+  (.022→.023).
 - RPC는 PostgREST `/rest/v1/rpc/<name>`에 authenticated JWT로
   호출한다. 사진은 profile-photo Edge 중계만 허용한다
   (Discovery `?photoId=&basisPlanId=&opponentPlanId=`,
@@ -444,14 +452,20 @@ PP-C 코드 변환은 .017 taxonomy가 정본이다.
   `infrastructure/foundation/reservation-worker.ts`(포트 +
   runOnce/loop), 실행 진입점은
   `reservation-worker-run.mjs --once|--loop`(env로 URL/service-role
-  키 주입, 구조화 JSON 로그)다. .022부터 한 run은 full claim
-  chunk를 총 시간 상한(`--max-drain-ms`)까지 drain하고, loop
-  주기는 start-to-start deadline scheduling
+  키 주입, 구조화 JSON 로그)다. 한 run은 claim chunk를 총
+  시간 상한(`--max-drain-ms`)까지 drain하고, loop 주기는
+  start-to-start deadline scheduling
   (`sleep = max(0, interval - elapsed)`)이며, claim chunk는
   신청당 예산(`--per-application-budget-ms`, 기본 250ms) 기준
-  lease 안에 들어야 한다. 서버 claim은 phase별 quota
-  (결제 만료/대기 상한 만료/동의 만료/promote 각
-  `ceil(limit/4)` 예약 후 phase 순서 backfill)와 promote 시도
+  lease 안에 들어야 한다. .023 AUD2-04부터 상한은 claim/
+  process 호출마다 검사하는 deadline이고 chunk는 남은
+  예산으로 크기를 정하며 RPC 1건은 `--rpc-timeout-ms`
+  (기본 15s)로 제한되어 run 벽시계는 최대
+  max-drain + rpc-timeout이다. deadline에 걸린 미시도 claim은
+  `deferred`로 보고되고 같은 workerId의 다음 run이 lease를
+  회수한다. 서버 claim은 phase별 quota(결제 만료/대기 상한
+  만료/동의 만료/promote 각 `floor(limit/4)` + 회전 remainder
+  slot 후 phase 순서 backfill, AUD2-03)와 promote 시도
   회전(`last_worker_attempt_at` 정렬)으로 starvation을 막고,
   충돌 신청 간 strict FIFO 획득 규칙은 그대로다. 외부
   스케줄러 등록은 이 저장소 범위 밖이며 연결 지점과 60초 이하

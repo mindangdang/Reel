@@ -427,7 +427,7 @@ final class PlanFlowTests: XCTestCase {
             XCTAssertEqual(failure, .unknownOutcome)
         }
         XCTAssertTrue(store.hasUnknownOutcome(PlanFlowStore.Slot.publishPlan(plan)))
-        XCTAssertEqual(store.unknownPublishIntent(planId: plan.id)?.versionId,
+        XCTAssertEqual(store.unknownPublishIntent(planId: plan.id)?.versionId ?? nil,
                        displayed)
         XCTAssertEqual(store.unknownPublishIntent(planId: plan.id)?.isApprove,
                        false)
@@ -512,11 +512,275 @@ final class PlanFlowTests: XCTestCase {
         await store.loadDiscovery(basisPlanId: basis, filter: .none)
         await store.loadPhoto(photoId: photoId, basisPlanId: basis,
                               opponentPlanId: withPhoto.planId)
-        XCTAssertNotNil(store.photoData[photoId])
+        XCTAssertNotNil(store.cachedPhoto(photoId: photoId, basisPlanId: basis,
+                                          opponentPlanId: withPhoto.planId))
         // Refresh drops the relation: its photo bytes are evicted.
         box.value = [without]
         await store.loadDiscovery(basisPlanId: basis, filter: .none)
-        XCTAssertNil(store.photoData[photoId])
+        XCTAssertNil(store.cachedPhoto(photoId: photoId, basisPlanId: basis,
+                                       opponentPlanId: withPhoto.planId))
+    }
+
+    // MARK: Relation-scoped photo cache (AUD2-01)
+
+    private func makeDetail(id: UUID, status: ApplicationStatus = .consenting,
+                            photoId: UUID?,
+                            updatedAt: Date = Date()) -> ApplicationDetail {
+        ApplicationDetail(
+            summary: ApplicationSummary(
+                id: id, direction: .received, status: status,
+                opponentTeamName: "상대 팀",
+                snapshot: status.isEnded ? nil : TermsSnapshot(
+                    startsAt: Date(), endsAt: Date(), regionLabel: "마포구",
+                    activityTitles: ["카페"], depositAmountKRW: 10_000,
+                    digest: "digest"),
+                myConsentState: .pending, consentDeadline: nil,
+                paymentDeadline: nil, updatedAt: updatedAt),
+            myTeamConsents: [], opponentProgress: .inProgress,
+            reservation: nil,
+            opponentMembers: photoId.map { photo in
+                [DiscoveryMember(
+                    id: UUID(), nickname: "상대", age: 24,
+                    genderLabel: "여성", intro: nil, interestLabels: [],
+                    photos: [DiscoveryPhoto(id: photo, kind: .real,
+                                            photoRef: photo)])]
+            } ?? [])
+    }
+
+    func testPhotoBytesAreNotReusedAcrossRelations() async throws {
+        // Same photoId in a discovery card and an Application:
+        // each relation authorizes separately, and dropping one
+        // relation evicts only its own bytes (AUD2-01).
+        let photoId = UUID()
+        let card = makeCard(name: "사진 팀", photoId: photoId)
+        let applicationId = UUID()
+        let stub = StubPlanService()
+        let cards = LockedBox<[DiscoveryCard]>([card])
+        stub.discoveryHandler = { _, _ in
+            DiscoveryPage(cards: cards.value, nextCursor: nil)
+        }
+        let detail = makeDetail(id: applicationId, photoId: photoId)
+        stub.applicationHandler = { _ in detail }
+        stub.photoHandler = { _ in Data([0x01]) }
+        let store = makeStore(service: stub)
+        let basis = UUID()
+        await store.loadDiscovery(basisPlanId: basis, filter: .none)
+        await store.refreshApplication(id: applicationId)
+        await store.loadPhoto(photoId: photoId, basisPlanId: basis,
+                              opponentPlanId: card.planId)
+        XCTAssertEqual(stub.photoCalls, 1)
+        XCTAssertNotNil(store.cachedPhoto(photoId: photoId, basisPlanId: basis,
+                                          opponentPlanId: card.planId))
+        // Not visible to the Application relation yet.
+        XCTAssertNil(store.cachedPhoto(photoId: photoId,
+                                       applicationId: applicationId))
+        await store.loadPhoto(photoId: photoId, applicationId: applicationId)
+        XCTAssertEqual(stub.photoCalls, 2)
+        XCTAssertNotNil(store.cachedPhoto(photoId: photoId,
+                                          applicationId: applicationId))
+        // Discovery drops the card: only its bytes are evicted.
+        cards.value = []
+        await store.loadDiscovery(basisPlanId: basis, filter: .none)
+        XCTAssertNil(store.cachedPhoto(photoId: photoId, basisPlanId: basis,
+                                       opponentPlanId: card.planId))
+        XCTAssertNotNil(store.cachedPhoto(photoId: photoId,
+                                          applicationId: applicationId))
+        // A load for a relation whose projection does not
+        // reference the photo never dispatches.
+        await store.loadPhoto(photoId: photoId, basisPlanId: basis,
+                              opponentPlanId: card.planId)
+        XCTAssertEqual(stub.photoCalls, 2)
+    }
+
+    func testListRefreshEndedOrAbsentInvalidatesDetailAndPhoto() async throws {
+        let photoId = UUID()
+        let applicationId = UUID()
+        let active = makeDetail(id: applicationId, photoId: photoId)
+        let stub = StubPlanService()
+        let list = LockedBox<[ApplicationSummary]>([active.summary])
+        stub.applicationsHandler = { _ in list.value }
+        stub.applicationHandler = { _ in active }
+        stub.photoHandler = { _ in Data([0x01]) }
+        let store = makeStore(service: stub)
+        await store.refreshApplications(teamId: teamId)
+        await store.refreshApplication(id: applicationId)
+        await store.loadPhoto(photoId: photoId, applicationId: applicationId)
+        XCTAssertNotNil(store.cachedPhoto(photoId: photoId,
+                                          applicationId: applicationId))
+        // List now reports the Application ended/result-only:
+        // cached opponent profile and photo are invalidated.
+        list.value = [makeDetail(id: applicationId, status: .ended,
+                                 photoId: nil).summary]
+        await store.refreshApplications(teamId: teamId)
+        XCTAssertTrue(
+            store.applicationDetails[applicationId]?.opponentMembers.isEmpty
+                == true)
+        XCTAssertNil(store.cachedPhoto(photoId: photoId,
+                                       applicationId: applicationId))
+        // Re-seed active, then the Application disappears from
+        // this team's list (block/removal): detail is dropped.
+        list.value = [active.summary]
+        await store.refreshApplications(teamId: teamId)
+        await store.refreshApplication(id: applicationId)
+        await store.loadPhoto(photoId: photoId, applicationId: applicationId)
+        XCTAssertNotNil(store.cachedPhoto(photoId: photoId,
+                                          applicationId: applicationId))
+        list.value = []
+        await store.refreshApplications(teamId: teamId)
+        XCTAssertNil(store.applicationDetails[applicationId])
+        XCTAssertNotNil(store.applicationDetailFailures[applicationId])
+        XCTAssertNil(store.cachedPhoto(photoId: photoId,
+                                       applicationId: applicationId))
+    }
+
+    func testLateDetailResponseCannotRestoreInvalidatedDetail() async throws {
+        let photoId = UUID()
+        let applicationId = UUID()
+        let active = makeDetail(id: applicationId, photoId: photoId)
+        let stub = StubPlanService()
+        let list = LockedBox<[ApplicationSummary]>([active.summary])
+        let slowDetail = LockedBox<Bool>(false)
+        stub.applicationsHandler = { _ in list.value }
+        stub.applicationHandler = { _ in
+            if slowDetail.value {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            return active
+        }
+        let store = makeStore(service: stub)
+        await store.refreshApplications(teamId: teamId)
+        await store.refreshApplication(id: applicationId)
+        XCTAssertEqual(
+            store.applicationDetails[applicationId]?.opponentMembers.count, 1)
+        // A detail read dispatched before the list reports the
+        // Application ended must not restore the opponent
+        // profile when it lands afterwards.
+        slowDetail.value = true
+        let late = Task { await store.refreshApplication(id: applicationId) }
+        try await Task.sleep(for: .milliseconds(30))
+        list.value = [makeDetail(id: applicationId, status: .ended,
+                                 photoId: nil).summary]
+        await store.refreshApplications(teamId: teamId)
+        await late.value
+        XCTAssertTrue(
+            store.applicationDetails[applicationId]?.opponentMembers.isEmpty
+                == true)
+    }
+
+    func testLatePhotoResponseCannotReviveWithdrawnPhoto() async throws {
+        // Withdrawal, then re-disclosure, while the original
+        // load is in flight: the late response must not cache;
+        // only a fresh load under the new disclosure may.
+        let photoId = UUID()
+        let applicationId = UUID()
+        let stub = StubPlanService()
+        let detail = LockedBox<ApplicationDetail>(
+            makeDetail(id: applicationId, photoId: photoId))
+        stub.applicationHandler = { _ in detail.value }
+        stub.photoHandler = { _ in
+            if stub.photoCalls == 1 {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            return Data([0x01])
+        }
+        let store = makeStore(service: stub)
+        await store.refreshApplication(id: applicationId)
+        let late = Task {
+            await store.loadPhoto(photoId: photoId,
+                                  applicationId: applicationId)
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        detail.value = makeDetail(id: applicationId, photoId: nil)
+        await store.refreshApplication(id: applicationId)
+        detail.value = makeDetail(id: applicationId, photoId: photoId)
+        await store.refreshApplication(id: applicationId)
+        await late.value
+        XCTAssertNil(store.cachedPhoto(photoId: photoId,
+                                       applicationId: applicationId))
+        await store.loadPhoto(photoId: photoId, applicationId: applicationId)
+        XCTAssertNotNil(store.cachedPhoto(photoId: photoId,
+                                          applicationId: applicationId))
+    }
+
+    func testDetailRefreshFailureClearsOpponentProfileAndPhoto() async throws {
+        let photoId = UUID()
+        let applicationId = UUID()
+        let stub = StubPlanService()
+        let denied = LockedBox<Bool>(false)
+        let detail = makeDetail(id: applicationId, photoId: photoId)
+        stub.applicationHandler = { _ in
+            if denied.value { throw FormationFailure.unavailable }
+            return detail
+        }
+        stub.photoHandler = { _ in Data([0x01]) }
+        let store = makeStore(service: stub)
+        await store.refreshApplication(id: applicationId)
+        await store.loadPhoto(photoId: photoId, applicationId: applicationId)
+        XCTAssertNotNil(store.cachedPhoto(photoId: photoId,
+                                          applicationId: applicationId))
+        denied.value = true
+        await store.refreshApplication(id: applicationId)
+        XCTAssertNotNil(store.applicationDetailFailures[applicationId])
+        XCTAssertTrue(
+            store.applicationDetails[applicationId]?.opponentMembers.isEmpty
+                == true)
+        XCTAssertNil(store.cachedPhoto(photoId: photoId,
+                                       applicationId: applicationId))
+    }
+
+    func testDiscoveryFailureEvictsDiscoveryPhotos() async throws {
+        let photoId = UUID()
+        let card = makeCard(name: "사진 팀", photoId: photoId)
+        let stub = StubPlanService()
+        let failing = LockedBox<Bool>(false)
+        stub.discoveryHandler = { _, _ in
+            if failing.value { throw FormationFailure.generic }
+            return DiscoveryPage(cards: [card], nextCursor: nil)
+        }
+        stub.photoHandler = { _ in Data([0x01]) }
+        let store = makeStore(service: stub)
+        let basis = UUID()
+        await store.loadDiscovery(basisPlanId: basis, filter: .none)
+        await store.loadPhoto(photoId: photoId, basisPlanId: basis,
+                              opponentPlanId: card.planId)
+        XCTAssertNotNil(store.cachedPhoto(photoId: photoId, basisPlanId: basis,
+                                          opponentPlanId: card.planId))
+        failing.value = true
+        await store.loadDiscovery(basisPlanId: basis, filter: .none)
+        XCTAssertNil(store.cachedPhoto(photoId: photoId, basisPlanId: basis,
+                                       opponentPlanId: card.planId))
+    }
+
+    // MARK: Legacy publish/approve journal slot (AUD2-05)
+
+    func testLegacyPublishSlotIsRecognizedAsUnfinishedIntent() {
+        let planId = UUID()
+        let versionId = UUID()
+        // Current slot carries the displayed version.
+        let current = PlanFlowStore.parsePublishIntentSlot(
+            "plan_publish:\(planId.uuidString):\(versionId.uuidString)",
+            planId: planId)
+        XCTAssertEqual(current?.isApprove, false)
+        XCTAssertEqual(current?.versionId, versionId)
+        // Legacy slot without a version, and the unbound
+        // `:none` form, are unfinished intents with no version
+        // to replay — never silently discarded (AUD2-05).
+        let legacy = PlanFlowStore.parsePublishIntentSlot(
+            "plan_approve:\(planId.uuidString)", planId: planId)
+        XCTAssertEqual(legacy?.isApprove, true)
+        XCTAssertNil(legacy?.versionId)
+        let unbound = PlanFlowStore.parsePublishIntentSlot(
+            "plan_publish:\(planId.uuidString):none", planId: planId)
+        XCTAssertEqual(unbound?.isApprove, false)
+        XCTAssertNil(unbound?.versionId)
+        // Another Plan's slot and a malformed version are not
+        // this Plan's intent.
+        XCTAssertNil(PlanFlowStore.parsePublishIntentSlot(
+            "plan_publish:\(UUID().uuidString)", planId: planId))
+        XCTAssertNil(PlanFlowStore.parsePublishIntentSlot(
+            "plan_publish:\(planId.uuidString):bogus", planId: planId))
+        XCTAssertNil(PlanFlowStore.parsePublishIntentSlot(
+            "plan_pause:\(planId.uuidString)", planId: planId))
     }
 }
 
@@ -541,18 +805,24 @@ private final class StubPlanService: PlanService, @unchecked Sendable {
     var publishHandler: (@Sendable (UUID, UUID) async throws -> PlanSummary)?
     var approveHandler: (@Sendable (UUID, UUID) async throws -> PlanSummary)?
     var photoHandler: (@Sendable (UUID) async throws -> Data)?
+    var applicationsHandler:
+        (@Sendable (UUID) async throws -> [ApplicationSummary])?
+    var applicationHandler:
+        (@Sendable (UUID) async throws -> ApplicationDetail)?
     private var _createAttempts = 0
     private var _createKeys: [UUID] = []
     private var _discoveryCalls = 0
     private var _publishVersionIds: [UUID] = []
     private var _publishKeys: [UUID] = []
     private var _approveVersionIds: [UUID] = []
+    private var _photoCalls = 0
     var createAttempts: Int { lock.withLock { _createAttempts } }
     var createKeys: [UUID] { lock.withLock { _createKeys } }
     var discoveryCalls: Int { lock.withLock { _discoveryCalls } }
     var publishVersionIds: [UUID] { lock.withLock { _publishVersionIds } }
     var publishKeys: [UUID] { lock.withLock { _publishKeys } }
     var approveVersionIds: [UUID] { lock.withLock { _approveVersionIds } }
+    var photoCalls: Int { lock.withLock { _photoCalls } }
 
     func discovery(basisPlanId: UUID, filter: DiscoveryFilter,
                    cursor: String?) async throws -> DiscoveryPage {
@@ -565,6 +835,7 @@ private final class StubPlanService: PlanService, @unchecked Sendable {
                    opponentPlanId: UUID?,
                    applicationId: UUID?) async throws -> Data {
         guard let photoHandler else { throw FormationFailure.generic }
+        lock.withLock { _photoCalls += 1 }
         return try await photoHandler(photoId)
     }
 
@@ -611,9 +882,13 @@ private final class StubPlanService: PlanService, @unchecked Sendable {
     func closePlan(planId: UUID, idempotencyKey: UUID) async throws -> PlanSummary {
         throw FormationFailure.generic
     }
-    func applications(teamId: UUID) async throws -> [ApplicationSummary] { [] }
+    func applications(teamId: UUID) async throws -> [ApplicationSummary] {
+        guard let applicationsHandler else { return [] }
+        return try await applicationsHandler(teamId)
+    }
     func application(id: UUID) async throws -> ApplicationDetail {
-        throw FormationFailure.generic
+        guard let applicationHandler else { throw FormationFailure.generic }
+        return try await applicationHandler(id)
     }
     func apply(basisPlanId: UUID, targetPlanId: UUID, termsDigest: String,
                idempotencyKey: UUID) async throws -> ApplicationDetail {

@@ -8,7 +8,9 @@
 // refusal, restart reclaim, per-application error isolation,
 // deadline scheduling, full-batch drain with its time cap and
 // no-progress guard, and claim chunk / lease validation
-// (AUD-S1-03).
+// (AUD-S1-03), plus the AUD2-04 execution budget: deadline
+// checks inside a chunk, remaining-budget claim sizing,
+// per-RPC timeout, and deferred-row reclaim/restart.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -300,6 +302,12 @@ test('option validation enforces server bounds and 60s cadence',
     await assert.rejects(
       runReservationWorkerOnce(port, {maxDrainMs: 300_001}),
       /VALIDATION_FAILED/);
+    await assert.rejects(
+      runReservationWorkerOnce(port, {rpcTimeoutMs: 0}),
+      /VALIDATION_FAILED/);
+    await assert.rejects(
+      runReservationWorkerOnce(port, {rpcTimeoutMs: 60_001}),
+      /VALIDATION_FAILED/);
     // Exactly 60 seconds is the documented premise bound.
     const {iterations} = await runReservationWorkerLoop(port, {
       intervalMs: 60_000, maxIterations: 1,
@@ -355,7 +363,8 @@ test('run drains full chunks until a partial claim', async () => {
   assert.equal(summary.idle, false);
 });
 
-test('drain stops at the total time cap between chunks', async () => {
+test('drain deadline stops inside a slow chunk, deferring the rest',
+  async () => {
   let clock = 0;
   let claims = 0;
   const port = {
@@ -372,15 +381,151 @@ test('drain stops at the total time cap between chunks', async () => {
     workerId: 'w-cap', limit: 2, leaseSeconds: 30,
     maxDrainMs: 1000, now: () => clock,
   });
-  // Chunk 1 ends at 800ms (< cap, drain continues), chunk 2
-  // ends at 1600ms: the cap stops further claims even though
-  // every chunk came back full. A claimed chunk is finished
-  // whole; the cap never abandons leased rows mid-chunk.
+  // Chunk 1 ends at 800ms (< cap, drain continues). In chunk
+  // 2 the first process starts at 800ms and ends at 1200ms;
+  // the deadline is then spent, so the second claimed row is
+  // deferred under this driver's lease instead of finishing
+  // the chunk whole past the cap (AUD2-04: .022 ended at
+  // 1600ms). Overshoot is one in-flight RPC.
   assert.equal(summary.chunks, 2);
   assert.equal(summary.claimed, 4);
+  assert.equal(summary.waiting, 3);
+  assert.equal(summary.deferred, 1);
   assert.equal(summary.drainStopped, 'time_cap');
-  assert.equal(summary.durationMs, 1600);
+  assert.equal(summary.durationMs, 1200);
 });
+
+test('claim chunk is sized to the remaining drain budget', async () => {
+  let clock = 0;
+  let next = 0;
+  const claimLimits = [];
+  const port = {
+    async candidates(limit) {
+      claimLimits.push(limit);
+      return Array.from({length: limit},
+        () => 'app-' + (next += 1));
+    },
+    async process(applicationId) {
+      clock += 100;
+      return {applicationId, action: 'expired'};
+    },
+  };
+  const summary = await runReservationWorkerOnce(port, {
+    workerId: 'w-sizing', limit: 100, leaseSeconds: 60,
+    maxDrainMs: 1000, perApplicationBudgetMs: 250,
+    now: () => clock,
+  });
+  // Remaining budget 1000/600/300/100ms at 250ms per
+  // application sizes claims 4/3/2/1; the run stops at the
+  // deadline with no deferred rows and no overshoot.
+  assert.deepEqual(claimLimits, [4, 3, 2, 1]);
+  assert.equal(summary.claimed, 10);
+  assert.equal(summary.expired, 10);
+  assert.equal(summary.deferred, 0);
+  assert.equal(summary.drainStopped, 'time_cap');
+  assert.equal(summary.durationMs, 1000);
+});
+
+test('slow RPCs stop at the deadline instead of finishing the chunk',
+  async () => {
+    let clock = 0;
+    const port = {
+      async candidates(limit) {
+        return Array.from({length: limit},
+          (_unused, index) => 'app-' + index);
+      },
+      async process(applicationId) {
+        clock += 400;
+        return {applicationId, action: 'expired'};
+      },
+    };
+    const summary = await runReservationWorkerOnce(port, {
+      workerId: 'w-slow', limit: 10, leaseSeconds: 30,
+      maxDrainMs: 1000, perApplicationBudgetMs: 250,
+      now: () => clock,
+    });
+    // Claim sized to 4; processes start at 0/400/800ms and
+    // the fourth is deferred at 1200ms. .022 claimed and
+    // processed all 10 (4000ms against a 1000ms cap).
+    assert.equal(summary.chunks, 1);
+    assert.equal(summary.claimed, 4);
+    assert.equal(summary.expired, 3);
+    assert.equal(summary.deferred, 1);
+    assert.equal(summary.drainStopped, 'time_cap');
+    assert.equal(summary.durationMs, 1200);
+  });
+
+test('hanging process RPC times out and the batch continues',
+  async () => {
+    const port = {
+      async candidates() { return ['app-hang', 'app-ok']; },
+      async process(applicationId) {
+        if (applicationId === 'app-hang') {
+          return new Promise(() => {});
+        }
+        return {applicationId, action: 'expired'};
+      },
+    };
+    const started = Date.now();
+    const summary = await runReservationWorkerOnce(port, {
+      workerId: 'w-hang', limit: 2, leaseSeconds: 30,
+      rpcTimeoutMs: 50,
+    });
+    assert.equal(summary.failed, 1);
+    assert.equal(summary.timedOut, 1);
+    assert.equal(summary.expired, 1);
+    assert.ok(Date.now() - started < 2000,
+      'run must not wait on the hanging RPC');
+  });
+
+test('hanging candidates RPC times out as a run error', async () => {
+  const port = {
+    async candidates() { return new Promise(() => {}); },
+    async process() { throw new Error('unreachable'); },
+  };
+  await assert.rejects(
+    runReservationWorkerOnce(port,
+      {workerId: 'w-hang-claim', rpcTimeoutMs: 50}),
+    /RPC_TIMEOUT/);
+});
+
+test('deferred rows are reclaimed next run and after restart',
+  async () => {
+    const server = fakeServer([
+      {id: 'app-1'}, {id: 'app-2'}, {id: 'app-3'}, {id: 'app-4'},
+    ]);
+    let clock = 0;
+    const slowPort = {
+      candidates: server.port.candidates,
+      async process(applicationId, workerId) {
+        clock += 400;
+        return server.port.process(applicationId, workerId);
+      },
+    };
+    const options = {
+      limit: 4, leaseSeconds: 30, maxDrainMs: 1000,
+      perApplicationBudgetMs: 250, now: () => clock,
+    };
+    const first = await runReservationWorkerOnce(slowPort,
+      {...options, workerId: 'w-defer'});
+    assert.equal(first.expired, 3);
+    assert.equal(first.deferred, 1);
+    // A restarted driver (fresh id) cannot take the deferred
+    // row while the first driver's lease lives...
+    const blocked = await runReservationWorkerOnce(slowPort,
+      {...options, workerId: 'w-restarted-defer'});
+    assert.equal(blocked.idle, true);
+    assert.deepEqual(server.row('app-4').processedBy, []);
+    // ...the same driver reclaims its own lease immediately
+    // on the next run (the loop case)...
+    const second = await runReservationWorkerOnce(slowPort,
+      {...options, workerId: 'w-defer'});
+    assert.equal(second.expired, 1);
+    assert.deepEqual(server.row('app-4').processedBy, ['w-defer']);
+    for (const id of ['app-1', 'app-2', 'app-3', 'app-4']) {
+      assert.equal(server.row(id).processedBy.length, 1);
+    }
+  });
 
 test('drain does not re-process waiting or failed ids', async () => {
   // A waiting row keeps its lease cleared server-side and a
