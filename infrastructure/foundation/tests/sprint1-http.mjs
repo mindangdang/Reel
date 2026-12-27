@@ -311,12 +311,13 @@ const getApp = async (account, applicationId) =>
   ok(await rpc(account, 'application_get',
     {p_application_id: applicationId}), 'application get');
 
-async function main() {
+async function main(extend) {
+  const prefix = extend ? 'S2' + key().slice(0, 6) : 'Sprint1Http';
   await drainWorker();
-  const A = await makeAccount('Sprint1HttpA', 'female');
-  const B = await makeAccount('Sprint1HttpB', 'male');
-  const C = await makeAccount('Sprint1HttpC', 'female');
-  const D = await makeAccount('Sprint1HttpD', 'female');
+  const A = await makeAccount(prefix + 'A', 'female');
+  const B = await makeAccount(prefix + 'B', 'male');
+  const C = await makeAccount(prefix + 'C', 'female');
+  const D = await makeAccount(prefix + 'D', 'female');
   const homeTeamId = await makeTeam(A, B, 'http-home');
   const awayTeamId = await makeTeam(C, D, 'http-away');
   await drainWorker();
@@ -385,6 +386,16 @@ async function main() {
   const opponentView = await getApp(C, app.applicationId);
   assert.equal(opponentView.opponentConsent, 'pending');
   assertNoOpponentIds(opponentView, [A, B]);
+  if (extend) {
+    const changed = await rpc(B, 'application_consent_decide', {
+      p_application_id: app.applicationId, p_decision: 'consent',
+      p_terms_digest: '0'.repeat(64), p_idempotency_key: key(),
+    });
+    assert.equal(changed.status, 409);
+    const failure = await changed.json();
+    assert.deepEqual(failure.error, {code: 'TERMS_CHANGED', message: 'TERMS_CHANGED'});
+    assert.equal(failure.data, undefined);
+  }
   await decide(B, app.applicationId, digest);
   await decide(C, app.applicationId, digest);
   const done = await decide(D, app.applicationId, digest);
@@ -395,6 +406,12 @@ async function main() {
   assert.ok(Math.abs(deadline - acquired - hour) < 5000,
     'paymentDeadline = acquiredAt + 1h');
   console.log('PASS sprint1-http application consent payment_pending');
+
+  if (extend) {
+    await extend({A, B, C, D, appId: app.applicationId});
+    await drainWorker();
+    return;
+  }
 
   // Second application from a second home plan waits in
   // consent_complete (participants overlap the tentative
@@ -460,14 +477,22 @@ async function main() {
   await drainWorker();
 }
 
-try {
-  await main();
-} finally {
-  // Never mask the suite's own failure with a restore failure.
+export {admin, base, key, makeAccount, ok, rawRequest, rpc, sql};
+
+export async function runJourney(extend) {
   try {
-    restoreRateConfig();
-  } catch {
-    console.error('rate config restore failed');
+    await main(extend);
+  } finally {
+    try {
+      restoreRateConfig();
+    } catch {
+      console.error('rate config restore failed');
+      process.exitCode = 1;
+    }
   }
 }
-console.log('Sprint 1 HTTP Auth/PostgREST/Edge PASS');
+
+if (import.meta.main) {
+  await runJourney();
+  console.log('Sprint 1 HTTP Auth/PostgREST/Edge PASS');
+}
