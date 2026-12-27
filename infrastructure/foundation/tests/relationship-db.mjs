@@ -575,4 +575,371 @@ check('meeting_block_counterpart by slot, no friendship yet', () => {
     /PT422:VALIDATION_FAILED/);
 });
 
+// --- .030 receipt-replay reauthorization --------------------
+// A same-key retry must obey CURRENT authorization: after a
+// block, account restriction or Friendship termination the
+// stored success DTO (mutual state, friendshipId, consent
+// state, message) must not be returned again. The error is
+// exactly the one a new key gets in that state; the receipt
+// row itself is preserved, so a retry succeeds again once
+// authorization is restored (unblock / restriction lifted)
+// with no duplicate side effects. Safety exits (withdraw,
+// friendship_end, report, block) stay available to a
+// restricted account, mirroring block/report/leave.
+const receiptCount = (account, action, key) => scalar(
+  `select count(*) from reel_private.receipt
+   where principal_id = ${uuid(account.id)}
+     and action = '${action}'
+     and idempotency_key = ${uuid(key)}`);
+const restrict = (account, state) => sql(
+  `update reel_private.user_account
+   set account_state = '${state}'
+   where id = ${uuid(account.id)}`);
+
+check('.030 interest/after replay reauthorized after block', () => {
+  const C = confirmedMeeting();
+  attended(C.appId, C.home.a, C.away.b, C.home.b, C.away.a);
+  const sendKey = randomUUID();
+  const sent = mCall(C.home.a, 'meeting_interest_send',
+    `${uuid(C.appId)}, 'b', ${uuid(sendKey)}`);
+  assert.equal(sent.mutual, false);
+  mCall(C.away.b, 'meeting_interest_send',
+    `${uuid(C.appId)}, 'a', ${uuid(randomUUID())}`);
+  // Still authorized: replay returns the stored receipt,
+  // no duplicate interest row.
+  const replay = mCall(C.home.a, 'meeting_interest_send',
+    `${uuid(C.appId)}, 'b', ${uuid(sendKey)}`);
+  assert.equal(replay.interestId, sent.interestId);
+  assert.equal(scalar(`select count(*) from
+    reel_private.meeting_interest i
+    join reel_private.meeting m on m.id = i.meeting_id
+    where m.application_id = ${uuid(C.appId)}
+      and i.sender_id = ${uuid(C.home.a.id)}`), '1');
+
+  // Counterpart blocks: replay must not leak the DTO (the
+  // stored mutual flag is counterpart state), and must fail
+  // exactly like a new key.
+  mCall(C.away.b, 'meeting_block_counterpart',
+    `${uuid(C.appId)}, 'a', ${uuid(randomUUID())}`);
+  assert.match(callError(C.home.a,
+    `public.meeting_interest_send(${uuid(C.appId)}, 'b', ${uuid(sendKey)})`),
+    /PT409:INTEREST_NOT_OPEN/);
+  assert.match(callError(C.home.a,
+    `public.meeting_interest_send(${uuid(C.appId)}, 'b', ${uuid(randomUUID())})`),
+    /PT409:INTEREST_NOT_OPEN/);
+  // Receipt preserved internally; unblock restores replay.
+  assert.equal(receiptCount(C.home.a,
+    'meeting_interest_send', sendKey), '1');
+  mCall(C.away.b, 'safety_unblock',
+    `${uuid(C.home.a.id)}, ${uuid(randomUUID())}`);
+  assert.equal(mCall(C.home.a, 'meeting_interest_send',
+    `${uuid(C.appId)}, 'b', ${uuid(sendKey)}`).interestId,
+    sent.interestId);
+
+  // Interest withdraw replay after block: same rule.
+  const withdrawKey = randomUUID();
+  mCall(C.home.a, 'meeting_interest_withdraw',
+    `${uuid(C.appId)}, 'b', ${uuid(withdrawKey)}`);
+  mCall(C.away.b, 'meeting_block_counterpart',
+    `${uuid(C.appId)}, 'a', ${uuid(randomUUID())}`);
+  assert.match(callError(C.home.a,
+    `public.meeting_interest_withdraw(${uuid(C.appId)}, 'b', ${uuid(withdrawKey)})`),
+    /PT409:INTEREST_NOT_OPEN/);
+  assert.match(callError(C.home.a,
+    `public.meeting_interest_withdraw(${uuid(C.appId)}, 'b', ${uuid(randomUUID())})`),
+    /PT409:INTEREST_NOT_OPEN/);
+  mCall(C.away.b, 'safety_unblock',
+    `${uuid(C.home.a.id)}, ${uuid(randomUUID())}`);
+  assert.equal(mCall(C.home.a, 'meeting_interest_withdraw',
+    `${uuid(C.appId)}, 'b', ${uuid(withdrawKey)}`).status,
+    'withdrawn');
+
+  // After request replay after block.
+  mCall(C.home.a, 'meeting_interest_send',
+    `${uuid(C.appId)}, 'b', ${uuid(randomUUID())}`);
+  const afterKey = randomUUID();
+  const requested = mCall(C.home.a, 'meeting_after_request',
+    `${uuid(C.appId)}, 'b', ${uuid(afterKey)}`);
+  assert.equal(mCall(C.home.a, 'meeting_after_request',
+    `${uuid(C.appId)}, 'b', ${uuid(afterKey)}`).afterRequestId,
+    requested.afterRequestId);
+  mCall(C.away.b, 'meeting_block_counterpart',
+    `${uuid(C.appId)}, 'a', ${uuid(randomUUID())}`);
+  assert.match(callError(C.home.a,
+    `public.meeting_after_request(${uuid(C.appId)}, 'b', ${uuid(afterKey)})`),
+    /PT409:AFTER_NOT_ELIGIBLE/);
+  assert.match(callError(C.home.a,
+    `public.meeting_after_request(${uuid(C.appId)}, 'b', ${uuid(randomUUID())})`),
+    /PT409:AFTER_NOT_ELIGIBLE/);
+  assert.equal(receiptCount(C.home.a,
+    'meeting_after_request', afterKey), '1');
+  mCall(C.away.b, 'safety_unblock',
+    `${uuid(C.home.a.id)}, ${uuid(randomUUID())}`);
+  assert.equal(mCall(C.home.a, 'meeting_after_request',
+    `${uuid(C.appId)}, 'b', ${uuid(afterKey)}`).afterRequestId,
+    requested.afterRequestId);
+  assert.equal(scalar(`select count(*) from
+    reel_private.after_request r
+    join reel_private.meeting m on m.id = r.meeting_id
+    where m.application_id = ${uuid(C.appId)}`), '1');
+
+  // After accept replay after block must not return the
+  // friendshipId again; unblock restores the receipt (the
+  // ended Friendship itself stays ended history).
+  const decideKey = randomUUID();
+  const accepted = mCall(C.away.b, 'meeting_after_decide',
+    `${uuid(C.appId)}, ${uuid(requested.afterRequestId)}, 'accept', ${uuid(decideKey)}`);
+  assert.ok(accepted.friendshipId);
+  assert.equal(mCall(C.away.b, 'meeting_after_decide',
+    `${uuid(C.appId)}, ${uuid(requested.afterRequestId)}, 'accept', ${uuid(decideKey)}`)
+    .friendshipId, accepted.friendshipId);
+  mCall(C.home.a, 'friendship_block',
+    `${uuid(accepted.friendshipId)}, ${uuid(randomUUID())}`);
+  assert.match(callError(C.away.b,
+    `public.meeting_after_decide(${uuid(C.appId)}, ${uuid(requested.afterRequestId)}, 'accept', ${uuid(decideKey)})`),
+    /PT409:INVALID_STATE/);
+  assert.equal(receiptCount(C.away.b,
+    'meeting_after_decide', decideKey), '1');
+  mCall(C.home.a, 'safety_unblock',
+    `${uuid(C.away.b.id)}, ${uuid(randomUUID())}`);
+  assert.equal(mCall(C.away.b, 'meeting_after_decide',
+    `${uuid(C.appId)}, ${uuid(requested.afterRequestId)}, 'accept', ${uuid(decideKey)}`)
+    .friendshipId, accepted.friendshipId);
+  assert.equal(scalar(`select status from
+    reel_private.friendship
+    where id = ${uuid(accepted.friendshipId)}`), 'ended');
+
+  // After withdraw replay after block (second pair).
+  mCall(C.home.b, 'meeting_interest_send',
+    `${uuid(C.appId)}, 'a', ${uuid(randomUUID())}`);
+  mCall(C.away.a, 'meeting_interest_send',
+    `${uuid(C.appId)}, 'b', ${uuid(randomUUID())}`);
+  const req2 = mCall(C.home.b, 'meeting_after_request',
+    `${uuid(C.appId)}, 'a', ${uuid(randomUUID())}`);
+  const withdrawAfterKey = randomUUID();
+  mCall(C.home.b, 'meeting_after_decide',
+    `${uuid(C.appId)}, ${uuid(req2.afterRequestId)}, 'withdraw', ${uuid(withdrawAfterKey)}`);
+  mCall(C.away.a, 'meeting_block_counterpart',
+    `${uuid(C.appId)}, 'b', ${uuid(randomUUID())}`);
+  assert.match(callError(C.home.b,
+    `public.meeting_after_decide(${uuid(C.appId)}, ${uuid(req2.afterRequestId)}, 'withdraw', ${uuid(withdrawAfterKey)})`),
+    /PT409:INVALID_STATE/);
+});
+
+check('.030 friendship chat/consent replay after block/end', () => {
+  const D = confirmedMeeting();
+  attended(D.appId, D.home.a, D.away.b);
+  const fid = makeFriendship(D.appId, D.home.a, 'b', D.away.b, 'a');
+  const chatKey = randomUUID();
+  const sent = mCall(D.home.a, 'friendship_chat_send',
+    `${uuid(fid)}, '반가웠어요', ${uuid(chatKey)}`);
+  const consentKey = randomUUID();
+  const consent = mCall(D.home.a, 'friendship_contact_consent',
+    `${uuid(fid)}, ${uuid(consentKey)}`);
+  assert.equal(consent.mutualConsent, false);
+  mCall(D.away.b, 'friendship_contact_consent',
+    `${uuid(fid)}, ${uuid(randomUUID())}`);
+  // Still authorized replay: stored receipt, no duplicate
+  // message, consent snapshot unchanged.
+  assert.equal(mCall(D.home.a, 'friendship_chat_send',
+    `${uuid(fid)}, '반가웠어요', ${uuid(chatKey)}`)
+    .message.messageId, sent.message.messageId);
+  assert.equal(scalar(`select count(*) from
+    reel_private.direct_chat_message
+    where friendship_id = ${uuid(fid)}`), '1');
+  assert.equal(mCall(D.home.a, 'friendship_contact_consent',
+    `${uuid(fid)}, ${uuid(consentKey)}`).mutualConsent, false);
+
+  // Block: neither DTO (message body / mutual consent state)
+  // is returned again; errors match new keys.
+  mCall(D.away.b, 'friendship_block',
+    `${uuid(fid)}, ${uuid(randomUUID())}`);
+  assert.match(callError(D.home.a,
+    `public.friendship_chat_send(${uuid(fid)}, '반가웠어요', ${uuid(chatKey)})`),
+    /PT409:CHAT_NOT_OPEN/);
+  assert.match(callError(D.home.a,
+    `public.friendship_chat_send(${uuid(fid)}, '반가웠어요', ${uuid(randomUUID())})`),
+    /PT409:CHAT_NOT_OPEN/);
+  assert.match(callError(D.home.a,
+    `public.friendship_contact_consent(${uuid(fid)}, ${uuid(consentKey)})`),
+    /PT409:INVALID_STATE/);
+  assert.match(callError(D.home.a,
+    `public.friendship_contact_consent(${uuid(fid)}, ${uuid(randomUUID())})`),
+    /PT409:INVALID_STATE/);
+  assert.equal(receiptCount(D.home.a,
+    'friendship_chat_send', chatKey), '1');
+  assert.equal(receiptCount(D.home.a,
+    'friendship_contact_consent', consentKey), '1');
+  assert.equal(scalar(`select count(*) from
+    reel_private.direct_chat_message
+    where friendship_id = ${uuid(fid)}`), '1');
+
+  // Unblock does not revive the ended Friendship, so replay
+  // stays closed (termination), receipts still preserved.
+  mCall(D.away.b, 'safety_unblock',
+    `${uuid(D.home.a.id)}, ${uuid(randomUUID())}`);
+  assert.match(callError(D.home.a,
+    `public.friendship_chat_send(${uuid(fid)}, '반가웠어요', ${uuid(chatKey)})`),
+    /PT409:CHAT_NOT_OPEN/);
+  assert.match(callError(D.home.a,
+    `public.friendship_contact_consent(${uuid(fid)}, ${uuid(consentKey)})`),
+    /PT409:INVALID_STATE/);
+  assert.equal(receiptCount(D.home.a,
+    'friendship_chat_send', chatKey), '1');
+});
+
+check('.030 replay under account restriction', () => {
+  const E = confirmedMeeting();
+  attended(E.appId, E.home.a, E.away.b, E.home.b, E.away.a);
+  const sendKey = randomUUID();
+  mCall(E.home.a, 'meeting_interest_send',
+    `${uuid(E.appId)}, 'b', ${uuid(sendKey)}`);
+  const fid = makeFriendship(E.appId, E.home.b, 'a', E.away.a, 'b');
+  const chatKey = randomUUID();
+  mCall(E.home.b, 'friendship_chat_send',
+    `${uuid(fid)}, '안녕하세요', ${uuid(chatKey)}`);
+  const consentKey = randomUUID();
+  mCall(E.home.b, 'friendship_contact_consent',
+    `${uuid(fid)}, ${uuid(consentKey)}`);
+  const withdrawKey = randomUUID();
+  mCall(E.home.a, 'meeting_interest_withdraw',
+    `${uuid(E.appId)}, 'b', ${uuid(withdrawKey)}`);
+  const endKey = randomUUID();
+  mCall(E.home.b, 'friendship_end',
+    `${uuid(fid)}, ${uuid(endKey)}`);
+
+  restrict(E.home.a, 'restricted');
+  restrict(E.home.b, 'restricted');
+  // Affirmative mutations: replay fails like a new key.
+  assert.match(callError(E.home.a,
+    `public.meeting_interest_send(${uuid(E.appId)}, 'b', ${uuid(sendKey)})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(E.home.b,
+    `public.friendship_chat_send(${uuid(fid)}, '안녕하세요', ${uuid(chatKey)})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(E.home.b,
+    `public.friendship_contact_consent(${uuid(fid)}, ${uuid(consentKey)})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(E.home.b,
+    `public.friendship_contact_consent(${uuid(fid)}, ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  // Safety exits stay available while restricted.
+  assert.equal(mCall(E.home.a, 'meeting_interest_withdraw',
+    `${uuid(E.appId)}, 'b', ${uuid(withdrawKey)}`).status,
+    'withdrawn');
+  assert.equal(mCall(E.home.b, 'friendship_end',
+    `${uuid(fid)}, ${uuid(endKey)}`).status, 'ended');
+  // Restriction lifted: chat/consent receipts are preserved
+  // but the Friendship ended, so replay stays closed;
+  // interest replay succeeds again.
+  restrict(E.home.a, 'normal');
+  restrict(E.home.b, 'normal');
+  assert.equal(mCall(E.home.a, 'meeting_interest_send',
+    `${uuid(E.appId)}, 'b', ${uuid(sendKey)}`).status, 'sent');
+  assert.match(callError(E.home.b,
+    `public.friendship_chat_send(${uuid(fid)}, '안녕하세요', ${uuid(chatKey)})`),
+    /PT409:CHAT_NOT_OPEN/);
+});
+
+// Concurrency: block / unblock / termination / restriction
+// racing a same-key replay. Either serialization is valid,
+// but the replay may only succeed while authorization held,
+// side effects never duplicate, and the settled state is
+// enforced immediately after.
+async function checkAsync(name, action) {
+  await action();
+  passed += 1;
+  console.log('PASS relationship: ' + name);
+}
+await checkAsync('.030 replay races block/unblock/end/restrict',
+  async () => {
+  const F = confirmedMeeting();
+  attended(F.appId, F.home.a, F.away.b, F.home.b, F.away.a);
+  const sendKey = randomUUID();
+  const sent = mCall(F.home.a, 'meeting_interest_send',
+    `${uuid(F.appId)}, 'b', ${uuid(sendKey)}`);
+  const [blockRace, replayRace] = await Promise.all([
+    callAsync(F.away.b,
+      `public.meeting_block_counterpart(${uuid(F.appId)}, 'a', ${uuid(randomUUID())})`),
+    callAsync(F.home.a,
+      `public.meeting_interest_send(${uuid(F.appId)}, 'b', ${uuid(sendKey)})`),
+  ]);
+  assert.equal(blockRace.ok, true, JSON.stringify(blockRace));
+  if (replayRace.ok) {
+    assert.equal(replayRace.data.interestId, sent.interestId);
+  } else {
+    assert.match(replayRace.message, /PT409:INTEREST_NOT_OPEN/);
+  }
+  assert.match(callError(F.home.a,
+    `public.meeting_interest_send(${uuid(F.appId)}, 'b', ${uuid(sendKey)})`),
+    /PT409:INTEREST_NOT_OPEN/);
+  assert.equal(scalar(`select count(*) from
+    reel_private.meeting_interest i
+    join reel_private.meeting m on m.id = i.meeting_id
+    where m.application_id = ${uuid(F.appId)}
+      and i.sender_id = ${uuid(F.home.a.id)}`), '1');
+  assert.equal(receiptCount(F.home.a,
+    'meeting_interest_send', sendKey), '1');
+
+  const [unblockRace, replayRace2] = await Promise.all([
+    callAsync(F.away.b,
+      `public.safety_unblock(${uuid(F.home.a.id)}, ${uuid(randomUUID())})`),
+    callAsync(F.home.a,
+      `public.meeting_interest_send(${uuid(F.appId)}, 'b', ${uuid(sendKey)})`),
+  ]);
+  assert.equal(unblockRace.ok, true, JSON.stringify(unblockRace));
+  if (!replayRace2.ok) {
+    assert.match(replayRace2.message, /PT409:INTEREST_NOT_OPEN/);
+  }
+  assert.equal(mCall(F.home.a, 'meeting_interest_send',
+    `${uuid(F.appId)}, 'b', ${uuid(sendKey)}`).interestId,
+    sent.interestId);
+
+  // Termination racing chat replay.
+  const fid = makeFriendship(F.appId, F.home.b, 'a', F.away.a, 'b');
+  const chatKey = randomUUID();
+  const chat = mCall(F.home.b, 'friendship_chat_send',
+    `${uuid(fid)}, '즐거웠어요', ${uuid(chatKey)}`);
+  const [endRace, chatRace] = await Promise.all([
+    callAsync(F.away.a,
+      `public.friendship_end(${uuid(fid)}, ${uuid(randomUUID())})`),
+    callAsync(F.home.b,
+      `public.friendship_chat_send(${uuid(fid)}, '즐거웠어요', ${uuid(chatKey)})`),
+  ]);
+  assert.equal(endRace.ok, true, JSON.stringify(endRace));
+  if (chatRace.ok) {
+    assert.equal(chatRace.data.message.messageId,
+      chat.message.messageId);
+  } else {
+    assert.match(chatRace.message, /PT409:CHAT_NOT_OPEN/);
+  }
+  assert.match(callError(F.home.b,
+    `public.friendship_chat_send(${uuid(fid)}, '즐거웠어요', ${uuid(chatKey)})`),
+    /PT409:CHAT_NOT_OPEN/);
+  assert.equal(scalar(`select count(*) from
+    reel_private.direct_chat_message
+    where friendship_id = ${uuid(fid)}`), '1');
+
+  // Restriction racing interest replay.
+  const [restrictRace, replayRace3] = await Promise.all([
+    sqlAsync(`update reel_private.user_account
+      set account_state = 'restricted'
+      where id = ${uuid(F.home.a.id)}`),
+    callAsync(F.home.a,
+      `public.meeting_interest_send(${uuid(F.appId)}, 'b', ${uuid(sendKey)})`),
+  ]);
+  assert.equal(restrictRace.ok, true, JSON.stringify(restrictRace));
+  if (!replayRace3.ok) {
+    assert.match(replayRace3.message,
+      /PT403:ACCOUNT_RESTRICTED/);
+  }
+  assert.match(callError(F.home.a,
+    `public.meeting_interest_send(${uuid(F.appId)}, 'b', ${uuid(sendKey)})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  restrict(F.home.a, 'normal');
+  assert.equal(mCall(F.home.a, 'meeting_interest_send',
+    `${uuid(F.appId)}, 'b', ${uuid(sendKey)}`).interestId,
+    sent.interestId);
+});
+
 console.log(`relationship-db PASS (${passed} checks)`);
