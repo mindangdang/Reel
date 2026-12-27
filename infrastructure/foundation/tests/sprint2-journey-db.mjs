@@ -410,14 +410,15 @@ check('non-participant sees nothing (existence hidden)', () => {
 
 check('partial payment never confirms; duplicate webhook pays once', () => {
   const eventId = 's2-journey-dup-' + randomUUID();
-  const first = approve(home.a, appId, {eventId});
+  const approvedAt = new Date().toISOString();
+  const first = approve(home.a, appId, {eventId, approvedAt, ref: 'fake-pay-dup'});
   assert.notEqual(first.result.resultCode, 'confirmed');
   // Same provider event redelivered: deduped, no double pay.
   const dup = ingest('payment.approved', {
     intentId: first.intent.intentId,
     providerPaymentRef: 'fake-pay-dup',
     amountKrw: 10000, currency: 'KRW',
-    approvedAt: new Date().toISOString(),
+    approvedAt,
   }, eventId);
   assert.equal(dup.duplicate, true);
   approve(home.b, appId);
@@ -541,6 +542,11 @@ check('worker completes and attendance refunds settle', () => {
   for (const who of [home.a, home.b, away.a, away.b]) {
     assert.equal(obligationState(appId, who.id), 'refunded');
   }
+  assert.equal(scalar(`select count(*) from reel_private.settlement_line l
+    join reel_private.settlement_case c on c.id = l.settlement_case_id
+    join reel_private.payment_obligation o on o.id = l.obligation_id
+    where c.application_id = ${uuid(appId)} and l.kind = 'refund'
+      and o.status = 'refunded' and l.amount_krw = 10000`), '4');
   const chat = mCall(home.a, 'meeting_chat_list',
     `${uuid(appId)}, 10`);
   assert.equal(chat.chatState, 'read_only');

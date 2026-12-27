@@ -142,6 +142,15 @@ for the `.023` to latest forward-upgrade check.
 
 ## Meeting lifecycle (Sprint 2 S2-C/D, migration `.025`)
 
+Local worker (.026): use the local stack's service role in the process
+environment with `SUPABASE_URL=http://127.0.0.1:55321`. Run
+`node infrastructure/foundation/lifecycle-worker-run.mjs --once` or
+`--loop` (30 seconds, SIGTERM/SIGINT to stop). Each heartbeat reports
+reservation, meeting, fake refund and backlog counts. A failed stage
+does not suppress subsequent stages. Refund leases last 60 seconds.
+Unknown outcomes stay in reconciliation. Review deadlines generate
+alerts only. No remote scheduling or external payment provider is used.
+
 Stacked on the payment foundation; Owner decisions 1-7
 (2026-12-26, registry section 0.4) replace the `.024`
 fail-closed dispositions: a delayed approval inside the
