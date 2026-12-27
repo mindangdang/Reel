@@ -14,6 +14,13 @@
 // the server-derived KRW 10,000 unless a test explicitly
 // corrupts one to prove reconciliation routing.
 
+import {createHash} from 'node:crypto';
+
+// A fresh process must generate the same fake operation reference on reclaim.
+function fakeReference(kind: string, key: string): string {
+  return `fake-${kind}-${createHash('sha256').update(key).digest('hex')}`;
+}
+
 export const PAYMENT_AMOUNT_KRW = 10000;
 export const PAYMENT_CURRENCY = 'KRW';
 export const FAKE_PROVIDER_CODE = 'fake';
@@ -126,7 +133,6 @@ export class FakePaymentProvider implements PaymentProviderPort {
   #refundsByRef = new Map<string, FakeRefund>();
   #paymentOutcomes: FakePaymentOutcome[] = [];
   #refundOutcomes: FakeRefundOutcome[] = [];
-  #sequence = 0;
   #now: () => Date;
 
   constructor(now: () => Date = () => new Date()) {
@@ -160,11 +166,10 @@ export class FakePaymentProvider implements PaymentProviderPort {
     }
     const outcome = this.#paymentOutcomes.shift()
       ?? {kind: 'approve' as const};
-    this.#sequence += 1;
     const charge: FakeCharge = {
       intentId: input.obligationId,
       idempotencyKey: input.idempotencyKey,
-      providerPaymentRef: `fake-pay-${this.#sequence}`,
+      providerPaymentRef: fakeReference('pay', input.idempotencyKey),
       outcome,
       approvedAt: outcome.kind === 'approve'
         ? (outcome.approvedAt ?? this.#now().toISOString())
@@ -252,11 +257,10 @@ export class FakePaymentProvider implements PaymentProviderPort {
     }
     const outcome = this.#refundOutcomes.shift()
       ?? {kind: 'succeed' as const};
-    this.#sequence += 1;
     const refund: FakeRefund = {
       refundId: '',
       idempotencyKey: input.idempotencyKey,
-      providerRefundRef: `fake-refund-${this.#sequence}`,
+      providerRefundRef: fakeReference('refund', input.idempotencyKey),
       outcome,
     };
     this.#refundsByKey.set(input.idempotencyKey, refund);
@@ -333,8 +337,7 @@ export class FakePaymentProvider implements PaymentProviderPort {
   paymentEvent(providerPaymentRef: string): ProviderEvent {
     const charge = this.#chargesByRef.get(providerPaymentRef);
     if (!charge) throw new Error('fake provider: unknown ref');
-    this.#sequence += 1;
-    const eventId = `fake-event-${this.#sequence}`;
+    const eventId = `event:${providerPaymentRef}`;
     if (charge.outcome.kind === 'approve') {
       return {
         provider: this.providerCode, eventId,
@@ -369,8 +372,7 @@ export class FakePaymentProvider implements PaymentProviderPort {
   refundEvent(providerRefundRef: string): ProviderEvent {
     const refund = this.#refundsByRef.get(providerRefundRef);
     if (!refund) throw new Error('fake provider: unknown refund');
-    this.#sequence += 1;
-    const eventId = `fake-event-${this.#sequence}`;
+    const eventId = `event:${providerRefundRef}`;
     if (refund.outcome.kind === 'succeed') {
       return {
         provider: this.providerCode, eventId,
