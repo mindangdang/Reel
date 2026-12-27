@@ -151,6 +151,13 @@ final class PlanFlowStore {
         photoScopeGenerations = [:]
         photoCacheEpoch += 1
         discoverySequence += 1
+        // In-flight reads dispatched before the purge (logout /
+        // account switch) must not repopulate purged sections,
+        // mirroring MeetingFlowStore.purge; the home generation
+        // bump is the other half of the guard.
+        planSequences = planSequences.mapValues { $0 + 1 }
+        applicationSequences = applicationSequences.mapValues { $0 + 1 }
+        detailSequences = detailSequences.mapValues { $0 + 1 }
         syncUnknownSlots()
     }
 
