@@ -4,8 +4,7 @@
 // block and restriction revoke; type/size/ownership validation)
 // and inbox kind mapping + payload hygiene (question/answer,
 // venue consent, interest, after, group/reunion projection
-// incl. pre-.029 backfill, payment/settlement mapping with no
-// producer yet). Synthetic accounts only; runs after
+// incl. pre-.029 backfill, financial event producers). Synthetic accounts only; runs after
 // group-reunion-db in local.sh.
 // Runs after payment-db in local.sh.
 import assert from 'node:assert/strict';
@@ -754,23 +753,66 @@ check('inbox: group retention + reunion kinds project and list', () => {
     .data.read, true);
 });
 
-check('inbox: payment/settlement mapping lists only for parties', () => {
-  // No producer yet (Codex lane): emit through formation_notify
-  // exactly as a future producer would, then verify mapping.
+check('inbox: payment transitions are transactional, recipient scoped and deduplicated', () => {
+  const home = makePairPlan();
+  const away = makePairPlan();
+  const {app} = applyAndConsent(home, away, home.plan.planId, away.plan.planId);
+  const id = app.applicationId;
+  const notices = actor => inbox(actor).filter(e => e.destinationId === id);
+  for (const actor of [home.a, home.b, away.a, away.b]) {
+    assert.equal(notices(actor).filter(e => e.eventType === 'payment.needed').length, 1);
+  }
+  const intent = intentCreate(home.a, id);
+  const payload = {intentId: intent.intentId, failureCode: 'card_declined'};
+  const eventId = randomUUID();
+  sql(`begin; update reel_private.payment_intent set status = 'failed',
+    failure_code = 'card_declined' where id = ${uuid(intent.intentId)}; rollback`);
+  assert.ok(!inboxTypes(home.a).includes('payment.failed'));
+  ingest('payment.failed', payload, eventId);
+  ingest('payment.failed', payload, eventId);
+  assert.equal(notices(home.a).filter(e => e.eventType === 'payment.failed').length, 1);
+  assert.ok(!inboxTypes(home.b).includes('payment.failed'));
+  assert.doesNotMatch(JSON.stringify(notices(home.a)), /10000|card_declined|intentId|obligationId/);
+  payCancel(away.a, id);
+  for (const actor of [home.a, home.b, away.a, away.b]) {
+    assert.ok(inboxTypes(actor).includes('payment.expired'));
+    assert.ok(!inboxTypes(actor).includes('payment.needed'));
+    assert.ok(!inboxTypes(actor).includes('payment.failed'));
+  }
   sql(`select reel_private.formation_notify(
-         ${uuid(M.home.a.id)}, 'payment.expired', ${uuid(M.appId)},
-         7, 'payment', ${uuid(M.appId)})`);
+         ${uuid(outsider.id)}, 'payment.expired', ${uuid(id)},
+         7, 'payment', ${uuid(id)})`);
+  assert.deepEqual(notices(outsider), []);
+});
+
+check('inbox: dispute and refund notices stay personal, settlement reaches participants', () => {
+  const N = confirmedMeeting();
+  shiftMeeting(N.appId, -3 * hour, -hour);
+  workerRunMeeting();
+  const actors = [N.home.a, N.home.b, N.away.a, N.away.b];
+  for (const actor of actors) assert.ok(inboxTypes(actor).includes('settlement.updated'));
+  const dispute = `${uuid(N.appId)}, '배터리가 나갔어요', ${uuid(randomUUID())}`;
+  mCall(N.home.a, 'meeting_dispute_file', dispute);
+  mCall(N.home.a, 'meeting_dispute_file', dispute);
+  assert.equal(inboxTypes(N.home.a).filter(e => e === 'dispute.filed').length, 1);
+  for (const actor of actors) {
+    serviceCall(`public.meeting_settlement_review(
+      ${uuid(N.appId)}, ${uuid(actor.id)}, 'absent_excused')`);
+  }
+  assert.ok(inboxTypes(N.home.a).includes('dispute.resolved'));
+  assert.ok(!inboxTypes(N.home.b).some(type => type.startsWith('dispute.')));
+  for (const refund of claimRefunds().filter(r => r.reasonCode === 'attendance_refund')) {
+    settleRefund(refund);
+  }
+  for (const actor of actors) {
+    const types = inboxTypes(actor);
+    assert.equal(types.filter(e => e === 'settlement.decided').length, 1);
+    assert.equal(types.filter(e => e === 'refund.completed').length, 1);
+    assert.doesNotMatch(JSON.stringify(inbox(actor)), /배터리|absent_excused|providerRefundRef/);
+  }
   sql(`select reel_private.formation_notify(
-         ${uuid(M.home.a.id)}, 'settlement.decided', ${uuid(M.appId)},
-         7, 'settlement', ${uuid(M.appId)})`);
-  const types = inboxTypes(M.home.a);
-  assert.ok(types.includes('payment.expired'));
-  assert.ok(types.includes('settlement.decided'));
-  assert.ok(!inboxTypes(M.away.a).includes('payment.expired'));
-  // A forged projection for an outsider never lists.
-  sql(`select reel_private.formation_notify(
-         ${uuid(outsider.id)}, 'settlement.decided', ${uuid(M.appId)},
-         7, 'settlement', ${uuid(M.appId)})`);
+         ${uuid(outsider.id)}, 'settlement.decided', ${uuid(N.appId)},
+         7, 'settlement', ${uuid(N.appId)})`);
   assert.ok(!inboxTypes(outsider).includes('settlement.decided'));
 });
 
