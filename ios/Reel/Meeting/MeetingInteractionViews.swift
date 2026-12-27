@@ -35,24 +35,6 @@ struct ServerQuestionListView: View {
     private var opponents: [DiscoveryMember] {
         store.planFlow.applicationDetails[applicationId]?.opponentMembers ?? []
     }
-    /// Report targets: Application opponent members while the
-    /// relation is live; after it ends (cancelled/completed)
-    /// the Application projection drops opponent members, so
-    /// fall back to the Meeting participants projection,
-    /// which keeps opponent slots for exactly this surface.
-    private var reportTargets: [(slot: String, nickname: String)] {
-        let live = opponents.compactMap { member in
-            member.slot.map { (slot: $0, nickname: member.nickname) }
-        }
-        if !live.isEmpty { return live }
-        return (flow.detail(applicationId: applicationId).value?
-            .participants ?? []).compactMap { participant in
-            participant.slot.map {
-                (slot: $0, nickname: participant.nickname ?? tr("상대 팀원"))
-            }
-        }
-    }
-
     var body: some View {
         FormationScreen {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
@@ -1000,6 +982,33 @@ struct MeetingReportView: View {
     private var opponents: [DiscoveryMember] {
         store.planFlow.applicationDetails[applicationId]?.opponentMembers ?? []
     }
+    /// Report targets: Application opponent members while the
+    /// relation is live; after it ends (cancelled/completed)
+    /// the Application projection drops opponent members, so
+    /// fall back to the Meeting participants projection,
+    /// which keeps opponent slots for exactly this surface.
+    private struct ReportTarget: Identifiable {
+        let slot: String
+        let nickname: String
+        var id: String { slot }
+    }
+    private var reportTargets: [ReportTarget] {
+        let live = opponents.compactMap { member in
+            member.slot.map {
+                ReportTarget(slot: $0, nickname: member.nickname)
+            }
+        }
+        if !live.isEmpty { return live }
+        return (flow.detail(applicationId: applicationId).value?
+            .participants ?? []).compactMap { participant in
+            participant.slot.map {
+                ReportTarget(
+                    slot: $0,
+                    nickname: participant.nickname ?? tr("상대 팀원"))
+            }
+        }
+    }
+
     private var effectiveSlot: String? { targetSlot ?? selectedSlot }
 
     var body: some View {
@@ -1025,7 +1034,7 @@ struct MeetingReportView: View {
                         if targetSlot == nil {
                             if !reportTargets.isEmpty {
                                 Picker(tr("신고 대상"), selection: $selectedSlot) {
-                                    ForEach(reportTargets, id: \.slot) { target in
+                                    ForEach(reportTargets) { target in
                                         Text(target.nickname).tag(Optional(target.slot))
                                     }
                                 }
