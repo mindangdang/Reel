@@ -1197,6 +1197,22 @@ await checkAsync031('concurrent Group workers, rollback and bounded retry', asyn
   sql(`update reel_private.reunion_proposal set consent_deadline = now() - interval '1 minute'
     where id = ${uuid(proposal.proposalId)}`);
   const run = 'select public.group_worker_run(1)';
+  // Fail one outbox insert inside the item's savepoint. The worker must
+  // report failure, retain the proposal in backlog and retry after recovery.
+  const failed = JSON.parse(sql(`begin;
+    create function pg_temp.reject_group_notice() returns trigger language plpgsql
+    as $$ begin raise exception 'simulated notification failure'; end $$;
+    create trigger test_reject_group_notice before insert on reel_private.outbox
+      for each row when (new.aggregate_id = ${uuid(proposal.proposalId)})
+      execute function pg_temp.reject_group_notice();
+    ${run};
+    drop trigger test_reject_group_notice on reel_private.outbox;
+    commit`)).data;
+  assert.equal(failed.failed, 1);
+  assert.equal(failed.refreshed, 0);
+  assert.equal(JSON.parse(scalar('select public.lifecycle_worker_backlog()')).data.groups, 1);
+  assert.equal(scalar(`select status from reel_private.reunion_proposal
+    where id = ${uuid(proposal.proposalId)}`), 'proposed');
   const rolledBack = JSON.parse(sql(`begin; ${run}; rollback`)).data;
   assert.equal(rolledBack.refreshed, 1);
   assert.equal(JSON.parse(scalar('select public.lifecycle_worker_backlog()')).data.groups, 1);
