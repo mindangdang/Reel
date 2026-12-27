@@ -97,6 +97,9 @@ final class FormationHomeStore {
         get { generationBox.generation }
         set { generationBox.generation = newValue }
     }
+    /// Session failure promoted from a child store; cleared
+    /// when a full home refresh succeeds (session recovered).
+    private var promotedSessionFailure: FormationFailure?
     private var refreshSequence = 0
     private var refreshTask: Task<Void, Never>?
     private var refreshQueued = false
@@ -148,8 +151,34 @@ final class FormationHomeStore {
         meetingFlow.onQuestionOrAnswerDeleted = mediaCache.revoke
         meetingFlow.onQuestionsRefreshed = mediaCache.revalidate
         relationshipFlow.onRelationshipRefreshed = mediaCache.revalidate
-        relationshipFlow.onBlockConfirmed = mediaCache.clearAll
         flowStorage = FormationFlowStore(home: self)
+        // Child-store session failures promote to the home
+        // routing signal (Sprint 3.5); weak captures avoid a
+        // retain cycle through the child stores.
+        planFlow.onSessionFailure = { [weak self] failure in
+            self?.noteChildSessionFailure(failure)
+        }
+        meetingFlow.onSessionFailure = { [weak self] failure in
+            self?.noteChildSessionFailure(failure)
+        }
+        relationshipFlow.onSessionFailure = { [weak self] failure in
+            self?.noteChildSessionFailure(failure)
+        }
+        groupFlow.onSessionFailure = { [weak self] failure in
+            self?.noteChildSessionFailure(failure)
+        }
+        // A confirmed block revokes every locally cached
+        // relation photo byte at once (answer media, Plan/
+        // discovery/application photos, formation relation
+        // photos, partner photos); server revocation is
+        // immediate and the caches must not outlive it.
+        relationshipFlow.onBlockConfirmed = { [weak self] in
+            guard let self else { return }
+            answerMediaCache.clearAll()
+            planFlow.evictAllPhotos()
+            flow.purgePhotos()
+            photoData = [:]
+        }
     }
 
     // MARK: Derived server state
@@ -296,6 +325,12 @@ final class FormationHomeStore {
             locallyRemovedEventIds.formIntersection(result.events.map(\.eventId))
         }
         hasLoadedOnce = true
+        if case .success = teamsOutcome,
+           case .success = batchesOutcome,
+           case .success = inboxOutcome {
+            // The session demonstrably works again.
+            promotedSessionFailure = nil
+        }
         updateSessionFailure()
         await loadPartnerPhotos(epoch: epoch, sequence: sequence)
     }
@@ -320,6 +355,11 @@ final class FormationHomeStore {
         case .failure(let failure):
             // A failed section is never disguised as empty data; the last
             // good projection stays visible next to the failure.
+            // A definitive denial instead clears it: a revoked
+            // relation must not keep rendering from cache.
+            if failure.isDefinitiveDenial {
+                self[keyPath: keyPath].value = nil
+            }
             self[keyPath: keyPath].failure = failure
         }
     }
@@ -328,14 +368,28 @@ final class FormationHomeStore {
         let failures = [teams.failure, batches.failure, inbox.failure].compactMap { $0 }
         sessionFailure = failures.first {
             $0 == .unauthenticated || $0 == .accountRestricted || $0 == .registrationIncomplete
-        }
+        } ?? promotedSessionFailure
+    }
+
+    /// Child-store session failure (Sprint 3.5): route the
+    /// same way a home hydration failure routes, instead of
+    /// leaving the child screen on a dead projection.
+    func noteChildSessionFailure(_ failure: FormationFailure) {
+        guard failure.isSessionFailure else { return }
+        promotedSessionFailure = failure
+        sessionFailure = failure
     }
 
     private func loadPartnerPhotos(epoch: UUID, sequence: Int) async {
         let refs = Set(activeTeams.compactMap { $0.partnerSummary.photoRef })
         // Relations that disappeared lose their cached photo immediately.
         photoData = photoData.filter { refs.contains($0.key) }
-        for ref in refs where photoData[ref] == nil {
+        // Re-authorize on every refresh (entry/foreground):
+        // a cache hit must not skip the Edge check, or a
+        // revoked relation photo would keep rendering.
+        // Placeholder until reauthorization succeeds.
+        for ref in refs {
+            photoData[ref] = nil
             guard generation == epoch, refreshSequence == sequence, !Task.isCancelled else { return }
             do {
                 let data = try await api.profilePhotoData(photoRef: ref)
@@ -423,6 +477,23 @@ final class FormationHomeStore {
             }
             updateSessionFailure()
         }
+    }
+
+    /// The S3-E inbox surface marked an event read through
+    /// its own service; mirror it locally so the unread
+    /// badge updates without a full refresh.
+    func noteInboxRead(eventId: UUID) {
+        guard var events = inbox.value,
+              let index = events.firstIndex(
+                where: { $0.eventId == eventId }),
+              events[index].readAt == nil else { return }
+        let old = events[index]
+        events[index] = FormationInboxEvent(
+            eventId: old.eventId, eventType: old.eventType,
+            destinationKind: old.destinationKind,
+            destinationId: old.destinationId,
+            createdAt: old.createdAt, readAt: Date())
+        inbox.value = events
     }
 
     /// Local eviction after a confirmed block or leave, before the
@@ -514,6 +585,7 @@ final class FormationHomeStore {
         isRefreshing = false
         hasLoadedOnce = false
         sessionFailure = nil
+        promotedSessionFailure = nil
         refreshQueued = false
         locallyRemovedEventIds = []
         evictedTeams = [:]

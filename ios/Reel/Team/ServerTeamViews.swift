@@ -26,6 +26,7 @@ struct ServerTeamDetailView: View {
     /// re-entry of the identical values (journal refuses changes).
     @State private var profilePayloadKnown = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     private var flow: FormationFlowStore { store.flow }
     private var profileSlot: String { FormationFlowStore.Slot.teamProfile(teamId) }
@@ -39,7 +40,7 @@ struct ServerTeamDetailView: View {
     var body: some View {
         FormationScreen {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
-            if loadFailure == .unavailable {
+            if loadFailure?.isDefinitiveDenial == true {
                 // Disbanded / blocked / non-member are indistinguishable
                 // (contract §3): generic unavailable, no retry into a
                 // stale relation.
@@ -73,6 +74,9 @@ struct ServerTeamDetailView: View {
         .navigationTitle(tr("팀"))
         .task { await load() }
         .refreshable { await load() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await load() } }
+        }
         .confirmationDialog(tr("팀에서 나갈까요?"), isPresented: $asksLeave,
                             titleVisibility: .visible) {
             Button(tr("팀 나가기"), role: .destructive) { Task { await leave() } }
@@ -325,10 +329,13 @@ struct ServerTeamDetailView: View {
             profileLoaded = true
         } catch let failure as FormationFailure {
             loadFailure = failure
-            if failure == .unavailable {
+            if failure.isDefinitiveDenial {
                 team = nil
                 flow.purgePhotos()
                 await store.refresh()
+            }
+            if failure.isSessionFailure {
+                store.noteChildSessionFailure(failure)
             }
         } catch { loadFailure = .generic }
     }

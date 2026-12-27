@@ -18,7 +18,10 @@ import Observation
 //   per-resource sequence, so a stale response (logout,
 //   account switch, superseded refresh) never applies
 // - partial failure keeps the last good projection visible
-//   with a failure marker instead of fabricating empty data
+//   with a failure marker instead of fabricating empty data;
+//   a definitive denial clears every section of the Meeting
+//   (relation revoked: payment/questions/chat/attendance all
+//   close together) and session failures promote home
 
 @MainActor
 @Observable
@@ -47,6 +50,11 @@ final class MeetingFlowStore {
         }
         static func answerQuestion(_ questionId: UUID) -> String {
             "question_answer:\(questionId.uuidString)"
+        }
+        /// Daily-share reserve, retained until the answer send
+        /// confirms so its retry recovers the same mediaRef.
+        static func answerMediaReserve(_ questionId: UUID) -> String {
+            "answer_media_reserve:\(questionId.uuidString)"
         }
         static func deleteQuestion(_ questionId: UUID) -> String {
             "question_delete:\(questionId.uuidString)"
@@ -81,6 +89,8 @@ final class MeetingFlowStore {
     private let defaults: UserDefaults
     private let service: any MeetingService
     private let generation: @MainActor () -> UUID
+    /// Session-level read failure promotion (Sprint 3.5).
+    var onSessionFailure: (@MainActor (FormationFailure) -> Void)?
 
     private(set) var details: [UUID: Section<MeetingDetail>] = [:]
     private(set) var payments: [UUID: Section<PaymentStatus>] = [:]
@@ -103,6 +113,10 @@ final class MeetingFlowStore {
     /// digest alone guards the slot and a changed payload is
     /// refused instead of silently re-keyed.
     private var pendingVenue: [UUID: (label: String, coordinate: CheckInCoordinate)] = [:]
+    /// Counterpart-confirmation choice captured for an
+    /// unfinished intent, in memory only, so the UI can lock
+    /// the opposite choice until the intent confirms.
+    private var pendingConfirm: [String: Bool] = [:]
 
     init(runner: FormationMutationRunner, defaults: UserDefaults,
          service: any MeetingService,
@@ -125,12 +139,36 @@ final class MeetingFlowStore {
         attendances = [:]
         pendingCheckIn = [:]
         pendingVenue = [:]
+        pendingConfirm = [:]
         sequences = sequences.mapValues { $0 + 1 }
         syncUnknownSlots()
     }
 
     private func syncUnknownSlots() {
         unknownSlots = runner.mutations.unknownOutcomeSlots
+    }
+
+    /// Definitive denial on any Meeting read revokes the
+    /// whole relation locally: every section for the
+    /// application clears so no stale card keeps its actions.
+    /// Transient failure keeps only that section's last
+    /// projection with its failure marker.
+    private func applyFailure<Value: Sendable>(
+        _ failure: FormationFailure,
+        applicationId: UUID,
+        to section: inout Section<Value>
+    ) {
+        if failure.isDefinitiveDenial {
+            section.value = nil
+            details[applicationId] = Section(failure: failure)
+            payments[applicationId] = Section(failure: failure)
+            questionLists[applicationId] = Section(failure: failure)
+            chats[applicationId] = Section(failure: failure)
+            attendances[applicationId] = Section(failure: failure)
+        }
+        section.failure = failure
+        section.isLoading = false
+        if failure.isSessionFailure { onSessionFailure?(failure) }
     }
 
     // MARK: Canonical mutation payloads
@@ -163,6 +201,7 @@ final class MeetingFlowStore {
     private func run<Value: Sendable>(
         slot: String,
         payload: IdPayload,
+        retainsIntentOnSuccess: Bool = false,
         operation: @escaping @Sendable (any MeetingService, UUID) async throws -> Value
     ) async throws -> Value {
         let journal = MutationJournal(defaults: defaults, account: runner.accountId)
@@ -178,11 +217,23 @@ final class MeetingFlowStore {
         }
         let epoch = generation()
         let service = self.service
-        return try await runner.performMutation(
-            slot: slot, payload: payload,
-            isEpochCurrent: { [generation = self.generation] in generation() == epoch }
+        do {
+            return try await runner.performMutation(
+                slot: slot, payload: payload,
+                retainsIntentOnSuccess: retainsIntentOnSuccess,
+                isEpochCurrent: { [generation = self.generation] in generation() == epoch }
         ) { key in
-            try await operation(service, key)
+                try await operation(service, key)
+            }
+        } catch {
+            // A session failure on a mutation routes the
+            // same as one on a read (current epoch only, so
+            // a dead session cannot poison the new one).
+            let failure = FormationFailure(error)
+            if generation() == epoch, failure.isSessionFailure {
+                onSessionFailure?(failure)
+            }
+            throw error
         }
     }
 
@@ -214,8 +265,8 @@ final class MeetingFlowStore {
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = payments[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error),
+                         applicationId: applicationId, to: &failed)
             payments[applicationId] = failed
         }
     }
@@ -238,8 +289,8 @@ final class MeetingFlowStore {
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = details[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error),
+                         applicationId: applicationId, to: &failed)
             details[applicationId] = failed
         }
     }
@@ -262,11 +313,26 @@ final class MeetingFlowStore {
             let value = try await service.questions(applicationId: applicationId)
             guard isCurrent(key, sequence, epoch) else { return }
             questionLists[applicationId] = Section(value: value)
+            // Server proof an unfinished answer intent landed:
+            // only I can answer a question addressed to me and
+            // answers are uneditable, so a projected answer
+            // reconciles the answer (and its retained media
+            // reserve) without a re-dispatch. This also frees
+            // pre-fix intents whose mediaRef is unrecoverable.
+            for question in value.questions where question.answer != nil {
+                let answerSlot = Slot.answerQuestion(question.id)
+                if hasUnknownOutcome(answerSlot) {
+                    runner.reconcileIntent(slot: answerSlot)
+                    runner.reconcileIntent(
+                        slot: Slot.answerMediaReserve(question.id))
+                    syncUnknownSlots()
+                }
+            }
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = questionLists[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error),
+                         applicationId: applicationId, to: &failed)
             questionLists[applicationId] = failed
         }
         onQuestionsRefreshed?(applicationId)
@@ -289,8 +355,8 @@ final class MeetingFlowStore {
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = chats[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error),
+                         applicationId: applicationId, to: &failed)
             chats[applicationId] = failed
         }
     }
@@ -313,8 +379,8 @@ final class MeetingFlowStore {
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = chats[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error),
+                         applicationId: applicationId, to: &failed)
             chats[applicationId] = failed
         }
     }
@@ -352,8 +418,8 @@ final class MeetingFlowStore {
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = attendances[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error),
+                         applicationId: applicationId, to: &failed)
             attendances[applicationId] = failed
         }
     }
@@ -529,6 +595,42 @@ final class MeetingFlowStore {
         return question
     }
 
+    /// Daily-share reserve through the journal (Sprint 3.5):
+    /// the intent is retained on success, so if the answer
+    /// send's outcome is unknown, the explicit retry replays
+    /// this reserve with the same key and recovers the
+    /// identical mediaRef the answer payload was journaled
+    /// with — a fresh reserve would mint a new mediaRef and
+    /// deadlock the answer slot on payload mismatch. The
+    /// caller finishes the retained intent via
+    /// `finishAnswerMediaReserve(questionId:)` once the
+    /// answer outcome is confirmed.
+    func reserveAnswerMedia(
+        applicationId: UUID, questionId: UUID,
+        service: any AnswerMediaService
+    ) async throws -> AnswerMediaReservation {
+        try await run(
+            slot: Slot.answerMediaReserve(questionId),
+            payload: IdPayload(
+                applicationId: applicationId.uuidString,
+                questionId: questionId.uuidString),
+            retainsIntentOnSuccess: true
+        ) { _, key in
+            try await service.reserve(
+                applicationId: applicationId, questionId: questionId,
+                idempotencyKey: key)
+        }
+    }
+
+    /// The answer outcome is confirmed (success or confirmed
+    /// rejection): the retained reserve intent ends and a
+    /// future answer may reserve afresh.
+    func finishAnswerMediaReserve(questionId: UUID) {
+        runner.reconcileIntent(
+            slot: Slot.answerMediaReserve(questionId))
+        syncUnknownSlots()
+    }
+
     /// Tombstones my answer; the question and its quota are
     /// untouched and the answer cannot be re-sent.
     @discardableResult
@@ -640,20 +742,39 @@ final class MeetingFlowStore {
         }
     }
 
+    /// The choice of an unfinished confirmation intent, if
+    /// this session dispatched it.
+    func pendingConfirmChoice(applicationId: UUID,
+                              slot: String) -> Bool? {
+        guard hasUnknownOutcome(Slot.confirm(applicationId, slot: slot))
+        else { return nil }
+        return pendingConfirm["\(applicationId):\(slot)"]
+    }
+
     @discardableResult
     func confirmCounterpart(applicationId: UUID, slot: String,
                             attended: Bool) async throws -> AttendanceStatus {
-        let value = try await run(
-            slot: Slot.confirm(applicationId, slot: slot),
-            payload: IdPayload(applicationId: applicationId.uuidString,
-                               slot: slot, attended: attended)
-        ) { service, key in
-            try await service.confirmCounterpart(
-                applicationId: applicationId, slot: slot,
-                attended: attended, idempotencyKey: key)
+        let key = "\(applicationId):\(slot)"
+        pendingConfirm[key] = attended
+        do {
+            let value = try await run(
+                slot: Slot.confirm(applicationId, slot: slot),
+                payload: IdPayload(applicationId: applicationId.uuidString,
+                                   slot: slot, attended: attended)
+            ) { service, key in
+                try await service.confirmCounterpart(
+                    applicationId: applicationId, slot: slot,
+                    attended: attended, idempotencyKey: key)
+            }
+            pendingConfirm[key] = nil
+            attendances[applicationId] = Section(value: value)
+            return value
+        } catch {
+            if !hasUnknownOutcome(Slot.confirm(applicationId, slot: slot)) {
+                pendingConfirm[key] = nil
+            }
+            throw error
         }
-        attendances[applicationId] = Section(value: value)
-        return value
     }
 
     // MARK: Settlement dispute / report mutations

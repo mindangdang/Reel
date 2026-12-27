@@ -17,11 +17,14 @@ import Observation
 //   per-resource sequence, so a stale response (logout,
 //   account switch, superseded refresh) never applies
 // - partial failure keeps the last good projection visible
-//   with a failure marker instead of fabricating empty data
-// - TERMS_CHANGED on consent is a confirmed rejection of that
-//   dispatch: the store refreshes the proposal so the user
-//   re-consents against the terms actually shown, never
-//   silently against the new digest.
+//   with a failure marker instead of fabricating empty data;
+//   a definitive denial clears the section and closes its
+//   actions, and session failures promote to the home store
+// - TERMS_CHANGED on consent refreshes the proposal so the
+//   user re-consents against the terms actually shown, never
+//   silently against the new digest; an unfinished consent
+//   intent whose terms moved is reconciled (see
+//   decideConsent) instead of deadlocking the fresh decision
 
 @MainActor
 @Observable
@@ -54,6 +57,8 @@ final class GroupFlowStore {
     private let defaults: UserDefaults
     private let service: any GroupService
     private let generation: @MainActor () -> UUID
+    /// Session-level read failure promotion (Sprint 3.5).
+    var onSessionFailure: (@MainActor (FormationFailure) -> Void)?
 
     private(set) var groupList = Section<[MeetingGroup]>()
     private(set) var groups: [UUID: Section<MeetingGroup>] = [:]
@@ -92,6 +97,16 @@ final class GroupFlowStore {
         unknownSlots = runner.mutations.unknownOutcomeSlots
     }
 
+    private func applyFailure<Value: Sendable>(
+        _ failure: FormationFailure,
+        to section: inout Section<Value>
+    ) {
+        if failure.isDefinitiveDenial { section.value = nil }
+        section.failure = failure
+        section.isLoading = false
+        if failure.isSessionFailure { onSessionFailure?(failure) }
+    }
+
     // MARK: Canonical mutation payloads
 
     private struct Payload: Encodable {
@@ -128,13 +143,24 @@ final class GroupFlowStore {
         }
         let epoch = generation()
         let service = self.service
-        return try await runner.performMutation(
-            slot: slot, payload: payload,
-            isEpochCurrent: { [generation = self.generation] in
-                generation() == epoch
-            }
+        do {
+            return try await runner.performMutation(
+                slot: slot, payload: payload,
+                isEpochCurrent: { [generation = self.generation] in
+                    generation() == epoch
+                }
         ) { key in
-            try await operation(service, key)
+                try await operation(service, key)
+            }
+        } catch {
+            // A session failure on a mutation routes the
+            // same as one on a read (current epoch only, so
+            // a dead session cannot poison the new one).
+            let failure = FormationFailure(error)
+            if generation() == epoch, failure.isSessionFailure {
+                onSessionFailure?(failure)
+            }
+            throw error
         }
     }
 
@@ -162,10 +188,33 @@ final class GroupFlowStore {
             for group in value {
                 groups[group.id] = Section(value: group)
             }
+            // Groups the list no longer carries lose their
+            // detail/proposal caches with them.
+            let listed = Set(value.map(\.id))
+            for id in Array(groups.keys) where !listed.contains(id) {
+                sequences["group:\(id)", default: 0] += 1
+                groups[id] = nil
+            }
+            for groupId in Array(proposalLists.keys)
+            where !listed.contains(groupId) {
+                sequences["proposals:\(groupId)", default: 0] += 1
+                proposalLists[groupId] = nil
+            }
+            for (id, section) in Array(proposals)
+            where section.value.map({ !listed.contains($0.groupId) })
+                == true {
+                sequences["proposal:\(id)", default: 0] += 1
+                proposals[id] = nil
+            }
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
-            groupList.failure = FormationFailure(error)
-            groupList.isLoading = false
+            let failure = FormationFailure(error)
+            applyFailure(failure, to: &groupList)
+            if failure.isDefinitiveDenial {
+                groups = [:]
+                proposalLists = [:]
+                proposals = [:]
+            }
         }
     }
 
@@ -185,10 +234,18 @@ final class GroupFlowStore {
             groups[id] = Section(value: value)
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
+            let failure = FormationFailure(error)
             var failed = groups[id] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(failure, to: &failed)
             groups[id] = failed
+            if failure.isDefinitiveDenial {
+                proposalLists[id] = nil
+                if var list = groupList.value {
+                    list.removeAll { $0.id == id }
+                    groupList = Section(
+                        value: list, failure: groupList.failure)
+                }
+            }
         }
     }
 
@@ -196,10 +253,24 @@ final class GroupFlowStore {
     /// creates server-side) the Group for an application.
     @discardableResult
     func resolveGroup(applicationId: UUID) async throws -> MeetingGroup {
-        let value = try await service.groupForApplication(
-            applicationId: applicationId)
-        groups[value.id] = Section(value: value)
-        return value
+        let epoch = generation()
+        do {
+            let value = try await service.groupForApplication(
+                applicationId: applicationId)
+            // A response from a dead session never populates
+            // the new session's caches.
+            guard generation() == epoch else {
+                throw FormationFailure.unauthenticated
+            }
+            groups[value.id] = Section(value: value)
+            return value
+        } catch {
+            let failure = FormationFailure(error)
+            if generation() == epoch, failure.isSessionFailure {
+                onSessionFailure?(failure)
+            }
+            throw failure
+        }
     }
 
     func proposalList(groupId: UUID) -> Section<[ReunionProposal]> {
@@ -219,12 +290,25 @@ final class GroupFlowStore {
             for proposal in value {
                 proposals[proposal.id] = Section(value: proposal)
             }
+            let listed = Set(value.map(\.id))
+            for (id, section) in Array(proposals)
+            where section.value?.groupId == groupId
+                && !listed.contains(id) {
+                sequences["proposal:\(id)", default: 0] += 1
+                proposals[id] = nil
+            }
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
+            let failure = FormationFailure(error)
             var failed = proposalLists[groupId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(failure, to: &failed)
             proposalLists[groupId] = failed
+            if failure.isDefinitiveDenial {
+                for (id, section) in Array(proposals)
+                where section.value?.groupId == groupId {
+                    proposals[id] = Section(failure: failure)
+                }
+            }
         }
     }
 
@@ -245,8 +329,7 @@ final class GroupFlowStore {
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = proposals[id] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error), to: &failed)
             proposals[id] = failed
         }
     }
@@ -342,19 +425,72 @@ final class GroupFlowStore {
     /// the UI asks again against the new terms; it never
     /// retries with the new digest on its own. `consentWaiver`
     /// is the separate explicit waiver consent.
+    ///
+    /// Deadlock reconciliation (Sprint 3.5): an unfinished
+    /// consent intent for superseded terms can never be
+    /// re-dispatched (its payload no longer matches anything
+    /// the UI may show) and must not block a fresh decision
+    /// forever. Two proofs finish it without a dispatch:
+    /// - a same-payload retry rejected with TERMS_CHANGED:
+    ///   the server consults the idempotency receipt before
+    ///   the terms check, so the rejection proves the
+    ///   original dispatch did not commit (a committed
+    ///   intent would replay its result instead);
+    /// - a refreshed projection that still shows no recorded
+    ///   decision from me (`myDecision == nil`) while the
+    ///   proposal is consenting or ended: a committed
+    ///   decision would be projected, so the original intent
+    ///   is uncommitted or superseded by the terms change.
+    /// Either way the fresh explicit decision the user makes
+    /// against the shown terms is a new intent under a new
+    /// key; nothing is auto-retried.
     @discardableResult
     func decideConsent(proposal: ReunionProposal,
                        decision: ReunionConsentDecision,
                        consentWaiver: Bool) async throws -> ReunionProposal {
+        let slot = Slot.decide(proposal.id)
+        let payload = Payload(
+            proposalId: proposal.id.uuidString,
+            decision: decision.rawValue,
+            consentWaiver: consentWaiver,
+            termsDigest: proposal.termsDigest)
+        let journal = MutationJournal(
+            defaults: defaults, account: runner.accountId)
+        var wasUnfinished = journal.pendingSlots().contains(slot)
+        if wasUnfinished,
+           (try? journal.matches(slot, payload)) != true {
+            // The unfinished intent is for other terms/choice
+            // than the one now shown. Reconcile it against a
+            // fresh projection before deciding anything.
+            await refreshProposal(id: proposal.id)
+            guard let current = proposals[proposal.id]?.value else {
+                throw FormationFlowError.payloadMismatch
+            }
+            if current.myDecision != nil || current.status.isEnded {
+                // My decision is already recorded (or the
+                // proposal ended): the original intent is
+                // applied or inapplicable, never re-decided.
+                runner.reconcileIntent(slot: slot)
+                syncUnknownSlots()
+                return current
+            }
+            guard current.status.isConsenting else {
+                throw FormationFlowError.payloadMismatch
+            }
+            if current.termsDigest != proposal.termsDigest {
+                // Terms moved again since display: show the
+                // current terms, decide nothing yet. The
+                // unfinished intent stays for the next tap,
+                // which reconciles against these terms.
+                throw FormationFailure.versionConflict
+            }
+            runner.reconcileIntent(slot: slot)
+            syncUnknownSlots()
+            wasUnfinished = false
+        }
         do {
-            let value = try await run(
-                slot: Slot.decide(proposal.id),
-                payload: Payload(
-                    proposalId: proposal.id.uuidString,
-                    decision: decision.rawValue,
-                    consentWaiver: consentWaiver,
-                    termsDigest: proposal.termsDigest)
-            ) { service, key in
+            let value = try await run(slot: slot, payload: payload) {
+                service, key in
                 try await service.decideConsent(
                     proposalId: proposal.id, decision: decision,
                     consentWaiver: consentWaiver,
@@ -366,8 +502,18 @@ final class GroupFlowStore {
         } catch let failure as FormationFailure
             where failure == .versionConflict {
             // TERMS_CHANGED (or a stale round): show the
-            // current terms before any new decision.
+            // current terms before any new decision. A retry
+            // of an unfinished intent rejected here proves
+            // non-commit (receipt lookup precedes the terms
+            // check), so the intent finishes and the fresh
+            // decision is unblocked.
             await refreshProposal(id: proposal.id)
+            if wasUnfinished,
+               proposals[proposal.id]?.value?.termsDigest
+                   != proposal.termsDigest {
+                runner.reconcileIntent(slot: slot)
+                syncUnknownSlots()
+            }
             throw failure
         }
     }

@@ -17,7 +17,11 @@ import SwiftUI
 
 struct ServerMeetingView: View {
     @Bindable var store: FormationHomeStore
-    let teamId: UUID
+    /// Owning team when known; nil after team dissolution /
+    /// inbox resolution without an active team. Only the
+    /// team-list refresh is skipped then — the Meeting and
+    /// refund projections are relation-checked server-side.
+    let teamId: UUID?
     let applicationId: UUID
     @State private var notice: String?
     @State private var asksCancel = false
@@ -45,9 +49,11 @@ struct ServerMeetingView: View {
                 if let detail, let snapshot = detail.summary.snapshot {
                     termsCard(snapshot, payment: payment)
                 }
-                if payment.isConfirmed {
+                if payment.showsInteractionCard {
                     venueCard
                     interactionCard
+                } else if payment.showsReportCard {
+                    reportCard
                 }
                 refundCard(payment)
                 settlementCard
@@ -107,6 +113,8 @@ struct ServerMeetingView: View {
         await flow.refreshMeetingDetail(applicationId: applicationId)
         await flow.refreshAttendance(applicationId: applicationId)
         await store.planFlow.refreshApplication(id: applicationId)
+        await store.planFlow.revalidatePhotos(
+            applicationId: applicationId)
     }
 
     // MARK: Status / payment
@@ -255,7 +263,9 @@ struct ServerMeetingView: View {
         do {
             _ = try await flow.pay(applicationId: applicationId)
             await store.planFlow.refreshApplication(id: applicationId)
-            await store.planFlow.refreshApplications(teamId: teamId)
+            if let teamId {
+                await store.planFlow.refreshApplications(teamId: teamId)
+            }
         } catch let failure as FormationFailure {
             notice = flow.hasUnknownOutcome(MeetingFlowStore.Slot.pay(applicationId))
                 ? nil : failure.userMessage
@@ -347,6 +357,20 @@ struct ServerMeetingView: View {
                                       applicationId: applicationId,
                                       context: .meeting, contextRefId: nil)
                 }
+            }
+        }
+    }
+
+    /// Cancelled Meeting: safety reporting stays reachable
+    /// even though interaction is closed.
+    private var reportCard: some View {
+        formationCard {
+            meetingLink(title: tr("신고하기"),
+                        subtitle: tr("상대 팀원의 언행이나 안전 문제를 운영팀에 알려요."),
+                        symbol: "exclamationmark.bubble") {
+                MeetingReportView(store: store,
+                                  applicationId: applicationId,
+                                  context: .meeting, contextRefId: nil)
             }
         }
     }
@@ -702,7 +726,9 @@ struct ServerMeetingView: View {
                 ? tr("미팅이 취소됐어요. 취소한 분의 방지금은 확인 후 처리돼요.")
                 : nil
             await store.planFlow.refreshApplication(id: applicationId)
-            await store.planFlow.refreshApplications(teamId: teamId)
+            if let teamId {
+                await store.planFlow.refreshApplications(teamId: teamId)
+            }
         } catch let failure as FormationFailure {
             notice = flow.hasUnknownOutcome(MeetingFlowStore.Slot.cancel(applicationId))
                 ? nil : failure.userMessage

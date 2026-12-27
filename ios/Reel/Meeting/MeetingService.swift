@@ -172,7 +172,18 @@ struct PaymentStatus: Equatable, Sendable {
 
     var isConfirmed: Bool { applicationStatus == .confirmed }
     var isCompleted: Bool { applicationStatus == .completed }
+    var isCancelled: Bool { applicationStatus == .cancelled }
     var isPaymentPending: Bool { applicationStatus == .paymentPending }
+    /// Interaction entry points (questions/chat/attendance/
+    /// interest-after/group/report) stay reachable after the
+    /// Meeting completes; each sub-screen's server gates
+    /// (canSend/canRead/window projections) decide what is
+    /// still writable. Venue shows read-only once completed
+    /// (canProposeVenue/canDecideVenue require .confirmed).
+    var showsInteractionCard: Bool { isConfirmed || isCompleted }
+    /// A cancelled Meeting keeps at least the report entry;
+    /// the report RPC re-judges the relation server-side.
+    var showsReportCard: Bool { isCancelled }
     /// Pay action is offered only while the server projection
     /// says my obligation is due inside a pending Meeting.
     /// The deadline itself is judged server-side; the client

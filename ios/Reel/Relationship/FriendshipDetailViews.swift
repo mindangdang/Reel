@@ -38,9 +38,15 @@ struct FriendshipDetailView: View {
     }
     /// Detail projection wins; the list row seeds the header
     /// while detail loads so entry from the list never
-    /// flashes an empty screen.
+    /// flashes an empty screen. A definitive denial closes
+    /// the screen: the list row must not resurrect a revoked
+    /// relation (chat/actions included).
     private var summary: FriendshipSummary? {
-        detail.value ?? flow.friendshipList.value?.first {
+        if detail.failure?.isDefinitiveDenial == true
+            || chat.failure?.isDefinitiveDenial == true {
+            return nil
+        }
+        return detail.value ?? flow.friendshipList.value?.first {
             $0.id == friendshipId
         }
     }
@@ -63,9 +69,18 @@ struct FriendshipDetailView: View {
                 } else {
                     endedCard
                 }
-            } else if detail.failure != nil {
-                relationshipFailureView {
-                    Task { await refresh() }
+            } else if let failure = detail.failure ?? chat.failure {
+                if failure.isDefinitiveDenial {
+                    ContentUnavailableView {
+                        Label(tr("더 이상 이용할 수 없어요"),
+                              systemImage: "person.2.slash")
+                    } description: {
+                        Text(failure.userMessage)
+                    }
+                } else {
+                    relationshipFailureView {
+                        Task { await refresh() }
+                    }
                 }
             } else {
                 ProgressView()
@@ -283,8 +298,19 @@ struct FriendshipDetailView: View {
     private func actionsCard(
         _ summary: FriendshipSummary
     ) -> some View {
-        formationCard {
+        let endSlot = RelationshipFlowStore.Slot
+            .endFriendship(friendshipId)
+        let blockSlot = RelationshipFlowStore.Slot
+            .blockFriendship(friendshipId)
+        let endUnknown = flow.hasUnknownOutcome(endSlot)
+        let blockUnknown = flow.hasUnknownOutcome(blockSlot)
+        return formationCard {
             VStack(alignment: .leading, spacing: 4) {
+                if endUnknown || blockUnknown {
+                    OnboardingCaption(
+                        text: tr("이전 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),
+                        isWarning: true)
+                }
                 if let applicationId = summary.sourceApplicationId,
                    let slot = summary.counterpartSlot {
                     WaitAction(symbol: "", title: tr("신고하기")) {
@@ -295,14 +321,31 @@ struct FriendshipDetailView: View {
                     }
                     Divider()
                 }
-                WaitAction(symbol: "", title: tr("차단하기")) {
-                    asksBlock = true
+                WaitAction(
+                    symbol: "",
+                    title: blockUnknown
+                        ? tr("차단 같은 요청으로 다시 확인")
+                        : tr("차단하기")) {
+                    if blockUnknown {
+                        Task { await block() }
+                    } else {
+                        asksBlock = true
+                    }
                 }
+                .disabled(flow.isBusy(blockSlot) || endUnknown)
                 Divider()
-                WaitAction(symbol: "",
-                           title: tr("친구 관계 종료하기")) {
-                    asksEnd = true
+                WaitAction(
+                    symbol: "",
+                    title: endUnknown
+                        ? tr("종료 같은 요청으로 다시 확인")
+                        : tr("친구 관계 종료하기")) {
+                    if endUnknown {
+                        Task { await end() }
+                    } else {
+                        asksEnd = true
+                    }
                 }
+                .disabled(flow.isBusy(endSlot) || blockUnknown)
             }
         }
     }
@@ -355,7 +398,9 @@ struct FriendshipDetailView: View {
             _ = try await flow.endFriendship(
                 friendshipId: friendshipId)
         } catch let failure as FormationFailure {
-            notice = failure.userMessage
+            notice = flow.hasUnknownOutcome(
+                RelationshipFlowStore.Slot.endFriendship(friendshipId))
+                ? nil : failure.userMessage
             if failure.requiresRefresh { await refresh() }
         } catch { notice = FormationFailure.generic.userMessage }
     }
@@ -367,7 +412,9 @@ struct FriendshipDetailView: View {
                 friendshipId: friendshipId)
             dismiss()
         } catch let failure as FormationFailure {
-            notice = failure.userMessage
+            notice = flow.hasUnknownOutcome(
+                RelationshipFlowStore.Slot.blockFriendship(friendshipId))
+                ? nil : failure.userMessage
             if failure.requiresRefresh { await refresh() }
         } catch { notice = FormationFailure.generic.userMessage }
     }

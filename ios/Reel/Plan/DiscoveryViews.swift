@@ -11,6 +11,7 @@ struct ServerDiscoveryView: View {
     @State private var filter = DiscoveryFilter.none
     @State private var profileCard: DiscoveryCard?
     @State private var notice: String?
+    @Environment(\.scenePhase) private var scenePhase
 
     private var flow: PlanFlowStore { store.planFlow }
     private var discovery: PlanFlowStore.DiscoveryState { flow.discovery }
@@ -32,6 +33,14 @@ struct ServerDiscoveryView: View {
         }
         .refreshable {
             await flow.loadDiscovery(basisPlanId: basisPlan.id, filter: filter)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task {
+                    await flow.refreshDiscovery()
+                    await flow.revalidateDiscoveryPhotos()
+                }
+            }
         }
         .sheet(item: $profileCard) { card in
             NavigationStack {
@@ -133,7 +142,10 @@ struct ServerDiscoveryView: View {
         if discovery.isLoading, discovery.cards.isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
             OnboardingCaption(text: tr("맞는 팀을 찾고 있어요"))
-        } else if visibleCards.isEmpty, discovery.hasLoaded, filter != .none {
+        } else if visibleCards.isEmpty, discovery.hasLoaded,
+                  filter != .none, discovery.failure == nil {
+            // A failed load is never disguised as an empty
+            // filter result; the failure branch below wins.
             ContentUnavailableView {
                 Label(tr("이 조건의 팀이 아직 없어요"), systemImage: "person.2")
             } description: {
@@ -289,35 +301,60 @@ struct DiscoveryTeamProfileView: View {
     @State private var notice: String?
     @State private var applied: ApplicationDetail?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     private var flow: PlanFlowStore { store.planFlow }
+    /// The latest projection of this card; the sheet must
+    /// not keep showing (or applying to) a team that a
+    /// refresh removed (blocked, withdrawn, ended). After a
+    /// successful application the applied state stays.
+    private var latestCard: DiscoveryCard? {
+        flow.discovery.cards.first { $0.planId == card.planId }
+    }
+    private var isGone: Bool {
+        applied == nil && latestCard == nil
+            && flow.discovery.hasLoaded && !flow.discovery.isLoading
+            && flow.discovery.basisPlanId == basisPlan.id
+    }
+    private var current: DiscoveryCard { latestCard ?? card }
     private var applySlot: String {
-        PlanFlowStore.Slot.apply(basisPlanId: basisPlan.id, targetPlanId: card.planId)
+        PlanFlowStore.Slot.apply(basisPlanId: basisPlan.id, targetPlanId: current.planId)
     }
     /// Server-derived terms preview; its digest is submitted with
     /// the application as the applicant's consent (OD-2/OD-5).
     private var overlapIsEnough: Bool {
-        card.termsPreview.endsAt.timeIntervalSince(card.termsPreview.startsAt) >= 3600
+        current.termsPreview.endsAt.timeIntervalSince(current.termsPreview.startsAt) >= 3600
     }
 
     var body: some View {
         FormationScreen {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            if isGone {
+                ContentUnavailableView {
+                    Label(tr("더 이상 이용할 수 없어요"),
+                          systemImage: "person.2.slash")
+                } description: {
+                    Text(tr("이 팀은 더 이상 둘러볼 수 없어요."))
+                } actions: {
+                    Button(tr("닫기")) { dismiss() }
+                        .buttonStyle(.bordered)
+                }
+            } else {
             formationCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(card.teamName).font(.title3.weight(.bold))
-                    if let intro = card.teamIntro, !intro.isEmpty {
+                    Text(current.teamName).font(.title3.weight(.bold))
+                    if let intro = current.teamIntro, !intro.isEmpty {
                         Text(intro).font(.subheadline).foregroundStyle(.secondary)
                     }
-                    Label(card.activityTitles.joined(separator: " · "),
+                    Label(current.activityTitles.joined(separator: " · "),
                           systemImage: "sparkles").font(.subheadline)
-                    Label(PlanFormat.range(card.startsAt, card.endsAt),
+                    Label(PlanFormat.range(current.startsAt, current.endsAt),
                           systemImage: "calendar").font(.subheadline)
-                    Label(card.regionLabel, systemImage: "mappin.and.ellipse")
+                    Label(current.regionLabel, systemImage: "mappin.and.ellipse")
                         .font(.subheadline)
                 }
             }
-            ForEach(card.members) { member in
+            ForEach(current.members) { member in
                 memberCard(member)
             }
             if let applied {
@@ -358,8 +395,21 @@ struct DiscoveryTeamProfileView: View {
                 OnboardingCaption(
                     text: tr("신청하면 위 조건에 동의한 것으로 기록되고 상대 팀에게 우리 팀 프로필이 보여요. 조건이 바뀌면 다시 동의가 필요해요. 거절·철회 결과만 상대에게 알려지고, 누가 거절했는지는 공개되지 않아요."))
             }
+            }
         }
         .navigationTitle(tr("팀 프로필"))
+        .task {
+            await flow.refreshDiscovery()
+            await flow.revalidateDiscoveryPhotos()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task {
+                    await flow.refreshDiscovery()
+                    await flow.revalidateDiscoveryPhotos()
+                }
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(tr("닫기")) { dismiss() }
@@ -373,17 +423,17 @@ struct DiscoveryTeamProfileView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(tr("신청하면 동의하게 되는 조건")).font(.headline)
                 if overlapIsEnough {
-                    Label(PlanFormat.range(card.termsPreview.startsAt,
-                                           card.termsPreview.endsAt),
+                    Label(PlanFormat.range(current.termsPreview.startsAt,
+                                           current.termsPreview.endsAt),
                           systemImage: "calendar").font(.subheadline)
                 } else {
                     OnboardingCaption(
                         text: tr("겹치는 시간이 1시간보다 짧아 신청할 수 없어요."),
                         isWarning: true)
                 }
-                Label(card.termsPreview.regionLabel, systemImage: "mappin.and.ellipse")
+                Label(current.termsPreview.regionLabel, systemImage: "mappin.and.ellipse")
                     .font(.subheadline)
-                Label(tr("방지금 1인 \(card.termsPreview.depositAmountKRW)원 · 전원 동의 후 결제하면 확정"),
+                Label(tr("방지금 1인 \(current.termsPreview.depositAmountKRW)원 · 전원 동의 후 결제하면 확정"),
                       systemImage: "won.circle").font(.subheadline)
             }
         }
@@ -397,7 +447,7 @@ struct DiscoveryTeamProfileView: View {
                                photo: member.photos.first.flatMap {
                                    flow.cachedPhoto(photoId: $0.id,
                                                     basisPlanId: basisPlan.id,
-                                                    opponentPlanId: card.planId)
+                                                    opponentPlanId: current.planId)
                                    .flatMap(UIImage.init(data:))
                                })
                     VStack(alignment: .leading, spacing: 3) {
@@ -418,7 +468,7 @@ struct DiscoveryTeamProfileView: View {
                     HStack(spacing: 10) {
                         if let data = flow.cachedPhoto(photoId: photo.id,
                                                basisPlanId: basisPlan.id,
-                                               opponentPlanId: card.planId),
+                                               opponentPlanId: current.planId),
                            let image = UIImage(data: data) {
                             Image(uiImage: image)
                                 .resizable().scaledToFill()
@@ -439,7 +489,7 @@ struct DiscoveryTeamProfileView: View {
                     .task {
                         await flow.loadPhoto(photoId: photo.id,
                                              basisPlanId: basisPlan.id,
-                                             opponentPlanId: card.planId)
+                                             opponentPlanId: current.planId)
                     }
                 }
             }
@@ -464,7 +514,7 @@ struct DiscoveryTeamProfileView: View {
     private func apply() async {
         notice = nil
         do {
-            applied = try await flow.apply(basisPlan: basisPlan, target: card)
+            applied = try await flow.apply(basisPlan: basisPlan, target: current)
             Haptic.success()
         } catch FormationFlowError.payloadMismatch {
             notice = tr("이전 요청과 같은 내용으로 확인해 주세요.")

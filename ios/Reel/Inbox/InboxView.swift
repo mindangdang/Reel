@@ -6,11 +6,17 @@ import SwiftUI
 struct InboxView: View {
     @State private var store: InboxStore
     let onSelect: (InboxEvent) -> Void
+    /// Fired after the server confirms a read, so the home
+    /// unread badge can mirror it immediately.
+    let onMarkRead: (InboxEvent) -> Void
+    @Environment(\.scenePhase) private var scenePhase
 
     init(service: InboxService,
-         onSelect: @escaping (InboxEvent) -> Void = { _ in }) {
+         onSelect: @escaping (InboxEvent) -> Void = { _ in },
+         onMarkRead: @escaping (InboxEvent) -> Void = { _ in }) {
         _store = State(initialValue: InboxStore(service: service))
         self.onSelect = onSelect
+        self.onMarkRead = onMarkRead
     }
 
     var body: some View {
@@ -18,22 +24,49 @@ struct InboxView: View {
             if store.isLoading && store.events.isEmpty {
                 ProgressView()
             } else if store.loadFailed && store.events.isEmpty {
-                ContentUnavailableView(
-                    "알림을 불러오지 못했어요",
-                    systemImage: "bell.slash",
-                    description: Text("잠시 뒤 다시 시도해 주세요."))
+                ContentUnavailableView {
+                    Label("알림을 불러오지 못했어요",
+                          systemImage: "bell.slash")
+                } description: {
+                    Text("연결을 확인하고 다시 시도해 주세요.")
+                } actions: {
+                    Button("다시 시도") {
+                        Task { await store.load() }
+                    }
+                    .buttonStyle(.bordered)
+                }
             } else if store.events.isEmpty {
                 ContentUnavailableView(
                     "아직 알림이 없어요", systemImage: "bell")
             } else {
-                List(store.events) { event in
-                    Button {
-                        Task { await store.markRead(event) }
-                        onSelect(event)
-                    } label: {
-                        InboxRow(event: event)
+                List {
+                    if store.loadFailed || store.markReadFailed {
+                        HStack(spacing: 8) {
+                            Text(store.loadFailed
+                                 ? "새 알림을 불러오지 못했어요."
+                                 : "읽음 표시를 저장하지 못했어요.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("다시 시도") {
+                                Task { await store.load() }
+                            }
+                            .font(.footnote.weight(.semibold))
+                        }
                     }
-                    .buttonStyle(.plain)
+                    ForEach(store.events) { event in
+                        Button {
+                            Task {
+                                if await store.markRead(event) {
+                                    onMarkRead(event)
+                                }
+                            }
+                            onSelect(event)
+                        } label: {
+                            InboxRow(event: event)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .listStyle(.plain)
                 .refreshable { await store.load() }
@@ -41,6 +74,11 @@ struct InboxView: View {
         }
         .navigationTitle("알림")
         .task { await store.load() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await store.load() }
+            }
+        }
     }
 }
 

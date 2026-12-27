@@ -18,7 +18,11 @@ import Observation
 //   per-resource sequence, so a stale response (logout,
 //   account switch, superseded refresh) never applies
 // - partial failure keeps the last good projection visible
-//   with a failure marker instead of fabricating empty data
+//   with a failure marker instead of fabricating empty data;
+//   a definitive denial (.unavailable/.forbidden/
+//   .accountRestricted/.unauthenticated) instead clears the
+//   section and closes its actions, and session failures
+//   promote to the home store for routing
 
 @MainActor
 @Observable
@@ -77,6 +81,10 @@ final class RelationshipFlowStore {
     /// memory cache must not outlive it).
     var onBlockConfirmed: (@MainActor () -> Void)?
     var onRelationshipRefreshed: (@MainActor (UUID) -> Void)?
+    /// Session-level read failure promotion (Sprint 3.5):
+    /// the home store routes to login/restricted/onboarding
+    /// instead of leaving this screen on a dead projection.
+    var onSessionFailure: (@MainActor (FormationFailure) -> Void)?
 
     private(set) var interestLists: [UUID: Section<[MeetingInterest]>] = [:]
     private(set) var afterLists: [UUID: Section<[AfterRequest]>] = [:]
@@ -117,6 +125,20 @@ final class RelationshipFlowStore {
         unknownSlots = runner.mutations.unknownOutcomeSlots
     }
 
+    /// Applies a read failure to a section: definitive denial
+    /// clears the projection (actions close with it);
+    /// transient failure keeps the last good projection next
+    /// to the failure marker. Session failures promote.
+    private func applyFailure<Value: Sendable>(
+        _ failure: FormationFailure,
+        to section: inout Section<Value>
+    ) {
+        if failure.isDefinitiveDenial { section.value = nil }
+        section.failure = failure
+        section.isLoading = false
+        if failure.isSessionFailure { onSessionFailure?(failure) }
+    }
+
     // MARK: Canonical mutation payloads
 
     private struct IdPayload: Encodable {
@@ -149,13 +171,24 @@ final class RelationshipFlowStore {
         }
         let epoch = generation()
         let service = self.service
-        return try await runner.performMutation(
-            slot: slot, payload: payload,
-            isEpochCurrent: { [generation = self.generation] in
-                generation() == epoch
-            }
+        do {
+            return try await runner.performMutation(
+                slot: slot, payload: payload,
+                isEpochCurrent: { [generation = self.generation] in
+                    generation() == epoch
+                }
         ) { key in
-            try await operation(service, key)
+                try await operation(service, key)
+            }
+        } catch {
+            // A session failure on a mutation routes the
+            // same as one on a read (current epoch only, so
+            // a dead session cannot poison the new one).
+            let failure = FormationFailure(error)
+            if generation() == epoch, failure.isSessionFailure {
+                onSessionFailure?(failure)
+            }
+            throw error
         }
     }
 
@@ -191,8 +224,7 @@ final class RelationshipFlowStore {
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = interestLists[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error), to: &failed)
             interestLists[applicationId] = failed
         }
     }
@@ -217,8 +249,7 @@ final class RelationshipFlowStore {
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = afterLists[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error), to: &failed)
             afterLists[applicationId] = failed
         }
     }
@@ -247,12 +278,27 @@ final class RelationshipFlowStore {
             let value = try await service.friendships()
             guard isCurrent(key, sequence, epoch) else { return }
             friendshipList = Section(value: value)
+            // A friendship the list no longer carries (blocked,
+            // ended server-side, existence-hidden) must not keep
+            // its detail/chat projections alive in cache.
+            let listed = Set(value.map(\.id))
+            for id in Set(friendshipDetails.keys)
+                .union(directChats.keys) where !listed.contains(id) {
+                sequences["friendship:\(id)", default: 0] += 1
+                sequences["directChat:\(id)", default: 0] += 1
+                friendshipDetails[id] = nil
+                directChats[id] = nil
+            }
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
+            let failure = FormationFailure(error)
             var failed = friendshipList
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(failure, to: &failed)
             friendshipList = failed
+            if failure.isDefinitiveDenial {
+                friendshipDetails = [:]
+                directChats = [:]
+            }
         }
     }
 
@@ -274,10 +320,20 @@ final class RelationshipFlowStore {
             friendshipDetails[id] = Section(value: value)
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
+            let failure = FormationFailure(error)
             var failed = friendshipDetails[id] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(failure, to: &failed)
             friendshipDetails[id] = failed
+            if failure.isDefinitiveDenial {
+                // The list row must not resurrect the relation
+                // as a detail fallback after a definitive denial.
+                directChats[id] = Section(failure: failure)
+                if var list = friendshipList.value {
+                    list.removeAll { $0.id == id }
+                    friendshipList = Section(
+                        value: list, failure: friendshipList.failure)
+                }
+            }
         }
     }
 
@@ -301,8 +357,7 @@ final class RelationshipFlowStore {
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = directChats[id] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error), to: &failed)
             directChats[id] = failed
         }
     }
