@@ -505,18 +505,28 @@ check('media: upload access owner-only; attest validates type/size', () => {
     `public.answer_media_attest(${uuid(media1.mediaId)}, ` +
     `'${M.away.a.id}/${media1.mediaId}.png', 128)`),
     /PT409:INVALID_STATE/);
-  sql(`delete from storage.objects
+  // Real Supabase storage guard (protect_objects_delete)
+  // rejects direct deletes unless this local GUC is set,
+  // exactly as local.sh upgrade cleanup does.
+  sql(`begin; set local storage.allow_delete_query = 'true';
+       delete from storage.objects
        where bucket_id = 'reel-answer-media'
-         and name = '${M.away.a.id}/${media1.mediaId}.png'`);
+         and name = '${M.away.a.id}/${media1.mediaId}.png';
+       commit;`);
   // Oversize claim cannot attest.
   uploadObject(M.away.a.id, media1.mediaId, {size: 5242881});
   assert.match(serviceError(
     `public.answer_media_attest(${uuid(media1.mediaId)}, ` +
     `'${M.away.a.id}/${media1.mediaId}.png', 5242881)`),
     /PT422:VALIDATION_FAILED/);
-  sql(`delete from storage.objects
+  // Real Supabase storage guard (protect_objects_delete)
+  // rejects direct deletes unless this local GUC is set,
+  // exactly as local.sh upgrade cleanup does.
+  sql(`begin; set local storage.allow_delete_query = 'true';
+       delete from storage.objects
        where bucket_id = 'reel-answer-media'
-         and name = '${M.away.a.id}/${media1.mediaId}.png'`);
+         and name = '${M.away.a.id}/${media1.mediaId}.png';
+       commit;`);
   // Size mismatch cannot attest; exact object attests.
   uploadObject(M.away.a.id, media1.mediaId, {size: 128});
   assert.match(serviceError(
