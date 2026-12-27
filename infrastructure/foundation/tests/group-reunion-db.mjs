@@ -1099,6 +1099,41 @@ async function checkAsync031(name, action) {
   passed += 1;
   console.log('PASS group-reunion: ' + name);
 }
+await checkAsync031('concurrent lists with overlapping Groups', async () => {
+  const first = retainedGroup();
+  const second = retainedGroup();
+  const shared = retainedGroup();
+  const a = first.M.home.a;
+  const b = second.M.away.b;
+  // Two existing Groups with disjoint members, then a Group shared by
+  // one member from each. Only the membership snapshot matters here.
+  const groupId = uuid(shared.group.groupId);
+  sql(`update reel_private.meeting_group_member
+       set account_id = case account_id
+         when ${uuid(shared.M.home.a.id)} then ${uuid(a.id)}
+         when ${uuid(shared.M.away.b.id)} then ${uuid(b.id)} else account_id end
+       where group_id = ${groupId};
+       update reel_private.meeting_group set status = 'formed'
+       where id in (${uuid(first.group.groupId)}, ${uuid(second.group.groupId)});
+       delete from reel_private.group_retention_vote
+       where group_id in (${uuid(first.group.groupId)}, ${uuid(second.group.groupId)});
+       create function reel_private.test_list_pause() returns trigger language plpgsql
+       as $$ begin perform pg_sleep(0.35); return new; end $$;
+       create trigger test_list_pause before update on reel_private.meeting_group
+       for each row when (old.id in (${uuid(first.group.groupId)}, ${uuid(second.group.groupId)}))
+       execute function reel_private.test_list_pause()`);
+  try {
+    const results = await Promise.all([a, b].map(actor => callAsync(actor, 'public.group_list()')));
+    for (const result of results) {
+      assert.ok(result.ok, result.message);
+      assert.equal(result.data.groups.length, 2);
+    }
+  } finally {
+    sql(`drop trigger test_list_pause on reel_private.meeting_group;
+      drop function reel_private.test_list_pause()`);
+  }
+});
+
 await checkAsync031(
   '.031 propose replay races restriction', async () => {
   const {M, group} = retainedGroup();
