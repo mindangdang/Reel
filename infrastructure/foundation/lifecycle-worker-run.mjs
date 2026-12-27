@@ -52,6 +52,11 @@ async function tick() {
     const {completed, failed, skipped, chatPurged, reviewEscalated} = run;
     return {completed, failed, skipped, chatPurged, reviewEscalated};
   });
+  await stage('group', async () => {
+    const {ensured, reunionCompleted, refreshed, failed, busy}
+      = await rpc('group_worker_run', {p_limit: limit});
+    return {ensured, reunionCompleted, refreshed, failed, busy};
+  });
   await stage('refund', async () => {
     const port = {
       async claim(count, owner, lease) {
@@ -73,14 +78,16 @@ async function tick() {
     return runRefundWorkerOnce(port, provider, {limit, leaseSeconds, workerId, deadlineMs});
   });
   await stage('backlog', async () => {
-    const {reservations, meetings, refunds, unknownRefunds, failedRefunds, overdueReviews}
+    const {reservations, meetings, groups, reunionMeetings, refunds,
+      unknownRefunds, failedRefunds, overdueReviews}
       = await rpc('lifecycle_worker_backlog');
-    return {reservations, meetings, refunds, unknownRefunds, failedRefunds, overdueReviews};
+    return {reservations, meetings, groups, reunionMeetings, refunds,
+      unknownRefunds, failedRefunds, overdueReviews};
   });
   result.durationMs = Math.round(performance.now() - start);
   console.log(JSON.stringify(result));
   return result.failures.length > 0 || result.reservation?.failed > 0 ||
-    result.meeting?.failed > 0 || result.refund?.errors > 0 ||
+    result.meeting?.failed > 0 || result.group?.failed > 0 || result.refund?.errors > 0 ||
     result.refund?.failed > 0 || result.refund?.unknown > 0;
 }
 

@@ -32,6 +32,11 @@ async function worker() {
   assert.equal(beat.event, 'lifecycle_heartbeat');
   assert.deepEqual(beat.failures, []);
   assert.equal(beat.meeting.failed, 0);
+  assert.equal(beat.group.failed, 0);
+  assert.equal(typeof beat.group.busy, 'boolean');
+  assert.ok(beat.group.refreshed <= 20 && beat.group.reunionCompleted <= 20);
+  assert.ok(Number.isInteger(beat.backlog.groups));
+  assert.ok(Number.isInteger(beat.backlog.reunionMeetings));
   assert.equal(beat.refund.errors, 0);
   assert.ok(beat.refund.claimed <= 20);
   assert.ok(Number.isInteger(beat.backlog.overdueReviews));

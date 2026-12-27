@@ -953,4 +953,27 @@ check('grants: authenticated RPCs only, worker service-only', () => {
       'reel_private.meeting_group', 'SELECT')`), true);
 });
 
+await checkAsync031('concurrent Group workers, rollback and bounded retry', async () => {
+  // Earlier fixtures can leave an unobserved departure for the next tick.
+  groupWorker();
+  assert.equal(groupWorker().refreshed, 0);
+  const {M, group} = retainedGroup();
+  const proposal = propose(M.home.a, group.groupId);
+  sql(`update reel_private.reunion_proposal set consent_deadline = now() - interval '1 minute'
+    where id = ${uuid(proposal.proposalId)}`);
+  const run = 'select public.group_worker_run(1)';
+  const rolledBack = JSON.parse(sql(`begin; ${run}; rollback`)).data;
+  assert.equal(rolledBack.refreshed, 1);
+  assert.equal(JSON.parse(scalar('select public.lifecycle_worker_backlog()')).data.groups, 1);
+  const runs = await Promise.all([sqlAsync(run), sqlAsync(run)]);
+  for (const result of runs) assert.ok(result.ok, result.message);
+  const counts = runs.map(result => JSON.parse(result.out).data);
+  assert.equal(counts.reduce((total, row) => total + row.refreshed, 0), 1);
+  assert.equal(groupWorker().refreshed, 0);
+  assert.equal(scalar(`select status from reel_private.reunion_proposal
+    where id = ${uuid(proposal.proposalId)}`), 'expired');
+  assert.equal(scalar(`select count(*) from reel_private.outbox
+    where aggregate_id = ${uuid(proposal.proposalId)} and event_type = 'reunion.decided'`), '4');
+});
+
 console.log(`group-reunion-db: ${passed} checks passed`);
