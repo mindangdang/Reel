@@ -303,6 +303,11 @@ struct DiscoveryPage: Equatable, Sendable {
 
 enum ApplicationStatus: FormationStateEnum, Equatable, Hashable {
     case applied, consenting, consentComplete, paymentPending, confirmed, cancelled
+    /// Meeting window ended (.025 worker-materialized). Neither
+    /// active nor ended/result-only: it projects like `confirmed`
+    /// (terms + participants stay visible) so the completed
+    /// Meeting detail and refund state remain reachable.
+    case completed
     case reconsentRequired
     case declined, withdrawn, expired, invalidated, paymentFailed, ended
     case unknown(String)
@@ -314,6 +319,7 @@ enum ApplicationStatus: FormationStateEnum, Equatable, Hashable {
         case "payment_pending": self = .paymentPending
         case "confirmed": self = .confirmed
         case "cancelled": self = .cancelled
+        case "completed": self = .completed
         case "reconsent_required": self = .reconsentRequired
         case "declined": self = .declined
         case "withdrawn": self = .withdrawn
@@ -332,6 +338,7 @@ enum ApplicationStatus: FormationStateEnum, Equatable, Hashable {
         case .paymentPending: "payment_pending"
         case .confirmed: "confirmed"
         case .cancelled: "cancelled"
+        case .completed: "completed"
         case .reconsentRequired: "reconsent_required"
         case .declined: "declined"
         case .withdrawn: "withdrawn"
@@ -345,6 +352,15 @@ enum ApplicationStatus: FormationStateEnum, Equatable, Hashable {
     var isEnded: Bool {
         switch self {
         case .declined, .withdrawn, .expired, .invalidated, .paymentFailed, .ended, .cancelled: true
+        default: false
+        }
+    }
+    /// Whether the Application detail offers entry to the
+    /// Meeting detail (payment / confirmed / cancelled /
+    /// completed refund state). Unknown states fail closed.
+    var opensMeetingDetail: Bool {
+        switch self {
+        case .paymentPending, .confirmed, .cancelled, .completed: true
         default: false
         }
     }

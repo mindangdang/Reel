@@ -2,11 +2,14 @@ import CoreLocation
 import SwiftUI
 
 // S2-E question/answer, temporary group chat and attendance
-// screens (.025 contract, handoff 16). Owner
+// screens (.025 contract, handoff 16), extended by S3-A:
+// answer kinds + answer deletion, chat message deletion,
+// settlement dispute, and meeting-context report. Owner
 // approvals rendered here: question deletion does not
 // restore quota, answers cannot be edited, chat is readable
 // for 7 days after closing, attendance check-in is
-// startsAt-30m..+30m within 200m. All windows and quotas are
+// startsAt-30m..+30m within 200m, dispute window is 48h and
+// non-response is never consent. All windows and quotas are
 // server projections; the client clock only formats them.
 
 // MARK: - Questions
@@ -19,6 +22,7 @@ struct ServerQuestionListView: View {
     @State private var draft = ""
     @State private var answerDrafts: [UUID: String] = [:]
     @State private var deleting: MeetingQuestion?
+    @State private var deletingAnswer: MeetingQuestion?
 
     private var flow: MeetingFlowStore { store.meetingFlow }
     private var section: MeetingFlowStore.Section<QuestionList> {
@@ -47,8 +51,8 @@ struct ServerQuestionListView: View {
                     questionCard(question)
                 }
                 if list.canSend { composeCard(list) }
-            } else if section.failure != nil {
-                failureView { Task { await refresh() } }
+            } else if let failure = section.failure {
+                failureView(failure: failure) { Task { await refresh() } }
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
                 OnboardingCaption(text: tr("질문을 불러오고 있어요"))
@@ -68,6 +72,20 @@ struct ServerQuestionListView: View {
             Button(tr("취소"), role: .cancel) { deleting = nil }
         } message: {
             Text(tr("삭제해도 사용한 질문 개수는 돌아오지 않아요."))
+        }
+        .confirmationDialog(tr("답변을 삭제할까요?"),
+                            isPresented: Binding(
+                                get: { deletingAnswer != nil },
+                                set: { if !$0 { deletingAnswer = nil } }),
+                            titleVisibility: .visible) {
+            Button(tr("삭제하기"), role: .destructive) {
+                if let deletingAnswer {
+                    Task { await deleteAnswer(deletingAnswer) }
+                }
+            }
+            Button(tr("취소"), role: .cancel) { deletingAnswer = nil }
+        } message: {
+            Text(tr("삭제한 답변은 되돌릴 수 없고, 다시 답변할 수도 없어요."))
         }
         .announcesWarning(notice)
     }
@@ -109,18 +127,60 @@ struct ServerQuestionListView: View {
                 }
                 if let answer = question.answer {
                     Divider()
-                    Text(tr("답변")).font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    if let body = answer.body {
-                        Text(body).font(.body)
-                    } else {
+                    HStack {
+                        Text(tr("답변")).font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                        if answer.kind == .dailyShare {
+                            PlanStatusPill(text: tr("일상 공유"))
+                        }
+                    }
+                    if answer.deleted {
                         Text(tr("삭제된 답변이에요."))
                             .font(.body).foregroundStyle(.secondary)
+                    } else {
+                        if answer.kind == .dailyShare {
+                            // No media fetch contract in .025:
+                            // placeholder only, never a
+                            // fabricated image.
+                            Label(tr("일상 공유로 답했어요"),
+                                  systemImage: "photo")
+                                .font(.body)
+                        }
+                        if let body = answer.body {
+                            Text(body).font(.body)
+                        } else if answer.kind != .dailyShare {
+                            Text(tr("삭제된 답변이에요."))
+                                .font(.body).foregroundStyle(.secondary)
+                        }
+                    }
+                    if question.canDeleteAnswer {
+                        WaitAction(symbol: "", title: tr("답변 삭제하기")) {
+                            deletingAnswer = question
+                        }
+                    }
+                    if question.isMine, !answer.deleted,
+                       let slot = question.counterpartSlot {
+                        NavigationLink {
+                            MeetingReportView(
+                                store: store, applicationId: applicationId,
+                                targetSlot: slot,
+                                targetNickname: question.counterpartNickname,
+                                context: .answer, contextRefId: answer.answerId)
+                        } label: {
+                            Text(tr("답변 신고하기"))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                 } else if question.canAnswer {
                     TextField(tr("답변을 입력해 주세요. 보낸 뒤에는 수정할 수 없어요."),
                               text: answerBinding(question.id), axis: .vertical)
                         .textFieldStyle(.roundedBorder)
+                    // daily_share composing needs a media_ref
+                    // issuance contract .025 does not have;
+                    // fail closed instead of dispatching.
+                    Text(tr("일상 공유 답변은 준비 중이에요. 지금은 글로 답할 수 있어요."))
+                        .font(.footnote).foregroundStyle(.secondary)
                     let slot = MeetingFlowStore.Slot.answerQuestion(question.id)
                     OnboardingPrimaryButton(
                         title: flow.hasUnknownOutcome(slot)
@@ -137,6 +197,19 @@ struct ServerQuestionListView: View {
                 if question.canDelete {
                     WaitAction(symbol: "", title: tr("질문 삭제하기")) {
                         deleting = question
+                    }
+                }
+                if !question.isMine, question.body != nil,
+                   let slot = question.counterpartSlot {
+                    NavigationLink {
+                        MeetingReportView(
+                            store: store, applicationId: applicationId,
+                            targetSlot: slot,
+                            targetNickname: question.counterpartNickname,
+                            context: .question, contextRefId: question.id)
+                    } label: {
+                        Text(tr("질문 신고하기"))
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -234,7 +307,25 @@ struct ServerQuestionListView: View {
             _ = try await flow.deleteQuestion(
                 applicationId: applicationId, questionId: question.id)
         } catch let failure as FormationFailure {
-            notice = failure.userMessage
+            notice = flow.hasUnknownOutcome(
+                MeetingFlowStore.Slot.deleteQuestion(question.id))
+                ? nil : failure.userMessage
+            if failure.requiresRefresh { await refresh() }
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+
+    private func deleteAnswer(_ question: MeetingQuestion) async {
+        guard let answer = question.answer else { return }
+        notice = nil
+        deletingAnswer = nil
+        do {
+            _ = try await flow.deleteAnswer(
+                applicationId: applicationId, answerId: answer.answerId)
+        } catch let failure as FormationFailure {
+            notice = flow.hasUnknownOutcome(
+                MeetingFlowStore.Slot.deleteAnswer(answer.answerId))
+                ? nil : failure.userMessage
+            if failure.requiresRefresh { await refresh() }
         } catch { notice = FormationFailure.generic.userMessage }
     }
 }
@@ -246,6 +337,7 @@ struct ServerChatView: View {
     let applicationId: UUID
     @State private var notice: String?
     @State private var draft = ""
+    @State private var deleting: ChatMessage?
 
     private var flow: MeetingFlowStore { store.meetingFlow }
     private var section: MeetingFlowStore.Section<ChatList> {
@@ -279,8 +371,10 @@ struct ServerChatView: View {
                     messageRow(message)
                 }
                 if chat.canSend { composeCard }
-            } else if section.failure != nil {
-                failureView { Task { await flow.refreshChat(applicationId: applicationId) } }
+            } else if let failure = section.failure {
+                failureView(failure: failure) {
+                    Task { await flow.refreshChat(applicationId: applicationId) }
+                }
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
                 OnboardingCaption(text: tr("채팅을 불러오고 있어요"))
@@ -289,6 +383,18 @@ struct ServerChatView: View {
         .navigationTitle(tr("그룹 채팅"))
         .task { await flow.refreshChat(applicationId: applicationId) }
         .refreshable { await flow.refreshChat(applicationId: applicationId) }
+        .confirmationDialog(tr("메시지를 삭제할까요?"),
+                            isPresented: Binding(
+                                get: { deleting != nil },
+                                set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible) {
+            Button(tr("삭제하기"), role: .destructive) {
+                if let deleting { Task { await delete(deleting) } }
+            }
+            Button(tr("취소"), role: .cancel) { deleting = nil }
+        } message: {
+            Text(tr("삭제한 메시지는 모두에게 삭제된 메시지로 보여요."))
+        }
         .announcesWarning(notice)
     }
 
@@ -337,10 +443,45 @@ struct ServerChatView: View {
                                      : AnyShapeStyle(.primary))
                 Text(PlanFormat.deadline(message.createdAt))
                     .font(.caption2).foregroundStyle(.secondary)
+                if message.canDelete {
+                    WaitAction(symbol: "", title: tr("삭제하기")) {
+                        deleting = message
+                    }
+                    .disabled(flow.isBusy(
+                        MeetingFlowStore.Slot.deleteChat(message.id)))
+                }
+                if !message.isMine, !message.deleted,
+                   let slot = message.senderSlot {
+                    NavigationLink {
+                        MeetingReportView(
+                            store: store, applicationId: applicationId,
+                            targetSlot: slot,
+                            targetNickname: message.senderNickname,
+                            context: .chatMessage, contextRefId: message.id)
+                    } label: {
+                        Text(tr("신고하기"))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
             }
             if !message.isMine { Spacer(minLength: 40) }
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    private func delete(_ message: ChatMessage) async {
+        notice = nil
+        deleting = nil
+        do {
+            _ = try await flow.deleteChat(
+                applicationId: applicationId, messageId: message.id)
+        } catch let failure as FormationFailure {
+            notice = flow.hasUnknownOutcome(
+                MeetingFlowStore.Slot.deleteChat(message.id))
+                ? nil : failure.userMessage
+            if failure.requiresRefresh {
+                await flow.refreshChat(applicationId: applicationId)
+            }
+        } catch { notice = FormationFailure.generic.userMessage }
     }
 
     private var composeCard: some View {
@@ -382,6 +523,8 @@ struct ServerAttendanceView: View {
     let applicationId: UUID
     @State private var notice: String?
     @State private var locating = false
+    @State private var disputeDraft = ""
+    @State private var asksDispute = false
 
     private var flow: MeetingFlowStore { store.meetingFlow }
     private var section: MeetingFlowStore.Section<AttendanceStatus> {
@@ -399,8 +542,11 @@ struct ServerAttendanceView: View {
                 }
                 checkInCard(attendance)
                 counterpartCard(attendance)
-            } else if section.failure != nil {
-                failureView {
+                if let settlement = attendance.settlement {
+                    settlementCard(settlement, attendance: attendance)
+                }
+            } else if let failure = section.failure {
+                failureView(failure: failure) {
                     Task { await flow.refreshAttendance(applicationId: applicationId) }
                 }
             } else {
@@ -411,7 +557,103 @@ struct ServerAttendanceView: View {
         .navigationTitle(tr("출석 확인"))
         .task { await flow.refreshAttendance(applicationId: applicationId) }
         .refreshable { await flow.refreshAttendance(applicationId: applicationId) }
+        .confirmationDialog(tr("이의 제기를 보낼까요?"),
+                            isPresented: $asksDispute,
+                            titleVisibility: .visible) {
+            Button(tr("이의 제기하기")) {
+                Task { await fileDispute() }
+            }
+            Button(tr("돌아가기"), role: .cancel) {}
+        } message: {
+            Text(tr("운영팀이 출석 판정을 다시 확인해요. 확인이 끝나기 전에는 환불·몰수가 확정되지 않아요."))
+        }
         .announcesWarning(notice)
+    }
+
+    // MARK: Settlement / dispute (S3-A, consume-only)
+
+    private func settlementCard(_ settlement: SettlementProjection,
+                                attendance: AttendanceStatus) -> some View {
+        let slot = MeetingFlowStore.Slot.dispute(applicationId)
+        return formationCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(tr("정산 · 이의 제기")).font(.headline)
+                    Spacer(minLength: 0)
+                    PlanStatusPill(
+                        text: settlement.isClosed ? tr("정산 완료")
+                            : settlement.isHeldForReview ? tr("확인 중")
+                            : tr("진행 중"),
+                        emphasized: settlement.isHeldForReview)
+                }
+                if settlement.isClosed {
+                    Text(tr("정산이 마무리됐어요."))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                } else if settlement.isHeldForReview {
+                    if attendance.myState == .disputed {
+                        Text(tr("이의 제기가 접수돼 운영팀이 확인하고 있어요."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    } else if settlement.myObligationStatus == .held {
+                        Text(tr("출석 판정 때문에 방지금이 보류 중이에요. 판정이 잘못됐다면 기한 안에 이의를 제기할 수 있어요."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        Text(tr("상대 측 출석 판정을 확인하고 있어요. 참석하신 분들의 환불은 먼저 진행돼요."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    if let deadline = settlement.disputeDeadlineAt {
+                        Label(tr("이의 제기 기한 \(PlanFormat.deadline(deadline))"),
+                              systemImage: "clock")
+                            .font(.footnote)
+                    }
+                    if settlement.canFileDispute(now: Date())
+                        || flow.hasUnknownOutcome(slot) {
+                        TextField(tr("판정이 잘못됐다고 생각하는 이유 (선택)"),
+                                  text: $disputeDraft, axis: .vertical)
+                            .textFieldStyle(.roundedBorder)
+                        if flow.hasUnknownOutcome(slot) {
+                            OnboardingCaption(
+                                text: tr("이전 이의 제기의 결과를 확인하지 못했어요. 같은 내용으로 다시 확인해 주세요."),
+                                isWarning: true)
+                        }
+                        OnboardingPrimaryButton(
+                            title: flow.hasUnknownOutcome(slot)
+                                ? tr("같은 내용으로 다시 확인")
+                                : tr("이의 제기하기"),
+                            isWide: true, showsArrow: false,
+                            isBusy: flow.isBusy(slot)
+                        ) {
+                            asksDispute = true
+                        }
+                        .disabled(flow.isBusy(slot))
+                    } else if settlement.myObligationStatus == .held,
+                              attendance.myState != .disputed {
+                        Text(tr("이의 제기 기한이 지났어요. 운영팀 확인 결과는 정산 상태에 표시돼요."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text(tr("정산 절차가 진행 중이에요."))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func fileDispute() async {
+        notice = nil
+        do {
+            _ = try await flow.fileDispute(
+                applicationId: applicationId, statement: disputeDraft)
+            disputeDraft = ""
+            notice = tr("이의 제기가 접수됐어요. 운영팀 확인 후 정산 상태에 표시돼요.")
+            Haptic.success()
+        } catch let failure as FormationFailure {
+            notice = flow.hasUnknownOutcome(
+                MeetingFlowStore.Slot.dispute(applicationId))
+                ? nil : failure.userMessage
+            if failure.requiresRefresh {
+                await flow.refreshAttendance(applicationId: applicationId)
+            }
+        } catch { notice = FormationFailure.generic.userMessage }
     }
 
     private func checkInCard(_ attendance: AttendanceStatus) -> some View {
@@ -546,14 +788,160 @@ struct ServerAttendanceView: View {
 
 // MARK: - Shared failure view
 
-private func failureView(retry: @escaping () -> Void) -> some View {
+private func failureView(failure: FormationFailure,
+                         retry: @escaping () -> Void) -> some View {
     ContentUnavailableView {
         Label(tr("불러오지 못했어요"), systemImage: "wifi.exclamationmark")
     } description: {
-        Text(tr("연결을 확인하고 다시 시도해 주세요."))
+        // Permission/state failures (restricted account,
+        // forbidden, gone) keep their own copy instead of
+        // reading as a connection problem.
+        Text(failure == .unknownOutcome || failure == .generic
+             ? tr("연결을 확인하고 다시 시도해 주세요.")
+             : failure.userMessage)
     } actions: {
         Button(tr("다시 시도")) { retry() }
             .buttonStyle(.bordered)
+    }
+}
+
+// MARK: - Meeting-context report (S3-A, meeting_report)
+
+/// Reports an opponent member in this Meeting's context.
+/// The target is addressed by slot only; the server
+/// validates the context linkage. "other" requires detail.
+struct MeetingReportView: View {
+    @Bindable var store: FormationHomeStore
+    let applicationId: UUID
+    var targetSlot: String? = nil
+    var targetNickname: String? = nil
+    let context: MeetingReportContext
+    let contextRefId: UUID?
+
+    @State private var notice: String?
+    @State private var selectedSlot: String?
+    @State private var reason: FormationReportReason = .rude
+    @State private var statement = ""
+    @State private var submitted = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var flow: MeetingFlowStore { store.meetingFlow }
+    private var opponents: [DiscoveryMember] {
+        store.planFlow.applicationDetails[applicationId]?.opponentMembers ?? []
+    }
+    private var effectiveSlot: String? { targetSlot ?? selectedSlot }
+
+    var body: some View {
+        FormationScreen {
+            if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            if submitted {
+                formationCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(tr("신고가 접수됐어요"),
+                              systemImage: "checkmark.circle.fill")
+                            .font(.headline)
+                        Text(tr("운영팀이 확인해요. 신고 내용은 상대에게 공개되지 않아요."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        WaitAction(symbol: "", title: tr("돌아가기")) {
+                            dismiss()
+                        }
+                    }
+                }
+            } else {
+                formationCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(contextTitle).font(.headline)
+                        if targetSlot == nil {
+                            if opponents.contains(where: { $0.slot != nil }) {
+                                Picker(tr("신고 대상"), selection: $selectedSlot) {
+                                    ForEach(opponents.filter { $0.slot != nil }) { member in
+                                        Text(member.nickname).tag(member.slot)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                            } else {
+                                Text(tr("상대 팀 정보를 확인하고 있어요."))
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        } else if let targetNickname {
+                            Text(tr("\(targetNickname)님을 신고해요."))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Picker(tr("신고 사유"), selection: $reason) {
+                            ForEach(FormationReportReason.allCases, id: \.self) { value in
+                                Text(value.label).tag(value)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        TextField(reason == .other
+                                  ? tr("어떤 일이 있었는지 적어 주세요 (필수)")
+                                  : tr("어떤 일이 있었는지 적어 주세요 (선택)"),
+                                  text: $statement, axis: .vertical)
+                            .textFieldStyle(.roundedBorder)
+                        if let slot = effectiveSlot {
+                            let reportSlot = MeetingFlowStore.Slot.report(
+                                applicationId, slot: slot,
+                                context: context, contextRefId: contextRefId)
+                            if flow.hasUnknownOutcome(reportSlot) {
+                                OnboardingCaption(
+                                    text: tr("이전 신고의 결과를 확인하지 못했어요. 같은 내용으로 다시 확인해 주세요."),
+                                    isWarning: true)
+                            }
+                            OnboardingPrimaryButton(
+                                title: flow.hasUnknownOutcome(reportSlot)
+                                    ? tr("같은 내용으로 다시 확인")
+                                    : tr("신고하기"),
+                                isWide: true, showsArrow: false,
+                                isBusy: flow.isBusy(reportSlot)
+                            ) {
+                                Task { await submit(slot: slot) }
+                            }
+                            .disabled(flow.isBusy(reportSlot)
+                                      || (reason == .other
+                                          && statement.trimmingCharacters(
+                                              in: .whitespacesAndNewlines).isEmpty))
+                        }
+                        Text(tr("신고 내용은 상대에게 공개되지 않아요."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle(tr("신고하기"))
+        .task {
+            await store.planFlow.refreshApplication(id: applicationId)
+            if selectedSlot == nil {
+                selectedSlot = opponents.first { $0.slot != nil }?.slot
+            }
+        }
+        .announcesWarning(notice)
+    }
+
+    private var contextTitle: String {
+        switch context {
+        case .question: tr("질문을 신고해요")
+        case .answer: tr("답변을 신고해요")
+        case .chatMessage: tr("메시지를 신고해요")
+        case .meeting: tr("미팅 상대의 언행이나 안전 문제를 신고해요")
+        }
+    }
+
+    private func submit(slot: String) async {
+        notice = nil
+        do {
+            _ = try await flow.report(
+                applicationId: applicationId, targetSlot: slot,
+                reason: reason, context: context,
+                contextRefId: contextRefId, statement: statement)
+            submitted = true
+            Haptic.success()
+        } catch let failure as FormationFailure {
+            notice = flow.hasUnknownOutcome(
+                MeetingFlowStore.Slot.report(
+                    applicationId, slot: slot, context: context,
+                    contextRefId: contextRefId))
+                ? nil : failure.userMessage
+        } catch { notice = FormationFailure.generic.userMessage }
     }
 }
 
