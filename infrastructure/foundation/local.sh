@@ -406,6 +406,7 @@ case "${1:-}" in
     # (which replaces the digest, runs the global reservation
     # worker, and stays last).
     node tests/sprint1-http.mjs
+    node tests/sprint2-journey-http.mjs
     node tests/team-db.mjs
     node tests/team-condition-db.mjs
     node tests/safety-db.mjs
