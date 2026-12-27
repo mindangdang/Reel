@@ -148,8 +148,16 @@ async function drainWorker() {
   throw new Error('worker drain did not become idle');
 }
 
+// Only the opt-in Simulator journey redirects user traffic. Service role
+// and worker requests stay on the host. Credentials never enter test logs.
+const devices = process.env.REEL_SPRINT3_SIMULATORS === '1'
+  ? await import('./sprint3-simulator.mjs') : null;
 async function rawRequest(path, token, body, method = 'POST',
   type = 'application/json', apiKey = anon) {
+  if (devices && apiKey === anon && token !== admin) {
+    const response = await devices.request({path, token, body, method, type, apiKey});
+    if (response) return response;
+  }
   return fetch(base + path, {method, redirect: 'error',
     headers: {apikey: apiKey,
       ...(token ? {authorization: 'Bearer ' + token} : {}),
@@ -191,6 +199,7 @@ async function ok(response, label) {
 async function makeAccount(nickname, gender, age = 25) {
   const credentials = {email: 'synthetic-' + key() + '@example.invalid',
     password: key()};
+  devices?.register(credentials.email);
   assert.ok((await rawRequest('/auth/v1/admin/users', admin,
     {...credentials, email_confirm: true}, 'POST', 'application/json',
     admin)).ok, 'auth admin create');
@@ -203,6 +212,7 @@ async function makeAccount(nickname, gender, age = 25) {
     authId: session.user.id, nickname, gender, age};
   account.id = (await ok(await rpc(account, 'identity_ensure_account'),
     'ensure account')).accountId;
+  devices?.identify(account.token, account.id);
   for (const policy of ['terms', 'privacy', 'location', 'disclosure']) {
     await ok(await rpc(account, 'policy_consent_record', {
       p_policy_id: policy, p_version: 'local-v1', p_granted: true,
@@ -489,6 +499,7 @@ export async function runJourney(extend) {
       console.error('rate config restore failed');
       process.exitCode = 1;
     }
+    await devices?.finish();
   }
 }
 

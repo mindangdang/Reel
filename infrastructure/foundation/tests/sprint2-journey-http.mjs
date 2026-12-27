@@ -43,7 +43,7 @@ async function worker() {
   return beat;
 }
 
-await runJourney(async ({A, B, C, D, appId}) => {
+async function meetingJourney({A, B, C, D, appId}, extend) {
   const accounts = [A, B, C, D];
   const app = {p_application_id: appId};
   const call = async (actor, name, body = {}) =>
@@ -185,5 +185,14 @@ await runJourney(async ({A, B, C, D, appId}) => {
   assert.equal((await call(A, 'payment_status')).myObligation.status, 'refunded');
   assertRefundLines(sql, appId);
   console.log('PASS sprint2-http lease recovery and stable refund reference');
-});
-console.log('Sprint 2 HTTP Auth/PostgREST/Edge/Worker PASS');
+  if (extend) await extend({A, B, C, D, appId, worker, provider, service, outsider});
+}
+
+export async function runMeetingJourney(extend) {
+  await runJourney(fixture => meetingJourney(fixture, extend));
+}
+
+if (import.meta.main) {
+  await runMeetingJourney();
+  console.log('Sprint 2 HTTP Auth/PostgREST/Edge/Worker PASS');
+}

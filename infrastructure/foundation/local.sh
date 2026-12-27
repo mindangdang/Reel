@@ -391,6 +391,30 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select (select count(*) from reel_private.user_account where id in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'))=2 and position('meeting_require_sender(v_actor)' in pg_get_functiondef('public.group_retention_vote(uuid,uuid,text,uuid)'::regprocedure)) < position('receipt_lookup(' in pg_get_functiondef('public.group_retention_vote(uuid,uuid,text,uuid)'::regprocedure)) and position('meeting_require_sender(v_actor)' in pg_get_functiondef('public.reunion_propose(uuid,timestamptz,timestamptz,text,boolean,text[],boolean,uuid)'::regprocedure)) < position('receipt_lookup(' in pg_get_functiondef('public.reunion_propose(uuid,timestamptz,timestamptz,text,boolean,text[],boolean,uuid)'::regprocedure)) and position('meeting_require_sender(v_actor)' in pg_get_functiondef('public.reunion_consent_decide(uuid,text,boolean,text,uuid)'::regprocedure)) < position('receipt_lookup(' in pg_get_functiondef('public.reunion_consent_decide(uuid,text,boolean,text,uuid)'::regprocedure)) and position('meeting_require_sender(v_actor)' in pg_get_functiondef('public.answer_media_reserve(uuid,uuid,uuid)'::regprocedure)) < position('receipt_lookup(' in pg_get_functiondef('public.answer_media_reserve(uuid,uuid,uuid)'::regprocedure)) and position('formation_pair_blocked(' in pg_get_functiondef('public.meeting_answer_send(uuid,uuid,text,text,text,uuid)'::regprocedure)) < position('receipt_lookup(' in pg_get_functiondef('public.meeting_answer_send(uuid,uuid,text,text,text,uuid)'::regprocedure)) and has_function_privilege('authenticated','public.group_retention_vote(uuid,uuid,text,uuid)','EXECUTE') and not has_function_privilege('anon','public.group_retention_vote(uuid,uuid,text,uuid)','EXECUTE') and has_function_privilege('authenticated','public.answer_media_reserve(uuid,uuid,uuid)','EXECUTE') and not has_function_privilege('anon','public.answer_media_reserve(uuid,uuid,uuid)','EXECUTE')")" == t ]] || exit 1
     "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'); commit;"
     ;;
+  upgrade-sprint35)
+    # Carry a confirmed waiver and its meeting across the upgrade.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt)
+    "${cli[@]}" db reset --local --version 202612270031
+    node tests/sprint3-journey-db.mjs
+    snapshot="select md5(string_agg(concat_ws(':', p.id, p.status, m.id, m.status,
+      o.id, o.status, o.paid_at, o.refunded_at), ',' order by o.id))
+      from reel_private.reunion_proposal p
+      join reel_private.meeting m on m.reunion_proposal_id = p.id
+      join reel_private.payment_obligation o on o.reunion_proposal_id = p.id
+      where p.waiver_requested and p.status = 'confirmed'"
+    before=$("${pg[@]}" -c "$snapshot")
+    [[ -n "$before" ]]
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -c "$snapshot")" == "$before" ]]
+    [[ "$("${pg[@]}" -c "select count(*) = 4 and bool_and(
+      reel_private.reunion_payment_dto(p, o.account_id) #>> '{myObligation,status}' = 'waived'
+      and not exists (select from reel_private.payment_intent i where i.obligation_id = o.id)
+      and not exists (select from reel_private.provider_payment x where x.obligation_id = o.id)
+      and not exists (select from reel_private.payment_refund r where r.obligation_id = o.id))
+      from reel_private.reunion_proposal p join reel_private.payment_obligation o
+        on o.reunion_proposal_id = p.id where p.waiver_requested and p.status = 'confirmed'")" == t ]]
+    echo "PASS Sprint 3.5 .031 upgrade and existing waiver ledger"
+    ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
@@ -402,7 +426,7 @@ case "${1:-}" in
     # the CI job timeout as steps accumulated, and each step's reset
     # already isolates it from the previous step's cleanup. `set -e`
     # stops at the first failing step and propagates its exit code.
-    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship upgrade-receipt-replay upgrade-receipt-replay-group-media; do
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship upgrade-receipt-replay upgrade-receipt-replay-group-media upgrade-sprint35; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
       echo "=== formation upgrade PASS: $step ==="
@@ -459,6 +483,7 @@ case "${1:-}" in
     # worker, and stays last).
     node tests/sprint1-http.mjs
     node tests/sprint2-journey-http.mjs
+    node tests/sprint3-journey-http.mjs
     node tests/team-db.mjs
     node tests/team-condition-db.mjs
     node tests/safety-db.mjs
@@ -519,6 +544,6 @@ case "${1:-}" in
     # plus receipt-replay reauthorization (.030/.031).
     node tests/sprint3-journey-db.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-sprint35|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 
