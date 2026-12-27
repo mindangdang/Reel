@@ -328,14 +328,16 @@ final class PlanFlowTests: XCTestCase {
         XCTAssertFalse(status.isActive)
         XCTAssertFalse(status.isEnded)
         XCTAssertTrue(status.opensMeetingDetail)
+        // Sprint 3.5: paymentFailed/expired/ended may carry
+        // payment history, so the Meeting/refund card stays
+        // reachable from them too.
         for open in [ApplicationStatus.paymentPending, .confirmed,
-                     .cancelled] {
+                     .cancelled, .paymentFailed, .expired, .ended] {
             XCTAssertTrue(open.opensMeetingDetail)
         }
         for closed in [ApplicationStatus.applied, .consenting,
                        .consentComplete, .reconsentRequired, .declined,
-                       .withdrawn, .expired, .invalidated,
-                       .paymentFailed, .ended, .unknown("future")] {
+                       .withdrawn, .invalidated, .unknown("future")] {
             XCTAssertFalse(closed.opensMeetingDetail)
         }
     }
@@ -812,9 +814,9 @@ final class PlanFlowTests: XCTestCase {
         denied.value = true
         await store.refreshApplication(id: applicationId)
         XCTAssertNotNil(store.applicationDetailFailures[applicationId])
-        XCTAssertTrue(
-            store.applicationDetails[applicationId]?.opponentMembers.isEmpty
-                == true)
+        // Sprint 3.5 definitive-denial clearing: the whole
+        // detail closes, not just the opponent profile.
+        XCTAssertNil(store.applicationDetails[applicationId])
         XCTAssertNil(store.cachedPhoto(photoId: photoId,
                                        applicationId: applicationId))
     }
