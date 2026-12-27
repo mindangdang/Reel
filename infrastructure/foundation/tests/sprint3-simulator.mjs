@@ -34,7 +34,10 @@ const server = createServer(async (req, res) => {
   for await (const chunk of req) chunks.push(chunk);
   if (device.active) {
     const {status, body, key, cacheControl, contentType, photoKind} = JSON.parse(Buffer.concat(chunks));
-    if (device.active.payload.loseResponse) device.key = key;
+    if (device.active.payload.loseResponse) {
+      device.key = key;
+      device.owner = device.active.payload.account;
+    }
     if (device.active.payload.replay) assert.equal(key, device.key);
     const headers = cacheControl ? {'cache-control': cacheControl} : {};
     if (contentType) headers['content-type'] = contentType;
@@ -104,7 +107,7 @@ export async function request({path, token, body, method, type, apiKey}) {
   if (replay) device.restarted = null;
   if (path.startsWith('/auth/v1/token?') && response.ok) {
     const auth = await response.clone().json();
-    const identity = {device, account: session?.account ?? device.accounts?.get(body.email)};
+    const identity = {device, account: session?.account ?? device.accounts?.get(body.email)?.account};
     sessions.set(auth.access_token, identity);
     sessions.set(auth.refresh_token, identity);
     device.accounts ??= new Map();
@@ -115,7 +118,8 @@ export async function request({path, token, body, method, type, apiKey}) {
 
 export async function relaunch() {
   const device = devices[0];
-  device.restarted = device.accounts.values().next().value.account;
+  assert.ok(device.owner && device.key);
+  device.restarted = device.owner;
   device.poll.writeHead(204).end();
   device.poll = null;
   assert.equal(await device.done, 0);
@@ -131,6 +135,7 @@ export async function finish() {
   server.close();
   const codes = await Promise.all(devices.map(d => d.done));
   assert.deepEqual(codes, [0, 0, 0, 0]);
-  assert.ok(devices.every(d => d.count > 0 && !d.restarted));
+  assert.ok(devices.every(d => d.count > 0));
+  assert.equal(devices[0].restarted, null, 'Pending journal was not replayed by its owner');
   console.log('PASS sprint3-simulator native requests per device ' + devices.map(d => d.count).join(', '));
 }

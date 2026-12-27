@@ -59,6 +59,10 @@ final class Sprint3SimulatorTests: XCTestCase {
             }
             request.httpBody = input.body
             let journal = try verifyJournal(input, request: &request)
+            if input.loseResponse {
+                // Flush before XCTest terminates the host for the relaunch.
+                XCTAssertTrue(UserDefaults.standard.synchronize())
+            }
             let (bytes, result) = try await FoundationAPIClient.defaultTransport(request)
             let http = try XCTUnwrap(result as? HTTPURLResponse)
             let code = http.statusCode
@@ -82,7 +86,9 @@ final class Sprint3SimulatorTests: XCTestCase {
         let proposal = try XCTUnwrap(body["p_proposal_id"])
         let slot = "reunion_payment_intent_create." + proposal.uuidString
         let store = MutationJournal(defaults: .standard, account: account)
-        XCTAssertEqual(store.pendingSlots().contains(slot), input.replay)
+        guard store.pendingSlots().contains(slot) == input.replay else {
+            throw NSError(domain: "Unexpected pending journal state", code: 1)
+        }
         // Send the other account's exact key for the unauthorized replay probe.
         if input.foreignReplay { return nil }
         let key = try store.key(slot, proposal)

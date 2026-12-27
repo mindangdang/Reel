@@ -433,7 +433,7 @@ case "${1:-}" in
     done
     echo "=== formation upgrade full suite after final step ==="
     bash "$PWD/local.sh" test
-    echo "formation upgrades PASS (18/18)"
+    echo "formation upgrades PASS (19/19)"
     ;;
   stop) "${cli[@]}" stop ;;
   test)

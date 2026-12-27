@@ -149,6 +149,23 @@ async function finish(actors, anchor, worker, waiver, beforeAttendance) {
   console.log('PASS sprint3-http ' + (waiver ? 'waived' : 'paid') + ' reunion, attendance and settlement');
 }
 
+function checkAnchors(application, proposal) {
+  for (const table of ['application_reservation', 'participant_reservation',
+    'payment_obligation', 'meeting', 'settlement_case']) {
+    const rows = 'reel_private.' + table + ' where reunion_proposal_id = $1::uuid';
+    assert.ok(Number(sql('select count(*) from ' + rows, [proposal])) > 0, table);
+    for (const [change, params] of [
+      ['reunion_proposal_id = null', [proposal]],
+      ['application_id = $2::uuid', [proposal, application]],
+    ]) {
+      const update = 'update reel_private.' + table + ' set ' + change +
+        ' where reunion_proposal_id = $1::uuid';
+      assert.throws(() => sql('begin; ' + update, params), /SQLSTATE=23514/, table);
+    }
+  }
+  console.log('PASS sprint3-http both and neither anchor rejected on five tables');
+}
+
 await runMeetingJourney(async ({A, B, C, D, appId, worker, provider, service, outsider}) => {
   const actors = [A, B, C, D];
   const app = {p_application_id: appId};
@@ -184,5 +201,6 @@ await runMeetingJourney(async ({A, B, C, D, appId, worker, provider, service, ou
     })).status, 409);
   });
   console.log('PASS sprint3-http group dissolved, confirmed meeting and settlement preserved');
+  checkAnchors(appId, paid.p_proposal_id);
 });
 console.log('Sprint 3 HTTP Auth/PostgREST/Edge/Fake/Worker PASS');
