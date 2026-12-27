@@ -315,6 +315,97 @@ final class PlanFlowTests: XCTestCase {
         XCTAssertTrue(photo.requiresAILabel)
     }
 
+    // MARK: Completed Application (.025 completed + refunded)
+
+    func testCompletedStatusMappingAndMeetingEntry() throws {
+        // Server `completed` must not fall into unknown: it is
+        // neither active nor ended/result-only, and the Meeting
+        // detail (refund state) stays reachable from it.
+        let status = try JSONDecoder().decode(
+            ApplicationStatus.self, from: Data("\"completed\"".utf8))
+        XCTAssertEqual(status, .completed)
+        XCTAssertEqual(status.rawValue, "completed")
+        XCTAssertFalse(status.isActive)
+        XCTAssertFalse(status.isEnded)
+        XCTAssertTrue(status.opensMeetingDetail)
+        for open in [ApplicationStatus.paymentPending, .confirmed,
+                     .cancelled] {
+            XCTAssertTrue(open.opensMeetingDetail)
+        }
+        for closed in [ApplicationStatus.applied, .consenting,
+                       .consentComplete, .reconsentRequired, .declined,
+                       .withdrawn, .expired, .invalidated,
+                       .paymentFailed, .ended, .unknown("future")] {
+            XCTAssertFalse(closed.opensMeetingDetail)
+        }
+    }
+
+    func testCompletedDetailKeepsParticipantsAndSurvivesRelaunch()
+        async throws {
+        // Completed projects like confirmed: terms, my teammate
+        // and both opponents stay visible after list + detail
+        // refresh (not stripped as an ended projection), a purge
+        // (logout/account switch) drops it, and a fresh store
+        // (relaunch) re-reads it from the server projection.
+        let applicationId = UUID()
+        var detail = makeDetail(id: applicationId, status: .completed,
+                                photoId: UUID())
+        detail.myTeamConsents = [
+            TeamConsentMember(id: UUID(), nickname: "나", isMe: true,
+                              state: .consented),
+            TeamConsentMember(id: UUID(), nickname: "동료", isMe: false,
+                              state: .consented),
+        ]
+        detail.opponentMembers.append(DiscoveryMember(
+            id: UUID(), nickname: "상대2", age: 25, genderLabel: "여성",
+            intro: nil, interestLabels: [], photos: [], slot: "b"))
+        let stub = StubPlanService()
+        stub.applicationsHandler = { _ in [detail.summary] }
+        stub.applicationHandler = { _ in detail }
+        let store = makeStore(service: stub)
+        await store.refreshApplications(teamId: teamId)
+        await store.refreshApplication(id: applicationId)
+        await store.refreshApplications(teamId: teamId)
+        let loaded = try XCTUnwrap(store.applicationDetails[applicationId])
+        XCTAssertEqual(loaded.summary.status, .completed)
+        XCTAssertNotNil(loaded.summary.snapshot)
+        XCTAssertEqual(loaded.myTeamConsents.count, 2)
+        XCTAssertEqual(loaded.opponentMembers.map(\.nickname),
+                       ["상대", "상대2"])
+        store.purge()
+        XCTAssertNil(store.applicationDetails[applicationId])
+        XCTAssertNil(store.applicationList(teamId: teamId).value)
+        let relaunched = makeStore(service: stub)
+        await relaunched.refreshApplication(id: applicationId)
+        XCTAssertEqual(
+            relaunched.applicationDetails[applicationId]?.summary.status,
+            .completed)
+        XCTAssertEqual(
+            relaunched.applicationDetails[applicationId]?
+                .opponentMembers.count, 2)
+    }
+
+    func testStaleCompletedDetailResponseIsDroppedAfterPurge()
+        async throws {
+        // A completed-detail read dispatched before purge must
+        // not repopulate the purged store when it lands late
+        // (account isolation / stale-response defense).
+        let applicationId = UUID()
+        let detail = makeDetail(id: applicationId, status: .completed,
+                                photoId: nil)
+        let stub = StubPlanService()
+        stub.applicationHandler = { _ in
+            try await Task.sleep(for: .milliseconds(200))
+            return detail
+        }
+        let store = makeStore(service: stub)
+        let late = Task { await store.refreshApplication(id: applicationId) }
+        try await Task.sleep(for: .milliseconds(30))
+        store.purge()
+        await late.value
+        XCTAssertNil(store.applicationDetails[applicationId])
+    }
+
     func testUnconnectedServiceFailsClosed() async {
         let service = UnconnectedPlanService()
         do {
@@ -1099,5 +1190,51 @@ final class ServerPlanServiceTests: XCTestCase {
         XCTAssertTrue(detail.opponentMembers.isEmpty)
         XCTAssertTrue(detail.myTeamConsents.isEmpty)
         XCTAssertEqual(detail.summary.direction, .received)
+    }
+
+    func testApplicationCompletedMappingKeepsTermsAndParticipants()
+        async throws {
+        // .025: `completed` projects like `confirmed` — terms and
+        // all participants present, never result-only.
+        let recorder = RecordingTransport()
+        recorder.handler = { _, _ in
+            (200, """
+            {"data":{"applicationId":"cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            "direction":"incoming","status":"completed",
+            "projectionStatus":"completed",
+            "myPlanId":"\(self.planId)",
+            "opponentPlanId":"dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "terms":{"meetingStartsAt":"2026-12-27T18:00:00+09:00",
+            "meetingEndsAt":"2026-12-27T21:00:00+09:00",
+            "regionCode":"마포구","activityCodes":["coffee"],
+            "termsDigest":"digest"},
+            "consentDeadline":null,
+            "myTeamConsent":[
+              {"accountId":"22222222-2222-4222-8222-222222222222",
+               "isMe":true,"decision":"consented"},
+              {"accountId":"33333333-3333-4333-8333-333333333333",
+               "isMe":false,"decision":"consented"}],
+            "opponentMembers":[
+              {"slot":"a","nickname":"상대A","verifiedAge":24,
+               "verifiedGender":"female","photos":[]},
+              {"slot":"b","nickname":"상대B","verifiedAge":25,
+               "verifiedGender":"female","photos":[]}],
+            "opponentConsent":"complete",
+            "reservation":{"state":"confirmed","acquiredAt":null,
+            "paymentDeadline":null},
+            "revision":9,"createdAt":"2026-12-25T18:00:00+09:00"}}
+            """)
+        }
+        let service = try makeService(recorder)
+        let detail = try await service.application(
+            id: XCTUnwrap(UUID(uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")))
+        XCTAssertEqual(detail.summary.status, .completed)
+        XCTAssertFalse(detail.summary.status.isEnded)
+        XCTAssertTrue(detail.summary.status.opensMeetingDetail)
+        XCTAssertNotNil(detail.summary.snapshot)
+        XCTAssertEqual(detail.myTeamConsents.count, 2)
+        XCTAssertEqual(detail.opponentMembers.map(\.nickname),
+                       ["상대A", "상대B"])
+        XCTAssertEqual(detail.opponentProgress, .complete)
     }
 }

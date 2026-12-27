@@ -123,7 +123,9 @@ struct ServerMeetingView: View {
                 }
                 Text(detail(payment))
                     .font(.subheadline).foregroundStyle(.secondary)
-                if payment.totalCount > 0 {
+                if payment.isCompleted {
+                    completedParticipantsRow
+                } else if payment.totalCount > 0 {
                     progressRow(payment)
                 }
                 if let deadline = payment.paymentDeadline, payment.isPaymentPending {
@@ -143,6 +145,7 @@ struct ServerMeetingView: View {
         case .paymentPending: tr("결제 대기 중")
         case .confirmed: tr("미팅이 확정됐어요")
         case .cancelled: tr("미팅이 취소됐어요")
+        case .completed: tr("미팅이 끝났어요")
         default: tr("미팅 상태")
         }
     }
@@ -155,10 +158,28 @@ struct ServerMeetingView: View {
             tr("전원 결제가 끝나 미팅이 확정됐어요. 질문과 채팅을 이용할 수 있어요.")
         case .cancelled:
             tr("취소된 미팅이에요. 환불 상태는 아래에서 확인할 수 있어요.")
+        case .completed:
+            tr("끝난 미팅이에요. 환불 상태는 아래에서 확인할 수 있어요.")
         case .ended, .withdrawn, .expired, .paymentFailed:
             tr("이 미팅은 마무리됐어요.")
         default:
             tr("상태를 확인하고 있어요.")
+        }
+    }
+
+    /// Completed Meeting: the other three participants by name
+    /// (my teammate + both opponents) from the Application
+    /// projection; individual obligation states stay private.
+    @ViewBuilder private var completedParticipantsRow: some View {
+        if let detail {
+            let names = detail.myTeamConsents.filter { !$0.isMe }
+                .map(\.nickname)
+                + detail.opponentMembers.map(\.nickname)
+            if !names.isEmpty {
+                Label(tr("함께한 참가자 \(names.joined(separator: " · "))"),
+                      systemImage: "person.3")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
         }
     }
 

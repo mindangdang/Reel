@@ -171,6 +171,7 @@ struct PaymentStatus: Equatable, Sendable {
     var settlement: SettlementProjection? = nil
 
     var isConfirmed: Bool { applicationStatus == .confirmed }
+    var isCompleted: Bool { applicationStatus == .completed }
     var isPaymentPending: Bool { applicationStatus == .paymentPending }
     /// Pay action is offered only while the server projection
     /// says my obligation is due inside a pending Meeting.

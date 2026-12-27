@@ -408,6 +408,43 @@ final class ServerMeetingServiceTests: XCTestCase {
         XCTAssertNil(body["p_amount_krw"])
     }
 
+    func testCompletedRefundedPaymentStatusMapping() async throws {
+        // Real server state after the meeting window: application
+        // `completed`, my obligation `refunded`. It must decode
+        // as completed (not unknown), offer no pay action, and
+        // carry the refund completion time for display.
+        let recorder = MeetingRecordingTransport()
+        let applicationId = self.applicationId
+        let obligationId = self.obligationId
+        recorder.handler = { _, _ in
+            (200, """
+            {"data":{"applicationId":"\(applicationId)",
+            "applicationStatus":"completed","reservationState":"confirmed",
+            "amountKrw":10000,"currency":"KRW",
+            "myObligation":{"obligationId":"\(obligationId)",
+            "status":"refunded",
+            "paidAt":"2026-12-27T18:05:00+09:00",
+            "refundedAt":"2026-12-28T09:00:00+09:00"},
+            "paidCount":0,"totalCount":4,
+            "paymentDeadline":"2026-12-27T19:00:00+09:00",
+            "confirmedAt":"2026-12-27T18:10:00+09:00","graceUntil":null,
+            "fullRefundUntil":"2026-12-27T12:00:00+09:00",
+            "meetingStartsAt":"2026-12-27T18:00:00+09:00",
+            "meetingEndsAt":"2026-12-27T21:00:00+09:00"}}
+            """)
+        }
+        let service = try makeService(recorder)
+        let status = try await service.paymentStatus(
+            applicationId: XCTUnwrap(UUID(uuidString: applicationId)))
+        XCTAssertEqual(status.applicationStatus, .completed)
+        XCTAssertTrue(status.isCompleted)
+        XCTAssertFalse(status.isConfirmed)
+        XCTAssertFalse(status.canPay)
+        XCTAssertEqual(status.myObligation?.status, .refunded)
+        XCTAssertNotNil(status.myObligation?.refundedAt)
+        XCTAssertEqual(status.totalCount, 4)
+    }
+
     func testPaymentErrorCodesAreConfirmedRejections() async throws {
         let recorder = MeetingRecordingTransport()
         recorder.handler = { _, _ in
