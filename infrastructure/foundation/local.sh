@@ -355,6 +355,24 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select (select count(*) from reel_private.user_account where id in ('b1111111-1111-4111-8111-111111111111','b2222222-2222-4222-8222-222222222222'))=2 and has_function_privilege('authenticated','public.friendship_list(integer)','EXECUTE') and has_function_privilege('authenticated','public.friendship_detail(uuid)','EXECUTE') and has_function_privilege('authenticated','public.friendship_block(uuid,uuid)','EXECUTE') and has_function_privilege('authenticated','public.meeting_block_counterpart(uuid,text,uuid)','EXECUTE') and not has_function_privilege('anon','public.friendship_list(integer)','EXECUTE') and not has_function_privilege('service_role','public.friendship_block(uuid,uuid)','EXECUTE') and not has_function_privilege('authenticated','reel_private.friendship_dto(reel_private.friendship,uuid)','EXECUTE')")" == t ]] || exit 1
     "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('b1111111-1111-4111-8111-111111111111','b2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('b1111111-1111-4111-8111-111111111111','b2222222-2222-4222-8222-222222222222'); commit;"
     ;;
+  upgrade-receipt-replay)
+    # Receipt-replay reauthorization (.030) redefines the
+    # .025 relationship mutations so current block /
+    # restriction / termination is checked before the stored
+    # idempotency receipt is returned. Reset to .027 (the
+    # predecessor on this branch; migrating up applies
+    # whatever landed between, .028/.029 included), seed a
+    # pre-.030 account pair, upgrade, prove the redefined
+    # functions check the pair block before receipt_lookup
+    # and stay authenticated-only, then remove the fixture.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres)
+    "${cli[@]}" db reset --local --version 202612270027
+    [[ "$("${pg[@]}" -qAt -c "select to_regprocedure('public.friendship_list(integer)') is not null and position('receipt_lookup' in pg_get_functiondef('public.meeting_interest_send(uuid,text,uuid)'::regprocedure)) < position('formation_pair_blocked' in pg_get_functiondef('public.meeting_interest_send(uuid,text,uuid)'::regprocedure))")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "insert into reel_private.account_guard(principal_id) values ('c1111111-1111-4111-8111-111111111111'),('c2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('c1111111-1111-4111-8111-111111111111',true),('c2222222-2222-4222-8222-222222222222',true)"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -qAt -c "select (select count(*) from reel_private.user_account where id in ('c1111111-1111-4111-8111-111111111111','c2222222-2222-4222-8222-222222222222'))=2 and position('formation_pair_blocked' in pg_get_functiondef('public.meeting_interest_send(uuid,text,uuid)'::regprocedure)) < position('receipt_lookup' in pg_get_functiondef('public.meeting_interest_send(uuid,text,uuid)'::regprocedure)) and position('formation_pair_blocked' in pg_get_functiondef('public.friendship_contact_consent(uuid,uuid)'::regprocedure)) < position('receipt_lookup' in pg_get_functiondef('public.friendship_contact_consent(uuid,uuid)'::regprocedure)) and has_function_privilege('authenticated','public.meeting_interest_send(uuid,text,uuid)','EXECUTE') and has_function_privilege('authenticated','public.friendship_chat_send(uuid,text,uuid)','EXECUTE') and not has_function_privilege('anon','public.meeting_interest_send(uuid,text,uuid)','EXECUTE') and not has_function_privilege('service_role','public.friendship_contact_consent(uuid,uuid)','EXECUTE')")" == t ]] || exit 1
+    "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.user_account where id in ('c1111111-1111-4111-8111-111111111111','c2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('c1111111-1111-4111-8111-111111111111','c2222222-2222-4222-8222-222222222222'); commit;"
+    ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
@@ -366,14 +384,14 @@ case "${1:-}" in
     # the CI job timeout as steps accumulated, and each step's reset
     # already isolates it from the previous step's cleanup. `set -e`
     # stops at the first failing step and propagates its exit code.
-    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship; do
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship upgrade-receipt-replay; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
       echo "=== formation upgrade PASS: $step ==="
     done
     echo "=== formation upgrade full suite after final step ==="
     bash "$PWD/local.sh" test
-    echo "formation upgrades PASS (16/16)"
+    echo "formation upgrades PASS (17/17)"
     ;;
   stop) "${cli[@]}" stop ;;
   test)
@@ -450,9 +468,10 @@ case "${1:-}" in
     # for the same fixture reason; it confirms, completes and
     # settles its own meetings and drains its own refunds.
     node tests/meeting-db.mjs
-    # Sprint 3 S3-B Relationship query/block (.027) after
-    # meeting-db for the same fixture reason; it builds its
-    # own confirmed meetings and Friendships.
+    # Sprint 3 S3-B Relationship query/block (.027) plus
+    # receipt-replay reauthorization (.030) after meeting-db
+    # for the same fixture reason; it builds its own
+    # confirmed meetings and Friendships.
     node tests/relationship-db.mjs
     # Sprint 1 S1-F integration journey after D-2 for the same
     # fixture reason; RPC journey signup-to-tentative-reservation.
@@ -465,6 +484,6 @@ case "${1:-}" in
     # and runs the global meeting/reservation workers.
     node tests/sprint2-journey-db.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 
