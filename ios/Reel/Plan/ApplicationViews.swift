@@ -148,9 +148,7 @@ struct ServerApplicationDetailView: View {
                 if detail.reservation != nil || detail.summary.status == .paymentPending {
                     reservationCard(detail)
                 }
-                if detail.summary.status == .paymentPending
-                    || detail.summary.status == .confirmed
-                    || detail.summary.status == .cancelled {
+                if detail.summary.status.opensMeetingDetail {
                     meetingCard(detail)
                 }
                 if detail.summary.status.isActive {
@@ -244,6 +242,8 @@ struct ServerApplicationDetailView: View {
             tr("미팅이 확정됐어요.")
         case .cancelled:
             tr("미팅이 취소됐어요. 환불 상태는 미팅 화면에서 확인할 수 있어요.")
+        case .completed:
+            tr("미팅이 끝났어요. 환불 상태는 미팅 화면에서 확인할 수 있어요.")
         case .reconsentRequired:
             tr("약속 조건이 바뀌었어요. 약속이 다시 공개된 뒤 새 조건에 동의할 수 있어요.")
         case .declined, .withdrawn, .expired, .invalidated, .paymentFailed, .ended:
@@ -391,7 +391,9 @@ struct ServerApplicationDetailView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(detail.summary.status == .confirmed
-                         ? tr("확정된 미팅") : tr("결제 · 미팅"))
+                         ? tr("확정된 미팅")
+                         : detail.summary.status == .completed
+                             ? tr("완료된 미팅") : tr("결제 · 미팅"))
                         .font(.headline)
                     Text(detail.summary.status == .paymentPending
                          ? tr("방지금 결제와 참가자 진행 상황을 확인해요.")

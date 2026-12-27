@@ -10,15 +10,21 @@ import Foundation
 //   Meeting and the outcome is `cancelled_fault_held`.
 //   Amount/currency are never parameters; the journal key is
 //   forwarded unchanged as p_idempotency_key.
-// - meeting_question_*/meeting_answer_send/meeting_chat_*/
+// - meeting_status/meeting_venue_set/meeting_venue_decide/
+//   meeting_question_*/meeting_answer_send/
+//   meeting_answer_delete/meeting_chat_*/
 //   meeting_attendance_status/meeting_checkin/
-//   meeting_attendance_confirm/meeting_status are the .025
-//   contract. People are addressed by opponent slot ("a"/"b")
-//   and projected back as refs (me/teammate/opponent_a/
+//   meeting_attendance_confirm/meeting_dispute_file/
+//   meeting_report are the .025 contract (S3-A consumes the
+//   venue/dispute/report/delete surfaces S2-E left unused).
+//   People are addressed by opponent slot ("a"/"b") and
+//   projected back as refs (me/teammate/opponent_a/
 //   opponent_b); nicknames come from meeting_status
 //   participants. Fields .025 does not project (myIntent,
 //   myConfirmation, chat cursor) stay absent/nil and the UI
 //   degrades instead of fabricating them.
+//   meeting_settlement_review is service-role only in .025
+//   (operator review); it is never called from the client.
 
 struct ServerMeetingService: MeetingService {
     let api: FormationAPI
@@ -38,6 +44,13 @@ struct ServerMeetingService: MeetingService {
     private struct SettlementDTO: Decodable {
         let status: String
         let reasonCode: String?
+        // meeting_attendance_status projection only; absent
+        // on payment_status.
+        let disputeDeadlineAt: Date?
+        let reviewDeadlineAt: Date?
+        let victimDistribution: String?
+        let faultRef: String?
+        let myObligationStatus: String?
     }
     private struct PaymentDTO: Decodable {
         let applicationId: UUID
@@ -84,6 +97,23 @@ struct ServerMeetingService: MeetingService {
         let nickname: String?
         let attendedAt: Date?
     }
+    private struct VenueDTO: Decodable {
+        let venueId: UUID
+        let version: Int
+        let label: String
+        let latitude: Double
+        let longitude: Double
+    }
+    private struct PendingVenueDTO: Decodable {
+        let venueId: UUID
+        let version: Int
+        let label: String
+        let latitude: Double
+        let longitude: Double
+        let proposedByMe: Bool
+        let myDecision: String?
+        let consentCount: Int
+    }
     private struct MeetingStatusDTO: Decodable {
         let applicationId: UUID
         let status: String
@@ -92,7 +122,10 @@ struct ServerMeetingService: MeetingService {
         let chatOpensAt: Date
         let chatClosesAt: Date
         let chatState: String
+        let venue: VenueDTO?
+        let pendingVenue: PendingVenueDTO?
         let participants: [MeetingParticipantDTO]
+        let revision: Int
     }
 
     private struct AnswerDTO: Decodable {
@@ -156,6 +189,20 @@ struct ServerMeetingService: MeetingService {
         let checkinOpensAt: Date
         let checkinClosesAt: Date
         let participants: [AttendanceParticipantDTO]
+        let settlement: SettlementDTO?
+    }
+    private struct DeleteResultDTO: Decodable {
+        let answerId: UUID?
+        let messageId: UUID?
+        let status: String
+    }
+    private struct ReportDTO: Decodable {
+        struct Report: Decodable {
+            let reportId: UUID
+            let state: String
+            let createdAt: Date
+        }
+        let report: Report
     }
     private struct CheckInDTO: Decodable {
         let checkinResult: String
@@ -180,8 +227,39 @@ struct ServerMeetingService: MeetingService {
         let p_application_id: String
         let p_question_id: String
         let p_answer_kind: String
-        let p_body: String
+        let p_body: FormationNullable<String>
         let p_media_ref: FormationNullable<String>
+    }
+    private struct VenueSetBody: Encodable {
+        let p_application_id: String
+        let p_label: String
+        let p_latitude: Double
+        let p_longitude: Double
+    }
+    private struct VenueDecideBody: Encodable {
+        let p_application_id: String
+        let p_venue_id: String
+        let p_decision: String
+    }
+    private struct AnswerDeleteBody: Encodable {
+        let p_application_id: String
+        let p_answer_id: String
+    }
+    private struct ChatDeleteBody: Encodable {
+        let p_application_id: String
+        let p_message_id: String
+    }
+    private struct DisputeBody: Encodable {
+        let p_application_id: String
+        let p_statement: FormationNullable<String>
+    }
+    private struct ReportBody: Encodable {
+        let p_application_id: String
+        let p_target_slot: String
+        let p_reason_code: String
+        let p_context_kind: FormationNullable<String>
+        let p_context_ref_id: FormationNullable<String>
+        let p_statement: FormationNullable<String>
     }
     private struct QuestionDeleteBody: Encodable {
         let p_application_id: String
@@ -233,9 +311,48 @@ struct ServerMeetingService: MeetingService {
                 MyPaymentIntent(status: PaymentIntentStatus(rawValue: $0.status),
                                 failureCode: $0.failureCode)
             },
-            settlement: dto.settlement.map {
-                SettlementProjection(status: $0.status, reasonCode: $0.reasonCode)
-            })
+            settlement: dto.settlement.map { settlement($0) })
+    }
+
+    private func settlement(_ dto: SettlementDTO) -> SettlementProjection {
+        SettlementProjection(
+            status: dto.status, reasonCode: dto.reasonCode,
+            disputeDeadlineAt: dto.disputeDeadlineAt,
+            reviewDeadlineAt: dto.reviewDeadlineAt,
+            victimDistribution: dto.victimDistribution,
+            faultRef: dto.faultRef,
+            myObligationStatus: dto.myObligationStatus
+                .map(ObligationStatus.init(rawValue:)))
+    }
+
+    private func detail(_ dto: MeetingStatusDTO) -> MeetingDetail {
+        MeetingDetail(
+            applicationId: dto.applicationId,
+            status: MeetingState(rawValue: dto.status),
+            startsAt: dto.startsAt, endsAt: dto.endsAt,
+            chatOpensAt: dto.chatOpensAt, chatClosesAt: dto.chatClosesAt,
+            chatState: ChatState(rawValue: dto.chatState),
+            venue: dto.venue.map {
+                MeetingVenue(venueId: $0.venueId, version: $0.version,
+                             label: $0.label, latitude: $0.latitude,
+                             longitude: $0.longitude)
+            },
+            pendingVenue: dto.pendingVenue.map {
+                PendingMeetingVenue(
+                    venue: MeetingVenue(
+                        venueId: $0.venueId, version: $0.version,
+                        label: $0.label, latitude: $0.latitude,
+                        longitude: $0.longitude),
+                    proposedByMe: $0.proposedByMe,
+                    myDecision: $0.myDecision
+                        .map(VenueDecision.init(rawValue:)),
+                    consentCount: $0.consentCount)
+            },
+            participants: dto.participants.map {
+                MeetingParticipant(ref: $0.ref, nickname: $0.nickname,
+                                   attendedAt: $0.attendedAt)
+            },
+            revision: dto.revision)
     }
 
     private func slot(forRef ref: String) -> String? {
@@ -266,7 +383,9 @@ struct ServerMeetingService: MeetingService {
             body: dto.body,
             state: QuestionState(rawValue: dto.status),
             answer: dto.answer.map {
-                MeetingAnswer(answerId: $0.answerId, body: $0.body,
+                MeetingAnswer(answerId: $0.answerId,
+                              kind: AnswerKind(rawValue: $0.answerKind),
+                              body: $0.body, mediaRef: $0.mediaRef,
                               createdAt: $0.createdAt,
                               deleted: $0.status == "deleted")
             },
@@ -278,9 +397,11 @@ struct ServerMeetingService: MeetingService {
         ChatMessage(id: dto.messageId, isMine: dto.senderRef == "me",
                     senderNickname: nickname(forRef: dto.senderRef,
                                              in: meeting),
+                    senderSlot: slot(forRef: dto.senderRef),
                     body: dto.body,
                     createdAt: dto.createdAt,
-                    deleted: dto.status == "deleted")
+                    // deleted and purged both tombstone the body.
+                    deleted: dto.status != "sent")
     }
 
     private func attendance(_ dto: AttendanceDTO,
@@ -316,7 +437,8 @@ struct ServerMeetingService: MeetingService {
                     // .025 does not project my own confirmation;
                     // buttons render unselected, never guessed.
                     myConfirmation: nil)
-            })
+            },
+            settlement: dto.settlement.map { settlement($0) })
     }
 
     private func id(_ value: UUID) -> String { value.uuidString.lowercased() }
@@ -329,6 +451,46 @@ struct ServerMeetingService: MeetingService {
             "meeting_status",
             ApplicationIdBody(p_application_id: id(applicationId)),
             MeetingStatusDTO.self)
+    }
+
+    // MARK: Meeting detail / venue (.025)
+
+    func meetingDetail(applicationId: UUID) async throws -> MeetingDetail {
+        // Unlike the nickname-degrading helper above, the
+        // detail read itself must surface its failure: venue
+        // state is never fabricated.
+        let dto = try await api.meetingRead(
+            "meeting_status",
+            ApplicationIdBody(p_application_id: id(applicationId)),
+            MeetingStatusDTO.self)
+        return detail(dto)
+    }
+
+    func setVenue(applicationId: UUID, label: String,
+                  latitude: Double, longitude: Double,
+                  idempotencyKey: UUID) async throws -> MeetingDetail {
+        // First venue activates immediately; a change opens
+        // pending_consent and needs unanimous consent. The
+        // returned meeting_dto says which happened.
+        let dto = try await api.meetingMutate(
+            "meeting_venue_set",
+            VenueSetBody(p_application_id: id(applicationId),
+                         p_label: label, p_latitude: latitude,
+                         p_longitude: longitude),
+            key: idempotencyKey, MeetingStatusDTO.self)
+        return detail(dto)
+    }
+
+    func decideVenue(applicationId: UUID, venueId: UUID,
+                     decision: VenueDecision,
+                     idempotencyKey: UUID) async throws -> MeetingDetail {
+        let dto = try await api.meetingMutate(
+            "meeting_venue_decide",
+            VenueDecideBody(p_application_id: id(applicationId),
+                            p_venue_id: id(venueId),
+                            p_decision: decision.rawValue),
+            key: idempotencyKey, MeetingStatusDTO.self)
+        return detail(dto)
     }
 
     // MARK: Payment (.024, cancel semantics .025)
@@ -400,19 +562,36 @@ struct ServerMeetingService: MeetingService {
         return question(dto.question, meeting: meeting)
     }
 
-    func answerQuestion(applicationId: UUID, questionId: UUID, body: String,
+    func answerQuestion(applicationId: UUID, questionId: UUID,
+                        kind: AnswerKind, body: String?, mediaRef: String?,
                         idempotencyKey: UUID) async throws -> MeetingQuestion {
-        // Text answers only; daily_share media issuance is a
-        // later slice (media_ref stays null).
+        // daily_share media issuance has no .025 RPC; the
+        // store refuses to compose one without a mediaRef,
+        // and this adapter forwards exactly what it is given
+        // (server validates kind/body/media_ref combination).
         let dto = try await api.meetingMutate(
             "meeting_answer_send",
             AnswerSendBody(p_application_id: id(applicationId),
                            p_question_id: id(questionId),
-                           p_answer_kind: "text", p_body: body,
-                           p_media_ref: FormationNullable(nil)),
+                           p_answer_kind: kind.rawValue,
+                           p_body: FormationNullable(body),
+                           p_media_ref: FormationNullable(mediaRef)),
             key: idempotencyKey, QuestionResultDTO.self)
         let meeting = await meetingStatus(applicationId: applicationId)
         return question(dto.question, meeting: meeting)
+    }
+
+    func deleteAnswer(applicationId: UUID, answerId: UUID,
+                      idempotencyKey: UUID) async throws -> UUID {
+        let dto = try await api.meetingMutate(
+            "meeting_answer_delete",
+            AnswerDeleteBody(p_application_id: id(applicationId),
+                             p_answer_id: id(answerId)),
+            key: idempotencyKey, DeleteResultDTO.self)
+        guard dto.status == "deleted", dto.answerId == answerId else {
+            throw FormationFailure.generic
+        }
+        return answerId
     }
 
     func deleteQuestion(applicationId: UUID, questionId: UUID,
@@ -460,6 +639,19 @@ struct ServerMeetingService: MeetingService {
         return message(dto.message, meeting: nil)
     }
 
+    func deleteChat(applicationId: UUID, messageId: UUID,
+                    idempotencyKey: UUID) async throws -> UUID {
+        let dto = try await api.meetingMutate(
+            "meeting_chat_delete",
+            ChatDeleteBody(p_application_id: id(applicationId),
+                           p_message_id: id(messageId)),
+            key: idempotencyKey, DeleteResultDTO.self)
+        guard dto.status == "deleted", dto.messageId == messageId else {
+            throw FormationFailure.generic
+        }
+        return messageId
+    }
+
     // MARK: Attendance (.025)
 
     func attendance(applicationId: UUID) async throws -> AttendanceStatus {
@@ -500,5 +692,45 @@ struct ServerMeetingService: MeetingService {
             key: idempotencyKey, ConfirmDTO.self)
         let meeting = await meetingStatus(applicationId: applicationId)
         return attendance(dto.attendance, meeting: meeting)
+    }
+
+    // MARK: Settlement dispute / report (.025)
+
+    func fileDispute(applicationId: UUID, statement: String?,
+                     idempotencyKey: UUID) async throws -> AttendanceStatus {
+        // Consume-only settlement surface: filing marks my
+        // adjudication disputed and holds my obligation; the
+        // review itself is operator-side
+        // (meeting_settlement_review, service-role only).
+        let dto = try await api.meetingMutate(
+            "meeting_dispute_file",
+            DisputeBody(p_application_id: id(applicationId),
+                        p_statement: FormationNullable(statement)),
+            key: idempotencyKey, ConfirmDTO.self)
+        let meeting = await meetingStatus(applicationId: applicationId)
+        return attendance(dto.attendance, meeting: meeting)
+    }
+
+    func report(applicationId: UUID, targetSlot: String,
+                reason: FormationReportReason,
+                context: MeetingReportContext, contextRefId: UUID?,
+                statement: String?,
+                idempotencyKey: UUID) async throws -> MeetingReportResult {
+        // The server validates that the referenced surface
+        // belongs to this Meeting and involves the target;
+        // a forged linkage is an existence-hiding 404.
+        let dto = try await api.meetingMutate(
+            "meeting_report",
+            ReportBody(p_application_id: id(applicationId),
+                       p_target_slot: targetSlot,
+                       p_reason_code: reason.rawValue,
+                       p_context_kind: FormationNullable(context.rawValue),
+                       p_context_ref_id: FormationNullable(
+                           contextRefId.map { id($0) }),
+                       p_statement: FormationNullable(statement)),
+            key: idempotencyKey, ReportDTO.self)
+        return MeetingReportResult(reportId: dto.report.reportId,
+                                   state: dto.report.state,
+                                   createdAt: dto.report.createdAt)
     }
 }

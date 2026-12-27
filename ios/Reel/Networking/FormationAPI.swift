@@ -845,7 +845,8 @@ enum FormationFailure: Error, Equatable, Sendable {
             case "PAYMENT_DEADLINE_PASSED": self = .paymentDeadlinePassed
             case "PAYMENT_ALREADY_PAID": self = .paymentAlreadyPaid
             case "PAYMENT_INTENT_ACTIVE": self = .paymentIntentActive
-            case "QUESTION_QUOTA_EXCEEDED", "ANSWER_ALREADY_EXISTS", "CHAT_NOT_OPEN", "CHECKIN_WINDOW_CLOSED":
+            case "QUESTION_QUOTA_EXCEEDED", "ANSWER_ALREADY_EXISTS", "CHAT_NOT_OPEN", "CHECKIN_WINDOW_CLOSED",
+                 "VENUE_CHANGE_CONSENT_REQUIRED", "DISPUTE_WINDOW_CLOSED":
                 self = .invalidState
             case "PASS_REQUIRED", "FACE_VERIFICATION_REQUIRED", "CANDIDATE_PHOTO_DISCLOSURE_REQUIRED",
                  "CONSENT_REQUIRED", "PHOTO_REQUIRED": self = .forbidden
