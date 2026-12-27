@@ -76,6 +76,7 @@ final class RelationshipFlowStore {
     /// pair (server revocation is immediate; the local
     /// memory cache must not outlive it).
     var onBlockConfirmed: (@MainActor () -> Void)?
+    var onRelationshipRefreshed: (@MainActor (UUID) -> Void)?
 
     private(set) var interestLists: [UUID: Section<[MeetingInterest]>] = [:]
     private(set) var afterLists: [UUID: Section<[AfterRequest]>] = [:]
@@ -227,8 +228,12 @@ final class RelationshipFlowStore {
     /// never be shown from different server instants without
     /// a failure marker on the stale half.
     func refreshRelationship(applicationId: UUID) async {
+        let epoch = generation()
         await refreshInterests(applicationId: applicationId)
+        guard generation() == epoch else { return }
         await refreshAfterRequests(applicationId: applicationId)
+        guard generation() == epoch else { return }
+        onRelationshipRefreshed?(applicationId)
     }
 
     func refreshFriendships() async {

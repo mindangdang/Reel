@@ -86,7 +86,11 @@ final class FormationHomeStore {
     private(set) var hasLoadedOnce = false
     /// Set when a section fails with a session-level failure so the
     /// composition root can route to login / restricted / onboarding.
-    private(set) var sessionFailure: FormationFailure?
+    private(set) var sessionFailure: FormationFailure? {
+        didSet {
+            if sessionFailure != nil { answerMediaCache.clearAll() }
+        }
+    }
 
     private let generationBox = SessionGenerationBox()
     private var generation: UUID {
@@ -141,9 +145,10 @@ final class FormationHomeStore {
             service: ServerGroupService(api: api),
             generation: { generationBox.generation })
         let mediaCache = answerMediaCache
-        relationshipFlow.onBlockConfirmed = {
-            Task { await mediaCache.clearAll() }
-        }
+        meetingFlow.onQuestionOrAnswerDeleted = mediaCache.revoke
+        meetingFlow.onQuestionsRefreshed = mediaCache.revalidate
+        relationshipFlow.onRelationshipRefreshed = mediaCache.revalidate
+        relationshipFlow.onBlockConfirmed = mediaCache.clearAll
         flowStorage = FormationFlowStore(home: self)
     }
 
@@ -435,8 +440,7 @@ final class FormationHomeStore {
     /// tombstone even when the team row was never loaded locally,
     /// so a pre-block refresh snapshot cannot resurrect it.
     func evictPartner(_ partnerUserRef: UUID) {
-        let mediaCache = answerMediaCache
-        Task { await mediaCache.clearAll() }
+        answerMediaCache.clearAll()
         evictedPartners[partnerUserRef] = refreshSequence
         evictTeams { $0.partnerUserRef == partnerUserRef }
     }
@@ -522,7 +526,6 @@ final class FormationHomeStore {
         meetingFlow.purge()
         relationshipFlow.purge()
         groupFlow.purge()
-        let mediaCache = answerMediaCache
-        Task { await mediaCache.clearAll() }
+        answerMediaCache.clearAll()
     }
 }

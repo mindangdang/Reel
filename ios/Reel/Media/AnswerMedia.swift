@@ -6,8 +6,7 @@ import Observation
 // (answer-media 함수, PNG 검증·attest) → meeting_answer_send의
 // media_ref로 원자 결합한다. 읽기는 그 질문의 질문자·답변자만
 // 가능하고, Edge가 매 요청 재인가하므로 삭제·차단·계정 제한
-// 뒤에는 바이트가 오지 않는다. 이 파일은 새 파일만으로
-// 구성되며 Meeting 화면 연결은 통합자가 아래 훅으로 붙인다.
+// 뒤에는 바이트가 오지 않는다.
 
 /// 미디어가 속한 관계 단위. 캐시와 stale 응답 방어는 이
 /// 키 단위로만 동작한다(다른 질문·미팅으로 새지 않음).
@@ -36,54 +35,72 @@ protocol AnswerMediaService: Sendable {
     func fetch(_ key: AnswerMediaKey) async throws -> Data
 }
 
-/// 관계별 메모리 캐시 + stale 응답 방어.
-/// - 키마다 세대(generation)를 둬, 취소(revoke)나 새 요청
-///   뒤에 도착한 옛 응답은 버린다.
-/// - 디스크에 쓰지 않는다. 계정 전환·로그아웃 시
-///   `clearAll()`을 호출해야 한다(통합 훅).
-actor AnswerMediaCache {
+/// 캐시와 표시 상태를 같은 MainActor에서 갱신한다. 무효화와
+/// 응답 검증 사이에 다른 작업이 끼어들지 않도록 await를 두지 않는다.
+@MainActor
+final class AnswerMediaCache {
+    struct Token: Equatable {
+        fileprivate let epoch: Int
+        fileprivate let generation: Int
+    }
+
     private var bytes: [AnswerMediaKey: Data] = [:]
     private var generations: [AnswerMediaKey: Int] = [:]
     private var epoch = 0
+    private let stores = NSHashTable<AnswerMediaStore>.weakObjects()
+
+    func register(_ store: AnswerMediaStore) {
+        stores.add(store)
+    }
 
     func cached(_ key: AnswerMediaKey) -> Data? { bytes[key] }
 
-    /// 요청 시작 시점의 토큰. 완료 시 `store`가 현재 세대와
-    /// 비교해 stale 응답을 버린다.
-    func begin(_ key: AnswerMediaKey) -> Int {
-        generations[key, default: 0] += 1
-        return generations[key]!
+    func begin(_ key: AnswerMediaKey) -> Token {
+        let generation = (generations[key] ?? 0) + 1
+        generations[key] = generation
+        return Token(epoch: epoch, generation: generation)
+    }
+
+    func isCurrent(_ token: Token, for key: AnswerMediaKey) -> Bool {
+        token.epoch == epoch && generations[key] == token.generation
     }
 
     @discardableResult
-    func store(_ data: Data, for key: AnswerMediaKey,
-               generation: Int) -> Bool {
-        guard generations[key] == generation else { return false }
+    func store(_ data: Data, for key: AnswerMediaKey, token: Token) -> Bool {
+        guard isCurrent(token, for: key) else { return false }
         bytes[key] = data
         return true
     }
 
-    /// 삭제·차단·제한 통지를 받으면 해당 관계의 바이트와
-    /// 진행 중 응답을 모두 무효화한다.
     func revoke(_ key: AnswerMediaKey) {
         bytes[key] = nil
         generations[key, default: 0] += 1
+        for store in stores.allObjects where store.currentKey == key {
+            store.clear()
+        }
     }
 
     func revoke(applicationId: UUID) {
-        for key in bytes.keys where key.applicationId == applicationId {
-            bytes[key] = nil
+        for key in generations.keys where key.applicationId == applicationId {
+            revoke(key)
         }
-        for key in generations.keys
-        where key.applicationId == applicationId {
-            generations[key, default: 0] += 1
+    }
+
+    /// 관계 갱신 후 같은 키가 계속 표시돼도 화면의 task를 다시 시작한다.
+    func revalidate(applicationId: UUID) {
+        revoke(applicationId: applicationId)
+        for store in stores.allObjects where store.currentKey?.applicationId == applicationId {
+            store.refreshRevision += 1
         }
     }
 
     func clearAll() {
+        epoch += 1
         bytes.removeAll()
         generations.removeAll()
-        epoch += 1
+        for store in stores.allObjects {
+            store.clear()
+        }
     }
 }
 
@@ -94,7 +111,6 @@ final class AnswerMediaStore {
         case idle
         case loading
         case loaded
-        /// 인가 취소·삭제·차단 등. 존재 여부를 구분하지 않는다.
         case unavailable
     }
 
@@ -102,50 +118,57 @@ final class AnswerMediaStore {
     private let cache: AnswerMediaCache
     private(set) var phase: Phase = .idle
     private(set) var data: Data?
-    private var currentKey: AnswerMediaKey?
+    fileprivate(set) var currentKey: AnswerMediaKey?
+    fileprivate(set) var refreshRevision = 0
+    private var requestGeneration = 0
 
-    init(service: AnswerMediaService,
-         cache: AnswerMediaCache = AnswerMediaCache()) {
+    init(service: AnswerMediaService, cache: AnswerMediaCache? = nil) {
         self.service = service
-        self.cache = cache
+        self.cache = cache ?? AnswerMediaCache()
+        self.cache.register(self)
     }
 
     func load(_ key: AnswerMediaKey) async {
+        guard !Task.isCancelled else { return }
+        requestGeneration += 1
+        let request = requestGeneration
         currentKey = key
-        if let hit = await cache.cached(key) {
-            data = hit
-            phase = .loaded
-            return
-        }
+        data = nil
         phase = .loading
-        let generation = await cache.begin(key)
+        let token = cache.begin(key)
         do {
+            // 매 진입과 갱신에서 Edge가 현재 질문 당사자 권한을 확인한다.
             let fetched = try await service.fetch(key)
-            // 화면이 다른 관계로 이동했거나 취소가 끼어들면
-            // 이 응답은 버린다.
-            guard currentKey == key else { return }
-            guard await cache.store(fetched, for: key,
-                                    generation: generation) else {
-                phase = .unavailable
-                data = nil
+            guard currentKey == key, requestGeneration == request else { return }
+            guard !Task.isCancelled, cache.store(fetched, for: key, token: token) else {
+                clear()
                 return
             }
             data = fetched
             phase = .loaded
         } catch {
-            guard currentKey == key else { return }
-            await cache.revoke(key)
-            data = nil
-            phase = .unavailable
+            guard currentKey == key, requestGeneration == request else { return }
+            guard !Task.isCancelled, cache.isCurrent(token, for: key) else {
+                clear()
+                return
+            }
+            cache.revoke(key)
         }
     }
 
-    /// 답변 삭제·차단·제한을 알게 된 통합자가 호출한다.
-    func invalidate(_ key: AnswerMediaKey) async {
-        await cache.revoke(key)
-        if currentKey == key {
-            data = nil
-            phase = .unavailable
-        }
+    func invalidate(_ key: AnswerMediaKey) {
+        cache.revoke(key)
+    }
+
+    fileprivate func clear() {
+        requestGeneration += 1
+        data = nil
+        phase = .unavailable
+    }
+
+    func disappear() {
+        clear()
+        currentKey = nil
+        phase = .idle
     }
 }

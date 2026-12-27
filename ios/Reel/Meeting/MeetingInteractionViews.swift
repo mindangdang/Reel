@@ -394,8 +394,6 @@ struct ServerQuestionListView: View {
         do {
             _ = try await flow.deleteAnswer(
                 applicationId: applicationId, answerId: answer.answerId)
-            await store.answerMediaCache.revoke(
-                applicationId: applicationId)
         } catch let failure as FormationFailure {
             notice = flow.hasUnknownOutcome(
                 MeetingFlowStore.Slot.deleteAnswer(answer.answerId))

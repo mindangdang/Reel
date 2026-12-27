@@ -347,6 +347,7 @@ struct FoundationAPIClient: Sendable {
         components.queryItems = queryItems
         guard let url = components.url else { throw FoundationAPIError.configuration }
         var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.httpMethod = png == nil ? "GET" : "POST"
         request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
         request.setValue(environment.publicKey, forHTTPHeaderField: "apikey")

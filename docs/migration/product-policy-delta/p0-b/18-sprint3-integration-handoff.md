@@ -1,28 +1,23 @@
 # Sprint 3 S3-F Integration 핸드오프
 
-기준: main `af3a2505`, 브랜치 `sprint3/integration`
-(base `sprint3/media-inbox`). 마이그레이션 없음(.030 미사용).
-병합 순서: #132 → #134 → #135 → #136 → #138 → 이 PR.
-선행 브랜치는 절대 삭제하지 않는다(자식 PR 자동 종료).
+## 통합 기준
+
+PR #140의 검토 기준은 main `a07c920`과 `sprint3/media-inbox`
+`787f060`이다. main에 #133, #137, #132, #134, #135가 병합됐다.
+#136(그룹 UI)은 #139(통합)에, #138(미디어·인박스)은 #135와
+#140에 반영됐다. #139의 통합 트리 `a785888`과 #140 검토 기준
+head 및 테스트 병합 `8ca2ef8`의 트리가 일치한다.
+
+Foundation 마이그레이션은 .001~.031이다. .026은 결제·Worker 보강,
+.027은 관계 조회, .028은 그룹·재회, .029는 미디어·인박스,
+.030은 관계 변경 영수증 재인가, .031은 그룹·미디어 영수증 재인가다.
+main에 .028과 .030까지 포함됐고 #140이 .029와 .031을 추가한다.
+번호는 파일명 기준이며 실제 적용 순서는 타임스탬프를 따른다.
 
 ## 통합 내용
 
-- #132(S3-A Meeting), #134(S3-B Relationship+.027),
-  #136(S3-D Group UI) 파일 내용을 이 브랜치에 가져와
-  #135(.028)+#138(.029) 위에 합쳤다. 겹침 조정:
-  Networking 오류 코드 union(VENUE_CHANGE_CONSENT_REQUIRED,
-  DISPUTE_WINDOW_CLOSED, INTEREST_NOT_OPEN,
-  AFTER_NOT_ELIGIBLE, GROUP_RETENTION_CLOSED,
-  REUNION_NOT_ELIGIBLE — 전부 .025/.028 PT409 확인),
-  local.sh 테스트 등록·업그레이드 단계 union
-  (.027 단계 포함, formation upgrades 16/16).
-- 핸드오프 번호: 17이 S3-A와 S3-E에 중복 사용됐다.
-  파일명은 서로 달라 충돌은 없으며, 이 문서는 18이다.
-  번호 정리는 선행 PR에서 하는 편이 안전하다(통합
-  브랜치에서 renumber하면 병합 후 중복 파일이 생긴다).
-- FormationHomeStore: relationshipFlow/groupFlow 자식
-  스토어 + purge, answerMediaCache(clearAll on purge,
-  차단 확정 시 clearAll), inboxService/answerMediaService.
+- Networking은 장소·분쟁·호감·애프터·그룹·재회 오류를 매핑한다.
+  `local.sh`는 신규 DB 스위트와 18단계 Formation 업그레이드를 등록한다.
 - 내비게이션: Home → 친구(FriendshipListEntryView),
   우리 그룹(ServerGroupListView), 알림 벨 →
   InboxView(service:onSelect:) 라우팅(group →
@@ -37,27 +32,36 @@
 - InboxDestinationKind에 .029 종류 추가; ServerInboxService가
   formation_inbox_list/mark_read를 주입한다.
 
+## 답변 사진 인가와 무효화
+
+화면 진입·재진입, 질문 목록 및 관계 갱신 시 사진을 다시 요청한다.
+메모리 캐시의 바이트만으로 표시를 허용하지 않는다. GET은 로컬 HTTP
+캐시를 우회하고 Edge는 바이트를 읽기 전후에 질문 당사자 권한을 확인한다.
+갱신 중에는 기존 표시 데이터를 비운다. 현재 요청이 거절되거나 실패하면
+해당 키의 캐시와 공유 캐시를 쓰는 모든 Store의 표시 데이터를 제거한다.
+
+질문·답변 삭제 확정 시 목록 갱신 전에 해당 신청의 사진을 무효화한다.
+차단 확인, 세션 제한 감지, 계정 전환·로그아웃에 따른 Home purge는
+전체 캐시와 활성 Store를 동기적으로 비운다. 요청은 캐시 epoch, 키별
+세대, Store의 현재 키와 요청 세대가 일치할 때만 저장·표시한다.
+
+원격 변경은 다음 서버 조회나 로컬 무효화 이벤트에서 감지한다.
+화면을 계속 열어 둔 채 갱신이 없으면 이미 표시된 사진은 남을 수 있다.
+서버의 최종 확인 직후 발생한 변경도 다음 확인에서 반영된다.
+
 ## 검증
 
-- 로컬 PG16 스텁 클린 적용 .001–.025+.027+.028+.029:
-  payment-db 12, meeting-db 15, relationship-db 5,
-  group-reunion-db 14, media-inbox-db 15,
-  sprint3-journey-db 10 checks.
-- journey: 확정 → 장소 → 일상공유 미디어 → 출석 →
-  호감 창 강제 → 상호 호감 → 애프터 → 친구 → 직접 채팅
-  → 연락처 동의(값 숨김) → 그룹 유지 전원 동의 →
-  재회 면제 확정(가짜 결제 행 0), 친구/그룹 독립성,
-  차단·제한 캐스케이드.
-- NOT_RUN: Swift 컴파일/Simulator(VM에 툴체인 없음),
-  Edge 배포/실행, Supabase 실환경, 실제 push/PG.
-  CI는 PR에서 관찰되는 대로만 보고한다.
-
-## 잔여 갭
-
-- Codex 레인 #133(.026)+#137이 열려 있다. 이 통합은
-  .026 없이 검증됐고 결제/정산/Worker 코어는 건드리지
-  않았다. Codex 병합 후 최신 main 기준 재검증 필요
-  (특히 local.sh, meeting-db/payment-db 픽스처).
-- payment/settlement/dispute/refund 인박스 생산자는
-  Codex 경계 그대로다(인박스 측 매핑만 wired).
-- 연락처 실제 값은 정책 승인 전까지 숨김 유지.
+- `infrastructure/foundation/local.sh reset` 및 `test`는 .001~.031
+  클린 설치와 DB·HTTP 회귀를 확인한다. `upgrade-formation-all`은
+  18단계 업그레이드 후 전체 스위트를 실행한다.
+- `relationship-db.mjs`는 .030, `group-reunion-db.mjs`와
+  `media-inbox-db.mjs`는 .031의 동일 키 재시도와 권한 변경 경합을
+  검증한다. `sprint3-journey-db.mjs`는 미팅부터 재회까지의 흐름과
+  차단·제한 전파를 검증한다.
+- iOS는 `MediaInboxTests`와 `FoundationAPIClientTests`에서 이전 epoch,
+  같은 키의 재요청, 인가 거절, 활성 Store 무효화와 HTTP 캐시 우회를
+  검증한다. Xcode 27.3의 iPhone 18 Pro 시뮬레이터에서 관련 5개
+  스위트 65건이 통과했다. 최신 병합 커밋의 App checks, iOS app, Backend foundation
+  실행 결과는 [PR #140](https://github.com/mindangdang/Reel/pull/140/checks)에서 확인한다.
+- 실환경 Supabase·Edge 배포, 실제 push·PG는 NOT_RUN이다.
+  연락처 실제 값은 정책 승인 전까지 숨긴다.

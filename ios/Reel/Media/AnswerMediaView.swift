@@ -1,17 +1,17 @@
 import SwiftUI
 
-// 일상 공유 답변 사진 한 장. 질문 당사자에게만 서버가
-// 바이트를 주며, 취소된 뒤에는 자리표시만 남는다.
-// Meeting 화면(S3-A) 연결 훅: 답변 DTO의 mediaRef(UUID 문자열)와
-// applicationId·questionId로 AnswerMediaKey를 만들어 이 뷰를
-// 답변 말풍선 안에 넣고, 답변 삭제·차단 시 store.invalidate를
-// 호출한다. 자세한 계약은 핸드오프 문서 참조.
+// 화면 진입과 관계 갱신 때마다 현재 권한으로 사진을 요청한다.
 struct AnswerMediaView: View {
+    private struct LoadID: Equatable {
+        let key: AnswerMediaKey
+        let revision: Int
+    }
+
     let key: AnswerMediaKey
     @State private var store: AnswerMediaStore
 
     init(key: AnswerMediaKey, service: AnswerMediaService,
-         cache: AnswerMediaCache = AnswerMediaCache()) {
+         cache: AnswerMediaCache? = nil) {
         self.key = key
         _store = State(initialValue: AnswerMediaStore(
             service: service, cache: cache))
@@ -19,7 +19,7 @@ struct AnswerMediaView: View {
 
     var body: some View {
         Group {
-            switch store.phase {
+            switch store.currentKey == key ? store.phase : .idle {
             case .loaded:
                 if let data = store.data, let image = UIImage(data: data) {
                     Image(uiImage: image)
@@ -38,7 +38,10 @@ struct AnswerMediaView: View {
         .frame(maxWidth: 240)
         .aspectRatio(4 / 3, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .task(id: key) { await store.load(key) }
+        .task(id: LoadID(key: key, revision: store.refreshRevision)) {
+            await store.load(key)
+        }
+        .onDisappear { store.disappear() }
         .accessibilityLabel(
             store.phase == .unavailable ? "볼 수 없는 사진" : "일상 공유 사진")
     }
