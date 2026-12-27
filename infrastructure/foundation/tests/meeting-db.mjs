@@ -699,6 +699,7 @@ check('dispute 48h, operator review, no payout line', () => {
     settleRefund(refund);
   }
   assert.equal(obligationState(A.appId, A.home.b.id), 'refunded');
+  assert.throws(() => review(A.home.b.id, 'absent_fault'));
   const fault = review(A.away.a.id, 'absent_fault');
   assert.equal(fault.settlementStatus, 'held_external_review');
   assert.equal(fault.victimDistribution,
@@ -751,10 +752,16 @@ check('chat purge after 90d preserves reported evidence', () => {
 const B = confirmedMeeting();
 check('block closes group surfaces; restricted cannot send', () => {
   shiftMeeting(B.appId, 2 * hour, 5 * hour);
-  mCall(B.home.a, 'meeting_chat_send',
-    `${uuid(B.appId)}, '안녕하세요', ${uuid(randomUUID())}`);
+  const message = `public.meeting_chat_send(
+    ${uuid(B.appId)}, '안녕하세요', ${uuid(randomUUID())})`;
+  const venue = `public.meeting_venue_set(
+    ${uuid(B.appId)}, '시청', 37.5, 127, ${uuid(randomUUID())})`;
+  call(B.home.a, venue);
+  call(B.home.a, message);
   call(B.home.a, `public.application_safety_block(
     ${uuid(B.appId)}, 'a', ${uuid(randomUUID())})`);
+  assert.match(callError(B.home.a, venue), /PT409:INVALID_STATE/);
+  assert.match(callError(B.home.a, message), /PT409:CHAT_NOT_OPEN/);
   assert.equal(internalStatus(B.appId), 'confirmed');
   assert.match(callError(B.home.b,
     `public.meeting_chat_send(${uuid(B.appId)}, '계속해요', ${uuid(randomUUID())})`),
@@ -789,6 +796,38 @@ check('quota race result', () => {
     join reel_private.meeting m on m.id = q.meeting_id
     where m.application_id = ${uuid(C.appId)}
       and q.asker_id = ${uuid(C.home.a.id)}`), '3');
+});
+
+// A broken meeting must not roll back a healthy neighbor or consume
+// the next batch. Roll back all synthetic changes before later races.
+check('worker isolates a broken meeting and escalates overdue review once', () => {
+  // The meeting constraint requires chat_closes_at to equal ends_at exactly.
+  const result = sql(`begin;
+    update reel_private.meeting
+      set starts_at = statement_timestamp() - interval '3 hours',
+          ends_at = statement_timestamp() - interval '1 hour',
+          chat_opens_at = statement_timestamp() - interval '9 hours',
+          chat_closes_at = statement_timestamp() - interval '1 hour'
+      where application_id in (${uuid(B.appId)}, ${uuid(C.appId)});
+    update reel_private.application set status = 'completed'
+      where id = ${uuid(B.appId)};
+    select public.meeting_worker_run(50)->'data';
+    select status from reel_private.meeting
+      where application_id = ${uuid(C.appId)};
+    update reel_private.settlement_case set
+      dispute_deadline_at = statement_timestamp() - interval '6 days',
+      review_deadline_at = statement_timestamp() - interval '1 day'
+      where application_id = ${uuid(C.appId)};
+    select public.lifecycle_worker_backlog()->'data'->>'overdueReviews';
+    select public.meeting_worker_run(50)->'data'->>'reviewEscalated';
+    select public.meeting_worker_run(50)->'data'->>'reviewEscalated';
+    rollback`).split('\n');
+  const [run, status, overdue, escalated, again] = result;
+  assert.equal(JSON.parse(run).failed, 1);
+  assert.equal(status, 'completed');
+  assert.ok(Number(overdue) >= 1);
+  assert.ok(Number(escalated) >= 1);
+  assert.equal(again, '0');
 });
 
 const D = (() => {
@@ -871,6 +910,45 @@ check('expiry race: late approvals refund, never revive', () => {
       and r.status = 'requested'`), '2');
 });
 
+// The fourth approval was made exactly at the deadline. Only the transaction
+// that wins the application lock can choose the disposition.
+const raceHome = makePairPlan();
+const raceAway = makePairPlan();
+const raceId = applyAndConsent(raceHome, raceAway,
+  raceHome.plan.planId, raceAway.plan.planId).app.applicationId;
+for (const account of [raceHome.a, raceHome.b, raceAway.a]) approve(account, raceId);
+const lastIntent = intentCreate(raceAway.b, raceId);
+sql(`update reel_private.application_reservation
+  set acquired_at = statement_timestamp() - interval '62 minutes',
+      payment_deadline = statement_timestamp() - interval '2 minutes'
+  where application_id = ${uuid(raceId)}`);
+sql(`update reel_private.payment_obligation o
+  set payment_deadline = r.payment_deadline
+  from reel_private.application_reservation r
+  where o.application_id = ${uuid(raceId)} and r.id = o.application_reservation_id`);
+const lastPayload = JSON.stringify({
+  intentId: lastIntent.intentId, providerPaymentRef: 'fake-pay-' + randomUUID(),
+  amountKrw: 10000, currency: 'KRW',
+  approvedAt: scalar(`select payment_deadline from reel_private.application_reservation
+    where application_id = ${uuid(raceId)}`),
+});
+const race = await Promise.all([
+  sqlAsync(`select public.reservation_worker_process(${uuid(raceId)}, 'expiry-race')`),
+  sqlAsync(`select public.payment_provider_event_ingest('fake', '${randomUUID()}',
+    'payment.approved', '${lastPayload}'::jsonb)`),
+]);
+check('last approval vs expiry serializes to exactly one disposition', () => {
+  assert.ok(race.every(r => r.ok), JSON.stringify(race));
+  const state = internalStatus(raceId);
+  assert.ok(['confirmed', 'expired'].includes(state));
+  const confirmed = state === 'confirmed';
+  assert.equal(scalar(`select count(*) from reel_private.meeting
+    where application_id = ${uuid(raceId)}`), confirmed ? '1' : '0');
+  assert.equal(refundCount(raceId, 'requested'), confirmed ? '0' : '4');
+  assert.equal(scalar(`select count(*) from reel_private.payment_obligation
+    where application_id = ${uuid(raceId)} and status = 'paid'`), confirmed ? '4' : '0');
+});
+
 const E = confirmedMeeting();
 shiftMeeting(E.appId, -2 * hour, 800);
 const chatRace = await Promise.all(
@@ -900,6 +978,10 @@ check('grants: meeting auth-only, operator service-only', () => {
     'public.meeting_settlement_review(uuid,uuid,text)'), false);
   assert.equal(priv('service_role',
     'public.meeting_worker_run(integer)'), true);
+  for (const role of ['anon', 'authenticated', 'service_role']) {
+    assert.equal(priv(role, 'public.lifecycle_worker_backlog()'), role === 'service_role');
+    assert.equal(priv(role, 'reel_private.record_settlement_refunds(uuid)'), false);
+  }
   assert.equal(priv('anon', 'public.meeting_status(uuid)'), false);
   assert.equal(bool(`select has_table_privilege(
     'authenticated', 'reel_private.meeting_question',
