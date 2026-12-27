@@ -674,6 +674,74 @@ check('block cascade dissolves and invalidates proposal', () => {
       ${uuid(randomUUID())})`),
     /PT409:REUNION_NOT_ELIGIBLE/);
 });
+const restrict031 = (account, state) => sql(
+  `update reel_private.user_account
+   set account_state = '${state}'
+   where id = ${uuid(account.id)}`);
+
+check('all four vote with one attendee per team and the earlier deadline wins', () => {
+  const M = endedMeeting({attended: false});
+  sql(`update reel_private.meeting_participant set attended_at = clock_timestamp()
+    where meeting_id = (select id from reel_private.meeting where application_id = ${uuid(M.appId)})
+      and account_id in (${uuid(M.home.a.id)}, ${uuid(M.away.a.id)})`);
+  let group = groupFor(M.home.a, M.appId);
+  for (const actor of members(M)) group = vote(actor, group, 'retain');
+  assert.equal(group.status, 'retained');
+  const proposal = propose(M.home.a, group.groupId, {
+    startsAt: iso(4 * hour), endsAt: iso(6 * hour),
+  });
+  assert.ok(bool(`select consent_deadline = starts_at - interval '15 minutes'
+    from reel_private.reunion_proposal where id = ${uuid(proposal.proposalId)}`));
+  restrict031(M.away.b, 'deletion_pending');
+  assert.equal(scalar(`select status from reel_private.meeting_group
+    where id = ${uuid(group.groupId)}`), 'dissolved');
+  assert.equal(scalar(`select status from reel_private.reunion_proposal
+    where id = ${uuid(proposal.proposalId)}`), 'invalidated');
+});
+check('block and immediate unblock cannot resurrect a proposal or receipt', () => {
+  const {M, group} = retainedGroup();
+  const key = randomUUID();
+  const startsAt = iso(2 * day);
+  const endsAt = iso(2 * day + 2 * hour);
+  const proposal = propose(M.home.a, group.groupId, {key, startsAt, endsAt});
+  assert.ok(bool(`select consent_deadline = created_at + interval '24 hours'
+    from reel_private.reunion_proposal where id = ${uuid(proposal.proposalId)}`));
+  const target = uuid(M.away.a.id);
+  call(M.home.a, `public.safety_block(${target}, ${uuid(randomUUID())})`);
+  call(M.home.a, `public.safety_unblock(${target}, ${uuid(randomUUID())})`);
+  assert.equal(groupGet(M.home.b, group.groupId).status, 'dissolved');
+  assert.equal(scalar(`select status from reel_private.reunion_proposal
+    where id = ${uuid(proposal.proposalId)}`), 'invalidated');
+  assert.match(callError(M.home.a, `public.reunion_propose(
+    ${uuid(group.groupId)}, '${startsAt}', '${endsAt}', '마포구', false,
+    array['coffee'], true, ${uuid(key)})`), /PT409:REUNION_NOT_ELIGIBLE/);
+});
+check('restricted member prevents paid reunion confirmation', () => {
+  const {M, group} = retainedGroup();
+  const proposal = propose(M.home.a, group.groupId, {waiver: false});
+  consentAllReunion(M, proposal, {waiver: false});
+  restrict031(M.home.b, 'restricted');
+  sql(`with paid as (
+    update reel_private.payment_obligation set status = 'paid', paid_at = clock_timestamp()
+    where reunion_proposal_id = ${uuid(proposal.proposalId)} returning id, account_id
+  ), intents as (
+    insert into reel_private.payment_intent(
+      obligation_id, account_id, provider, idempotency_key, status, expires_at)
+    select id, account_id, 'fake', gen_random_uuid(), 'succeeded',
+      clock_timestamp() + interval '1 hour' from paid returning id, obligation_id
+  )
+  insert into reel_private.provider_payment(
+    intent_id, obligation_id, provider, provider_payment_ref,
+    amount_krw, currency, status, approved_at)
+  select id, obligation_id, 'fake', id::text, 10000, 'KRW', 'approved', clock_timestamp()
+  from intents`);
+  groupWorker();
+  assert.equal(scalar(`select count(*) from reel_private.meeting
+    where reunion_proposal_id = ${uuid(proposal.proposalId)}`), '0');
+  assert.equal(scalar(`select count(*) from reel_private.payment_refund r
+    join reel_private.payment_obligation o on o.id = r.obligation_id
+    where o.reunion_proposal_id = ${uuid(proposal.proposalId)}`), '4');
+});
 check('leave dissolves; friendship-independent records stand', () => {
   const {M, group} = retainedGroup();
   const after = call(M.away.b,
@@ -734,11 +802,6 @@ const receiptCount031 = (account, action, key) => scalar(
    where principal_id = ${uuid(account.id)}
      and action = '${action}'
      and idempotency_key = ${uuid(key)}`);
-const restrict031 = (account, state) => sql(
-  `update reel_private.user_account
-   set account_state = '${state}'
-   where id = ${uuid(account.id)}`);
-
 check('.031 retention vote replay reauthorized', () => {
   const M = endedMeeting();
   const group = groupFor(M.home.a, M.appId);
