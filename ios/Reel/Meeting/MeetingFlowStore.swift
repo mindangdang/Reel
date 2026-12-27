@@ -113,10 +113,18 @@ final class MeetingFlowStore {
     /// digest alone guards the slot and a changed payload is
     /// refused instead of silently re-keyed.
     private var pendingVenue: [UUID: (label: String, coordinate: CheckInCoordinate)] = [:]
-    /// Counterpart-confirmation choice captured for an
-    /// unfinished intent, in memory only, so the UI can lock
-    /// the opposite choice until the intent confirms.
-    private var pendingConfirm: [String: Bool] = [:]
+    /// Cache of the counterpart-confirmation choice of an
+    /// unfinished intent, so the UI can lock the opposite
+    /// choice until the intent confirms. The persistence is
+    /// the journal itself (Owner approval 2026-12-27): the
+    /// canonical payload's HMAC digest is account-namespaced
+    /// and survives relaunch/logout (Owner Decision B), and
+    /// the choice is recovered after relaunch by matching
+    /// the two candidate payloads against that digest — the
+    /// raw choice is never persisted outside the journal.
+    /// This cache only avoids re-deriving it in-session; it
+    /// is not observable state (the unknown-outcome mark is).
+    @ObservationIgnored private var pendingConfirm: [String: Bool] = [:]
 
     init(runner: FormationMutationRunner, defaults: UserDefaults,
          service: any MeetingService,
@@ -319,12 +327,18 @@ final class MeetingFlowStore {
             // reconciles the answer (and its retained media
             // reserve) without a re-dispatch. This also frees
             // pre-fix intents whose mediaRef is unrecoverable.
+            // A retained reserve whose answer is already
+            // projected is likewise moot (one uneditable answer
+            // per question), even if the answer intent itself
+            // already finished and only the reserve was left
+            // behind by a crash between the two finishes.
             for question in value.questions where question.answer != nil {
                 let answerSlot = Slot.answerQuestion(question.id)
-                if hasUnknownOutcome(answerSlot) {
+                let reserveSlot = Slot.answerMediaReserve(question.id)
+                if hasUnknownOutcome(answerSlot)
+                    || hasUnknownOutcome(reserveSlot) {
                     runner.reconcileIntent(slot: answerSlot)
-                    runner.reconcileIntent(
-                        slot: Slot.answerMediaReserve(question.id))
+                    runner.reconcileIntent(slot: reserveSlot)
                     syncUnknownSlots()
                 }
             }
@@ -413,6 +427,27 @@ final class MeetingFlowStore {
                hasUnknownOutcome(Slot.checkIn(applicationId)) {
                 runner.reconcileIntent(slot: Slot.checkIn(applicationId))
                 pendingCheckIn[applicationId] = nil
+                syncUnknownSlots()
+            }
+            // Same proof for a counterpart confirmation: the
+            // projection recording exactly the journaled
+            // choice proves that choice is the server state,
+            // so the unfinished intent (and its opposite-choice
+            // lock) ends without a re-dispatch. A nil or
+            // opposite projection proves nothing about the
+            // original dispatch and retains the intent; only a
+            // receipt replay or this matching projection ends
+            // it, never a retry rejection.
+            for counterpart in value.counterparts {
+                guard let recorded = counterpart.myConfirmation,
+                      pendingConfirmChoice(
+                        applicationId: applicationId,
+                        slot: counterpart.slot) == recorded
+                else { continue }
+                runner.reconcileIntent(
+                    slot: Slot.confirm(applicationId,
+                                       slot: counterpart.slot))
+                pendingConfirm["\(applicationId):\(counterpart.slot)"] = nil
                 syncUnknownSlots()
             }
         } catch {
@@ -631,6 +666,57 @@ final class MeetingFlowStore {
         syncUnknownSlots()
     }
 
+    /// Whether the retained reserve may be explicitly
+    /// abandoned so a text-only answer can be sent instead
+    /// (Owner approval 2026-12-27). Denied while an answer
+    /// intent for the question is unfinished — its journaled
+    /// payload carries the reserved mediaRef, so it must be
+    /// confirmed by same-payload retry or projection first —
+    /// while a reserve/answer dispatch is in flight, and
+    /// once an answer is already projected (abandoning then
+    /// is a no-op; the projection reconciliation in
+    /// `refreshQuestions` owns that cleanup).
+    func canAbandonAnswerMediaReserve(questionId: UUID) -> Bool {
+        let reserveSlot = Slot.answerMediaReserve(questionId)
+        let answerSlot = Slot.answerQuestion(questionId)
+        let pending = MutationJournal(
+            defaults: defaults, account: runner.accountId).pendingSlots()
+        guard hasUnknownOutcome(reserveSlot)
+                || pending.contains(reserveSlot),
+              !hasUnknownOutcome(answerSlot),
+              !pending.contains(answerSlot),
+              !isBusy(reserveSlot), !isBusy(answerSlot)
+        else { return false }
+        return !questionLists.values.contains { section in
+            section.value?.questions.contains {
+                $0.id == questionId && $0.answer != nil
+            } == true
+        }
+    }
+
+    /// Explicit user abandonment of the retained reserve:
+    /// the abandonment itself is the termination event for
+    /// the journal intent (Owner approval 2026-12-27), so
+    /// the entry and its unknown-outcome mark end here and
+    /// cannot resurrect on relaunch, and a text-only answer
+    /// (or a fresh reserve under a new key) may proceed.
+    /// The journal is account-namespaced, so another
+    /// account can neither see nor abandon this intent.
+    /// No server cleanup contract for an orphaned
+    /// reservation/media exists, so none is invented: the
+    /// orphan is left for server-side cleanup and the text
+    /// answer never blocks on it. Returns false (no-op)
+    /// when `canAbandonAnswerMediaReserve` denies it.
+    @discardableResult
+    func abandonAnswerMediaReserve(questionId: UUID) -> Bool {
+        guard canAbandonAnswerMediaReserve(questionId: questionId)
+        else { return false }
+        runner.reconcileIntent(
+            slot: Slot.answerMediaReserve(questionId))
+        syncUnknownSlots()
+        return true
+    }
+
     /// Tombstones my answer; the question and its quota are
     /// untouched and the answer cannot be re-sent.
     @discardableResult
@@ -742,25 +828,61 @@ final class MeetingFlowStore {
         }
     }
 
-    /// The choice of an unfinished confirmation intent, if
-    /// this session dispatched it.
+    /// Canonical payload of a counterpart confirmation; the
+    /// single construction both dispatch and post-relaunch
+    /// choice recovery match against, so their digests can
+    /// never drift apart.
+    private func confirmPayload(applicationId: UUID, slot: String,
+                                attended: Bool) -> IdPayload {
+        IdPayload(applicationId: applicationId.uuidString,
+                  slot: slot, attended: attended)
+    }
+
+    /// The choice of an unfinished confirmation intent,
+    /// recovered from the journal (in-session reads reuse
+    /// the derived cache): exactly one of the two
+    /// candidate canonical payloads matches the persisted
+    /// HMAC digest, and that match is the persisted choice.
+    /// Another account's journal namespace and HMAC key can
+    /// never produce the match. A corrupted journal or
+    /// missing HMAC key yields nil (fail-closed at dispatch:
+    /// the journal still refuses the opposite payload), and
+    /// a confirmed outcome finishes the journal entry, so
+    /// the choice and its opposite-choice lock clear with
+    /// it. Reading the choice never dispatches anything.
     func pendingConfirmChoice(applicationId: UUID,
                               slot: String) -> Bool? {
-        guard hasUnknownOutcome(Slot.confirm(applicationId, slot: slot))
-        else { return nil }
-        return pendingConfirm["\(applicationId):\(slot)"]
+        let confirmSlot = Slot.confirm(applicationId, slot: slot)
+        guard hasUnknownOutcome(confirmSlot) else { return nil }
+        let key = "\(applicationId):\(slot)"
+        if let cached = pendingConfirm[key] { return cached }
+        let journal = MutationJournal(
+            defaults: defaults, account: runner.accountId)
+        let derived = [true, false].first { attended in
+            (try? journal.matches(
+                confirmSlot,
+                confirmPayload(applicationId: applicationId,
+                               slot: slot, attended: attended))) == true
+        }
+        if let derived { pendingConfirm[key] = derived }
+        return derived
     }
 
     @discardableResult
     func confirmCounterpart(applicationId: UUID, slot: String,
                             attended: Bool) async throws -> AttendanceStatus {
         let key = "\(applicationId):\(slot)"
-        pendingConfirm[key] = attended
+        // The choice cache is deliberately not written here:
+        // an opposite-choice attempt against an unfinished
+        // intent is refused by the journal payload check, and
+        // caching it first would poison the lock. The journal
+        // digest is the persisted choice; `pendingConfirmChoice`
+        // derives and caches it from there.
         do {
             let value = try await run(
                 slot: Slot.confirm(applicationId, slot: slot),
-                payload: IdPayload(applicationId: applicationId.uuidString,
-                                   slot: slot, attended: attended)
+                payload: confirmPayload(applicationId: applicationId,
+                                        slot: slot, attended: attended)
             ) { service, key in
                 try await service.confirmCounterpart(
                     applicationId: applicationId, slot: slot,

@@ -26,6 +26,30 @@ final class Sprint35ClientClosureTests: XCTestCase {
         FormationMutationRunner(accountId: accountId,
                                 defaults: defaults)
     }
+    private let otherAccountId = UUID(
+        uuidString: "dddddddd-dddd-4ddd-8ddd-dddddddddddd")!
+    private func meetingStore(
+        _ defaults: UserDefaults, _ service: FakeMeetingService,
+        account: UUID? = nil
+    ) -> MeetingFlowStore {
+        let fixed = UUID()
+        return MeetingFlowStore(
+            runner: FormationMutationRunner(
+                accountId: account ?? accountId, defaults: defaults),
+            defaults: defaults, service: service,
+            generation: { fixed })
+    }
+    private func answeredQuestion(_ questionId: UUID)
+        -> MeetingQuestion {
+        MeetingQuestion(
+            id: questionId, isMine: false,
+            counterpartNickname: "지민", counterpartSlot: "a",
+            body: "질문", state: .answered,
+            answer: MeetingAnswer(
+                answerId: UUID(), kind: .text, body: "답변",
+                createdAt: Date()),
+            createdAt: Date())
+    }
 
     // MARK: Definitive denial vs transient
 
@@ -444,6 +468,325 @@ final class Sprint35ClientClosureTests: XCTestCase {
         XCTAssertFalse(store.hasUnknownOutcome(reserveSlot))
     }
 
+    // MARK: Attendance choice journal persistence (2026-12-27)
+
+    func testAttendanceChoiceSurvivesRelaunchAndLocksOpposite()
+        async throws {
+        let meeting = FakeMeetingService()
+        let defaults = defaults()
+        let slot = MeetingFlowStore.Slot.confirm(
+            applicationId, slot: "a")
+        let store = meetingStore(defaults, meeting)
+        await meeting.setConfirmBehavior(.unknownOnce)
+        do {
+            _ = try await store.confirmCounterpart(
+                applicationId: applicationId, slot: "a",
+                attended: true)
+            XCTFail("unknown outcome must throw")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        XCTAssertTrue(store.hasUnknownOutcome(slot))
+        XCTAssertEqual(
+            store.pendingConfirmChoice(
+                applicationId: applicationId, slot: "a"), true)
+
+        // Relaunch: a fresh runner/store over the same
+        // defaults recovers the choice from the journal
+        // digest alone, with no projection read.
+        let relaunched = meetingStore(defaults, meeting)
+        XCTAssertTrue(relaunched.hasUnknownOutcome(slot))
+        XCTAssertEqual(
+            relaunched.pendingConfirmChoice(
+                applicationId: applicationId, slot: "a"), true)
+
+        // Opposite choice is refused before dispatch and
+        // does not poison the recovered lock.
+        do {
+            _ = try await relaunched.confirmCounterpart(
+                applicationId: applicationId, slot: "a",
+                attended: false)
+            XCTFail("opposite choice must be refused")
+        } catch FormationFlowError.payloadMismatch {
+        }
+        var calls = await meeting.confirmCalls
+        XCTAssertEqual(calls.count, 1)
+        XCTAssertEqual(
+            relaunched.pendingConfirmChoice(
+                applicationId: applicationId, slot: "a"), true)
+
+        // Same choice retries under the identical journal
+        // key; the confirmed outcome clears choice and lock.
+        _ = try await relaunched.confirmCounterpart(
+            applicationId: applicationId, slot: "a",
+            attended: true)
+        calls = await meeting.confirmCalls
+        XCTAssertEqual(calls.count, 2)
+        XCTAssertEqual(calls[0].key, calls[1].key)
+        XCTAssertFalse(relaunched.hasUnknownOutcome(slot))
+        XCTAssertNil(relaunched.pendingConfirmChoice(
+            applicationId: applicationId, slot: "a"))
+        XCTAssertFalse(MutationJournal(
+            defaults: defaults, account: accountId)
+            .pendingSlots().contains(slot))
+    }
+
+    func testAttendanceChoiceAccountIsolationAndProjectionClear()
+        async throws {
+        let meeting = FakeMeetingService()
+        let defaults = defaults()
+        let slot = MeetingFlowStore.Slot.confirm(
+            applicationId, slot: "a")
+        let store = meetingStore(defaults, meeting)
+        await meeting.setConfirmBehavior(.unknownOnce)
+        do {
+            _ = try await store.confirmCounterpart(
+                applicationId: applicationId, slot: "a",
+                attended: false)
+            XCTFail("unknown outcome must throw")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+
+        // Another account sees neither the mark nor the
+        // choice, and the original lock is untouched.
+        let other = meetingStore(
+            defaults, meeting, account: otherAccountId)
+        XCTAssertFalse(other.hasUnknownOutcome(slot))
+        XCTAssertNil(other.pendingConfirmChoice(
+            applicationId: applicationId, slot: "a"))
+        XCTAssertEqual(
+            store.pendingConfirmChoice(
+                applicationId: applicationId, slot: "a"), false)
+
+        // A nil or opposite projection proves nothing and
+        // retains the intent.
+        let relaunched = meetingStore(defaults, meeting)
+        await meeting.setCounterparts([CounterpartAttendance(
+            slot: "a", nickname: "지민", state: .pending,
+            myConfirmation: true)])
+        await relaunched.refreshAttendance(
+            applicationId: applicationId)
+        XCTAssertTrue(relaunched.hasUnknownOutcome(slot))
+        XCTAssertEqual(
+            relaunched.pendingConfirmChoice(
+                applicationId: applicationId, slot: "a"), false)
+
+        // The projection recording exactly the journaled
+        // choice reconciles and clears it.
+        await meeting.setCounterparts([CounterpartAttendance(
+            slot: "a", nickname: "지민", state: .pending,
+            myConfirmation: false)])
+        await relaunched.refreshAttendance(
+            applicationId: applicationId)
+        XCTAssertFalse(relaunched.hasUnknownOutcome(slot))
+        XCTAssertNil(relaunched.pendingConfirmChoice(
+            applicationId: applicationId, slot: "a"))
+        XCTAssertFalse(MutationJournal(
+            defaults: defaults, account: accountId)
+            .pendingSlots().contains(slot))
+    }
+
+    func testAttendanceChoiceRetryRejectionRetainsLock()
+        async throws {
+        let meeting = FakeMeetingService()
+        let defaults = defaults()
+        let slot = MeetingFlowStore.Slot.confirm(
+            applicationId, slot: "a")
+        let store = meetingStore(defaults, meeting)
+        await meeting.setConfirmBehavior(.unknownOnce)
+        do {
+            _ = try await store.confirmCounterpart(
+                applicationId: applicationId, slot: "a",
+                attended: true)
+            XCTFail("unknown outcome must throw")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        // A confirmed rejection of the RETRY is not a
+        // confirmed failure of the original dispatch: the
+        // journal entry, mark and choice all survive it.
+        await meeting.setConfirmBehavior(.rejectForbidden)
+        do {
+            _ = try await store.confirmCounterpart(
+                applicationId: applicationId, slot: "a",
+                attended: true)
+            XCTFail("retry rejection must throw")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .forbidden)
+        }
+        XCTAssertTrue(store.hasUnknownOutcome(slot))
+        XCTAssertEqual(
+            store.pendingConfirmChoice(
+                applicationId: applicationId, slot: "a"), true)
+        XCTAssertTrue(MutationJournal(
+            defaults: defaults, account: accountId)
+            .pendingSlots().contains(slot))
+
+        await meeting.setConfirmBehavior(.succeed)
+        _ = try await store.confirmCounterpart(
+            applicationId: applicationId, slot: "a",
+            attended: true)
+        XCTAssertFalse(store.hasUnknownOutcome(slot))
+        XCTAssertNil(store.pendingConfirmChoice(
+            applicationId: applicationId, slot: "a"))
+    }
+
+    // MARK: Media reservation abandonment (2026-12-27)
+
+    func testAnswerMediaAbandonAllowsTextAndDoesNotResurrect()
+        async throws {
+        let meeting = FakeMeetingService()
+        let media = FakeAnswerMediaService()
+        let defaults = defaults()
+        let store = meetingStore(defaults, meeting)
+        let questionId = UUID()
+        let reserveSlot = MeetingFlowStore.Slot
+            .answerMediaReserve(questionId)
+
+        _ = try await store.reserveAnswerMedia(
+            applicationId: applicationId, questionId: questionId,
+            service: media)
+        XCTAssertTrue(store.hasUnknownOutcome(reserveSlot))
+        XCTAssertTrue(store.canAbandonAnswerMediaReserve(
+            questionId: questionId))
+
+        // Explicit abandonment terminates the retained
+        // intent; the text-only answer then succeeds with
+        // no media attached.
+        XCTAssertTrue(store.abandonAnswerMediaReserve(
+            questionId: questionId))
+        XCTAssertFalse(store.hasUnknownOutcome(reserveSlot))
+        let answered = try await store.answerQuestion(
+            applicationId: applicationId, questionId: questionId,
+            body: "텍스트 답변")
+        XCTAssertEqual(answered.answer?.kind, .text)
+        XCTAssertEqual(answered.answer?.body, "텍스트 답변")
+        XCTAssertNil(answered.answer?.mediaRef)
+        let calls = await meeting.answerCalls
+        XCTAssertEqual(calls.count, 1)
+        XCTAssertNil(calls[0].mediaRef)
+
+        // Relaunch: the abandoned intent does not resurrect
+        // and a second abandonment is a no-op.
+        let relaunched = meetingStore(defaults, meeting)
+        XCTAssertFalse(relaunched.hasUnknownOutcome(reserveSlot))
+        XCTAssertFalse(relaunched.canAbandonAnswerMediaReserve(
+            questionId: questionId))
+        XCTAssertFalse(relaunched.abandonAnswerMediaReserve(
+            questionId: questionId))
+        XCTAssertFalse(MutationJournal(
+            defaults: defaults, account: accountId)
+            .pendingSlots().contains(reserveSlot))
+
+        // A fresh reserve after abandonment mints a new key
+        // instead of replaying the abandoned intent.
+        let secondQuestionId = UUID()
+        _ = try await store.reserveAnswerMedia(
+            applicationId: applicationId,
+            questionId: secondQuestionId, service: media)
+        XCTAssertTrue(store.abandonAnswerMediaReserve(
+            questionId: secondQuestionId))
+        _ = try await store.reserveAnswerMedia(
+            applicationId: applicationId,
+            questionId: secondQuestionId, service: media)
+        let keys = await media.reserveKeys
+        XCTAssertEqual(keys.count, 3)
+        XCTAssertNotEqual(keys[1], keys[2])
+    }
+
+    func testAnswerMediaAbandonAccountIsolation() async throws {
+        let meeting = FakeMeetingService()
+        let media = FakeAnswerMediaService()
+        let defaults = defaults()
+        let store = meetingStore(defaults, meeting)
+        let questionId = UUID()
+        let reserveSlot = MeetingFlowStore.Slot
+            .answerMediaReserve(questionId)
+        _ = try await store.reserveAnswerMedia(
+            applicationId: applicationId, questionId: questionId,
+            service: media)
+
+        // Another account can neither see nor abandon it.
+        let other = meetingStore(
+            defaults, meeting, account: otherAccountId)
+        XCTAssertFalse(other.hasUnknownOutcome(reserveSlot))
+        XCTAssertFalse(other.canAbandonAnswerMediaReserve(
+            questionId: questionId))
+        XCTAssertFalse(other.abandonAnswerMediaReserve(
+            questionId: questionId))
+        XCTAssertTrue(store.hasUnknownOutcome(reserveSlot))
+        XCTAssertTrue(MutationJournal(
+            defaults: defaults, account: accountId)
+            .pendingSlots().contains(reserveSlot))
+
+        XCTAssertTrue(store.abandonAnswerMediaReserve(
+            questionId: questionId))
+        XCTAssertFalse(store.hasUnknownOutcome(reserveSlot))
+    }
+
+    func testAnswerMediaAbandonDeniedWhileAnswerUnfinishedOrConfirmed()
+        async throws {
+        let meeting = FakeMeetingService()
+        let media = FakeAnswerMediaService()
+        let defaults = defaults()
+        let store = meetingStore(defaults, meeting)
+        let questionId = UUID()
+        let reserveSlot = MeetingFlowStore.Slot
+            .answerMediaReserve(questionId)
+        let reservation = try await store.reserveAnswerMedia(
+            applicationId: applicationId, questionId: questionId,
+            service: media)
+
+        // Answer intent unfinished (its payload carries the
+        // mediaRef): abandonment is denied and both intents
+        // survive for the same-answer retry.
+        await meeting.setAnswerBehavior(.unknownOnce)
+        do {
+            _ = try await store.answerQuestion(
+                applicationId: applicationId, questionId: questionId,
+                kind: .dailyShare, body: nil,
+                mediaRef: reservation.mediaRef)
+            XCTFail("unknown answer must throw")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        XCTAssertFalse(store.canAbandonAnswerMediaReserve(
+            questionId: questionId))
+        XCTAssertFalse(store.abandonAnswerMediaReserve(
+            questionId: questionId))
+        XCTAssertTrue(store.hasUnknownOutcome(reserveSlot))
+        XCTAssertTrue(store.hasUnknownOutcome(
+            MeetingFlowStore.Slot.answerQuestion(questionId)))
+
+        _ = try await store.answerQuestion(
+            applicationId: applicationId, questionId: questionId,
+            kind: .dailyShare, body: nil,
+            mediaRef: reservation.mediaRef)
+        store.finishAnswerMediaReserve(questionId: questionId)
+
+        // After the confirmed answer, abandonment is a
+        // no-op and cannot reopen the question.
+        XCTAssertFalse(store.abandonAnswerMediaReserve(
+            questionId: questionId))
+        XCTAssertFalse(store.hasUnknownOutcome(reserveSlot))
+
+        // A retained reserve left behind a projected answer
+        // is reconciled by the projection, not abandoned.
+        let secondQuestionId = UUID()
+        _ = try await store.reserveAnswerMedia(
+            applicationId: applicationId,
+            questionId: secondQuestionId, service: media)
+        await meeting.setQuestions(
+            [answeredQuestion(secondQuestionId)])
+        await store.refreshQuestions(applicationId: applicationId)
+        XCTAssertFalse(store.hasUnknownOutcome(
+            MeetingFlowStore.Slot
+                .answerMediaReserve(secondQuestionId)))
+        XCTAssertFalse(store.abandonAnswerMediaReserve(
+            questionId: secondQuestionId))
+    }
+
     // MARK: Foreground refresh + photo evict/revalidate
 
     func testDiscoveryRefreshAndPhotoRevalidateEvict() async {
@@ -755,6 +1098,12 @@ private actor FakeGroupService: GroupService {
 private actor FakeMeetingService: MeetingService {
     private var chatFailure: FormationFailure?
     private var answerUnknownOnce = false
+    private var questionList: [MeetingQuestion] = []
+    private var counterparts: [CounterpartAttendance] = []
+    private(set) var answerCalls:
+        [(kind: AnswerKind, body: String?, mediaRef: String?)] = []
+    private(set) var confirmCalls:
+        [(attended: Bool, key: UUID)] = []
 
     func setChatFailure(_ failure: FormationFailure?) {
         chatFailure = failure
@@ -762,6 +1111,19 @@ private actor FakeMeetingService: MeetingService {
     enum AnswerBehavior { case succeed, unknownOnce }
     func setAnswerBehavior(_ behavior: AnswerBehavior) {
         answerUnknownOnce = behavior == .unknownOnce
+    }
+    func setQuestions(_ value: [MeetingQuestion]) {
+        questionList = value
+    }
+    func setCounterparts(_ value: [CounterpartAttendance]) {
+        counterparts = value
+    }
+    enum ConfirmBehavior {
+        case succeed, unknownOnce, rejectForbidden
+    }
+    private var confirmBehavior: ConfirmBehavior = .succeed
+    func setConfirmBehavior(_ behavior: ConfirmBehavior) {
+        confirmBehavior = behavior
     }
 
     func paymentStatus(applicationId: UUID) async throws
@@ -775,8 +1137,8 @@ private actor FakeMeetingService: MeetingService {
             meetingEndsAt: nil)
     }
     func questions(applicationId: UUID) async throws -> QuestionList {
-        QuestionList(questions: [], quotaUsed: 0, quotaLimit: 3,
-                     canSend: false)
+        QuestionList(questions: questionList, quotaUsed: 0,
+                     quotaLimit: 3, canSend: false)
     }
     func chat(applicationId: UUID, cursor: String?) async throws
         -> ChatList {
@@ -788,13 +1150,14 @@ private actor FakeMeetingService: MeetingService {
         -> AttendanceStatus {
         AttendanceStatus(myState: .attended, myCheckedInAt: Date(),
                          checkInOpensAt: nil, checkInClosesAt: nil,
-                         canCheckIn: false, counterparts: [])
+                         canCheckIn: false, counterparts: counterparts)
     }
     func answerQuestion(applicationId: UUID, questionId: UUID,
                         kind: AnswerKind, body: String?,
                         mediaRef: String?,
                         idempotencyKey: UUID) async throws
         -> MeetingQuestion {
+        answerCalls.append((kind, body, mediaRef))
         if answerUnknownOnce {
             answerUnknownOnce = false
             throw FormationFailure.unknownOutcome
@@ -850,7 +1213,22 @@ private actor FakeMeetingService: MeetingService {
     func confirmCounterpart(applicationId: UUID, slot: String,
                             attended: Bool,
                             idempotencyKey: UUID) async throws
-        -> AttendanceStatus { try fail() }
+        -> AttendanceStatus {
+        confirmCalls.append((attended, idempotencyKey))
+        switch confirmBehavior {
+        case .unknownOnce:
+            confirmBehavior = .succeed
+            throw FormationFailure.unknownOutcome
+        case .rejectForbidden:
+            throw FormationFailure.forbidden
+        case .succeed:
+            break
+        }
+        counterparts = [CounterpartAttendance(
+            slot: slot, nickname: "지민", state: .pending,
+            myConfirmation: attended)]
+        return try await attendance(applicationId: applicationId)
+    }
     func fileDispute(applicationId: UUID, statement: String?,
                      idempotencyKey: UUID) async throws
         -> AttendanceStatus { try fail() }

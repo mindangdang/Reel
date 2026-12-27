@@ -24,6 +24,7 @@ struct ServerQuestionListView: View {
     @State private var answerDrafts: [UUID: String] = [:]
     @State private var deleting: MeetingQuestion?
     @State private var deletingAnswer: MeetingQuestion?
+    @State private var abandoningReserve: MeetingQuestion?
     @State private var pickedPhotos: [UUID: PhotosPickerItem] = [:]
     @State private var sharingPhoto: Set<UUID> = []
     @Environment(\.scenePhase) private var scenePhase
@@ -94,6 +95,22 @@ struct ServerQuestionListView: View {
             Button(tr("취소"), role: .cancel) { deletingAnswer = nil }
         } message: {
             Text(tr("삭제한 답변은 되돌릴 수 없고, 다시 답변할 수도 없어요."))
+        }
+        .confirmationDialog(tr("사진 답변을 포기할까요?"),
+                            isPresented: Binding(
+                                get: { abandoningReserve != nil },
+                                set: { if !$0 { abandoningReserve = nil } }),
+                            titleVisibility: .visible) {
+            Button(tr("사진 포기하고 텍스트로 답하기")) {
+                if let abandoningReserve {
+                    abandonReserve(abandoningReserve)
+                }
+            }
+            Button(tr("돌아가기"), role: .cancel) {
+                abandoningReserve = nil
+            }
+        } message: {
+            Text(tr("첨부하려던 사진은 보내지 않아요. 포기하면 텍스트만으로 답변할 수 있어요."))
         }
         .announcesWarning(notice)
     }
@@ -205,6 +222,25 @@ struct ServerQuestionListView: View {
                               text: answerBinding(question.id), axis: .vertical)
                         .textFieldStyle(.roundedBorder)
                         .disabled(flow.hasUnknownOutcome(reserveSlot))
+                    // Retained photo reserve (Owner approval
+                    // 2026-12-27): retry the photo answer, or
+                    // explicitly abandon the reservation —
+                    // the attached photo is then not sent —
+                    // to answer with text only. While an
+                    // answer intent itself is unfinished the
+                    // store denies abandonment and only the
+                    // same-answer retry above is offered.
+                    if flow.canAbandonAnswerMediaReserve(
+                        questionId: question.id) {
+                        OnboardingCaption(
+                            text: tr("사진 답변 예약이 남아 있어 텍스트 답변을 보낼 수 없어요. 사진을 포기하면 텍스트만으로 답할 수 있어요."),
+                            isWarning: true)
+                        WaitAction(symbol: "",
+                                   title: tr("사진 답변 포기하기")) {
+                            abandoningReserve = question
+                        }
+                        .disabled(sharingPhoto.contains(question.id))
+                    }
                     // .029 daily_share: reserve -> Edge upload
                     // -> meeting_answer_send(mediaRef). The
                     // photo is visible only to the asker.
@@ -356,6 +392,24 @@ struct ServerQuestionListView: View {
                 MeetingFlowStore.Slot.answerQuestion(question.id))
                 ? nil : failure.userMessage
         } catch { notice = FormationFailure.generic.userMessage }
+    }
+
+    private func abandonReserve(_ question: MeetingQuestion) {
+        abandoningReserve = nil
+        guard !sharingPhoto.contains(question.id) else { return }
+        notice = nil
+        if flow.abandonAnswerMediaReserve(questionId: question.id) {
+            // The attached photo will not be sent; the text
+            // draft stays so it can be sent as-is or edited.
+            pickedPhotos[question.id] = nil
+            notice = tr("사진 답변을 포기했어요. 텍스트로 답변해 주세요.")
+        } else {
+            // Denied safely (e.g. an answer intent turned out
+            // to be unfinished): refresh so the card shows
+            // the retry the store actually allows.
+            notice = tr("이전 답변의 결과를 먼저 확인해 주세요.")
+            Task { await refresh() }
+        }
     }
 
     private func answerWithPhoto(_ question: MeetingQuestion) async {
