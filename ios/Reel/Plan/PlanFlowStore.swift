@@ -623,13 +623,7 @@ final class PlanFlowStore {
                 // the very cursor that just failed, pagination
                 // would loop restart->same cursor forever, so it
                 // stops here instead.
-                let refreshedIds = Set(page.cards.map(\.planId))
-                let extras = discovery.cards.filter {
-                    !refreshedIds.contains($0.planId)
-                }
-                discovery.cards = page.cards + extras
-                // Dedup on append makes the new epoch's
-                // cursor safe to keep despite preserved extras.
+                discovery.cards = page.cards
                 discovery.nextCursor = page.nextCursor == cursor
                     ? nil : page.nextCursor
             } else {
