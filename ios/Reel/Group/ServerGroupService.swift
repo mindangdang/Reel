@@ -12,10 +12,15 @@ import Foundation
 // - GroupDTO/ProposalDTO decode directly; members and the
 //   proposer are opaque refs, and no dissolution reason,
 //   decliner or block fact is projected (result only).
-// - There is deliberately no reunion payment call here: the
-//   deposit path has no payment-intent RPC yet (Codex
-//   boundary gap), so the obligation projection is display
-//   only and the UI fails closed as payment-pending.
+// - reunion_payment_status/reunion_payment_intent_create/
+//   reunion_payment_cancel are the .034 contract (handoff
+//   19). Amount/currency are never parameters; the journal
+//   key is forwarded unchanged as p_idempotency_key. Error
+//   codes reuse FormationFailure mapping (PT404 unavailable,
+//   PT403 ACCOUNT_RESTRICTED, PT422 VALIDATION_FAILED /
+//   IDEMPOTENCY_KEY_CONFLICT, PT409 INVALID_STATE /
+//   PAYMENT_ALREADY_PAID / PAYMENT_INTENT_ACTIVE /
+//   PAYMENT_DEADLINE_PASSED, PT401 unauthenticated).
 
 struct ServerGroupService: GroupService {
     let api: FormationAPI
@@ -70,6 +75,51 @@ struct ServerGroupService: GroupService {
     }
     private struct ProposalListDTO: Decodable {
         let proposals: [ProposalDTO]
+    }
+    private struct PaymentObligationDTO: Decodable {
+        let obligationId: UUID
+        let status: String
+        let paidAt: Date?
+        let refundedAt: Date?
+    }
+    /// No failureCode is projected for reunion intents (.034);
+    /// failure copy stays generic.
+    private struct PaymentIntentSummaryDTO: Decodable {
+        let intentId: UUID
+        let status: String
+    }
+    private struct PaymentStatusDTO: Decodable {
+        let proposalId: UUID
+        let status: String
+        let reservationState: String?
+        let amountKrw: Int
+        let currency: String
+        let paidCount: Int
+        let totalCount: Int
+        let paymentDeadline: Date?
+        let confirmedAt: Date?
+        let graceUntil: Date?
+        let fullRefundUntil: Date?
+        let meetingStartsAt: Date?
+        let meetingEndsAt: Date?
+        let myObligation: PaymentObligationDTO?
+        let myIntent: PaymentIntentSummaryDTO?
+    }
+    private struct PaymentIntentDTO: Decodable {
+        let proposalId: UUID
+        let intentId: UUID
+        let obligationId: UUID
+        let provider: String
+        let status: String
+        let amountKrw: Int
+        let currency: String
+        let paymentDeadline: Date?
+    }
+    private struct PaymentCancelDTO: Decodable {
+        let proposalId: UUID
+        let status: String
+        let outcome: String
+        let payment: PaymentStatusDTO
     }
 
     // MARK: Request bodies
@@ -164,6 +214,35 @@ struct ServerGroupService: GroupService {
             },
             revision: dto.revision,
             createdAt: dto.createdAt)
+    }
+
+    private func payment(_ dto: PaymentStatusDTO) -> ReunionPaymentStatus {
+        ReunionPaymentStatus(
+            proposalId: dto.proposalId,
+            status: ProposalStatus(rawValue: dto.status),
+            reservationState: dto.reservationState.map(
+                ReservationState.init(rawValue:)),
+            amountKrw: dto.amountKrw,
+            currency: dto.currency,
+            paidCount: dto.paidCount,
+            totalCount: dto.totalCount,
+            paymentDeadline: dto.paymentDeadline,
+            confirmedAt: dto.confirmedAt,
+            graceUntil: dto.graceUntil,
+            fullRefundUntil: dto.fullRefundUntil,
+            meetingStartsAt: dto.meetingStartsAt,
+            meetingEndsAt: dto.meetingEndsAt,
+            myObligation: dto.myObligation.map {
+                MyObligation(
+                    obligationId: $0.obligationId,
+                    status: ObligationStatus(rawValue: $0.status),
+                    paidAt: $0.paidAt, refundedAt: $0.refundedAt)
+            },
+            myIntent: dto.myIntent.map {
+                ReunionPaymentIntent(
+                    intentId: $0.intentId,
+                    status: PaymentIntentStatus(rawValue: $0.status))
+            })
     }
 
     // MARK: Group
@@ -264,5 +343,50 @@ struct ServerGroupService: GroupService {
             ProposalIdBody(p_proposal_id: id(proposalId)),
             key: idempotencyKey, ProposalDTO.self)
         return proposal(dto)
+    }
+
+    // MARK: Reunion payment (.034)
+
+    func reunionPaymentStatus(
+        proposalId: UUID
+    ) async throws -> ReunionPaymentStatus {
+        let dto = try await api.groupRead(
+            "reunion_payment_status",
+            ProposalIdBody(p_proposal_id: id(proposalId)),
+            PaymentStatusDTO.self)
+        return payment(dto)
+    }
+
+    func createReunionPaymentIntent(
+        proposalId: UUID, idempotencyKey: UUID
+    ) async throws -> ReunionPaymentIntentResult {
+        let dto = try await api.groupMutate(
+            "reunion_payment_intent_create",
+            ProposalIdBody(p_proposal_id: id(proposalId)),
+            key: idempotencyKey, PaymentIntentDTO.self)
+        return ReunionPaymentIntentResult(
+            proposalId: dto.proposalId,
+            intentId: dto.intentId,
+            obligationId: dto.obligationId,
+            provider: dto.provider,
+            status: PaymentIntentStatus(rawValue: dto.status),
+            amountKrw: dto.amountKrw,
+            currency: dto.currency,
+            paymentDeadline: dto.paymentDeadline)
+    }
+
+    func cancelReunionPayment(
+        proposalId: UUID, idempotencyKey: UUID
+    ) async throws -> ReunionPaymentCancelResult {
+        let dto = try await api.groupMutate(
+            "reunion_payment_cancel",
+            ProposalIdBody(p_proposal_id: id(proposalId)),
+            key: idempotencyKey, PaymentCancelDTO.self)
+        return ReunionPaymentCancelResult(
+            proposalId: dto.proposalId,
+            status: ProposalStatus(rawValue: dto.status),
+            outcome: ReunionPaymentCancelOutcome(
+                rawValue: dto.outcome),
+            payment: payment(dto.payment))
     }
 }
