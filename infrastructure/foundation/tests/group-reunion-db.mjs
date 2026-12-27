@@ -688,11 +688,14 @@ check('round-2 retention after reunion meeting ends', () => {
   const proposal = propose(M.home.a, group.groupId);
   const done = consentAllReunion(M, proposal);
   assert.equal(done.status, 'confirmed');
+  // statement_timestamp: ends_at and chat_closes_at must be
+  // exactly equal (meeting_check1); separate clock_timestamp()
+  // calls can differ by microseconds and flake the fixture.
   sql(`update reel_private.meeting
-       set starts_at = clock_timestamp() - interval '3 hours',
-           ends_at = clock_timestamp() - interval '1 hour',
-           chat_opens_at = clock_timestamp() - interval '9 hours',
-           chat_closes_at = clock_timestamp() - interval '1 hour'
+       set starts_at = statement_timestamp() - interval '3 hours',
+           ends_at = statement_timestamp() - interval '1 hour',
+           chat_opens_at = statement_timestamp() - interval '9 hours',
+           chat_closes_at = statement_timestamp() - interval '1 hour'
        where id = ${uuid(done.meetingId)}`);
   sql(`update reel_private.meeting_participant
        set attended_at = clock_timestamp() - interval '2 hours'
