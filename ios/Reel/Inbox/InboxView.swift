@@ -49,7 +49,14 @@ struct InboxView: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button("다시 시도") {
-                                Task { await store.load() }
+                                Task {
+                                    if store.markReadFailed,
+                                       !store.loadFailed {
+                                        await store.retryMarkRead()
+                                    } else {
+                                        await store.load()
+                                    }
+                                }
                             }
                             .font(.footnote.weight(.semibold))
                         }

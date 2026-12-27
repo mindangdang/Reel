@@ -171,6 +171,10 @@ final class InboxStore {
     private(set) var isLoading = false
     private(set) var loadFailed = false
     private(set) var markReadFailed = false
+    /// Events whose mark-read the server has not confirmed;
+    /// the banner retry re-sends exactly these instead of
+    /// merely reloading the list (review P2).
+    private var failedMarkReadIds: Set<UUID> = []
     private var loadGeneration = 0
 
     init(service: InboxService) { self.service = service }
@@ -202,6 +206,13 @@ final class InboxStore {
                     destinationId: event.destinationId,
                     createdAt: event.createdAt, readAt: readAt)
             }
+            // A reload that shows a failed event read on the
+            // server clears its failure; one that still shows
+            // it unread keeps the banner truthful.
+            failedMarkReadIds = failedMarkReadIds.filter { id in
+                events.first { $0.eventId == id }?.isRead != true
+            }
+            markReadFailed = !failedMarkReadIds.isEmpty
         } catch {
             guard generation == loadGeneration else { return }
             loadFailed = true
@@ -216,7 +227,8 @@ final class InboxStore {
         guard !event.isRead else { return true }
         do {
             try await service.markRead(eventId: event.eventId)
-            markReadFailed = false
+            failedMarkReadIds.remove(event.eventId)
+            markReadFailed = !failedMarkReadIds.isEmpty
             // Apply onto the current list even if a load
             // landed meanwhile: read state is monotonic, so a
             // confirmed read is never dropped.
@@ -234,8 +246,26 @@ final class InboxStore {
         } catch {
             // 서버가 정본이다. 실패하면 읽지 않은 상태로 두고
             // 실패를 표시한다.
+            failedMarkReadIds.insert(event.eventId)
             markReadFailed = true
             return false
         }
+    }
+
+    /// Banner retry for mark-read failures: re-send the
+    /// unconfirmed reads, then reload so the list and the
+    /// banner both reflect the server state.
+    func retryMarkRead() async {
+        for id in Array(failedMarkReadIds) {
+            if let event = events.first(where: {
+                $0.eventId == id
+            }), !event.isRead {
+                _ = await markRead(event)
+            } else {
+                failedMarkReadIds.remove(id)
+            }
+        }
+        markReadFailed = !failedMarkReadIds.isEmpty
+        await load()
     }
 }

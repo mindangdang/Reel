@@ -19,6 +19,45 @@ struct RelationshipOpponent: Identifiable, Equatable, Sendable {
     var slot: String
     var nickname: String
     var id: String { slot }
+
+    /// Opponents for Interest/After (review P2): live
+    /// Application opponent members first; when that
+    /// projection is ended/empty (it drops opponent members
+    /// exactly while the interest window may still be
+    /// open), fall back to the Meeting participants
+    /// projection like the report path, then to slots the
+    /// interest/after projections themselves carry. A
+    /// terminal empty state requires all sources empty.
+    static func resolve(
+        live: [RelationshipOpponent],
+        participants: [MeetingParticipant],
+        interests: [MeetingInterest],
+        afterRequests: [AfterRequest]
+    ) -> [RelationshipOpponent] {
+        if !live.isEmpty { return live }
+        var resolved: [RelationshipOpponent] = []
+        func add(slot: String?, nickname: String) {
+            guard let slot,
+                  !resolved.contains(where: { $0.slot == slot })
+            else { return }
+            resolved.append(RelationshipOpponent(
+                slot: slot, nickname: nickname))
+        }
+        for participant in participants {
+            add(slot: participant.slot,
+                nickname: participant.nickname ?? tr("상대 팀원"))
+        }
+        if !resolved.isEmpty { return resolved }
+        for interest in interests {
+            add(slot: interest.counterpartSlot,
+                nickname: interest.counterpartNickname)
+        }
+        for after in afterRequests {
+            add(slot: after.counterpartSlot,
+                nickname: after.counterpartNickname)
+        }
+        return resolved
+    }
 }
 
 // MARK: - Entry wrappers (integrator hooks)
@@ -34,7 +73,7 @@ struct RelationshipInterestEntryView: View {
     private var flow: RelationshipFlowStore { home.relationshipFlow }
 
     private var opponents: [RelationshipOpponent] {
-        (home.planFlow.applicationDetails[applicationId]?
+        let live = (home.planFlow.applicationDetails[applicationId]?
             .opponentMembers ?? [])
             .compactMap { member in
                 member.slot.map {
@@ -42,6 +81,15 @@ struct RelationshipInterestEntryView: View {
                         slot: $0, nickname: member.nickname)
                 }
             }
+        return RelationshipOpponent.resolve(
+            live: live,
+            participants: home.meetingFlow
+                .detail(applicationId: applicationId)
+                .value?.participants ?? [],
+            interests: flow.interests(
+                applicationId: applicationId).value ?? [],
+            afterRequests: flow.afterRequests(
+                applicationId: applicationId).value ?? [])
     }
 
     var body: some View {
@@ -58,10 +106,14 @@ struct RelationshipInterestEntryView: View {
             refreshApplication: { [home] in
                 await home.planFlow.refreshApplication(
                     id: applicationId)
+                await home.meetingFlow.refreshMeetingDetail(
+                    applicationId: applicationId)
             })
             .task {
                 await home.planFlow.refreshApplication(
                     id: applicationId)
+                await home.meetingFlow.refreshMeetingDetail(
+                    applicationId: applicationId)
             }
     }
 }

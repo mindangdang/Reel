@@ -68,6 +68,10 @@ final class GroupFlowStore {
     private var busySlots: [String: Int] = [:]
     private var unknownSlots: Set<String> = []
     private var sequences: [String: Int] = [:]
+    /// Owning group per proposal, learned from list/detail
+    /// reads, so a denial can evict exactly that group's
+    /// proposal caches (including in-flight detail reads).
+    private var proposalGroupIds: [UUID: UUID] = [:]
 
     init(runner: FormationMutationRunner, defaults: UserDefaults,
          service: any GroupService,
@@ -89,8 +93,43 @@ final class GroupFlowStore {
         groups = [:]
         proposalLists = [:]
         proposals = [:]
+        proposalGroupIds = [:]
         sequences = sequences.mapValues { $0 + 1 }
         syncUnknownSlots()
+    }
+
+    /// Definitive denial must also invalidate in-flight
+    /// reads of every cleared cache (review P1-3): a late
+    /// success dispatched before the denial must not
+    /// resurrect a revoked projection. Sections whose read
+    /// is invalidated but whose value is kept get their
+    /// loading flag reset so they do not spin forever.
+    private func invalidateSequences(
+        _ matches: (String) -> Bool
+    ) {
+        for key in Array(sequences.keys) where matches(key) {
+            sequences[key, default: 0] += 1
+        }
+    }
+
+    private func evictProposals(
+        groupId: UUID, failure: FormationFailure
+    ) {
+        for id in Set(proposals.keys).union(
+            proposalGroupIds.filter { $0.value == groupId }.keys)
+        where proposalGroupIds[id] == groupId
+            || proposals[id]?.value?.groupId == groupId {
+            proposals[id] = Section(failure: failure)
+        }
+        // An in-flight proposal detail whose group is not
+        // yet known could belong to the denied group; bump
+        // every proposal sequence and unstick loading flags
+        // on sections that keep their value.
+        invalidateSequences { $0.hasPrefix("proposal:") }
+        for id in Array(proposals.keys)
+        where proposals[id]?.value != nil {
+            proposals[id]?.isLoading = false
+        }
     }
 
     private func syncUnknownSlots() {
@@ -205,6 +244,7 @@ final class GroupFlowStore {
                 == true {
                 sequences["proposal:\(id)", default: 0] += 1
                 proposals[id] = nil
+                proposalGroupIds[id] = nil
             }
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
@@ -214,6 +254,8 @@ final class GroupFlowStore {
                 groups = [:]
                 proposalLists = [:]
                 proposals = [:]
+                proposalGroupIds = [:]
+                invalidateSequences { _ in true }
             }
         }
     }
@@ -240,6 +282,11 @@ final class GroupFlowStore {
             groups[id] = failed
             if failure.isDefinitiveDenial {
                 proposalLists[id] = nil
+                evictProposals(groupId: id, failure: failure)
+                invalidateSequences {
+                    $0 == "group_list" || $0 == "proposals:\(id)"
+                }
+                groupList.isLoading = false
                 if var list = groupList.value {
                     list.removeAll { $0.id == id }
                     groupList = Section(
@@ -289,6 +336,7 @@ final class GroupFlowStore {
             proposalLists[groupId] = Section(value: value)
             for proposal in value {
                 proposals[proposal.id] = Section(value: proposal)
+                proposalGroupIds[proposal.id] = groupId
             }
             let listed = Set(value.map(\.id))
             for (id, section) in Array(proposals)
@@ -304,10 +352,7 @@ final class GroupFlowStore {
             applyFailure(failure, to: &failed)
             proposalLists[groupId] = failed
             if failure.isDefinitiveDenial {
-                for (id, section) in Array(proposals)
-                where section.value?.groupId == groupId {
-                    proposals[id] = Section(failure: failure)
-                }
+                evictProposals(groupId: groupId, failure: failure)
             }
         }
     }
@@ -315,7 +360,10 @@ final class GroupFlowStore {
     func proposal(id: UUID) -> Section<ReunionProposal> {
         proposals[id] ?? Section()
     }
-    func refreshProposal(id: UUID) async {
+    /// True only when a fresh projection was applied;
+    /// reconciliation proof requires it (review P1-2).
+    @discardableResult
+    func refreshProposal(id: UUID) async -> Bool {
         let key = "proposal:\(id)"
         let epoch = generation()
         let sequence = nextSequence(key)
@@ -324,13 +372,32 @@ final class GroupFlowStore {
         proposals[id] = section
         do {
             let value = try await service.proposal(id: id)
-            guard isCurrent(key, sequence, epoch) else { return }
+            guard isCurrent(key, sequence, epoch) else { return false }
             proposals[id] = Section(value: value)
+            proposalGroupIds[id] = value.groupId
+            return true
         } catch {
-            guard isCurrent(key, sequence, epoch) else { return }
+            guard isCurrent(key, sequence, epoch) else { return false }
+            let failure = FormationFailure(error)
             var failed = proposals[id] ?? Section()
-            applyFailure(FormationFailure(error), to: &failed)
+            applyFailure(failure, to: &failed)
             proposals[id] = failed
+            if failure.isDefinitiveDenial,
+               let groupId = proposalGroupIds[id] {
+                // The list row must not keep the denied
+                // proposal reachable, and an in-flight list
+                // read must not resurrect it.
+                invalidateSequences { $0 == "proposals:\(groupId)" }
+                if var list = proposalLists[groupId]?.value {
+                    list.removeAll { $0.id == id }
+                    proposalLists[groupId] = Section(
+                        value: list,
+                        failure: proposalLists[groupId]?.failure)
+                } else {
+                    proposalLists[groupId]?.isLoading = false
+                }
+            }
+            return false
         }
     }
 
@@ -345,6 +412,7 @@ final class GroupFlowStore {
 
     private func apply(_ proposal: ReunionProposal) {
         proposals[proposal.id] = Section(value: proposal)
+        proposalGroupIds[proposal.id] = proposal.groupId
         if var list = proposalLists[proposal.groupId]?.value {
             if let index = list.firstIndex(
                 where: { $0.id == proposal.id }) {
@@ -457,13 +525,27 @@ final class GroupFlowStore {
         let journal = MutationJournal(
             defaults: defaults, account: runner.accountId)
         var wasUnfinished = journal.pendingSlots().contains(slot)
-        if wasUnfinished,
-           (try? journal.matches(slot, payload)) != true {
+        // A matches() throw (HMAC key loss/corruption) is
+        // "cannot verify", never a mismatch: preserve the
+        // unverifiable intent fail-closed (review P1-2).
+        let payloadMatches: Bool
+        if wasUnfinished {
+            do {
+                payloadMatches = try journal.matches(slot, payload)
+            } catch {
+                throw FormationFlowError.payloadMismatch
+            }
+        } else {
+            payloadMatches = true
+        }
+        if wasUnfinished, !payloadMatches {
             // The unfinished intent is for other terms/choice
             // than the one now shown. Reconcile it against a
-            // fresh projection before deciding anything.
-            await refreshProposal(id: proposal.id)
-            guard let current = proposals[proposal.id]?.value else {
+            // fresh projection before deciding anything; a
+            // failed refresh leaves a stale projection that
+            // proves nothing, so the intent is preserved.
+            guard await refreshProposal(id: proposal.id),
+                  let current = proposals[proposal.id]?.value else {
                 throw FormationFlowError.payloadMismatch
             }
             if current.myDecision != nil || current.status.isEnded {
@@ -472,6 +554,15 @@ final class GroupFlowStore {
                 // applied or inapplicable, never re-decided.
                 runner.reconcileIntent(slot: slot)
                 syncUnknownSlots()
+                // Returning success is truthful only when the
+                // recorded decision is exactly this tap's
+                // decision and waiver; a different decision
+                // (or an ended proposal with none recorded)
+                // must surface as failure, not a success
+                // haptic for a decision never made.
+                guard current.myDecision == decision,
+                      current.myConsentWaiver == consentWaiver
+                else { throw FormationFailure.invalidState }
                 return current
             }
             guard current.status.isConsenting else {
@@ -507,8 +598,8 @@ final class GroupFlowStore {
             // non-commit (receipt lookup precedes the terms
             // check), so the intent finishes and the fresh
             // decision is unblocked.
-            await refreshProposal(id: proposal.id)
-            if wasUnfinished,
+            let refreshed = await refreshProposal(id: proposal.id)
+            if wasUnfinished, refreshed,
                proposals[proposal.id]?.value?.termsDigest
                    != proposal.termsDigest {
                 runner.reconcileIntent(slot: slot)

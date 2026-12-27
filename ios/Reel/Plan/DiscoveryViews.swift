@@ -152,7 +152,17 @@ struct ServerDiscoveryView: View {
                 Text(tr("다른 조건으로 둘러보거나 전체를 보세요."))
             }
         } else if discovery.cards.isEmpty {
-            if discovery.failure != nil {
+            if discovery.failure?.isDefinitiveDenial == true {
+                // Definitive denial is not a connection error:
+                // no retry, and stale eligibility copy must not
+                // imply discovery is merely unprepared.
+                ContentUnavailableView {
+                    Label(tr("더 이상 이용할 수 없어요"),
+                          systemImage: "person.2.slash")
+                } description: {
+                    Text(tr("이 약속으로는 더 이상 상대 팀을 둘러볼 수 없어요."))
+                }
+            } else if discovery.failure != nil {
                 ContentUnavailableView {
                     Label(tr("상대 팀을 불러오지 못했어요"),
                           systemImage: "wifi.exclamationmark")

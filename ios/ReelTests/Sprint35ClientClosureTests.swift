@@ -39,10 +39,11 @@ final class Sprint35ClientClosureTests: XCTestCase {
             defaults: defaults, service: service,
             generation: { fixed })
     }
-    private func answeredQuestion(_ questionId: UUID)
+    private func answeredQuestion(_ questionId: UUID,
+                                  isMine: Bool = false)
         -> MeetingQuestion {
         MeetingQuestion(
-            id: questionId, isMine: false,
+            id: questionId, isMine: isMine,
             counterpartNickname: "지민", counterpartSlot: "a",
             body: "질문", state: .answered,
             answer: MeetingAnswer(
@@ -127,9 +128,16 @@ final class Sprint35ClientClosureTests: XCTestCase {
         XCTAssertNil(store.directChat(id: friendshipId).value)
 
         // Detail definitive denial also removes the list row so
-        // it cannot seed a fallback header.
+        // it cannot seed a fallback header. Reload detail and
+        // chat first so the nil assertions below are not
+        // trivially true from the earlier eviction.
         await service.setFriendships([FakeRelationshipService.friendship])
         await store.refreshFriendships()
+        await store.refreshFriendship(id: friendshipId)
+        await store.refreshDirectChat(id: friendshipId)
+        XCTAssertNotNil(store.friendshipDetail(id: friendshipId).value)
+        XCTAssertEqual(
+            store.directChat(id: friendshipId).value?.messages.count, 1)
         await service.setFriendshipFailure(.unavailable)
         await store.refreshFriendship(id: friendshipId)
         XCTAssertNil(store.friendshipDetail(id: friendshipId).value)
@@ -177,10 +185,12 @@ final class Sprint35ClientClosureTests: XCTestCase {
         var promoted: [FormationFailure] = []
         store.onSessionFailure = { promoted.append($0) }
 
+        await store.refreshMeetingDetail(applicationId: applicationId)
         await store.refreshPayment(applicationId: applicationId)
         await store.refreshQuestions(applicationId: applicationId)
         await store.refreshChat(applicationId: applicationId)
         await store.refreshAttendance(applicationId: applicationId)
+        XCTAssertNotNil(store.detail(applicationId: applicationId).value)
         XCTAssertNotNil(store.payment(applicationId: applicationId).value)
         XCTAssertNotNil(store.chat(applicationId: applicationId).value)
 
@@ -904,6 +914,506 @@ final class Sprint35ClientClosureTests: XCTestCase {
             }
         }
     }
+    // MARK: Independent review fixes (P1-1..P1-6, P2)
+
+    /// UI-path level (P1-1): v1 intent unknown, v2 conditions
+    /// shown, explicit tap on the displayed v2 reconciles v1
+    /// and dispatches only v2 — against the real server
+    /// contract where stale publish is INVALID_STATE.
+    func testPlanDisplayedVersionTapAfterStaleUnknown()
+        async throws {
+        let service = FakePlanService()
+        let defaults = defaults()
+        let fixed = UUID()
+        let store = PlanFlowStore(
+            runner: runner(defaults), defaults: defaults,
+            service: service, generation: { fixed })
+        let v1 = FakePlanService.plan(versionId: FakePlanService.v1)
+        await service.setPublishBehavior(.unknownOnce)
+        do {
+            _ = try await store.publishPlan(v1)
+            XCTFail("unknown outcome must throw")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        let v2 = FakePlanService.plan(versionId: FakePlanService.v2)
+        await service.setPlans([v2])
+        await store.refreshPlans(teamId: FakePlanService.teamId)
+        // Explicit confirmation of the shown v2 conditions.
+        let published = try await store.publishPlan(v2)
+        XCTAssertEqual(published.versionId, FakePlanService.v2)
+        XCTAssertNil(store.unknownPublishIntent(
+            planId: FakePlanService.planId))
+        let calls = await service.publishCalls
+        XCTAssertEqual(calls, [FakePlanService.v1, FakePlanService.v2])
+    }
+
+    func testPlanInvalidStateSameVersionRetainsIntent()
+        async throws {
+        let service = FakePlanService()
+        let defaults = defaults()
+        let fixed = UUID()
+        let store = PlanFlowStore(
+            runner: runner(defaults), defaults: defaults,
+            service: service, generation: { fixed })
+        let v1 = FakePlanService.plan(versionId: FakePlanService.v1)
+        let slot = PlanFlowStore.Slot.publishPlan(v1)
+        await service.setPublishBehavior(.unknownOnce)
+        do { _ = try await store.publishPlan(v1); XCTFail() }
+        catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        // INVALID_STATE with the version unmoved is some
+        // other state rejection: no proof, intent retained.
+        await service.setPublishBehavior(.invalidState)
+        do { _ = try await store.publishPlan(v1); XCTFail() }
+        catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .invalidState)
+        }
+        XCTAssertTrue(store.hasUnknownOutcome(slot))
+        await service.setPublishBehavior(.versionGate)
+        _ = try await store.publishPlan(v1)
+        XCTAssertFalse(store.hasUnknownOutcome(slot))
+    }
+
+    /// P1-2: a failed refresh's stale projection never
+    /// reconciles a Plan intent (superseded or legacy).
+    func testPlanReconciliationRequiresFreshRefresh()
+        async throws {
+        let service = FakePlanService()
+        let defaults = defaults()
+        let fixed = UUID()
+        let store = PlanFlowStore(
+            runner: runner(defaults), defaults: defaults,
+            service: service, generation: { fixed })
+        let v1 = FakePlanService.plan(versionId: FakePlanService.v1)
+        let slot = PlanFlowStore.Slot.publishPlan(v1)
+        await service.setPublishBehavior(.unknownOnce)
+        do { _ = try await store.publishPlan(v1); XCTFail() }
+        catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        await store.refreshPlans(teamId: FakePlanService.teamId)
+        let v2 = FakePlanService.plan(versionId: FakePlanService.v2)
+        await service.setPlans([v2])
+        await service.setTeamPlansFailure(.unknownOutcome)
+        do {
+            _ = try await store.publishPlan(v2)
+            XCTFail("stale projection must not reconcile")
+        } catch FormationFlowError.payloadMismatch {
+        }
+        XCTAssertTrue(store.hasUnknownOutcome(slot))
+        var calls = await service.publishCalls
+        XCTAssertEqual(calls, [FakePlanService.v1])
+        await service.setTeamPlansFailure(nil)
+        _ = try await store.publishPlan(v2)
+        XCTAssertFalse(store.hasUnknownOutcome(slot))
+        calls = await service.publishCalls
+        XCTAssertEqual(calls, [FakePlanService.v1, FakePlanService.v2])
+    }
+
+    func testPlanLegacyIntentSurvivesFailedRefresh()
+        async throws {
+        let service = FakePlanService()
+        let defaults = defaults()
+        struct LegacyPayload: Encodable { let planId: String }
+        let journal = MutationJournal(
+            defaults: defaults, account: accountId)
+        _ = try journal.intent(
+            "plan_publish:\(FakePlanService.planId.uuidString)",
+            LegacyPayload(planId: FakePlanService.planId.uuidString))
+        let fixed = UUID()
+        let store = PlanFlowStore(
+            runner: runner(defaults), defaults: defaults,
+            service: service, generation: { fixed })
+        let v2 = FakePlanService.plan(versionId: FakePlanService.v2)
+        await service.setPlans([v2])
+        await service.setTeamPlansFailure(.unknownOutcome)
+        do {
+            _ = try await store.publishPlan(v2)
+            XCTFail("failed refresh must preserve legacy intent")
+        } catch FormationFlowError.payloadMismatch {
+        }
+        XCTAssertNotNil(store.unknownPublishIntent(
+            planId: FakePlanService.planId))
+        await service.setTeamPlansFailure(nil)
+        _ = try await store.publishPlan(v2)
+        XCTAssertNil(store.unknownPublishIntent(
+            planId: FakePlanService.planId))
+    }
+
+    /// Multiple pending intents reconcile deterministically.
+    func testPlanMultiplePendingIntentsDeterministic()
+        async throws {
+        let service = FakePlanService()
+        let defaults = defaults()
+        struct SeedPayload: Encodable { let id: String }
+        let journal = MutationJournal(
+            defaults: defaults, account: accountId)
+        let v1 = FakePlanService.plan(versionId: FakePlanService.v1)
+        _ = try journal.intent(
+            PlanFlowStore.Slot.publishPlan(v1),
+            SeedPayload(id: FakePlanService.planId.uuidString))
+        _ = try journal.intent(
+            PlanFlowStore.Slot.approvePlan(v1),
+            SeedPayload(id: FakePlanService.planId.uuidString))
+        let fixed = UUID()
+        let store = PlanFlowStore(
+            runner: runner(defaults), defaults: defaults,
+            service: service, generation: { fixed })
+        let intents = store.unknownPublishIntents(
+            planId: FakePlanService.planId)
+        XCTAssertEqual(intents.map(\.slot),
+                       intents.map(\.slot).sorted())
+        XCTAssertEqual(intents.count, 2)
+        let v2 = FakePlanService.plan(versionId: FakePlanService.v2)
+        await service.setPlans([v2])
+        _ = try await store.publishPlan(v2)
+        XCTAssertNil(store.unknownPublishIntent(
+            planId: FakePlanService.planId))
+    }
+
+    func testPlanSessionPromotionOnMutationAndResolve()
+        async throws {
+        let service = FakePlanService()
+        let defaults = defaults()
+        let fixed = UUID()
+        let store = PlanFlowStore(
+            runner: runner(defaults), defaults: defaults,
+            service: service, generation: { fixed })
+        var promoted: [FormationFailure] = []
+        store.onSessionFailure = { promoted.append($0) }
+        await service.setPublishBehavior(.unauthenticated)
+        do {
+            _ = try await store.publishPlan(
+                FakePlanService.plan(versionId: FakePlanService.v1))
+            XCTFail()
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unauthenticated)
+        }
+        XCTAssertEqual(promoted, [.unauthenticated])
+        await service.setPlanFailure(.accountRestricted)
+        do {
+            _ = try await store.resolvePlan(id: FakePlanService.planId)
+            XCTFail()
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .accountRestricted)
+        }
+        XCTAssertEqual(promoted, [.unauthenticated, .accountRestricted])
+    }
+
+    /// P1-2/P2 reunion: failed refresh preserves the intent;
+    /// a different recorded decision is never false success.
+    func testReunionReconciliationRequiresFreshRefresh()
+        async throws {
+        let service = FakeGroupService()
+        let defaults = defaults()
+        let fixed = UUID()
+        let store = GroupFlowStore(
+            runner: runner(defaults), defaults: defaults,
+            service: service, generation: { fixed })
+        let slot = GroupFlowStore.Slot.decide(
+            FakeGroupService.proposal.id)
+        await service.setDecideBehavior(.unknownThenSucceed)
+        do {
+            _ = try await store.decideConsent(
+                proposal: FakeGroupService.proposal,
+                decision: .consent, consentWaiver: true)
+            XCTFail()
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        var moved = FakeGroupService.proposal
+        moved.termsDigest = "new-digest"
+        await service.setProposal(moved)
+        await service.setProposalFailure(.unknownOutcome)
+        do {
+            _ = try await store.decideConsent(
+                proposal: moved, decision: .consent,
+                consentWaiver: true)
+            XCTFail("stale projection must not reconcile")
+        } catch FormationFlowError.payloadMismatch {
+        }
+        XCTAssertTrue(store.hasUnknownOutcome(slot))
+        await service.setProposalFailure(nil)
+        let decided = try await store.decideConsent(
+            proposal: moved, decision: .consent, consentWaiver: true)
+        XCTAssertEqual(decided.myDecision, .consent)
+        XCTAssertFalse(store.hasUnknownOutcome(slot))
+    }
+
+    func testReunionDifferentDecisionNotFalseSuccess()
+        async throws {
+        let service = FakeGroupService()
+        let defaults = defaults()
+        let fixed = UUID()
+        let store = GroupFlowStore(
+            runner: runner(defaults), defaults: defaults,
+            service: service, generation: { fixed })
+        let slot = GroupFlowStore.Slot.decide(
+            FakeGroupService.proposal.id)
+        await service.setDecideBehavior(.unknownThenSucceed)
+        do {
+            _ = try await store.decideConsent(
+                proposal: FakeGroupService.proposal,
+                decision: .consent, consentWaiver: true)
+            XCTFail()
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        var recorded = FakeGroupService.proposal
+        recorded.termsDigest = "new-digest"
+        recorded.myDecision = .decline
+        recorded.myConsentWaiver = false
+        await service.setProposal(recorded)
+        do {
+            _ = try await store.decideConsent(
+                proposal: recorded, decision: .consent,
+                consentWaiver: true)
+            XCTFail("different decision must not report success")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .invalidState)
+        }
+        XCTAssertFalse(store.hasUnknownOutcome(slot))
+    }
+
+    /// P1-3: denial elsewhere invalidates in-flight chat.
+    func testMeetingDenialInvalidatesInFlightChat() async {
+        let service = FakeMeetingService()
+        let defaults = defaults()
+        let store = meetingStore(defaults, service)
+        await store.refreshMeetingDetail(applicationId: applicationId)
+        await store.refreshChat(applicationId: applicationId)
+        XCTAssertNotNil(store.detail(applicationId: applicationId).value)
+        XCTAssertNotNil(store.chat(applicationId: applicationId).value)
+        await service.armChatGate()
+        let inFlight = Task {
+            await store.refreshChat(applicationId: applicationId)
+        }
+        while await service.chatGateEntered == false {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        await service.setPaymentFailure(.forbidden)
+        await store.refreshPayment(applicationId: applicationId)
+        XCTAssertNil(store.chat(applicationId: applicationId).value)
+        XCTAssertNil(store.detail(applicationId: applicationId).value)
+        await service.releaseChat()
+        await inFlight.value
+        // Late chat success must not resurrect the relation.
+        XCTAssertNil(store.chat(applicationId: applicationId).value)
+        XCTAssertNil(store.detail(applicationId: applicationId).value)
+    }
+
+    func testGroupDenialEvictsProposalsAndInFlight() async {
+        let service = FakeGroupService()
+        let defaults = defaults()
+        let fixed = UUID()
+        let store = GroupFlowStore(
+            runner: runner(defaults), defaults: defaults,
+            service: service, generation: { fixed })
+        let groupId = FakeGroupService.group.id
+        let proposalId = FakeGroupService.proposal.id
+        await store.refreshGroups()
+        await store.refreshProposals(groupId: groupId)
+        await store.refreshProposal(id: proposalId)
+        XCTAssertNotNil(store.proposal(id: proposalId).value)
+        await service.armProposalGate()
+        let inFlight = Task {
+            await store.refreshProposal(id: proposalId)
+        }
+        while await service.proposalGateEntered == false {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        await service.setGroupFailure(.unavailable)
+        await store.refreshGroup(id: groupId)
+        XCTAssertNil(store.group(id: groupId).value)
+        XCTAssertNil(store.proposalList(groupId: groupId).value)
+        XCTAssertNil(store.proposal(id: proposalId).value)
+        await service.releaseProposal()
+        await inFlight.value
+        XCTAssertNil(store.proposal(id: proposalId).value)
+    }
+
+    func testRelationshipChatDenialEvictsRowAndInFlight()
+        async {
+        let service = FakeRelationshipService()
+        let defaults = defaults()
+        let fixed = UUID()
+        let store = RelationshipFlowStore(
+            runner: runner(defaults), defaults: defaults,
+            service: service, generation: { fixed })
+        let friendshipId = FakeRelationshipService.friendshipId
+        await store.refreshFriendships()
+        await store.refreshFriendship(id: friendshipId)
+        await store.refreshDirectChat(id: friendshipId)
+        XCTAssertEqual(store.friendshipList.value?.count, 1)
+        XCTAssertNotNil(store.directChat(id: friendshipId).value)
+        await service.armChatGate()
+        let inFlight = Task {
+            await store.refreshDirectChat(id: friendshipId)
+        }
+        while await service.chatGateEntered == false {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        await service.setFriendshipFailure(.unavailable)
+        await store.refreshFriendship(id: friendshipId)
+        XCTAssertEqual(store.friendshipList.value?.count, 0)
+        XCTAssertNil(store.friendshipDetail(id: friendshipId).value)
+        XCTAssertNil(store.directChat(id: friendshipId).value)
+        await service.releaseChat()
+        await inFlight.value
+        XCTAssertNil(store.directChat(id: friendshipId).value)
+
+        // Direct-chat denial alone also evicts row/detail.
+        await service.setFriendshipFailure(nil)
+        await service.setFriendships([FakeRelationshipService.friendship])
+        await store.refreshFriendships()
+        await store.refreshFriendship(id: friendshipId)
+        await store.refreshDirectChat(id: friendshipId)
+        XCTAssertEqual(store.friendshipList.value?.count, 1)
+        await service.setDirectChatFailure(.unavailable)
+        await store.refreshDirectChat(id: friendshipId)
+        XCTAssertEqual(store.friendshipList.value?.count, 0)
+        XCTAssertNil(store.friendshipDetail(id: friendshipId).value)
+        XCTAssertNil(store.directChat(id: friendshipId).value)
+    }
+
+    /// P1-4: projection reconciliation must not delete the
+    /// journal under an in-flight answer dispatch, and a
+    /// counterpart answer to my question proves nothing.
+    func testAnswerReconciliationRaceAndMineCheck()
+        async throws {
+        let meeting = FakeMeetingService()
+        let defaults = defaults()
+        let store = meetingStore(defaults, meeting)
+        let questionId = UUID()
+        let answerSlot = MeetingFlowStore.Slot
+            .answerQuestion(questionId)
+        await meeting.setQuestions([answeredQuestion(questionId)])
+        await meeting.setAnswerBehavior(.unknownOnce)
+        await meeting.armAnswerGate()
+        let dispatch = Task {
+            try await store.answerQuestion(
+                applicationId: applicationId, questionId: questionId,
+                body: "답변")
+        }
+        while await meeting.answerGateEntered == false {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        XCTAssertTrue(store.isBusy(answerSlot))
+        await store.refreshQuestions(applicationId: applicationId)
+        // Journal survives the in-flight dispatch.
+        XCTAssertTrue(MutationJournal(
+            defaults: defaults, account: accountId)
+            .pendingSlots().contains(answerSlot))
+        await meeting.releaseAnswer()
+        do {
+            _ = try await dispatch.value
+            XCTFail("unknown outcome must throw")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        XCTAssertTrue(store.hasUnknownOutcome(answerSlot))
+        // Now idle: the projected answer reconciles.
+        await store.refreshQuestions(applicationId: applicationId)
+        XCTAssertFalse(store.hasUnknownOutcome(answerSlot))
+
+        // isMine answer is not my-answer proof for a reserve.
+        let media = FakeAnswerMediaService()
+        let secondId = UUID()
+        let reserveSlot = MeetingFlowStore.Slot
+            .answerMediaReserve(secondId)
+        _ = try await store.reserveAnswerMedia(
+            applicationId: applicationId, questionId: secondId,
+            service: media)
+        await meeting.setQuestions(
+            [answeredQuestion(secondId, isMine: true)])
+        await store.refreshQuestions(applicationId: applicationId)
+        XCTAssertTrue(store.hasUnknownOutcome(reserveSlot))
+        await meeting.setQuestions([answeredQuestion(secondId)])
+        await store.refreshQuestions(applicationId: applicationId)
+        XCTAssertFalse(store.hasUnknownOutcome(reserveSlot))
+    }
+
+    /// P1-6: foreground refresh preserves page-2 cards.
+    func testDiscoveryRefreshPreservesPage2() async {
+        let service = FakePlanService()
+        let defaults = defaults()
+        let fixed = UUID()
+        let store = PlanFlowStore(
+            runner: runner(defaults), defaults: defaults,
+            service: service, generation: { fixed })
+        await service.setDiscoveryPaging(true)
+        await store.loadDiscovery(
+            basisPlanId: FakePlanService.planId, filter: .none)
+        XCTAssertEqual(store.discovery.cards.count, 1)
+        await store.loadMoreDiscovery()
+        XCTAssertEqual(store.discovery.cards.count, 2)
+        await store.refreshDiscovery()
+        XCTAssertEqual(store.discovery.cards.count, 2)
+        XCTAssertTrue(store.discovery.cards.contains {
+            $0.planId == FakePlanService.card2.planId
+        })
+        // Definitive denial clears cards and eligibility.
+        await service.setDiscoveryFailure(.forbidden)
+        await store.refreshDiscovery()
+        XCTAssertEqual(store.discovery.cards.count, 0)
+        XCTAssertNil(store.discovery.eligibility)
+        XCTAssertEqual(store.discovery.failure, .forbidden)
+    }
+
+    func testInboxMarkReadRetry() async {
+        let event = InboxEvent(
+            eventId: UUID(), eventType: "group.retained",
+            destinationKind: .group, destinationId: UUID(),
+            createdAt: Date(), readAt: nil)
+        let service = FakeInboxService(events: [event])
+        await service.setMarkReadFailures(1)
+        let store = InboxStore(service: service)
+        await store.load()
+        let confirmed = await store.markRead(event)
+        XCTAssertFalse(confirmed)
+        XCTAssertTrue(store.markReadFailed)
+        XCTAssertEqual(store.unreadCount, 1)
+        // Reload alone does not clear the failure.
+        await store.load()
+        XCTAssertTrue(store.markReadFailed)
+        await store.retryMarkRead()
+        XCTAssertFalse(store.markReadFailed)
+        XCTAssertEqual(store.unreadCount, 0)
+        let calls = await service.markReadCalls
+        XCTAssertEqual(calls, 2)
+    }
+
+    func testInterestOpponentFallback() {
+        let participants = [
+            MeetingParticipant(ref: "me", nickname: "나",
+                               attendedAt: nil),
+            MeetingParticipant(ref: "opponent_a", nickname: "지민",
+                               attendedAt: nil),
+            MeetingParticipant(ref: "opponent_b", nickname: nil,
+                               attendedAt: nil),
+        ]
+        let resolved = RelationshipOpponent.resolve(
+            live: [], participants: participants,
+            interests: [], afterRequests: [])
+        XCTAssertEqual(resolved.map(\.slot), ["a", "b"])
+        XCTAssertEqual(resolved.first?.nickname, "지민")
+        let fromInterest = RelationshipOpponent.resolve(
+            live: [], participants: [],
+            interests: [MeetingInterest(
+                id: UUID(), direction: .received,
+                counterpartRef: "opponent_b",
+                counterpartSlot: "b", counterpartNickname: "민서",
+                status: .sent, mutual: false, createdAt: Date())],
+            afterRequests: [])
+        XCTAssertEqual(fromInterest.map(\.slot), ["b"])
+        let live = [RelationshipOpponent(slot: "a", nickname: "지민")]
+        XCTAssertEqual(RelationshipOpponent.resolve(
+            live: live, participants: participants,
+            interests: [], afterRequests: []), live)
+    }
+
 }
 
 // MARK: - Fakes
@@ -920,7 +1430,10 @@ private actor FakeRelationshipService: RelationshipService {
         lastMessage: nil)
     private var interestsFailure: FormationFailure?
     private var friendshipFailure: FormationFailure?
+    private var directChatFailure: FormationFailure?
     private var friendshipList: [FriendshipSummary] = [friendship]
+    private var chatGateArmed = false
+    private(set) var chatGateEntered = false
 
     func setInterestsFailure(_ failure: FormationFailure?) {
         interestsFailure = failure
@@ -930,6 +1443,13 @@ private actor FakeRelationshipService: RelationshipService {
     }
     func setFriendships(_ value: [FriendshipSummary]) {
         friendshipList = value
+    }
+    func setDirectChatFailure(_ failure: FormationFailure?) {
+        directChatFailure = failure
+    }
+    func armChatGate() { chatGateArmed = true }
+    func releaseChat() {
+        chatGateArmed = false
     }
 
     func interests(applicationId: UUID) async throws
@@ -952,8 +1472,18 @@ private actor FakeRelationshipService: RelationshipService {
     }
     func directChat(friendshipId: UUID) async throws
         -> FriendshipChat {
-        FriendshipChat(
-            messages: [], status: .active,
+        if chatGateArmed {
+            chatGateEntered = true
+            while chatGateArmed {
+                try? await Task.sleep(nanoseconds: 1_000_000)
+            }
+        }
+        if let directChatFailure { throw directChatFailure }
+        return FriendshipChat(
+            messages: [DirectChatMessage(
+                id: UUID(), isMine: false, body: "안녕",
+                status: "sent", createdAt: Date())],
+            status: .active,
             contactExchange: ContactExchangeState(
                 myConsent: false, mutualConsent: false))
     }
@@ -1024,6 +1554,10 @@ private actor FakeGroupService: GroupService {
     }
     private var groupList: [MeetingGroup] = [group]
     private var groupsFailure: FormationFailure?
+    private var groupFailure: FormationFailure?
+    private var proposalFailure: FormationFailure?
+    private var proposalGateArmed = false
+    private(set) var proposalGateEntered = false
     private var currentProposal = proposal
     private var decideBehavior: DecideBehavior = .succeed
     private var decideCalls = 0
@@ -1039,19 +1573,39 @@ private actor FakeGroupService: GroupService {
         decideBehavior = behavior
         decideCalls = 0
     }
+    func setGroupFailure(_ failure: FormationFailure?) {
+        groupFailure = failure
+    }
+    func setProposalFailure(_ failure: FormationFailure?) {
+        proposalFailure = failure
+    }
+    func armProposalGate() { proposalGateArmed = true }
+    func releaseProposal() {
+        proposalGateArmed = false
+    }
 
     func groups() async throws -> [MeetingGroup] {
         if let groupsFailure { throw groupsFailure }
         return groupList
     }
-    func group(id: UUID) async throws -> MeetingGroup { Self.group }
+    func group(id: UUID) async throws -> MeetingGroup {
+        if let groupFailure { throw groupFailure }
+        return Self.group
+    }
     func groupForApplication(applicationId: UUID) async throws
         -> MeetingGroup { Self.group }
     func proposals(groupId: UUID) async throws -> [ReunionProposal] {
         [currentProposal]
     }
     func proposal(id: UUID) async throws -> ReunionProposal {
-        currentProposal
+        if proposalGateArmed {
+            proposalGateEntered = true
+            while proposalGateArmed {
+                try? await Task.sleep(nanoseconds: 1_000_000)
+            }
+        }
+        if let proposalFailure { throw proposalFailure }
+        return currentProposal
     }
     func decideConsent(proposalId: UUID,
                        decision: ReunionConsentDecision,
@@ -1097,6 +1651,11 @@ private actor FakeGroupService: GroupService {
 
 private actor FakeMeetingService: MeetingService {
     private var chatFailure: FormationFailure?
+    private var paymentFailure: FormationFailure?
+    private var chatGateArmed = false
+    private(set) var chatGateEntered = false
+    private var answerGateArmed = false
+    private(set) var answerGateEntered = false
     private var answerUnknownOnce = false
     private var questionList: [MeetingQuestion] = []
     private var counterparts: [CounterpartAttendance] = []
@@ -1107,6 +1666,17 @@ private actor FakeMeetingService: MeetingService {
 
     func setChatFailure(_ failure: FormationFailure?) {
         chatFailure = failure
+    }
+    func setPaymentFailure(_ failure: FormationFailure?) {
+        paymentFailure = failure
+    }
+    func armChatGate() { chatGateArmed = true }
+    func releaseChat() {
+        chatGateArmed = false
+    }
+    func armAnswerGate() { answerGateArmed = true }
+    func releaseAnswer() {
+        answerGateArmed = false
     }
     enum AnswerBehavior { case succeed, unknownOnce }
     func setAnswerBehavior(_ behavior: AnswerBehavior) {
@@ -1128,7 +1698,8 @@ private actor FakeMeetingService: MeetingService {
 
     func paymentStatus(applicationId: UUID) async throws
         -> PaymentStatus {
-        PaymentStatus(
+        if let paymentFailure { throw paymentFailure }
+        return PaymentStatus(
             applicationId: applicationId, applicationStatus: .completed,
             reservationState: nil, amountKRW: 10_000, currency: "KRW",
             myObligation: nil, paidCount: 4, totalCount: 4,
@@ -1142,6 +1713,12 @@ private actor FakeMeetingService: MeetingService {
     }
     func chat(applicationId: UUID, cursor: String?) async throws
         -> ChatList {
+        if chatGateArmed {
+            chatGateEntered = true
+            while chatGateArmed {
+                try? await Task.sleep(nanoseconds: 1_000_000)
+            }
+        }
         if let chatFailure { throw chatFailure }
         return ChatList(messages: [], opensAt: nil, closesAt: nil,
                         readUntil: nil, canSend: false, canRead: true)
@@ -1158,6 +1735,12 @@ private actor FakeMeetingService: MeetingService {
                         idempotencyKey: UUID) async throws
         -> MeetingQuestion {
         answerCalls.append((kind, body, mediaRef))
+        if answerGateArmed {
+            answerGateEntered = true
+            while answerGateArmed {
+                try? await Task.sleep(nanoseconds: 1_000_000)
+            }
+        }
         if answerUnknownOnce {
             answerUnknownOnce = false
             throw FormationFailure.unknownOutcome
@@ -1175,7 +1758,19 @@ private actor FakeMeetingService: MeetingService {
         throw FormationFailure.generic
     }
     func meetingDetail(applicationId: UUID) async throws
-        -> MeetingDetail { try fail() }
+        -> MeetingDetail {
+        MeetingDetail(
+            applicationId: applicationId, status: .completed,
+            startsAt: Date(), endsAt: Date().addingTimeInterval(3600),
+            chatOpensAt: Date(), chatClosesAt: Date(),
+            chatState: .closed, venue: nil, pendingVenue: nil,
+            participants: [
+                MeetingParticipant(ref: "opponent_a",
+                                   nickname: "지민", attendedAt: nil),
+                MeetingParticipant(ref: "opponent_b",
+                                   nickname: "민서", attendedAt: nil),
+            ], revision: 1)
+    }
     func setVenue(applicationId: UUID, label: String,
                   latitude: Double, longitude: Double,
                   idempotencyKey: UUID) async throws
@@ -1297,12 +1892,30 @@ private actor FakePlanService: PlanService {
             regionLabel: "마포구", activityTitles: ["식사"],
             depositAmountKRW: 10_000, digest: "digest"))
 
-    enum PublishBehavior { case succeed, unknownOnce, versionGate }
+    static let card2 = DiscoveryCard(
+        planId: UUID(
+            uuidString: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")!,
+        teamName: "둘째 팀", teamIntro: nil,
+        members: card.members,
+        activityCodes: ["meal"], activityTitles: ["식사"],
+        startsAt: Date().addingTimeInterval(86_400),
+        endsAt: Date().addingTimeInterval(86_400 + 3 * 3600),
+        regionLabel: "마포구", termsPreview: card.termsPreview)
+
+    enum PublishBehavior {
+        case succeed, unknownOnce, versionGate, invalidState
+        case unauthenticated
+    }
     private var plans: [PlanSummary] = [plan(versionId: v1)]
     private var publishBehavior: PublishBehavior = .succeed
     private var applicationFailure: FormationFailure?
     private var discoveryFailure: FormationFailure?
+    private var teamPlansFailure: FormationFailure?
+    private var planFailure: FormationFailure?
+    private var discoveryPaging = false
     private(set) var photoCalls = 0
+    private(set) var publishCalls: [UUID] = []
+    private(set) var approveCalls: [UUID] = []
 
     func setPlans(_ value: [PlanSummary]) { plans = value }
     func setPublishBehavior(_ behavior: PublishBehavior) {
@@ -1314,26 +1927,46 @@ private actor FakePlanService: PlanService {
     func setDiscoveryFailure(_ failure: FormationFailure?) {
         discoveryFailure = failure
     }
+    func setTeamPlansFailure(_ failure: FormationFailure?) {
+        teamPlansFailure = failure
+    }
+    func setPlanFailure(_ failure: FormationFailure?) {
+        planFailure = failure
+    }
+    func setDiscoveryPaging(_ value: Bool) {
+        discoveryPaging = value
+    }
 
     func teamPlans(teamId: UUID) async throws -> TeamPlanList {
-        TeamPlanList(plans: plans, publishedCount: 0,
+        if let teamPlansFailure { throw teamPlansFailure }
+        return TeamPlanList(plans: plans, publishedCount: 0,
                      publishedLimit: 3, genderOptions: [],
                      activitySuggestions: [])
     }
     func plan(id: UUID) async throws -> PlanSummary {
-        plans.first { $0.id == id } ?? Self.plan(versionId: Self.v1)
+        if let planFailure { throw planFailure }
+        return plans.first { $0.id == id }
+            ?? Self.plan(versionId: Self.v1)
     }
     func publishPlan(planId: UUID, versionId: UUID,
                      idempotencyKey: UUID) async throws -> PlanSummary {
+        publishCalls.append(versionId)
         switch publishBehavior {
         case .unknownOnce:
             publishBehavior = .versionGate
             throw FormationFailure.unknownOutcome
         case .versionGate:
+            // Server contract (.018 plan_publish): receipt
+            // lookup first, stale version is INVALID_STATE,
+            // never VERSION_CONFLICT.
             guard plans.first(where: { $0.id == planId })?
                 .versionId == versionId else {
-                throw FormationFailure.versionConflict
+                throw FormationFailure.invalidState
             }
+        case .invalidState:
+            throw FormationFailure.invalidState
+        case .unauthenticated:
+            throw FormationFailure.unauthenticated
         case .succeed:
             break
         }
@@ -1347,6 +1980,13 @@ private actor FakePlanService: PlanService {
     func discovery(basisPlanId: UUID, filter: DiscoveryFilter,
                    cursor: String?) async throws -> DiscoveryPage {
         if let discoveryFailure { throw discoveryFailure }
+        if discoveryPaging {
+            return cursor == nil
+                ? DiscoveryPage(cards: [Self.card],
+                                nextCursor: "page2")
+                : DiscoveryPage(cards: [Self.card2],
+                                nextCursor: nil)
+        }
         return DiscoveryPage(cards: [Self.card], nextCursor: nil)
     }
     func application(id: UUID) async throws -> ApplicationDetail {
@@ -1380,7 +2020,20 @@ private actor FakePlanService: PlanService {
         -> PlanSummary { try fail() }
     func approvePlan(planId: UUID, versionId: UUID,
                      idempotencyKey: UUID) async throws
-        -> PlanSummary { try fail() }
+        -> PlanSummary {
+        approveCalls.append(versionId)
+        // Same .018 contract as publish: stale = INVALID_STATE.
+        guard plans.first(where: { $0.id == planId })?
+            .versionId == versionId else {
+            throw FormationFailure.invalidState
+        }
+        var approved = plans.first { $0.id == planId }
+            ?? Self.plan(versionId: versionId)
+        approved.status = .published
+        approved.versionId = versionId
+        plans = [approved]
+        return approved
+    }
     func pausePlan(planId: UUID, idempotencyKey: UUID) async throws
         -> PlanSummary { try fail() }
     func closePlan(planId: UUID, idempotencyKey: UUID) async throws
@@ -1404,7 +2057,18 @@ private actor FakePlanService: PlanService {
 
 private actor FakeInboxService: InboxService {
     private let stored: [InboxEvent]
+    private var markReadFailures = 0
+    private(set) var markReadCalls = 0
     init(events: [InboxEvent]) { stored = events }
+    func setMarkReadFailures(_ value: Int) {
+        markReadFailures = value
+    }
     func list(limit: Int?) async throws -> [InboxEvent] { stored }
-    func markRead(eventId: UUID) async throws {}
+    func markRead(eventId: UUID) async throws {
+        markReadCalls += 1
+        if markReadFailures > 0 {
+            markReadFailures -= 1
+            throw FormationFailure.unknownOutcome
+        }
+    }
 }

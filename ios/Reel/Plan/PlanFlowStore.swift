@@ -241,11 +241,22 @@ final class PlanFlowStore {
         }
         let epoch = generation()
         let service = self.service
-        return try await runner.performMutation(
-            slot: slot, payload: payload,
-            isEpochCurrent: { [generation = self.generation] in generation() == epoch }
-        ) { key in
-            try await operation(service, key)
+        do {
+            return try await runner.performMutation(
+                slot: slot, payload: payload,
+                isEpochCurrent: { [generation = self.generation] in
+                    generation() == epoch }
+            ) { key in
+                try await operation(service, key)
+            }
+        } catch {
+            // Session failure on a mutation routes home like
+            // one on a read (current epoch only).
+            let failure = FormationFailure(error)
+            if generation() == epoch, failure.isSessionFailure {
+                onSessionFailure?(failure)
+            }
+            throw error
         }
     }
 
@@ -255,7 +266,12 @@ final class PlanFlowStore {
         planLists[teamId] ?? Section()
     }
 
-    func refreshPlans(teamId: UUID) async {
+    /// Returns true only when a fresh projection was applied.
+    /// Journal reconciliation may use the projection as proof
+    /// only then; a failed refresh leaves a stale projection
+    /// that proves nothing (independent review P1-2).
+    @discardableResult
+    func refreshPlans(teamId: UUID) async -> Bool {
         let epoch = generation()
         let sequence = (planSequences[teamId] ?? 0) + 1
         planSequences[teamId] = sequence
@@ -264,10 +280,11 @@ final class PlanFlowStore {
         planLists[teamId] = section
         do {
             let list = try await service.teamPlans(teamId: teamId)
-            guard generation() == epoch, planSequences[teamId] == sequence else { return }
+            guard generation() == epoch, planSequences[teamId] == sequence else { return false }
             planLists[teamId] = Section(value: list, failure: nil, isLoading: false)
+            return true
         } catch {
-            guard generation() == epoch, planSequences[teamId] == sequence else { return }
+            guard generation() == epoch, planSequences[teamId] == sequence else { return false }
             let failure = FormationFailure(error)
             var failed = planLists[teamId] ?? Section()
             if failure.isDefinitiveDenial { failed.value = nil }
@@ -275,6 +292,7 @@ final class PlanFlowStore {
             failed.isLoading = false
             planLists[teamId] = failed
             noteFailure(failure)
+            return false
         }
     }
 
@@ -325,32 +343,35 @@ final class PlanFlowStore {
     }
 
     /// Publish/approve with old-version deadlock
-    /// reconciliation (Sprint 3.5). An unfinished intent for
-    /// a superseded version (or a legacy version-less intent)
+    /// reconciliation (Sprint 3.5, review P1-1/P1-2).
+    /// Server contract (.018 plan_publish/plan_approve):
+    /// receipt lookup precedes the version check, and a
+    /// stale displayed version is rejected INVALID_STATE
+    /// (not VERSION_CONFLICT). An unfinished intent for a
+    /// superseded version (or a legacy version-less intent)
     /// must not block approving the version now displayed
-    /// forever:
-    /// - same-version retry rejected with VERSION_CONFLICT
-    ///   after the projection shows the version moved: the
-    ///   server consults the idempotency receipt before the
-    ///   version check, so the rejection proves the original
-    ///   dispatch did not commit — finish it and surface the
-    ///   conflict so the user re-checks the current version;
+    /// forever, and must never be silently re-bound:
+    /// - same-version retry rejected INVALID_STATE /
+    ///   VERSION_CONFLICT: only a successful fresh refresh
+    ///   proving the current version moved past the intent
+    ///   version finishes the journal (the rejection after
+    ///   receipt lookup proves the original did not commit
+    ///   for that version); the user then re-checks the
+    ///   shown new conditions and taps explicitly. Any
+    ///   other INVALID_STATE (same version: already
+    ///   published, ended, expired window) retains the
+    ///   unfinished intent fail-closed;
     /// - a fresh tap on the displayed version while another
-    ///   version's intent is unfinished: refresh first; if
-    ///   the projection's version is the displayed one (the
-    ///   old intent's version is superseded) or has moved
-    ///   past both, the old intent is inapplicable — finish
-    ///   it, then dispatch only the displayed version (or
-    ///   surface VERSION_CONFLICT if the projection moved
-    ///   past what the user saw; never approve unseen terms);
-    /// - legacy version-less intent: it cannot be replayed
-    ///   (no version identity), so after a refresh confirms
-    ///   the Plan, finish it and surface VERSION_CONFLICT;
-    ///   the next explicit tap approves the displayed
-    ///   version as a fresh intent. Publish/approve are
-    ///   server state transitions, so a legacy intent that
-    ///   had committed is already reflected in the refreshed
-    ///   projection the user re-checks.
+    ///   version's intent is unfinished: refresh first and
+    ///   require success; intents whose version the fresh
+    ///   projection proves superseded (or legacy unbound
+    ///   intents, which cannot be replayed) finish, then
+    ///   only the displayed version dispatches. If the
+    ///   projection moved past what the user saw, surface
+    ///   VERSION_CONFLICT — never approve unseen terms;
+    /// - a failed refresh proves nothing: the stale
+    ///   projection is never reconciliation evidence and
+    ///   every unfinished intent is preserved.
     private func publishOrApprove(
         _ plan: PlanSummary, isApprove: Bool
     ) async throws -> PlanSummary {
@@ -358,19 +379,26 @@ final class PlanFlowStore {
             : Slot.publishPlan(plan)
         let pending = unknownPublishIntent(planId: plan.id)
         if let pending, pending.slot != slot {
-            await refreshPlans(teamId: plan.teamId)
-            let current = planList(teamId: plan.teamId).value?
-                .plans.first { $0.id == plan.id }
-            guard let current else {
-                throw FormationFlowError.payloadMismatch
+            guard await refreshPlans(teamId: plan.teamId),
+                  let current = planList(teamId: plan.teamId).value?
+                    .plans.first(where: { $0.id == plan.id })
+            else { throw FormationFlowError.payloadMismatch }
+            // Finish every unfinished intent the fresh
+            // projection proves superseded/inapplicable, in
+            // deterministic slot order (multiple pending
+            // intents must not reconcile nondeterministically).
+            for intent in unknownPublishIntents(planId: plan.id)
+            where intent.slot != slot
+                && (intent.versionId == nil
+                    || intent.versionId != current.versionId) {
+                runner.reconcileIntent(slot: intent.slot)
             }
-            // The unfinished intent binds another version (or
-            // a legacy unbound version) than the projection's
-            // current one: superseded/inapplicable.
-            if pending.versionId == nil
-                || pending.versionId != current.versionId {
-                runner.reconcileIntent(slot: pending.slot)
-                syncUnknownSlots()
+            syncUnknownSlots()
+            // A remaining other-action intent for the current
+            // version still blocks a new-key dispatch.
+            if let remaining = unknownPublishIntent(planId: plan.id),
+               remaining.slot != slot {
+                throw FormationFlowError.payloadMismatch
             }
             guard current.versionId == plan.versionId,
                   plan.versionId != nil else {
@@ -378,13 +406,19 @@ final class PlanFlowStore {
             }
         } else if let pending, pending.versionId == nil {
             // Legacy intent replayed through its own slot: no
-            // version to dispatch. Refresh, finish it, and ask
-            // the user to re-check the current version.
-            await refreshPlans(teamId: plan.teamId)
-            guard planList(teamId: plan.teamId).value?
-                .plans.contains(where: { $0.id == plan.id }) == true
+            // version to dispatch. Only a successful fresh
+            // refresh confirming the Plan finishes it; then
+            // the user re-checks the current version and the
+            // next explicit tap is a fresh intent.
+            guard await refreshPlans(teamId: plan.teamId),
+                  planList(teamId: plan.teamId).value?
+                    .plans.contains(where: { $0.id == plan.id })
+                    == true
             else { throw FormationFlowError.payloadMismatch }
-            runner.reconcileIntent(slot: pending.slot)
+            for intent in unknownPublishIntents(planId: plan.id)
+            where intent.versionId == nil {
+                runner.reconcileIntent(slot: intent.slot)
+            }
             syncUnknownSlots()
             throw FormationFailure.versionConflict
         }
@@ -407,15 +441,25 @@ final class PlanFlowStore {
                     idempotencyKey: key)
             }
         } catch let failure as FormationFailure
-            where failure == .versionConflict && wasUnfinished {
-            await refreshPlans(teamId: plan.teamId)
-            let currentVersionId = planList(teamId: plan.teamId)
-                .value?.plans.first { $0.id == plan.id }?.versionId
-            if currentVersionId != versionId {
+            where failure == .versionConflict
+                || failure == .invalidState {
+            // Stale-version proof requires a successful fresh
+            // projection whose version differs from the
+            // dispatched one. Without it, an unfinished
+            // intent is retained and the original failure
+            // surfaces unchanged.
+            guard await refreshPlans(teamId: plan.teamId),
+                  let current = planList(teamId: plan.teamId)
+                    .value?.plans.first(where: { $0.id == plan.id }),
+                  current.versionId != versionId
+            else { throw failure }
+            if wasUnfinished {
                 runner.reconcileIntent(slot: slot)
                 syncUnknownSlots()
             }
-            throw failure
+            // Conditions changed after display: ask the user
+            // to re-check the shown new version explicitly.
+            throw FormationFailure.versionConflict
         }
     }
 
@@ -451,14 +495,22 @@ final class PlanFlowStore {
     /// can only end by receipt replay/reconciliation of the
     /// original intent, never by re-binding it to the version
     /// displayed now, which the user may never have approved.
-    func unknownPublishIntent(planId: UUID)
-        -> (slot: String, isApprove: Bool, versionId: UUID?)? {
-        for slot in unknownSlots {
-            if let parsed = Self.parsePublishIntentSlot(slot, planId: planId) {
-                return (slot, parsed.isApprove, parsed.versionId)
+    /// All unfinished publish/approve intents for this Plan
+    /// in deterministic slot order; Set iteration order must
+    /// never decide which intent the UI binds to.
+    func unknownPublishIntents(planId: UUID)
+        -> [(slot: String, isApprove: Bool, versionId: UUID?)] {
+        unknownSlots.sorted().compactMap { slot in
+            Self.parsePublishIntentSlot(slot, planId: planId).map {
+                (slot: slot, isApprove: $0.isApprove,
+                 versionId: $0.versionId)
             }
         }
-        return nil
+    }
+
+    func unknownPublishIntent(planId: UUID)
+        -> (slot: String, isApprove: Bool, versionId: UUID?)? {
+        unknownPublishIntents(planId: planId).first
     }
 
     /// Parses a publish/approve journal slot for `planId`:
@@ -571,7 +623,13 @@ final class PlanFlowStore {
                 // the very cursor that just failed, pagination
                 // would loop restart->same cursor forever, so it
                 // stops here instead.
-                discovery.cards = page.cards
+                let refreshedIds = Set(page.cards.map(\.planId))
+                let extras = discovery.cards.filter {
+                    !refreshedIds.contains($0.planId)
+                }
+                discovery.cards = page.cards + extras
+                // Dedup on append makes the new epoch's
+                // cursor safe to keep despite preserved extras.
                 discovery.nextCursor = page.nextCursor == cursor
                     ? nil : page.nextCursor
             } else {
@@ -589,6 +647,7 @@ final class PlanFlowStore {
             if failure.isDefinitiveDenial {
                 discovery.cards = []
                 discovery.nextCursor = nil
+                discovery.eligibility = nil
                 reconcilePhotoCache()
             }
             // Transient failure keeps already-loaded cards;
@@ -619,8 +678,21 @@ final class PlanFlowStore {
                 basisPlanId: basisPlanId, filter: filter, cursor: nil)
             guard generation() == epoch,
                   discoverySequence == sequence else { return }
-            discovery.cards = page.cards
-            discovery.nextCursor = page.nextCursor
+            // Merge the refreshed first page with cards
+            // accumulated from later pages (review P1-6):
+            // replacing with page 1 alone made an open
+            // page-2 profile falsely "gone" and blocked its
+            // application. The pagination cursor of the
+            // accumulated epoch is kept while extras remain;
+            // loadMore's restarted-epoch handling covers a
+            // cursor the server no longer accepts.
+            let refreshedIds = Set(page.cards.map(\.planId))
+            let extras = discovery.cards.filter {
+                !refreshedIds.contains($0.planId)
+            }
+            discovery.cards = page.cards + extras
+            discovery.nextCursor = extras.isEmpty
+                ? page.nextCursor : discovery.nextCursor
             discovery.eligibility = page.eligibility
             discovery.failure = nil
             discovery.isLoading = false
@@ -633,6 +705,7 @@ final class PlanFlowStore {
             if failure.isDefinitiveDenial {
                 discovery.cards = []
                 discovery.nextCursor = nil
+                discovery.eligibility = nil
                 reconcilePhotoCache()
             }
             discovery.failure = failure
@@ -803,7 +876,16 @@ final class PlanFlowStore {
 
     /// Inbox destination resolution: Plan identity -> owning team.
     func resolvePlan(id: UUID) async throws -> PlanSummary {
-        try await service.plan(id: id)
+        let epoch = generation()
+        do {
+            return try await service.plan(id: id)
+        } catch {
+            let failure = FormationFailure(error)
+            if generation() == epoch, failure.isSessionFailure {
+                onSessionFailure?(failure)
+            }
+            throw failure
+        }
     }
 
     // MARK: Application reads

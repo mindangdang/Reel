@@ -253,13 +253,20 @@ struct ServerQuestionListView: View {
                               systemImage: "photo")
                             .font(.subheadline.weight(.semibold))
                     }
+                    // Payload lock: while a reserve (or an
+                    // answer intent) is retained, changing the
+                    // picked photo would upload different bytes
+                    // under the immutable reservation and
+                    // deadlock on conflict. The picker unlocks
+                    // only via confirmed outcome or explicit
+                    // abandonment above (review P2).
                     .disabled(sharingPhoto.contains(question.id)
-                              || (flow.hasUnknownOutcome(
+                              || flow.hasUnknownOutcome(
                                     MeetingFlowStore.Slot
                                         .answerQuestion(question.id))
-                                  && !flow.hasUnknownOutcome(
+                              || flow.hasUnknownOutcome(
                                     MeetingFlowStore.Slot
-                                        .answerMediaReserve(question.id))))
+                                        .answerMediaReserve(question.id)))
                     if pickedPhotos[question.id] != nil {
                         OnboardingPrimaryButton(
                             title: tr("사진 답변 보내기"),

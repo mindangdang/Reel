@@ -206,6 +206,18 @@ final class FormationFlowStore {
         unknownSlots = home.mutations.unknownOutcomeSlots
     }
 
+    /// Session-level read failure promotion (review P2):
+    /// condition/safety reads route home like child-store
+    /// reads instead of leaving a dead screen. Only the
+    /// current session epoch may promote.
+    private func noteSessionFailure(
+        _ failure: FormationFailure, epoch: UUID
+    ) {
+        guard let home, home.flowGeneration == epoch,
+              failure.isSessionFailure else { return }
+        home.noteChildSessionFailure(failure)
+    }
+
     // MARK: Waiting restore (accepter)
 
     var knownWaitingCount: Int { waitingAcceptances.count }
@@ -844,12 +856,14 @@ final class FormationFlowStore {
                 conditionLoadedTeams.remove(teamId)
             }
             conditionFailure[teamId] = failure
+            noteSessionFailure(failure, epoch: epoch)
             throw failure
         } catch {
             let failure = FormationFailure(error)
             if home.flowGeneration == epoch,
                conditionSequence[teamId] == sequence {
                 conditionFailure[teamId] = failure
+                noteSessionFailure(failure, epoch: epoch)
             }
             throw failure
         }
@@ -1063,7 +1077,9 @@ final class FormationFlowStore {
         } catch {
             guard home.flowGeneration == epoch, safetySequence == sequence
             else { return }
-            safetyFailure = FormationFailure(error)
+            let failure = FormationFailure(error)
+            safetyFailure = failure
+            noteSessionFailure(failure, epoch: epoch)
         }
     }
 

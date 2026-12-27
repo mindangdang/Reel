@@ -173,6 +173,14 @@ final class MeetingFlowStore {
             questionLists[applicationId] = Section(failure: failure)
             chats[applicationId] = Section(failure: failure)
             attendances[applicationId] = Section(failure: failure)
+            // Invalidate in-flight reads of every cleared
+            // section (review P1-3): a late success
+            // dispatched before the denial must not
+            // resurrect a revoked section.
+            for key in ["detail", "payment", "questions",
+                        "chat", "attendance"] {
+                sequences["\(key):\(applicationId)", default: 0] += 1
+            }
         }
         section.failure = failure
         section.isLoading = false
@@ -332,10 +340,22 @@ final class MeetingFlowStore {
             // per question), even if the answer intent itself
             // already finished and only the reserve was left
             // behind by a crash between the two finishes.
-            for question in value.questions where question.answer != nil {
+            for question in value.questions
+            where question.answer != nil && !question.isMine {
+                // Only a question addressed to me can carry
+                // my answer; a counterpart's answer to my
+                // question is never reconciliation proof.
                 let answerSlot = Slot.answerQuestion(question.id)
                 let reserveSlot = Slot.answerMediaReserve(question.id)
-                if hasUnknownOutcome(answerSlot)
+                // Never reconcile under an in-flight dispatch
+                // (review P1-4): deleting the journal mid-
+                // dispatch would leave the unknown mark
+                // without its key, so a retry would re-key
+                // and ANSWER_ALREADY_EXISTS would surface as
+                // definitive failure. The dispatch completion
+                // (or the next refresh) reconciles instead.
+                if !isBusy(answerSlot), !isBusy(reserveSlot),
+                   hasUnknownOutcome(answerSlot)
                     || hasUnknownOutcome(reserveSlot) {
                     runner.reconcileIntent(slot: answerSlot)
                     runner.reconcileIntent(slot: reserveSlot)
@@ -689,7 +709,8 @@ final class MeetingFlowStore {
         else { return false }
         return !questionLists.values.contains { section in
             section.value?.questions.contains {
-                $0.id == questionId && $0.answer != nil
+                $0.id == questionId && !$0.isMine
+                    && $0.answer != nil
             } == true
         }
     }
