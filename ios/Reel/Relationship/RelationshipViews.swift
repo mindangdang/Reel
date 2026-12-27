@@ -23,28 +23,15 @@ struct RelationshipOpponent: Identifiable, Equatable, Sendable {
 
 // MARK: - Entry wrappers (integrator hooks)
 //
-// These own a RelationshipFlowStore bound to the home
-// store's runner/defaults/api/session generation, so the
-// integrator only adds a NavigationLink. The durable home
-// is a `relationshipFlow` child store on
-// FormationHomeStore (like meetingFlow, plus a purge line);
-// until that common-file edit lands, each entry owns its
-// store and state is not shared between entries.
+// S3-F: entries share the home store's `relationshipFlow`
+// child store (like meetingFlow, plus a purge line), so
+// state is shared between entries.
 
 struct RelationshipInterestEntryView: View {
     let home: FormationHomeStore
     let applicationId: UUID
-    @State private var flow: RelationshipFlowStore
 
-    @MainActor
-    init(home: FormationHomeStore, applicationId: UUID) {
-        self.home = home
-        self.applicationId = applicationId
-        _flow = State(initialValue: RelationshipFlowStore(
-            runner: home.runner, defaults: home.defaults,
-            service: ServerRelationshipService(api: home.api),
-            generation: { home.flowGeneration }))
-    }
+    private var flow: RelationshipFlowStore { home.relationshipFlow }
 
     private var opponents: [RelationshipOpponent] {
         (home.planFlow.applicationDetails[applicationId]?
@@ -70,16 +57,8 @@ struct RelationshipInterestEntryView: View {
 
 struct FriendshipListEntryView: View {
     let home: FormationHomeStore
-    @State private var flow: RelationshipFlowStore
 
-    @MainActor
-    init(home: FormationHomeStore) {
-        self.home = home
-        _flow = State(initialValue: RelationshipFlowStore(
-            runner: home.runner, defaults: home.defaults,
-            service: ServerRelationshipService(api: home.api),
-            generation: { home.flowGeneration }))
-    }
+    private var flow: RelationshipFlowStore { home.relationshipFlow }
 
     var body: some View {
         FriendshipListView(flow: flow)
