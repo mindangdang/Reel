@@ -799,4 +799,199 @@ check('media: block revokes read and closes pair notices', () => {
   assert.ok(!inboxTypes(N.away.a).includes('question.received'));
 });
 
+
+// --- .031 receipt-replay reauthorization (media/answer) ------
+// A same-key retry must obey CURRENT authorization: after an
+// account restriction or a pair block, the stored success DTO
+// (media reservation, answer body) must not be returned again.
+// The error is exactly the one a new key gets in that state;
+// the receipt row is preserved, so replay succeeds again once
+// authorization is restored, with no duplicate side effects.
+const receiptCount031 = (account, action, key) => scalar(
+  `select count(*) from reel_private.receipt
+   where principal_id = ${uuid(account.id)}
+     and action = '${action}'
+     and idempotency_key = ${uuid(key)}`);
+const restrict031 = (account, state) => sql(
+  `update reel_private.user_account
+   set account_state = '${state}'
+   where id = ${uuid(account.id)}`);
+
+check('.031 reserve/answer replay reauthorized (restriction)',
+  () => {
+  const N = confirmedMeeting();
+  const q = mCall(N.home.a, 'meeting_question_send',
+    `${uuid(N.appId)}, 'a', '오늘 뭐 하셨어요?', ${uuid(randomUUID())}`)
+    .question;
+  const reserveKey = randomUUID();
+  const media = reserve(N.away.a, N.appId, q.questionId,
+    reserveKey);
+  assert.equal(reserve(N.away.a, N.appId, q.questionId,
+    reserveKey).mediaId, media.mediaId);
+  const answerKey = randomUUID();
+  const answered = mCall(N.away.a, 'meeting_answer_send',
+    `${uuid(N.appId)}, ${uuid(q.questionId)}, 'text', ` +
+    `'산책했어요', null, ${uuid(answerKey)}`);
+  assert.ok(answered.question.answer.answerId);
+  assert.equal(mCall(N.away.a, 'meeting_answer_send',
+    `${uuid(N.appId)}, ${uuid(q.questionId)}, 'text', ` +
+    `'산책했어요', null, ${uuid(answerKey)}`)
+    .question.answer.answerId,
+    answered.question.answer.answerId);
+
+  restrict031(N.away.a, 'restricted');
+  assert.match(callError(N.away.a,
+    `public.answer_media_reserve(${uuid(N.appId)},
+      ${uuid(q.questionId)}, ${uuid(reserveKey)})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(N.away.a,
+    `public.answer_media_reserve(${uuid(N.appId)},
+      ${uuid(q.questionId)}, ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(N.away.a,
+    `public.meeting_answer_send(${uuid(N.appId)},
+      ${uuid(q.questionId)}, 'text', '산책했어요', null,
+      ${uuid(answerKey)})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(N.away.a,
+    `public.meeting_answer_send(${uuid(N.appId)},
+      ${uuid(q.questionId)}, 'text', '산책했어요', null,
+      ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.equal(receiptCount031(N.away.a,
+    'answer_media_reserve', reserveKey), '1');
+  assert.equal(receiptCount031(N.away.a,
+    'meeting_answer_send', answerKey), '1');
+  restrict031(N.away.a, 'normal');
+  assert.equal(reserve(N.away.a, N.appId, q.questionId,
+    reserveKey).mediaId, media.mediaId);
+  assert.equal(mCall(N.away.a, 'meeting_answer_send',
+    `${uuid(N.appId)}, ${uuid(q.questionId)}, 'text', ` +
+    `'산책했어요', null, ${uuid(answerKey)}`)
+    .question.answer.answerId,
+    answered.question.answer.answerId);
+  assert.equal(scalar(`select count(*) from
+    reel_private.answer_media
+    where question_id = ${uuid(q.questionId)}`), '1');
+  assert.equal(scalar(`select count(*) from
+    reel_private.meeting_answer
+    where question_id = ${uuid(q.questionId)}`), '1');
+});
+
+check('.031 reserve/answer replay reauthorized (block)', () => {
+  const N = confirmedMeeting();
+  const q = mCall(N.home.a, 'meeting_question_send',
+    `${uuid(N.appId)}, 'a', '주말 계획은?', ${uuid(randomUUID())}`)
+    .question;
+  const reserveKey = randomUUID();
+  const media = reserve(N.away.a, N.appId, q.questionId,
+    reserveKey);
+  const answerKey = randomUUID();
+  const answered = mCall(N.away.a, 'meeting_answer_send',
+    `${uuid(N.appId)}, ${uuid(q.questionId)}, 'text', ` +
+    `'집에서 쉬어요', null, ${uuid(answerKey)}`);
+  call(N.home.a, `public.application_safety_block(${uuid(N.appId)},
+    'a', ${uuid(randomUUID())})`);
+  assert.match(callError(N.away.a,
+    `public.answer_media_reserve(${uuid(N.appId)},
+      ${uuid(q.questionId)}, ${uuid(reserveKey)})`),
+    /PT409:INVALID_STATE/);
+  assert.match(callError(N.away.a,
+    `public.answer_media_reserve(${uuid(N.appId)},
+      ${uuid(q.questionId)}, ${uuid(randomUUID())})`),
+    /PT409:INVALID_STATE/);
+  assert.match(callError(N.away.a,
+    `public.meeting_answer_send(${uuid(N.appId)},
+      ${uuid(q.questionId)}, 'text', '집에서 쉬어요', null,
+      ${uuid(answerKey)})`),
+    /PT409:INVALID_STATE/);
+  assert.match(callError(N.away.a,
+    `public.meeting_answer_send(${uuid(N.appId)},
+      ${uuid(q.questionId)}, 'text', '집에서 쉬어요', null,
+      ${uuid(randomUUID())})`),
+    /PT409:INVALID_STATE/);
+  assert.equal(receiptCount031(N.away.a,
+    'answer_media_reserve', reserveKey), '1');
+  assert.equal(receiptCount031(N.away.a,
+    'meeting_answer_send', answerKey), '1');
+  mCall(N.home.a, 'safety_unblock',
+    `${uuid(N.away.a.id)}, ${uuid(randomUUID())}`);
+  assert.equal(reserve(N.away.a, N.appId, q.questionId,
+    reserveKey).mediaId, media.mediaId);
+  assert.equal(mCall(N.away.a, 'meeting_answer_send',
+    `${uuid(N.appId)}, ${uuid(q.questionId)}, 'text', ` +
+    `'집에서 쉬어요', null, ${uuid(answerKey)}`)
+    .question.answer.answerId,
+    answered.question.answer.answerId);
+});
+
+async function checkAsync031(name, action) {
+  await action();
+  passed += 1;
+  console.log('PASS media-inbox: ' + name);
+}
+await checkAsync031(
+  '.031 reserve replay races restriction; answer races block',
+  async () => {
+  const N = confirmedMeeting();
+  const q = mCall(N.home.a, 'meeting_question_send',
+    `${uuid(N.appId)}, 'a', '오늘 뭐 하셨어요?', ${uuid(randomUUID())}`)
+    .question;
+  const reserveKey = randomUUID();
+  const media = reserve(N.away.a, N.appId, q.questionId,
+    reserveKey);
+  const reserveExpr =
+    `public.answer_media_reserve(${uuid(N.appId)},
+      ${uuid(q.questionId)}, ${uuid(reserveKey)})`;
+  const [restrictRace, replayRace] = await Promise.all([
+    sqlAsync(`update reel_private.user_account
+      set account_state = 'restricted'
+      where id = ${uuid(N.away.a.id)}`),
+    callAsync(N.away.a, reserveExpr),
+  ]);
+  assert.equal(restrictRace.ok, true, JSON.stringify(restrictRace));
+  if (replayRace.ok) {
+    assert.equal(replayRace.data.mediaId, media.mediaId);
+  } else {
+    assert.match(replayRace.message, /PT403:ACCOUNT_RESTRICTED/);
+  }
+  assert.match(callError(N.away.a, reserveExpr),
+    /PT403:ACCOUNT_RESTRICTED/);
+  restrict031(N.away.a, 'normal');
+  assert.equal(reserve(N.away.a, N.appId, q.questionId,
+    reserveKey).mediaId, media.mediaId);
+  assert.equal(scalar(`select count(*) from
+    reel_private.answer_media
+    where question_id = ${uuid(q.questionId)}`), '1');
+
+  const answerKey = randomUUID();
+  const answered = mCall(N.away.a, 'meeting_answer_send',
+    `${uuid(N.appId)}, ${uuid(q.questionId)}, 'text', ` +
+    `'산책했어요', null, ${uuid(answerKey)}`);
+  const answerExpr =
+    `public.meeting_answer_send(${uuid(N.appId)},
+      ${uuid(q.questionId)}, 'text', '산책했어요', null,
+      ${uuid(answerKey)})`;
+  const [blockRace, answerRace] = await Promise.all([
+    callAsync(N.home.a,
+      `public.application_safety_block(${uuid(N.appId)},
+        'a', ${uuid(randomUUID())})`),
+    callAsync(N.away.a, answerExpr),
+  ]);
+  assert.equal(blockRace.ok, true, JSON.stringify(blockRace));
+  if (answerRace.ok) {
+    assert.equal(answerRace.data.question.answer.answerId,
+      answered.question.answer.answerId);
+  } else {
+    assert.match(answerRace.message, /PT409:INVALID_STATE/);
+  }
+  assert.match(callError(N.away.a, answerExpr),
+    /PT409:INVALID_STATE/);
+  assert.equal(scalar(`select count(*) from
+    reel_private.meeting_answer
+    where question_id = ${uuid(q.questionId)}`), '1');
+  assert.equal(receiptCount031(N.away.a,
+    'meeting_answer_send', answerKey), '1');
+});
+
 console.log(`media-inbox-db: ${passed} checks passed`);
