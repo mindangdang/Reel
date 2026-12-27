@@ -1,5 +1,4 @@
 import CoreLocation
-import PhotosUI
 import SwiftUI
 
 // S2-E question/answer, temporary group chat and attendance
@@ -24,8 +23,6 @@ struct ServerQuestionListView: View {
     @State private var answerDrafts: [UUID: String] = [:]
     @State private var deleting: MeetingQuestion?
     @State private var deletingAnswer: MeetingQuestion?
-    @State private var pickedPhotos: [UUID: PhotosPickerItem] = [:]
-    @State private var sharingPhoto: Set<UUID> = []
 
     private var flow: MeetingFlowStore { store.meetingFlow }
     private var section: MeetingFlowStore.Section<QuestionList> {
@@ -143,23 +140,12 @@ struct ServerQuestionListView: View {
                             .font(.body).foregroundStyle(.secondary)
                     } else {
                         if answer.kind == .dailyShare {
-                            // .029: parties-only Edge fetch;
-                            // revoked media renders the
-                            // placeholder inside AnswerMediaView.
-                            if let mediaRef = answer.mediaRef,
-                               let mediaId = UUID(uuidString: mediaRef) {
-                                AnswerMediaView(
-                                    key: AnswerMediaKey(
-                                        applicationId: applicationId,
-                                        questionId: question.id,
-                                        mediaId: mediaId),
-                                    service: store.answerMediaService,
-                                    cache: store.answerMediaCache)
-                            } else {
-                                Label(tr("일상 공유로 답했어요"),
-                                      systemImage: "photo")
-                                    .font(.body)
-                            }
+                            // No media fetch contract in .025:
+                            // placeholder only, never a
+                            // fabricated image.
+                            Label(tr("일상 공유로 답했어요"),
+                                  systemImage: "photo")
+                                .font(.body)
                         }
                         if let body = answer.body {
                             Text(body).font(.body)
@@ -190,30 +176,10 @@ struct ServerQuestionListView: View {
                     TextField(tr("답변을 입력해 주세요. 보낸 뒤에는 수정할 수 없어요."),
                               text: answerBinding(question.id), axis: .vertical)
                         .textFieldStyle(.roundedBorder)
-                    // .029 daily_share: reserve -> Edge upload
-                    // -> meeting_answer_send(mediaRef). The
-                    // photo is visible only to the asker.
-                    PhotosPicker(
-                        selection: Binding(
-                            get: { pickedPhotos[question.id] },
-                            set: { pickedPhotos[question.id] = $0 }),
-                        matching: .images) {
-                        Label(tr("일상 공유 사진으로 답하기"),
-                              systemImage: "photo")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    .disabled(sharingPhoto.contains(question.id))
-                    if pickedPhotos[question.id] != nil {
-                        OnboardingPrimaryButton(
-                            title: tr("사진 답변 보내기"),
-                            isWide: true, showsArrow: false,
-                            isBusy: sharingPhoto.contains(question.id)
-                        ) {
-                            Task { await answerWithPhoto(question) }
-                        }
-                        .disabled(sharingPhoto.contains(question.id))
-                    }
-                    Text(tr("사진은 질문한 상대만 볼 수 있어요."))
+                    // daily_share composing needs a media_ref
+                    // issuance contract .025 does not have;
+                    // fail closed instead of dispatching.
+                    Text(tr("일상 공유 답변은 준비 중이에요. 지금은 글로 답할 수 있어요."))
                         .font(.footnote).foregroundStyle(.secondary)
                     let slot = MeetingFlowStore.Slot.answerQuestion(question.id)
                     OnboardingPrimaryButton(
@@ -334,45 +300,6 @@ struct ServerQuestionListView: View {
         } catch { notice = FormationFailure.generic.userMessage }
     }
 
-    private func answerWithPhoto(_ question: MeetingQuestion) async {
-        guard let item = pickedPhotos[question.id],
-              !sharingPhoto.contains(question.id) else { return }
-        sharingPhoto.insert(question.id)
-        defer { sharingPhoto.remove(question.id) }
-        notice = nil
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self),
-                  let image = UIImage(data: data),
-                  let png = image.pngData(), png.count <= 5 * 1024 * 1024
-            else {
-                notice = tr("사진을 불러오지 못했어요. 다른 사진으로 다시 시도해 주세요.")
-                return
-            }
-            let service = store.answerMediaService
-            let reservation = try await service.reserve(
-                applicationId: applicationId, questionId: question.id,
-                idempotencyKey: UUID())
-            try await service.upload(
-                AnswerMediaKey(applicationId: applicationId,
-                               questionId: question.id,
-                               mediaId: reservation.mediaId),
-                pngData: png)
-            let caption = (answerDrafts[question.id] ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            _ = try await flow.answerQuestion(
-                applicationId: applicationId, questionId: question.id,
-                kind: .dailyShare,
-                body: caption.isEmpty ? nil : caption,
-                mediaRef: reservation.mediaRef)
-            pickedPhotos[question.id] = nil
-            answerDrafts[question.id] = nil
-        } catch let failure as FormationFailure {
-            notice = flow.hasUnknownOutcome(
-                MeetingFlowStore.Slot.answerQuestion(question.id))
-                ? nil : failure.userMessage
-        } catch { notice = FormationFailure.generic.userMessage }
-    }
-
     private func delete(_ question: MeetingQuestion) async {
         notice = nil
         deleting = nil
@@ -394,8 +321,6 @@ struct ServerQuestionListView: View {
         do {
             _ = try await flow.deleteAnswer(
                 applicationId: applicationId, answerId: answer.answerId)
-            await store.answerMediaCache.revoke(
-                applicationId: applicationId)
         } catch let failure as FormationFailure {
             notice = flow.hasUnknownOutcome(
                 MeetingFlowStore.Slot.deleteAnswer(answer.answerId))

@@ -512,12 +512,6 @@ case "${1:-}" in
     # negatives. It replaces the invitation secret digest again
     # and runs the global meeting/reservation workers.
     node tests/sprint2-journey-db.mjs
-    # Sprint 3 S3-F integration journey last: confirmed
-    # meeting -> interest/after/friendship -> group
-    # retention -> reunion waiver, plus independence and
-    # block/restriction cascades over .025+.027+.028+.029
-    # plus receipt-replay reauthorization (.030/.031).
-    node tests/sprint3-journey-db.mjs
     ;;
   *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
