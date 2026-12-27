@@ -1,7 +1,7 @@
 # Sprint 3.5 재만남 결제 및 Meeting 계약
 
 기준은 main #140, Foundation .001~.031이다. Codex가 .032 인가·cascade,
-.033 Worker, .034 재만남 결제·회의, .035 Inbox를 담당한다. Muse는
+.033 Worker, .034 재만남 결제·회의, .035 Inbox, .036 복수 Group 잠금 순서를 담당한다. Muse는
 SwiftUI·운영 UX 및 정본 정책 갱신을 담당한다. 추가 서버 번호는 Codex와 조율한다.
 
 ## Owner 승인과 이전 결정 대체
@@ -28,6 +28,6 @@ SwiftUI·운영 UX 및 정본 정책 갱신을 담당한다. 추가 서버 번�
 - Intent는 {proposalId, intentId, obligationId, provider:"fake", status:"created", amountKrw:10000, currency:"KRW", paymentDeadline}이다. 면제 상태에서는 생성할 수 없다.
 - payment_pending에서 4명 모두 paid이면 confirmed로 전이한다. unknown은 새 시도를 막고 failed는 새 키로 재시도할 수 있다. 중복 청구와 기한 후 승인, 종료 후 승인은 환불한다. 앱은 응답 유실 시 동일 키를 재사용하고 상태를 다시 조회한다.
 - 결제 대기 중 취소는 withdrawn, 확정 후 시작 전 취소는 cancelled로 전이한다. outcome은 cancelled_full_refund 또는 cancelled_held_for_review다. 기존 전액 환불 기간 이후에는 취소자만 검토 보류한다. 면제에는 금전 이동이 없다.
-- 로그인한 구성원만 조회하며, 결제 변경은 정상 계정과 본인 의무에 한정한다. 재시도도 현재 인가를 거친다. 타인·없는 대상은 PT404 RESOURCE_NOT_FOUND, 제한된 발신자는 PT403 ACCOUNT_RESTRICTED, 잘못된 입력은 PT422 VALIDATION_FAILED다. PT409는 INVALID_STATE, PAYMENT_ALREADY_PAID, PAYMENT_INTENT_ACTIVE, PAYMENT_DEADLINE_PASSED 또는 기존 영수증 키 충돌을 따른다. 세션 만료는 PT401이다.
+- 로그인한 구성원만 조회하며, 결제 변경은 정상 계정과 본인 의무에 한정한다. 재시도도 현재 인가를 거친다. 타인·없는 대상은 PT404 RESOURCE_NOT_FOUND, 제한된 발신자는 PT403 ACCOUNT_RESTRICTED, 잘못된 입력은 PT422 VALIDATION_FAILED다. 같은 계정이 다른 결제 의무에 기존 intent 키를 재사용하거나 같은 영수증에 다른 요청을 보내면 PT422 IDEMPOTENCY_KEY_CONFLICT다. PT409는 INVALID_STATE, PAYMENT_ALREADY_PAID, PAYMENT_INTENT_ACTIVE 또는 PAYMENT_DEADLINE_PASSED다. 세션 만료는 PT401 UNAUTHENTICATED다.
 - 확정 후 기존 meeting_status, meeting_venue_*, meeting_question_*, meeting_answer_*, meeting_chat_*, meeting_checkin, meeting_attendance_*, meeting_dispute_file은 기존 p_application_id 자리에 **proposalId**를 전달한다. meetingId는 표시용이다. Meeting 및 Attendance DTO의 applicationId는 null이고 reunionProposalId가 채워진다. 기존 신청에서는 applicationId가 유지된다. 저장소는 두 anchor 중 하나만 허용한다.
 - 변경 요청의 영수증은 계정·행동·제안·키에 귀속된다. 재실행 후에는 최신 상태 조회로 화면을 갱신한다. provider 이벤트 주입과 정산 검토는 service_role 전용이다.
