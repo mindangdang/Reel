@@ -326,6 +326,20 @@ struct ServerMeetingView: View {
                     ServerAttendanceView(store: store, applicationId: applicationId)
                 }
                 Divider()
+                meetingLink(title: tr("호감과 애프터"),
+                            subtitle: tr("만남 뒤 서로 호감을 보내고, 애프터를 신청할 수 있어요."),
+                            symbol: "heart") {
+                    RelationshipInterestEntryView(
+                        home: store, applicationId: applicationId)
+                }
+                Divider()
+                meetingLink(title: tr("우리 그룹"),
+                            subtitle: tr("네 명의 그룹 유지 투표와 다시 만나기를 정해요."),
+                            symbol: "person.3") {
+                    ServerGroupResolveView(store: store,
+                                           applicationId: applicationId)
+                }
+                Divider()
                 meetingLink(title: tr("신고하기"),
                             subtitle: tr("상대 팀원의 언행이나 안전 문제를 운영팀에 알려요."),
                             symbol: "exclamationmark.bubble") {
