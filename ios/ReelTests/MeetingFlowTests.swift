@@ -627,7 +627,10 @@ final class ServerMeetingServiceTests: XCTestCase {
         for code in ["QUESTION_QUOTA_EXCEEDED", "CHAT_NOT_OPEN",
                      "CHECKIN_WINDOW_CLOSED", "ANSWER_ALREADY_EXISTS",
                      "VENUE_CHANGE_CONSENT_REQUIRED",
-                     "DISPUTE_WINDOW_CLOSED"] {
+                     "DISPUTE_WINDOW_CLOSED",
+                     "INTEREST_NOT_OPEN", "AFTER_NOT_ELIGIBLE",
+                     "GROUP_RETENTION_CLOSED",
+                     "REUNION_NOT_ELIGIBLE"] {
             let recorder = MeetingRecordingTransport()
             recorder.handler = { _, _ in
                 (409, "{\"code\":\"PT409\",\"message\":\"\(code)\"}")

@@ -11,6 +11,21 @@ final class FoundationAPIClientTests: XCTestCase {
         try FoundationAPIEnvironment(baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:55321")), publicKey: "synthetic")
     }
 
+    func testAnswerMediaReadBypassesURLCache() async throws {
+        let client = FoundationAPIClient(environment: try environment()) { request in
+            XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+            XCTAssertEqual(request.httpMethod, "GET")
+            return (Data(), try XCTUnwrap(HTTPURLResponse(
+                url: XCTUnwrap(request.url), statusCode: 403, httpVersion: nil, headerFields: nil)))
+        }
+        do {
+            _ = try await client.answerMediaEdge(queryItems: [], png: nil, bearer: "synthetic")
+            XCTFail("Expected authorization failure")
+        } catch let error as FoundationAPIError {
+            XCTAssertEqual(error, .server(code: "RESOURCE_NOT_FOUND", status: 403))
+        }
+    }
+
     func testBearerAndKey() async throws {
         let key = UUID()
         let client = FoundationAPIClient(environment: try environment()) { request in

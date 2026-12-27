@@ -485,13 +485,23 @@ check('questions: quota, parties-only, answer once, daily-share', () => {
   assert.match(callError(A.home.a,
     `public.meeting_answer_send(${uuid(A.appId)}, ${uuid(question1.questionId)}, 'text', '셀프', null, ${uuid(randomUUID())})`),
     /PT404:RESOURCE_NOT_FOUND/);
-  // Daily-share answer kind.
+  // Daily-share answer kind (.029: reserve -> attest -> bind;
+  // arbitrary media_ref values are rejected).
   const q2 = mCall(A.home.a, 'meeting_question_send',
     `${uuid(A.appId)}, 'b', '오늘 뭐 하셨어요?', ${uuid(randomUUID())}`).question;
+  const reserved = mCall(A.away.b, 'answer_media_reserve',
+    `${uuid(A.appId)}, ${uuid(q2.questionId)}, ${uuid(randomUUID())}`);
+  sql(`insert into storage.objects(id, bucket_id, name, version, metadata)
+       values (${uuid(randomUUID())}, 'reel-answer-media',
+         '${A.away.b.id}/${reserved.mediaId}.png', 'v1',
+         '{"size": 128, "mimetype": "image/png"}'::jsonb)`);
+  run(`begin; set local role service_role;
+       select public.answer_media_attest(${uuid(reserved.mediaId)},
+         '${A.away.b.id}/${reserved.mediaId}.png', 128); commit;`);
   const daily = mCall(A.away.b, 'meeting_answer_send',
-    `${uuid(A.appId)}, ${uuid(q2.questionId)}, 'daily_share', '한강 산책', 'media/daily-1', ${uuid(randomUUID())}`);
+    `${uuid(A.appId)}, ${uuid(q2.questionId)}, 'daily_share', '한강 산책', '${reserved.mediaRef}', ${uuid(randomUUID())}`);
   assert.equal(daily.question.answer.answerKind, 'daily_share');
-  assert.equal(daily.question.answer.mediaRef, 'media/daily-1');
+  assert.equal(daily.question.answer.mediaRef, reserved.mediaRef);
   // Third question fills the quota; the fourth is rejected.
   const q3 = mCall(A.home.a, 'meeting_question_send',
     `${uuid(A.appId)}, 'a', '좋아하는 음식은?', ${uuid(randomUUID())}`).question;

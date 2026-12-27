@@ -149,6 +149,7 @@ private struct ServerTeamsTab: View {
                         // needs its same-key retry entry. Only
                         // choosing a teammate is gated by the limit.
                         addTeamCard
+                        relationshipCard
                         if !store.canAddTeam, store.teams.hasLoaded {
                             OnboardingCaption(text: tr("팀은 \(store.teamLimit)개까지 만들 수 있어요."))
                         }
@@ -164,7 +165,7 @@ private struct ServerTeamsTab: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
-                        ServerNoticesView(store: store, myPhoto: myPhoto)
+                        ServerInboxView(store: store, myPhoto: myPhoto)
                     } label: {
                         Image(systemName: "bell")
                             .overlay(alignment: .topTrailing) {
@@ -255,6 +256,60 @@ private struct ServerTeamsTab: View {
             }
         }
         .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+    }
+}
+
+extension ServerTeamsTab {
+    /// Sprint 3 entries: Friendship list (S3-B) and Group
+    /// list (S3-D). Interest/After entry lives on the
+    /// Meeting screen; the inbox bell routes every kind.
+    private var relationshipCard: some View {
+        VStack(spacing: 0) {
+            NavigationLink {
+                FriendshipListEntryView(home: store)
+            } label: {
+                entryRow(symbol: "person.2",
+                         title: tr("친구"),
+                         subtitle: tr("애프터로 이어진 친구와 대화해요."))
+            }
+            .buttonStyle(.plain)
+            Divider()
+            NavigationLink {
+                ServerGroupListView(flow: store.groupFlow)
+            } label: {
+                entryRow(symbol: "person.3",
+                         title: tr("우리 그룹"),
+                         subtitle: tr("미팅 뒤 네 명의 그룹 유지와 다시 만나기를 정해요."))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .background(Color.primary.opacity(0.05),
+                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private func entryRow(symbol: String, title: String,
+                          subtitle: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .background(Color.primary.opacity(0.07), in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
         .foregroundStyle(.primary)
     }
 }
@@ -381,6 +436,58 @@ private struct ServerBatchRow: View {
 
 // MARK: - 알림함
 
+/// S3-F: bell entry. S3-E InboxView with the server
+/// inbox service injected; onSelect routes by kind.
+/// Destination screens re-query and fail closed when the
+/// relation ended; unknown kinds never navigate.
+struct ServerInboxView: View {
+    @Bindable var store: FormationHomeStore
+    var myPhoto: UIImage?
+    @State private var destination: InboxEvent?
+
+    var body: some View {
+        InboxView(service: store.inboxService) { event in
+            if case .unknown = event.destinationKind {
+                // Unknown kinds never navigate.
+            } else {
+                destination = event
+            }
+        }
+        .navigationDestination(item: $destination) { event in
+            switch event.destinationKind {
+            case .team:
+                ServerTeamDetailView(store: store, teamId: event.destinationId,
+                                     myPhoto: myPhoto)
+            case .invitationBatch:
+                ServerBatchView(store: store, batchId: event.destinationId)
+            case .invitation:
+                ServerInviteRespondView(store: store,
+                                        invitationId: event.destinationId)
+            case .plan:
+                ServerPlanInboxView(store: store, planId: event.destinationId)
+            case .application, .consent, .reservation, .meeting,
+                 .question, .venue, .payment, .settlement:
+                ServerApplicationInboxView(store: store,
+                                           applicationId: event.destinationId)
+            case .interest, .after:
+                RelationshipInterestEntryView(
+                    home: store, applicationId: event.destinationId)
+            case .group:
+                ServerGroupInboxView(flow: store.groupFlow,
+                                     groupId: event.destinationId)
+            case .reunion:
+                ServerReunionInboxView(flow: store.groupFlow,
+                                       proposalId: event.destinationId)
+            case .unknown:
+                ContentUnavailableView(tr("더 이상 이용할 수 없어요"),
+                                       systemImage: "bell.slash")
+            }
+        }
+        .task { await store.refresh() }
+    }
+}
+
+
 struct ServerNoticesView: View {
     @Bindable var store: FormationHomeStore
     var myPhoto: UIImage?
@@ -404,9 +511,19 @@ struct ServerNoticesView: View {
                                             invitationId: event.destinationId)
                 case .plan:
                     ServerPlanInboxView(store: store, planId: event.destinationId)
-                case .application, .consent, .reservation, .meeting:
+                case .application, .consent, .reservation, .meeting,
+                     .question, .venue, .payment, .settlement:
                     ServerApplicationInboxView(store: store,
                                                applicationId: event.destinationId)
+                case .interest, .after:
+                    RelationshipInterestEntryView(
+                        home: store, applicationId: event.destinationId)
+                case .group:
+                    ServerGroupInboxView(flow: store.groupFlow,
+                                         groupId: event.destinationId)
+                case .reunion:
+                    ServerReunionInboxView(flow: store.groupFlow,
+                                           proposalId: event.destinationId)
                 case .unknown:
                     ContentUnavailableView(tr("더 이상 이용할 수 없어요"),
                                            systemImage: "bell.slash")
@@ -529,6 +646,33 @@ private struct ServerNoticeRow: View {
         case "application.consent_complete": tr("전원 동의했어요")
         case "application.reconsent_required": tr("조건이 바뀌어 다시 동의가 필요해요")
         case "reservation.acquired": tr("임시 예약이 잡혔어요")
+        case "meeting.confirmed": tr("만남이 확정됐어요")
+        case "meeting.cancelled": tr("만남이 취소됐어요")
+        case "question.received": tr("질문이 도착했어요")
+        case "answer.received": tr("답변이 도착했어요")
+        case "venue.change_requested": tr("장소 변경 동의가 필요해요")
+        case "venue.changed": tr("장소가 바뀌었어요")
+        case "interest.received": tr("호감이 도착했어요")
+        case "after.requested": tr("애프터 신청이 도착했어요")
+        case "after.decided": tr("애프터 결과가 도착했어요")
+        case "group.retention_opened": tr("그룹 유지 투표가 열렸어요")
+        case "group.retention_vote": tr("그룹 유지 투표가 진행 중이에요")
+        case "group.retained": tr("그룹이 유지됐어요")
+        case "group.dissolved": tr("그룹이 종료됐어요")
+        case "reunion.proposed": tr("다시 만나기 제안이 도착했어요")
+        case "reunion.consent": tr("다시 만나기 동의가 진행 중이에요")
+        case "reunion.consent_complete": tr("다시 만나기 동의가 모였어요")
+        case "reunion.payment_pending": tr("다시 만나기 결제가 필요해요")
+        case "reunion.confirmed": tr("다시 만나기가 확정됐어요")
+        case "reunion.decided": tr("다시 만나기 결과가 도착했어요")
+        case "payment.needed": tr("결제가 필요해요")
+        case "payment.expired": tr("결제 기한이 지났어요")
+        case "payment.failed": tr("결제에 실패했어요")
+        case "settlement.updated", "settlement.decided":
+            tr("정산 상태가 바뀌었어요")
+        case "dispute.filed": tr("이의 신청이 접수됐어요")
+        case "dispute.resolved": tr("이의 신청 결과가 도착했어요")
+        case "refund.completed": tr("환불이 완료됐어요")
         default: tr("새 알림이 있어요")
         }
     }

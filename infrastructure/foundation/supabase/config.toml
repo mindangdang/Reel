@@ -47,3 +47,8 @@ enabled = false
 [analytics]
 enabled = false
 
+
+[functions.answer-media]
+# The function checks the actual user JWT through
+# answer_media_access on every byte request (S3-E).
+verify_jwt = false

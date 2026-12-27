@@ -71,6 +71,12 @@ final class RelationshipFlowStore {
     private let defaults: UserDefaults
     private let service: any RelationshipService
     private let generation: @MainActor () -> UUID
+    /// S3-F: fired after a confirmed block so the home
+    /// store can revoke cached answer-media bytes for the
+    /// pair (server revocation is immediate; the local
+    /// memory cache must not outlive it).
+    var onBlockConfirmed: (@MainActor () -> Void)?
+    var onRelationshipRefreshed: (@MainActor (UUID) -> Void)?
 
     private(set) var interestLists: [UUID: Section<[MeetingInterest]>] = [:]
     private(set) var afterLists: [UUID: Section<[AfterRequest]>] = [:]
@@ -222,8 +228,12 @@ final class RelationshipFlowStore {
     /// never be shown from different server instants without
     /// a failure marker on the stale half.
     func refreshRelationship(applicationId: UUID) async {
+        let epoch = generation()
         await refreshInterests(applicationId: applicationId)
+        guard generation() == epoch else { return }
         await refreshAfterRequests(applicationId: applicationId)
+        guard generation() == epoch else { return }
+        onRelationshipRefreshed?(applicationId)
     }
 
     func refreshFriendships() async {
@@ -455,6 +465,7 @@ final class RelationshipFlowStore {
         // a PT404 failure state.
         friendshipDetails[friendshipId] = nil
         directChats[friendshipId] = nil
+        onBlockConfirmed?()
         await refreshFriendships()
         return result
     }
@@ -474,6 +485,7 @@ final class RelationshipFlowStore {
                 applicationId: applicationId,
                 targetSlot: targetSlot, idempotencyKey: key)
         }
+        onBlockConfirmed?()
         await refreshRelationship(applicationId: applicationId)
         await refreshFriendships()
         return result

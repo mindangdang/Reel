@@ -59,6 +59,22 @@ final class FormationHomeStore {
     /// Meeting payment/question/chat/attendance state
     /// (Sprint 2 S2-E), same runner and generation.
     let meetingFlow: MeetingFlowStore
+    /// Interest/After/Friendship state (Sprint 3 S3-B),
+    /// same runner and generation.
+    let relationshipFlow: RelationshipFlowStore
+    /// Group retention/reunion state (Sprint 3 S3-D),
+    /// same runner and generation.
+    let groupFlow: GroupFlowStore
+    /// Daily-share answer media (Sprint 3 S3-E): one
+    /// relationship-scoped memory cache for the session,
+    /// cleared on purge; never written to disk.
+    let answerMediaCache = AnswerMediaCache()
+    var answerMediaService: ServerAnswerMediaService {
+        ServerAnswerMediaService(api: api)
+    }
+    var inboxService: ServerInboxService {
+        ServerInboxService(api: api)
+    }
 
     private(set) var teams = Section<FormationMyTeamsResult>()
     private(set) var batches = Section<[FormationInviteBatch]>()
@@ -70,7 +86,11 @@ final class FormationHomeStore {
     private(set) var hasLoadedOnce = false
     /// Set when a section fails with a session-level failure so the
     /// composition root can route to login / restricted / onboarding.
-    private(set) var sessionFailure: FormationFailure?
+    private(set) var sessionFailure: FormationFailure? {
+        didSet {
+            if sessionFailure != nil { answerMediaCache.clearAll() }
+        }
+    }
 
     private let generationBox = SessionGenerationBox()
     private var generation: UUID {
@@ -116,6 +136,19 @@ final class FormationHomeStore {
             runner: runner, defaults: defaults,
             service: ServerMeetingService(api: api),
             generation: { generationBox.generation })
+        self.relationshipFlow = RelationshipFlowStore(
+            runner: runner, defaults: defaults,
+            service: ServerRelationshipService(api: api),
+            generation: { generationBox.generation })
+        self.groupFlow = GroupFlowStore(
+            runner: runner, defaults: defaults,
+            service: ServerGroupService(api: api),
+            generation: { generationBox.generation })
+        let mediaCache = answerMediaCache
+        meetingFlow.onQuestionOrAnswerDeleted = mediaCache.revoke
+        meetingFlow.onQuestionsRefreshed = mediaCache.revalidate
+        relationshipFlow.onRelationshipRefreshed = mediaCache.revalidate
+        relationshipFlow.onBlockConfirmed = mediaCache.clearAll
         flowStorage = FormationFlowStore(home: self)
     }
 
@@ -347,10 +380,12 @@ final class FormationHomeStore {
                 batch.invitations.contains { $0.invitationId == event.destinationId }
             }
             return known ? .available : .unavailable
-        case .plan, .application, .consent, .reservation, .meeting:
-            // The destination screen re-queries the server
-            // projection and fails closed there; the inbox relation
-            // itself was already authorized server-side.
+        case .plan, .application, .consent, .reservation, .meeting,
+             .question, .venue, .interest, .after, .payment,
+             .settlement, .group, .reunion:
+            // Relation-checked server-side on every read; the
+            // destination screen fails closed when the relation
+            // ended. Terminal result notices stay openable.
             return .available
         case .unknown:
             return .unavailable
@@ -405,6 +440,7 @@ final class FormationHomeStore {
     /// tombstone even when the team row was never loaded locally,
     /// so a pre-block refresh snapshot cannot resurrect it.
     func evictPartner(_ partnerUserRef: UUID) {
+        answerMediaCache.clearAll()
         evictedPartners[partnerUserRef] = refreshSequence
         evictTeams { $0.partnerUserRef == partnerUserRef }
     }
@@ -488,5 +524,8 @@ final class FormationHomeStore {
         flow.purge()
         planFlow.purge()
         meetingFlow.purge()
+        relationshipFlow.purge()
+        groupFlow.purge()
+        answerMediaCache.clearAll()
     }
 }

@@ -244,9 +244,13 @@ final class MeetingFlowStore {
         }
     }
 
+    var onQuestionOrAnswerDeleted: (@MainActor (UUID) -> Void)?
+    var onQuestionsRefreshed: (@MainActor (UUID) -> Void)?
+
     func questionList(applicationId: UUID) -> Section<QuestionList> {
         questionLists[applicationId] ?? Section()
     }
+
     func refreshQuestions(applicationId: UUID) async {
         let key = "questions:\(applicationId)"
         let epoch = generation()
@@ -265,6 +269,7 @@ final class MeetingFlowStore {
             failed.isLoading = false
             questionLists[applicationId] = failed
         }
+        onQuestionsRefreshed?(applicationId)
     }
 
     func chat(applicationId: UUID) -> Section<ChatList> {
@@ -538,6 +543,7 @@ final class MeetingFlowStore {
                 applicationId: applicationId, answerId: answerId,
                 idempotencyKey: key)
         }
+        onQuestionOrAnswerDeleted?(applicationId)
         await refreshQuestions(applicationId: applicationId)
         return deleted
     }
@@ -556,6 +562,7 @@ final class MeetingFlowStore {
                 applicationId: applicationId, questionId: questionId,
                 idempotencyKey: key)
         }
+        onQuestionOrAnswerDeleted?(applicationId)
         await refreshQuestions(applicationId: applicationId)
         return question
     }

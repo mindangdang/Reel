@@ -719,6 +719,222 @@ check('round-2 retention after reunion meeting ends', () => {
   }
   assert.equal(round2.status, 'retained');
 });
+
+// --- .031 receipt-replay reauthorization (group/reunion) -----
+// A same-key retry must obey CURRENT authorization: after an
+// account restriction or leaving the Group, the stored success
+// DTO (group members/myVote, proposal consent state) must not
+// be returned again. The error is exactly the one a new key
+// gets in that state; the receipt row is preserved, so replay
+// succeeds again once authorization is restored, with no
+// duplicate side effects. Safety exits (group_leave,
+// reunion_withdraw) stay available while restricted.
+const receiptCount031 = (account, action, key) => scalar(
+  `select count(*) from reel_private.receipt
+   where principal_id = ${uuid(account.id)}
+     and action = '${action}'
+     and idempotency_key = ${uuid(key)}`);
+const restrict031 = (account, state) => sql(
+  `update reel_private.user_account
+   set account_state = '${state}'
+   where id = ${uuid(account.id)}`);
+
+check('.031 retention vote replay reauthorized', () => {
+  const M = endedMeeting();
+  const group = groupFor(M.home.a, M.appId);
+  const key = randomUUID();
+  const voted = vote(M.home.a, group, 'retain', key);
+  assert.equal(voted.myVote, 'retain');
+  // Still authorized: stored receipt, no duplicate vote row.
+  assert.equal(vote(M.home.a, group, 'retain', key).myVote,
+    'retain');
+  restrict031(M.home.a, 'restricted');
+  assert.match(callError(M.home.a,
+    `public.group_retention_vote(${uuid(group.groupId)},
+      ${uuid(group.retentionMeetingId)}, 'retain', ${uuid(key)})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(M.home.a,
+    `public.group_retention_vote(${uuid(group.groupId)},
+      ${uuid(group.retentionMeetingId)}, 'retain',
+      ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.equal(receiptCount031(M.home.a,
+    'group_retention_vote', key), '1');
+  restrict031(M.home.a, 'normal');
+  assert.equal(vote(M.home.a, group, 'retain', key).myVote,
+    'retain');
+  assert.equal(scalar(`select count(*) from
+    reel_private.group_retention_vote
+    where group_id = ${uuid(group.groupId)}
+      and account_id = ${uuid(M.home.a.id)}`), '1');
+  // Left member: replay is existence-hidden like a new key.
+  const leftKey = randomUUID();
+  vote(M.home.b, group, 'retain', leftKey);
+  sql(`update reel_private.meeting_group_member
+       set left_at = clock_timestamp()
+       where group_id = ${uuid(group.groupId)}
+         and account_id = ${uuid(M.home.b.id)}`);
+  assert.match(callError(M.home.b,
+    `public.group_retention_vote(${uuid(group.groupId)},
+      ${uuid(group.retentionMeetingId)}, 'retain',
+      ${uuid(leftKey)})`),
+    /PT404:RESOURCE_NOT_FOUND/);
+  assert.match(callError(M.home.b,
+    `public.group_retention_vote(${uuid(group.groupId)},
+      ${uuid(group.retentionMeetingId)}, 'retain',
+      ${uuid(randomUUID())})`),
+    /PT404:RESOURCE_NOT_FOUND/);
+  assert.equal(receiptCount031(M.home.b,
+    'group_retention_vote', leftKey), '1');
+});
+
+check('.031 reunion propose/consent replay reauthorized', () => {
+  const {M, group} = retainedGroup();
+  const startsAt = iso(2 * day);
+  const endsAt = iso(2 * day + 2 * hour);
+  const proposeKey = randomUUID();
+  const proposal = propose(M.home.a, group.groupId,
+    {startsAt, endsAt, key: proposeKey});
+  assert.equal(propose(M.home.a, group.groupId,
+    {startsAt, endsAt, key: proposeKey}).proposalId,
+    proposal.proposalId);
+  restrict031(M.home.a, 'restricted');
+  assert.match(callError(M.home.a,
+    `public.reunion_propose(${uuid(group.groupId)},
+      '${startsAt}'::timestamptz, '${endsAt}'::timestamptz,
+      '마포구', false, array['coffee'], true,
+      ${uuid(proposeKey)})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(M.home.a,
+    `public.reunion_propose(${uuid(group.groupId)},
+      '${startsAt}'::timestamptz, '${endsAt}'::timestamptz,
+      '마포구', false, array['coffee'], true,
+      ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.equal(receiptCount031(M.home.a,
+    'reunion_propose', proposeKey), '1');
+  restrict031(M.home.a, 'normal');
+  assert.equal(propose(M.home.a, group.groupId,
+    {startsAt, endsAt, key: proposeKey}).proposalId,
+    proposal.proposalId);
+  assert.equal(scalar(`select count(*) from
+    reel_private.reunion_proposal
+    where group_id = ${uuid(group.groupId)}`), '1');
+
+  const consentKey = randomUUID();
+  const consented = consent(M.home.b, proposal,
+    {key: consentKey});
+  assert.equal(consent(M.home.b, proposal,
+    {key: consentKey}).proposalId, proposal.proposalId);
+  restrict031(M.home.b, 'restricted');
+  assert.match(callError(M.home.b,
+    `public.reunion_consent_decide(${uuid(proposal.proposalId)},
+      'consent', true, '${proposal.termsDigest}',
+      ${uuid(consentKey)})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(M.home.b,
+    `public.reunion_consent_decide(${uuid(proposal.proposalId)},
+      'consent', true, '${proposal.termsDigest}',
+      ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.equal(receiptCount031(M.home.b,
+    'reunion_consent_decide', consentKey), '1');
+  restrict031(M.home.b, 'normal');
+  assert.equal(consent(M.home.b, proposal,
+    {key: consentKey}).proposalId, proposal.proposalId);
+  assert.equal(scalar(`select count(*) from
+    reel_private.reunion_consent
+    where proposal_id = ${uuid(proposal.proposalId)}
+      and account_id = ${uuid(M.home.b.id)}`), '1');
+  assert.ok(consented.consentedCount >= 2);
+
+  // Left member consent replay is existence-hidden.
+  const leftKey = randomUUID();
+  consent(M.away.a, proposal, {key: leftKey});
+  sql(`update reel_private.meeting_group_member
+       set left_at = clock_timestamp()
+       where group_id = ${uuid(group.groupId)}
+         and account_id = ${uuid(M.away.a.id)}`);
+  assert.match(callError(M.away.a,
+    `public.reunion_consent_decide(${uuid(proposal.proposalId)},
+      'consent', true, '${proposal.termsDigest}',
+      ${uuid(leftKey)})`),
+    /PT404:RESOURCE_NOT_FOUND/);
+  assert.match(callError(M.away.a,
+    `public.reunion_consent_decide(${uuid(proposal.proposalId)},
+      'consent', true, '${proposal.termsDigest}',
+      ${uuid(randomUUID())})`),
+    /PT404:RESOURCE_NOT_FOUND/);
+});
+
+check('.031 safety exits replay while restricted', () => {
+  const first = retainedGroup();
+  const proposal = propose(first.M.home.a, first.group.groupId);
+  const withdrawKey = randomUUID();
+  const withdrawn = call(first.M.home.a,
+    `public.reunion_withdraw(${uuid(proposal.proposalId)},
+      ${uuid(withdrawKey)})`).data;
+  assert.equal(withdrawn.status, 'withdrawn');
+  restrict031(first.M.home.a, 'restricted');
+  assert.equal(call(first.M.home.a,
+    `public.reunion_withdraw(${uuid(proposal.proposalId)},
+      ${uuid(withdrawKey)})`).data.status, 'withdrawn');
+  restrict031(first.M.home.a, 'normal');
+
+  const second = retainedGroup();
+  const leaveKey = randomUUID();
+  restrict031(second.M.away.b, 'restricted');
+  const left = call(second.M.away.b,
+    `public.group_leave(${uuid(second.group.groupId)},
+      ${uuid(leaveKey)})`).data;
+  assert.equal(left.status, 'dissolved');
+  assert.equal(call(second.M.away.b,
+    `public.group_leave(${uuid(second.group.groupId)},
+      ${uuid(leaveKey)})`).data.status, 'dissolved');
+  restrict031(second.M.away.b, 'normal');
+});
+
+async function checkAsync031(name, action) {
+  await action();
+  passed += 1;
+  console.log('PASS group-reunion: ' + name);
+}
+await checkAsync031(
+  '.031 propose replay races restriction', async () => {
+  const {M, group} = retainedGroup();
+  const startsAt = iso(2 * day);
+  const endsAt = iso(2 * day + 2 * hour);
+  const key = randomUUID();
+  const proposal = propose(M.home.a, group.groupId,
+    {startsAt, endsAt, key});
+  const expression =
+    `public.reunion_propose(${uuid(group.groupId)},
+      '${startsAt}'::timestamptz, '${endsAt}'::timestamptz,
+      '마포구', false, array['coffee'], true, ${uuid(key)})`;
+  const [restrictRace, replayRace] = await Promise.all([
+    sqlAsync(`update reel_private.user_account
+      set account_state = 'restricted'
+      where id = ${uuid(M.home.a.id)}`),
+    callAsync(M.home.a, expression),
+  ]);
+  assert.equal(restrictRace.ok, true, JSON.stringify(restrictRace));
+  if (replayRace.ok) {
+    assert.equal(replayRace.data.proposalId, proposal.proposalId);
+  } else {
+    assert.match(replayRace.message, /PT403:ACCOUNT_RESTRICTED/);
+  }
+  assert.match(callError(M.home.a, expression),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.equal(scalar(`select count(*) from
+    reel_private.reunion_proposal
+    where group_id = ${uuid(group.groupId)}`), '1');
+  assert.equal(receiptCount031(M.home.a,
+    'reunion_propose', key), '1');
+  restrict031(M.home.a, 'normal');
+  assert.equal(propose(M.home.a, group.groupId,
+    {startsAt, endsAt, key}).proposalId, proposal.proposalId);
+});
+
 check('grants: authenticated RPCs only, worker service-only', () => {
   assert.equal(bool(`select
     has_function_privilege('authenticated',
