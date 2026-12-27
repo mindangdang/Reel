@@ -613,6 +613,143 @@ check('deposit reunion: due obligations, all-paid confirms', () => {
   assert.equal(after.status, 'confirmed');
   assert.ok(after.meetingId);
 });
+const reunionIntent = (actor, id, key = randomUUID()) =>
+  mCall(actor, 'reunion_payment_intent_create', `${uuid(id)}, ${uuid(key)}`);
+const reunionStatus = (actor, id) => mCall(actor, 'reunion_payment_status', uuid(id));
+const reunionCancel = (actor, id, key = randomUUID()) =>
+  mCall(actor, 'reunion_payment_cancel', `${uuid(id)}, ${uuid(key)}`);
+const reunionRefunds = id => scalar(`select count(*) from reel_private.payment_refund r
+  join reel_private.payment_obligation o on o.id = r.obligation_id
+  where o.reunion_proposal_id = ${uuid(id)}`);
+const charge = (intent, overrides = {}) => ingest('payment.approved', {
+  intentId: intent.intentId, providerPaymentRef: 'fake-pay-' + randomUUID(),
+  amountKrw: 10000, currency: 'KRW', approvedAt: new Date().toISOString(), ...overrides,
+});
+function paidReunion() {
+  const {M, group} = retainedGroup();
+  const proposal = propose(M.home.a, group.groupId, {waiver: false});
+  consentAllReunion(M, proposal, {waiver: false});
+  for (const account of members(M)) charge(reunionIntent(account, proposal.proposalId));
+  return {M, group, id: proposal.proposalId};
+}
+
+check('reunion cancellation, unknown and late approvals do not revive a reservation', () => {
+  const {M, group} = retainedGroup();
+  const proposal = propose(M.home.a, group.groupId, {waiver: false});
+  const id = proposal.proposalId;
+  assert.equal(reunionStatus(M.home.a, id).totalCount, 0);
+  consentAllReunion(M, proposal, {waiver: false});
+  const key = randomUUID();
+  const first = reunionIntent(M.home.a, id, key);
+  assert.deepEqual(reunionIntent(M.home.a, id, key), first);
+  assert.equal(ingest('payment.unknown', {intentId: first.intentId}).resultCode, 'intent_unknown');
+  assert.equal(reunionStatus(M.home.a, id).myIntent.status, 'unknown');
+  assert.match(callError(M.home.a, `public.reunion_payment_intent_create(${uuid(id)},
+    ${uuid(randomUUID())})`), /PT409:PAYMENT_INTENT_ACTIVE/);
+  assert.match(callError(outsider, `public.reunion_payment_status(${uuid(id)})`),
+    /PT404:RESOURCE_NOT_FOUND/);
+  sql(`update reel_private.user_account set account_state = 'restricted'
+    where id = ${uuid(M.home.a.id)}`);
+  assert.match(callError(M.home.a, `public.reunion_payment_intent_create(${uuid(id)},
+    ${uuid(key)})`), /PT403:ACCOUNT_RESTRICTED/);
+  sql(`update reel_private.user_account set account_state = 'normal'
+    where id = ${uuid(M.home.a.id)}`);
+  const second = reunionIntent(M.home.b, id);
+  const ref = 'fake-pay-' + randomUUID();
+  charge(first, {providerPaymentRef: ref});
+  assert.equal(charge(first, {providerPaymentRef: ref}).resultCode, 'provider_payment_duplicate');
+  assert.equal(charge(first).resultCode, 'duplicate_approval_refund_created');
+  const cancelKey = randomUUID();
+  const cancel = reunionCancel(M.away.a, id, cancelKey);
+  assert.equal(cancel.status, 'withdrawn');
+  assert.deepEqual(reunionCancel(M.away.a, id, cancelKey), cancel);
+  assert.equal(charge(second).resultCode, 'late_approval_refund_created');
+  assert.equal(reunionRefunds(id), '3');
+  assert.equal(reunionStatus(M.home.a, id).status, 'withdrawn');
+});
+
+check('reunion full-refund cancellation replays without duplicate refunds', () => {
+  const {M, id} = paidReunion();
+  const key = randomUUID();
+  const result = reunionCancel(M.home.a, id, key);
+  assert.equal(result.outcome, 'cancelled_full_refund');
+  assert.deepEqual(reunionCancel(M.home.a, id, key), result);
+  assert.equal(reunionRefunds(id), '4');
+});
+
+check('reunion failed intent can retry and approval after deadline is refunded', () => {
+  const {M, group} = retainedGroup();
+  const proposal = propose(M.home.a, group.groupId, {waiver: false});
+  consentAllReunion(M, proposal, {waiver: false});
+  const id = proposal.proposalId;
+  const first = reunionIntent(M.home.a, id);
+  ingest('payment.failed', {intentId: first.intentId, failureCode: 'card_declined'});
+  const retry = reunionIntent(M.home.a, id);
+  assert.notEqual(first.intentId, retry.intentId);
+  const approvedAt = new Date(Date.parse(retry.paymentDeadline) + 1000).toISOString();
+  assert.equal(charge(retry, {approvedAt}).resultCode, 'late_approval_refund_created');
+  assert.equal(reunionStatus(M.home.a, id).paidCount, 0);
+  assert.equal(reunionRefunds(id), '1');
+});
+
+check('reunion cancellation after full-refund window holds only the canceller', () => {
+  const {M, id} = paidReunion();
+  sql(`update reel_private.application_reservation set starts_at = now() + interval '2 hours',
+    confirmed_at = now() - interval '1 hour' where reunion_proposal_id = ${uuid(id)}`);
+  const cancellation = reunionCancel(M.home.a, id);
+  assert.equal(cancellation.status, 'cancelled');
+  assert.equal(cancellation.outcome, 'cancelled_held_for_review');
+  assert.equal(cancellation.payment.myObligation.status, 'held');
+  assert.equal(reunionRefunds(id), '3');
+  assert.equal(scalar(`select count(*) from reel_private.settlement_case
+    where reunion_proposal_id = ${uuid(id)} and application_id is null`), '1');
+  assert.equal(meetingStatus(M.home.a, id).status, 'cancelled');
+});
+
+check('waiver rejects payment intent and cancels without money movement', () => {
+  const {M, group} = retainedGroup();
+  const proposal = propose(M.home.a, group.groupId);
+  consentAllReunion(M, proposal);
+  const id = proposal.proposalId;
+  assert.equal(reunionStatus(M.home.a, id).amountKrw, 0);
+  assert.match(callError(M.home.a, `public.reunion_payment_intent_create(${uuid(id)},
+    ${uuid(randomUUID())})`), /PT409:INVALID_STATE/);
+  assert.equal(reunionCancel(M.home.a, id).status, 'cancelled');
+  assert.equal(reunionRefunds(id), '0');
+});
+
+check('paid reunion venue, questions, chat, attendance and four refunds', () => {
+  const {M, id} = paidReunion();
+  const meeting = meetingStatus(M.home.a, id);
+  assert.equal(meeting.reunionProposalId, id);
+  assert.equal(meeting.applicationId, null);
+  assert.equal(meeting.status, 'confirmed');
+  const write = (actor, name, args) =>
+    mCall(actor, name, `${uuid(id)}, ${args}, ${uuid(randomUUID())}`);
+  const coordinates = `${VENUE.lat}, ${VENUE.lng}`;
+  write(M.home.a, 'meeting_venue_set', `'광화문역', ${coordinates}`);
+  const sent = write(M.home.a, 'meeting_question_send', "'a', '주말에는 뭐 하세요?'");
+  write(M.away.a, 'meeting_answer_send', `${uuid(sent.question.questionId)}, 'text', '등산이요', null`);
+  sql(`update reel_private.meeting set starts_at = now() - interval '10 minutes',
+    chat_opens_at = now() - interval '1 hour' where reunion_proposal_id = ${uuid(id)}`);
+  write(M.home.a, 'meeting_chat_send', "'광화문에서 봐요'");
+  for (const actor of members(M)) {
+    assert.equal(write(actor, 'meeting_checkin', `${coordinates}, 10`).checkinResult, 'within_radius');
+  }
+  sql(`update reel_private.meeting set starts_at = now() - interval '3 hours',
+    ends_at = now() - interval '1 hour', chat_opens_at = now() - interval '9 hours',
+    chat_closes_at = now() - interval '1 hour' where reunion_proposal_id = ${uuid(id)}`);
+  assert.equal(groupWorker().reunionCompleted, 1);
+  assert.equal(groupWorker().reunionCompleted, 0);
+  assert.equal(reunionRefunds(id), '4');
+  for (const refund of claimRefunds()) settleRefund(refund);
+  for (const actor of members(M)) {
+    const status = mCall(actor, 'meeting_attendance_status', uuid(id));
+    assert.equal(status.reunionProposalId, id);
+    assert.equal(status.settlement.myObligationStatus, 'refunded');
+  }
+});
+
 check('payment deadline failure releases reservation', () => {
   const {M, group} = retainedGroup();
   const proposal = propose(M.home.a, group.groupId,
