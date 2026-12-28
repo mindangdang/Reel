@@ -25,6 +25,11 @@ import Foundation
 //   degrades instead of fabricating them.
 //   meeting_settlement_review is service-role only in .025
 //   (operator review); it is never called from the client.
+// - .034: a confirmed reunion Meeting is reached through the
+//   same meeting_* RPCs with the proposalId in the
+//   p_application_id slot. Meeting/Attendance DTOs then
+//   project applicationId null and reunionProposalId set;
+//   the adapter keys MeetingDetail by that anchor.
 
 struct ServerMeetingService: MeetingService {
     let api: FormationAPI
@@ -115,7 +120,12 @@ struct ServerMeetingService: MeetingService {
         let consentCount: Int
     }
     private struct MeetingStatusDTO: Decodable {
-        let applicationId: UUID
+        // .034: exactly one anchor is populated. A reunion
+        // Meeting projects applicationId null and
+        // reunionProposalId set; the proposal id is what the
+        // meeting_* RPCs take in the p_application_id slot.
+        let applicationId: UUID?
+        let reunionProposalId: UUID?
         let status: String
         let startsAt: Date
         let endsAt: Date
@@ -184,7 +194,9 @@ struct ServerMeetingService: MeetingService {
         let adjudication: AdjudicationDTO?
     }
     private struct AttendanceDTO: Decodable {
-        let applicationId: UUID
+        // .034 anchor pair, as on MeetingStatusDTO.
+        let applicationId: UUID?
+        let reunionProposalId: UUID?
         let meetingStatus: String
         let checkinOpensAt: Date
         let checkinClosesAt: Date
@@ -325,9 +337,19 @@ struct ServerMeetingService: MeetingService {
                 .map(ObligationStatus.init(rawValue:)))
     }
 
-    private func detail(_ dto: MeetingStatusDTO) -> MeetingDetail {
-        MeetingDetail(
-            applicationId: dto.applicationId,
+    private func detail(
+        _ dto: MeetingStatusDTO
+    ) throws -> MeetingDetail {
+        // The anchor the meeting_* RPCs are keyed by. A
+        // projection with neither anchor is malformed and
+        // fails closed instead of inventing an identity.
+        guard let anchor = dto.applicationId
+            ?? dto.reunionProposalId else {
+            throw FormationFailure.generic
+        }
+        return MeetingDetail(
+            applicationId: anchor,
+            reunionProposalId: dto.reunionProposalId,
             status: MeetingState(rawValue: dto.status),
             startsAt: dto.startsAt, endsAt: dto.endsAt,
             chatOpensAt: dto.chatOpensAt, chatClosesAt: dto.chatClosesAt,
@@ -463,7 +485,7 @@ struct ServerMeetingService: MeetingService {
             "meeting_status",
             ApplicationIdBody(p_application_id: id(applicationId)),
             MeetingStatusDTO.self)
-        return detail(dto)
+        return try detail(dto)
     }
 
     func setVenue(applicationId: UUID, label: String,
@@ -478,7 +500,7 @@ struct ServerMeetingService: MeetingService {
                          p_label: label, p_latitude: latitude,
                          p_longitude: longitude),
             key: idempotencyKey, MeetingStatusDTO.self)
-        return detail(dto)
+        return try detail(dto)
     }
 
     func decideVenue(applicationId: UUID, venueId: UUID,
@@ -490,7 +512,7 @@ struct ServerMeetingService: MeetingService {
                             p_venue_id: id(venueId),
                             p_decision: decision.rawValue),
             key: idempotencyKey, MeetingStatusDTO.self)
-        return detail(dto)
+        return try detail(dto)
     }
 
     // MARK: Payment (.024, cancel semantics .025)

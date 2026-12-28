@@ -276,7 +276,7 @@ extension ServerTeamsTab {
             .buttonStyle(.plain)
             Divider()
             NavigationLink {
-                ServerGroupListView(flow: store.groupFlow)
+                ServerGroupListView(flow: store.groupFlow, home: store)
             } label: {
                 entryRow(symbol: "person.3",
                          title: tr("우리 그룹"),
@@ -487,10 +487,12 @@ struct ServerInboxView: View {
                     home: store, applicationId: event.destinationId)
             case .group:
                 ServerGroupInboxView(flow: store.groupFlow,
-                                     groupId: event.destinationId)
+                                     groupId: event.destinationId,
+                                     home: store)
             case .reunion:
                 ServerReunionInboxView(flow: store.groupFlow,
-                                       proposalId: event.destinationId)
+                                       proposalId: event.destinationId,
+                                       home: store)
             case .unknown:
                 ContentUnavailableView(tr("더 이상 이용할 수 없어요"),
                                        systemImage: "bell.slash")

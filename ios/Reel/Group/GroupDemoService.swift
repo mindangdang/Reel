@@ -18,6 +18,7 @@ actor DemoGroupService: GroupService {
 
     private var group: MeetingGroup
     private var proposalList: [ReunionProposal] = []
+    private var paymentIntents: [UUID: ReunionPaymentIntent] = [:]
     private var receipts: Set<UUID> = []
 
     init() {
@@ -172,6 +173,106 @@ actor DemoGroupService: GroupService {
         proposalList[index].status = .withdrawn
         proposalList[index].revision += 1
         return proposalList[index]
+    }
+
+    // MARK: Reunion payment fixture (.034 shapes only)
+
+    private func paymentStatus(
+        _ proposal: ReunionProposal
+    ) -> ReunionPaymentStatus {
+        let waived = proposal.waiverRequested
+        return ReunionPaymentStatus(
+            proposalId: proposal.id,
+            status: proposal.status,
+            reservationState: proposal.status == .confirmed
+                ? .confirmed
+                : proposal.status == .paymentPending
+                    ? .tentative : nil,
+            amountKrw: waived ? 0 : 10_000,
+            currency: "KRW",
+            // Fixture mirrors the server definition: waived
+            // obligations are not counted as paid.
+            paidCount: proposal.myObligation?.status == .paid
+                ? 1 : 0,
+            totalCount: proposal.myObligation == nil ? 0 : 4,
+            paymentDeadline: proposal.myObligation?.paymentDeadline,
+            confirmedAt: nil, graceUntil: nil,
+            fullRefundUntil: nil,
+            meetingStartsAt: proposal.startsAt,
+            meetingEndsAt: proposal.endsAt,
+            myObligation: proposal.myObligation.map {
+                MyObligation(obligationId: proposal.id,
+                             status: $0.status,
+                             paidAt: nil, refundedAt: nil)
+            },
+            myIntent: waived ? nil : paymentIntents[proposal.id])
+    }
+
+    func reunionPaymentStatus(
+        proposalId: UUID
+    ) async throws -> ReunionPaymentStatus {
+        guard let proposal = proposalList.first(
+            where: { $0.id == proposalId }) else {
+            throw FormationFailure.unavailable
+        }
+        return paymentStatus(proposal)
+    }
+
+    func createReunionPaymentIntent(
+        proposalId: UUID, idempotencyKey: UUID
+    ) async throws -> ReunionPaymentIntentResult {
+        guard let proposal = proposalList.first(
+            where: { $0.id == proposalId }) else {
+            throw FormationFailure.unavailable
+        }
+        let status = paymentStatus(proposal)
+        if receipts.contains(idempotencyKey),
+           let intent = paymentIntents[proposalId] {
+            return ReunionPaymentIntentResult(
+                proposalId: proposalId, intentId: intent.intentId,
+                obligationId: proposalId, provider: "fake",
+                status: intent.status, amountKrw: status.amountKrw,
+                currency: "KRW",
+                paymentDeadline: status.paymentDeadline)
+        }
+        guard status.canPay else {
+            throw FormationFailure.invalidState
+        }
+        receipts.insert(idempotencyKey)
+        let intent = ReunionPaymentIntent(
+            intentId: UUID(), status: .created)
+        paymentIntents[proposalId] = intent
+        return ReunionPaymentIntentResult(
+            proposalId: proposalId, intentId: intent.intentId,
+            obligationId: proposalId, provider: "fake",
+            status: .created, amountKrw: status.amountKrw,
+            currency: "KRW",
+            paymentDeadline: status.paymentDeadline)
+    }
+
+    func cancelReunionPayment(
+        proposalId: UUID, idempotencyKey: UUID
+    ) async throws -> ReunionPaymentCancelResult {
+        guard let index = proposalList.firstIndex(
+            where: { $0.id == proposalId }) else {
+            throw FormationFailure.unavailable
+        }
+        if !receipts.contains(idempotencyKey) {
+            guard paymentStatus(proposalList[index])
+                .canCancel(now: Date()) else {
+                throw FormationFailure.invalidState
+            }
+            receipts.insert(idempotencyKey)
+            proposalList[index].status =
+                proposalList[index].status == .confirmed
+                    ? .cancelled : .withdrawn
+            proposalList[index].revision += 1
+        }
+        return ReunionPaymentCancelResult(
+            proposalId: proposalId,
+            status: proposalList[index].status,
+            outcome: .cancelledFullRefund,
+            payment: paymentStatus(proposalList[index]))
     }
 }
 #endif
