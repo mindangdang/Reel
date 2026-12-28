@@ -414,13 +414,20 @@ case "${1:-}" in
       from reel_private.reunion_proposal p join reel_private.payment_obligation o
         on o.reunion_proposal_id = p.id where p.waiver_requested and p.status = 'confirmed'")" == t ]]
     echo "PASS Sprint 3.5 .031 upgrade and existing waiver ledger"
+
+    # The journey commits across connections and leaves accounts, ledger rows
+    # and receipts. Isolate it only after verifying the upgraded ledger.
+    # Keep the full suite on a forward upgrade from the same predecessor.
+    "${cli[@]}" db reset --local --version 202612270031
+    "${cli[@]}" migration up --local
+    "${pg[@]}" -f tests/upgrade-sprint35-isolation.sql
     ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
     # previous step's data), seeds pre-existing rows, migrates to
-    # latest, asserts its step invariants and removes only its own
-    # fixture. The full suite runs once after the final step (the
+    # latest, asserts its step invariants and isolates its fixture.
+    # The full suite runs once after the final step (the
     # workflow also runs it on the clean install and the early
     # upgrades): re-running it after every step made the chain exceed
     # the CI job timeout as steps accumulated, and each step's reset
