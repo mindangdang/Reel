@@ -444,14 +444,27 @@ struct ServerInboxView: View {
     @Bindable var store: FormationHomeStore
     var myPhoto: UIImage?
     @State private var destination: InboxEvent?
+    @State private var notice: String?
 
     var body: some View {
-        InboxView(service: store.inboxService) { event in
-            if case .unknown = event.destinationKind {
-                // Unknown kinds never navigate.
-            } else {
-                destination = event
+        VStack(spacing: 0) {
+            if let notice {
+                OnboardingCaption(text: notice, isWarning: true)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
             }
+            InboxView(service: store.inboxService, onSelect: { event in
+                if case .unknown = event.destinationKind {
+                    // Unknown kinds never navigate, but the tap
+                    // is never silent either.
+                    notice = tr("더 이상 이용할 수 없는 알림이에요.")
+                } else {
+                    notice = nil
+                    destination = event
+                }
+            }, onMarkRead: { event in
+                store.noteInboxRead(eventId: event.eventId)
+            })
         }
         .navigationDestination(item: $destination) { event in
             switch event.destinationKind {
@@ -489,245 +502,6 @@ struct ServerInboxView: View {
     }
 }
 
-
-struct ServerNoticesView: View {
-    @Bindable var store: FormationHomeStore
-    var myPhoto: UIImage?
-    @State private var notice: String?
-    @State private var destination: FormationInboxEvent?
-
-    var body: some View {
-        content
-            .navigationTitle(tr("알림"))
-            .background(ReelBrand.background.ignoresSafeArea())
-            .task { await store.refresh() }
-            .navigationDestination(item: $destination) { event in
-                switch event.destinationKind {
-                case .team:
-                    ServerTeamDetailView(store: store, teamId: event.destinationId,
-                                         myPhoto: myPhoto)
-                case .invitationBatch:
-                    ServerBatchView(store: store, batchId: event.destinationId)
-                case .invitation:
-                    ServerInviteRespondView(store: store,
-                                            invitationId: event.destinationId)
-                case .plan:
-                    ServerPlanInboxView(store: store, planId: event.destinationId)
-                case .application, .consent, .reservation, .meeting,
-                     .question, .venue, .payment, .settlement:
-                    ServerApplicationInboxView(store: store,
-                                               applicationId: event.destinationId)
-                case .interest, .after:
-                    RelationshipInterestEntryView(
-                        home: store, applicationId: event.destinationId)
-                case .group:
-                    ServerGroupInboxView(flow: store.groupFlow,
-                                         groupId: event.destinationId,
-                                         home: store)
-                case .reunion:
-                    ServerReunionInboxView(flow: store.groupFlow,
-                                           proposalId: event.destinationId,
-                                           home: store)
-                case .unknown:
-                    ContentUnavailableView(tr("더 이상 이용할 수 없어요"),
-                                           systemImage: "bell.slash")
-                }
-            }
-        // Leaving the screen marks nothing read; only tapping an event
-        // sends the server read marking for that event ID.
-    }
-
-    @ViewBuilder private var content: some View {
-        let events = store.inbox.value ?? []
-        if events.isEmpty {
-            if store.inbox.isLoading, !store.inbox.hasLoaded {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if store.inbox.failure != nil {
-                ContentUnavailableView {
-                    Label(tr("알림을 불러오지 못했어요"), systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(tr("연결을 확인하고 다시 시도해 주세요."))
-                } actions: {
-                    Button(tr("다시 시도")) { Task { await store.refresh() } }
-                        .buttonStyle(.bordered)
-                }
-            } else {
-                ContentUnavailableView {
-                    Label(tr("아직 알림이 없어요"), systemImage: "bell")
-                } description: {
-                    Text(tr("친구가 초대에 답하면 여기에 모여요."))
-                }
-            }
-        } else {
-            List {
-                if let notice {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(ReelBrand.warning)
-                        .listRowBackground(Color.clear)
-                }
-                if store.inbox.failure != nil {
-                    Text(tr("새 알림을 불러오지 못했어요. 아래로 당겨 다시 시도해 주세요."))
-                        .font(.footnote)
-                        .foregroundStyle(ReelBrand.warning)
-                        .listRowBackground(Color.clear)
-                }
-                ForEach(sections, id: \.title) { section in
-                    Section {
-                        ForEach(section.events) { event in
-                            ServerNoticeRow(event: event,
-                                            canOpen: store.availability(of: event) == .available) {
-                                open(event)
-                            }
-                            .listRowBackground(Color.primary.opacity(0.05))
-                        }
-                    } header: {
-                        Text(section.title)
-                    }
-                }
-            }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .refreshable { await store.refresh() }
-        }
-    }
-
-    private var sections: [(title: String, events: [FormationInboxEvent])] {
-        let calendar = Calendar.current
-        let weekAgo = calendar.date(byAdding: .day, value: -7,
-                                    to: calendar.startOfDay(for: .now)) ?? .distantPast
-        let events = store.inbox.value ?? []
-        let today = events.filter { calendar.isDateInToday($0.createdAt) }
-        let week = events.filter { !calendar.isDateInToday($0.createdAt) && $0.createdAt >= weekAgo }
-        let older = events.filter { $0.createdAt < weekAgo }
-        return [(tr("오늘"), today), (tr("최근 7일"), week), (tr("이전"), older)]
-            .filter { !$0.1.isEmpty }
-    }
-
-    private func open(_ event: FormationInboxEvent) {
-        Task { await store.markRead(event) }
-        // Destination is re-queried by its screen; an ended relation
-        // is unavailable and only the generic notice remains. A
-        // member-push invitation is answerable by invitationId even
-        // though it is not in the inviter-side batch projection.
-        if event.destinationKind == .invitation
-            || store.availability(of: event) == .available {
-            notice = nil
-            destination = event
-        } else {
-            notice = tr("더 이상 이용할 수 없어요")
-        }
-    }
-}
-
-private struct ServerNoticeRow: View {
-    let event: FormationInboxEvent
-    let canOpen: Bool
-    let onOpen: () -> Void
-
-    private var text: String {
-        switch event.eventType {
-        case "formation.delivery.member_push": tr("팀원으로 초대했어요")
-        case "formation.invitation.accepted": tr("초대를 수락했어요")
-        case "formation.invitation.declined": tr("초대에 답했어요")
-        case "formation.invitation.withdrawn": tr("수락이 취소됐어요")
-        case "formation.invitation.not_selected": tr("이번 초대는 마무리됐어요")
-        case "formation.invitation.selected": tr("팀이 됐어요")
-        case "formation.team.disbanded": tr("팀이 끝났어요")
-        case "formation.team.profile_updated": tr("팀 프로필이 바뀌었어요")
-        case "formation.team.condition_saved": tr("약속 조건이 올라왔어요")
-        case "formation.team.condition_approved": tr("약속 조건이 정해졌어요")
-        case "formation.team.condition_rejected": tr("약속 조건을 다시 정해 주세요")
-        case "plan.publish_requested": tr("약속 공개 승인이 필요해요")
-        case "plan.published": tr("약속이 공개됐어요")
-        case "plan.approved": tr("팀원이 약속을 승인했어요")
-        case "plan.updated": tr("약속 조건이 바뀌었어요")
-        case "plan.paused": tr("약속 공개가 멈췄어요")
-        case "plan.closed": tr("약속이 마무리됐어요")
-        case "application.received": tr("미팅 신청이 왔어요")
-        case "application.created": tr("미팅 신청을 보냈어요")
-        case "application.decided": tr("미팅 신청 결과가 나왔어요")
-        case "application.consent_complete": tr("전원 동의했어요")
-        case "application.reconsent_required": tr("조건이 바뀌어 다시 동의가 필요해요")
-        case "reservation.acquired": tr("임시 예약이 잡혔어요")
-        case "meeting.confirmed": tr("만남이 확정됐어요")
-        case "meeting.cancelled": tr("만남이 취소됐어요")
-        case "question.received": tr("질문이 도착했어요")
-        case "answer.received": tr("답변이 도착했어요")
-        case "venue.change_requested": tr("장소 변경 동의가 필요해요")
-        case "venue.changed": tr("장소가 바뀌었어요")
-        case "interest.received": tr("호감이 도착했어요")
-        case "after.requested": tr("애프터 신청이 도착했어요")
-        case "after.decided": tr("애프터 결과가 도착했어요")
-        case "group.retention_opened": tr("그룹 유지 투표가 열렸어요")
-        case "group.retention_vote": tr("그룹 유지 투표가 진행 중이에요")
-        case "group.retained": tr("그룹이 유지됐어요")
-        case "group.dissolved": tr("그룹이 종료됐어요")
-        case "reunion.proposed": tr("다시 만나기 제안이 도착했어요")
-        case "reunion.consent": tr("다시 만나기 동의가 진행 중이에요")
-        case "reunion.consent_complete": tr("다시 만나기 동의가 모였어요")
-        case "reunion.payment_pending": tr("다시 만나기 결제가 필요해요")
-        case "reunion.confirmed": tr("다시 만나기가 확정됐어요")
-        case "reunion.decided": tr("다시 만나기 결과가 도착했어요")
-        case "payment.needed": tr("결제가 필요해요")
-        case "payment.expired": tr("결제 기한이 지났어요")
-        case "payment.failed": tr("결제에 실패했어요")
-        case "settlement.updated", "settlement.decided":
-            tr("정산 상태가 바뀌었어요")
-        case "dispute.filed": tr("이의 신청이 접수됐어요")
-        case "dispute.resolved": tr("이의 신청 결과가 도착했어요")
-        case "refund.completed": tr("환불이 완료됐어요")
-        default: tr("새 알림이 있어요")
-        }
-    }
-
-    private var symbol: String {
-        switch event.eventType {
-        case "formation.team.disbanded", "formation.invitation.not_selected": "clock"
-        case "formation.invitation.selected": "person.2"
-        default: "bell"
-        }
-    }
-
-    private var isEnding: Bool {
-        ["formation.team.disbanded", "formation.invitation.not_selected",
-         "formation.invitation.withdrawn"].contains(event.eventType)
-    }
-
-    var body: some View {
-        Button(action: onOpen) {
-            HStack(spacing: 12) {
-                Circle()
-                    .fill(event.isRead ? Color.clear : ReelBrand.accent)
-                    .frame(width: 8, height: 8)
-                    .accessibilityHidden(true)
-                Image(systemName: symbol)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(isEnding ? AnyShapeStyle(.secondary)
-                                     : AnyShapeStyle(ReelBrand.accent))
-                    .frame(width: 44, height: 44)
-                    .background(isEnding ? AnyShapeStyle(Color.primary.opacity(0.07))
-                                : AnyShapeStyle(ReelBrand.accent.opacity(0.12)), in: Circle())
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(text)
-                        .font(.subheadline.weight(event.isRead ? .regular : .semibold))
-                        .foregroundStyle(.primary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: event.createdAt.formatted(.relative(presentation: .named)))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(event.isRead ? "" : tr("읽지 않음"))
-        .accessibilityHint(canOpen ? "" : tr("더 이상 이용할 수 없어요"))
-    }
-}
 
 // MARK: - 나 탭
 
