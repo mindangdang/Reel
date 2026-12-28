@@ -9,6 +9,7 @@ struct AnswerMediaView: View {
 
     let key: AnswerMediaKey
     @State private var store: AnswerMediaStore
+    @Environment(\.scenePhase) private var scenePhase
 
     init(key: AnswerMediaKey, service: AnswerMediaService,
          cache: AnswerMediaCache? = nil) {
@@ -40,6 +41,12 @@ struct AnswerMediaView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .task(id: LoadID(key: key, revision: store.refreshRevision)) {
             await store.load(key)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Do not rely on a parent list refresh: returning to
+            // the foreground evicts displayed bytes and re-runs
+            // the load task for a fresh authorization check.
+            if phase == .active { store.revalidateOnForeground() }
         }
         .onDisappear { store.disappear() }
         .accessibilityLabel(
