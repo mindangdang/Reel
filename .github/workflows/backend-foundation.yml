@@ -7,17 +7,22 @@ on:
 permissions:
   contents: read
 jobs:
-  foundation:
+  # The six full runs together exceed the 90-minute job limit. Keep the
+  # original required check downstream of the clean and early upgrades.
+  foundation-early:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v6
+      - &checkout
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - &setup-node
+        uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Prepare pinned local CLI
+      - &prepare-cli
+        name: Prepare pinned local CLI
         run: npm exec --yes --package=supabase@3.5.0 -- supabase --version
       - name: Validate Mac live runner scripts (static only)
         run: |
@@ -25,7 +30,8 @@ jobs:
           node --check infrastructure/foundation/tests/verify-onboarding-ui.mjs
       - name: Shared contract tests
         run: node --test infrastructure/foundation/tests/shared.test.ts
-      - name: Start isolated baseline
+      - &start-baseline
+        name: Start isolated baseline
         run: |
           if ! bash infrastructure/foundation/local.sh start > /tmp/reel-foundation-start.log 2>&1; then
             node --input-type=module -e "import {readFileSync} from 'node:fs'; import {failureDiagnostic} from './scripts/local-db.mjs'; console.error(failureDiagnostic({stderr:readFileSync('/tmp/reel-foundation-start.log','utf8')}))"
@@ -43,8 +49,21 @@ jobs:
           bash infrastructure/foundation/local.sh test
           bash infrastructure/foundation/local.sh upgrade-r2-foundation
           bash infrastructure/foundation/local.sh test
-          bash infrastructure/foundation/local.sh upgrade-formation-all
-      - name: Stop isolated baseline
+      - &stop-baseline
+        name: Stop isolated baseline
         if: always()
         run: bash infrastructure/foundation/local.sh stop
+
+  foundation:
+    needs: foundation-early
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - *checkout
+      - *setup-node
+      - *prepare-cli
+      - *start-baseline
+      - name: Formation forward upgrades and full regression
+        run: bash infrastructure/foundation/local.sh upgrade-formation-all
+      - *stop-baseline
 

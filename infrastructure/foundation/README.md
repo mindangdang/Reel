@@ -146,7 +146,9 @@ Local worker (.026): use the local stack's service role in the process
 environment with `SUPABASE_URL=http://127.0.0.1:55321`. Run
 `node infrastructure/foundation/lifecycle-worker-run.mjs --once` or
 `--loop` (30 seconds, SIGTERM/SIGINT to stop). Each heartbeat reports
-reservation, meeting, fake refund and backlog counts. A failed stage
+reservation, meeting, Group, fake refund and backlog counts. Group
+work uses a transaction-scoped lease. A competing tick reports busy.
+The next tick can retry after rollback or disconnect. A failed stage
 does not suppress subsequent stages. Refund leases last 60 seconds.
 Unknown outcomes stay in reconciliation. Review deadlines generate
 alerts only. No remote scheduling or external payment provider is used.
