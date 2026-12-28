@@ -802,6 +802,18 @@ test('Formation upgrade chain covers every direct upgrade command', () => {
   for (const name of [...individual, 'upgrade-formation-all']) {
     assert.ok(workflow.includes(`local.sh ${name}`), `workflow runs ${name}`);
   }
+  // Keep the required check downstream of all five early full runs.
+  const [early, formation] = workflow.split('\n  foundation:\n');
+  assert.match(early, /^  foundation-early:$/m);
+  assert.match(formation, /^    needs: foundation-early$/m);
+  const commandsIn = (job) => [...job.matchAll(/^\s*(?:run: )?bash infrastructure\/foundation\/local\.sh (\S+)$/gm)]
+    .map((match) => match[1]);
+  assert.deepEqual(commandsIn(early), [
+    'reset', 'test', 'upgrade', 'test', 'upgrade-r1a', 'test', 'upgrade-r1b', 'test',
+    'upgrade-r2-foundation', 'test', 'stop',
+  ]);
+  assert.deepEqual(commandsIn(formation), ['upgrade-formation-all']);
+  assert.match(formation, /- \*start-baseline[\s\S]*- \*stop-baseline/);
   const iosWorkflow = readFileSync(
     join(import.meta.dirname, '..', '.github/workflows/ios-app.yml'), 'utf8');
   assert.ok(iosWorkflow.includes('node scripts/check-release-isolation.mjs'),
