@@ -854,8 +854,9 @@ final class ServerMeetingServiceTests: XCTestCase {
             "pendingVenue":null,
             "participants":[
               {"ref":"me","nickname":"민준","attendedAt":null},
-              {"ref":"opponent_a","nickname":"상대A",
-               "attendedAt":null}],
+              {"ref":"teammate","nickname":"팀원","attendedAt":null},
+              {"ref":"opponent_a","nickname":"상대A","attendedAt":null},
+              {"ref":"opponent_b","nickname":"상대B","attendedAt":null}],
             "revision":1}}
             """)
         }
@@ -866,6 +867,13 @@ final class ServerMeetingServiceTests: XCTestCase {
         XCTAssertEqual(detail.applicationId, anchor)
         XCTAssertEqual(detail.reunionProposalId, anchor)
         XCTAssertEqual(detail.status, .confirmed)
+        XCTAssertEqual(detail.reunionQuestionRecipients.map(\.slot), ["a", "b"])
+        XCTAssertEqual(detail.reunionQuestionRecipients.map(\.nickname), ["상대A", "상대B"])
+        var other = detail
+        other.reunionProposalId = nil
+        XCTAssertTrue(other.reunionQuestionRecipients.isEmpty)
+        other.reunionProposalId = UUID()
+        XCTAssertTrue(other.reunionQuestionRecipients.isEmpty)
         XCTAssertEqual(
             recorder.requests.first?.body["p_application_id"]
                 as? String,

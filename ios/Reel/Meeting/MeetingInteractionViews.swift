@@ -18,6 +18,7 @@ import SwiftUI
 struct ServerQuestionListView: View {
     @Bindable var store: FormationHomeStore
     let applicationId: UUID
+    var isReunion = false
     @State private var notice: String?
     @State private var recipientSlot: String?
     @State private var draft = ""
@@ -33,8 +34,17 @@ struct ServerQuestionListView: View {
     private var section: MeetingFlowStore.Section<QuestionList> {
         flow.questionList(applicationId: applicationId)
     }
-    private var opponents: [DiscoveryMember] {
-        store.planFlow.applicationDetails[applicationId]?.opponentMembers ?? []
+    private var opponents: [MeetingParticipant] {
+        if isReunion {
+            let detail = flow.detail(applicationId: applicationId)
+            guard !detail.isLoading, detail.failure == nil else { return [] }
+            return detail.value?.reunionQuestionRecipients ?? []
+        }
+        let members = store.planFlow.applicationDetails[applicationId]?.opponentMembers ?? []
+        return members.compactMap { member in
+            guard let slot = member.slot else { return nil }
+            return MeetingParticipant(ref: "opponent_\(slot)", nickname: member.nickname, attendedAt: nil)
+        }
     }
     var body: some View {
         FormationScreen {
@@ -117,9 +127,13 @@ struct ServerQuestionListView: View {
 
     private func refresh() async {
         await flow.refreshQuestions(applicationId: applicationId)
-        await store.planFlow.refreshApplication(id: applicationId)
-        if recipientSlot == nil {
-            recipientSlot = opponents.first { $0.slot != nil }?.slot
+        if isReunion {
+            await flow.refreshMeetingDetail(applicationId: applicationId)
+        } else {
+            await store.planFlow.refreshApplication(id: applicationId)
+        }
+        if !opponents.contains(where: { $0.slot == recipientSlot }) {
+            recipientSlot = opponents.first?.slot
         }
     }
 
@@ -339,10 +353,10 @@ struct ServerQuestionListView: View {
                 if list.quotaRemaining == 0 {
                     Text(tr("질문을 모두 사용했어요. 삭제해도 개수는 돌아오지 않아요."))
                         .font(.footnote).foregroundStyle(.secondary)
-                } else if opponents.contains(where: { $0.slot != nil }) {
+                } else if !opponents.isEmpty {
                     Picker(tr("받는 사람"), selection: $recipientSlot) {
-                        ForEach(opponents.filter { $0.slot != nil }) { member in
-                            Text(member.nickname).tag(member.slot)
+                        ForEach(opponents) { member in
+                            Text(member.nickname ?? tr("상대 팀원")).tag(member.slot)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -374,7 +388,8 @@ struct ServerQuestionListView: View {
     }
 
     private func send() async {
-        guard let recipientSlot else { return }
+        guard let recipientSlot, opponents.contains(where: { $0.slot == recipientSlot }),
+              section.value?.canSend == true else { return }
         notice = nil
         do {
             _ = try await flow.sendQuestion(

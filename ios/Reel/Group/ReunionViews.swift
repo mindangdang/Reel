@@ -65,8 +65,10 @@ struct ServerReunionListView: View {
     private var section: GroupFlowStore.Section<[ReunionProposal]> {
         flow.proposalList(groupId: group.id)
     }
-    private var currentGroup: MeetingGroup {
-        flow.group(id: group.id).value ?? group
+    private var canPropose: Bool {
+        let current = flow.group(id: group.id)
+        return !current.isLoading && current.failure == nil
+            && current.value?.canProposeReunion == true
     }
 
     var body: some View {
@@ -76,7 +78,7 @@ struct ServerReunionListView: View {
                 if section.failure != nil {
                     failureRow { Task { await refresh() } }
                 }
-                if proposals.isEmpty {
+                if proposals.isEmpty && canPropose {
                     formationCard {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(tr("아직 제안이 없어요")).font(.headline)
@@ -95,7 +97,7 @@ struct ServerReunionListView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                if currentGroup.canProposeReunion {
+                if canPropose {
                     NavigationLink {
                         ServerReunionProposeView(
                             flow: flow, groupId: group.id)
@@ -130,6 +132,8 @@ struct ServerReunionListView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.primary)
                 }
+            } else if let failure = section.failure, failure.isDefinitiveDenial {
+                OnboardingCaption(text: failure.userMessage, isWarning: true)
             } else if section.failure != nil {
                 ContentUnavailableView {
                     Label(tr("제안을 불러오지 못했어요"),
@@ -207,7 +211,13 @@ struct ServerReunionProposeView: View {
     @State private var anywhere = false
     @State private var waiverRequested = false
 
+    @Environment(\.scenePhase) private var scenePhase
     private var slot: String { GroupFlowStore.Slot.propose(groupId) }
+    private var canPropose: Bool {
+        let group = flow.group(id: groupId)
+        return !group.isLoading && group.failure == nil
+            && group.value?.canProposeReunion == true
+    }
     private var input: ReunionInput {
         ReunionInput(startsAt: startsAt, endsAt: endsAt,
                      regionCode: region, anywhere: anywhere,
@@ -218,27 +228,35 @@ struct ServerReunionProposeView: View {
     var body: some View {
         FormationScreen {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
-            if flow.hasUnknownOutcome(slot) {
+            if !canPropose {
+                OnboardingCaption(text: tr("그룹 상태를 확인해 주세요."))
+            } else if flow.hasUnknownOutcome(slot) {
                 OnboardingCaption(
                     text: tr("이전 요청의 결과를 확인하지 못했어요. 그때 입력한 내용과 똑같이 입력해 다시 확인해 주세요."),
                     isWarning: true)
             }
-            activityCard
-            timeCard
-            regionCard
-            waiverCard
-            OnboardingPrimaryButton(
-                title: flow.hasUnknownOutcome(slot)
-                    ? tr("같은 내용으로 다시 확인") : tr("제안 보내기"),
-                isWide: true, showsArrow: false,
-                isBusy: flow.isBusy(slot),
-                isReady: input.normalized().isSubmittable
-            ) {
-                Task { await propose() }
+            if canPropose {
+                activityCard
+                timeCard
+                regionCard
+                waiverCard
+                OnboardingPrimaryButton(
+                    title: flow.hasUnknownOutcome(slot)
+                        ? tr("같은 내용으로 다시 확인") : tr("제안 보내기"),
+                    isWide: true, showsArrow: false,
+                    isBusy: flow.isBusy(slot),
+                    isReady: input.normalized().isSubmittable
+                ) {
+                    Task { await propose() }
+                }
+                .disabled(flow.isBusy(slot))
+                Text(tr("제안하면 내 동의가 함께 기록돼요. 나머지 세 명 모두 동의해야 확정되고, 동의 기한은 제안 후 24시간과 시작 15분 전 중 이른 쪽이에요."))
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            .disabled(flow.isBusy(slot))
-            Text(tr("제안하면 내 동의가 함께 기록돼요. 나머지 세 명 모두 동의해야 확정되고, 동의 기한은 제안 후 24시간과 시작 15분 전 중 이른 쪽이에요."))
-                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .task { await flow.refreshGroup(id: groupId) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await flow.refreshGroup(id: groupId) } }
         }
         .navigationTitle(tr("다시 만나기 제안"))
         .announcesWarning(notice)
@@ -341,6 +359,7 @@ struct ServerReunionProposeView: View {
     }
 
     private func propose() async {
+        guard canPropose else { return }
         notice = nil
         do {
             _ = try await flow.proposeReunion(groupId: groupId,
@@ -388,18 +407,20 @@ struct ServerReunionDetailView: View {
                 if showsPaymentCard(proposal) {
                     paymentCard(proposal)
                 }
-                if proposal.status == .confirmed, let home {
+                if proposal.meetingId != nil, let home {
                     meetingEntryCard(home: home)
                 }
                 if showsCancelCard(proposal) {
                     cancelPaymentCard(proposal)
                 }
-                if proposal.canDecide {
+                if proposal.canDecide && canRespond(proposal) {
                     consentCard(proposal)
                 }
-                if proposal.canWithdraw {
+                if proposal.canWithdraw && canRespond(proposal) {
                     withdrawCard(proposal)
                 }
+            } else if let failure = section.failure, failure.isDefinitiveDenial {
+                OnboardingCaption(text: failure.userMessage, isWarning: true)
             } else if section.failure != nil {
                 ContentUnavailableView {
                     Label(tr("제안을 불러오지 못했어요"),
@@ -451,6 +472,14 @@ struct ServerReunionDetailView: View {
         } message: {
             Text(cancelDialogMessage)
         }
+        .onChange(of: flow.paymentDenied(proposalId)) { _, denied in
+            if denied {
+                asksCancelPayment = false
+                asksDecline = false
+                asksWithdraw = false
+                notice = nil
+            }
+        }
         .announcesWarning(notice)
     }
 
@@ -474,22 +503,33 @@ struct ServerReunionDetailView: View {
             || proposal.status == .paymentFailed
     }
 
+    private func canRespond(_ proposal: ReunionProposal) -> Bool {
+        let group = flow.group(id: proposal.groupId)
+        return !section.isLoading && section.failure == nil && !group.isLoading
+            && group.failure == nil && group.value?.canProposeReunion == true
+            && !flow.paymentDenied(proposalId)
+    }
+
     private func showsCancelCard(
         _ proposal: ReunionProposal
     ) -> Bool {
+        let status = flow.payment(proposalId: proposalId)
+        guard !section.isLoading, section.failure == nil,
+              !status.isLoading, status.failure == nil, let payment = status.value else {
+            return false
+        }
         if flow.hasUnknownOutcome(
             GroupFlowStore.Slot.cancelReunion(proposalId)) {
             return true
-        }
-        guard let payment = flow.payment(
-            proposalId: proposalId).value else {
-            return false
         }
         return payment.canCancel(now: Date())
     }
 
     private func refresh() async {
         await flow.refreshProposal(id: proposalId)
+        if let proposal = section.value, proposal.canDecide || proposal.canWithdraw {
+            await flow.refreshGroup(id: proposal.groupId)
+        }
         // Payment status follows the proposal state: read it
         // whenever the payment card is (or was) on screen, so
         // foreground return re-authorizes the money state too.
@@ -555,11 +595,11 @@ struct ServerReunionDetailView: View {
                 ? tr("네 명 모두 방지금 면제에 동의해 확정됐어요.")
                 : tr("전원 결제가 끝나 확정됐어요.")
         case .cancelled:
-            return tr("취소된 다시 만나기예요. 새 제안을 보낼 수 있어요.")
+            return tr("취소된 다시 만나기예요.")
         case .declined, .expired, .withdrawn, .invalidated,
              .paymentFailed:
             // Result only: who declined is never projected.
-            return tr("이 제안으로는 다시 만나지 않기로 마무리됐어요. 새 제안을 보낼 수 있어요.")
+            return tr("이 제안으로는 다시 만나지 않기로 마무리됐어요.")
         case .unknown:
             return tr("상태를 확인하고 있어요.")
         }
@@ -630,11 +670,15 @@ struct ServerReunionDetailView: View {
                         failureRow { Task { await refresh() } }
                     }
                     paymentBody(payment)
+                        .disabled(section.isLoading || section.failure != nil
+                                  || self.section.isLoading || self.section.failure != nil)
                 } else if let failure = section.failure {
                     Text(failure.userMessage)
                         .font(.subheadline).foregroundStyle(.secondary)
-                    WaitAction(symbol: "", title: tr("다시 시도")) {
-                        Task { await refresh() }
+                    if !failure.isDefinitiveDenial {
+                        WaitAction(symbol: "", title: tr("다시 시도")) {
+                            Task { await refresh() }
+                        }
                     }
                 } else {
                     HStack(spacing: 10) {
@@ -790,6 +834,7 @@ struct ServerReunionDetailView: View {
     }
 
     private func pay() async {
+        guard !flow.paymentDenied(proposalId), section.failure == nil else { return }
         notice = nil
         do {
             _ = try await flow.payReunion(proposalId: proposalId)
@@ -873,6 +918,7 @@ struct ServerReunionDetailView: View {
     }
 
     private func cancelPayment() async {
+        guard let proposal = section.value, showsCancelCard(proposal) else { return }
         notice = nil
         do {
             let result = try await flow.cancelReunion(
@@ -932,7 +978,7 @@ struct ServerReunionDetailView: View {
     }
 
     private func decide(_ decision: ReunionConsentDecision) async {
-        guard let proposal = section.value else { return }
+        guard let proposal = section.value, canRespond(proposal) else { return }
         notice = nil
         do {
             _ = try await flow.decideConsent(
@@ -984,6 +1030,7 @@ struct ServerReunionDetailView: View {
     }
 
     private func withdraw() async {
+        guard let proposal = section.value, canRespond(proposal) else { return }
         notice = nil
         do {
             _ = try await flow.withdrawProposal(proposalId: proposalId)
@@ -1281,7 +1328,8 @@ struct ServerReunionMeetingView: View {
                             subtitle: tr("상대 팀원에게 개인당 3개까지 질문할 수 있어요."),
                             symbol: "questionmark.bubble") {
                     ServerQuestionListView(store: home,
-                                           applicationId: proposalId)
+                                           applicationId: proposalId,
+                                           isReunion: true)
                 }
                 Divider()
                 meetingLink(title: tr("그룹 채팅"),

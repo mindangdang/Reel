@@ -883,9 +883,7 @@ final class FormationConditionSafetyTests: XCTestCase {
                                       teamId: teamId, nickname: "지우")),
         ]
         for view in views {
-            let renderer = ImageRenderer(content: view.frame(width: 390, height: 844))
-            renderer.scale = 1
-            XCTAssertNotNil(renderer.cgImage)
+            assertFormationScreenRenders(view)
         }
     }
 }

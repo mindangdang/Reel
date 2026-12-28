@@ -340,11 +340,9 @@ struct ServerMeetingService: MeetingService {
     private func detail(
         _ dto: MeetingStatusDTO
     ) throws -> MeetingDetail {
-        // The anchor the meeting_* RPCs are keyed by. A
-        // projection with neither anchor is malformed and
-        // fails closed instead of inventing an identity.
-        guard let anchor = dto.applicationId
-            ?? dto.reunionProposalId else {
+        // A Meeting has exactly one authorized anchor.
+        guard (dto.applicationId == nil) != (dto.reunionProposalId == nil),
+              let anchor = dto.applicationId ?? dto.reunionProposalId else {
             throw FormationFailure.generic
         }
         return MeetingDetail(
@@ -485,7 +483,9 @@ struct ServerMeetingService: MeetingService {
             "meeting_status",
             ApplicationIdBody(p_application_id: id(applicationId)),
             MeetingStatusDTO.self)
-        return try detail(dto)
+        let meeting = try detail(dto)
+        guard meeting.applicationId == applicationId else { throw FormationFailure.generic }
+        return meeting
     }
 
     func setVenue(applicationId: UUID, label: String,

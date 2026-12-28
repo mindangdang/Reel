@@ -9,7 +9,7 @@ import {createServer} from 'node:http';
 import {join} from 'node:path';
 
 const products = process.env.REEL_SPRINT3_PRODUCTS;
-const config = readdirSync(products).find(name => name.endsWith('.xctestrun'));
+const config = readdirSync(products).find(name => name.endsWith('.xctestrun') && !name.startsWith('slot-'));
 const devices = process.env.REEL_SPRINT3_DEVICES.split(',').map((id, index) => ({
   id, index, path: '/' + randomUUID(), queue: [], count: 0,
 }));
@@ -91,9 +91,16 @@ export async function request({path, token, body, method, type, apiKey}) {
   const intent = path.endsWith('/reunion_payment_intent_create') && device.index === 0;
   const replay = intent && !!device.restarted && session?.account === device.restarted;
   const foreignReplay = intent && !!device.restarted && !replay;
-  const loseResponse = intent && !device.restarted;
+  // Only suppress the first intent. The fresh-key negative probe after
+  // recovery must reach the server with its own key and return PT409.
+  const loseResponse = intent && !device.key;
   if (foreignReplay) body = {...body, p_idempotency_key: device.key};
+  if (path.endsWith('/reunion_payment_status')) device.reunion = body.p_proposal_id;
+  const reunionQuestion = path.endsWith('/meeting_question_send')
+    && body.p_application_id === device.reunion;
+  const reunionCancel = path.endsWith('/reunion_payment_cancel') && device.index === 0;
   const payload = {
+    reunionQuestion, reunionCancel,
     path, token, method, type, apiKey, account: session?.account, replay, loseResponse, foreignReplay,
     body: body == null ? null : Buffer.from(type === 'application/json' ? JSON.stringify(body) : body).toString('base64'),
   };
@@ -123,6 +130,11 @@ export async function relaunch() {
   device.poll.writeHead(204).end();
   device.poll = null;
   assert.equal(await device.done, 0);
+  // Make the relaunch a cold start, independent of the prior process
+  // and the simulator's in-memory preferences daemon.
+  execFileSync('xcrun', ['simctl', 'shutdown', device.id]);
+  execFileSync('xcrun', ['simctl', 'boot', device.id]);
+  execFileSync('xcrun', ['simctl', 'bootstatus', device.id, '-b'], {stdio: 'ignore'});
   start(device);
   console.log('PASS sprint3-simulator first client relaunched');
 }

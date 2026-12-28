@@ -487,7 +487,7 @@ async function main(extend) {
   await drainWorker();
 }
 
-export {admin, base, key, makeAccount, ok, rawRequest, rpc, sql};
+export {admin, base, key, makeAccount, ok, rawRequest, request, rpc, sql};
 
 export async function runJourney(extend) {
   try {

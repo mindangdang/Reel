@@ -128,6 +128,10 @@ struct MeetingGroup: Identifiable, Equatable, Sendable {
             && retentionMeetingId != nil && !iLeft
     }
     var canProposeReunion: Bool { status == .retained && !iLeft }
+
+    func showsReunions(_ proposals: [ReunionProposal]) -> Bool {
+        canProposeReunion || proposals.contains { $0.meetingId != nil || $0.myObligation != nil }
+    }
     /// Leaving dissolves the Group (result only). Offered
     /// until the Group is already dissolved or I already left.
     var canLeave: Bool { status != .dissolved && !iLeft }

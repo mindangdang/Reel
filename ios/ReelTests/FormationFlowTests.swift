@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import XCTest
 @testable import Reel
 
@@ -614,9 +615,7 @@ final class FormationFlowTests: XCTestCase {
             }),
         ]
         for view in views {
-            let renderer = ImageRenderer(content: view.frame(width: 390, height: 844))
-            renderer.scale = 1
-            XCTAssertNotNil(renderer.cgImage)
+            assertFormationScreenRenders(view)
         }
     }
 
@@ -1023,4 +1022,26 @@ private final class FlowMemoryStore: SessionStore, @unchecked Sendable {
     func save(_ session: AuthSession) throws { lock.withLock { saved = session } }
     func clear() throws { lock.withLock { saved = nil } }
 
+}
+
+// NavigationStack hosts UIKit controls. Render the live hierarchy so those
+// controls have a SwiftUI update context during layout and drawing.
+@MainActor
+func assertFormationScreenRenders(_ view: AnyView, file: StaticString = #filePath, line: UInt = #line) {
+    let bounds = CGRect(x: 0, y: 0, width: 390, height: 844)
+    let host = UIHostingController(rootView: view.frame(width: bounds.width, height: bounds.height))
+    let window = UIWindow(frame: bounds)
+    window.rootViewController = host
+    window.isHidden = false
+    defer {
+        window.isHidden = true
+        window.rootViewController = nil
+    }
+    host.view.layoutIfNeeded()
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let image = UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in
+        XCTAssertTrue(host.view.drawHierarchy(in: bounds, afterScreenUpdates: true), file: file, line: line)
+    }
+    XCTAssertNotNil(image.cgImage, file: file, line: line)
 }

@@ -560,6 +560,11 @@ struct MeetingDetail: Equatable, Sendable {
     var participants: [MeetingParticipant]
     var revision: Int
 
+    var reunionQuestionRecipients: [MeetingParticipant] {
+        guard reunionProposalId == applicationId, status == .confirmed else { return [] }
+        return participants.filter { $0.slot != nil }
+    }
+
     /// Venue set/change is judged server-side (confirmed
     /// and before starts_at, no pair blocked); this only
     /// gates the form. A pending change blocks a new

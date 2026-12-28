@@ -489,6 +489,8 @@ struct ServerInboxView: View {
                 ServerGroupInboxView(flow: store.groupFlow,
                                      groupId: event.destinationId,
                                      home: store)
+            // The server projects authorized reunion finance and interaction
+            // events here, including previously stored payment/settlement rows.
             case .reunion:
                 ServerReunionInboxView(flow: store.groupFlow,
                                        proposalId: event.destinationId,

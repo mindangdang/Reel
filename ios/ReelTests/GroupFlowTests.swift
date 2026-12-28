@@ -13,9 +13,9 @@ final class GroupFlowTests: XCTestCase {
     private let accountId = UUID(
         uuidString: "22222222-2222-4222-8222-222222222222")!
 
-    private func makeStore(service: any GroupService) -> GroupFlowStore {
+    private func makeStore(service: any GroupService, defaults persisted: UserDefaults? = nil) -> GroupFlowStore {
         let fixed = UUID()
-        let defaults = UserDefaults(
+        let defaults = persisted ?? UserDefaults(
             suiteName: "reel.tests.group.\(UUID())")!
         return GroupFlowStore(
             runner: FormationMutationRunner(
@@ -398,6 +398,107 @@ final class GroupFlowTests: XCTestCase {
             .cancelled)
     }
 
+    func testDissolvedGroupCanOpenHistoryWithoutNewProposal() async throws {
+        let service = ReunionPaymentStubService()
+        let proposal = try await service.proposal(id: ReunionPaymentStubService.proposalId)
+        var group = try await DemoGroupService().group(id: proposal.groupId)
+        group.status = .dissolved
+        XCTAssertFalse(group.canProposeReunion)
+        XCTAssertFalse(group.showsReunions([]))
+        XCTAssertTrue(group.showsReunions([proposal]))
+        var waived = proposal
+        waived.myObligation = nil
+        waived.status = .confirmed
+        waived.meetingId = UUID()
+        XCTAssertTrue(group.showsReunions([waived]))
+    }
+
+    func testRelaunchRetainsPaymentLockUntilExactReplaySucceeds() async throws {
+        let service = ReunionPaymentStubService()
+        let defaults = UserDefaults(suiteName: "reel.tests.group.\(UUID())")!
+        let id = ReunionPaymentStubService.proposalId
+        let slot = GroupFlowStore.Slot.payReunion(id)
+        await service.failNextPay(with: .unknownOutcome)
+        let original = makeStore(service: service, defaults: defaults)
+        _ = try? await original.payReunion(proposalId: id)
+        let reopened = makeStore(service: service, defaults: defaults)
+        XCTAssertTrue(reopened.hasUnknownOutcome(slot))
+        await service.failNextPay(with: .invalidState)
+        do {
+            _ = try await reopened.payReunion(proposalId: id)
+            XCTFail("A rejection cannot prove the original outcome")
+        } catch {
+            XCTAssertEqual(FormationFailure(error), .invalidState)
+        }
+        XCTAssertTrue(reopened.hasUnknownOutcome(slot))
+        do {
+            _ = try await reopened.cancelReunion(proposalId: id)
+            XCTFail("The opposite action must remain locked")
+        } catch {
+            XCTAssertEqual(FormationFailure(error), .invalidState)
+        }
+        _ = try await reopened.payReunion(proposalId: id)
+        XCTAssertFalse(reopened.hasUnknownOutcome(slot))
+        let keys = await service.payKeys
+        XCTAssertEqual(keys.count, 3)
+        XCTAssertEqual(Set(keys).count, 1)
+        _ = try await reopened.cancelReunion(proposalId: id)
+        let cancels = await service.cancelKeys
+        XCTAssertEqual(cancels.count, 1)
+    }
+
+    func testPaymentSessionFailurePromotesAndPreservesPendingIntent() async {
+        let service = ReunionPaymentStubService()
+        let store = makeStore(service: service)
+        let id = ReunionPaymentStubService.proposalId
+        await service.failNextPay(with: .unknownOutcome)
+        _ = try? await store.payReunion(proposalId: id)
+        await store.refreshPayment(proposalId: id)
+        var promoted: FormationFailure?
+        store.onSessionFailure = { promoted = $0 }
+        await service.failStatus(with: .accountRestricted)
+        await store.refreshPayment(proposalId: id)
+        XCTAssertEqual(promoted, .accountRestricted)
+        XCTAssertNil(store.payment(proposalId: id).value)
+        XCTAssertTrue(store.hasUnknownOutcome(GroupFlowStore.Slot.payReunion(id)))
+    }
+
+    func testGroupAndProposalDenialsDiscardLatePaymentResponses() async {
+        for denyGroup in [true, false] {
+            let service = ReunionPaymentStubService()
+            let store = makeStore(service: service)
+            let id = ReunionPaymentStubService.proposalId
+            await store.refreshProposal(id: id)
+            await store.refreshPayment(proposalId: id)
+            let gate = GroupGate()
+            await service.pauseStatus(gate)
+            let pending = Task { await store.refreshPayment(proposalId: id) }
+            await gate.waitUntilEntered()
+            if denyGroup {
+                await store.refreshGroup(id: DemoGroupService.groupId)
+            } else {
+                await service.denyProposal()
+                await store.refreshProposal(id: id)
+            }
+            XCTAssertNil(store.payment(proposalId: id).value)
+            await gate.release()
+            await pending.value
+            XCTAssertNil(store.payment(proposalId: id).value)
+            XCTAssertFalse(store.payment(proposalId: id).isLoading)
+            XCTAssertTrue(store.paymentDenied(id))
+            await store.refreshPayment(proposalId: id)
+            XCTAssertNil(store.payment(proposalId: id).value)
+            do {
+                _ = try await store.payReunion(proposalId: id)
+                XCTFail("The denied payment cannot be retried")
+            } catch {
+                XCTAssertEqual(FormationFailure(error), .unavailable)
+            }
+            let keys = await service.payKeys
+            XCTAssertTrue(keys.isEmpty)
+        }
+    }
+
     func testPaymentDefinitiveDenialClearsProjection() async throws {
         let service = ReunionPaymentStubService()
         let store = makeStore(service: service)
@@ -562,6 +663,11 @@ private actor ReunionPaymentStubService: GroupService {
     private var nextPayError: FormationFailure?
     private var nextCancelError: FormationFailure?
     private var statusError: FormationFailure?
+    private var statusGate: GroupGate?
+    private var proposalDenied = false
+
+    func pauseStatus(_ gate: GroupGate) { statusGate = gate }
+    func denyProposal() { proposalDenied = true }
     private var payment: ReunionPaymentStatus
 
     init() {
@@ -633,7 +739,8 @@ private actor ReunionPaymentStubService: GroupService {
         [proposalFixture()]
     }
     func proposal(id: UUID) async throws -> ReunionProposal {
-        proposalFixture()
+        if proposalDenied { throw FormationFailure.unavailable }
+        return proposalFixture()
     }
     func decideConsent(proposalId: UUID, decision: ReunionConsentDecision, consentWaiver: Bool, termsDigest: String, idempotencyKey: UUID) async throws -> ReunionProposal {
         throw FormationFailure.invalidState
@@ -642,6 +749,7 @@ private actor ReunionPaymentStubService: GroupService {
         throw FormationFailure.invalidState
     }
     func reunionPaymentStatus(proposalId: UUID) async throws -> ReunionPaymentStatus {
+        if let statusGate { await statusGate.enterAndWait() }
         statusCalls += 1
         if let statusError { throw statusError }
         return payment

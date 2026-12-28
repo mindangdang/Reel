@@ -1,7 +1,7 @@
 // Local Auth, Edge, PostgREST and the fake ledger. Only the synthetic
 // meeting clock and read-only financial assertions use SQL.
 import assert from 'node:assert/strict';
-import {key, ok, rawRequest, rpc, sql} from './sprint1-http.mjs';
+import {key, ok, rawRequest, request, rpc, sql} from './sprint1-http.mjs';
 import {runMeetingJourney} from './sprint2-journey-http.mjs';
 import {fixturePNG} from './png-fixture.mjs';
 
@@ -46,29 +46,28 @@ async function propose(actors, group, waiver) {
   return anchor;
 }
 
-async function pay({actors, anchor, outsider, provider, service}) {
+async function pay({actors, anchor, group, outsider, provider, service}) {
   const status = actor => call(actor, 'reunion_payment_status', anchor);
   assert.equal((await status(actors[0])).status, 'payment_pending');
+  const needed = (await inbox(actors[0])).find(e =>
+    e.eventType === 'payment.needed' && e.destinationId === anchor.p_proposal_id);
+  assert.equal(needed?.destinationKind, 'reunion');
+  // The original .035 stored kind remains usable for authorization and mark-read.
+  assert.equal(sql('select destination_kind from reel_private.local_inbox where event_id=$1::uuid',
+    [needed.eventId]), 'payment');
+  assert.equal((await call(actors[0], 'formation_inbox_mark_read', {p_event_id: needed.eventId})).read, true);
+  assert.ok((await inbox(actors[0])).find(e => e.eventId === needed.eventId)?.readAt);
   const retry = {...anchor, p_idempotency_key: key()};
   const lost = await rpc(actors[0], 'reunion_payment_intent_create', retry);
   assert.equal(lost.status, 200);
   await lost.body?.cancel();
-  if (process.env.REEL_SPRINT3_SIMULATORS === '1') {
-    const {relaunch} = await import('./sprint3-simulator.mjs');
-    await relaunch();
-  }
-  const switched = await restart(outsider);
-  const forbidden = await rpc(switched, 'reunion_payment_intent_create', retry);
-  const missing = await rpc(switched, 'reunion_payment_intent_create', {...retry, p_proposal_id: key()});
-  assert.equal(forbidden.status, 404);
-  assert.deepEqual(await forbidden.json(), await missing.json());
-  assert.ok(!(await inbox(switched)).some(e => e.destinationId === anchor.p_proposal_id));
-  const reopened = await restart(actors[0]);
-  const restored = await call(reopened, 'reunion_payment_intent_create', retry);
-  assert.equal(restored.intentId, (await status(reopened)).myIntent.intentId);
+  // The fake provider can confirm a committed intent while its client is offline.
+  const committed = await status(actors[0]);
+  const first = {...committed.myIntent, obligationId: committed.myObligation.obligationId,
+    amountKrw: committed.amountKrw, currency: committed.currency};
   assert.equal((await status(actors[1])).myIntent, null);
   for (const actor of actors) {
-    const intent = actor === actors[0] ? restored : await write(actor, 'reunion_payment_intent_create', anchor);
+    const intent = actor === actors[0] ? first : await write(actor, 'reunion_payment_intent_create', anchor);
     assert.equal(intent.amountKrw, 10000);
     const {providerRef} = await provider.createIntent({
       obligationId: intent.obligationId, idempotencyKey: intent.intentId,
@@ -84,7 +83,40 @@ async function pay({actors, anchor, outsider, provider, service}) {
     }
   }
   assert.equal((await status(actors[0])).paidCount, 4);
-  console.log('PASS sprint3-http lost response, fresh login, account isolation, four approvals');
+  const groupAnchor = {p_group_id: group.groupId};
+  assert.equal((await write(actors[0], 'group_leave', groupAnchor)).status, 'dissolved');
+  for (const actor of actors) {
+    const history = await call(actor, 'reunion_list', groupAnchor);
+    const confirmed = history.proposals.find(p => p.proposalId === anchor.p_proposal_id);
+    assert.equal(confirmed.status, 'confirmed');
+    assert.ok(confirmed.meetingId);
+    assert.equal((await call(actor, 'reunion_get', anchor)).meetingId, confirmed.meetingId);
+    assert.equal((await call(actor, 'meeting_status', {p_application_id: anchor.p_proposal_id})).status, 'confirmed');
+    assert.equal((await status(actor)).myObligation.status, 'paid');
+  }
+  if (process.env.REEL_SPRINT3_SIMULATORS === '1') {
+    const {relaunch} = await import('./sprint3-simulator.mjs');
+    await relaunch();
+  }
+  const switched = await restart(outsider);
+  const forbidden = await rpc(switched, 'reunion_payment_intent_create', retry);
+  const missing = await rpc(switched, 'reunion_payment_intent_create', {...retry, p_proposal_id: key()});
+  assert.equal(forbidden.status, 404);
+  assert.deepEqual(await forbidden.json(), await missing.json());
+  assert.ok(!(await inbox(switched)).some(e => e.destinationId === anchor.p_proposal_id));
+  // Subsequent actions, including Swift cancellation, must use the
+  // relaunched session, not the pre-reboot token on the original actor.
+  const reopened = actors[0];
+  Object.assign(reopened, await restart(reopened));
+  const restored = await call(reopened, 'reunion_payment_intent_create', retry);
+  assert.equal(restored.intentId, (await status(reopened)).myIntent.intentId);
+  assert.equal(restored.intentId, first.intentId);
+  assert.equal(restored.obligationId, first.obligationId);
+  assert.equal((await rpc(reopened, 'reunion_payment_intent_create', {
+    ...anchor, p_idempotency_key: key(),
+  })).status, 409);
+  assert.equal((await status(reopened)).status, 'confirmed');
+  console.log('PASS sprint3-http lost response, four approvals, leave, relaunch, account isolation and exact replay');
 }
 
 async function finish(actors, anchor, worker, waiver, beforeAttendance) {
@@ -105,8 +137,8 @@ async function finish(actors, anchor, worker, waiver, beforeAttendance) {
   const path = '/functions/v1/answer-media?' + new URLSearchParams({
     applicationId: id, questionId, mediaId: media.mediaId,
   });
-  const read = actor => rawRequest(path, actor.token, undefined, 'GET');
-  assert.equal((await rawRequest(path, D.token, fixturePNG(), 'POST', 'image/png')).status, 200);
+  const read = actor => request(actor, path, undefined, 'GET');
+  assert.equal((await request(D, path, fixturePNG(), 'POST', 'image/png')).status, 200);
   await send(D, 'meeting_answer_send', {p_question_id: questionId,
     p_answer_kind: 'daily_share', p_body: '한강 산책', p_media_ref: media.mediaRef});
   const visible = await read(A);
@@ -140,6 +172,9 @@ async function finish(actors, anchor, worker, waiver, beforeAttendance) {
     const events = (await inbox(actor)).filter(e => e.destinationId === id);
     assert.equal(events.filter(e => e.eventType === 'refund.completed').length, waiver ? 0 : 1);
     assert.ok(!events.some(e => e.eventType === 'payment.needed'));
+    for (const event of events.filter(e => /^(refund|settlement|question|answer|venue)\./.test(e.eventType))) {
+      assert.equal(event.destinationKind, 'reunion');
+    }
   }
   for (const table of ['payment_intent', 'provider_payment', 'payment_refund']) {
     assert.equal(sql(`select count(*) from reel_private.${table} t
@@ -189,7 +224,24 @@ await runMeetingJourney(async ({A, B, C, D, appId, worker, provider, service, ou
   await finish(actors, waived, worker, true);
   group = await retain(actors, await call(A, 'group_get', {p_group_id: group.groupId}));
   const paid = await propose(actors, group, false);
-  await pay({actors, anchor: paid, outsider, provider, service});
+  await pay({actors, anchor: paid, group, outsider, provider, service});
+  if (process.env.REEL_SPRINT3_CANCEL === '1') {
+    const result = await write(A, 'reunion_payment_cancel', paid);
+    assert.equal(result.payment.status, 'cancelled');
+    const run = await worker();
+    assert.equal(run.refund.succeeded, 4);
+    assert.equal((await worker()).refund.succeeded, 0);
+    for (const actor of actors) {
+      assert.equal((await call(actor, 'reunion_payment_status', paid)).myObligation.status, 'refunded');
+      assert.equal((await call(actor, 'meeting_status', {p_application_id: paid.p_proposal_id})).status, 'cancelled');
+      const events = (await inbox(actor)).filter(e =>
+        e.destinationId === paid.p_proposal_id && e.eventType === 'refund.completed');
+      assert.equal(events.length, 1);
+      assert.equal(events[0].destinationKind, 'reunion');
+    }
+    console.log('PASS sprint3-http cancel after recovery, four refunds and retained history');
+    return;
+  }
   await finish(actors, paid, worker, false, async () => {
     assert.equal((await write(A, 'friendship_block', friend)).blocked, true);
     assert.equal((await rpc(D, 'friendship_detail', friend)).status, 404);
