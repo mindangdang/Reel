@@ -259,6 +259,13 @@ struct ServerInviteRespondView: View {
                     Label(tr("초대를 열 수 없어요"), systemImage: "envelope.open")
                 } description: {
                     Text(previewFailure.userMessage)
+                } actions: {
+                    if !previewFailure.isDefinitiveDenial {
+                        Button(tr("다시 시도")) {
+                            Task { await loadPreview(force: true) }
+                        }
+                        .buttonStyle(.bordered)
+                    }
                 }
             } else if token != nil, preview == nil {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
@@ -310,11 +317,15 @@ struct ServerInviteRespondView: View {
         }
     }
 
-    private func loadPreview() async {
+    private func loadPreview(force: Bool = false) async {
         guard let token, preview == nil else { return }
-        do { preview = try await flow.previewInvite(token: token) }
-        catch let failure as FormationFailure { previewFailure = failure }
-        catch { previewFailure = .generic }
+        if force { previewFailure = nil }
+        do {
+            preview = try await flow.previewInvite(token: token)
+            previewFailure = nil
+        } catch let failure as FormationFailure {
+            previewFailure = failure
+        } catch { previewFailure = .generic }
     }
 
     /// The unconfirmed action is identified by journal digest in
@@ -362,6 +373,7 @@ struct ServerWaitingView: View {
     @State private var notice: String?
     @State private var asksWithdraw = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     private var flow: FormationFlowStore { store.flow }
     private var slot: String { FormationFlowStore.Slot.withdraw(acceptance.acceptanceId) }
@@ -431,6 +443,14 @@ struct ServerWaitingView: View {
             await store.refresh()
             await flow.refreshWaiting()
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task {
+                    await store.refresh()
+                    await flow.refreshWaiting()
+                }
+            }
+        }
         .confirmationDialog(tr("수락을 철회할까요?"), isPresented: $asksWithdraw,
                             titleVisibility: .visible) {
             Button(tr("철회하기"), role: .destructive) {
@@ -473,6 +493,7 @@ struct ServerBatchView: View {
     @State private var asksCancelBatch = false
     @State private var asksCloseUnselected = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     private var flow: FormationFlowStore { store.flow }
     private var batch: FormationInviteBatch? {
@@ -491,6 +512,24 @@ struct ServerBatchView: View {
                 } description: {
                     Text(tr("이 초대는 마무리됐어요."))
                 }
+            } else if let failure = store.batches.failure {
+                // Load failure is never an endless spinner.
+                ContentUnavailableView {
+                    Label(tr("초대를 불러오지 못했어요"),
+                          systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(failure.isDefinitiveDenial
+                         ? failure.userMessage
+                         : tr("연결을 확인하고 다시 시도해 주세요."))
+                } actions: {
+                    Button(tr("다시 시도")) {
+                        Task {
+                            await store.refresh()
+                            await flow.refreshAcceptances(batchId: batchId)
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                }
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
             }
@@ -503,6 +542,14 @@ struct ServerBatchView: View {
         .refreshable {
             await store.refresh()
             await flow.refreshAcceptances(batchId: batchId)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task {
+                    await store.refresh()
+                    await flow.refreshAcceptances(batchId: batchId)
+                }
+            }
         }
         .confirmationDialog(tr("초대를 취소할까요?"), isPresented: $asksCancelBatch,
                             titleVisibility: .visible) {

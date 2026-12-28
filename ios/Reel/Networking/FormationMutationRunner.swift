@@ -44,9 +44,20 @@ final class FormationMutationRunner {
     /// or account switch still finishes exactly its own journal
     /// intent (conditional on its key) but is never handed to a
     /// caller of the new session.
+    /// `retainsIntentOnSuccess` is for a two-step intent whose
+    /// first step's result must be recoverable by the second
+    /// step's retry (answer-media reserve -> answer send): a
+    /// successful first step keeps its journal entry and
+    /// unknown-outcome mark, so an explicit retry replays the
+    /// same key and recovers the identical result instead of
+    /// minting a new one the second step's payload cannot
+    /// match. The caller finishes the retained intent with
+    /// `reconcileIntent(slot:)` once the second step's outcome
+    /// is confirmed (success or confirmed rejection).
     func performMutation<Payload: Encodable, Value: Sendable>(
         slot: String,
         payload: Payload,
+        retainsIntentOnSuccess: Bool = false,
         isEpochCurrent: @escaping @MainActor () -> Bool,
         operation: @escaping @Sendable (UUID) async throws -> Value
     ) async throws -> Value {
@@ -59,7 +70,8 @@ final class FormationMutationRunner {
         // a dead session, or reconciliation). Dispatching now would
         // mint a new key and could duplicate the confirmed effect:
         // refuse once, clear the stale mark, and require a refresh
-        // before any new intent for this slot.
+        // before any new intent for this slot. A retained intent
+        // always has its journal entry, so it never trips this.
         if mutations.hasUnknownOutcome(slot), !journal.pendingSlots().contains(slot) {
             mutations.end(slot, failure: .invalidState)
             throw FormationFailure.unknownOutcome
@@ -81,13 +93,21 @@ final class FormationMutationRunner {
         let key = intent.key
         do {
             let value = try await operation(key)
-            mutations.end(slot, failure: nil)
-            // Confirmed success finishes exactly this intent, even if
-            // logout/account switch happened mid-mutation: conditional
-            // removal cannot delete a newer intent journaled after a
-            // same-account re-login, and the result itself is never
-            // handed to a caller of the new session.
-            journal.finish(slot, ifKey: key)
+            if retainsIntentOnSuccess {
+                // Keep entry + mark: the result must be
+                // recoverable by same-key replay until the
+                // dependent step confirms (see above).
+                mutations.end(slot, failure: .unknownOutcome,
+                              retainsUnknownOutcome: true)
+            } else {
+                mutations.end(slot, failure: nil)
+                // Confirmed success finishes exactly this intent, even if
+                // logout/account switch happened mid-mutation: conditional
+                // removal cannot delete a newer intent journaled after a
+                // same-account re-login, and the result itself is never
+                // handed to a caller of the new session.
+                journal.finish(slot, ifKey: key)
+            }
             guard isEpochCurrent() else { throw FormationFailure.unauthenticated }
             return value
         } catch let failure as FormationFailure where failure == .unauthenticated

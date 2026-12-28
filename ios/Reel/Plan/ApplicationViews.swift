@@ -14,6 +14,7 @@ struct ServerApplicationListView: View {
     @Bindable var store: FormationHomeStore
     let teamId: UUID
     @State private var direction: ApplicationDirection = .received
+    @Environment(\.scenePhase) private var scenePhase
 
     private var flow: PlanFlowStore { store.planFlow }
     private var section: PlanFlowStore.Section<[ApplicationSummary]> {
@@ -35,6 +36,11 @@ struct ServerApplicationListView: View {
         .navigationTitle(tr("미팅 신청"))
         .task { await flow.refreshApplications(teamId: teamId) }
         .refreshable { await flow.refreshApplications(teamId: teamId) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await flow.refreshApplications(teamId: teamId) }
+            }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -118,7 +124,10 @@ private struct ApplicationRow: View {
 
 struct ServerApplicationDetailView: View {
     @Bindable var store: FormationHomeStore
-    let teamId: UUID
+    /// Owning team when known; nil when resolved from the
+    /// inbox after team dissolution. Only team-list refreshes
+    /// are skipped then.
+    let teamId: UUID?
     let applicationId: UUID
     @State private var notice: String?
     @State private var asksDecline = false
@@ -154,12 +163,17 @@ struct ServerApplicationDetailView: View {
                 if detail.summary.status.isActive {
                     actionCard(detail)
                 }
-            } else if flow.applicationDetailFailures[applicationId] != nil {
+            } else if let failure =
+                        flow.applicationDetailFailures[applicationId] {
                 ContentUnavailableView {
-                    Label(tr("신청을 불러오지 못했어요"),
+                    Label(failure.isDefinitiveDenial
+                          ? tr("더 이상 이용할 수 없어요")
+                          : tr("신청을 불러오지 못했어요"),
                           systemImage: "wifi.exclamationmark")
                 } description: {
-                    Text(tr("연결을 확인하고 다시 시도해 주세요."))
+                    Text(failure.isDefinitiveDenial
+                         ? failure.userMessage
+                         : tr("연결을 확인하고 다시 시도해 주세요."))
                 } actions: {
                     Button(tr("다시 시도")) {
                         Task { await flow.refreshApplication(id: applicationId) }
@@ -172,16 +186,13 @@ struct ServerApplicationDetailView: View {
             }
         }
         .navigationTitle(tr("신청 상태"))
-        .task { await flow.refreshApplication(id: applicationId) }
-        .refreshable {
-            await flow.refreshApplication(id: applicationId)
-            await flow.refreshApplications(teamId: teamId)
-        }
+        .task { await refresh() }
+        .refreshable { await refresh() }
         .onChange(of: scenePhase) { _, phase in
             // Relaunch / foreground recovery: the server projection
             // is re-read; nothing is restored from a local cache.
             if phase == .active {
-                Task { await flow.refreshApplication(id: applicationId) }
+                Task { await refresh() }
             }
         }
         .confirmationDialog(tr("이 신청을 거절할까요?"), isPresented: $asksDecline,
@@ -203,6 +214,14 @@ struct ServerApplicationDetailView: View {
             Text(tr("상대 팀에게는 결과만 알려지고, 이유는 공개되지 않아요."))
         }
         .announcesWarning(notice)
+    }
+
+    private func refresh() async {
+        await flow.refreshApplication(id: applicationId)
+        if let teamId {
+            await flow.refreshApplications(teamId: teamId)
+        }
+        await flow.revalidatePhotos(applicationId: applicationId)
     }
 
     private func statusCard(_ detail: ApplicationDetail) -> some View {
@@ -482,7 +501,9 @@ struct ServerApplicationDetailView: View {
         do {
             _ = try await flow.consent(detail)
             Haptic.success()
-            await flow.refreshApplications(teamId: teamId)
+            if let teamId {
+                await flow.refreshApplications(teamId: teamId)
+            }
         } catch FormationFlowError.payloadMismatch {
             notice = tr("조건이 바뀌었어요. 새로고침해서 새 조건을 확인해 주세요.")
             await flow.refreshApplication(id: applicationId)
@@ -499,7 +520,9 @@ struct ServerApplicationDetailView: View {
         notice = nil
         do {
             _ = try await flow.decline(detail)
-            await flow.refreshApplications(teamId: teamId)
+            if let teamId {
+                await flow.refreshApplications(teamId: teamId)
+            }
         } catch let failure as FormationFailure {
             notice = flow.hasUnknownOutcome(PlanFlowStore.Slot.decline(detail.id))
                 ? nil : failure.userMessage
@@ -513,7 +536,9 @@ struct ServerApplicationDetailView: View {
         notice = nil
         do {
             _ = try await flow.withdraw(detail)
-            await flow.refreshApplications(teamId: teamId)
+            if let teamId {
+                await flow.refreshApplications(teamId: teamId)
+            }
         } catch let failure as FormationFailure {
             notice = flow.hasUnknownOutcome(PlanFlowStore.Slot.withdraw(detail.id))
                 ? nil : failure.userMessage
@@ -525,43 +550,74 @@ struct ServerApplicationDetailView: View {
 }
 
 /// Inbox destination for application/consent/reservation/meeting:
-/// resolves the owning team from the application projection, then
-/// opens the detail. Ended relations fail closed generically.
+/// resolves the owning team from the application projection when
+/// an active team still holds my Plan, but a completed/refunded
+/// Application stays reachable after team dissolution (teamId
+/// nil, only the team-list refresh is skipped). Transient
+/// resolution failure offers retry; definitive denial is
+/// terminal-unavailable.
 struct ServerApplicationInboxView: View {
     @Bindable var store: FormationHomeStore
     let applicationId: UUID
     @State private var teamId: UUID?
-    @State private var failed = false
+    @State private var resolved = false
+    @State private var failure: FormationFailure?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
-            if let teamId {
+            if resolved {
                 ServerApplicationDetailView(store: store, teamId: teamId,
                                             applicationId: applicationId)
-            } else if failed {
-                ContentUnavailableView(tr("더 이상 이용할 수 없어요"),
-                                       systemImage: "bell.slash")
+            } else if let failure {
+                ContentUnavailableView {
+                    Label(failure.isDefinitiveDenial
+                          ? tr("더 이상 이용할 수 없어요")
+                          : tr("신청을 불러오지 못했어요"),
+                          systemImage: "bell.slash")
+                } description: {
+                    Text(failure.isDefinitiveDenial
+                         ? failure.userMessage
+                         : tr("연결을 확인하고 다시 시도해 주세요."))
+                } actions: {
+                    Button(tr("다시 시도")) { Task { await resolve() } }
+                        .buttonStyle(.bordered)
+                }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task {
-            await store.planFlow.refreshApplication(id: applicationId)
-            guard let detail = store.planFlow.applicationDetails[applicationId],
-                  let myPlanId = detail.myPlanId else {
-                failed = true
-                return
+        .task { await resolve() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, !resolved {
+                Task { await resolve() }
             }
-            // The owning team is whichever active team holds my Plan.
+        }
+    }
+
+    private func resolve() async {
+        failure = nil
+        await store.planFlow.refreshApplication(id: applicationId)
+        guard store.planFlow.applicationDetails[applicationId] != nil
+        else {
+            failure = store.planFlow
+                .applicationDetailFailures[applicationId] ?? .generic
+            return
+        }
+        // Best-effort owning-team match for list refreshes; a
+        // dissolved team (or a relaunch race before teams load)
+        // no longer blocks the detail itself.
+        if let myPlanId = store.planFlow
+            .applicationDetails[applicationId]?.myPlanId {
             for team in store.activeTeams {
                 await store.planFlow.refreshPlans(teamId: team.teamId)
                 if store.planFlow.planList(teamId: team.teamId).value?
                     .plans.contains(where: { $0.id == myPlanId }) == true {
                     teamId = team.teamId
-                    return
+                    break
                 }
             }
-            failed = true
         }
+        resolved = true
     }
 }

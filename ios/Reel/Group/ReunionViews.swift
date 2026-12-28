@@ -48,6 +48,7 @@ struct ServerReunionListView: View {
     @Bindable var flow: GroupFlowStore
     let group: MeetingGroup
     @State private var notice: String?
+    @Environment(\.scenePhase) private var scenePhase
 
     private var section: GroupFlowStore.Section<[ReunionProposal]> {
         flow.proposalList(groupId: group.id)
@@ -134,6 +135,9 @@ struct ServerReunionListView: View {
         .navigationTitle(tr("다시 만나기"))
         .task { await refresh() }
         .refreshable { await refresh() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await refresh() } }
+        }
         .announcesWarning(notice)
     }
 
@@ -636,10 +640,15 @@ struct ServerReunionDetailView: View {
                 consentWaiver: decision == .consent
                     && proposal.waiverRequested && waiverConsent)
             Haptic.success()
+        } catch FormationFlowError.payloadMismatch {
+            await refresh()
+            notice = tr("조건이 바뀌었어요. 최신 내용을 확인하고 다시 정해 주세요.")
         } catch let failure as FormationFailure {
             if failure == .versionConflict {
-                // TERMS_CHANGED: the store already refreshed;
-                // ask again against the terms now shown.
+                // TERMS_CHANGED: the store already refreshed
+                // (and reconciled any superseded unfinished
+                // intent); ask again against the terms now
+                // shown — a fresh decision is unblocked.
                 waiverConsent = false
                 notice = tr("조건이 바뀌어 최신 내용으로 새로고침했어요. 다시 확인하고 정해 주세요.")
             } else {

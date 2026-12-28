@@ -71,6 +71,7 @@ struct ServerPlanListView: View {
     @Bindable var store: FormationHomeStore
     let teamId: UUID
     @State private var notice: String?
+    @Environment(\.scenePhase) private var scenePhase
 
     private var flow: PlanFlowStore { store.planFlow }
     private var section: PlanFlowStore.Section<TeamPlanList> { flow.planList(teamId: teamId) }
@@ -138,6 +139,11 @@ struct ServerPlanListView: View {
         .navigationTitle(tr("우리 팀 약속"))
         .task { await flow.refreshPlans(teamId: teamId) }
         .refreshable { await flow.refreshPlans(teamId: teamId) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await flow.refreshPlans(teamId: teamId) }
+            }
+        }
         .announcesWarning(notice)
     }
 
@@ -215,7 +221,11 @@ struct ServerPlanDetailView: View {
     /// notice/retry bind to it, never to the current projection,
     /// whose `publishRequested`/version may have moved since.
     @State private var publishIntent: PublishIntent?
+    /// Inbox-resolved Plan seeding the detail while the team
+    /// list loads; never shown after a definitive denial.
+    var seedPlan: PlanSummary?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     private struct PublishIntent {
         let slot: String
@@ -225,7 +235,17 @@ struct ServerPlanDetailView: View {
 
     private var flow: PlanFlowStore { store.planFlow }
     private var list: TeamPlanList? { flow.planList(teamId: teamId).value }
-    private var plan: PlanSummary? { list?.plans.first { $0.id == planId } }
+    private var plan: PlanSummary? {
+        if let listed = list?.plans.first(where: { $0.id == planId }) {
+            return listed
+        }
+        if list == nil,
+           flow.planList(teamId: teamId).failure?
+               .isDefinitiveDenial != true {
+            return seedPlan
+        }
+        return nil
+    }
 
     var body: some View {
         FormationScreen {
@@ -264,6 +284,11 @@ struct ServerPlanDetailView: View {
         .navigationTitle(tr("약속"))
         .task { await flow.refreshPlans(teamId: teamId) }
         .refreshable { await flow.refreshPlans(teamId: teamId) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await flow.refreshPlans(teamId: teamId) }
+            }
+        }
         .confirmationDialog(tr("이 약속을 종료할까요?"), isPresented: $asksClose,
                             titleVisibility: .visible) {
             Button(tr("약속 종료"), role: .destructive) {
@@ -337,14 +362,17 @@ struct ServerPlanDetailView: View {
                 }
                 if plan.status == .draft || plan.status == .paused {
                     unknownNotice(slot: publishSlot(plan)) {
-                        Task { await publish(plan) }
+                        Task { await publish(plan, replayPending: true) }
+                    }
+                    if hasSupersededPublishIntent(plan) {
+                        Text(tr("이전 버전 요청의 결과를 확인하지 못했어요. 지금 보이는 최신 내용을 확인하고 승인하면 이전 요청은 정리돼요."))
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                     WaitAction(symbol: "", title: plan.publishRequested
                                ? tr("공개 승인하기") : tr("공개 요청하고 승인하기")) {
-                        Task { await publish(plan) }
+                        Task { await publish(plan, replayPending: false) }
                     }
-                    .disabled(flow.isBusy(publishSlot(plan))
-                              || flow.hasUnknownOutcome(publishSlot(plan))
+                    .disabled(publishBlocked(plan)
                               || plan.myPublishApproval == .consented
                               || (list.map { $0.publishedCount >= $0.publishedLimit } ?? false))
                     if plan.myPublishApproval == .consented {
@@ -418,7 +446,8 @@ struct ServerPlanDetailView: View {
     /// next action. The projection alone never redefines an
     /// unfinished intent.
     private func publishSlot(_ plan: PlanSummary) -> String {
-        if let publishIntent, publishIntent.plan.id == plan.id {
+        if let publishIntent, publishIntent.plan.id == plan.id,
+           flow.hasUnknownOutcome(publishIntent.slot) {
             return publishIntent.slot
         }
         if let pending = flow.unknownPublishIntent(planId: plan.id) {
@@ -429,7 +458,34 @@ struct ServerPlanDetailView: View {
             : PlanFlowStore.Slot.publishPlan(plan)
     }
 
-    private func publish(_ plan: PlanSummary) async {
+    /// An unfinished intent for a superseded (or legacy
+    /// unbound) version: the main button stays enabled so
+    /// the user can explicitly approve the conditions now
+    /// shown; the store reconciles the old intent only
+    /// after a successful fresh refresh proves it
+    /// superseded (review P1-1). A same-version unfinished
+    /// intent blocks the main button — only the identical
+    /// retry in the unknown-outcome notice may dispatch.
+    private func hasSupersededPublishIntent(
+        _ plan: PlanSummary
+    ) -> Bool {
+        guard let pending = flow.unknownPublishIntent(
+            planId: plan.id) else { return false }
+        return pending.versionId != plan.versionId
+    }
+
+    private func publishBlocked(_ plan: PlanSummary) -> Bool {
+        if flow.isBusy(publishSlot(plan)) { return true }
+        guard let pending = flow.unknownPublishIntent(
+            planId: plan.id) else {
+            return flow.hasUnknownOutcome(publishSlot(plan))
+        }
+        return pending.versionId != nil
+            && pending.versionId == plan.versionId
+    }
+
+    private func publish(_ plan: PlanSummary,
+                         replayPending: Bool) async {
         notice = nil
         // Resolve the intent to dispatch: an unfinished intent
         // replays exactly (same action, same displayed version,
@@ -442,7 +498,13 @@ struct ServerPlanDetailView: View {
         // notice stays bound to it, and let the store refuse
         // the dispatch instead of minting a new key.
         var pendingSlot: String?
-        if let publishIntent, publishIntent.plan.id == plan.id,
+        if !replayPending {
+            // Explicit tap on the displayed conditions: bind
+            // to the shown version/action, never replay a
+            // superseded intent in its place.
+            intentPlan = plan
+            isApprove = plan.publishRequested
+        } else if let publishIntent, publishIntent.plan.id == plan.id,
            flow.hasUnknownOutcome(publishIntent.slot) {
             intentPlan = publishIntent.plan
             isApprove = publishIntent.isApprove
@@ -472,7 +534,9 @@ struct ServerPlanDetailView: View {
             publishIntent = nil
             Haptic.success()
         } catch FormationFlowError.payloadMismatch {
+            publishIntent = nil
             notice = tr("이전 요청과 같은 내용으로 확인해 주세요.")
+            await flow.refreshPlans(teamId: teamId)
         } catch let failure as FormationFailure {
             if flow.hasUnknownOutcome(intent.slot) {
                 notice = nil
@@ -724,29 +788,53 @@ struct ServerPlanEditorView: View {
 }
 
 /// Inbox destination for kind=plan: resolves the owning team from
-/// the server projection, then opens the Plan detail. An ended or
-/// revoked relation fails closed with the generic notice.
+/// the server projection, then opens the Plan detail. Transient
+/// resolution failure offers retry; definitive denial is
+/// terminal-unavailable.
 struct ServerPlanInboxView: View {
     @Bindable var store: FormationHomeStore
     let planId: UUID
     @State private var plan: PlanSummary?
-    @State private var failed = false
+    @State private var failure: FormationFailure?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
             if let plan {
                 ServerPlanDetailView(store: store, teamId: plan.teamId,
-                                     planId: plan.id)
-            } else if failed {
-                ContentUnavailableView(tr("더 이상 이용할 수 없어요"),
-                                       systemImage: "calendar.badge.exclamationmark")
+                                     planId: plan.id, seedPlan: plan)
+            } else if let failure {
+                ContentUnavailableView {
+                    Label(failure.isDefinitiveDenial
+                          ? tr("더 이상 이용할 수 없어요")
+                          : tr("약속을 불러오지 못했어요"),
+                          systemImage: "calendar.badge.exclamationmark")
+                } description: {
+                    Text(failure.isDefinitiveDenial
+                         ? failure.userMessage
+                         : tr("연결을 확인하고 다시 시도해 주세요."))
+                } actions: {
+                    Button(tr("다시 시도")) { Task { await resolve() } }
+                        .buttonStyle(.bordered)
+                }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task {
-            do { plan = try await store.planFlow.resolvePlan(id: planId) }
-            catch { failed = true }
+        .task { await resolve() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, plan == nil {
+                Task { await resolve() }
+            }
+        }
+    }
+
+    private func resolve() async {
+        failure = nil
+        do {
+            plan = try await store.planFlow.resolvePlan(id: planId)
+        } catch {
+            failure = FormationFailure(error)
         }
     }
 }

@@ -160,6 +160,17 @@ final class AnswerMediaStore {
         cache.revoke(key)
     }
 
+    /// Foreground return re-authorizes the displayed photo even
+    /// when no parent list refresh runs (e.g. the meeting detail
+    /// refresh does not re-read questions): cached/displayed
+    /// bytes are evicted first, then the view task re-runs and
+    /// Edge re-checks current authorization, so a photo the
+    /// counterpart deleted while backgrounded cannot stay shown.
+    func revalidateOnForeground() {
+        guard let currentKey else { return }
+        cache.revalidate(applicationId: currentKey.applicationId)
+    }
+
     fileprivate func clear() {
         requestGeneration += 1
         data = nil

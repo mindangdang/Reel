@@ -357,10 +357,15 @@ enum ApplicationStatus: FormationStateEnum, Equatable, Hashable {
     }
     /// Whether the Application detail offers entry to the
     /// Meeting detail (payment / confirmed / cancelled /
-    /// completed refund state). Unknown states fail closed.
+    /// completed refund state). paymentFailed/expired/ended
+    /// may still carry payment history (a paid obligation
+    /// awaiting refund), so the meeting/refund card stays
+    /// reachable; the server projection gates what shows.
+    /// Unknown states fail closed.
     var opensMeetingDetail: Bool {
         switch self {
-        case .paymentPending, .confirmed, .cancelled, .completed: true
+        case .paymentPending, .confirmed, .cancelled, .completed,
+             .paymentFailed, .expired, .ended: true
         default: false
         }
     }

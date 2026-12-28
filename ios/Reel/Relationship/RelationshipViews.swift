@@ -19,6 +19,45 @@ struct RelationshipOpponent: Identifiable, Equatable, Sendable {
     var slot: String
     var nickname: String
     var id: String { slot }
+
+    /// Opponents for Interest/After (review P2): live
+    /// Application opponent members first; when that
+    /// projection is ended/empty (it drops opponent members
+    /// exactly while the interest window may still be
+    /// open), fall back to the Meeting participants
+    /// projection like the report path, then to slots the
+    /// interest/after projections themselves carry. A
+    /// terminal empty state requires all sources empty.
+    static func resolve(
+        live: [RelationshipOpponent],
+        participants: [MeetingParticipant],
+        interests: [MeetingInterest],
+        afterRequests: [AfterRequest]
+    ) -> [RelationshipOpponent] {
+        if !live.isEmpty { return live }
+        var resolved: [RelationshipOpponent] = []
+        func add(slot: String?, nickname: String) {
+            guard let slot,
+                  !resolved.contains(where: { $0.slot == slot })
+            else { return }
+            resolved.append(RelationshipOpponent(
+                slot: slot, nickname: nickname))
+        }
+        for participant in participants {
+            add(slot: participant.slot,
+                nickname: participant.nickname ?? tr("상대 팀원"))
+        }
+        if !resolved.isEmpty { return resolved }
+        for interest in interests {
+            add(slot: interest.counterpartSlot,
+                nickname: interest.counterpartNickname)
+        }
+        for after in afterRequests {
+            add(slot: after.counterpartSlot,
+                nickname: after.counterpartNickname)
+        }
+        return resolved
+    }
 }
 
 // MARK: - Entry wrappers (integrator hooks)
@@ -34,7 +73,7 @@ struct RelationshipInterestEntryView: View {
     private var flow: RelationshipFlowStore { home.relationshipFlow }
 
     private var opponents: [RelationshipOpponent] {
-        (home.planFlow.applicationDetails[applicationId]?
+        let live = (home.planFlow.applicationDetails[applicationId]?
             .opponentMembers ?? [])
             .compactMap { member in
                 member.slot.map {
@@ -42,15 +81,39 @@ struct RelationshipInterestEntryView: View {
                         slot: $0, nickname: member.nickname)
                 }
             }
+        return RelationshipOpponent.resolve(
+            live: live,
+            participants: home.meetingFlow
+                .detail(applicationId: applicationId)
+                .value?.participants ?? [],
+            interests: flow.interests(
+                applicationId: applicationId).value ?? [],
+            afterRequests: flow.afterRequests(
+                applicationId: applicationId).value ?? [])
     }
 
     var body: some View {
         RelationshipInterestView(
             flow: flow, applicationId: applicationId,
-            opponents: opponents)
+            opponents: opponents,
+            applicationLoaded: home.planFlow
+                .applicationDetails[applicationId] != nil,
+            applicationFailure: home.planFlow
+                .applicationDetailFailures[applicationId],
+            applicationEnded: home.planFlow
+                .applicationDetails[applicationId]?
+                .summary.status.isEnded ?? false,
+            refreshApplication: { [home] in
+                await home.planFlow.refreshApplication(
+                    id: applicationId)
+                await home.meetingFlow.refreshMeetingDetail(
+                    applicationId: applicationId)
+            })
             .task {
                 await home.planFlow.refreshApplication(
                     id: applicationId)
+                await home.meetingFlow.refreshMeetingDetail(
+                    applicationId: applicationId)
             }
     }
 }
@@ -71,6 +134,13 @@ struct RelationshipInterestView: View {
     @Bindable var flow: RelationshipFlowStore
     let applicationId: UUID
     var opponents: [RelationshipOpponent]
+    /// Application projection state behind `opponents`, so an
+    /// empty opponent list branches loading / failure(retry) /
+    /// terminal instead of loading forever (Sprint 3.5).
+    var applicationLoaded = false
+    var applicationFailure: FormationFailure?
+    var applicationEnded = false
+    var refreshApplication: (@MainActor () async -> Void)?
     @State private var notice: String?
     @State private var blocking: RelationshipOpponent?
     @State private var reporting: RelationshipOpponent?
@@ -104,12 +174,7 @@ struct RelationshipInterestView: View {
                     failureRow { Task { await refresh() } }
                 }
                 if opponents.isEmpty {
-                    ContentUnavailableView {
-                        Label(tr("상대 정보를 불러오고 있어요"),
-                              systemImage: "person.2")
-                    } description: {
-                        Text(tr("미팅 상대가 확인되면 여기에 표시돼요."))
-                    }
+                    opponentsEmptyView
                 }
                 ForEach(opponents) { opponent in
                     opponentCard(opponent)
@@ -178,7 +243,51 @@ struct RelationshipInterestView: View {
         .announcesWarning(notice)
     }
 
+    @ViewBuilder private var opponentsEmptyView: some View {
+        if applicationEnded
+            || applicationFailure?.isDefinitiveDenial == true {
+            // Terminal: the relation ended, was denied, or the
+            // loaded projection carries no addressable opponent.
+            ContentUnavailableView {
+                Label(tr("더 이상 이용할 수 없어요"),
+                      systemImage: "person.2.slash")
+            } description: {
+                Text(tr("이 미팅의 호감과 애프터는 마무리됐어요."))
+            }
+        } else if applicationFailure != nil {
+            // Transient failure outranks a loaded-but-empty
+            // projection: opponents may have been cleared by
+            // the failed refresh, so offer retry, not terminal.
+            ContentUnavailableView {
+                Label(tr("상대 정보를 불러오지 못했어요"),
+                      systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(tr("연결을 확인하고 다시 시도해 주세요."))
+            } actions: {
+                Button(tr("다시 시도")) { Task { await refresh() } }
+                    .buttonStyle(.bordered)
+            }
+        } else if applicationLoaded {
+            ContentUnavailableView {
+                Label(tr("더 이상 이용할 수 없어요"),
+                      systemImage: "person.2.slash")
+            } description: {
+                Text(tr("이 미팅의 호감과 애프터는 마무리됐어요."))
+            }
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 40)
+            OnboardingCaption(
+                text: tr("상대 정보를 불러오고 있어요"))
+        }
+    }
+
     private func refresh() async {
+        // Opponents come from the Application projection;
+        // refreshing only interest/after would leave a stale
+        // empty opponent list unrecoverable.
+        await refreshApplication?()
         await flow.refreshRelationship(applicationId: applicationId)
         await flow.refreshFriendships()
     }
@@ -266,13 +375,29 @@ struct RelationshipInterestView: View {
                 afterStateText(after, opponent: opponent)
                 actions(opponent, sent: sent, after: after,
                         mutual: mutual)
+                let blockSlot = RelationshipFlowStore.Slot
+                    .blockCounterpart(applicationId, slot: opponent.slot)
+                if flow.hasUnknownOutcome(blockSlot) {
+                    OnboardingCaption(
+                        text: tr("이전 차단 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),
+                        isWarning: true)
+                }
                 HStack(spacing: 16) {
                     WaitAction(symbol: "", title: tr("신고하기")) {
                         reporting = opponent
                     }
-                    WaitAction(symbol: "", title: tr("차단하기")) {
-                        blocking = opponent
+                    WaitAction(
+                        symbol: "",
+                        title: flow.hasUnknownOutcome(blockSlot)
+                            ? tr("같은 요청으로 다시 확인")
+                            : tr("차단하기")) {
+                        if flow.hasUnknownOutcome(blockSlot) {
+                            Task { await block(opponent) }
+                        } else {
+                            blocking = opponent
+                        }
                     }
+                    .disabled(flow.isBusy(blockSlot))
                 }
             }
         }
@@ -389,9 +514,21 @@ struct RelationshipInterestView: View {
                 .disabled(flow.isBusy(slot))
             }
             if sent?.isActive == true {
-                WaitAction(symbol: "", title: tr("호감 철회하기")) {
+                let withdrawSlot = RelationshipFlowStore.Slot
+                    .withdrawInterest(applicationId, slot: opponent.slot)
+                if flow.hasUnknownOutcome(withdrawSlot) {
+                    OnboardingCaption(
+                        text: tr("이전 철회 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),
+                        isWarning: true)
+                }
+                WaitAction(
+                    symbol: "",
+                    title: flow.hasUnknownOutcome(withdrawSlot)
+                        ? tr("같은 요청으로 다시 확인")
+                        : tr("호감 철회하기")) {
                     Task { await withdrawInterest(opponent) }
                 }
+                .disabled(flow.isBusy(withdrawSlot))
                 Text(tr("철회해도 상대가 이미 확인한 사실은 되돌릴 수 없어요."))
                     .font(.footnote).foregroundStyle(.secondary)
             } else {
@@ -406,7 +543,12 @@ struct RelationshipInterestView: View {
                 ) {
                     Task { await sendInterest(opponent) }
                 }
-                .disabled(flow.isBusy(slot))
+                .disabled(flow.isBusy(slot)
+                          || flow.hasUnknownOutcome(
+                            RelationshipFlowStore.Slot
+                                .withdrawInterest(
+                                    applicationId,
+                                    slot: opponent.slot)))
             }
         }
     }
@@ -445,7 +587,12 @@ struct RelationshipInterestView: View {
                 applicationId: applicationId,
                 recipientSlot: opponent.slot)
         } catch let failure as FormationFailure {
-            notice = failure.userMessage
+            // A retry rejection does not confirm the original
+            // withdrawal failed; keep the unknown banner.
+            notice = flow.hasUnknownOutcome(
+                RelationshipFlowStore.Slot.withdrawInterest(
+                    applicationId, slot: opponent.slot))
+                ? nil : failure.userMessage
             if failure.requiresRefresh { await refresh() }
         } catch { notice = FormationFailure.generic.userMessage }
     }
@@ -494,7 +641,10 @@ struct RelationshipInterestView: View {
                 targetSlot: opponent.slot)
             notice = tr("차단했어요.")
         } catch let failure as FormationFailure {
-            notice = failure.userMessage
+            notice = flow.hasUnknownOutcome(
+                RelationshipFlowStore.Slot.blockCounterpart(
+                    applicationId, slot: opponent.slot))
+                ? nil : failure.userMessage
             if failure.requiresRefresh { await refresh() }
         } catch { notice = FormationFailure.generic.userMessage }
     }

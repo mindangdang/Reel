@@ -232,8 +232,12 @@ struct FoundationAPIClient: Sendable {
             }
             // Bare status mapping only where the status alone is
             // unambiguous; a malformed 4xx (proxy HTML, gateway error)
-            // does not prove the mutation did not commit.
-            guard let fallback = [401: "UNAUTHENTICATED", 404: "RESOURCE_NOT_FOUND",
+            // does not prove the mutation did not commit. 403/410
+            // are definitive rejections like 404: the request was
+            // refused/gone before any commit could apply.
+            guard let fallback = [401: "UNAUTHENTICATED", 403: "FORBIDDEN",
+                                  404: "RESOURCE_NOT_FOUND",
+                                  410: "RESOURCE_NOT_FOUND",
                                   429: "RATE_LIMITED", 503: "PROVIDER_UNAVAILABLE"][http.statusCode]
             else { throw FoundationAPIError.invalidResponse }
             throw FoundationAPIError.server(code: fallback, status: http.statusCode)
@@ -275,7 +279,16 @@ struct FoundationAPIClient: Sendable {
             throw FoundationAPIError.server(code: code, status: status)
         }
         guard (200..<300).contains(http.statusCode) else {
-            throw FoundationAPIError.server(code: http.statusCode == 401 ? "UNAUTHENTICATED" : "INTERNAL", status: http.statusCode)
+            // Bare denial statuses keep their meaning instead
+            // of collapsing to INTERNAL/unknown: a revoked
+            // photo relation is forbidden/gone, not transient.
+            let code = switch http.statusCode {
+            case 401: "UNAUTHENTICATED"
+            case 403: "FORBIDDEN"
+            case 404, 410: "RESOURCE_NOT_FOUND"
+            default: "INTERNAL"
+            }
+            throw FoundationAPIError.server(code: code, status: http.statusCode)
         }
         if png != nil {
             struct Upload: Decodable { let uploaded: Bool }

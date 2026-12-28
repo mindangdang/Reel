@@ -18,7 +18,10 @@ import Observation
 //   per-resource sequence, so a stale response (logout,
 //   account switch, superseded refresh) never applies
 // - partial failure keeps the last good projection visible
-//   with a failure marker instead of fabricating empty data
+//   with a failure marker instead of fabricating empty data;
+//   a definitive denial clears every section of the Meeting
+//   (relation revoked: payment/questions/chat/attendance all
+//   close together) and session failures promote home
 
 @MainActor
 @Observable
@@ -47,6 +50,11 @@ final class MeetingFlowStore {
         }
         static func answerQuestion(_ questionId: UUID) -> String {
             "question_answer:\(questionId.uuidString)"
+        }
+        /// Daily-share reserve, retained until the answer send
+        /// confirms so its retry recovers the same mediaRef.
+        static func answerMediaReserve(_ questionId: UUID) -> String {
+            "answer_media_reserve:\(questionId.uuidString)"
         }
         static func deleteQuestion(_ questionId: UUID) -> String {
             "question_delete:\(questionId.uuidString)"
@@ -81,6 +89,8 @@ final class MeetingFlowStore {
     private let defaults: UserDefaults
     private let service: any MeetingService
     private let generation: @MainActor () -> UUID
+    /// Session-level read failure promotion (Sprint 3.5).
+    var onSessionFailure: (@MainActor (FormationFailure) -> Void)?
 
     private(set) var details: [UUID: Section<MeetingDetail>] = [:]
     private(set) var payments: [UUID: Section<PaymentStatus>] = [:]
@@ -103,6 +113,18 @@ final class MeetingFlowStore {
     /// digest alone guards the slot and a changed payload is
     /// refused instead of silently re-keyed.
     private var pendingVenue: [UUID: (label: String, coordinate: CheckInCoordinate)] = [:]
+    /// Cache of the counterpart-confirmation choice of an
+    /// unfinished intent, so the UI can lock the opposite
+    /// choice until the intent confirms. The persistence is
+    /// the journal itself (Owner approval 2026-12-27): the
+    /// canonical payload's HMAC digest is account-namespaced
+    /// and survives relaunch/logout (Owner Decision B), and
+    /// the choice is recovered after relaunch by matching
+    /// the two candidate payloads against that digest — the
+    /// raw choice is never persisted outside the journal.
+    /// This cache only avoids re-deriving it in-session; it
+    /// is not observable state (the unknown-outcome mark is).
+    @ObservationIgnored private var pendingConfirm: [String: Bool] = [:]
 
     init(runner: FormationMutationRunner, defaults: UserDefaults,
          service: any MeetingService,
@@ -125,12 +147,44 @@ final class MeetingFlowStore {
         attendances = [:]
         pendingCheckIn = [:]
         pendingVenue = [:]
+        pendingConfirm = [:]
         sequences = sequences.mapValues { $0 + 1 }
         syncUnknownSlots()
     }
 
     private func syncUnknownSlots() {
         unknownSlots = runner.mutations.unknownOutcomeSlots
+    }
+
+    /// Definitive denial on any Meeting read revokes the
+    /// whole relation locally: every section for the
+    /// application clears so no stale card keeps its actions.
+    /// Transient failure keeps only that section's last
+    /// projection with its failure marker.
+    private func applyFailure<Value: Sendable>(
+        _ failure: FormationFailure,
+        applicationId: UUID,
+        to section: inout Section<Value>
+    ) {
+        if failure.isDefinitiveDenial {
+            section.value = nil
+            details[applicationId] = Section(failure: failure)
+            payments[applicationId] = Section(failure: failure)
+            questionLists[applicationId] = Section(failure: failure)
+            chats[applicationId] = Section(failure: failure)
+            attendances[applicationId] = Section(failure: failure)
+            // Invalidate in-flight reads of every cleared
+            // section (review P1-3): a late success
+            // dispatched before the denial must not
+            // resurrect a revoked section.
+            for key in ["detail", "payment", "questions",
+                        "chat", "attendance"] {
+                sequences["\(key):\(applicationId)", default: 0] += 1
+            }
+        }
+        section.failure = failure
+        section.isLoading = false
+        if failure.isSessionFailure { onSessionFailure?(failure) }
     }
 
     // MARK: Canonical mutation payloads
@@ -163,6 +217,7 @@ final class MeetingFlowStore {
     private func run<Value: Sendable>(
         slot: String,
         payload: IdPayload,
+        retainsIntentOnSuccess: Bool = false,
         operation: @escaping @Sendable (any MeetingService, UUID) async throws -> Value
     ) async throws -> Value {
         let journal = MutationJournal(defaults: defaults, account: runner.accountId)
@@ -178,11 +233,23 @@ final class MeetingFlowStore {
         }
         let epoch = generation()
         let service = self.service
-        return try await runner.performMutation(
-            slot: slot, payload: payload,
-            isEpochCurrent: { [generation = self.generation] in generation() == epoch }
+        do {
+            return try await runner.performMutation(
+                slot: slot, payload: payload,
+                retainsIntentOnSuccess: retainsIntentOnSuccess,
+                isEpochCurrent: { [generation = self.generation] in generation() == epoch }
         ) { key in
-            try await operation(service, key)
+                try await operation(service, key)
+            }
+        } catch {
+            // A session failure on a mutation routes the
+            // same as one on a read (current epoch only, so
+            // a dead session cannot poison the new one).
+            let failure = FormationFailure(error)
+            if generation() == epoch, failure.isSessionFailure {
+                onSessionFailure?(failure)
+            }
+            throw error
         }
     }
 
@@ -214,8 +281,8 @@ final class MeetingFlowStore {
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = payments[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error),
+                         applicationId: applicationId, to: &failed)
             payments[applicationId] = failed
         }
     }
@@ -238,8 +305,8 @@ final class MeetingFlowStore {
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = details[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error),
+                         applicationId: applicationId, to: &failed)
             details[applicationId] = failed
         }
     }
@@ -262,11 +329,44 @@ final class MeetingFlowStore {
             let value = try await service.questions(applicationId: applicationId)
             guard isCurrent(key, sequence, epoch) else { return }
             questionLists[applicationId] = Section(value: value)
+            // Server proof an unfinished answer intent landed:
+            // only I can answer a question addressed to me and
+            // answers are uneditable, so a projected answer
+            // reconciles the answer (and its retained media
+            // reserve) without a re-dispatch. This also frees
+            // pre-fix intents whose mediaRef is unrecoverable.
+            // A retained reserve whose answer is already
+            // projected is likewise moot (one uneditable answer
+            // per question), even if the answer intent itself
+            // already finished and only the reserve was left
+            // behind by a crash between the two finishes.
+            for question in value.questions
+            where question.answer != nil && !question.isMine {
+                // Only a question addressed to me can carry
+                // my answer; a counterpart's answer to my
+                // question is never reconciliation proof.
+                let answerSlot = Slot.answerQuestion(question.id)
+                let reserveSlot = Slot.answerMediaReserve(question.id)
+                // Never reconcile under an in-flight dispatch
+                // (review P1-4): deleting the journal mid-
+                // dispatch would leave the unknown mark
+                // without its key, so a retry would re-key
+                // and ANSWER_ALREADY_EXISTS would surface as
+                // definitive failure. The dispatch completion
+                // (or the next refresh) reconciles instead.
+                if !isBusy(answerSlot), !isBusy(reserveSlot),
+                   hasUnknownOutcome(answerSlot)
+                    || hasUnknownOutcome(reserveSlot) {
+                    runner.reconcileIntent(slot: answerSlot)
+                    runner.reconcileIntent(slot: reserveSlot)
+                    syncUnknownSlots()
+                }
+            }
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = questionLists[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error),
+                         applicationId: applicationId, to: &failed)
             questionLists[applicationId] = failed
         }
         onQuestionsRefreshed?(applicationId)
@@ -289,8 +389,8 @@ final class MeetingFlowStore {
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = chats[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error),
+                         applicationId: applicationId, to: &failed)
             chats[applicationId] = failed
         }
     }
@@ -313,8 +413,8 @@ final class MeetingFlowStore {
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = chats[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error),
+                         applicationId: applicationId, to: &failed)
             chats[applicationId] = failed
         }
     }
@@ -349,11 +449,32 @@ final class MeetingFlowStore {
                 pendingCheckIn[applicationId] = nil
                 syncUnknownSlots()
             }
+            // Same proof for a counterpart confirmation: the
+            // projection recording exactly the journaled
+            // choice proves that choice is the server state,
+            // so the unfinished intent (and its opposite-choice
+            // lock) ends without a re-dispatch. A nil or
+            // opposite projection proves nothing about the
+            // original dispatch and retains the intent; only a
+            // receipt replay or this matching projection ends
+            // it, never a retry rejection.
+            for counterpart in value.counterparts {
+                guard let recorded = counterpart.myConfirmation,
+                      pendingConfirmChoice(
+                        applicationId: applicationId,
+                        slot: counterpart.slot) == recorded
+                else { continue }
+                runner.reconcileIntent(
+                    slot: Slot.confirm(applicationId,
+                                       slot: counterpart.slot))
+                pendingConfirm["\(applicationId):\(counterpart.slot)"] = nil
+                syncUnknownSlots()
+            }
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
             var failed = attendances[applicationId] ?? Section()
-            failed.failure = FormationFailure(error)
-            failed.isLoading = false
+            applyFailure(FormationFailure(error),
+                         applicationId: applicationId, to: &failed)
             attendances[applicationId] = failed
         }
     }
@@ -529,6 +650,94 @@ final class MeetingFlowStore {
         return question
     }
 
+    /// Daily-share reserve through the journal (Sprint 3.5):
+    /// the intent is retained on success, so if the answer
+    /// send's outcome is unknown, the explicit retry replays
+    /// this reserve with the same key and recovers the
+    /// identical mediaRef the answer payload was journaled
+    /// with — a fresh reserve would mint a new mediaRef and
+    /// deadlock the answer slot on payload mismatch. The
+    /// caller finishes the retained intent via
+    /// `finishAnswerMediaReserve(questionId:)` once the
+    /// answer outcome is confirmed.
+    func reserveAnswerMedia(
+        applicationId: UUID, questionId: UUID,
+        service: any AnswerMediaService
+    ) async throws -> AnswerMediaReservation {
+        try await run(
+            slot: Slot.answerMediaReserve(questionId),
+            payload: IdPayload(
+                applicationId: applicationId.uuidString,
+                questionId: questionId.uuidString),
+            retainsIntentOnSuccess: true
+        ) { _, key in
+            try await service.reserve(
+                applicationId: applicationId, questionId: questionId,
+                idempotencyKey: key)
+        }
+    }
+
+    /// The answer outcome is confirmed (success or confirmed
+    /// rejection): the retained reserve intent ends and a
+    /// future answer may reserve afresh.
+    func finishAnswerMediaReserve(questionId: UUID) {
+        runner.reconcileIntent(
+            slot: Slot.answerMediaReserve(questionId))
+        syncUnknownSlots()
+    }
+
+    /// Whether the retained reserve may be explicitly
+    /// abandoned so a text-only answer can be sent instead
+    /// (Owner approval 2026-12-27). Denied while an answer
+    /// intent for the question is unfinished — its journaled
+    /// payload carries the reserved mediaRef, so it must be
+    /// confirmed by same-payload retry or projection first —
+    /// while a reserve/answer dispatch is in flight, and
+    /// once an answer is already projected (abandoning then
+    /// is a no-op; the projection reconciliation in
+    /// `refreshQuestions` owns that cleanup).
+    func canAbandonAnswerMediaReserve(questionId: UUID) -> Bool {
+        let reserveSlot = Slot.answerMediaReserve(questionId)
+        let answerSlot = Slot.answerQuestion(questionId)
+        let pending = MutationJournal(
+            defaults: defaults, account: runner.accountId).pendingSlots()
+        guard hasUnknownOutcome(reserveSlot)
+                || pending.contains(reserveSlot),
+              !hasUnknownOutcome(answerSlot),
+              !pending.contains(answerSlot),
+              !isBusy(reserveSlot), !isBusy(answerSlot)
+        else { return false }
+        return !questionLists.values.contains { section in
+            section.value?.questions.contains {
+                $0.id == questionId && !$0.isMine
+                    && $0.answer != nil
+            } == true
+        }
+    }
+
+    /// Explicit user abandonment of the retained reserve:
+    /// the abandonment itself is the termination event for
+    /// the journal intent (Owner approval 2026-12-27), so
+    /// the entry and its unknown-outcome mark end here and
+    /// cannot resurrect on relaunch, and a text-only answer
+    /// (or a fresh reserve under a new key) may proceed.
+    /// The journal is account-namespaced, so another
+    /// account can neither see nor abandon this intent.
+    /// No server cleanup contract for an orphaned
+    /// reservation/media exists, so none is invented: the
+    /// orphan is left for server-side cleanup and the text
+    /// answer never blocks on it. Returns false (no-op)
+    /// when `canAbandonAnswerMediaReserve` denies it.
+    @discardableResult
+    func abandonAnswerMediaReserve(questionId: UUID) -> Bool {
+        guard canAbandonAnswerMediaReserve(questionId: questionId)
+        else { return false }
+        runner.reconcileIntent(
+            slot: Slot.answerMediaReserve(questionId))
+        syncUnknownSlots()
+        return true
+    }
+
     /// Tombstones my answer; the question and its quota are
     /// untouched and the answer cannot be re-sent.
     @discardableResult
@@ -640,20 +849,75 @@ final class MeetingFlowStore {
         }
     }
 
+    /// Canonical payload of a counterpart confirmation; the
+    /// single construction both dispatch and post-relaunch
+    /// choice recovery match against, so their digests can
+    /// never drift apart.
+    private func confirmPayload(applicationId: UUID, slot: String,
+                                attended: Bool) -> IdPayload {
+        IdPayload(applicationId: applicationId.uuidString,
+                  slot: slot, attended: attended)
+    }
+
+    /// The choice of an unfinished confirmation intent,
+    /// recovered from the journal (in-session reads reuse
+    /// the derived cache): exactly one of the two
+    /// candidate canonical payloads matches the persisted
+    /// HMAC digest, and that match is the persisted choice.
+    /// Another account's journal namespace and HMAC key can
+    /// never produce the match. A corrupted journal or
+    /// missing HMAC key yields nil (fail-closed at dispatch:
+    /// the journal still refuses the opposite payload), and
+    /// a confirmed outcome finishes the journal entry, so
+    /// the choice and its opposite-choice lock clear with
+    /// it. Reading the choice never dispatches anything.
+    func pendingConfirmChoice(applicationId: UUID,
+                              slot: String) -> Bool? {
+        let confirmSlot = Slot.confirm(applicationId, slot: slot)
+        guard hasUnknownOutcome(confirmSlot) else { return nil }
+        let key = "\(applicationId):\(slot)"
+        if let cached = pendingConfirm[key] { return cached }
+        let journal = MutationJournal(
+            defaults: defaults, account: runner.accountId)
+        let derived = [true, false].first { attended in
+            (try? journal.matches(
+                confirmSlot,
+                confirmPayload(applicationId: applicationId,
+                               slot: slot, attended: attended))) == true
+        }
+        if let derived { pendingConfirm[key] = derived }
+        return derived
+    }
+
     @discardableResult
     func confirmCounterpart(applicationId: UUID, slot: String,
                             attended: Bool) async throws -> AttendanceStatus {
-        let value = try await run(
-            slot: Slot.confirm(applicationId, slot: slot),
-            payload: IdPayload(applicationId: applicationId.uuidString,
-                               slot: slot, attended: attended)
-        ) { service, key in
-            try await service.confirmCounterpart(
-                applicationId: applicationId, slot: slot,
-                attended: attended, idempotencyKey: key)
+        let key = "\(applicationId):\(slot)"
+        // The choice cache is deliberately not written here:
+        // an opposite-choice attempt against an unfinished
+        // intent is refused by the journal payload check, and
+        // caching it first would poison the lock. The journal
+        // digest is the persisted choice; `pendingConfirmChoice`
+        // derives and caches it from there.
+        do {
+            let value = try await run(
+                slot: Slot.confirm(applicationId, slot: slot),
+                payload: confirmPayload(applicationId: applicationId,
+                                        slot: slot, attended: attended)
+            ) { service, key in
+                try await service.confirmCounterpart(
+                    applicationId: applicationId, slot: slot,
+                    attended: attended, idempotencyKey: key)
+            }
+            pendingConfirm[key] = nil
+            attendances[applicationId] = Section(value: value)
+            return value
+        } catch {
+            if !hasUnknownOutcome(Slot.confirm(applicationId, slot: slot)) {
+                pendingConfirm[key] = nil
+            }
+            throw error
         }
-        attendances[applicationId] = Section(value: value)
-        return value
     }
 
     // MARK: Settlement dispute / report mutations

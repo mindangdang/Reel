@@ -24,8 +24,10 @@ struct ServerQuestionListView: View {
     @State private var answerDrafts: [UUID: String] = [:]
     @State private var deleting: MeetingQuestion?
     @State private var deletingAnswer: MeetingQuestion?
+    @State private var abandoningReserve: MeetingQuestion?
     @State private var pickedPhotos: [UUID: PhotosPickerItem] = [:]
     @State private var sharingPhoto: Set<UUID> = []
+    @Environment(\.scenePhase) private var scenePhase
 
     private var flow: MeetingFlowStore { store.meetingFlow }
     private var section: MeetingFlowStore.Section<QuestionList> {
@@ -34,7 +36,6 @@ struct ServerQuestionListView: View {
     private var opponents: [DiscoveryMember] {
         store.planFlow.applicationDetails[applicationId]?.opponentMembers ?? []
     }
-
     var body: some View {
         FormationScreen {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
@@ -64,6 +65,11 @@ struct ServerQuestionListView: View {
         .navigationTitle(tr("질문과 답변"))
         .task { await refresh() }
         .refreshable { await refresh() }
+        .onChange(of: scenePhase) { _, phase in
+            // Foreground re-read also revalidates answer media
+            // (onQuestionsRefreshed revokes cached bytes).
+            if phase == .active { Task { await refresh() } }
+        }
         .confirmationDialog(tr("질문을 삭제할까요?"),
                             isPresented: Binding(
                                 get: { deleting != nil },
@@ -89,6 +95,22 @@ struct ServerQuestionListView: View {
             Button(tr("취소"), role: .cancel) { deletingAnswer = nil }
         } message: {
             Text(tr("삭제한 답변은 되돌릴 수 없고, 다시 답변할 수도 없어요."))
+        }
+        .confirmationDialog(tr("사진 답변을 포기할까요?"),
+                            isPresented: Binding(
+                                get: { abandoningReserve != nil },
+                                set: { if !$0 { abandoningReserve = nil } }),
+                            titleVisibility: .visible) {
+            Button(tr("사진 포기하고 텍스트로 답하기")) {
+                if let abandoningReserve {
+                    abandonReserve(abandoningReserve)
+                }
+            }
+            Button(tr("돌아가기"), role: .cancel) {
+                abandoningReserve = nil
+            }
+        } message: {
+            Text(tr("첨부하려던 사진은 보내지 않아요. 포기하면 텍스트만으로 답변할 수 있어요."))
         }
         .announcesWarning(notice)
     }
@@ -187,9 +209,38 @@ struct ServerQuestionListView: View {
                         }
                     }
                 } else if question.canAnswer {
+                    let answerSlot = MeetingFlowStore.Slot
+                        .answerQuestion(question.id)
+                    let reserveSlot = MeetingFlowStore.Slot
+                        .answerMediaReserve(question.id)
+                    if flow.hasUnknownOutcome(answerSlot) {
+                        OnboardingCaption(
+                            text: tr("이전 답변의 결과를 확인하지 못했어요. 같은 답변으로 다시 확인해 주세요."),
+                            isWarning: true)
+                    }
                     TextField(tr("답변을 입력해 주세요. 보낸 뒤에는 수정할 수 없어요."),
                               text: answerBinding(question.id), axis: .vertical)
                         .textFieldStyle(.roundedBorder)
+                        .disabled(flow.hasUnknownOutcome(reserveSlot))
+                    // Retained photo reserve (Owner approval
+                    // 2026-12-27): retry the photo answer, or
+                    // explicitly abandon the reservation —
+                    // the attached photo is then not sent —
+                    // to answer with text only. While an
+                    // answer intent itself is unfinished the
+                    // store denies abandonment and only the
+                    // same-answer retry above is offered.
+                    if flow.canAbandonAnswerMediaReserve(
+                        questionId: question.id) {
+                        OnboardingCaption(
+                            text: tr("사진 답변 예약이 남아 있어 텍스트 답변을 보낼 수 없어요. 사진을 포기하면 텍스트만으로 답할 수 있어요."),
+                            isWarning: true)
+                        WaitAction(symbol: "",
+                                   title: tr("사진 답변 포기하기")) {
+                            abandoningReserve = question
+                        }
+                        .disabled(sharingPhoto.contains(question.id))
+                    }
                     // .029 daily_share: reserve -> Edge upload
                     // -> meeting_answer_send(mediaRef). The
                     // photo is visible only to the asker.
@@ -202,7 +253,20 @@ struct ServerQuestionListView: View {
                               systemImage: "photo")
                             .font(.subheadline.weight(.semibold))
                     }
-                    .disabled(sharingPhoto.contains(question.id))
+                    // Payload lock: while a reserve (or an
+                    // answer intent) is retained, changing the
+                    // picked photo would upload different bytes
+                    // under the immutable reservation and
+                    // deadlock on conflict. The picker unlocks
+                    // only via confirmed outcome or explicit
+                    // abandonment above (review P2).
+                    .disabled(sharingPhoto.contains(question.id)
+                              || flow.hasUnknownOutcome(
+                                    MeetingFlowStore.Slot
+                                        .answerQuestion(question.id))
+                              || flow.hasUnknownOutcome(
+                                    MeetingFlowStore.Slot
+                                        .answerMediaReserve(question.id)))
                     if pickedPhotos[question.id] != nil {
                         OnboardingPrimaryButton(
                             title: tr("사진 답변 보내기"),
@@ -225,6 +289,9 @@ struct ServerQuestionListView: View {
                         Task { await answer(question) }
                     }
                     .disabled(flow.isBusy(slot)
+                              || flow.hasUnknownOutcome(
+                                MeetingFlowStore.Slot
+                                    .answerMediaReserve(question.id))
                               || (answerDrafts[question.id] ?? "")
                                   .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
@@ -334,6 +401,24 @@ struct ServerQuestionListView: View {
         } catch { notice = FormationFailure.generic.userMessage }
     }
 
+    private func abandonReserve(_ question: MeetingQuestion) {
+        abandoningReserve = nil
+        guard !sharingPhoto.contains(question.id) else { return }
+        notice = nil
+        if flow.abandonAnswerMediaReserve(questionId: question.id) {
+            // The attached photo will not be sent; the text
+            // draft stays so it can be sent as-is or edited.
+            pickedPhotos[question.id] = nil
+            notice = tr("사진 답변을 포기했어요. 텍스트로 답변해 주세요.")
+        } else {
+            // Denied safely (e.g. an answer intent turned out
+            // to be unfinished): refresh so the card shows
+            // the retry the store actually allows.
+            notice = tr("이전 답변의 결과를 먼저 확인해 주세요.")
+            Task { await refresh() }
+        }
+    }
+
     private func answerWithPhoto(_ question: MeetingQuestion) async {
         guard let item = pickedPhotos[question.id],
               !sharingPhoto.contains(question.id) else { return }
@@ -349,9 +434,14 @@ struct ServerQuestionListView: View {
                 return
             }
             let service = store.answerMediaService
-            let reservation = try await service.reserve(
+            // Reserve through the journal with the intent
+            // retained: an unknown answer outcome retries
+            // against the identical mediaRef instead of
+            // minting a new one the journaled answer payload
+            // can never match.
+            let reservation = try await flow.reserveAnswerMedia(
                 applicationId: applicationId, questionId: question.id,
-                idempotencyKey: UUID())
+                service: service)
             try await service.upload(
                 AnswerMediaKey(applicationId: applicationId,
                                questionId: question.id,
@@ -364,12 +454,21 @@ struct ServerQuestionListView: View {
                 kind: .dailyShare,
                 body: caption.isEmpty ? nil : caption,
                 mediaRef: reservation.mediaRef)
+            flow.finishAnswerMediaReserve(questionId: question.id)
             pickedPhotos[question.id] = nil
             answerDrafts[question.id] = nil
+        } catch FormationFlowError.payloadMismatch {
+            notice = tr("이전 답변의 결과를 확인하지 못했어요. 같은 사진과 내용으로 다시 확인해 주세요.")
+            await refresh()
         } catch let failure as FormationFailure {
-            notice = flow.hasUnknownOutcome(
+            let answerUnknown = flow.hasUnknownOutcome(
                 MeetingFlowStore.Slot.answerQuestion(question.id))
-                ? nil : failure.userMessage
+            if !answerUnknown, failure.isConfirmedRejection {
+                // Answer definitively rejected: the retained
+                // reserve ends so a fresh photo may reserve.
+                flow.finishAnswerMediaReserve(questionId: question.id)
+            }
+            notice = answerUnknown ? nil : failure.userMessage
         } catch { notice = FormationFailure.generic.userMessage }
     }
 
@@ -411,6 +510,7 @@ struct ServerChatView: View {
     @State private var notice: String?
     @State private var draft = ""
     @State private var deleting: ChatMessage?
+    @Environment(\.scenePhase) private var scenePhase
 
     private var flow: MeetingFlowStore { store.meetingFlow }
     private var section: MeetingFlowStore.Section<ChatList> {
@@ -456,6 +556,11 @@ struct ServerChatView: View {
         .navigationTitle(tr("그룹 채팅"))
         .task { await flow.refreshChat(applicationId: applicationId) }
         .refreshable { await flow.refreshChat(applicationId: applicationId) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await flow.refreshChat(applicationId: applicationId) }
+            }
+        }
         .confirmationDialog(tr("메시지를 삭제할까요?"),
                             isPresented: Binding(
                                 get: { deleting != nil },
@@ -598,6 +703,7 @@ struct ServerAttendanceView: View {
     @State private var locating = false
     @State private var disputeDraft = ""
     @State private var asksDispute = false
+    @Environment(\.scenePhase) private var scenePhase
 
     private var flow: MeetingFlowStore { store.meetingFlow }
     private var section: MeetingFlowStore.Section<AttendanceStatus> {
@@ -630,6 +736,14 @@ struct ServerAttendanceView: View {
         .navigationTitle(tr("출석 확인"))
         .task { await flow.refreshAttendance(applicationId: applicationId) }
         .refreshable { await flow.refreshAttendance(applicationId: applicationId) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task {
+                    await flow.refreshAttendance(
+                        applicationId: applicationId)
+                }
+            }
+        }
         .confirmationDialog(tr("이의 제기를 보낼까요?"),
                             isPresented: $asksDispute,
                             titleVisibility: .visible) {
@@ -782,22 +896,42 @@ struct ServerAttendanceView: View {
                 Text(tr("상대 팀원이 실제로 왔는지 확인해 주세요. 확인만으로 환불·몰수가 확정되지는 않아요."))
                     .font(.footnote).foregroundStyle(.secondary)
                 ForEach(attendance.counterparts) { counterpart in
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(counterpart.nickname).font(.subheadline.weight(.semibold))
-                            Text(attendanceLabel(counterpart.state))
-                                .font(.footnote).foregroundStyle(.secondary)
+                    let slot = MeetingFlowStore.Slot.confirm(
+                        applicationId, slot: counterpart.slot)
+                    let unknown = flow.hasUnknownOutcome(slot)
+                    let pendingChoice = flow.pendingConfirmChoice(
+                        applicationId: applicationId,
+                        slot: counterpart.slot)
+                        ?? counterpart.myConfirmation
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(counterpart.nickname).font(.subheadline.weight(.semibold))
+                                Text(attendanceLabel(counterpart.state))
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                            WaitAction(symbol: "",
+                                       title: counterpart.myConfirmation == true
+                                           ? tr("왔어요 ✓") : tr("왔어요")) {
+                                Task { await confirm(counterpart, attended: true) }
+                            }
+                            .disabled(flow.isBusy(slot)
+                                      || (unknown
+                                          && pendingChoice == false))
+                            WaitAction(symbol: "",
+                                       title: counterpart.myConfirmation == false
+                                           ? tr("안 왔어요 ✓") : tr("안 왔어요")) {
+                                Task { await confirm(counterpart, attended: false) }
+                            }
+                            .disabled(flow.isBusy(slot)
+                                      || (unknown
+                                          && pendingChoice == true))
                         }
-                        Spacer(minLength: 0)
-                        WaitAction(symbol: "",
-                                   title: counterpart.myConfirmation == true
-                                       ? tr("왔어요 ✓") : tr("왔어요")) {
-                            Task { await confirm(counterpart, attended: true) }
-                        }
-                        WaitAction(symbol: "",
-                                   title: counterpart.myConfirmation == false
-                                       ? tr("안 왔어요 ✓") : tr("안 왔어요")) {
-                            Task { await confirm(counterpart, attended: false) }
+                        if unknown {
+                            OnboardingCaption(
+                                text: tr("이전 확인의 결과를 확인하지 못했어요. 같은 선택으로 다시 확인해 주세요."),
+                                isWarning: true)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -853,8 +987,15 @@ struct ServerAttendanceView: View {
             _ = try await flow.confirmCounterpart(
                 applicationId: applicationId, slot: counterpart.slot,
                 attended: attended)
+        } catch FormationFlowError.payloadMismatch {
+            notice = tr("이전 확인과 같은 선택으로 다시 확인해 주세요.")
         } catch let failure as FormationFailure {
-            notice = failure.userMessage
+            // Retry rejection is not a confirmed failure of
+            // the original confirmation; keep the banner.
+            notice = flow.hasUnknownOutcome(
+                MeetingFlowStore.Slot.confirm(
+                    applicationId, slot: counterpart.slot))
+                ? nil : failure.userMessage
         } catch { notice = FormationFailure.generic.userMessage }
     }
 }
@@ -902,6 +1043,33 @@ struct MeetingReportView: View {
     private var opponents: [DiscoveryMember] {
         store.planFlow.applicationDetails[applicationId]?.opponentMembers ?? []
     }
+    /// Report targets: Application opponent members while the
+    /// relation is live; after it ends (cancelled/completed)
+    /// the Application projection drops opponent members, so
+    /// fall back to the Meeting participants projection,
+    /// which keeps opponent slots for exactly this surface.
+    private struct ReportTarget: Identifiable {
+        let slot: String
+        let nickname: String
+        var id: String { slot }
+    }
+    private var reportTargets: [ReportTarget] {
+        let live = opponents.compactMap { member in
+            member.slot.map {
+                ReportTarget(slot: $0, nickname: member.nickname)
+            }
+        }
+        if !live.isEmpty { return live }
+        return (flow.detail(applicationId: applicationId).value?
+            .participants ?? []).compactMap { participant in
+            participant.slot.map {
+                ReportTarget(
+                    slot: $0,
+                    nickname: participant.nickname ?? tr("상대 팀원"))
+            }
+        }
+    }
+
     private var effectiveSlot: String? { targetSlot ?? selectedSlot }
 
     var body: some View {
@@ -925,10 +1093,10 @@ struct MeetingReportView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(contextTitle).font(.headline)
                         if targetSlot == nil {
-                            if opponents.contains(where: { $0.slot != nil }) {
+                            if !reportTargets.isEmpty {
                                 Picker(tr("신고 대상"), selection: $selectedSlot) {
-                                    ForEach(opponents.filter { $0.slot != nil }) { member in
-                                        Text(member.nickname).tag(member.slot)
+                                    ForEach(reportTargets) { target in
+                                        Text(target.nickname).tag(Optional(target.slot))
                                     }
                                 }
                                 .pickerStyle(.segmented)
@@ -983,8 +1151,9 @@ struct MeetingReportView: View {
         .navigationTitle(tr("신고하기"))
         .task {
             await store.planFlow.refreshApplication(id: applicationId)
+            await flow.refreshMeetingDetail(applicationId: applicationId)
             if selectedSlot == nil {
-                selectedSlot = opponents.first { $0.slot != nil }?.slot
+                selectedSlot = reportTargets.first?.slot
             }
         }
         .announcesWarning(notice)
