@@ -212,6 +212,34 @@ final class MediaInboxTests: XCTestCase {
         }
     }
 
+    /// Photo open -> background -> counterpart deletes ->
+    /// foreground: displayed bytes are evicted before any
+    /// refetch, and the re-authorization fetch denial keeps
+    /// the photo unavailable instead of restoring it.
+    func testForegroundRevalidateEvictsDeletedPhoto() async {
+        let cache = AnswerMediaCache()
+        let media = key()
+        let service = MediaService()
+        let store = AnswerMediaStore(service: service, cache: cache)
+        let initial = await start(store, media, service)
+        await service.finish(.success(Data([1])))
+        await initial.value
+        XCTAssertEqual(store.data, Data([1]))
+        XCTAssertEqual(store.phase, .loaded)
+
+        store.revalidateOnForeground()
+        XCTAssertNil(store.data)
+        XCTAssertEqual(store.phase, .unavailable)
+        XCTAssertNil(cache.cached(media))
+
+        let reload = await start(store, media, service)
+        await service.finish(.failure(URLError(.noPermissionsToReadFile)))
+        await reload.value
+        XCTAssertNil(store.data)
+        XCTAssertEqual(store.phase, .unavailable)
+        XCTAssertNil(cache.cached(media))
+    }
+
     func testSameStoreRejectsStaleFailureAndKeyChange() async {
         let cache = AnswerMediaCache()
         let media = key()

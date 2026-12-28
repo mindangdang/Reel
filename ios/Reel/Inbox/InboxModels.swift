@@ -81,7 +81,6 @@ struct InboxEvent: Decodable, Equatable, Hashable, Sendable,
     /// 조회로만 확인한다(호감 등).
     var title: String {
         switch eventType {
-        case "reservation.acquired": "결제가 필요해요"
         case "payment.needed": "결제가 필요해요"
         case "payment.expired": "결제 기한이 지났어요"
         case "payment.failed": "결제에 실패했어요"
@@ -125,14 +124,13 @@ struct InboxEvent: Decodable, Equatable, Hashable, Sendable,
         case "formation.team.condition_saved": "약속 조건이 올라왔어요"
         case "formation.team.condition_approved": "약속 조건이 정해졌어요"
         case "formation.team.condition_rejected": "약속 조건을 다시 정해 주세요"
+        case "plan.created": "약속이 만들어졌어요"
         case "plan.publish_requested": "약속 공개 승인이 필요해요"
         case "plan.published": "약속이 공개됐어요"
         case "plan.approved": "팀원이 약속을 승인했어요"
         case "plan.updated": "약속 조건이 바뀌었어요"
         case "plan.paused": "약속 공개가 멈췄어요"
         case "plan.closed": "약속이 마무리됐어요"
-        case "application.consent_complete": "전원 동의했어요"
-        case "application.reconsent_required": "조건이 바뀌어 다시 동의가 필요해요"
         case "reservation.acquired": "임시 예약이 잡혔어요"
         default: "새 알림이 있어요"
         }
@@ -172,6 +170,11 @@ final class InboxStore {
     private(set) var events: [InboxEvent] = []
     private(set) var isLoading = false
     private(set) var loadFailed = false
+    private(set) var markReadFailed = false
+    /// Events whose mark-read the server has not confirmed;
+    /// the banner retry re-sends exactly these instead of
+    /// merely reloading the list (review P2).
+    private var failedMarkReadIds: Set<UUID> = []
     private var loadGeneration = 0
 
     init(service: InboxService) { self.service = service }
@@ -186,7 +189,30 @@ final class InboxStore {
         do {
             let fetched = try await service.list(limit: 100)
             guard generation == loadGeneration else { return }
-            events = fetched
+            // Read state is monotonic: a markRead confirmed
+            // while this load was in flight must not be undone
+            // by the older server snapshot.
+            let localReadAt: [UUID: Date] = Dictionary(
+                uniqueKeysWithValues: events.compactMap { event in
+                    event.readAt.map { (event.eventId, $0) }
+                })
+            events = fetched.map { event in
+                guard event.readAt == nil,
+                      let readAt = localReadAt[event.eventId]
+                else { return event }
+                return InboxEvent(
+                    eventId: event.eventId, eventType: event.eventType,
+                    destinationKind: event.destinationKind,
+                    destinationId: event.destinationId,
+                    createdAt: event.createdAt, readAt: readAt)
+            }
+            // A reload that shows a failed event read on the
+            // server clears its failure; one that still shows
+            // it unread keeps the banner truthful.
+            failedMarkReadIds = failedMarkReadIds.filter { id in
+                events.first { $0.eventId == id }?.isRead != true
+            }
+            markReadFailed = !failedMarkReadIds.isEmpty
         } catch {
             guard generation == loadGeneration else { return }
             loadFailed = true
@@ -194,10 +220,18 @@ final class InboxStore {
         isLoading = false
     }
 
-    func markRead(_ event: InboxEvent) async {
-        guard !event.isRead else { return }
+    /// Returns whether the server confirmed the read, so the
+    /// caller can mirror it (unread badge) only on success.
+    @discardableResult
+    func markRead(_ event: InboxEvent) async -> Bool {
+        guard !event.isRead else { return true }
         do {
             try await service.markRead(eventId: event.eventId)
+            failedMarkReadIds.remove(event.eventId)
+            markReadFailed = !failedMarkReadIds.isEmpty
+            // Apply onto the current list even if a load
+            // landed meanwhile: read state is monotonic, so a
+            // confirmed read is never dropped.
             if let index = events.firstIndex(where: {
                 $0.eventId == event.eventId
             }) {
@@ -208,8 +242,30 @@ final class InboxStore {
                     destinationId: old.destinationId,
                     createdAt: old.createdAt, readAt: Date())
             }
+            return true
         } catch {
-            // 서버가 정본이다. 실패하면 읽지 않은 상태로 둔다.
+            // 서버가 정본이다. 실패하면 읽지 않은 상태로 두고
+            // 실패를 표시한다.
+            failedMarkReadIds.insert(event.eventId)
+            markReadFailed = true
+            return false
         }
+    }
+
+    /// Banner retry for mark-read failures: re-send the
+    /// unconfirmed reads, then reload so the list and the
+    /// banner both reflect the server state.
+    func retryMarkRead() async {
+        for id in Array(failedMarkReadIds) {
+            if let event = events.first(where: {
+                $0.eventId == id
+            }), !event.isRead {
+                _ = await markRead(event)
+            } else {
+                failedMarkReadIds.remove(id)
+            }
+        }
+        markReadFailed = !failedMarkReadIds.isEmpty
+        await load()
     }
 }

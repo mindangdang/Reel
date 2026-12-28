@@ -206,6 +206,18 @@ final class FormationFlowStore {
         unknownSlots = home.mutations.unknownOutcomeSlots
     }
 
+    /// Session-level read failure promotion (review P2):
+    /// condition/safety reads route home like child-store
+    /// reads instead of leaving a dead screen. Only the
+    /// current session epoch may promote.
+    private func noteSessionFailure(
+        _ failure: FormationFailure, epoch: UUID
+    ) {
+        guard let home, home.flowGeneration == epoch,
+              failure.isSessionFailure else { return }
+        home.noteChildSessionFailure(failure)
+    }
+
     // MARK: Waiting restore (accepter)
 
     var knownWaitingCount: Int { waitingAcceptances.count }
@@ -259,12 +271,22 @@ final class FormationFlowStore {
             waitingAcceptances = restored
             waitingFailure = nil
             hasLoadedWaiting = true
+            reconcilePhotos()
             await loadPhotos(for: restored.map(\.counterpartyProfileSummary))
         } catch is CancellationError {
             return
         } catch {
             guard home.flowGeneration == epoch, waitingSequence == sequence else { return }
-            waitingFailure = FormationFailure(error)
+            let failure = FormationFailure(error)
+            waitingFailure = failure
+            if failure.isDefinitiveDenial {
+                waitingAcceptances = []
+                hasLoadedWaiting = true
+                reconcilePhotos()
+            }
+            if failure.isSessionFailure {
+                home.noteChildSessionFailure(failure)
+            }
         }
     }
 
@@ -283,6 +305,9 @@ final class FormationFlowStore {
                   relationGeneration == relation else { return }
             acceptancesByBatch[batchId] = result.acceptances
             acceptancesFailure[batchId] = nil
+            // Rows that vanished (withdrawn/expired/blocked)
+            // lose their relation photos with them.
+            reconcilePhotos()
             await loadPhotos(for: result.acceptances.map(\.counterpartyProfileSummary))
         } catch is CancellationError {
             return
@@ -290,7 +315,15 @@ final class FormationFlowStore {
             guard home.flowGeneration == epoch,
                   acceptancesSequence[batchId] == sequence,
                   relationGeneration == relation else { return }
-            acceptancesFailure[batchId] = FormationFailure(error)
+            let failure = FormationFailure(error)
+            acceptancesFailure[batchId] = failure
+            if failure.isDefinitiveDenial {
+                acceptancesByBatch[batchId] = []
+                reconcilePhotos()
+            }
+            if failure.isSessionFailure {
+                home.noteChildSessionFailure(failure)
+            }
         }
     }
 
@@ -322,11 +355,23 @@ final class FormationFlowStore {
             where: { $0.partnerSummary.photoRef == ref }) == true
     }
 
+    /// Evicts cached bytes no live projection references
+    /// (waiting row, acceptance row, active team partner),
+    /// so an ended relation's photo cannot linger under its
+    /// photoRef and be revived by a later row.
+    func reconcilePhotos() {
+        photoData = photoData.filter { isPhotoRefLive($0.key) }
+    }
+
     func loadPhotos(for summaries: [FormationProfileSummary]) async {
         guard let home else { return }
         let epoch = home.flowGeneration
         let relation = relationGeneration
-        for ref in Set(summaries.compactMap(\.photoRef)) where photoData[ref] == nil {
+        // Re-authorize on every load (entry/foreground): a
+        // cache hit must not skip the Edge check. Placeholder
+        // until reauthorization succeeds.
+        for ref in Set(summaries.compactMap(\.photoRef)) {
+            photoData[ref] = nil
             do {
                 let data = try await home.api.profilePhotoData(photoRef: ref)
                 guard home.flowGeneration == epoch,
@@ -337,8 +382,12 @@ final class FormationFlowStore {
                 return
             } catch {
                 guard home.flowGeneration == epoch else { return }
-                // A revoked relation photo stays uncached (placeholder);
-                // session failures surface through Home hydration.
+                // A revoked relation photo stays uncached
+                // (placeholder); session failures promote.
+                let failure = FormationFailure(error)
+                if failure.isSessionFailure {
+                    home.noteChildSessionFailure(failure)
+                }
                 continue
             }
         }
@@ -807,12 +856,14 @@ final class FormationFlowStore {
                 conditionLoadedTeams.remove(teamId)
             }
             conditionFailure[teamId] = failure
+            noteSessionFailure(failure, epoch: epoch)
             throw failure
         } catch {
             let failure = FormationFailure(error)
             if home.flowGeneration == epoch,
                conditionSequence[teamId] == sequence {
                 conditionFailure[teamId] = failure
+                noteSessionFailure(failure, epoch: epoch)
             }
             throw failure
         }
@@ -1026,7 +1077,9 @@ final class FormationFlowStore {
         } catch {
             guard home.flowGeneration == epoch, safetySequence == sequence
             else { return }
-            safetyFailure = FormationFailure(error)
+            let failure = FormationFailure(error)
+            safetyFailure = failure
+            noteSessionFailure(failure, epoch: epoch)
         }
     }
 

@@ -51,6 +51,7 @@ extension GroupMember {
 struct ServerGroupListView: View {
     @Bindable var flow: GroupFlowStore
     @State private var notice: String?
+    @Environment(\.scenePhase) private var scenePhase
 
     private var section: GroupFlowStore.Section<[MeetingGroup]> {
         flow.groupList
@@ -100,6 +101,11 @@ struct ServerGroupListView: View {
         .navigationTitle(tr("우리 그룹"))
         .task { await flow.refreshGroups() }
         .refreshable { await flow.refreshGroups() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await flow.refreshGroups() }
+            }
+        }
         .announcesWarning(notice)
     }
 }
@@ -184,12 +190,16 @@ struct ServerGroupDetailView: View {
                 if group.canLeave {
                     leaveCard(group)
                 }
-            } else if section.failure != nil {
+            } else if let failure = section.failure {
                 ContentUnavailableView {
-                    Label(tr("그룹을 불러오지 못했어요"),
+                    Label(failure.isDefinitiveDenial
+                          ? tr("더 이상 이용할 수 없어요")
+                          : tr("그룹을 불러오지 못했어요"),
                           systemImage: "wifi.exclamationmark")
                 } description: {
-                    Text(tr("연결을 확인하고 다시 시도해 주세요."))
+                    Text(failure.isDefinitiveDenial
+                         ? failure.userMessage
+                         : tr("연결을 확인하고 다시 시도해 주세요."))
                 } actions: {
                     Button(tr("다시 시도")) { Task { await refresh() } }
                         .buttonStyle(.bordered)
@@ -454,28 +464,55 @@ struct ServerGroupInboxView: View {
 
 /// S3-F Meeting-screen entry: resolve the Group for an
 /// application (server lazily creates it after the meeting
-/// ends) and open its detail. Before the meeting ends the
-/// server fails closed and only the unavailable state shows.
+/// ends) and open its detail. Only a not-yet/ended answer
+/// reads as "아직 그룹이 없어요"; transient failure reads as
+/// a load failure with retry, definitive denial as
+/// unavailable.
 struct ServerGroupResolveView: View {
     @Bindable var store: FormationHomeStore
     let applicationId: UUID
     @State private var groupId: UUID?
-    @State private var failed = false
+    @State private var failure: FormationFailure?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
             if let groupId {
                 ServerGroupDetailView(flow: store.groupFlow,
                                       groupId: groupId)
-            } else if failed {
-                ContentUnavailableView {
-                    Label(tr("아직 그룹이 없어요"),
-                          systemImage: "person.3")
-                } description: {
-                    Text(tr("미팅이 끝나면 네 명의 그룹을 유지할지 함께 정할 수 있어요."))
-                } actions: {
-                    Button(tr("다시 시도")) { Task { await resolve() } }
+            } else if let failure {
+                if failure == .unavailable
+                    || failure == .invalidState {
+                    ContentUnavailableView {
+                        Label(tr("아직 그룹이 없어요"),
+                              systemImage: "person.3")
+                    } description: {
+                        Text(tr("미팅이 끝나면 네 명의 그룹을 유지할지 함께 정할 수 있어요."))
+                    } actions: {
+                        Button(tr("다시 시도")) {
+                            Task { await resolve() }
+                        }
                         .buttonStyle(.bordered)
+                    }
+                } else if failure.isDefinitiveDenial {
+                    ContentUnavailableView {
+                        Label(tr("더 이상 이용할 수 없어요"),
+                              systemImage: "person.3.slash")
+                    } description: {
+                        Text(failure.userMessage)
+                    }
+                } else {
+                    ContentUnavailableView {
+                        Label(tr("그룹을 불러오지 못했어요"),
+                              systemImage: "wifi.exclamationmark")
+                    } description: {
+                        Text(tr("연결을 확인하고 다시 시도해 주세요."))
+                    } actions: {
+                        Button(tr("다시 시도")) {
+                            Task { await resolve() }
+                        }
+                        .buttonStyle(.bordered)
+                    }
                 }
             } else {
                 ProgressView()
@@ -483,15 +520,22 @@ struct ServerGroupResolveView: View {
             }
         }
         .task { await resolve() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, groupId == nil {
+                Task { await resolve() }
+            }
+        }
     }
 
     private func resolve() async {
-        failed = false
+        failure = nil
         do {
             groupId = try await store.groupFlow
                 .resolveGroup(applicationId: applicationId).id
+        } catch let error as FormationFailure {
+            failure = error
         } catch {
-            failed = true
+            failure = .generic
         }
     }
 }

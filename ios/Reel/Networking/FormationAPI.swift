@@ -947,6 +947,35 @@ enum FormationFailure: Error, Equatable, Sendable {
     func finishesJournalIntent(isRetryOfUnfinishedIntent: Bool) -> Bool {
         isConfirmedRejection && !isRetryOfUnfinishedIntent
     }
+    /// Definitive denial of this relation/session: the server
+    /// evaluated the read and refused it (gone, forbidden,
+    /// restricted, or no longer authenticated). A refresh that
+    /// fails this way must clear the last projection and close
+    /// its actions instead of keeping a revoked relation on
+    /// screen; transient failures (.unknownOutcome/.generic/
+    /// rate limits) keep the projection with a failure marker.
+    var isDefinitiveDenial: Bool {
+        switch self {
+        case .unavailable, .forbidden, .accountRestricted,
+             .unauthenticated, .registrationIncomplete:
+            true
+        default:
+            false
+        }
+    }
+    /// Session-level failure the composition root routes on
+    /// (login / restricted / onboarding). Child stores promote
+    /// these to FormationHomeStore.sessionFailure instead of
+    /// leaving the user on a dead screen.
+    var isSessionFailure: Bool {
+        switch self {
+        case .unauthenticated, .accountRestricted,
+             .registrationIncomplete:
+            true
+        default:
+            false
+        }
+    }
     var requiresRefresh: Bool {
         switch self {
         case .versionConflict, .unavailable, .invalidState, .duplicate,
