@@ -130,15 +130,21 @@ struct UITestDriver {
             var request = URLRequest(url: url)
             request.timeoutInterval = 5
             let done = DispatchSemaphore(value: 0)
-            var status = 0
+            let box = CheckpointStatusBox()
             URLSession.shared.dataTask(with: request) { _, response, _ in
-                status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                box.status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 done.signal()
             }.resume()
             _ = done.wait(timeout: .now() + 6)
-            if status == 200 { return }
+            if box.status == 200 { return }
             Thread.sleep(forTimeInterval: 0.5)
         }
         XCTFail("체크포인트 시간 초과: \(stage)", file: file, line: line)
     }
+}
+
+/// Sendable box for the checkpoint response status, written by the
+/// URLSession completion handler and read after the semaphore.
+private final class CheckpointStatusBox: @unchecked Sendable {
+    var status = 0
 }

@@ -117,21 +117,28 @@ final class ScreenOperationTests: XCTestCase {
         ui.shot("25-demo-room-sent", in: self)
     }
 
-    func testDemoNotificationPermissionDenialShowsSettingsPath() {
+    func testDemoNotificationPermissionDenialShowsSettingsPath() throws {
+        // XCUIProtectedResource has no notifications case, so the
+        // status cannot be reset from XCUITest. Branch on the
+        // actual state instead: notDetermined (fresh CI install)
+        // prompts and is denied here; already-denied must offer
+        // Settings without re-prompting (tapping would open the
+        // Settings app, so do not tap in that state).
         app.terminate()
-        app.resetAuthorizationStatus(for: .notifications)
         app.launchArguments += ["-home", "YES"]
         app.launch()
-        // Alerts nudge appears once the status read completes.
-        ui.tap(id: "foundation-home-alerts-enable")
-        let settingsPath = app.staticTexts
-            .containing(NSPredicate(format: "label CONTAINS %@", "설정 열기"))
-            .firstMatch
-        if !settingsPath.waitForExistence(timeout: 3) {
-            ui.denySystemPrompt()
+        let enable = ui.element(id: "foundation-home-alerts-enable")
+        guard enable.waitForExistence(timeout: UITestDriver.patience) else {
+            throw XCTSkip("Notifications already authorized; denial path unreachable without a reset API")
         }
-        // Denied state offers Settings instead of re-prompting.
-        ui.see("설정 열기")
+        if enable.label.contains("설정 열기") {
+            ui.see("설정 열기")
+        } else {
+            ui.tap(id: "foundation-home-alerts-enable")
+            ui.denySystemPrompt()
+            // Denied state offers Settings instead of re-prompting.
+            ui.see("설정 열기")
+        }
         ui.shot("26-demo-alerts-denied", in: self)
     }
 
