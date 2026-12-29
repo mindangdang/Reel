@@ -102,7 +102,10 @@ final class ScreenOperationTests: XCTestCase {
         ui.see("여름 님과 도토리 님")
         ui.type("반가워요", intoLabel: "메시지")
         ui.tap(label: "보내기")
-        let sent = app.staticTexts["나: 반가워요"]
+        // Subscripting a query yields one element; counting matches
+        // needs the query itself (XCUIElement has no count).
+        let sent = app.staticTexts.matching(
+            NSPredicate(format: "label == %@", "나: 반가워요"))
         XCTAssertTrue(sent.firstMatch
             .waitForExistence(timeout: UITestDriver.patience),
             "보낸 말이 대화에 있어야 한다")
