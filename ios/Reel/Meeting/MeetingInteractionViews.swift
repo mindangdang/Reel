@@ -234,6 +234,7 @@ struct ServerQuestionListView: View {
                     }
                     TextField(tr("답변을 입력해 주세요. 보낸 뒤에는 수정할 수 없어요."),
                               text: answerBinding(question.id), axis: .vertical)
+                        .accessibilityIdentifier("foundation-question-answer-input")
                         .textFieldStyle(.roundedBorder)
                         .disabled(flow.hasUnknownOutcome(reserveSlot))
                     // Retained photo reserve (Owner approval
@@ -308,6 +309,7 @@ struct ServerQuestionListView: View {
                                     .answerMediaReserve(question.id))
                               || (answerDrafts[question.id] ?? "")
                                   .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("foundation-question-answer-send")
                 }
                 if question.canDelete {
                     WaitAction(symbol: "", title: tr("질문 삭제하기")) {
@@ -360,8 +362,10 @@ struct ServerQuestionListView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .accessibilityIdentifier("foundation-question-recipient")
                     TextField(tr("궁금한 점을 입력해 주세요"),
                               text: $draft, axis: .vertical)
+                        .accessibilityIdentifier("foundation-question-input")
                         .textFieldStyle(.roundedBorder)
                     let slot = recipientSlot.map {
                         MeetingFlowStore.Slot.sendQuestion(applicationId, slot: $0)
@@ -377,6 +381,7 @@ struct ServerQuestionListView: View {
                     .disabled(recipientSlot == nil
                               || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                               || (slot.map(flow.isBusy) ?? false))
+                    .accessibilityIdentifier("foundation-question-send")
                     Text(tr("연락처나 외부 연락을 유도하는 내용은 보낼 수 없어요."))
                         .font(.footnote).foregroundStyle(.secondary)
                 } else {
@@ -682,6 +687,7 @@ struct ServerChatView: View {
         return formationCard {
             VStack(alignment: .leading, spacing: 10) {
                 TextField(tr("메시지를 입력해 주세요"), text: $draft, axis: .vertical)
+                    .accessibilityIdentifier("foundation-chat-input")
                     .textFieldStyle(.roundedBorder)
                 OnboardingPrimaryButton(
                     title: flow.hasUnknownOutcome(slot)
@@ -693,6 +699,7 @@ struct ServerChatView: View {
                 }
                 .disabled(flow.isBusy(slot)
                           || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("foundation-chat-send")
             }
         }
     }
@@ -811,6 +818,7 @@ struct ServerAttendanceView: View {
                         || flow.hasUnknownOutcome(slot) {
                         TextField(tr("판정이 잘못됐다고 생각하는 이유 (선택)"),
                                   text: $disputeDraft, axis: .vertical)
+                            .accessibilityIdentifier("foundation-attendance-dispute-input")
                             .textFieldStyle(.roundedBorder)
                         if flow.hasUnknownOutcome(slot) {
                             OnboardingCaption(
@@ -827,6 +835,7 @@ struct ServerAttendanceView: View {
                             asksDispute = true
                         }
                         .disabled(flow.isBusy(slot))
+                        .accessibilityIdentifier("foundation-attendance-dispute-send")
                     } else if settlement.myObligationStatus == .held,
                               attendance.myState != .disputed {
                         Text(tr("이의 제기 기한이 지났어요. 운영팀 확인 결과는 정산 상태에 표시돼요."))
@@ -895,6 +904,7 @@ struct ServerAttendanceView: View {
                         Task { await checkIn() }
                     }
                     .disabled(!attendance.canCheckIn || locating || flow.isBusy(slot))
+                    .accessibilityIdentifier("foundation-attendance-checkin")
                     if !attendance.canCheckIn {
                         Text(tr("아직 체크인 시간이 아니거나 이미 종료됐어요."))
                             .font(.footnote).foregroundStyle(.secondary)
@@ -934,6 +944,7 @@ struct ServerAttendanceView: View {
                             .disabled(flow.isBusy(slot)
                                       || (unknown
                                           && pendingChoice == false))
+                            .accessibilityIdentifier("foundation-attendance-confirm-attended")
                             WaitAction(symbol: "",
                                        title: counterpart.myConfirmation == false
                                            ? tr("안 왔어요 ✓") : tr("안 왔어요")) {
@@ -942,6 +953,7 @@ struct ServerAttendanceView: View {
                             .disabled(flow.isBusy(slot)
                                       || (unknown
                                           && pendingChoice == true))
+                            .accessibilityIdentifier("foundation-attendance-confirm-absent")
                         }
                         if unknown {
                             OnboardingCaption(
@@ -949,7 +961,6 @@ struct ServerAttendanceView: View {
                                 isWarning: true)
                         }
                     }
-                    .accessibilityElement(children: .combine)
                 }
             }
         }

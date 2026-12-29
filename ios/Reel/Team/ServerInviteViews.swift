@@ -122,6 +122,7 @@ struct ServerInviteCreateView: View {
                             Task { await createLink() }
                         }
                         .disabled(flow.isBusy(linkSlot))
+                        .accessibilityIdentifier("foundation-invite-create-link")
                     }
                 }
             }
@@ -133,6 +134,7 @@ struct ServerInviteCreateView: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                     ForEach(phones.indices, id: \.self) { index in
                         TextField(tr("전화번호"), text: $phones[index])
+                            .accessibilityIdentifier("foundation-invite-phone-input-\(index)")
                             .keyboardType(.phonePad)
                             .textContentType(.telephoneNumber)
                             .disabled(phonesLocked)
@@ -150,6 +152,7 @@ struct ServerInviteCreateView: View {
                     WaitAction(symbol: "", title: tr("초대 보내기")) {
                         Task { await sendPhones() }
                     }
+                    .accessibilityIdentifier("foundation-invite-send")
                     .disabled(flow.isBusy(phonesSlot)
                               || phones.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty })
                 }
@@ -159,6 +162,7 @@ struct ServerInviteCreateView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(tr("받은 초대 링크 열기")).font(.headline)
                     TextField(tr("초대 링크 붙여넣기"), text: $pastedLink)
+                        .accessibilityIdentifier("foundation-invite-link-input")
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .padding(12)
@@ -173,6 +177,7 @@ struct ServerInviteCreateView: View {
                             notice = tr("유효하지 않은 초대예요")
                         }
                     }
+                    .accessibilityIdentifier("foundation-invite-check-link")
                     .disabled(pastedLink.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -294,10 +299,12 @@ struct ServerInviteRespondView: View {
                                 Task { await respond(.accept) }
                             }
                             .disabled(flow.isBusy(slot) || locked)
+                            .accessibilityIdentifier("foundation-invite-accept")
                             WaitAction(symbol: "", title: tr("거절하기")) {
                                 Task { await respond(.decline) }
                             }
                             .disabled(flow.isBusy(slot) || locked)
+                            .accessibilityIdentifier("foundation-invite-decline")
                         }
                     }
                 }
@@ -693,6 +700,7 @@ struct ServerBatchView: View {
                     }
                     .disabled(flow.isBusy(slot) || flow.hasUnknownOutcome(slot)
                               || !store.canAddTeam)
+                    .accessibilityIdentifier("foundation-invite-choose-teammate")
                 }
             }
             if batch.state == .open, acceptance.state == .waiting,

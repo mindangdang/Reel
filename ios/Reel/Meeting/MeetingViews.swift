@@ -224,6 +224,7 @@ struct ServerMeetingView: View {
             WaitAction(symbol: "", title: tr("결제 상태 새로고침")) {
                 Task { await refresh() }
             }
+            .accessibilityIdentifier("foundation-meeting-refresh")
         } else if payment.canPay {
             if payment.paymentFailed {
                 OnboardingCaption(
@@ -247,6 +248,7 @@ struct ServerMeetingView: View {
                 Task { await pay() }
             }
             .disabled(flow.isBusy(slot))
+            .accessibilityIdentifier("foundation-meeting-pay")
             Text(tr("결제 수단 연결이 끝나기 전에는 결제 완료로 표시되지 않아요."))
                 .font(.footnote).foregroundStyle(.secondary)
         } else if payment.isPaymentPending {
@@ -255,6 +257,7 @@ struct ServerMeetingView: View {
             WaitAction(symbol: "", title: tr("결제 상태 새로고침")) {
                 Task { await refresh() }
             }
+            .accessibilityIdentifier("foundation-meeting-refresh")
         }
     }
 
@@ -320,32 +323,37 @@ struct ServerMeetingView: View {
             VStack(alignment: .leading, spacing: 4) {
                 meetingLink(title: tr("질문과 답변"),
                             subtitle: tr("상대 팀원에게 개인당 3개까지 질문할 수 있어요."),
-                            symbol: "questionmark.bubble") {
+                            symbol: "questionmark.bubble",
+                            identifier: "foundation-meeting-question") {
                     ServerQuestionListView(store: store, applicationId: applicationId)
                 }
                 Divider()
                 meetingLink(title: tr("그룹 채팅"),
                             subtitle: tr("시작 6시간 전부터 종료까지 열리고, 이후 7일 동안 볼 수 있어요."),
-                            symbol: "bubble.left.and.bubble.right") {
+                            symbol: "bubble.left.and.bubble.right",
+                            identifier: "foundation-meeting-chat") {
                     ServerChatView(store: store, applicationId: applicationId)
                 }
                 Divider()
                 meetingLink(title: tr("출석 확인"),
                             subtitle: tr("시작 30분 전부터 30분 후까지, 장소에서 200m 안에서 체크인해요."),
-                            symbol: "location") {
+                            symbol: "location",
+                            identifier: "foundation-meeting-attendance") {
                     ServerAttendanceView(store: store, applicationId: applicationId)
                 }
                 Divider()
                 meetingLink(title: tr("호감과 애프터"),
                             subtitle: tr("만남 뒤 서로 호감을 보내고, 애프터를 신청할 수 있어요."),
-                            symbol: "heart") {
+                            symbol: "heart",
+                            identifier: "foundation-meeting-interest") {
                     RelationshipInterestEntryView(
                         home: store, applicationId: applicationId)
                 }
                 Divider()
                 meetingLink(title: tr("우리 그룹"),
                             subtitle: tr("네 명의 그룹 유지 투표와 다시 만나기를 정해요."),
-                            symbol: "person.3") {
+                            symbol: "person.3",
+                            identifier: "foundation-meeting-group") {
                     ServerGroupResolveView(store: store,
                                            applicationId: applicationId)
                 }
@@ -459,10 +467,12 @@ struct ServerMeetingView: View {
                         Task { await decideVenue(.consent) }
                     }
                     .disabled(flow.isBusy(slot))
+                    .accessibilityIdentifier("foundation-meeting-venue-consent")
                     WaitAction(symbol: "", title: tr("거절하기")) {
                         asksVenueReject = true
                     }
                     .disabled(flow.isBusy(slot))
+                    .accessibilityIdentifier("foundation-meeting-venue-reject")
                 }
             } else {
                 Text(tr("미팅이 시작돼 장소 변경 동의를 받을 수 없어요."))
@@ -479,6 +489,7 @@ struct ServerMeetingView: View {
             }
             TextField(tr("장소 이름 (예: 홍대입구역 9번 출구 앞)"),
                       text: $venueLabel, axis: .vertical)
+                .accessibilityIdentifier("foundation-meeting-venue-input")
                 .textFieldStyle(.roundedBorder)
             let slot = MeetingFlowStore.Slot.venueSet(applicationId)
             if flow.hasUnknownOutcome(slot) {
@@ -498,6 +509,7 @@ struct ServerMeetingView: View {
             .disabled(locatingVenue || flow.isBusy(slot)
                       || venueLabel.trimmingCharacters(
                           in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityIdentifier("foundation-meeting-venue-propose")
             Text(tr("현재 위치 좌표는 체크인 기준점으로만 쓰이고, 참가자에게만 보여요."))
                 .font(.footnote).foregroundStyle(.secondary)
         } else if detail.status == .confirmed {
@@ -558,6 +570,7 @@ struct ServerMeetingView: View {
 
     private func meetingLink<Destination: View>(
         title: String, subtitle: String, symbol: String,
+        identifier: String = "foundation-meeting-link",
         @ViewBuilder destination: () -> Destination
     ) -> some View {
         NavigationLink {
@@ -583,6 +596,7 @@ struct ServerMeetingView: View {
             .foregroundStyle(.primary)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
     }
 
     // MARK: Refund / settlement
@@ -711,6 +725,7 @@ struct ServerMeetingView: View {
                         asksCancel = true
                     }
                     .disabled(flow.isBusy(slot))
+                    .accessibilityIdentifier("foundation-meeting-cancel")
                     Text(tr("한 명이 취소하면 미팅 전체가 취소돼요."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }

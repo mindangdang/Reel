@@ -96,6 +96,7 @@ private struct TeamsTab: View {
                         }
                         .buttonStyle(TapStyle(scale: 0.98))
                         .foregroundStyle(.primary)
+                        .accessibilityIdentifier("foundation-home-new-team")
                     }
                     let ended = rows(ended: true)
                     if !ended.isEmpty {
@@ -338,6 +339,7 @@ private struct TeamRow: View {
             .buttonStyle(TapStyle(scale: 0.98))
             .foregroundStyle(.primary)
             .accessibilityHint(tr("이 팀의 화면을 열어요"))
+            .accessibilityIdentifier("foundation-home-team-row")
 
             if let action {
                 Menu {
@@ -473,6 +475,7 @@ struct AlertsNudge: View {
                             .onboardingGlass(in: Capsule(), selected: true)
                     }
                     .buttonStyle(TapStyle())
+                    .accessibilityIdentifier("foundation-home-alerts-enable")
                 }
                 .padding(.leading, 6)
                 .padding(.trailing, 12)

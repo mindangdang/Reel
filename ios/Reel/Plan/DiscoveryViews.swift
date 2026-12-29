@@ -204,6 +204,7 @@ struct ServerDiscoveryView: View {
                         Task { await flow.loadMoreDiscovery() }
                     }
                     .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("foundation-discovery-more")
                 }
             } else {
                 OnboardingCaption(text: tr("여기까지예요. 새 팀이 오면 알려 드릴게요."))
@@ -265,6 +266,7 @@ private struct DiscoveryCardView: View {
         .foregroundStyle(.primary)
         .accessibilityElement(children: .combine)
         .accessibilityHint(tr("팀 프로필 보기"))
+        .accessibilityIdentifier("foundation-discovery-card")
         .task {
             for member in card.members {
                 if let photoId = member.photos.first?.id {
@@ -402,6 +404,7 @@ struct DiscoveryTeamProfileView: View {
                     Task { await apply() }
                 }
                 .disabled(flow.isBusy(applySlot) || !overlapIsEnough)
+                .accessibilityIdentifier("foundation-discovery-apply")
                 OnboardingCaption(
                     text: tr("신청하면 위 조건에 동의한 것으로 기록되고 상대 팀에게 우리 팀 프로필이 보여요. 조건이 바뀌면 다시 동의가 필요해요. 거절·철회 결과만 상대에게 알려지고, 누가 거절했는지는 공개되지 않아요."))
             }

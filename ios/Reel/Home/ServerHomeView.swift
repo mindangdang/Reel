@@ -87,6 +87,7 @@ private struct ServerTeamsTab: View {
                         ProgressView()
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 40)
+                            .accessibilityIdentifier("foundation-home-loading")
                         OnboardingCaption(text: tr("내 팀을 불러오고 있어요"))
                     } else if !store.hasLoadedOnce, store.hasPartialFailure {
                         ContentUnavailableView {
@@ -96,6 +97,7 @@ private struct ServerTeamsTab: View {
                         } actions: {
                             Button(tr("다시 시도")) { Task { await store.refresh() } }
                                 .buttonStyle(.bordered)
+                                .accessibilityIdentifier("foundation-home-retry")
                         }
                     } else {
                         if store.isEmpty {
@@ -111,6 +113,7 @@ private struct ServerTeamsTab: View {
                                                   .flatMap(UIImage.init(data:)))
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("foundation-home-team-row")
                         }
                         ForEach(store.flow.waitingAcceptances) { acceptance in
                             NavigationLink {
@@ -119,6 +122,7 @@ private struct ServerTeamsTab: View {
                                 ServerWaitingRow(store: store, acceptance: acceptance)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("foundation-home-waiting-row")
                         }
                         if store.flow.waitingFailure != nil {
                             // Transient failure: the last server
@@ -140,6 +144,7 @@ private struct ServerTeamsTab: View {
                                 ServerBatchRow(batch: batch)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("foundation-home-batch-row")
                         }
                         // The invite surface stays reachable at the
                         // team limit: issuing invites and responding
@@ -181,6 +186,7 @@ private struct ServerTeamsTab: View {
                     }
                     .accessibilityLabel(tr("알림"))
                     .accessibilityValue(store.unreadCount > 0 ? tr("새 알림 \(store.unreadCount)개") : "")
+                    .accessibilityIdentifier("foundation-home-inbox")
                 }
             }
             .refreshable {
@@ -227,6 +233,7 @@ private struct ServerTeamsTab: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("foundation-home-empty")
     }
 
     private var addTeamCard: some View {
@@ -257,6 +264,7 @@ private struct ServerTeamsTab: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
+        .accessibilityIdentifier("foundation-home-new-team")
     }
 }
 
@@ -274,6 +282,7 @@ extension ServerTeamsTab {
                          subtitle: tr("애프터로 이어진 친구와 대화해요."))
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("foundation-home-friendship")
             Divider()
             NavigationLink {
                 ServerGroupListView(flow: store.groupFlow, home: store)
@@ -283,6 +292,7 @@ extension ServerTeamsTab {
                          subtitle: tr("미팅 뒤 네 명의 그룹 유지와 다시 만나기를 정해요."))
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("foundation-home-group")
         }
         .padding(.horizontal, 16)
         .background(Color.primary.opacity(0.05),
@@ -548,6 +558,7 @@ private struct ServerMeTab: View {
                            isOn: Binding(get: { profile?.candidatePhotoDisclosure ?? false },
                                          set: onToggleDisclosure))
                         .tint(ReelBrand.accent)
+                        .accessibilityIdentifier("foundation-me-disclosure")
                     if hasUnconfirmedDisclosure {
                         Text(tr("이전 공개 설정의 결과를 확인하지 못했어요. 먼저 확인해 주세요."))
                             .font(.footnote)
@@ -577,6 +588,7 @@ private struct ServerMeTab: View {
                 Section {
                     Button(tr("로그아웃")) { asksSignOut = true }
                         .foregroundStyle(.primary)
+                        .accessibilityIdentifier("foundation-me-logout")
                     Button(tr("탈퇴 요청"), role: .destructive) { asksWithdraw = true }
                 }
             }

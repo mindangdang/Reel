@@ -107,7 +107,9 @@ struct OnboardingStartView: View {
             do {
                 if try await model.service.signIn(with: provider) {
                     Haptic.success()
+                    #if DEBUG || REEL_DEMO
                     store.demoQuickStart()  // 저장된 프로필을 불러오는 자리. 서버가 붙으면 바꾼다.
+                    #endif
                 } else {
                     sheet = .noAccount(provider)
                 }
