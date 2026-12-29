@@ -35,7 +35,9 @@ struct UITestDriver {
     }
 
     func tap(id: String, file: StaticString = #filePath, line: UInt = #line) {
-        tap(element(id: id), id, file: file, line: line)
+        let target = waitExists(id: id, file: file, line: line)
+        if !target.isHittable { app.swipeUp() }
+        tap(target, id, file: file, line: line)
     }
 
     func tap(label: String, file: StaticString = #filePath, line: UInt = #line) {

@@ -37,8 +37,7 @@ final class ScreenOperationTests: XCTestCase {
     func testDemoEmptyHomeInboxEmptyBackAndInviteEntry() {
         app.launchArguments += ["-home", "YES"]
         app.launch()
-        XCTAssertTrue(app.navigationBars["내 팀"]
-            .waitForExistence(timeout: UITestDriver.patience))
+        ui.see("내 팀")
         ui.waitExists(id: "foundation-home-new-team")
         ui.shot("20-demo-home-empty", in: self)
 
@@ -75,8 +74,7 @@ final class ScreenOperationTests: XCTestCase {
         app.launchArguments += ["-home", "YES", "-teams", "4",
                                 "-endings", "YES"]
         app.launch()
-        XCTAssertTrue(app.navigationBars["내 팀"]
-            .waitForExistence(timeout: UITestDriver.patience))
+        ui.see("내 팀")
         ui.waitExists(id: "foundation-home-team-row")
         ui.shot("23-demo-home-teams", in: self)
 
@@ -85,16 +83,15 @@ final class ScreenOperationTests: XCTestCase {
         ui.shot("24-demo-inbox-rows", in: self)
         ui.back()
 
-        app.tabBars.buttons["나"].tap()
+        ui.tap(app.tabBars.buttons["나"], "나 탭")
         ui.see("하늘")
-        app.tabBars.buttons["팀"].tap()
+        ui.tap(app.tabBars.buttons["팀"], "팀 탭")
         ui.waitExists(id: "foundation-home-team-row")
 
         // Relaunch with the same demo seed recovers the home list.
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["내 팀"]
-            .waitForExistence(timeout: UITestDriver.patience))
+        ui.see("내 팀")
         ui.waitExists(id: "foundation-home-team-row")
     }
 
@@ -105,7 +102,7 @@ final class ScreenOperationTests: XCTestCase {
         ui.see("여름 님과 도토리 님")
         ui.type("반가워요", intoLabel: "메시지")
         ui.tap(label: "보내기")
-        let sent = app.descendants(matching: .any)["나: 반가워요"]
+        let sent = app.staticTexts["나: 반가워요"]
         XCTAssertTrue(sent.firstMatch
             .waitForExistence(timeout: UITestDriver.patience),
             "보낸 말이 대화에 있어야 한다")
