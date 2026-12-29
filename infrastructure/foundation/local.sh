@@ -575,7 +575,9 @@ case "${1:-}" in
     # plus receipt-replay reauthorization (.030/.031).
     node tests/sprint3-journey-db.mjs
     node tests/operations-db.mjs
-    node tests/operations-http.mjs
+    # Return the final test's status directly. Bash 3.2 can resume parsing
+    # at a stale offset if this runner is edited during a long test run.
+    exec node tests/operations-http.mjs
     ;;
   *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-sprint35|upgrade-sprint4-b1|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
