@@ -36,7 +36,19 @@ struct UITestDriver {
 
     func tap(id: String, file: StaticString = #filePath, line: UInt = #line) {
         let target = waitExists(id: id, file: file, line: line)
-        if !target.isHittable { app.swipeUp() }
+        // An element mid-animation is briefly not hittable;
+        // swiping then can scroll a top-of-screen control away.
+        // Give it a short chance to settle first, and only
+        // scroll when it stays unhittable (below the fold).
+        if !target.isHittable {
+            let settled = XCTNSPredicateExpectation(
+                predicate: NSPredicate(
+                    format: "exists == true AND hittable == true"),
+                object: target)
+            if XCTWaiter().wait(for: [settled], timeout: 5) != .completed {
+                app.swipeUp()
+            }
+        }
         tap(target, id, file: file, line: line)
     }
 

@@ -112,10 +112,23 @@ final class ScreenOperationTests: XCTestCase {
         XCTAssertTrue(sent.firstMatch
             .waitForExistence(timeout: UITestDriver.patience),
             "보낸 말이 대화에 있어야 한다")
-        XCTAssertEqual(sent.count, 1, "같은 말이 두 번 보내지면 안 된다")
+        // Exactly one settled copy (the sending copy carries a
+        // "보내는 중" suffix, so it never matches this label).
+        let exactlyOne = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "count == 1"), object: sent)
+        XCTAssertEqual(XCTWaiter().wait(for: [exactlyOne],
+                                       timeout: UITestDriver.patience),
+                       .completed, "같은 말이 두 번 보내지면 안 된다")
         // Draft cleared -> send affordance is gone, so a duplicate
-        // tap cannot resend the same message.
-        XCTAssertFalse(app.buttons["보내기"].exists,
+        // tap cannot resend the same message. The button leaves
+        // with a 0.2s transition, so wait for it to disappear
+        // instead of asserting in the same instant as the send.
+        let sendGone = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: app.buttons["보내기"])
+        XCTAssertEqual(XCTWaiter().wait(for: [sendGone],
+                                       timeout: UITestDriver.patience),
+                       .completed,
                        "보낸 뒤에는 보내기 단추가 사라져야 한다")
         ui.shot("25-demo-room-sent", in: self)
     }
@@ -134,14 +147,21 @@ final class ScreenOperationTests: XCTestCase {
         guard enable.waitForExistence(timeout: UITestDriver.patience) else {
             throw XCTSkip("Notifications already authorized; denial path unreachable without a reset API")
         }
-        if enable.label.contains("설정 열기") {
-            ui.see("설정 열기")
-        } else {
+        if !enable.label.contains("설정 열기") {
             ui.tap(id: "foundation-home-alerts-enable")
             ui.denySystemPrompt()
-            // Denied state offers Settings instead of re-prompting.
-            ui.see("설정 열기")
         }
+        // Denied state offers Settings instead of re-prompting.
+        // The nudge re-reads the status asynchronously, so wait
+        // for the button itself to switch to the Settings path.
+        let settingsPath = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS %@",
+                                   "설정 열기"),
+            object: enable)
+        XCTAssertEqual(XCTWaiter().wait(for: [settingsPath],
+                                       timeout: UITestDriver.patience),
+                       .completed,
+                       "거절 뒤에는 설정 열기 경로가 보여야 한다")
         ui.shot("26-demo-alerts-denied", in: self)
     }
 
