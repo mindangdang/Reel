@@ -372,12 +372,15 @@ final class AppStore {
         phase = .welcome
     }
 
+    #if DEBUG || REEL_DEMO
     /// 시연: 이미 가입한 사람이 로그인했을 때. 서버가 붙으면 저장된 프로필을 불러온다.
+    /// Release에는 이 진입점이 없다: 실제 로그인 연결 전까지 fail-closed다.
     func demoQuickStart() {
         me.name = "하늘"
         me.age = 24
         phase = .main
     }
+    #endif
 }
 
 /// 내가 속한 팀 하나의 상태

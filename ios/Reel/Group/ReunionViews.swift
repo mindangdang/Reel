@@ -96,6 +96,7 @@ struct ServerReunionListView: View {
                         ReunionRow(proposal: proposal)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("foundation-reunion-row")
                 }
                 if canPropose {
                     NavigationLink {
@@ -131,6 +132,7 @@ struct ServerReunionListView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.primary)
+                    .accessibilityIdentifier("foundation-reunion-propose")
                 }
             } else if let failure = section.failure, failure.isDefinitiveDenial {
                 OnboardingCaption(text: failure.userMessage, isWarning: true)
@@ -250,6 +252,7 @@ struct ServerReunionProposeView: View {
                     Task { await propose() }
                 }
                 .disabled(flow.isBusy(slot))
+                .accessibilityIdentifier("foundation-reunion-propose-send")
                 Text(tr("제안하면 내 동의가 함께 기록돼요. 나머지 세 명 모두 동의해야 확정되고, 동의 기한은 제안 후 24시간과 시작 15분 전 중 이른 쪽이에요."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -322,9 +325,11 @@ struct ServerReunionProposeView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("어디서 만날까요?")).font(.headline)
                 Toggle(tr("어디서나 괜찮아요"), isOn: $anywhere)
+                    .accessibilityIdentifier("foundation-reunion-anywhere")
                     .font(.subheadline)
                 if !anywhere {
                     TextField(tr("지역 (예: 마포구)"), text: $region)
+                        .accessibilityIdentifier("foundation-reunion-region-input")
                         .padding(12)
                         .background(Color.primary.opacity(0.05),
                                     in: RoundedRectangle(
@@ -349,6 +354,7 @@ struct ServerReunionProposeView: View {
                 Text(tr("방지금")).font(.headline)
                 Toggle(tr("방지금 면제를 제안해요"),
                        isOn: $waiverRequested)
+                    .accessibilityIdentifier("foundation-reunion-waiver-toggle")
                     .font(.subheadline)
                 Text(waiverRequested
                      ? tr("네 명 모두 면제에 따로 동의해야 방지금 없이 확정돼요. 한 명이라도 동의하지 않으면 이 제안은 마무리돼요.")
@@ -804,6 +810,7 @@ struct ServerReunionDetailView: View {
             WaitAction(symbol: "", title: tr("결제 상태 새로고침")) {
                 Task { await refresh() }
             }
+            .accessibilityIdentifier("foundation-reunion-refresh")
         } else if payment.intentInProgress {
             Text(tr("결제가 진행 중이에요. 상태가 바뀌면 여기에 표시돼요."))
                 .font(.footnote).foregroundStyle(.secondary)
@@ -811,6 +818,7 @@ struct ServerReunionDetailView: View {
                 Task { await refresh() }
             }
             .disabled(flow.isBusy(slot))
+            .accessibilityIdentifier("foundation-reunion-refresh")
         } else if payment.canPay,
                   !flow.hasUnknownOutcome(slot) {
             if payment.paymentFailed {
@@ -828,6 +836,7 @@ struct ServerReunionDetailView: View {
                 Task { await pay() }
             }
             .disabled(flow.isBusy(slot) || cancelUnknown)
+            .accessibilityIdentifier("foundation-reunion-pay")
             Text(tr("결제 수단 연결이 끝나기 전에는 결제 완료로 표시되지 않아요."))
                 .font(.footnote).foregroundStyle(.secondary)
         }
@@ -883,6 +892,7 @@ struct ServerReunionDetailView: View {
                     .foregroundStyle(.primary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("foundation-reunion-meeting")
             }
         }
     }
@@ -910,6 +920,7 @@ struct ServerReunionDetailView: View {
                         asksCancelPayment = true
                     }
                     .disabled(flow.isBusy(slot) || payUnknown)
+                    .accessibilityIdentifier("foundation-reunion-cancel")
                     Text(tr("한 명이 취소하면 다시 만나기 전체가 취소돼요."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -951,6 +962,7 @@ struct ServerReunionDetailView: View {
                 if proposal.waiverRequested {
                     Toggle(tr("방지금 면제에도 동의해요"),
                            isOn: $waiverConsent)
+                        .accessibilityIdentifier("foundation-reunion-waiver-consent")
                         .font(.subheadline)
                     Text(tr("면제 동의는 만남 동의와 따로 정해요. 면제에 동의하지 않고 만남에만 동의하면, 유료로 바뀌지 않고 이 제안은 마무리돼요."))
                         .font(.footnote).foregroundStyle(.secondary)
@@ -963,6 +975,7 @@ struct ServerReunionDetailView: View {
                     Task { await decide(.consent) }
                 }
                 .disabled(flow.isBusy(slot))
+                .accessibilityIdentifier("foundation-reunion-consent")
                 WaitAction(symbol: "", title: tr("거절하기")) {
                     if flow.hasUnknownOutcome(slot) {
                         Task { await decide(.decline) }
@@ -971,6 +984,7 @@ struct ServerReunionDetailView: View {
                     }
                 }
                 .disabled(flow.isBusy(slot))
+                .accessibilityIdentifier("foundation-reunion-decline")
                 Text(tr("결정은 한 번만 할 수 있고 바꿀 수 없어요."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -1024,6 +1038,7 @@ struct ServerReunionDetailView: View {
                         asksWithdraw = true
                     }
                     .disabled(flow.isBusy(slot))
+                    .accessibilityIdentifier("foundation-reunion-withdraw")
                 }
             }
         }

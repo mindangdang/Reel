@@ -94,6 +94,7 @@ struct ServerPlanListView: View {
                         PlanRow(plan: plan)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("foundation-plan-row")
                 }
                 NavigationLink {
                     ServerPlanEditorView(store: store, teamId: teamId, plan: nil,
@@ -122,6 +123,7 @@ struct ServerPlanListView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.primary)
+                .accessibilityIdentifier("foundation-plan-create")
             } else if section.failure != nil {
                 ContentUnavailableView {
                     Label(tr("약속을 불러오지 못했어요"), systemImage: "wifi.exclamationmark")
@@ -333,6 +335,7 @@ struct ServerPlanDetailView: View {
                         actionLabel(tr("상대 팀 둘러보기"), symbol: "person.2.fill")
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("foundation-plan-discovery")
                 }
                 NavigationLink {
                     ServerApplicationListView(store: store, teamId: teamId)
@@ -340,6 +343,7 @@ struct ServerPlanDetailView: View {
                     actionLabel(tr("받은·보낸 신청"), symbol: "tray.full")
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("foundation-plan-applications")
                 if !plan.status.isEnded, plan.status.isKnown {
                     if plan.canEditInClient {
                         NavigationLink {
@@ -351,6 +355,7 @@ struct ServerPlanDetailView: View {
                             actionLabel(tr("약속 고치기"), symbol: "pencil")
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("foundation-plan-edit")
                     } else {
                         // Editing would silently convert an
                         // anywhere Plan to a district Plan
@@ -375,6 +380,7 @@ struct ServerPlanDetailView: View {
                     .disabled(publishBlocked(plan)
                               || plan.myPublishApproval == .consented
                               || (list.map { $0.publishedCount >= $0.publishedLimit } ?? false))
+                    .accessibilityIdentifier("foundation-plan-publish")
                     if plan.myPublishApproval == .consented {
                         Text(tr("내 승인은 끝났어요. 팀원이 승인하면 공개돼요."))
                             .font(.footnote).foregroundStyle(.secondary)
@@ -396,6 +402,7 @@ struct ServerPlanDetailView: View {
                     }
                     .disabled(flow.isBusy(PlanFlowStore.Slot.pausePlan(plan.id))
                               || flow.hasUnknownOutcome(PlanFlowStore.Slot.pausePlan(plan.id)))
+                    .accessibilityIdentifier("foundation-plan-pause")
                 }
                 if !plan.status.isEnded, plan.status.isKnown {
                     unknownNotice(slot: PlanFlowStore.Slot.closePlan(plan.id)) {
@@ -404,6 +411,7 @@ struct ServerPlanDetailView: View {
                     WaitAction(symbol: "", title: tr("약속 종료하기")) { asksClose = true }
                         .disabled(flow.isBusy(PlanFlowStore.Slot.closePlan(plan.id))
                                   || flow.hasUnknownOutcome(PlanFlowStore.Slot.closePlan(plan.id)))
+                    .accessibilityIdentifier("foundation-plan-close")
                 }
             }
         }
@@ -649,6 +657,7 @@ struct ServerPlanEditorView: View {
                 Task { await save() }
             }
             .disabled(flow.isBusy(slot) || plan?.canEditInClient == false)
+            .accessibilityIdentifier("foundation-plan-save")
             if plan?.status == .published {
                 OnboardingCaption(
                     text: tr("공개 중인 약속을 고치면 두 팀원이 다시 승인할 때까지 상대 팀에게 보이지 않고, 진행 중인 신청은 새 조건으로 다시 동의가 필요해요."))
@@ -729,6 +738,7 @@ struct ServerPlanEditorView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("어디서 만날까요?")).font(.headline)
                 TextField(tr("지역 (예: 마포구)"), text: $region)
+                    .accessibilityIdentifier("foundation-plan-region-input")
                     .disabled(locked)
                     .padding(12)
                     .background(Color.primary.opacity(0.05),

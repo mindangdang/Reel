@@ -67,6 +67,7 @@ struct ServerApplicationListView: View {
                     ApplicationRow(application: application)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("foundation-application-row")
             }
         } else if section.failure != nil {
             ContentUnavailableView {
@@ -432,6 +433,7 @@ struct ServerApplicationDetailView: View {
                         in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("foundation-application-meeting")
     }
 
     @ViewBuilder private func actionCard(_ detail: ApplicationDetail) -> some View {
@@ -453,6 +455,7 @@ struct ServerApplicationDetailView: View {
                         Task { await consent(detail) }
                     }
                     .disabled(flow.isBusy(PlanFlowStore.Slot.consent(detail)))
+                    .accessibilityIdentifier("foundation-application-consent")
                 }
                 if detail.summary.status == .paymentPending {
                     Text(tr("결제와 취소는 미팅 화면에서 진행해요. 기한이 지나면 임시 예약이 해제돼요."))
@@ -471,6 +474,7 @@ struct ServerApplicationDetailView: View {
                                 }
                             }
                             .disabled(flow.isBusy(PlanFlowStore.Slot.decline(detail.id)))
+                            .accessibilityIdentifier("foundation-application-decline")
                         } else {
                             WaitAction(symbol: "", title: flow.hasUnknownOutcome(
                                 PlanFlowStore.Slot.withdraw(detail.id))
@@ -483,6 +487,7 @@ struct ServerApplicationDetailView: View {
                                 }
                             }
                             .disabled(flow.isBusy(PlanFlowStore.Slot.withdraw(detail.id)))
+                            .accessibilityIdentifier("foundation-application-withdraw")
                         }
                     }
                     if flow.hasUnknownOutcome(PlanFlowStore.Slot.decline(detail.id))

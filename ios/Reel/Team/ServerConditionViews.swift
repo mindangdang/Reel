@@ -212,9 +212,11 @@ struct ServerConditionView: View {
                     WaitAction(symbol: "", title: tr("승인하기")) {
                         Task { await decide(draft, approve: true) }
                     }
+                    .accessibilityIdentifier("foundation-condition-approve")
                     WaitAction(symbol: "", title: tr("반려하기")) {
                         asksReject = true
                     }
+                    .accessibilityIdentifier("foundation-condition-reject")
                 }
                 .disabled(flow.isBusy(decideSlot)
                           || flow.hasUnknownOutcome(decideSlot))
@@ -247,6 +249,7 @@ struct ServerConditionView: View {
                     .disabled(flow.isBusy(saveSlot)
                               || (!isSubmittable
                                   && !flow.hasUnknownOutcome(saveSlot)))
+                    .accessibilityIdentifier("foundation-condition-save")
                     if draft != nil {
                         WaitAction(symbol: "", title: tr("취소")) {
                             isEditing = false
@@ -420,6 +423,7 @@ struct ServerConditionView: View {
             }
             HStack(spacing: 8) {
                 TextField(tr("예: 성수에서 저녁"), text: $activityDraft)
+                    .accessibilityIdentifier("foundation-condition-activity-input")
                     .disabled(saveLocked || activities.count >= 5)
                     .padding(12)
                     .background(Color.primary.opacity(0.05),
@@ -439,10 +443,12 @@ struct ServerConditionView: View {
     @ViewBuilder private var regionEditor: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle(tr("지역은 어디든 가능해요"), isOn: $anywhere)
+                .accessibilityIdentifier("foundation-condition-anywhere")
                 .tint(ReelBrand.accent)
                 .disabled(saveLocked)
             if !anywhere {
                 TextField(tr("지역 (예: 강남구)"), text: $regionCode)
+                    .accessibilityIdentifier("foundation-condition-region-input")
                     .disabled(saveLocked)
                     .padding(12)
                     .background(Color.primary.opacity(0.05),

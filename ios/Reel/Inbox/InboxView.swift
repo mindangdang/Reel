@@ -23,6 +23,7 @@ struct InboxView: View {
         Group {
             if store.isLoading && store.events.isEmpty {
                 ProgressView()
+                    .accessibilityIdentifier("foundation-inbox-loading")
             } else if store.loadFailed && store.events.isEmpty {
                 ContentUnavailableView {
                     Label("알림을 불러오지 못했어요",
@@ -34,10 +35,12 @@ struct InboxView: View {
                         Task { await store.load() }
                     }
                     .buttonStyle(.bordered)
+                    .accessibilityIdentifier("foundation-inbox-retry")
                 }
             } else if store.events.isEmpty {
                 ContentUnavailableView(
                     "아직 알림이 없어요", systemImage: "bell")
+                    .accessibilityIdentifier("foundation-inbox-empty")
             } else {
                 List {
                     if store.loadFailed || store.markReadFailed {
@@ -59,6 +62,7 @@ struct InboxView: View {
                                 }
                             }
                             .font(.footnote.weight(.semibold))
+                            .accessibilityIdentifier("foundation-inbox-retry")
                         }
                     }
                     ForEach(store.events) { event in
@@ -73,6 +77,8 @@ struct InboxView: View {
                             InboxRow(event: event)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier(
+                            "foundation-inbox-row-" + event.destinationKind.rawValue)
                     }
                 }
                 .listStyle(.plain)

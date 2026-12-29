@@ -84,6 +84,7 @@ struct ServerGroupListView: View {
                         GroupRow(group: group)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("foundation-group-row")
                 }
             } else if section.failure != nil {
                 ContentUnavailableView {
@@ -330,6 +331,7 @@ struct ServerGroupDetailView: View {
                     Task { await vote(.retain) }
                 }
                 .disabled(flow.isBusy(slot))
+                .accessibilityIdentifier("foundation-group-keep")
                 WaitAction(symbol: "", title: tr("유지하지 않기")) {
                     if flow.hasUnknownOutcome(slot) {
                         Task { await vote(.decline) }
@@ -338,6 +340,7 @@ struct ServerGroupDetailView: View {
                     }
                 }
                 .disabled(flow.isBusy(slot))
+                .accessibilityIdentifier("foundation-group-decline-keep")
                 Text(tr("투표는 한 번만 할 수 있고 바꿀 수 없어요. 다른 멤버의 투표는 공개되지 않아요."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -413,6 +416,7 @@ struct ServerGroupDetailView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.primary)
+                .accessibilityIdentifier("foundation-group-reunion")
             }
         }
     }
@@ -437,6 +441,7 @@ struct ServerGroupDetailView: View {
                     }
                     .disabled(flow.isBusy(
                         GroupFlowStore.Slot.leave(group.id)))
+                    .accessibilityIdentifier("foundation-group-leave")
                 }
                 Text(tr("한 명이 나가면 그룹 전체가 종료돼요."))
                     .font(.footnote).foregroundStyle(.secondary)

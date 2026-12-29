@@ -487,10 +487,12 @@ struct RelationshipInterestView: View {
                     Task { await decide(after, .accept) }
                 }
                 .disabled(flow.isBusy(slot))
+                .accessibilityIdentifier("foundation-after-accept")
                 WaitAction(symbol: "", title: tr("거절하기")) {
                     Task { await decide(after, .decline) }
                 }
                 .disabled(flow.isBusy(slot))
+                .accessibilityIdentifier("foundation-after-decline")
             }
             Text(tr("거절해도 사유는 전달되지 않고, 결과만 상대에게 보여요."))
                 .font(.footnote).foregroundStyle(.secondary)
@@ -498,6 +500,7 @@ struct RelationshipInterestView: View {
             WaitAction(symbol: "", title: tr("애프터 신청 철회하기")) {
                 Task { await decide(after, .withdraw) }
             }
+            .accessibilityIdentifier("foundation-after-withdraw")
         } else if after == nil {
             if mutual {
                 let slot = RelationshipFlowStore.Slot.requestAfter(
@@ -512,6 +515,7 @@ struct RelationshipInterestView: View {
                     Task { await requestAfter(opponent) }
                 }
                 .disabled(flow.isBusy(slot))
+                .accessibilityIdentifier("foundation-after-request")
             }
             if sent?.isActive == true {
                 let withdrawSlot = RelationshipFlowStore.Slot
@@ -549,6 +553,7 @@ struct RelationshipInterestView: View {
                                 .withdrawInterest(
                                     applicationId,
                                     slot: opponent.slot)))
+                .accessibilityIdentifier("foundation-interest-send")
             }
         }
     }

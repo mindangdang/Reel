@@ -137,11 +137,13 @@ struct ServerTeamDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("팀 프로필")).font(.headline)
                 TextField(tr("팀 이름 (최대 12자)"), text: $profileName)
+                    .accessibilityIdentifier("foundation-team-profile-name")
                     .disabled(profileLocked)
                     .padding(12)
                     .background(Color.primary.opacity(0.05),
                                 in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 TextField(tr("팀 소개 (최대 30자)"), text: $profileIntro)
+                    .accessibilityIdentifier("foundation-team-profile-intro")
                     .disabled(profileLocked)
                     .padding(12)
                     .background(Color.primary.opacity(0.05),
@@ -160,6 +162,7 @@ struct ServerTeamDetailView: View {
                 .disabled(flow.isBusy(profileSlot)
                           || profileName.trimmingCharacters(in: .whitespaces).isEmpty
                           || profileName.count > 12 || profileIntro.count > 30)
+                .accessibilityIdentifier("foundation-team-profile-save")
             }
         }
     }
@@ -179,11 +182,13 @@ struct ServerTeamDetailView: View {
                 } label: {
                     planEntryLabel(tr("우리 팀 약속"))
                 }
+                .accessibilityIdentifier("foundation-team-plans")
                 NavigationLink {
                     ServerApplicationListView(store: store, teamId: teamId)
                 } label: {
                     planEntryLabel(tr("받은·보낸 신청"))
                 }
+                .accessibilityIdentifier("foundation-team-applications")
             }
         }
     }
@@ -224,6 +229,7 @@ struct ServerTeamDetailView: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
+                .accessibilityIdentifier("foundation-team-condition")
             }
         }
     }
@@ -289,6 +295,7 @@ struct ServerTeamDetailView: View {
                 }
                 WaitAction(symbol: "", title: tr("팀 나가기")) { asksLeave = true }
                     .disabled(flow.isBusy(leaveSlot) || flow.hasUnknownOutcome(leaveSlot))
+                    .accessibilityIdentifier("foundation-team-leave")
                 Text(tr("나가면 팀이 해체돼요. 상대 동의는 필요하지 않아요."))
                     .font(.footnote).foregroundStyle(.secondary)
             }

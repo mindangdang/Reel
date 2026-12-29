@@ -73,6 +73,7 @@ struct NoticeBell: View {
         }
         .accessibilityLabel(tr("알림"))
         .accessibilityValue(store.unreadNotices > 0 ? tr("새 알림 \(store.unreadNotices)개") : "")
+        .accessibilityIdentifier("foundation-home-inbox")
     }
 }
 
@@ -94,6 +95,7 @@ struct NoticesView: View {
         if store.notices.isEmpty {
             if isLoading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("foundation-inbox-loading")
             } else if let failure {
                 ContentUnavailableView {
                     Label(tr("알림을 불러오지 못했어요"), systemImage: "wifi.exclamationmark")
@@ -102,6 +104,7 @@ struct NoticesView: View {
                 } actions: {
                     Button(tr("다시 시도")) { Task { await load() } }
                         .buttonStyle(.bordered)
+                        .accessibilityIdentifier("foundation-inbox-retry")
                 }
             } else {
                 ContentUnavailableView {
@@ -109,6 +112,7 @@ struct NoticesView: View {
                 } description: {
                     Text(tr("친구가 초대에 답하거나 후보 팀이 도착하면 여기에 모여요."))
                 }
+                .accessibilityIdentifier("foundation-inbox-empty")
             }
         } else {
             List {
@@ -206,6 +210,7 @@ private struct NoticeRow: View {
             .contentShape(Rectangle())
         }
         .disabled(!canOpen)
+        .accessibilityIdentifier("foundation-inbox-row")
         .accessibilityElement(children: .combine)
         .accessibilityValue(notice.isRead ? "" : tr("읽지 않음"))
         .accessibilityHint(canOpen ? tr("이 팀의 화면을 열어요") : "")
