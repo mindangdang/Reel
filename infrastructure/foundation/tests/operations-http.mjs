@@ -81,10 +81,19 @@ const change = token => changeOperator({url, publicKey, serviceKey}, token, requ
 await assert.rejects(change(manager.token), /FORBIDDEN/);
 const token = await elevate(manager);
 await assert.rejects(change(manager.token), /FORBIDDEN/);
-await assert.rejects(change(await elevate(ordinary)), /FORBIDDEN/);
-await assert.rejects(change(await elevate(target)), /FORBIDDEN/);
+const ordinaryToken = await elevate(ordinary);
+const targetToken = await elevate(target);
+await assert.rejects(change(ordinaryToken), /FORBIDDEN/);
+await assert.rejects(change(targetToken), /FORBIDDEN/);
 const proofPath = '/rest/v1/rpc/operator_session_proof';
 const mutationPath = '/rest/v1/rpc/ops_operator_change';
+for (const action of ['settlement.view', 'settlement.review', 'reconciliation.view',
+  'reconciliation.resolve', 'refund.record']) {
+  for (const bearer of [token, ordinaryToken, targetToken]) {
+    const denied = await post(proofPath, bearer, {p_request: {action, targetId: randomUUID()}});
+    assert.equal(denied.status, 403);
+  }
+}
 const proofRequest = {p_request: request};
 const mutation = {p_proof: randomUUID(), p_request: request};
 assert.equal((await post(proofPath, serviceKey, proofRequest, serviceKey)).status, 403);
@@ -108,6 +117,18 @@ assert.equal((await post('/rest/v1/rpc/meeting_settlement_review', serviceKey, {
 }, serviceKey)).status, 404);
 assert.equal((await post('/rest/v1/rpc/payment_reconciliation_open', serviceKey,
   {p_limit: 1}, serviceKey)).status, 404);
+// A still-valid JWT and proof cannot replay a receipt after the real
+// Auth session expires between proof issuance and the service call.
+const issued = await post(proofPath, token, proofRequest);
+assert.equal(issued.status, 200);
+const proof = await issued.json();
+assert.match(claims.session_id, /^[0-9a-f-]{36}$/);
+sql("update auth.sessions set not_after = clock_timestamp() - interval '1 second' " +
+  "where id = '" + claims.session_id + "'");
+assert.equal((await post(mutationPath, serviceKey,
+  {p_proof: proof, p_request: request}, serviceKey)).status, 403);
+await assert.rejects(change(token), /FORBIDDEN/);
+sql("update auth.sessions set not_after = null where id = '" + claims.session_id + "'");
 await auth('logout', token, {});
 await assert.rejects(change(token), /FORBIDDEN/);
-console.log('PASS S4-B1 HTTP: real MFA, forged JWT, role isolation, replay and logout');
+console.log('PASS S4-B1 HTTP: real MFA, forged JWT, role isolation, replay, expiry and logout');

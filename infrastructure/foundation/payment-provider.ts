@@ -47,6 +47,12 @@ export interface ProviderRefundResult {
   status: ProviderRefundStatus;
   failureCode: string | null;
 }
+export interface ProviderRefundRequest {
+  providerPaymentRef: string;
+  amountKrw: number;
+  currency: string;
+  idempotencyKey: string;
+}
 export interface ProviderEvent {
   provider: string;
   eventId: string;
@@ -75,12 +81,10 @@ export interface PaymentProviderPort {
     currency: string;
   }): Promise<ProviderIntentResult>;
   getPayment(providerRef: string): Promise<ProviderPaymentResult>;
-  refund(input: {
-    providerPaymentRef: string;
-    amountKrw: number;
-    currency: string;
-    idempotencyKey: string;
-  }): Promise<ProviderRefundResult>;
+  refund(input: ProviderRefundRequest): Promise<ProviderRefundResult>;
+  // Return null only for confirmed absence. A lookup failure or a key
+  // bound to different terms must throw, leaving the lease for recovery.
+  getRefundByIdempotencyKey(input: ProviderRefundRequest): Promise<ProviderRefundResult | null>;
   getRefund(providerRefundRef: string): Promise<ProviderRefundResult>;
   getByIdempotencyKey(
     idempotencyKey: string,
@@ -106,6 +110,7 @@ export type FakeRefundOutcome =
   | {kind: 'unknown'};
 
 interface FakeCharge {
+  obligationId: string;
   intentId: string;
   idempotencyKey: string;
   providerPaymentRef: string;
@@ -115,6 +120,7 @@ interface FakeCharge {
   currency: string;
 }
 interface FakeRefund {
+  providerPaymentRef: string;
   refundId: string;
   idempotencyKey: string;
   providerRefundRef: string;
@@ -155,19 +161,23 @@ export class FakePaymentProvider implements PaymentProviderPort {
     amountKrw: number;
     currency: string;
   }): Promise<ProviderIntentResult> {
-    const existing = this.#chargesByKey.get(input.idempotencyKey);
-    if (existing) {
-      return {providerRef: existing.providerPaymentRef,
-              status: 'created'};
-    }
     if (input.amountKrw !== PAYMENT_AMOUNT_KRW
         || input.currency !== PAYMENT_CURRENCY) {
       throw new Error('fake provider: amount must be server-derived');
     }
+    const existing = this.#chargesByKey.get(input.idempotencyKey);
+    if (existing) {
+      if (existing.obligationId !== input.obligationId) {
+        throw new Error('IDEMPOTENCY_CONFLICT');
+      }
+      return {providerRef: existing.providerPaymentRef,
+              status: 'created'};
+    }
     const outcome = this.#paymentOutcomes.shift()
       ?? {kind: 'approve' as const};
     const charge: FakeCharge = {
-      intentId: input.obligationId,
+      obligationId: input.obligationId,
+      intentId: '',
       idempotencyKey: input.idempotencyKey,
       providerPaymentRef: fakeReference('pay', input.idempotencyKey),
       outcome,
@@ -193,6 +203,9 @@ export class FakePaymentProvider implements PaymentProviderPort {
   bindIntent(providerPaymentRef: string, intentId: string): void {
     const charge = this.#chargesByRef.get(providerPaymentRef);
     if (!charge) throw new Error('fake provider: unknown ref');
+    if (charge.intentId && charge.intentId !== intentId) {
+      throw new Error('IDEMPOTENCY_CONFLICT');
+    }
     charge.intentId = intentId;
   }
 
@@ -243,21 +256,30 @@ export class FakePaymentProvider implements PaymentProviderPort {
     return charge ? this.#paymentResult(charge) : null;
   }
 
-  async refund(input: {
-    providerPaymentRef: string;
-    amountKrw: number;
-    currency: string;
-    idempotencyKey: string;
-  }): Promise<ProviderRefundResult> {
-    const existing = this.#refundsByKey.get(input.idempotencyKey);
-    if (existing) return this.#refundResult(existing);
+  #findRefund(input: ProviderRefundRequest): FakeRefund | undefined {
     if (input.amountKrw !== PAYMENT_AMOUNT_KRW
         || input.currency !== PAYMENT_CURRENCY) {
       throw new Error('fake provider: amount must be server-derived');
     }
+    const existing = this.#refundsByKey.get(input.idempotencyKey);
+    if (existing && existing.providerPaymentRef !== input.providerPaymentRef) {
+      throw new Error('IDEMPOTENCY_CONFLICT');
+    }
+    return existing;
+  }
+
+  async getRefundByIdempotencyKey(input: ProviderRefundRequest): Promise<ProviderRefundResult | null> {
+    const existing = this.#findRefund(input);
+    return existing ? this.#refundResult(existing) : null;
+  }
+
+  async refund(input: ProviderRefundRequest): Promise<ProviderRefundResult> {
+    const existing = this.#findRefund(input);
+    if (existing) return this.#refundResult(existing);
     const outcome = this.#refundOutcomes.shift()
       ?? {kind: 'succeed' as const};
     const refund: FakeRefund = {
+      providerPaymentRef: input.providerPaymentRef,
       refundId: '',
       idempotencyKey: input.idempotencyKey,
       providerRefundRef: fakeReference('refund', input.idempotencyKey),
@@ -271,6 +293,9 @@ export class FakePaymentProvider implements PaymentProviderPort {
   bindRefund(providerRefundRef: string, refundId: string): void {
     const refund = this.#refundsByRef.get(providerRefundRef);
     if (!refund) throw new Error('fake provider: unknown refund');
+    if (refund.refundId && refund.refundId !== refundId) {
+      throw new Error('IDEMPOTENCY_CONFLICT');
+    }
     refund.refundId = refundId;
   }
 
@@ -337,6 +362,7 @@ export class FakePaymentProvider implements PaymentProviderPort {
   paymentEvent(providerPaymentRef: string): ProviderEvent {
     const charge = this.#chargesByRef.get(providerPaymentRef);
     if (!charge) throw new Error('fake provider: unknown ref');
+    if (!charge.intentId) throw new Error('fake provider: unbound intent');
     const eventId = `event:${providerPaymentRef}`;
     if (charge.outcome.kind === 'approve') {
       return {
@@ -372,6 +398,7 @@ export class FakePaymentProvider implements PaymentProviderPort {
   refundEvent(providerRefundRef: string): ProviderEvent {
     const refund = this.#refundsByRef.get(providerRefundRef);
     if (!refund) throw new Error('fake provider: unknown refund');
+    if (!refund.refundId) throw new Error('fake provider: unbound refund');
     const eventId = `event:${providerRefundRef}`;
     if (refund.outcome.kind === 'succeed') {
       return {

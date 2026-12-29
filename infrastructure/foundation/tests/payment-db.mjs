@@ -559,11 +559,16 @@ check('delayed approval refunded in full, no revival (decision 1)', () => {
     .filter(r => r.reasonCode === 'late_approval');
   assert.equal(lateRefund.length, 1);
   assert.equal(settleRefund(lateRefund[0], 'unknown').resultCode, 'refund_unknown');
+  const revision = () => BigInt(scalar(`select revision from reel_private.reconciliation_case
+    where dedupe_key = 'refund-unknown:' || ${uuid(lateRefund[0].refundId)}::text`));
+  const before = revision();
   assert.equal(settleRefund(lateRefund[0], 'failed').resultCode, 'refund_unknown');
+  assert.equal(revision(), before);
   assert.equal(claimRefunds().some(r =>
     r.providerPaymentId === lateRefund[0].providerPaymentId), false);
   assert.equal(settleRefund(lateRefund[0]).resultCode,
                'refund_succeeded');
+  assert.ok(revision() > before);
   assert.equal(obligationState(app2.applicationId, home2.b.id),
                'due');
 });
