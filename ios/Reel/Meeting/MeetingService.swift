@@ -541,8 +541,14 @@ struct MeetingParticipant: Identifiable, Equatable, Sendable {
 
 /// meeting_status projection. This is the only source of
 /// venue/pendingVenue and participant nicknames.
+/// `applicationId` is the RPC anchor: the application id for
+/// an initial Meeting, or the reunion proposal id for a
+/// reunion Meeting (.034 passes proposalId in the
+/// p_application_id slot and projects applicationId as null
+/// with reunionProposalId populated).
 struct MeetingDetail: Equatable, Sendable {
     let applicationId: UUID
+    var reunionProposalId: UUID? = nil
     var status: MeetingState
     var startsAt: Date
     var endsAt: Date
@@ -553,6 +559,11 @@ struct MeetingDetail: Equatable, Sendable {
     var pendingVenue: PendingMeetingVenue?
     var participants: [MeetingParticipant]
     var revision: Int
+
+    var reunionQuestionRecipients: [MeetingParticipant] {
+        guard reunionProposalId == applicationId, status == .confirmed else { return [] }
+        return participants.filter { $0.slot != nil }
+    }
 
     /// Venue set/change is judged server-side (confirmed
     /// and before starts_at, no pair blocked); this only

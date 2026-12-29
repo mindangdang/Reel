@@ -818,4 +818,71 @@ final class ServerMeetingServiceTests: XCTestCase {
         XCTAssertNil(answer.body)
         XCTAssertFalse(try XCTUnwrap(list.questions.first).canDeleteAnswer)
     }
+
+    /// .034: a reunion Meeting projects applicationId null
+    /// and reunionProposalId set on both Meeting and
+    /// Attendance DTOs; the proposal id is the RPC anchor.
+    func testReunionMeetingAnchorDecodesNullApplicationId() async throws {
+        let recorder = MeetingRecordingTransport()
+        let proposalId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+        recorder.handler = { path, _ in
+            if path.hasSuffix("meeting_attendance_status") {
+                return (200, """
+                {"data":{"applicationId":null,
+                "reunionProposalId":"\(proposalId)",
+                "meetingStatus":"confirmed",
+                "checkinOpensAt":"2026-12-30T17:30:00+09:00",
+                "checkinClosesAt":"2026-12-30T18:30:00+09:00",
+                "participants":[
+                  {"ref":"me","attendedAt":null,"adjudication":null},
+                  {"ref":"opponent_a","attendedAt":null,
+                   "adjudication":null}],
+                "settlement":null}}
+                """)
+            }
+            return (200, """
+            {"data":{"applicationId":null,
+            "reunionProposalId":"\(proposalId)",
+            "meetingId":"dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "status":"confirmed",
+            "startsAt":"2026-12-30T18:00:00+09:00",
+            "endsAt":"2026-12-30T21:00:00+09:00",
+            "confirmedAt":"2026-12-27T18:10:00+09:00",
+            "chatOpensAt":"2026-12-30T12:00:00+09:00",
+            "chatClosesAt":"2026-12-30T21:00:00+09:00",
+            "chatState":"scheduled","venue":null,
+            "pendingVenue":null,
+            "participants":[
+              {"ref":"me","nickname":"민준","attendedAt":null},
+              {"ref":"teammate","nickname":"팀원","attendedAt":null},
+              {"ref":"opponent_a","nickname":"상대A","attendedAt":null},
+              {"ref":"opponent_b","nickname":"상대B","attendedAt":null}],
+            "revision":1}}
+            """)
+        }
+        let service = try makeService(recorder)
+        let anchor = try XCTUnwrap(UUID(uuidString: proposalId))
+        let detail = try await service.meetingDetail(
+            applicationId: anchor)
+        XCTAssertEqual(detail.applicationId, anchor)
+        XCTAssertEqual(detail.reunionProposalId, anchor)
+        XCTAssertEqual(detail.status, .confirmed)
+        XCTAssertEqual(detail.reunionQuestionRecipients.map(\.slot), ["a", "b"])
+        XCTAssertEqual(detail.reunionQuestionRecipients.map(\.nickname), ["상대A", "상대B"])
+        var other = detail
+        other.reunionProposalId = nil
+        XCTAssertTrue(other.reunionQuestionRecipients.isEmpty)
+        other.reunionProposalId = UUID()
+        XCTAssertTrue(other.reunionQuestionRecipients.isEmpty)
+        XCTAssertEqual(
+            recorder.requests.first?.body["p_application_id"]
+                as? String,
+            proposalId)
+
+        let attendance = try await service.attendance(
+            applicationId: anchor)
+        XCTAssertEqual(attendance.counterparts.first?.slot, "a")
+        XCTAssertEqual(
+            attendance.counterparts.first?.nickname, "상대A")
+    }
 }

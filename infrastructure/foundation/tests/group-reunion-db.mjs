@@ -633,6 +633,44 @@ function paidReunion() {
   return {M, group, id: proposal.proposalId};
 }
 
+check('lost payment response after departure requires the original authorized receipt', () => {
+  const {M, group} = retainedGroup();
+  const proposal = propose(M.home.a, group.groupId, {waiver: false});
+  const id = proposal.proposalId;
+  consentAllReunion(M, proposal, {waiver: false});
+  const key = randomUUID();
+  const original = reunionIntent(M.home.a, id, key);
+  charge(original);
+  for (const actor of members(M).filter(a => a !== M.home.a)) charge(reunionIntent(actor, id));
+  assert.equal(reunionStatus(M.home.a, id).status, 'confirmed');
+  assert.equal(mCall(M.home.a, 'group_leave', `${uuid(group.groupId)}, ${uuid(randomUUID())}`).status, 'dissolved');
+  assert.match(callError(M.home.a, `public.reunion_consent_decide(
+    ${uuid(id)}, 'consent', false, '${proposal.termsDigest}', ${uuid(randomUUID())})`),
+    /PT404:RESOURCE_NOT_FOUND/);
+  assert.match(callError(M.away.a, `public.reunion_consent_decide(
+    ${uuid(id)}, 'consent', false, '${proposal.termsDigest}', ${uuid(randomUUID())})`),
+    /PT409:INVALID_STATE/);
+  const history = mCall(M.home.a, 'reunion_list', uuid(group.groupId)).proposals;
+  assert.equal(history.find(p => p.proposalId === id).meetingId, meetingStatus(M.home.a, id).meetingId);
+  assert.equal(reunionStatus(M.home.a, id).myObligation.status, 'paid');
+  const retry = `public.reunion_payment_intent_create(${uuid(id)}, ${uuid(key)})`;
+  assert.match(callError(outsider, retry), /PT404:RESOURCE_NOT_FOUND/);
+  assert.match(callError(M.home.b, retry), /PT409:INVALID_STATE/);
+  assert.match(callError(M.home.a, `public.reunion_payment_intent_create(${uuid(id)},
+    ${uuid(randomUUID())})`), /PT409:INVALID_STATE/);
+  sql(`update reel_private.user_account set account_state = 'restricted' where id = ${uuid(M.home.a.id)}`);
+  assert.match(callError(M.home.a, retry), /PT403:ACCOUNT_RESTRICTED/);
+  sql(`update reel_private.user_account set account_state = 'normal' where id = ${uuid(M.home.a.id)}`);
+  assert.deepEqual(reunionIntent(M.home.a, id, key), original);
+  assert.deepEqual(reunionIntent(M.home.a, id, key), original);
+  assert.equal(scalar(`select count(*) from reel_private.payment_intent i
+    join reel_private.payment_obligation o on o.id = i.obligation_id
+    where o.reunion_proposal_id = ${uuid(id)}`), '4');
+  assert.equal(reunionRefunds(id), '0');
+  assert.equal(reunionCancel(M.home.a, id).status, 'cancelled');
+  assert.equal(reunionRefunds(id), '4');
+});
+
 check('reunion cancellation, unknown and late approvals do not revive a reservation', () => {
   const {M, group} = retainedGroup();
   const proposal = propose(M.home.a, group.groupId, {waiver: false});

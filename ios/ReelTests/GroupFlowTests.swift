@@ -13,9 +13,9 @@ final class GroupFlowTests: XCTestCase {
     private let accountId = UUID(
         uuidString: "22222222-2222-4222-8222-222222222222")!
 
-    private func makeStore(service: any GroupService) -> GroupFlowStore {
+    private func makeStore(service: any GroupService, defaults persisted: UserDefaults? = nil) -> GroupFlowStore {
         let fixed = UUID()
-        let defaults = UserDefaults(
+        let defaults = persisted ?? UserDefaults(
             suiteName: "reel.tests.group.\(UUID())")!
         return GroupFlowStore(
             runner: FormationMutationRunner(
@@ -185,8 +185,8 @@ final class GroupFlowTests: XCTestCase {
         XCTAssertEqual(anywhere.normalized().regionCode, "")
     }
 
-    func testWaivedAndPaymentPendingProjectionFlags() {
-        var proposal = ReunionProposal(
+    func testWaivedProposalFlag() {
+        let proposal = ReunionProposal(
             id: UUID(), groupId: UUID(), status: .confirmed,
             proposedByMe: false, proposerRef: .opponentA,
             startsAt: Date(), endsAt: Date(),
@@ -197,19 +197,332 @@ final class GroupFlowTests: XCTestCase {
             consentedCount: 4, waiverConsentedCount: 4,
             meetingId: UUID(),
             myObligation: ReunionObligation(
-                status: .waived, amountKrw: 10_000,
+                status: .waived, amountKrw: 0,
                 paymentDeadline: nil),
             revision: 2, createdAt: Date())
         XCTAssertTrue(proposal.isWaived)
-        XCTAssertFalse(proposal.isPaymentPendingWithoutIntent)
-
-        proposal.status = .paymentPending
-        proposal.myObligation = ReunionObligation(
-            status: .due, amountKrw: 10_000,
-            paymentDeadline: Date().addingTimeInterval(3600))
-        XCTAssertFalse(proposal.isWaived)
-        XCTAssertTrue(proposal.isPaymentPendingWithoutIntent)
+        XCTAssertEqual(ProposalStatus(rawValue: "cancelled"),
+                       .cancelled)
+        XCTAssertTrue(ProposalStatus.cancelled.isEnded)
     }
+
+    /// State -> UI mapping branches for the .034 payment
+    /// card: every server state the card renders from.
+    func testReunionPaymentPresentationBranches() {
+        let now = Date()
+        func payment(
+            _ status: ProposalStatus,
+            obligation: ObligationStatus? = .due,
+            intent: PaymentIntentStatus? = nil,
+            amount: Int = 10_000, paid: Int = 1, total: Int = 4,
+            startsAt: Date? = nil
+        ) -> ReunionPaymentStatus {
+            ReunionPaymentStatus(
+                proposalId: UUID(), status: status,
+                reservationState: .tentative,
+                amountKrw: amount, currency: "KRW",
+                paidCount: paid, totalCount: total,
+                paymentDeadline: now.addingTimeInterval(3600),
+                confirmedAt: nil, graceUntil: nil,
+                fullRefundUntil: nil,
+                meetingStartsAt: startsAt
+                    ?? now.addingTimeInterval(24 * 3600),
+                meetingEndsAt: now.addingTimeInterval(27 * 3600),
+                myObligation: obligation.map {
+                    MyObligation(obligationId: UUID(), status: $0,
+                                 paidAt: nil, refundedAt: nil)
+                },
+                myIntent: intent.map {
+                    ReunionPaymentIntent(intentId: UUID(),
+                                         status: $0)
+                })
+        }
+
+        // Due with no intent: pay offered, progress shown.
+        var state = payment(.paymentPending)
+        XCTAssertTrue(state.canPay)
+        XCTAssertTrue(state.showsPaidProgress)
+        XCTAssertFalse(state.paymentFailed)
+        XCTAssertTrue(state.canCancel(now: now))
+
+        // Failed intent: retry offered, generic copy only.
+        state = payment(.paymentPending, intent: .failed)
+        XCTAssertTrue(state.canPay)
+        XCTAssertTrue(state.paymentFailed)
+
+        // Created/processing: in progress, no new attempt.
+        for intent in [PaymentIntentStatus.created, .processing] {
+            state = payment(.paymentPending, intent: intent)
+            XCTAssertFalse(state.canPay)
+            XCTAssertTrue(state.intentInProgress)
+            XCTAssertFalse(state.paymentUnknown)
+        }
+
+        // Unknown intent blocks a new attempt (refresh only).
+        state = payment(.paymentPending, intent: .unknownOutcome)
+        XCTAssertFalse(state.canPay)
+        XCTAssertTrue(state.paymentUnknown)
+
+        // I paid, still pending: waiting on the others.
+        state = payment(.paymentPending, obligation: .paid,
+                        intent: .succeeded, paid: 2)
+        XCTAssertFalse(state.canPay)
+        XCTAssertTrue(state.isWaitingForOthers)
+
+        // Confirmed: no pay, pre-start cancel only.
+        state = payment(.confirmed, obligation: .paid,
+                        intent: .succeeded, paid: 4)
+        XCTAssertFalse(state.canPay)
+        XCTAssertTrue(state.canCancel(now: now))
+        state = payment(.confirmed, obligation: .paid,
+                        intent: .succeeded, paid: 4,
+                        startsAt: now.addingTimeInterval(-60))
+        XCTAssertFalse(state.canCancel(now: now))
+
+        // Waived confirmed: no payment UI, no paid count
+        // (server paidCount is 0/4), cancel still allowed.
+        state = payment(.confirmed, obligation: .waived,
+                        amount: 0, paid: 0)
+        XCTAssertTrue(state.isWaived)
+        XCTAssertFalse(state.canPay)
+        XCTAssertFalse(state.showsPaidProgress)
+        XCTAssertTrue(state.canCancel(now: now))
+
+        // Terminal states offer neither pay nor cancel; the
+        // refund state rides on my obligation.
+        for status in [ProposalStatus.paymentFailed, .expired,
+                       .withdrawn, .invalidated, .declined,
+                       .cancelled] {
+            state = payment(status, obligation: .refundPending)
+            XCTAssertFalse(state.canPay, "\(status)")
+            XCTAssertFalse(state.canCancel(now: now), "\(status)")
+            XCTAssertFalse(state.showsPaidProgress, "\(status)")
+            XCTAssertTrue(status.isEnded, "\(status)")
+        }
+
+        // Held is display-only settlement checking.
+        state = payment(.cancelled, obligation: .held)
+        XCTAssertEqual(state.myObligation?.status, .held)
+        XCTAssertFalse(state.canPay)
+    }
+    func testPayReunionRefetchesStatusAfterMutation() async throws {
+        let service = ReunionPaymentStubService()
+        let store = makeStore(service: service)
+        let proposalId = ReunionPaymentStubService.proposalId
+        await store.refreshPayment(proposalId: proposalId)
+        XCTAssertTrue(
+            try XCTUnwrap(store.payment(proposalId: proposalId).value)
+                .canPay)
+        let callsBefore = await service.statusCalls
+        let intent = try await store.payReunion(
+            proposalId: proposalId)
+        XCTAssertEqual(intent.status, .created)
+        XCTAssertEqual(intent.provider, "fake")
+        // Replay returns a snapshot: status is always re-read.
+        let callsAfter = await service.statusCalls
+        XCTAssertGreaterThan(callsAfter, callsBefore)
+        let payment = try XCTUnwrap(
+            store.payment(proposalId: proposalId).value)
+        XCTAssertEqual(payment.myIntent?.status, .created)
+        XCTAssertFalse(payment.canPay)
+        XCTAssertTrue(payment.intentInProgress)
+    }
+
+    func testPayUnknownOutcomeLocksCancelAndRetryReusesKey() async throws {
+        let service = ReunionPaymentStubService()
+        await service.failNextPay(with: .unknownOutcome)
+        let store = makeStore(service: service)
+        let proposalId = ReunionPaymentStubService.proposalId
+        do {
+            _ = try await store.payReunion(proposalId: proposalId)
+            XCTFail("unknown outcome must throw")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        XCTAssertTrue(store.hasUnknownOutcome(
+            GroupFlowStore.Slot.payReunion(proposalId)))
+        // The opposite action stays locked while the pay
+        // outcome is unknown; nothing is dispatched.
+        do {
+            _ = try await store.cancelReunion(
+                proposalId: proposalId)
+            XCTFail("cancel must stay locked")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .invalidState)
+        }
+        let cancelKeys = await service.cancelKeys
+        XCTAssertTrue(cancelKeys.isEmpty)
+        // Explicit same-intent retry reuses the original key.
+        _ = try await store.payReunion(proposalId: proposalId)
+        let payKeys = await service.payKeys
+        XCTAssertEqual(payKeys.count, 2)
+        XCTAssertEqual(payKeys[0], payKeys[1])
+        XCTAssertFalse(store.hasUnknownOutcome(
+            GroupFlowStore.Slot.payReunion(proposalId)))
+    }
+
+    func testCancelUnknownOutcomeLocksPayAndRetryReusesKey() async throws {
+        let service = ReunionPaymentStubService()
+        await service.failNextCancel(with: .unknownOutcome)
+        let store = makeStore(service: service)
+        let proposalId = ReunionPaymentStubService.proposalId
+        do {
+            _ = try await store.cancelReunion(
+                proposalId: proposalId)
+            XCTFail("unknown outcome must throw")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        XCTAssertTrue(store.hasUnknownOutcome(
+            GroupFlowStore.Slot.cancelReunion(proposalId)))
+        do {
+            _ = try await store.payReunion(proposalId: proposalId)
+            XCTFail("pay must stay locked")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .invalidState)
+        }
+        let payKeys = await service.payKeys
+        XCTAssertTrue(payKeys.isEmpty)
+        let result = try await store.cancelReunion(
+            proposalId: proposalId)
+        XCTAssertEqual(result.outcome, .cancelledHeldForReview)
+        XCTAssertEqual(result.status, .cancelled)
+        let cancelKeys = await service.cancelKeys
+        XCTAssertEqual(cancelKeys.count, 2)
+        XCTAssertEqual(cancelKeys[0], cancelKeys[1])
+        XCTAssertEqual(
+            store.payment(proposalId: proposalId).value?.status,
+            .cancelled)
+        XCTAssertEqual(
+            store.proposal(id: proposalId).value?.status,
+            .cancelled)
+    }
+
+    func testDissolvedGroupCanOpenHistoryWithoutNewProposal() async throws {
+        let service = ReunionPaymentStubService()
+        let proposal = try await service.proposal(id: ReunionPaymentStubService.proposalId)
+        var group = try await DemoGroupService().group(id: proposal.groupId)
+        group.status = .dissolved
+        XCTAssertFalse(group.canProposeReunion)
+        XCTAssertFalse(group.showsReunions([]))
+        XCTAssertTrue(group.showsReunions([proposal]))
+        var waived = proposal
+        waived.myObligation = nil
+        waived.status = .confirmed
+        waived.meetingId = UUID()
+        XCTAssertTrue(group.showsReunions([waived]))
+    }
+
+    func testRelaunchRetainsPaymentLockUntilExactReplaySucceeds() async throws {
+        let service = ReunionPaymentStubService()
+        let defaults = UserDefaults(suiteName: "reel.tests.group.\(UUID())")!
+        let id = ReunionPaymentStubService.proposalId
+        let slot = GroupFlowStore.Slot.payReunion(id)
+        await service.failNextPay(with: .unknownOutcome)
+        let original = makeStore(service: service, defaults: defaults)
+        _ = try? await original.payReunion(proposalId: id)
+        let reopened = makeStore(service: service, defaults: defaults)
+        XCTAssertTrue(reopened.hasUnknownOutcome(slot))
+        await service.failNextPay(with: .invalidState)
+        do {
+            _ = try await reopened.payReunion(proposalId: id)
+            XCTFail("A rejection cannot prove the original outcome")
+        } catch {
+            XCTAssertEqual(FormationFailure(error), .invalidState)
+        }
+        XCTAssertTrue(reopened.hasUnknownOutcome(slot))
+        do {
+            _ = try await reopened.cancelReunion(proposalId: id)
+            XCTFail("The opposite action must remain locked")
+        } catch {
+            XCTAssertEqual(FormationFailure(error), .invalidState)
+        }
+        _ = try await reopened.payReunion(proposalId: id)
+        XCTAssertFalse(reopened.hasUnknownOutcome(slot))
+        let keys = await service.payKeys
+        XCTAssertEqual(keys.count, 3)
+        XCTAssertEqual(Set(keys).count, 1)
+        _ = try await reopened.cancelReunion(proposalId: id)
+        let cancels = await service.cancelKeys
+        XCTAssertEqual(cancels.count, 1)
+    }
+
+    func testPaymentSessionFailurePromotesAndPreservesPendingIntent() async {
+        let service = ReunionPaymentStubService()
+        let store = makeStore(service: service)
+        let id = ReunionPaymentStubService.proposalId
+        await service.failNextPay(with: .unknownOutcome)
+        _ = try? await store.payReunion(proposalId: id)
+        await store.refreshPayment(proposalId: id)
+        var promoted: FormationFailure?
+        store.onSessionFailure = { promoted = $0 }
+        await service.failStatus(with: .accountRestricted)
+        await store.refreshPayment(proposalId: id)
+        XCTAssertEqual(promoted, .accountRestricted)
+        XCTAssertNil(store.payment(proposalId: id).value)
+        XCTAssertTrue(store.hasUnknownOutcome(GroupFlowStore.Slot.payReunion(id)))
+    }
+
+    func testGroupAndProposalDenialsDiscardLatePaymentResponses() async {
+        for denyGroup in [true, false] {
+            let service = ReunionPaymentStubService()
+            let store = makeStore(service: service)
+            let id = ReunionPaymentStubService.proposalId
+            await store.refreshProposal(id: id)
+            await store.refreshPayment(proposalId: id)
+            let gate = GroupGate()
+            await service.pauseStatus(gate)
+            let pending = Task { await store.refreshPayment(proposalId: id) }
+            await gate.waitUntilEntered()
+            if denyGroup {
+                await store.refreshGroup(id: DemoGroupService.groupId)
+            } else {
+                await service.denyProposal()
+                await store.refreshProposal(id: id)
+            }
+            XCTAssertNil(store.payment(proposalId: id).value)
+            await gate.release()
+            await pending.value
+            XCTAssertNil(store.payment(proposalId: id).value)
+            XCTAssertFalse(store.payment(proposalId: id).isLoading)
+            XCTAssertTrue(store.paymentDenied(id))
+            await store.refreshPayment(proposalId: id)
+            XCTAssertNil(store.payment(proposalId: id).value)
+            do {
+                _ = try await store.payReunion(proposalId: id)
+                XCTFail("The denied payment cannot be retried")
+            } catch {
+                XCTAssertEqual(FormationFailure(error), .unavailable)
+            }
+            let keys = await service.payKeys
+            XCTAssertTrue(keys.isEmpty)
+        }
+    }
+
+    func testPaymentDefinitiveDenialClearsProjection() async throws {
+        let service = ReunionPaymentStubService()
+        let store = makeStore(service: service)
+        let proposalId = ReunionPaymentStubService.proposalId
+        await store.refreshPayment(proposalId: proposalId)
+        XCTAssertNotNil(store.payment(proposalId: proposalId).value)
+
+        // Transient failure keeps the last good projection.
+        await service.failStatus(with: .unknownOutcome)
+        await store.refreshPayment(proposalId: proposalId)
+        XCTAssertNotNil(store.payment(proposalId: proposalId).value)
+        XCTAssertEqual(
+            store.payment(proposalId: proposalId).failure,
+            .unknownOutcome)
+
+        // Definitive denial clears it and closes actions.
+        await service.failStatus(with: .unavailable)
+        await store.refreshPayment(proposalId: proposalId)
+        XCTAssertNil(store.payment(proposalId: proposalId).value)
+        XCTAssertEqual(
+            store.payment(proposalId: proposalId).failure,
+            .unavailable)
+    }
+
 }
 
 // MARK: - Stubs
@@ -228,6 +541,9 @@ private struct FailingGroupService: GroupService {
     func proposal(id: UUID) async throws -> ReunionProposal { try fail() }
     func decideConsent(proposalId: UUID, decision: ReunionConsentDecision, consentWaiver: Bool, termsDigest: String, idempotencyKey: UUID) async throws -> ReunionProposal { try fail() }
     func withdrawProposal(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionProposal { try fail() }
+    func reunionPaymentStatus(proposalId: UUID) async throws -> ReunionPaymentStatus { try fail() }
+    func createReunionPaymentIntent(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionPaymentIntentResult { try fail() }
+    func cancelReunionPayment(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionPaymentCancelResult { try fail() }
 }
 
 /// Consent dispatch hits TERMS_CHANGED; the refresh read then
@@ -280,6 +596,15 @@ private actor TermsChangedGroupService: GroupService {
     func withdrawProposal(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionProposal {
         throw FormationFailure.invalidState
     }
+    func reunionPaymentStatus(proposalId: UUID) async throws -> ReunionPaymentStatus {
+        throw FormationFailure.invalidState
+    }
+    func createReunionPaymentIntent(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionPaymentIntentResult {
+        throw FormationFailure.invalidState
+    }
+    func cancelReunionPayment(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionPaymentCancelResult {
+        throw FormationFailure.invalidState
+    }
 }
 
 private actor GroupGate {
@@ -322,6 +647,142 @@ private struct GatedGroupService: GroupService {
     func proposal(id: UUID) async throws -> ReunionProposal { try fail() }
     func decideConsent(proposalId: UUID, decision: ReunionConsentDecision, consentWaiver: Bool, termsDigest: String, idempotencyKey: UUID) async throws -> ReunionProposal { try fail() }
     func withdrawProposal(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionProposal { try fail() }
+    func reunionPaymentStatus(proposalId: UUID) async throws -> ReunionPaymentStatus { try fail() }
+    func createReunionPaymentIntent(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionPaymentIntentResult { try fail() }
+    func cancelReunionPayment(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionPaymentCancelResult { try fail() }
+}
+
+/// Scripted .034 reunion payment service: one pending
+/// proposal whose payment projection the tests mutate.
+private actor ReunionPaymentStubService: GroupService {
+    static let proposalId = UUID(
+        uuidString: "66666666-6666-4666-8666-666666666666")!
+    private(set) var payKeys: [UUID] = []
+    private(set) var cancelKeys: [UUID] = []
+    private(set) var statusCalls = 0
+    private var nextPayError: FormationFailure?
+    private var nextCancelError: FormationFailure?
+    private var statusError: FormationFailure?
+    private var statusGate: GroupGate?
+    private var proposalDenied = false
+
+    func pauseStatus(_ gate: GroupGate) { statusGate = gate }
+    func denyProposal() { proposalDenied = true }
+    private var payment: ReunionPaymentStatus
+
+    init() {
+        let now = Date()
+        payment = ReunionPaymentStatus(
+            proposalId: Self.proposalId, status: .paymentPending,
+            reservationState: .tentative, amountKrw: 10_000,
+            currency: "KRW", paidCount: 1, totalCount: 4,
+            paymentDeadline: now.addingTimeInterval(3600),
+            confirmedAt: nil, graceUntil: nil,
+            fullRefundUntil: nil,
+            meetingStartsAt: now.addingTimeInterval(24 * 3600),
+            meetingEndsAt: now.addingTimeInterval(27 * 3600),
+            myObligation: MyObligation(
+                obligationId: UUID(), status: .due,
+                paidAt: nil, refundedAt: nil),
+            myIntent: nil)
+    }
+
+    func failNextPay(with failure: FormationFailure) {
+        nextPayError = failure
+    }
+    func failNextCancel(with failure: FormationFailure) {
+        nextCancelError = failure
+    }
+    func failStatus(with failure: FormationFailure?) {
+        statusError = failure
+    }
+
+    private func proposalFixture() -> ReunionProposal {
+        ReunionProposal(
+            id: Self.proposalId, groupId: DemoGroupService.groupId,
+            status: payment.status, proposedByMe: false,
+            proposerRef: .opponentA,
+            startsAt: payment.meetingStartsAt ?? Date(),
+            endsAt: payment.meetingEndsAt ?? Date(),
+            regionCode: nil, anywhere: true,
+            activityCodes: ["meal"], waiverRequested: false,
+            consentDeadline: Date(), termsDigest: "digest",
+            myDecision: .consent, myConsentWaiver: false,
+            consentedCount: 4, waiverConsentedCount: 0,
+            meetingId: nil,
+            myObligation: payment.myObligation.map {
+                ReunionObligation(status: $0.status,
+                                  amountKrw: payment.amountKrw,
+                                  paymentDeadline:
+                                    payment.paymentDeadline)
+            },
+            revision: 2, createdAt: Date())
+    }
+
+    func groups() async throws -> [MeetingGroup] { [] }
+    func group(id: UUID) async throws -> MeetingGroup {
+        throw FormationFailure.unavailable
+    }
+    func groupForApplication(applicationId: UUID) async throws -> MeetingGroup {
+        throw FormationFailure.unavailable
+    }
+    func voteRetention(groupId: UUID, meetingId: UUID, decision: RetentionDecision, idempotencyKey: UUID) async throws -> MeetingGroup {
+        throw FormationFailure.invalidState
+    }
+    func leaveGroup(groupId: UUID, idempotencyKey: UUID) async throws -> MeetingGroup {
+        throw FormationFailure.invalidState
+    }
+    func proposeReunion(groupId: UUID, input: ReunionInput, idempotencyKey: UUID) async throws -> ReunionProposal {
+        throw FormationFailure.invalidState
+    }
+    func proposals(groupId: UUID) async throws -> [ReunionProposal] {
+        [proposalFixture()]
+    }
+    func proposal(id: UUID) async throws -> ReunionProposal {
+        if proposalDenied { throw FormationFailure.unavailable }
+        return proposalFixture()
+    }
+    func decideConsent(proposalId: UUID, decision: ReunionConsentDecision, consentWaiver: Bool, termsDigest: String, idempotencyKey: UUID) async throws -> ReunionProposal {
+        throw FormationFailure.invalidState
+    }
+    func withdrawProposal(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionProposal {
+        throw FormationFailure.invalidState
+    }
+    func reunionPaymentStatus(proposalId: UUID) async throws -> ReunionPaymentStatus {
+        if let statusGate { await statusGate.enterAndWait() }
+        statusCalls += 1
+        if let statusError { throw statusError }
+        return payment
+    }
+    func createReunionPaymentIntent(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionPaymentIntentResult {
+        payKeys.append(idempotencyKey)
+        if let nextPayError {
+            self.nextPayError = nil
+            throw nextPayError
+        }
+        let intent = ReunionPaymentIntent(
+            intentId: UUID(), status: .created)
+        payment.myIntent = intent
+        return ReunionPaymentIntentResult(
+            proposalId: proposalId, intentId: intent.intentId,
+            obligationId: payment.myObligation?.obligationId
+                ?? UUID(),
+            provider: "fake", status: .created,
+            amountKrw: payment.amountKrw, currency: "KRW",
+            paymentDeadline: payment.paymentDeadline)
+    }
+    func cancelReunionPayment(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionPaymentCancelResult {
+        cancelKeys.append(idempotencyKey)
+        if let nextCancelError {
+            self.nextCancelError = nil
+            throw nextCancelError
+        }
+        payment.status = .cancelled
+        payment.myObligation?.status = .held
+        return ReunionPaymentCancelResult(
+            proposalId: proposalId, status: .cancelled,
+            outcome: .cancelledHeldForReview, payment: payment)
+    }
 }
 
 // MARK: - Server adapter (.028 wire contract)
@@ -450,7 +911,8 @@ final class ServerGroupServiceTests: XCTestCase {
         let proposed = try await service.proposeReunion(
             groupId: XCTUnwrap(UUID(uuidString: groupId)),
             input: input, idempotencyKey: UUID())
-        XCTAssertTrue(proposed.isPaymentPendingWithoutIntent)
+        XCTAssertEqual(proposed.status, .paymentPending)
+        XCTAssertEqual(proposed.myObligation?.status, .due)
         var body = try XCTUnwrap(recorder.requests.last?.body)
         XCTAssertEqual(recorder.requests.last?.path,
                        "/rest/v1/rpc/reunion_propose")
@@ -517,6 +979,177 @@ final class ServerGroupServiceTests: XCTestCase {
             XCTFail("non-member group must stay existence-hidden")
         } catch {
             XCTAssertEqual(FormationFailure(error), .unavailable)
+        }
+    }
+
+    // MARK: .034 reunion payment wire contract (handoff 19)
+
+    private var reunionPaymentJSON: String {
+        """
+        {"data":{"proposalId":"\(proposalId)",
+        "status":"payment_pending","reservationState":"tentative",
+        "amountKrw":10000,"currency":"KRW",
+        "paidCount":2,"totalCount":4,
+        "paymentDeadline":"2026-12-27T19:00:00+09:00",
+        "confirmedAt":null,"graceUntil":null,
+        "fullRefundUntil":"2026-12-29T12:00:00+09:00",
+        "meetingStartsAt":"2026-12-30T18:00:00+09:00",
+        "meetingEndsAt":"2026-12-30T21:00:00+09:00",
+        "myObligation":{"obligationId":"dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "status":"due","paidAt":null,"refundedAt":null},
+        "myIntent":{"intentId":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "status":"failed"}}}
+        """
+    }
+
+    func testReunionPaymentStatusAndIntentWireShapes() async throws {
+        let recorder = GroupRecordingTransport()
+        let payment = reunionPaymentJSON
+        let proposalId = self.proposalId
+        recorder.handler = { path, _ in
+            if path.hasSuffix("reunion_payment_intent_create") {
+                return (200, """
+                {"data":{"proposalId":"\(proposalId)",
+                "intentId":"ffffffff-ffff-4fff-8fff-ffffffffffff",
+                "obligationId":"dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+                "provider":"fake","status":"created",
+                "amountKrw":10000,"currency":"KRW",
+                "paymentDeadline":"2026-12-27T19:00:00+09:00"}}
+                """)
+            }
+            return (200, payment)
+        }
+        let service = try makeService(recorder)
+        let id = try XCTUnwrap(UUID(uuidString: proposalId))
+        let status = try await service.reunionPaymentStatus(
+            proposalId: id)
+        // Failed intent without a failureCode: retry offered.
+        XCTAssertTrue(status.canPay)
+        XCTAssertTrue(status.paymentFailed)
+        XCTAssertTrue(status.showsPaidProgress)
+        XCTAssertEqual(status.paidCount, 2)
+        XCTAssertEqual(status.reservationState, .tentative)
+
+        let key = UUID()
+        let intent = try await service.createReunionPaymentIntent(
+            proposalId: id, idempotencyKey: key)
+        XCTAssertEqual(intent.status, .created)
+        XCTAssertEqual(intent.proposalId, id)
+        XCTAssertEqual(recorder.requests.map(\.path),
+                       ["/rest/v1/rpc/reunion_payment_status",
+                        "/rest/v1/rpc/reunion_payment_intent_create"])
+        let body = try XCTUnwrap(recorder.requests.last?.body)
+        XCTAssertEqual(body["p_proposal_id"] as? String, proposalId)
+        XCTAssertEqual(body["p_idempotency_key"] as? String,
+                       key.uuidString.lowercased())
+        // Amount/currency are server-derived, never sent.
+        XCTAssertNil(body["amountKrw"])
+        XCTAssertNil(body["p_amount_krw"])
+        XCTAssertNil(body["p_currency"])
+    }
+
+    func testReunionPaymentWaivedProjectionHidesPaidCount() async throws {
+        let recorder = GroupRecordingTransport()
+        let proposalId = self.proposalId
+        recorder.handler = { _, _ in
+            (200, """
+            {"data":{"proposalId":"\(proposalId)",
+            "status":"confirmed","reservationState":"confirmed",
+            "amountKrw":0,"currency":"KRW",
+            "paidCount":0,"totalCount":4,
+            "paymentDeadline":null,
+            "confirmedAt":"2026-12-27T18:10:00+09:00",
+            "graceUntil":"2026-12-27T18:40:00+09:00",
+            "fullRefundUntil":null,
+            "meetingStartsAt":"2026-12-30T18:00:00+09:00",
+            "meetingEndsAt":"2026-12-30T21:00:00+09:00",
+            "myObligation":{"obligationId":"dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "status":"waived","paidAt":null,"refundedAt":null},
+            "myIntent":null}}
+            """)
+        }
+        let service = try makeService(recorder)
+        let status = try await service.reunionPaymentStatus(
+            proposalId: XCTUnwrap(UUID(uuidString: proposalId)))
+        XCTAssertTrue(status.isWaived)
+        XCTAssertFalse(status.canPay)
+        // paidCount does not count waived obligations: the
+        // 0/4 must never be shown as payment progress.
+        XCTAssertFalse(status.showsPaidProgress)
+        XCTAssertNil(status.myIntent)
+    }
+
+    func testReunionPaymentCancelWireShape() async throws {
+        let recorder = GroupRecordingTransport()
+        let proposalId = self.proposalId
+        recorder.handler = { _, _ in
+            (200, """
+            {"data":{"proposalId":"\(proposalId)",
+            "status":"cancelled",
+            "outcome":"cancelled_held_for_review",
+            "payment":{"proposalId":"\(proposalId)",
+            "status":"cancelled","reservationState":"released",
+            "amountKrw":10000,"currency":"KRW",
+            "paidCount":3,"totalCount":4,
+            "paymentDeadline":"2026-12-27T19:00:00+09:00",
+            "confirmedAt":"2026-12-27T18:10:00+09:00",
+            "graceUntil":null,"fullRefundUntil":null,
+            "meetingStartsAt":"2026-12-30T18:00:00+09:00",
+            "meetingEndsAt":"2026-12-30T21:00:00+09:00",
+            "myObligation":{"obligationId":"dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "status":"held","paidAt":"2026-12-27T18:05:00+09:00",
+            "refundedAt":null},
+            "myIntent":{"intentId":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+            "status":"succeeded"}}}}
+            """)
+        }
+        let service = try makeService(recorder)
+        let key = UUID()
+        let result = try await service.cancelReunionPayment(
+            proposalId: XCTUnwrap(UUID(uuidString: proposalId)),
+            idempotencyKey: key)
+        XCTAssertEqual(result.status, .cancelled)
+        XCTAssertEqual(result.outcome, .cancelledHeldForReview)
+        XCTAssertEqual(result.payment.myObligation?.status, .held)
+        XCTAssertEqual(recorder.requests.last?.path,
+                       "/rest/v1/rpc/reunion_payment_cancel")
+        let body = try XCTUnwrap(recorder.requests.last?.body)
+        XCTAssertEqual(body["p_proposal_id"] as? String, proposalId)
+        XCTAssertEqual(body["p_idempotency_key"] as? String,
+                       key.uuidString.lowercased())
+    }
+
+    func testReunionPaymentErrorMapping() async throws {
+        // SQL is canonical: the idempotency key conflict is
+        // PT422, not PT409.
+        let cases: [(Int, String, FormationFailure)] = [
+            (422, "IDEMPOTENCY_KEY_CONFLICT", .idempotencyConflict),
+            (422, "VALIDATION_FAILED", .validation),
+            (409, "INVALID_STATE", .invalidState),
+            (409, "PAYMENT_ALREADY_PAID", .paymentAlreadyPaid),
+            (409, "PAYMENT_INTENT_ACTIVE", .paymentIntentActive),
+            (409, "PAYMENT_DEADLINE_PASSED", .paymentDeadlinePassed),
+            (403, "ACCOUNT_RESTRICTED", .accountRestricted),
+            (404, "RESOURCE_NOT_FOUND", .unavailable),
+            (401, "UNAUTHENTICATED", .unauthenticated),
+        ]
+        for (status, code, expected) in cases {
+            let recorder = GroupRecordingTransport()
+            recorder.handler = { _, _ in
+                (status,
+                 "{\"code\":\"PT\(status)\",\"message\":\"\(code)\"}")
+            }
+            let service = try makeService(recorder)
+            do {
+                _ = try await service.createReunionPaymentIntent(
+                    proposalId: XCTUnwrap(
+                        UUID(uuidString: proposalId)),
+                    idempotencyKey: UUID())
+                XCTFail("\(code) must be rejected")
+            } catch {
+                XCTAssertEqual(FormationFailure(error), expected,
+                               code)
+            }
         }
     }
 }

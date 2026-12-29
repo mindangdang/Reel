@@ -50,6 +50,10 @@ extension GroupMember {
 
 struct ServerGroupListView: View {
     @Bindable var flow: GroupFlowStore
+    /// Home store for the confirmed-reunion Meeting entry;
+    /// nil in contexts without a server session (the entry
+    /// then fails closed instead of linking nowhere).
+    var home: FormationHomeStore? = nil
     @State private var notice: String?
     @Environment(\.scenePhase) private var scenePhase
 
@@ -75,7 +79,7 @@ struct ServerGroupListView: View {
                 }
                 ForEach(groups) { group in
                     NavigationLink {
-                        ServerGroupDetailView(flow: flow, groupId: group.id)
+                        ServerGroupDetailView(flow: flow, groupId: group.id, home: home)
                     } label: {
                         GroupRow(group: group)
                     }
@@ -166,6 +170,7 @@ private struct GroupRow: View {
 struct ServerGroupDetailView: View {
     @Bindable var flow: GroupFlowStore
     let groupId: UUID
+    var home: FormationHomeStore? = nil
     @State private var notice: String?
     @State private var asksDecline = false
     @State private var asksLeave = false
@@ -184,7 +189,8 @@ struct ServerGroupDetailView: View {
                 }
                 statusCard(group)
                 membersCard(group)
-                if group.status == .retained {
+                if group.showsReunions(flow.proposalList(groupId: groupId).value ?? [])
+                    || flow.proposalList(groupId: groupId).failure?.isDefinitiveDenial == false {
                     reunionCard(group)
                 }
                 if group.canLeave {
@@ -387,10 +393,12 @@ struct ServerGroupDetailView: View {
         formationCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("다시 만나기")).font(.headline)
-                Text(tr("네 명이 다시 만날 시간과 활동을 제안하고, 모두 동의하면 확정돼요."))
+                Text(group.canProposeReunion
+                     ? tr("네 명이 동의하고 결제를 마치면 확정돼요. 전원이 면제에 동의하면 결제 없이 확정돼요.")
+                     : tr("확정된 만남과 내 방지금 기록을 확인할 수 있어요."))
                     .font(.subheadline).foregroundStyle(.secondary)
                 NavigationLink {
-                    ServerReunionListView(flow: flow, group: group)
+                    ServerReunionListView(flow: flow, group: group, home: home)
                 } label: {
                     HStack(spacing: 8) {
                         Text(tr("다시 만나기 제안 보기"))
@@ -442,6 +450,7 @@ struct ServerGroupDetailView: View {
             _ = try await flow.leaveGroup(groupId: groupId)
             Haptic.success()
             await flow.refreshGroups()
+            await flow.refreshProposals(groupId: groupId)
         } catch let failure as FormationFailure {
             notice = flow.hasUnknownOutcome(
                 GroupFlowStore.Slot.leave(groupId))
@@ -457,8 +466,10 @@ struct ServerGroupDetailView: View {
 struct ServerGroupInboxView: View {
     @Bindable var flow: GroupFlowStore
     let groupId: UUID
+    var home: FormationHomeStore? = nil
     var body: some View {
-        ServerGroupDetailView(flow: flow, groupId: groupId)
+        ServerGroupDetailView(flow: flow, groupId: groupId,
+                              home: home)
     }
 }
 
@@ -479,7 +490,7 @@ struct ServerGroupResolveView: View {
         Group {
             if let groupId {
                 ServerGroupDetailView(flow: store.groupFlow,
-                                      groupId: groupId)
+                                      groupId: groupId, home: store)
             } else if let failure {
                 if failure == .unavailable
                     || failure == .invalidState {

@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {setTimeout as sleep} from 'node:timers/promises';
 import {FakePaymentProvider} from '../payment-provider.ts';
 import {admin, base, key, makeAccount, ok, rawRequest, rpc, runJourney, sql}
   from './sprint1-http.mjs';
@@ -171,12 +170,17 @@ async function meetingJourney({A, B, C, D, appId}, extend) {
   }), 'late charge');
   assert.equal(late.resultCode, 'late_approval_refund_created');
   const claim = await ok(await service('payment_refund_claim',
-    {p_limit: 1, p_worker_id: 'interrupted', p_lease_seconds: 1}), 'claim');
+    {p_limit: 1, p_worker_id: 'interrupted', p_lease_seconds: 60}), 'claim');
   const [refund] = claim.refunds;
   assert.equal(refund.reasonCode, 'late_approval');
   const {providerRefundRef} = await provider.refund(refund);
   assert.equal((await worker()).refund.claimed, 0);
-  await sleep(1100);
+  // A worker process can take more than a second to start on a loaded
+  // host. Advance only the interrupted lease after verifying exclusion.
+  assert.equal(sql(`update reel_private.payment_refund
+    set claimed_until = clock_timestamp() - interval '1 second'
+    where id = $1::uuid and status = 'processing' and claimed_by = 'interrupted'
+      and claimed_until > clock_timestamp() returning id`, [refund.refundId]), refund.refundId);
   assert.equal((await worker()).refund.succeeded, 1);
   assert.equal(sql(`select count(*) from reel_private.payment_refund
     where id = $1::uuid and status = 'succeeded' and attempts = 2

@@ -17,10 +17,13 @@ import Foundation
 //   termsDigest; deposit waiver needs a separate explicit
 //   waiver consent from all four, and a waived reunion never
 //   pretends a payment or refund happened.
-// - the deposit path has no reunion payment-intent RPC yet
-//   (Codex boundary gap in the handoff): the client shows the
-//   obligation status/deadline only and fails closed as
-//   "payment pending" instead of inventing a payment call.
+// - the deposit path is the .034 reunion payment contract
+//   (handoff 19): reunion_payment_status /
+//   reunion_payment_intent_create / reunion_payment_cancel.
+//   Amount/currency are server-derived and never sent; a
+//   created intent is not a paid obligation, and the status
+//   projection is re-fetched after every mutation because a
+//   replay returns a snapshot.
 // - people are addressed by opaque ref only
 //   (me/teammate/opponent_a/opponent_b); accountId and contact
 //   values never reach this layer. Unknown enum values fail
@@ -125,6 +128,10 @@ struct MeetingGroup: Identifiable, Equatable, Sendable {
             && retentionMeetingId != nil && !iLeft
     }
     var canProposeReunion: Bool { status == .retained && !iLeft }
+
+    func showsReunions(_ proposals: [ReunionProposal]) -> Bool {
+        canProposeReunion || proposals.contains { $0.meetingId != nil || $0.myObligation != nil }
+    }
     /// Leaving dissolves the Group (result only). Offered
     /// until the Group is already dissolved or I already left.
     var canLeave: Bool { status != .dissolved && !iLeft }
@@ -133,7 +140,7 @@ struct MeetingGroup: Identifiable, Equatable, Sendable {
 enum ProposalStatus: FormationStateEnum {
     case proposed, consenting, consentComplete, paymentPending
     case confirmed, declined, expired, withdrawn, invalidated
-    case paymentFailed, unknown(String)
+    case paymentFailed, cancelled, unknown(String)
     init(rawValue: String) {
         switch rawValue {
         case "proposed": self = .proposed
@@ -146,6 +153,9 @@ enum ProposalStatus: FormationStateEnum {
         case "withdrawn": self = .withdrawn
         case "invalidated": self = .invalidated
         case "payment_failed": self = .paymentFailed
+        // .034: a confirmed reunion cancelled before it starts.
+        // (Cancelling while payment_pending ends as withdrawn.)
+        case "cancelled": self = .cancelled
         default: self = .unknown(rawValue)
         }
     }
@@ -161,6 +171,7 @@ enum ProposalStatus: FormationStateEnum {
         case .withdrawn: "withdrawn"
         case .invalidated: "invalidated"
         case .paymentFailed: "payment_failed"
+        case .cancelled: "cancelled"
         case .unknown(let value): value
         }
     }
@@ -169,7 +180,7 @@ enum ProposalStatus: FormationStateEnum {
     var isEnded: Bool {
         switch self {
         case .declined, .expired, .withdrawn, .invalidated,
-             .paymentFailed: true
+             .paymentFailed, .cancelled: true
         default: false
         }
     }
@@ -234,11 +245,134 @@ struct ReunionProposal: Identifiable, Equatable, Sendable {
     var canDecide: Bool { status.isConsenting && myDecision == nil }
     var canWithdraw: Bool { proposedByMe && status.isConsenting }
     var isWaived: Bool { myObligation?.status == .waived }
-    /// Deposit path waiting on a payment intent that does not
-    /// exist yet (Codex boundary): display-only, fail closed.
-    var isPaymentPendingWithoutIntent: Bool {
-        status == .paymentPending && myObligation?.status == .due
+}
+
+// MARK: - Reunion payment (.034, handoff 19)
+
+/// My latest reunion payment intent as projected by
+/// reunion_payment_status. Unlike the Meeting projection
+/// there is no failureCode here, so failure copy stays
+/// generic; the reason is never guessed.
+struct ReunionPaymentIntent: Equatable, Sendable {
+    let intentId: UUID
+    var status: PaymentIntentStatus
+}
+
+/// reunion_payment_status projection. Participant progress is
+/// the aggregate paidCount/totalCount only; other people's
+/// obligation rows are never projected. paidCount counts
+/// `paid` obligations only, so a waived reunion reads 0/4:
+/// the UI branches on `isWaived` and never shows that count.
+/// A confirmed proposal stays `confirmed` after the Meeting
+/// completes; the end is judged from the Meeting/obligation
+/// state, not from this status.
+struct ReunionPaymentStatus: Equatable, Sendable {
+    let proposalId: UUID
+    var status: ProposalStatus
+    var reservationState: ReservationState?
+    var amountKrw: Int
+    var currency: String
+    var paidCount: Int
+    var totalCount: Int
+    var paymentDeadline: Date?
+    var confirmedAt: Date?
+    var graceUntil: Date?
+    var fullRefundUntil: Date?
+    var meetingStartsAt: Date?
+    var meetingEndsAt: Date?
+    var myObligation: MyObligation?
+    var myIntent: ReunionPaymentIntent?
+
+    /// Waived means no payment/refund rows exist at all: the
+    /// server reports amountKrw 0, a waived obligation and a
+    /// null intent.
+    var isWaived: Bool {
+        amountKrw == 0 || myObligation?.status == .waived
     }
+    /// Pay is offered only while the server projection says
+    /// my obligation is due inside a pending reunion with no
+    /// active intent. A failed intent allows a retry (the
+    /// journal mints a new key once the failed dispatch is
+    /// confirmed); created/processing/unknown block a new
+    /// attempt server-side (PAYMENT_INTENT_ACTIVE). The
+    /// deadline itself is judged server-side.
+    var canPay: Bool {
+        status == .paymentPending && !isWaived
+            && myObligation?.status == .due
+            && !(myIntent?.status.isActive ?? false)
+    }
+    var paymentFailed: Bool { myIntent?.status == .failed }
+    /// Unknown intent: duplicate-payment block, refresh only.
+    var paymentUnknown: Bool { myIntent?.status == .unknownOutcome }
+    var intentInProgress: Bool {
+        myIntent?.status == .created || myIntent?.status == .processing
+    }
+    /// I paid and the reunion is still waiting on the others.
+    var isWaitingForOthers: Bool {
+        status == .paymentPending && myObligation?.status == .paid
+    }
+    /// Aggregate progress is only meaningful on the paid path.
+    var showsPaidProgress: Bool {
+        !isWaived && totalCount > 0
+            && (status == .paymentPending || status == .confirmed)
+    }
+    /// Cancel is offered while payment is pending, and after
+    /// confirmation only before the meeting starts (the
+    /// server re-judges under lock and answers INVALID_STATE
+    /// once it has started; this only gates the button, like
+    /// venue proposal gating).
+    func canCancel(now: Date) -> Bool {
+        switch status {
+        case .paymentPending:
+            true
+        case .confirmed:
+            meetingStartsAt.map { now < $0 } ?? false
+        default:
+            false
+        }
+    }
+}
+
+struct ReunionPaymentIntentResult: Equatable, Sendable {
+    let proposalId: UUID
+    let intentId: UUID
+    let obligationId: UUID
+    var provider: String
+    var status: PaymentIntentStatus
+    var amountKrw: Int
+    var currency: String
+    var paymentDeadline: Date?
+}
+
+/// Reunion cancel outcomes (.034). The held vocabulary
+/// differs from the Meeting cancel outcome
+/// (cancelled_fault_held), so it is its own case. A waived
+/// or otherwise no-payment cancel also reports
+/// cancelled_full_refund; money copy branches on the
+/// payment projection, never on the outcome alone.
+enum ReunionPaymentCancelOutcome: FormationStateEnum {
+    case cancelledFullRefund, cancelledHeldForReview, unknown(String)
+    init(rawValue: String) {
+        switch rawValue {
+        case "cancelled_full_refund": self = .cancelledFullRefund
+        case "cancelled_held_for_review": self = .cancelledHeldForReview
+        default: self = .unknown(rawValue)
+        }
+    }
+    var rawValue: String {
+        switch self {
+        case .cancelledFullRefund: "cancelled_full_refund"
+        case .cancelledHeldForReview: "cancelled_held_for_review"
+        case .unknown(let value): value
+        }
+    }
+}
+
+struct ReunionPaymentCancelResult: Equatable, Sendable {
+    let proposalId: UUID
+    var status: ProposalStatus
+    var outcome: ReunionPaymentCancelOutcome
+    var payment: ReunionPaymentStatus
 }
 
 /// Reunion proposal editor input. Region/activity rules mirror
@@ -315,6 +449,17 @@ protocol GroupService: Sendable {
                        idempotencyKey: UUID) async throws -> ReunionProposal
     func withdrawProposal(proposalId: UUID,
                           idempotencyKey: UUID) async throws -> ReunionProposal
+
+    func reunionPaymentStatus(proposalId: UUID) async throws -> ReunionPaymentStatus
+    /// Creates the payment intent only; amount/currency are
+    /// server-derived and never sent.
+    func createReunionPaymentIntent(proposalId: UUID,
+                                    idempotencyKey: UUID) async throws -> ReunionPaymentIntentResult
+    /// One person's cancel ends the reunion for everyone:
+    /// withdrawn while payment is pending, cancelled after
+    /// confirmation (before it starts).
+    func cancelReunionPayment(proposalId: UUID,
+                              idempotencyKey: UUID) async throws -> ReunionPaymentCancelResult
 }
 
 /// Fail-closed implementation for contexts without a server
@@ -333,6 +478,9 @@ struct UnconnectedGroupService: GroupService {
     func proposal(id: UUID) async throws -> ReunionProposal { try fail() }
     func decideConsent(proposalId: UUID, decision: ReunionConsentDecision, consentWaiver: Bool, termsDigest: String, idempotencyKey: UUID) async throws -> ReunionProposal { try fail() }
     func withdrawProposal(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionProposal { try fail() }
+    func reunionPaymentStatus(proposalId: UUID) async throws -> ReunionPaymentStatus { try fail() }
+    func createReunionPaymentIntent(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionPaymentIntentResult { try fail() }
+    func cancelReunionPayment(proposalId: UUID, idempotencyKey: UUID) async throws -> ReunionPaymentCancelResult { try fail() }
 }
 
 enum GroupBuild {

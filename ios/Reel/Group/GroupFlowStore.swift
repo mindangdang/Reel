@@ -51,6 +51,12 @@ final class GroupFlowStore {
         static func withdraw(_ proposalId: UUID) -> String {
             "reunion_withdraw:\(proposalId.uuidString)"
         }
+        static func payReunion(_ proposalId: UUID) -> String {
+            "reunion_payment_intent_create:\(proposalId.uuidString)"
+        }
+        static func cancelReunion(_ proposalId: UUID) -> String {
+            "reunion_payment_cancel:\(proposalId.uuidString)"
+        }
     }
 
     private let runner: FormationMutationRunner
@@ -64,6 +70,7 @@ final class GroupFlowStore {
     private(set) var groups: [UUID: Section<MeetingGroup>] = [:]
     private(set) var proposalLists: [UUID: Section<[ReunionProposal]>] = [:]
     private(set) var proposals: [UUID: Section<ReunionProposal>] = [:]
+    private(set) var payments: [UUID: Section<ReunionPaymentStatus>] = [:]
 
     private var busySlots: [String: Int] = [:]
     private var unknownSlots: Set<String> = []
@@ -93,6 +100,7 @@ final class GroupFlowStore {
         groups = [:]
         proposalLists = [:]
         proposals = [:]
+        payments = [:]
         proposalGroupIds = [:]
         sequences = sequences.mapValues { $0 + 1 }
         syncUnknownSlots()
@@ -112,6 +120,11 @@ final class GroupFlowStore {
         }
     }
 
+    private func evictPayment(_ id: UUID, failure: FormationFailure) {
+        sequences["reunion_payment:\(id)", default: 0] += 1
+        payments[id] = Section(failure: failure)
+    }
+
     private func evictProposals(
         groupId: UUID, failure: FormationFailure
     ) {
@@ -120,6 +133,11 @@ final class GroupFlowStore {
         where proposalGroupIds[id] == groupId
             || proposals[id]?.value?.groupId == groupId {
             proposals[id] = Section(failure: failure)
+            evictPayment(id, failure: failure)
+        }
+        // A payment request may precede its first proposal projection.
+        for id in Array(payments.keys) where proposalGroupIds[id] == nil {
+            evictPayment(id, failure: failure)
         }
         // An in-flight proposal detail whose group is not
         // yet known could belong to the denied group; bump
@@ -232,7 +250,8 @@ final class GroupFlowStore {
             let listed = Set(value.map(\.id))
             for id in Array(groups.keys) where !listed.contains(id) {
                 sequences["group:\(id)", default: 0] += 1
-                groups[id] = nil
+                groups[id] = Section(failure: .unavailable)
+                evictProposals(groupId: id, failure: .unavailable)
             }
             for groupId in Array(proposalLists.keys)
             where !listed.contains(groupId) {
@@ -243,7 +262,8 @@ final class GroupFlowStore {
             where section.value.map({ !listed.contains($0.groupId) })
                 == true {
                 sequences["proposal:\(id)", default: 0] += 1
-                proposals[id] = nil
+                proposals[id] = Section(failure: .unavailable)
+                evictPayment(id, failure: .unavailable)
                 proposalGroupIds[id] = nil
             }
         } catch {
@@ -255,6 +275,7 @@ final class GroupFlowStore {
                 proposalLists = [:]
                 proposals = [:]
                 proposalGroupIds = [:]
+                payments = [:]
                 invalidateSequences { _ in true }
             }
         }
@@ -321,9 +342,11 @@ final class GroupFlowStore {
     }
 
     func proposalList(groupId: UUID) -> Section<[ReunionProposal]> {
-        proposalLists[groupId] ?? Section()
+        proposalLists[groupId] ?? Section(failure: groups[groupId]?.failure ?? groupList.failure)
     }
     func refreshProposals(groupId: UUID) async {
+        guard groupList.failure?.isDefinitiveDenial != true,
+              groups[groupId]?.failure?.isDefinitiveDenial != true else { return }
         let key = "proposals:\(groupId)"
         let epoch = generation()
         let sequence = nextSequence(key)
@@ -343,7 +366,8 @@ final class GroupFlowStore {
             where section.value?.groupId == groupId
                 && !listed.contains(id) {
                 sequences["proposal:\(id)", default: 0] += 1
-                proposals[id] = nil
+                proposals[id] = Section(failure: .unavailable)
+                evictPayment(id, failure: .unavailable)
             }
         } catch {
             guard isCurrent(key, sequence, epoch) else { return }
@@ -358,12 +382,13 @@ final class GroupFlowStore {
     }
 
     func proposal(id: UUID) -> Section<ReunionProposal> {
-        proposals[id] ?? Section()
+        proposals[id] ?? Section(failure: groupList.failure)
     }
     /// True only when a fresh projection was applied;
     /// reconciliation proof requires it (review P1-2).
     @discardableResult
     func refreshProposal(id: UUID) async -> Bool {
+        guard groupList.failure?.isDefinitiveDenial != true else { return false }
         let key = "proposal:\(id)"
         let epoch = generation()
         let sequence = nextSequence(key)
@@ -382,8 +407,15 @@ final class GroupFlowStore {
             var failed = proposals[id] ?? Section()
             applyFailure(failure, to: &failed)
             proposals[id] = failed
-            if failure.isDefinitiveDenial,
-               let groupId = proposalGroupIds[id] {
+            if failure.isDefinitiveDenial {
+                evictPayment(id, failure: failure)
+                guard let groupId = proposalGroupIds[id] else {
+                    invalidateSequences { $0.hasPrefix("proposals:") }
+                    for key in Array(proposalLists.keys) {
+                        proposalLists[key]?.isLoading = false
+                    }
+                    return false
+                }
                 // The list row must not keep the denied
                 // proposal reachable, and an in-flight list
                 // read must not resurrect it.
@@ -620,6 +652,124 @@ final class GroupFlowStore {
         }
         apply(value)
         return value
+    }
+
+    // MARK: Reunion payment (.034)
+
+    func payment(proposalId: UUID) -> Section<ReunionPaymentStatus> {
+        payments[proposalId] ?? Section(failure: groupList.failure)
+    }
+
+    /// A definitive denial (gone/forbidden/restricted/no
+    /// longer authenticated) clears the payment projection
+    /// and closes its actions instead of keeping a revoked
+    /// relation's money state on screen; transient failures
+    /// keep the last good projection with a failure marker.
+    func paymentDenied(_ id: UUID) -> Bool {
+        groupList.failure?.isDefinitiveDenial == true
+            || proposals[id]?.failure?.isDefinitiveDenial == true
+            || payments[id]?.failure?.isDefinitiveDenial == true
+    }
+
+    func refreshPayment(proposalId: UUID) async {
+        guard groupList.failure?.isDefinitiveDenial != true,
+              proposals[proposalId]?.failure?.isDefinitiveDenial != true else { return }
+        let key = "reunion_payment:\(proposalId)"
+        let epoch = generation()
+        let sequence = nextSequence(key)
+        var section = payments[proposalId] ?? Section()
+        section.isLoading = true
+        payments[proposalId] = section
+        do {
+            let value = try await service.reunionPaymentStatus(
+                proposalId: proposalId)
+            guard isCurrent(key, sequence, epoch) else { return }
+            payments[proposalId] = Section(value: value)
+        } catch {
+            guard isCurrent(key, sequence, epoch) else { return }
+            let failure = FormationFailure(error)
+            var failed = payments[proposalId] ?? Section()
+            applyFailure(failure, to: &failed)
+            payments[proposalId] = failed
+        }
+    }
+
+    /// An unfinished opposite intent locks this action: while
+    /// a cancel outcome is unknown no new payment intent may
+    /// start, and vice versa. Retrying the unfinished slot
+    /// itself (same key, identical payload) stays allowed so
+    /// the intent can always be confirmed.
+    private func guardOppositeIntent(
+        ownSlot: String, oppositeSlot: String
+    ) throws {
+        if isBusy(ownSlot) || isBusy(oppositeSlot) || hasUnknownOutcome(oppositeSlot) {
+            throw FormationFailure.invalidState
+        }
+    }
+
+    private func performPayment<Value: Sendable>(
+        proposalId: UUID, slot: String, oppositeSlot: String,
+        operation: @escaping @Sendable (any GroupService, UUID) async throws -> Value
+    ) async throws -> Value {
+        guard !paymentDenied(proposalId) else { throw FormationFailure.unavailable }
+        try guardOppositeIntent(ownSlot: slot, oppositeSlot: oppositeSlot)
+        let epoch = generation()
+        let result: Value
+        do {
+            result = try await run(
+                slot: slot, payload: Payload(proposalId: proposalId.uuidString),
+                operation: operation)
+        } catch {
+            let failure = FormationFailure(error)
+            if generation() == epoch, failure.isDefinitiveDenial {
+                evictPayment(proposalId, failure: failure)
+            }
+            throw error
+        }
+        // A receipt is a snapshot. Only fresh, authorized reads may
+        // update the screen. An intervening denial wins over this reply.
+        guard generation() == epoch, !paymentDenied(proposalId) else { return result }
+        await refreshPayment(proposalId: proposalId)
+        if generation() == epoch, !paymentDenied(proposalId) {
+            await refreshProposal(id: proposalId)
+        }
+        return result
+    }
+
+    /// Creates the payment intent only. A created intent is
+    /// not a paid obligation and never presented as success;
+    /// the re-fetched status projection decides (a replay
+    /// returns a snapshot, so the status is always re-read
+    /// after the mutation).
+    @discardableResult
+    func payReunion(
+        proposalId: UUID
+    ) async throws -> ReunionPaymentIntentResult {
+        try await performPayment(
+            proposalId: proposalId, slot: Slot.payReunion(proposalId),
+            oppositeSlot: Slot.cancelReunion(proposalId)
+        ) { service, key in
+            try await service.createReunionPaymentIntent(
+                proposalId: proposalId, idempotencyKey: key)
+        }
+    }
+
+    /// One person's cancel ends the reunion for everyone
+    /// (withdrawn while payment is pending, cancelled after
+    /// confirmation). The outcome projection says how the
+    /// canceller's money was treated; the status is re-read
+    /// after the mutation because a replay is a snapshot.
+    @discardableResult
+    func cancelReunion(
+        proposalId: UUID
+    ) async throws -> ReunionPaymentCancelResult {
+        try await performPayment(
+            proposalId: proposalId, slot: Slot.cancelReunion(proposalId),
+            oppositeSlot: Slot.payReunion(proposalId)
+        ) { service, key in
+            try await service.cancelReunionPayment(
+                proposalId: proposalId, idempotencyKey: key)
+        }
     }
 
     private static func stamp(_ date: Date) -> String {

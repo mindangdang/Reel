@@ -1647,6 +1647,18 @@ private actor FakeGroupService: GroupService {
     func withdrawProposal(proposalId: UUID,
                           idempotencyKey: UUID) async throws
         -> ReunionProposal { try fail() }
+    func reunionPaymentStatus(proposalId: UUID) async throws
+        -> ReunionPaymentStatus { try fail() }
+    func createReunionPaymentIntent(proposalId: UUID,
+                                    idempotencyKey: UUID)
+        async throws -> ReunionPaymentIntentResult {
+        try fail()
+    }
+    func cancelReunionPayment(proposalId: UUID,
+                              idempotencyKey: UUID)
+        async throws -> ReunionPaymentCancelResult {
+        try fail()
+    }
 }
 
 private actor FakeMeetingService: MeetingService {

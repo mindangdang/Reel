@@ -760,7 +760,9 @@ check('inbox: payment transitions are transactional, recipient scoped and dedupl
   const id = app.applicationId;
   const notices = actor => inbox(actor).filter(e => e.destinationId === id);
   for (const actor of [home.a, home.b, away.a, away.b]) {
-    assert.equal(notices(actor).filter(e => e.eventType === 'payment.needed').length, 1);
+    const needed = notices(actor).filter(e => e.eventType === 'payment.needed');
+    assert.equal(needed.length, 1);
+    assert.equal(needed[0].destinationKind, 'payment');
   }
   const intent = intentCreate(home.a, id);
   const payload = {intentId: intent.intentId, failureCode: 'card_declined'};
@@ -807,6 +809,9 @@ check('inbox: dispute and refund notices stay personal, settlement reaches parti
   for (const actor of actors) {
     const types = inboxTypes(actor);
     assert.equal(types.filter(e => e === 'settlement.decided').length, 1);
+    const settled = inbox(actor).find(e =>
+      e.eventType === 'settlement.decided' && e.destinationId === N.appId);
+    assert.equal(settled?.destinationKind, 'settlement');
     assert.equal(types.filter(e => e === 'refund.completed').length, 1);
     assert.doesNotMatch(JSON.stringify(inbox(actor)), /배터리|absent_excused|providerRefundRef/);
   }
