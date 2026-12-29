@@ -3,13 +3,14 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {FakePaymentProvider, lookupPaymentEvent} from '../payment-provider.ts';
+import {lookupPaymentEvent} from '../payment-provider.ts';
+import {localFakeProvider} from '../local-fake-provider.mjs';
 import {admin, base, key, makeAccount, ok, rawRequest, rpc, runJourney, sql}
   from './sprint1-http.mjs';
 import {assertRefundLines, shiftMeeting} from './sprint2-fixtures.mjs';
 
 const hour = 3600000;
-const provider = new FakePaymentProvider();
+const provider = localFakeProvider();
 const service = (name, body) => rawRequest('/rest/v1/rpc/' + name, admin,
   body, 'POST', 'application/json', admin);
 async function error(response, status, message) {

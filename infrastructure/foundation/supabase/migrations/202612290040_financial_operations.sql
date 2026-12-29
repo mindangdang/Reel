@@ -116,7 +116,15 @@ returns boolean language sql stable set search_path = '' as $$
           and not exists (select from reel_private.provider_payment other
             where other.intent_id = i.id and other.id <> p.id and other.status <> 'refunded')
           and e.result_code in ('confirmed','obligation_paid','late_approval_refund_created',
-            'duplicate_approval_refund_created','confirm_after_start_pending')
+            'duplicate_approval_refund_created','confirm_after_start_pending','confirmation_blocked')
+          and (e.result_code <> 'confirmation_blocked' or (p.status = 'refunded' and exists (
+            select from reel_private.payment_refund r
+            join reel_private.provider_event_inbox result on result.provider = p.provider
+            where r.provider_payment_id = p.id and r.status = 'succeeded'
+              and r.amount_krw = p.amount_krw and r.currency = p.currency
+              and result.result_code = 'refund_succeeded'
+              and result.payload->>'refundId' = r.id::text
+              and result.payload->>'providerRefundRef' = r.provider_refund_ref)))
           and e.event_type = 'payment.approved' and e.payload->>'intentId' = i.id::text
           and e.payload->>'providerPaymentRef' = p.provider_payment_ref
           and e.payload->>'amountKrw' = p.amount_krw::text and e.payload->>'currency' = p.currency)

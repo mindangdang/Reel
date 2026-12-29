@@ -153,6 +153,19 @@ interface FakeRefund {
   outcome: FakeRefundOutcome;
 }
 
+// Local workers may restart after a provider response but before ingest.
+// The optional store retains only the outcome and digests of the terms.
+export interface FakeRefundStore {
+  read(key: string, terms: string): FakeRefundOutcome | undefined;
+  record(key: string, terms: string, outcome: FakeRefundOutcome): FakeRefundOutcome;
+}
+
+function refundTerms(input: ProviderRefundRequest): string {
+  return createHash('sha256').update(JSON.stringify([
+    input.providerPaymentRef, input.amountKrw, input.currency,
+  ])).digest('hex');
+}
+
 // Deterministic in-memory provider. Idempotency is honored the
 // way P0-B 04 section 9 requires of a real PG: the same
 // idempotency key always returns the same charge/refund, so a
@@ -167,9 +180,12 @@ export class FakePaymentProvider implements PaymentProviderPort {
   #refundOutcomes: FakeRefundOutcome[] = [];
   #now: () => Date;
 
-  constructor(now: () => Date = () => new Date()) {
+  constructor(now: () => Date = () => new Date(), privateStore?: FakeRefundStore) {
     this.#now = now;
+    this.#refundStore = privateStore;
   }
+
+  #refundStore?: FakeRefundStore;
 
   // Fault injection: the next createIntent/refund consumes the
   // queued outcome; without one, payments approve and refunds
@@ -291,7 +307,10 @@ export class FakePaymentProvider implements PaymentProviderPort {
     if (existing && existing.providerPaymentRef !== input.providerPaymentRef) {
       throw new Error('IDEMPOTENCY_CONFLICT');
     }
-    return existing;
+    if (existing || !this.#refundStore) return existing;
+    const ref = fakeReference('refund', input.idempotencyKey);
+    const outcome = this.#refundStore.read(ref, refundTerms(input));
+    return outcome ? this.#rememberRefund(input, outcome) : undefined;
   }
 
   async getRefundByIdempotencyKey(input: ProviderRefundRequest): Promise<ProviderRefundResult | null> {
@@ -302,8 +321,14 @@ export class FakePaymentProvider implements PaymentProviderPort {
   async refund(input: ProviderRefundRequest): Promise<ProviderRefundResult> {
     const existing = this.#findRefund(input);
     if (existing) return this.#refundResult(existing);
-    const outcome = this.#refundOutcomes.shift()
+    const requested = this.#refundOutcomes.shift()
       ?? {kind: 'succeed' as const};
+    const outcome = this.#refundStore?.record(fakeReference('refund', input.idempotencyKey),
+      refundTerms(input), requested) ?? requested;
+    return this.#refundResult(this.#rememberRefund(input, outcome));
+  }
+
+  #rememberRefund(input: ProviderRefundRequest, outcome: FakeRefundOutcome): FakeRefund {
     const refund: FakeRefund = {
       providerPaymentRef: input.providerPaymentRef,
       refundId: '',
@@ -313,7 +338,7 @@ export class FakePaymentProvider implements PaymentProviderPort {
     };
     this.#refundsByKey.set(input.idempotencyKey, refund);
     this.#refundsByRef.set(refund.providerRefundRef, refund);
-    return this.#refundResult(refund);
+    return refund;
   }
 
   bindRefund(providerRefundRef: string, refundId: string): void {

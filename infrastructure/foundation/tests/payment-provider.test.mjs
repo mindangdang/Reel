@@ -6,6 +6,10 @@
 // payloads, and worker outcome accounting.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {localFakeProvider} from '../local-fake-provider.mjs';
 import {
   FakePaymentProvider, PAYMENT_AMOUNT_KRW, lookupPaymentEvent,
 } from '../payment-provider.ts';
@@ -212,6 +216,34 @@ test('refund reclaim looks up a lost response and stops on unavailable or mismat
   assert.equal((await run()).errors, 1);
   assert.equal(events.length, 1);
   assert.equal(calls, 0);
+});
+
+test('local provider restart preserves unknown and permanent outcomes without resubmission', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'reel-refund-test-'));
+  t.after(() => rmSync(directory, {recursive: true, force: true}));
+  for (const outcome of [{kind: 'unknown'}, {kind: 'fail', failureCode: 'account_closed'}]) {
+    const refund = {refundId: 'refund-' + outcome.kind, providerPaymentRef: 'charge-1',
+      amountKrw: 10000, currency: 'KRW', idempotencyKey: 'key-' + outcome.kind};
+    const provider = localFakeProvider(directory);
+    provider.queueRefundOutcome(outcome);
+    const lost = await provider.refund(refund);
+    const restarted = localFakeProvider(directory);
+    assert.deepEqual(await restarted.getRefundByIdempotencyKey(refund), lost);
+    await assert.rejects(localFakeProvider(directory).getRefundByIdempotencyKey(
+      {...refund, providerPaymentRef: 'other'}), /IDEMPOTENCY_CONFLICT/);
+    let submitted = 0;
+    restarted.refund = async () => { submitted++; throw new Error('duplicate'); };
+    const result = await runRefundWorkerOnce({
+      async claim() { return [refund]; },
+      async ingest(event) {
+        assert.equal(event.eventType, 'refund.' + lost.status);
+        assert.equal(event.payload.failureCode ?? null, lost.failureCode);
+        return {resultCode: 'refund_' + lost.status};
+      },
+    }, restarted, {workerId: 'restart'});
+    assert.equal(result[lost.status], 1);
+    assert.equal(submitted, 0);
+  }
 });
 
 test('refund reclaim after restart uses stable references and distinct event IDs', async () => {
