@@ -67,6 +67,7 @@ const scriptStaticOnly = new Set([
   'scripts/check-native-text.mjs', 'scripts/check-quality.mjs',
   'scripts/app-links.test.mjs', 'scripts/build-pilot-web.test.mjs',
   'scripts/check-quality.test.mjs', 'scripts/demo-lock.test.mjs',
+  'scripts/screen-operation-contract.test.mjs',
   'scripts/quality-baseline.json', 'scripts/demo-lock.mjs',
 ]);
 const scriptInert = new Set([

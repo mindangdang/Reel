@@ -210,8 +210,8 @@ private struct NoticeRow: View {
             .contentShape(Rectangle())
         }
         .disabled(!canOpen)
-        .accessibilityIdentifier("foundation-inbox-row")
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("foundation-inbox-row")
         .accessibilityValue(notice.isRead ? "" : tr("읽지 않음"))
         .accessibilityHint(canOpen ? tr("이 팀의 화면을 열어요") : "")
     }

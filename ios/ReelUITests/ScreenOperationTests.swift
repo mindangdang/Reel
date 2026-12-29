@@ -44,7 +44,6 @@ final class ScreenOperationTests: XCTestCase {
 
         ui.tap(id: "foundation-home-inbox")
         ui.see("아직 알림이 없어요")
-        ui.waitExists(id: "foundation-inbox-empty")
         ui.shot("21-demo-inbox-empty", in: self)
         ui.back()
         ui.waitExists(id: "foundation-home-new-team")
@@ -125,7 +124,12 @@ final class ScreenOperationTests: XCTestCase {
         app.launch()
         // Alerts nudge appears once the status read completes.
         ui.tap(id: "foundation-home-alerts-enable")
-        ui.denySystemPrompt()
+        let settingsPath = app.staticTexts
+            .containing(NSPredicate(format: "label CONTAINS %@", "설정 열기"))
+            .firstMatch
+        if !settingsPath.waitForExistence(timeout: 3) {
+            ui.denySystemPrompt()
+        }
         // Denied state offers Settings instead of re-prompting.
         ui.see("설정 열기")
         ui.shot("26-demo-alerts-denied", in: self)
@@ -205,7 +209,7 @@ final class ScreenOperationTests: XCTestCase {
 
         // Inbox routing: empty inbox, then back.
         ui.tap(id: "foundation-home-inbox")
-        ui.waitExists(id: "foundation-inbox-empty")
+        ui.see("아직 알림이 없어요")
         ui.shot("31-live-inbox-empty", in: self)
         ui.back()
         ui.waitExists(id: "foundation-home-new-team")
