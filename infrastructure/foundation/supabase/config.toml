@@ -26,6 +26,11 @@ enable_signup = false
 jwt_expiry = 60
 enable_anonymous_sign_ins = false
 
+# Local synthetic operator MFA regression only.
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
 [storage]
 enabled = true
 
