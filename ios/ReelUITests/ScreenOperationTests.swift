@@ -103,8 +103,11 @@ final class ScreenOperationTests: XCTestCase {
         ui.type("반가워요", intoLabel: "메시지")
         ui.tap(label: "보내기")
         // Subscripting a query yields one element; counting matches
-        // needs the query itself (XCUIElement has no count).
-        let sent = app.staticTexts.matching(
+        // needs the query itself (XCUIElement has no count). The
+        // sent line is one combined accessibility element, not a
+        // static text, so query any element type by label (the
+        // same lookup OnboardingSmokeTests uses for this line).
+        let sent = app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@", "나: 반가워요"))
         XCTAssertTrue(sent.firstMatch
             .waitForExistence(timeout: UITestDriver.patience),
