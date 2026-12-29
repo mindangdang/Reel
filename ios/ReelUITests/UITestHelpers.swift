@@ -153,10 +153,68 @@ struct UITestDriver {
         }
         XCTFail("체크포인트 시간 초과: \(stage)", file: file, line: line)
     }
+    /// 4-person journey barrier: announce this role's arrival, then
+    /// wait until every role arrived and the harness fixture hook +
+    /// independent server assertions for the stage passed. A closed
+    /// stage (hook failure) fails the test on timeout, never passes.
+    func sync(_ stage: String, role: String, timeout: TimeInterval = 300,
+              file: StaticString = #filePath, line: UInt = #line) {
+        guard let base = ProcessInfo.processInfo
+            .environment["REEL_LOCAL_CHECKPOINT_BASE"] else {
+            XCTFail("체크포인트 서버가 없다: \(stage)", file: file, line: line)
+            return
+        }
+        if let url = URL(string: base + "/arrive/" + stage + "/" + role) {
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 10
+            let done = DispatchSemaphore(value: 0)
+            URLSession.shared.dataTask(with: request) { _, _, _ in
+                done.signal()
+            }.resume()
+            _ = done.wait(timeout: .now() + 11)
+        }
+        waitCheckpoint(stage, timeout: timeout, file: file, line: line)
+    }
+
+    /// Fixture-created value (e.g. invite link URL) from the harness.
+    func fetchValue(_ name: String, timeout: TimeInterval = 60,
+                    file: StaticString = #filePath,
+                    line: UInt = #line) -> String {
+        guard let base = ProcessInfo.processInfo
+            .environment["REEL_LOCAL_CHECKPOINT_BASE"],
+              let url = URL(string: base + "/value/" + name) else {
+            XCTFail("체크포인트 서버가 없다: \(name)", file: file, line: line)
+            return ""
+        }
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 5
+            let done = DispatchSemaphore(value: 0)
+            let box = CheckpointValueBox()
+            URLSession.shared.dataTask(with: request) { data, response, _ in
+                if (response as? HTTPURLResponse)?.statusCode == 200,
+                   let data {
+                    box.value = String(decoding: data, as: UTF8.self)
+                }
+                done.signal()
+            }.resume()
+            _ = done.wait(timeout: .now() + 6)
+            if let value = box.value, !value.isEmpty { return value }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTFail("fixture 값을 받지 못했다: \(name)", file: file, line: line)
+        return ""
+    }
 }
 
 /// Sendable box for the checkpoint response status, written by the
 /// URLSession completion handler and read after the semaphore.
 private final class CheckpointStatusBox: @unchecked Sendable {
     var status = 0
+}
+
+private final class CheckpointValueBox: @unchecked Sendable {
+    var value: String?
 }
