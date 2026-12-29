@@ -34,7 +34,7 @@ final class ScreenOperationTests: XCTestCase {
 
     // MARK: - Demo (CI)
 
-    func disabledDemoEmptyHomeInboxEmptyBackAndInviteEntry() {
+    func testDemoEmptyHomeInboxEmptyBackAndInviteEntry() {
         app.launchArguments += ["-home", "YES"]
         app.launch()
         ui.see("내 팀")
@@ -52,7 +52,7 @@ final class ScreenOperationTests: XCTestCase {
         ui.see("같이 나갈 친구를 골라요")
     }
 
-    func disabledDemoInboxErrorAndRetryStaysOnError() {
+    func testDemoInboxErrorAndRetryStaysOnError() {
         // `-noticefail YES`: demo notices load fails (MeetDemoService).
         app.launchArguments += ["-home", "YES", "-noticefail", "YES"]
         app.launch()
@@ -70,7 +70,7 @@ final class ScreenOperationTests: XCTestCase {
         ui.waitExists(id: "foundation-home-new-team")
     }
 
-    func disabledDemoTeamsInboxRowsTabsAndRelaunchRecovery() {
+    func testDemoTeamsInboxRowsTabsAndRelaunchRecovery() {
         app.launchArguments += ["-home", "YES", "-teams", "4",
                                 "-endings", "YES"]
         app.launch()
@@ -95,7 +95,7 @@ final class ScreenOperationTests: XCTestCase {
         ui.waitExists(id: "foundation-home-team-row")
     }
 
-    func disabledDemoRoomSendOnceAndSendButtonDisappears() {
+    func testDemoRoomSendOnceAndSendButtonDisappears() {
         app.launchArguments += ["-teamstage", "room",
                                 "-plainedges", "YES"]
         app.launch()
@@ -114,7 +114,7 @@ final class ScreenOperationTests: XCTestCase {
         ui.shot("25-demo-room-sent", in: self)
     }
 
-    func disabledDemoNotificationPermissionDenialShowsSettingsPath() {
+    func testDemoNotificationPermissionDenialShowsSettingsPath() {
         app.terminate()
         app.resetAuthorizationStatus(for: .notifications)
         app.launchArguments += ["-home", "YES"]
