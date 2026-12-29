@@ -2,7 +2,10 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHmac, randomUUID} from 'node:crypto';
-import {changeOperator} from '../operations.ts';
+import {changeOperator, financeOperation} from '../operations.ts';
+import {FakePaymentProvider} from '../payment-provider.ts';
+import {runRefundWorkerOnce} from '../payment-refund-worker.ts';
+import {workerTransport} from '../worker-transport.mjs';
 
 const url = 'http://127.0.0.1:55321';
 const config = JSON.parse(execFileSync('npm', [
@@ -117,6 +120,190 @@ assert.equal((await post('/rest/v1/rpc/meeting_settlement_review', serviceKey, {
 }, serviceKey)).status, 404);
 assert.equal((await post('/rest/v1/rpc/payment_reconciliation_open', serviceKey,
   {p_limit: 1}, serviceKey)).status, 404);
+const financePath = '/rest/v1/rpc/ops_finance';
+const transport = {url, publicKey, serviceKey};
+const run = (actor, body) => financeOperation(transport, actor.jwt, body);
+const list = action => ({action, operation: 'list', afterId: null});
+const financeList = list('reconciliation.view');
+const reviewList = list('settlement.view');
+const view = (action, targetId, expectedRevision) => ({
+  action, operation: 'detail', targetId, expectedRevision, participantId: null,
+  reasonCode: 'case_viewed', idempotencyKey: randomUUID(),
+});
+const decision = (detail, operation, reasonCode, participantId = null) => ({
+  action: operation === 'resolve' ? 'reconciliation.resolve' : 'settlement.review',
+  operation, reasonCode, participantId, targetId: detail.targetId,
+  expectedRevision: detail.revision, idempotencyKey: randomUUID(),
+});
+const grant = (targetId, role, expectedRevision = 0) => ({
+  action: 'registry.grant', targetId, role, expectedRevision,
+  reasonCode: 'access_granted', idempotencyKey: randomUUID(),
+});
+async function operator(role) {
+  const user = await signIn();
+  const id = enroll(user, false);
+  const jwt = await elevate(user);
+  await changeOperator(transport, token, grant(id, role));
+  return {id, jwt, user};
+}
+const revision = (table, where) => {
+  const row = sql(`select id,revision from reel_private.${table} where ${where} order by created_at desc limit 1`);
+  assert.ok(row, 'missing synthetic ' + table + ' fixture');
+  const [id, rev] = row.split('|');
+  return [id, Number(rev)];
+};
+const issue = async (actor, body) => {
+  const response = await post(proofPath, actor.jwt, {p_request: body});
+  assert.equal(response.status, 200);
+  return response.json();
+};
+const execute = (proof, body) => post(financePath, serviceKey,
+  {p_proof: proof, p_request: body}, serviceKey);
+const auditCount = body => sql(`select count(*) from reel_private.audit_log
+  where idempotency_key='${body.idempotencyKey}'`);
+const permissions = "role_name in ('settlement_reviewer','finance_reconciler')";
+assert.equal(sql('select count(*) from reel_private.operator_permission'), '0');
+sql(`insert into reel_private.operator_permission values
+  ('settlement_reviewer','settlement.view'),('settlement_reviewer','settlement.review'),
+  ('finance_reconciler','reconciliation.view'),('finance_reconciler','reconciliation.resolve')`);
+try {
+  const finance = await operator('finance_reconciler');
+  const first = await operator('settlement_reviewer');
+  const second = await operator('settlement_reviewer');
+  for (const actor of [{jwt: ordinaryToken}, {jwt: token}, {jwt: finance.user.token}, first]) {
+    await assert.rejects(run(actor, financeList), /FORBIDDEN/);
+  }
+  await assert.rejects(run(finance, reviewList), /FORBIDDEN/);
+  await assert.rejects(changeOperator(transport, token,
+    grant(finance.id, 'settlement_reviewer', 1)), /STATE_CONFLICT/);
+  assert.equal((await post(financePath, finance.jwt, {p_request: financeList, p_proof: randomUUID()})).status, 403);
+  assert.equal((await execute(randomUUID(), financeList)).status, 403);
+  const proof = await issue(finance, financeList);
+  assert.equal((await execute(proof, reviewList)).status, 403);
+  assert.equal((await execute(proof, financeList)).status, 200);
+  assert.equal((await execute(proof, financeList)).status, 403);
+  const queue = await run(finance, financeList);
+  assert.ok(queue.items.length > 0 && queue.items.length <= 50);
+  for (const item of queue.items) {
+    assert.deepEqual(Object.keys(item).sort(),
+      ['actions','ageSeconds','cause','createdAt','revision','status','targetId']);
+  }
+  const refund = view(financeList.action, ...revision('reconciliation_case',
+    "kind='refund_unknown_escalation' and status='open' and reel_private.reconciliation_verified(reconciliation_case)"));
+  const detail = await run(finance, refund);
+  assert.deepEqual(detail.actions, ['resolve']);
+  assert.equal(auditCount(refund), '1');
+  await assert.rejects(run(finance, refund), /IDEMPOTENCY_CONFLICT/);
+  const resolve = decision(detail, 'resolve', 'pg_match');
+  const resolved = await run(finance, resolve);
+  assert.deepEqual(await run(finance, resolve), resolved);
+  assert.equal(auditCount(resolve), '1');
+  await assert.rejects(run(finance, {...resolve, reasonCode: 'overdue_acknowledged'}), /IDEMPOTENCY_CONFLICT/);
+  await assert.rejects(run(finance, {...resolve, idempotencyKey: randomUUID()}), /STATE_CONFLICT/);
+  for (const where of ["kind='amount_mismatch'", "dedupe_key like 'refund-permanent:%'"]) {
+    const pending = await run(finance, view(financeList.action, ...revision('reconciliation_case', where)));
+    assert.deepEqual(pending.actions, []);
+    await assert.rejects(run(finance, decision(pending, 'resolve', 'pg_match')), /STATE_CONFLICT/);
+  }
+  await assert.rejects(run(finance, {...resolve, paid: true}), /VALIDATION_FAILED/);
+  console.log('PASS S4-B2 HTTP: proof binding, least privilege, verified resolution, replay and manual holds');
+
+  const [caseId, rev] = revision('settlement_case',
+    "status='held_external_review' and review_deadline_at < now() and overdue_acknowledged_at is null");
+  const read = (actor, version) => run(actor, view(reviewList.action, caseId, version));
+  const overdue = await read(first, rev);
+  assert.equal(overdue.status, 'overdue');
+  assert.ok(overdue.actions.includes('acknowledge_overdue'));
+  assert.ok(overdue.participants.some(p => p.adjudications.some(a => a.status === 'disputed')));
+  assert.doesNotMatch(JSON.stringify([detail, overdue]),
+    /synthetic-dispute|providerPaymentRef|providerRefundRef|accountId|latitude|longitude|statement|payload|secret/i);
+  const [fault, excused, attended] = overdue.participants.filter(p => p.canReview);
+  assert.ok(attended);
+  const ack = await run(first, decision(overdue, 'acknowledge_overdue', 'overdue_acknowledged'));
+  const current = await read(first, ack.revision);
+  assert.equal(current.status, 'overdue_acknowledged');
+  const propose = decision(current, 'review', 'fault_evidence', fault.participantId);
+  const proposed = await run(first, propose);
+  assert.equal(proposed.result, 'proposed');
+  const confirmation = {...propose, expectedRevision: proposed.revision, idempotencyKey: randomUUID()};
+  await assert.rejects(run(first, confirmation), /FORBIDDEN/);
+  await assert.rejects(run(second, propose), /STATE_CONFLICT/);
+  const pending = await read(second, proposed.revision);
+  assert.ok(pending.participants.find(p => p.participantId === fault.participantId).canConfirmFault);
+  const confirmed = await run(second, confirmation);
+  assert.equal(confirmed.result, 'applied');
+  assert.deepEqual(await run(second, confirmation), confirmed);
+  await assert.rejects(run(first, {...confirmation, idempotencyKey: randomUUID(),
+    expectedRevision: confirmed.revision, reasonCode: 'attendance_confirmed'}), /STATE_CONFLICT/);
+
+  const review = {...confirmation, expectedRevision: confirmed.revision, idempotencyKey: randomUUID(),
+    participantId: excused.participantId, reasonCode: 'excusing_evidence'};
+  const state = () => sql(`select s.revision, count(r.id) from reel_private.settlement_case s
+    join reel_private.payment_obligation o on o.application_reservation_id=s.application_reservation_id
+    left join reel_private.payment_refund r on r.obligation_id=o.id where s.id='${caseId}' group by s.id`);
+  const before = state();
+  const rollbackProof = await issue(first, review);
+  sql(`create function reel_private.test_finance_failure() returns trigger language plpgsql
+    as $$begin raise sqlstate 'P0001'; end$$;
+    create trigger test_finance_failure before insert on reel_private.audit_log
+    for each row execute function reel_private.test_finance_failure()`);
+  try {
+    assert.equal((await execute(rollbackProof, review)).ok, false);
+    assert.equal(state(), before);
+    assert.equal(auditCount(review), '0');
+  } finally {
+    sql('drop trigger test_finance_failure on reel_private.audit_log; drop function reel_private.test_finance_failure()');
+  }
+  const race = await Promise.allSettled([execute(rollbackProof, review).then(async response => {
+    if (response.ok) return response.json();
+    throw new Error((await response.json()).message);
+  }), run(second, {...review, idempotencyKey: randomUUID()})]);
+  assert.equal(race.filter(r => r.status === 'fulfilled').length, 1);
+  assert.match(race.find(r => r.status === 'rejected').reason.message, /STATE_CONFLICT/);
+  const winner = race.find(r => r.status === 'fulfilled').value;
+  assert.equal(state(), winner.revision + '|1');
+  const next = {...review, participantId: attended.participantId, reasonCode: 'attendance_confirmed',
+    idempotencyKey: randomUUID(), expectedRevision: winner.revision};
+  const {rpc} = workerTransport(url, serviceKey);
+  const claim = async () => (await rpc('payment_refund_claim',
+    {p_limit: 500, p_worker_id: 'synthetic-b2', p_lease_seconds: 60})).refunds;
+  const firstClaim = await claim();
+  await assert.rejects(run(first, next), /STATE_CONFLICT/);
+  const refundId = sql(`select r.id from reel_private.payment_refund r
+    join reel_private.payment_obligation o on o.id=r.obligation_id
+    join reel_private.settlement_case s on s.application_reservation_id=o.application_reservation_id
+    where s.id='${caseId}'`);
+  const lost = firstClaim.find(r => r.refundId === refundId);
+  assert.ok(lost);
+  const provider = new FakePaymentProvider();
+  await provider.refund(lost);
+  provider.refund = async () => { throw new Error('duplicate submission'); };
+  sql(`update reel_private.payment_refund set claimed_until=now()-interval '1 second' where id='${refundId}'`);
+  const recovered = await runRefundWorkerOnce({
+    claim: async () => (await claim()).filter(r => r.refundId === refundId),
+    ingest: event => rpc('payment_provider_event_ingest', {p_provider: event.provider,
+      p_event_id: event.eventId, p_event_type: event.eventType, p_payload: event.payload}),
+  }, provider, {workerId: 'synthetic-reclaim'});
+  assert.equal(recovered.succeeded, 1);
+  assert.equal(recovered.errors, 0);
+  assert.equal(sql(`select status from reel_private.payment_refund where id='${refundId}'`), 'succeeded');
+  const latest = Number(state().split('|')[0]);
+  const finalReview = {...next, expectedRevision: latest};
+  const applied = await run(first, finalReview);
+  const staleProof = await issue(first, finalReview);
+  await changeOperator(transport, token, {...grant(first.id, 'settlement_reviewer', 1),
+    action: 'registry.revoke', reasonCode: 'access_revoked'});
+  assert.equal((await execute(staleProof, finalReview)).status, 403);
+  await assert.rejects(run(first, finalReview), /FORBIDDEN/);
+  assert.equal(applied.result, 'applied');
+  assert.equal(state(), applied.revision + '|2');
+  await auth('logout', second.jwt, {});
+  await assert.rejects(run(second, reviewList), /FORBIDDEN/);
+  console.log('PASS S4-B2 HTTP: overdue, two reviewers, audit rollback, race, Worker CAS, revocation and logout');
+} finally {
+  sql('delete from reel_private.operator_permission where ' + permissions);
+}
+
 // A still-valid JWT and proof cannot replay a receipt after the real
 // Auth session expires between proof issuance and the service call.
 const issued = await post(proofPath, token, proofRequest);

@@ -99,6 +99,32 @@ export interface PaymentProviderPort {
   }): Promise<ProviderTransaction[]>;
 }
 
+// The server passes the persisted intent ID, which is also the provider
+// idempotency key. This lookup never creates a charge or retries a payment.
+export async function lookupPaymentEvent(
+  provider: PaymentProviderPort, intentId: string,
+): Promise<ProviderEvent> {
+  const charge = await provider.getByIdempotencyKey(intentId);
+  const event = {provider: provider.providerCode, eventId: `lookup:${intentId}`};
+  const unknown = {...event, eventType: 'payment.unknown', payload: {intentId}};
+  if (!charge?.providerPaymentRef || charge.status === 'unknown') return unknown;
+  const confirmed = await provider.getPayment(charge.providerPaymentRef);
+  if (confirmed.providerPaymentRef !== charge.providerPaymentRef ||
+      confirmed.status !== charge.status || confirmed.approvedAt !== charge.approvedAt ||
+      confirmed.currency !== charge.currency || confirmed.amountKrw !== charge.amountKrw ||
+      confirmed.failureCode !== charge.failureCode) return unknown;
+  if (charge.status === 'failed') {
+    return {...event, eventId: event.eventId + ':failed', eventType: 'payment.failed',
+      payload: {intentId, failureCode: charge.failureCode ?? 'provider_declined'}};
+  }
+  if (charge.status !== 'approved' || !charge.approvedAt ||
+      !Number.isFinite(Date.parse(charge.approvedAt))) return unknown;
+  // Keep the actual amount. The existing ingest quarantines mismatches.
+  return {...event, eventId: event.eventId + ':approved', eventType: 'payment.approved',
+    payload: {intentId, providerPaymentRef: charge.providerPaymentRef,
+      amountKrw: charge.amountKrw, currency: charge.currency, approvedAt: charge.approvedAt}};
+}
+
 export type FakePaymentOutcome =
   | {kind: 'approve'; approvedAt?: string; amountKrw?: number;
      currency?: string}

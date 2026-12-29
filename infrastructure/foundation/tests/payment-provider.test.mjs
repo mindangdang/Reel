@@ -7,7 +7,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FakePaymentProvider, PAYMENT_AMOUNT_KRW,
+  FakePaymentProvider, PAYMENT_AMOUNT_KRW, lookupPaymentEvent,
 } from '../payment-provider.ts';
 import {runRefundWorkerOnce} from '../payment-refund-worker.ts';
 
@@ -34,6 +34,22 @@ test('fake approve: idempotent intent, event payload', async () => {
   const lookup = await provider.getByIdempotencyKey('key-1');
   assert.equal(lookup.status, 'approved');
   assert.equal(await provider.getByIdempotencyKey('nope'), null);
+});
+
+test('payment recovery requires a consistent lookup and never submits another charge', async () => {
+  const provider = new FakePaymentProvider();
+  const lookup = () => lookupPaymentEvent(provider, 'intent-1');
+  assert.equal((await lookup()).eventType, 'payment.unknown');
+  await provider.createIntent({obligationId: 'obl-1', idempotencyKey: 'intent-1',
+    amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW'});
+  const approved = await lookup();
+  assert.equal(approved.eventType, 'payment.approved');
+  assert.deepEqual(await lookup(), approved);
+  const get = provider.getPayment.bind(provider);
+  provider.getPayment = async ref => ({...await get(ref), amountKrw: 1});
+  assert.equal((await lookup()).eventType, 'payment.unknown');
+  provider.getPayment = async () => { throw new Error('unavailable'); };
+  await assert.rejects(lookup(), /unavailable/);
 });
 
 test('fake rejects non-server amount', async () => {

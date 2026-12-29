@@ -458,7 +458,7 @@ case "${1:-}" in
       union all select to_jsonb(p)::text from reel_private.provider_payment p
       union all select to_jsonb(r)::text from reel_private.payment_refund r
       union all select to_jsonb(l)::text from reel_private.settlement_line l
-      union all select (to_jsonb(c) - 'revision')::text from reel_private.settlement_case c
+      union all select (to_jsonb(c) - 'revision' - 'overdue_acknowledged_at')::text from reel_private.settlement_case c
       union all select (to_jsonb(c) - 'revision')::text from reel_private.reconciliation_case c
     ) t"
     before=$("${pg[@]}" -c "$snapshot")

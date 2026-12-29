@@ -73,10 +73,37 @@ Foundation의 `reel_private`에만 적용한다. [운영 제안 §2.6~2.7](../..
 
 **후속 경계와 Owner Decision**
 
-- B2는 `finance_reconciler`의 대사 해소·환불 처분 기록과 `settlement_reviewer`의 판정을 분리한다. 내부로 이동한 `payment_reconciliation_open`의 원문은 감사 대상 상세 조회에서만 사용한다. `meeting_settlement_review`는 사건별 revision, 사유 코드, 감사, 재시도 계약을 갖춘 래퍼가 필요하다. 지급과 환불 집행은 Worker 경로에 둔다.
+- B2는 `finance_reconciler`의 검증된 대사 해소와 `settlement_reviewer`의 판정을 분리한다. 환불 집행은 Worker 전용이다.
 - B3는 `safety_reviewer`의 신고 심사와 `account_admin`의 제한·해제를 분리한다. 동일 사건의 심사자와 집행자를 대조하고, 증거 열람을 감사해야 한다.
 - B4는 `ops_readonly`의 마스킹된 backlog 조회와 기계 전용 Worker 실행·claim을 분리한다. 기존 `lifecycle_worker_backlog`는 Worker 드라이버용이다. 운영자 도구에는 Worker 실행 RPC를 전달하지 않는다.
-- 역할별 활성 행위·부여 대상, 관리자 위임·복수 역할·이중 승인, 업무 사유 코드, 신고·제재 정책, 감사 보존과 파기, Worker 키 분리·호스팅·경보 기준은 Owner Decision으로 남긴다. 승인 전 업무 권한은 비어 있으며 기존 Worker 키는 서버에서만 다룬다.
+- 실제 권한 활성화와 부여 대상, 관리자 위임, 신고·제재 정책, 감사 파기, Worker 키 분리·호스팅·경보 기준은 별도 Owner Decision으로 남긴다.
+
+## S4-B2 금융 대사와 출석·정산 심사 (.039~.040) — Muse 연동 계약
+
+서버 전용 `financeOperation(config, token, request)`가 B1과 같은 사용자 JWT로 `operator_session_proof(p_request)`를 호출한 뒤 `ops_finance(p_proof, p_request)`에 같은 JSON을 전달한다. 콘솔은 서버에 사용자 세션과 요청만 전달한다. 증명과 서비스 키는 서버에서 처리한다. 실제 aal2 세션, 검증된 MFA, 활성 역할과 업무 권한을 실행 시 확인한다. 역할은 한 명당 하나다. 업무 권한은 기본적으로 비어 있으며, 테스트에서만 합성 계정에 임시 부여한다.
+
+| 역할 | action | operation | reasonCode |
+| --- | --- | --- | --- |
+| finance_reconciler | reconciliation.view | list, detail | detail은 case_viewed |
+| finance_reconciler | reconciliation.resolve | resolve | pg_match, 기한 초과 경보는 overdue_acknowledged |
+| settlement_reviewer | settlement.view | list, detail | detail은 case_viewed |
+| settlement_reviewer | settlement.review | acknowledge_overdue | overdue_acknowledged |
+| settlement_reviewer | settlement.review | review | attendance_confirmed, excusing_evidence, fault_evidence |
+
+**요청과 응답**
+
+- 목록 요청은 `{action, operation:"list", afterId:null}`이다. 응답은 `{items, nextAfterId}`다. UUID 오름차순 최대 50건이며 다음 요청에 `nextAfterId`를 전달한다. null이면 마지막 페이지다. 각 항목은 `targetId, status, cause, createdAt, ageSeconds, revision, actions`와 정산의 `reviewDeadlineAt`을 담는다. 시간은 ISO 8601, 경과 시간은 초, 금액은 정수 KRW다. 조회 전용 권한의 actions는 빈 배열이다.
+- 상세·처분 요청은 `{action, operation, targetId, expectedRevision, idempotencyKey, participantId, reasonCode}`다. ID와 키는 소문자 UUID다. `expectedRevision`은 목록 또는 최신 상세의 양의 정수 revision이다. `participantId`는 review에서만 상세의 사건별 식별자를 쓰고 나머지는 null이다. 추가 필드는 거절한다.
+- 대사 상세는 목록 항목에 `obligationStatus`와 `payments[]`를 더한다. 결제는 `status, amountKrw, currency, refunds[]`, 환불은 `status, amountKrw`다. 거래 연결이 없는 경우 의무 상태는 null이고 결제 배열은 비어 있다.
+- 정산 상세는 `disputeDeadlineAt, participants[]`를 더한다. 참여자는 `participantId, canReview, faultPending, canConfirmFault, amountKrw, obligationStatus, payments[], lines[], evidence[], adjudications[]`를 담는다. 정산 항목은 `kind, amountKrw`, 증거는 `kind, result, at`, 판정 이력은 `status, basis, provisional, at`다. 이의제기는 disputed 판정과 구조화된 증거로 표시한다. 진술 원문, 좌표, 계정 ID, 외부 참조 및 인증정보는 제외한다.
+- 상세 조회마다 새 키를 써서 `viewed`를 감사한다. 처분 응답은 `{result:"applied"|"proposed", revision}`이다. 응답 유실 시 동일 요청과 키로 새 증명을 발급받아 재시도한다. 감사·판정·환불 예약은 한 트랜잭션이다. 동일 운영자·action·사건·키에 다른 요청 또는 상세 키 재사용은 409 `IDEMPOTENCY_CONFLICT`다. 409 `STATE_CONFLICT`는 최신 상태를 다시 조회한다. 403 `FORBIDDEN`은 세션·권한·대상·증명 오류, 422 `VALIDATION_FAILED`는 요청 형식 오류다. 서버는 전송 실패를 `OPERATOR_TRANSPORT_FAILED`, 기타 실패를 `OPERATOR_CHANGE_FAILED`로 반환한다.
+
+**상태와 처리**
+
+- 대사 목록은 open만 반환한다. `resolve`는 동일 거래에 대한 기존 ingest 결과와 내부 상태가 일치할 때 사건만 resolved로 전환한다. 출처가 불명확한 거래, 금액 불일치, 환불 충돌, 영구 실패는 수동 검토 대기다. `settlement_review_overdue` 해소에는 기한 확인과 미판정 보류 건 해소가 모두 필요하다.
+- 정산 목록은 held_external_review 사건을 표시한다. 상태는 `dispute_window`, `pending_review`, `overdue`, `overdue_acknowledged`, `held_external_review`이며 상세는 closed도 반환할 수 있다. 기한 확인은 판정과 독립적이다. 이의 기간 종료 후 보류 중인 미판정 참여자만 심사할 수 있다. 출석·면책은 1인이 확정하고 기존 환불 예약을 사용한다. 귀책은 첫 심사자가 proposed를 받고 다른 활성 심사자가 같은 참여자와 최신 revision으로 확정한다. 증거·금융 상태·사건 revision이 바뀌거나 제안자 권한이 회수되면 새 제안이 필요하다. 귀책 금액은 보류되며 실제 몰수·지급은 차단된다.
+- `lookupPaymentEvent`는 서버의 원래 intent 키와 거래 참조로 결과를 대조하고 기존 `payment_provider_event_ingest`에 사용할 이벤트만 생성한다. 환불 Worker는 원래 키와 거래 조건으로 결과를 조회하고 확인된 미집행 건만 같은 키로 요청한다. 불명·불일치·영구 실패의 임의 재집행, 수동 환불 기록, 재판정, 상각과 포기는 금지한다. 기존 증거와 감사 이력은 보존한다. 실제 PG는 별도 승인 대상이다.
+- `local.sh upgrade-sprint4-b2`는 .038에서 금융 이력과 기본 비활성 권한을 검사한다. `local.sh test`는 결제·Meeting 합성 사건을 만든 뒤 실제 Auth, PostgREST 및 fake Worker로 운영자 경로를 검증한다.
 
 ## Reservation worker
 

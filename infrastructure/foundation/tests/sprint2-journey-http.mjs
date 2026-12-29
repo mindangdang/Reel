@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {FakePaymentProvider} from '../payment-provider.ts';
+import {FakePaymentProvider, lookupPaymentEvent} from '../payment-provider.ts';
 import {admin, base, key, makeAccount, ok, rawRequest, rpc, runJourney, sql}
   from './sprint1-http.mjs';
 import {assertRefundLines, shiftMeeting} from './sprint2-fixtures.mjs';
@@ -95,11 +95,10 @@ async function meetingJourney({A, B, C, D, appId}, extend) {
     });
     // The provider committed but its response was lost. Recover by the
     // original key without creating a second charge.
-    const lookup = await provider.getByIdempotencyKey(intent.intentId);
-    assert.equal(lookup.status, 'approved');
-    const providerRef = lookup.providerPaymentRef;
+    const event = await lookupPaymentEvent(provider, intent.intentId);
+    assert.equal(event.eventType, 'payment.approved');
+    const providerRef = event.payload.providerPaymentRef;
     provider.bindIntent(providerRef, intent.intentId);
-    const event = provider.paymentEvent(providerRef);
     const body = {p_provider: event.provider, p_event_id: event.eventId,
       p_event_type: event.eventType, p_payload: event.payload};
     const ingest = async () => ok(await service('payment_provider_event_ingest',
@@ -110,8 +109,9 @@ async function meetingJourney({A, B, C, D, appId}, extend) {
       assert.equal(lost.status, 200);
       await lost.body.cancel();
       assert.equal((await ingest()).duplicate, true);
+      const webhook = provider.paymentEvent(providerRef);
       const redelivered = await ok(await service('payment_provider_event_ingest',
-        {...body, p_event_id: key()}), 'new event for the same charge');
+        {...body, p_event_id: webhook.eventId, p_payload: webhook.payload}), 'new event for the same charge');
       assert.equal(redelivered.resultCode, 'provider_payment_duplicate');
       for (const outcome of ['failed', 'unknown']) {
         const stale = await ok(await service('payment_provider_event_ingest', {

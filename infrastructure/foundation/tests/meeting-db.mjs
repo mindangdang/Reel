@@ -1028,4 +1028,20 @@ check('grants: meeting auth-only, settlement review internal only', () => {
     'SELECT')`), false);
 });
 
+// Leave a real disputed case for the authenticated operator HTTP suite.
+check('overdue review fixture retains attendance evidence and held obligations', () => {
+  const fixture = confirmedMeeting();
+  shiftMeeting(fixture.appId, -3 * hour, -hour);
+  workerRunMeeting();
+  mCall(fixture.home.a, 'meeting_dispute_file',
+    `${uuid(fixture.appId)}, 'synthetic-dispute', ${uuid(randomUUID())}`);
+  sql(`update reel_private.settlement_case set
+    dispute_deadline_at=clock_timestamp()-interval '6 days',
+    review_deadline_at=clock_timestamp()-interval '1 day'
+    where application_id=${uuid(fixture.appId)}`);
+  workerRunMeeting();
+  assert.equal(scalar(`select count(*) from reel_private.payment_obligation
+    where application_id=${uuid(fixture.appId)} and status='held'`), '4');
+});
+
 console.log(`meeting-db PASS (${passed} checks)`);

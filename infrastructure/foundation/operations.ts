@@ -13,10 +13,26 @@ export type OperatorChange = {
   | {action: 'registry.activate'; role: null; reasonCode: 'access_restored'}
 );
 
-export async function changeOperator(
-  config: {url: string; publicKey: string; serviceKey: string},
+type OperatorTransport = {url: string; publicKey: string; serviceKey: string};
+type ViewAction = 'settlement.view' | 'reconciliation.view';
+type FinancialTarget = {targetId: string; expectedRevision: number; idempotencyKey: string};
+export type FinanceRequest =
+  | {action: ViewAction; operation: 'list'; afterId: string | null}
+  | FinancialTarget & (
+    | {action: ViewAction; operation: 'detail'; participantId: null; reasonCode: 'case_viewed'}
+    | {action: 'settlement.review'; operation: 'review'; participantId: string;
+       reasonCode: 'attendance_confirmed' | 'excusing_evidence' | 'fault_evidence'}
+    | {action: 'settlement.review'; operation: 'acknowledge_overdue'; participantId: null;
+       reasonCode: 'overdue_acknowledged'}
+    | {action: 'reconciliation.resolve'; operation: 'resolve'; participantId: null;
+       reasonCode: 'pg_match' | 'overdue_acknowledged'}
+  );
+
+async function authorizedRpc(
+  config: OperatorTransport,
   token: string,
-  request: OperatorChange,
+  endpoint: 'ops_operator_change' | 'ops_finance',
+  request: OperatorChange | FinanceRequest,
 ) {
   // Snapshot once. Both calls must cover exactly the same request.
   const body = JSON.stringify(request);
@@ -40,10 +56,26 @@ export async function changeOperator(
   };
   const proof = await rpc('operator_session_proof', config.publicKey, token, '{"p_request":' + body + '}');
   if (typeof proof !== 'string' || !/^[0-9a-f-]{36}$/.test(proof)) throw new Error('FORBIDDEN');
-  const result = await rpc('ops_operator_change', config.serviceKey, config.serviceKey,
+  return rpc(endpoint, config.serviceKey, config.serviceKey,
     '{"p_proof":' + JSON.stringify(proof) + ',"p_request":' + body + '}');
+}
+
+export async function changeOperator(config: OperatorTransport, token: string, request: OperatorChange) {
+  const result = await authorizedRpc(config, token, 'ops_operator_change', request);
   if (result?.result !== 'applied' || !Number.isSafeInteger(result.revision)) {
     throw new Error('OPERATOR_CHANGE_FAILED');
   }
   return {result: result.result, revision: result.revision};
+}
+
+export async function financeOperation(config: OperatorTransport, token: string, request: FinanceRequest) {
+  const result = await authorizedRpc(config, token, 'ops_finance', request);
+  if (request.operation === 'list' && Array.isArray(result?.items)) return result;
+  if (request.operation === 'detail' && result?.targetId === request.targetId &&
+      result.revision === request.expectedRevision) return result;
+  if (['review', 'resolve', 'acknowledge_overdue'].includes(request.operation) &&
+      ['proposed', 'applied'].includes(result?.result) && Number.isSafeInteger(result.revision)) {
+    return {result: result.result, revision: result.revision};
+  }
+  throw new Error('OPERATOR_CHANGE_FAILED');
 }
