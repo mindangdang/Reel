@@ -798,7 +798,8 @@ check('inbox: dispute and refund notices stay personal, settlement reaches parti
   mCall(N.home.a, 'meeting_dispute_file', dispute);
   assert.equal(inboxTypes(N.home.a).filter(e => e === 'dispute.filed').length, 1);
   for (const actor of actors) {
-    serviceCall(`public.meeting_settlement_review(
+    // Internal domain fixture. No API role may invoke the old review writer.
+    sql(`select reel_private.meeting_settlement_review(
       ${uuid(N.appId)}, ${uuid(actor.id)}, 'absent_excused')`);
   }
   assert.ok(inboxTypes(N.home.a).includes('dispute.resolved'));

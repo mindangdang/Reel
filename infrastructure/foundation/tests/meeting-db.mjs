@@ -700,7 +700,7 @@ check('dispute 48h, operator review, no payout line', () => {
   // Operator review: excused refunds, fault stays held with a
   // forfeit record only -- no payout line can exist.
   const review = (accountId, verdict) => JSON.parse(scalar(
-    `select public.meeting_settlement_review(
+    `select reel_private.meeting_settlement_review(
        ${uuid(A.appId)}, ${uuid(accountId)}, '${verdict}')`)).data;
   assert.equal(review(A.home.b.id, 'absent_excused')
     .settlementStatus, 'held_external_review');
@@ -977,18 +977,18 @@ check('chat close race: no message commits at/after close', () => {
       and m.created_at >= mt.chat_closes_at`), '0');
 });
 
-check('grants: meeting auth-only, operator service-only', () => {
+check('grants: meeting auth-only, settlement review internal only', () => {
   const priv = (role, fn) => bool(
     `select has_function_privilege('${role}', '${fn}', 'EXECUTE')`);
   assert.equal(priv('authenticated',
     'public.meeting_question_send(uuid,text,text,uuid)'), true);
   assert.equal(priv('authenticated',
     'public.meeting_worker_run(integer)'), false);
-  assert.equal(priv('authenticated',
-    'public.meeting_settlement_review(uuid,uuid,text)'), false);
+  assert.equal(bool("select to_regprocedure('public.meeting_settlement_review(uuid,uuid,text)') is null"), true);
   assert.equal(priv('service_role',
     'public.meeting_worker_run(integer)'), true);
   for (const role of ['anon', 'authenticated', 'service_role']) {
+    assert.equal(priv(role, 'reel_private.meeting_settlement_review(uuid,uuid,text)'), false);
     assert.equal(priv(role, 'public.lifecycle_worker_backlog()'), role === 'service_role');
     assert.equal(priv(role, 'reel_private.record_settlement_refunds(uuid)'), false);
   }

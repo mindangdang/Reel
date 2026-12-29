@@ -59,6 +59,25 @@ the Backend foundation workflow.
 `pgcrypto` is the sole added extension; verify its installed version with
 `select extversion from pg_extension where extname='pgcrypto';` on the local DB.
 
+## S4-B1 운영자 인가와 감사 (.038)
+
+Foundation의 `reel_private`에만 적용한다. [운영 제안 §2.6~2.7](../../docs/migration/product-policy-delta/p0-b/19-sprint35-operations-contract-proposal.md)은 권한 범위의 상한으로 사용한다. `local.sh upgrade-sprint4-b1`은 .037의 기존 인증 연결을 유지하면서 운영자·권한·감사 초기 상태와 기존 심사 경로 차단을 확인한다.
+
+**수동 등록과 회수** — 초기 상태는 운영자와 업무 권한 모두 비어 있다. 승인된 별도 운영자 Auth 계정만 DB 소유자가 `reel_private.operator_enroll(auth_user_id, registry_admin, idempotency_key)`로 등록한다. 두 번째 인자는 명시적 관리 권한 승인 여부다. 반환값은 사용자 계정과 별개인 운영자 UUID다. 수동 등록과 `operator_revoke_admin(operator_id, idempotency_key)`은 DB 로그인 주체를 기록한다. 관리자끼리의 권한 변경과 자기 권한 변경은 거부한다. 업무 역할 부여는 승인된 역할·행위 쌍을 후속 migration으로 등록한 뒤에만 가능하다.
+
+**호출 계약** — 서버 전용 `operations.ts`는 동일 요청으로 먼저 사용자 JWT를 전달해 `operator_session_proof`를 발급받고, 이어서 `service_role`로 `ops_operator_change`를 호출한다. 토큰·증명·키는 로그에 남기지 않는다. 증명은 요청 해시, 세션, 운영자 revision에 묶이며 최대 30초 또는 JWT 만료까지 유효하다. 발급과 실행 모두 활성 상태, 실시간 세션, 확인된 MFA factor와 aal2, 역할을 검사한다. 실행 시 운영자와 대상을 UUID 순서로 잠근다.
+
+- 요청 필드는 `action`, `targetId`, `expectedRevision`, `idempotencyKey`, `role`, `reasonCode`다. `registry.grant/revoke`는 역할이 필수이고 `registry.suspend/activate`는 역할이 null이다. 정지는 역할을 보존하며 재활성화는 명시적으로 호출한다. 사유 코드는 접근 변경 이벤트에만 한정한다.
+- 재시도는 새 증명으로 같은 요청을 전달한다. 인가 후 감사 행을 영수증으로 조회한다. 동일 범위에서 다른 요청은 `IDEMPOTENCY_CONFLICT`, 새로운 키의 revision 불일치는 `STATE_CONFLICT`다. 권한 부족과 대상 부재는 `FORBIDDEN`이다.
+- 신규 RPC는 고정 action으로 `operator_authorize` → `operator_replay` → 대상 잠금·CAS → 변경 → `operator_audit`를 한 트랜잭션에서 호출한다. 감사 행은 원본 입력·본문·토큰 대신 제한된 코드, 불투명 ID, revision, 요청 해시, 결과만 저장한다. 민감 조회는 매번 새 키로 `viewed`를 기록해야 한다.
+
+**후속 경계와 Owner Decision**
+
+- B2는 `finance_reconciler`의 대사 해소·환불 처분 기록과 `settlement_reviewer`의 판정을 분리한다. 내부로 이동한 `payment_reconciliation_open`의 원문은 감사 대상 상세 조회에서만 사용한다. `meeting_settlement_review`는 사건별 revision, 사유 코드, 감사, 재시도 계약을 갖춘 래퍼가 필요하다. 지급과 환불 집행은 Worker 경로에 둔다.
+- B3는 `safety_reviewer`의 신고 심사와 `account_admin`의 제한·해제를 분리한다. 동일 사건의 심사자와 집행자를 대조하고, 증거 열람을 감사해야 한다.
+- B4는 `ops_readonly`의 마스킹된 backlog 조회와 기계 전용 Worker 실행·claim을 분리한다. 기존 `lifecycle_worker_backlog`는 Worker 드라이버용이다. 운영자 도구에는 Worker 실행 RPC를 전달하지 않는다.
+- 역할별 활성 행위·부여 대상, 관리자 위임·복수 역할·이중 승인, 업무 사유 코드, 신고·제재 정책, 감사 보존과 파기, Worker 키 분리·호스팅·경보 기준은 Owner Decision으로 남긴다. 승인 전 업무 권한은 비어 있으며 기존 Worker 키는 서버에서만 다룬다.
+
 ## Reservation worker
 
 Sprint 1 expiry/promotion materialization is driven by
