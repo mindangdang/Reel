@@ -28,11 +28,62 @@ export type FinanceRequest =
        reasonCode: 'pg_match' | 'overdue_acknowledged'}
   );
 
+export type WorkerStatusRequest = {
+  action: 'worker.backlog';
+  operation: 'status';
+};
+
+export type WorkerStageResult = {
+  status: 'succeeded' | 'failed' | 'timed_out' | 'busy' | 'deferred';
+  counts: Record<string, number>;
+};
+
+export type WorkerInstanceStatus = {
+  instanceId: string;
+  state: 'running' | 'finished';
+  lastStartedAt: string;
+  lastFinishedAt: string | null;
+  lastSuccessAt: string | null;
+  lastOutcome: 'succeeded' | 'partial_failure' | 'failed' | null;
+  lastDurationMs: number | null;
+  stages: Record<string, WorkerStageResult>;
+  failures: string[];
+  startedAgeSeconds: number;
+  finishedAgeSeconds: number | null;
+  successAgeSeconds: number | null;
+};
+
+export type BacklogArea = {
+  waiting: number | null;
+  overdue: number | null;
+  oldestWaitingAgeSeconds: number | null;
+  oldestOverdueAgeSeconds: number | null;
+  [extra: string]: unknown;
+};
+
+export type WorkerStatus = {
+  generatedAt: string;
+  workers: Array<{
+    kind: 'lifecycle' | 'reservation';
+    cadenceSeconds: number;
+    state: 'never_run' | 'running' | 'finished';
+    instanceCount: number;
+    latestStartedAt: string | null;
+    latestFinishedAt: string | null;
+    latestSuccessAt: string | null;
+    startedAgeSeconds: number | null;
+    finishedAgeSeconds: number | null;
+    successAgeSeconds: number | null;
+    instances: WorkerInstanceStatus[];
+  }>;
+  backlog: {areas: Record<string, BacklogArea>};
+};
+
 async function authorizedRpc(
   config: OperatorTransport,
   token: string,
-  endpoint: 'ops_operator_change' | 'ops_finance',
-  request: OperatorChange | FinanceRequest,
+  endpoint: 'ops_operator_change' | 'ops_finance' | 'ops_worker_status',
+  request: OperatorChange | FinanceRequest | WorkerStatusRequest,
 ) {
   // Snapshot once. Both calls must cover exactly the same request.
   const body = JSON.stringify(request);
@@ -78,4 +129,35 @@ export async function financeOperation(config: OperatorTransport, token: string,
     return {result: result.result, revision: result.revision};
   }
   throw new Error('OPERATOR_CHANGE_FAILED');
+}
+
+// Masked aggregate read for the operator console (S4-B4). Requires
+// the ops_readonly 'worker.backlog' permission to be activated by an
+// Owner Decision; until then every call is FORBIDDEN. Ages and
+// cadence are facts for the console/alerting layer to judge; no
+// staleness threshold is baked in here.
+export async function workerStatus(
+  config: OperatorTransport, token: string,
+): Promise<WorkerStatus> {
+  const request: WorkerStatusRequest = {
+    action: 'worker.backlog', operation: 'status',
+  };
+  let result;
+  try {
+    result = await authorizedRpc(config, token, 'ops_worker_status', request);
+  } catch (error) {
+    if (error instanceof Error
+        && ['FORBIDDEN', 'VALIDATION_FAILED',
+            'OPERATOR_TRANSPORT_FAILED'].includes(error.message)) {
+      throw error;
+    }
+    throw new Error('OPERATOR_QUERY_FAILED');
+  }
+  if (typeof result?.generatedAt !== 'string'
+      || !Array.isArray(result.workers)
+      || typeof result.backlog?.areas !== 'object'
+      || result.backlog.areas === null) {
+    throw new Error('OPERATOR_QUERY_FAILED');
+  }
+  return result as WorkerStatus;
 }
