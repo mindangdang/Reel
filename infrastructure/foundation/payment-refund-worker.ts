@@ -7,9 +7,8 @@
 //     payment_provider_event_ingest(refund.<outcome> event)
 //
 // Crash safety comes from the server lease plus provider
-// idempotency: a reclaimed refund re-calls refund() with the
-// same idempotency key, so the provider returns the original
-// result instead of refunding twice (P0-B 04 F10/F12). An
+// idempotency. Look up the original result before submitting
+// the same key on confirmed absence (P0-B 04 F10/F12). An
 // 'unknown' outcome is ingested as refund.unknown and never
 // retried by this driver; reconciliation owns it.
 
@@ -81,12 +80,14 @@ export async function runRefundWorkerOnce(
   for (const refund of refunds) {
     if (options.deadlineMs !== undefined && performance.now() >= options.deadlineMs) break;
     try {
-      const result = await provider.refund({
+      const request = {
         providerPaymentRef: refund.providerPaymentRef,
         amountKrw: refund.amountKrw,
         currency: refund.currency,
         idempotencyKey: refund.idempotencyKey,
-      });
+      };
+      const result = await provider.getRefundByIdempotencyKey(request)
+        ?? await provider.refund(request);
       provider.bindRefund?.(result.providerRefundRef,
                             refund.refundId);
       const event = provider.refundEvent

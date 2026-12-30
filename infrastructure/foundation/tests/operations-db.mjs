@@ -70,13 +70,22 @@ for (const role of ['anon', 'authenticated', 'service_role']) {
   assert.equal(sql(`select not has_schema_privilege('${role}', 'reel_private','usage')
     and not exists (select from pg_class c join pg_namespace n on n.oid=c.relnamespace
       where n.nspname='reel_private' and c.relname in ('operator_account','operator_permission',
-        'operator_proof','operator_role','audit_log')
+        'operator_proof','operator_role','audit_log','fault_proposal',
+        'settlement_review_policy')
       and (not c.relrowsecurity or has_table_privilege('${role}', c.oid,'select,insert,update,delete,truncate')))
     and not exists (select from pg_proc p join pg_namespace n on n.oid=p.pronamespace
       where n.nspname='reel_private' and (p.proname like 'operator_%'
-        or p.proname in ('meeting_settlement_review','payment_reconciliation_open'))
+        or p.proname in ('meeting_settlement_review','payment_reconciliation_open',
+          'advance_financial_case_revision','touch_financial_cases','touch_overdue_review',
+          'prevent_duplicate_review','review_financial_case','reconciliation_verified',
+          'finance_queue','settlement_detail','reconciliation_detail',
+          'overdue_acknowledgeable','fault_proposal_valid',
+          'settlement_review_policy_changed'))
       and has_function_privilege('${role}', p.oid, 'execute'))`), 't');
+  assert.equal(sql(`select has_function_privilege('${role}', 'public.ops_finance(uuid,jsonb)', 'execute')`),
+    role === 'service_role' ? 't' : 'f');
 }
+code("insert into reel_private.operator_permission values ('finance_reconciler','refund.record')", '23514');
 const grant = request('grant', 0, 'safety_reviewer');
 code(run(grant), 'PT403'); // No approved policy.
 code(run({...grant, role: 'registry_admin'}), 'PT403');

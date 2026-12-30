@@ -641,6 +641,9 @@ check('interest window, mutual, after accept, friendship', () => {
     /PT409:AFTER_NOT_ELIGIBLE/);
 });
 
+const caseRevision = appId => BigInt(scalar(`select revision from reel_private.settlement_case
+  where application_id = ${uuid(appId)}`));
+
 check('worker completes, settles attendees, holds fault candidates', () => {
   // Unanswered question expires at completion.
   mCall(A.away.a, 'meeting_question_send',
@@ -671,9 +674,13 @@ check('worker completes, settles attendees, holds fault candidates', () => {
                'equal_split_victim_team');
   assert.ok(status.settlement.disputeDeadlineAt);
   assert.ok(status.settlement.reviewDeadlineAt);
+  const beforeClaim = caseRevision(A.appId);
   for (const refund of claimRefunds()
       .filter(r => r.reasonCode === 'attendance_refund')) {
+    const beforeIngest = caseRevision(A.appId);
+    assert.ok(beforeIngest > beforeClaim);
     settleRefund(refund);
+    assert.ok(caseRevision(A.appId) > beforeIngest);
   }
   assert.equal(obligationState(A.appId, A.home.a.id), 'refunded');
   // Chat stays readable for 7 days after close.
@@ -684,11 +691,18 @@ check('worker completes, settles attendees, holds fault candidates', () => {
 });
 
 check('dispute 48h, operator review, no payout line', () => {
+  const beforeDispute = caseRevision(A.appId);
   const disputed = mCall(A.home.b, 'meeting_dispute_file',
     `${uuid(A.appId)}, '배터리가 나갔어요', ${uuid(randomUUID())}`);
   const mine = disputed.attendance.participants
     .find(p => p.ref === 'me');
   assert.equal(mine.adjudication.status, 'disputed');
+  assert.ok(caseRevision(A.appId) > beforeDispute);
+  // A second statement adds evidence without changing the disputed verdict.
+  const beforeEvidence = caseRevision(A.appId);
+  mCall(A.home.b, 'meeting_dispute_file',
+    `${uuid(A.appId)}, '추가 진술', ${uuid(randomUUID())}`);
+  assert.ok(caseRevision(A.appId) > beforeEvidence);
   // Past the 48h deadline a dispute is closed.
   sql(`update reel_private.settlement_case
        set dispute_deadline_at = clock_timestamp()
@@ -715,6 +729,10 @@ check('dispute 48h, operator review, no payout line', () => {
   assert.equal(fault.victimDistribution,
                'equal_split_victim_team');
   assert.equal(obligationState(A.appId, A.away.a.id), 'held');
+  const afterFault = caseRevision(A.appId);
+  assert.throws(() => review(A.away.a.id, 'absent_fault'), /SQLSTATE=PT409/);
+  assert.throws(() => review(A.away.a.id, 'attended'), /SQLSTATE=PT409/);
+  assert.equal(caseRevision(A.appId), afterFault);
   assert.equal(scalar(`select count(*) from
     reel_private.settlement_line l
     join reel_private.settlement_case c
@@ -831,8 +849,17 @@ check('worker isolates a broken meeting and escalates overdue review once', () =
     select public.lifecycle_worker_backlog()->'data'->>'overdueReviews';
     select public.meeting_worker_run(50)->'data'->>'reviewEscalated';
     select public.meeting_worker_run(50)->'data'->>'reviewEscalated';
+    select r.revision from reel_private.reconciliation_case r
+      join reel_private.settlement_case c on r.dedupe_key = 'settlement-review-overdue:' || c.id::text
+      where c.application_id = ${uuid(C.appId)};
+    update reel_private.settlement_case set updated_at = clock_timestamp()
+      where application_id = ${uuid(C.appId)};
+    select r.revision from reel_private.reconciliation_case r
+      join reel_private.settlement_case c on r.dedupe_key = 'settlement-review-overdue:' || c.id::text
+      where c.application_id = ${uuid(C.appId)};
     rollback`).split('\n');
-  const [run, status, overdue, escalated, again] = result;
+  const [run, status, overdue, escalated, again, before, after] = result;
+  assert.equal(BigInt(after), BigInt(before) + 1n);
   assert.equal(JSON.parse(run).failed, 1);
   assert.equal(status, 'completed');
   assert.ok(Number(overdue) >= 1);
@@ -999,6 +1026,44 @@ check('grants: meeting auth-only, settlement review internal only', () => {
   assert.equal(bool(`select has_table_privilege(
     'authenticated', 'reel_private.attendance_evidence',
     'SELECT')`), false);
+});
+
+// Leave a real disputed case for the authenticated operator HTTP suite.
+check('overdue review fixture retains attendance evidence and held obligations', () => {
+  const fixture = confirmedMeeting();
+  shiftMeeting(fixture.appId, -3 * hour, -hour);
+  workerRunMeeting();
+  mCall(fixture.home.a, 'meeting_dispute_file',
+    `${uuid(fixture.appId)}, 'synthetic-dispute', ${uuid(randomUUID())}`);
+  sql(`update reel_private.settlement_case set
+    dispute_deadline_at=clock_timestamp()-interval '6 days',
+    review_deadline_at=clock_timestamp()-interval '1 day'
+    where application_id=${uuid(fixture.appId)}`);
+  workerRunMeeting();
+  assert.equal(scalar(`select count(*) from reel_private.payment_obligation
+    where application_id=${uuid(fixture.appId)} and status='held'`), '4');
+});
+
+// Second overdue case, distinguished by an older review deadline: the
+// operator suite reviews everyone before acknowledging the overdue
+// alert, so the case closes first (D1 regression fixture).
+check('overdue review fixture for review-before-acknowledge ordering', () => {
+  const fixture = confirmedMeeting();
+  shiftMeeting(fixture.appId, -3 * hour, -hour);
+  workerRunMeeting();
+  mCall(fixture.home.a, 'meeting_dispute_file',
+    `${uuid(fixture.appId)}, 'synthetic-dispute-late-ack', ${uuid(randomUUID())}`);
+  sql(`update reel_private.settlement_case set
+    dispute_deadline_at=clock_timestamp()-interval '6 days',
+    review_deadline_at=clock_timestamp()-interval '2 days'
+    where application_id=${uuid(fixture.appId)}`);
+  workerRunMeeting();
+  assert.equal(scalar(`select count(*) from reel_private.payment_obligation
+    where application_id=${uuid(fixture.appId)} and status='held'`), '4');
+  assert.equal(scalar(`select count(*) from reel_private.reconciliation_case r
+    join reel_private.settlement_case c
+      on r.dedupe_key = 'settlement-review-overdue:' || c.id::text
+    where c.application_id=${uuid(fixture.appId)} and r.status='open'`), '1');
 });
 
 console.log(`meeting-db PASS (${passed} checks)`);

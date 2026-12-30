@@ -6,8 +6,12 @@
 // payloads, and worker outcome accounting.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {localFakeProvider} from '../local-fake-provider.mjs';
 import {
-  FakePaymentProvider, PAYMENT_AMOUNT_KRW,
+  FakePaymentProvider, PAYMENT_AMOUNT_KRW, lookupPaymentEvent,
 } from '../payment-provider.ts';
 import {runRefundWorkerOnce} from '../payment-refund-worker.ts';
 
@@ -36,12 +40,55 @@ test('fake approve: idempotent intent, event payload', async () => {
   assert.equal(await provider.getByIdempotencyKey('nope'), null);
 });
 
+test('payment recovery requires a consistent lookup and never submits another charge', async () => {
+  const provider = new FakePaymentProvider();
+  const lookup = () => lookupPaymentEvent(provider, 'intent-1');
+  assert.equal((await lookup()).eventType, 'payment.unknown');
+  await provider.createIntent({obligationId: 'obl-1', idempotencyKey: 'intent-1',
+    amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW'});
+  const approved = await lookup();
+  assert.equal(approved.eventType, 'payment.approved');
+  assert.deepEqual(await lookup(), approved);
+  const get = provider.getPayment.bind(provider);
+  provider.getPayment = async ref => ({...await get(ref), amountKrw: 1});
+  assert.equal((await lookup()).eventType, 'payment.unknown');
+  provider.getPayment = async () => { throw new Error('unavailable'); };
+  await assert.rejects(lookup(), /unavailable/);
+});
+
 test('fake rejects non-server amount', async () => {
   const provider = new FakePaymentProvider();
   await assert.rejects(provider.createIntent({
     obligationId: 'obl-1', idempotencyKey: 'key-x',
     amountKrw: 9000, currency: 'KRW',
   }), /server-derived/);
+});
+
+test('a lost response cannot rebind a charge or refund to a different transaction', async () => {
+  const provider = new FakePaymentProvider();
+  const request = {obligationId: 'obl-1', idempotencyKey: 'intent-1',
+    amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW'};
+  await provider.createIntent(request);
+  const charge = await provider.getByIdempotencyKey(request.idempotencyKey);
+  const ref = charge.providerPaymentRef;
+  assert.throws(() => provider.paymentEvent(ref), /unbound/);
+  provider.bindIntent(ref, 'intent-1');
+  const approved = provider.paymentEvent(ref);
+  await assert.rejects(provider.createIntent({...request, obligationId: 'obl-2'}), /IDEMPOTENCY_CONFLICT/);
+  await assert.rejects(provider.createIntent({...request, amountKrw: 1}), /server-derived/);
+  assert.throws(() => provider.bindIntent(ref, 'intent-2'), /IDEMPOTENCY_CONFLICT/);
+  assert.deepEqual(provider.paymentEvent(ref), approved);
+
+  const refund = {providerPaymentRef: ref, idempotencyKey: 'refund-key',
+    amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW'};
+  const {providerRefundRef} = await provider.refund(refund);
+  assert.throws(() => provider.refundEvent(providerRefundRef), /unbound/);
+  provider.bindRefund(providerRefundRef, 'refund-1');
+  const succeeded = provider.refundEvent(providerRefundRef);
+  await assert.rejects(provider.refund({...refund, providerPaymentRef: 'other'}), /IDEMPOTENCY_CONFLICT/);
+  await assert.rejects(provider.refund({...refund, currency: 'USD'}), /server-derived/);
+  assert.throws(() => provider.bindRefund(providerRefundRef, 'refund-2'), /IDEMPOTENCY_CONFLICT/);
+  assert.deepEqual(provider.refundEvent(providerRefundRef), succeeded);
 });
 
 test('fake decline and unknown outcomes', async () => {
@@ -140,6 +187,63 @@ test('refund worker validates limit and worker id', async () => {
     port, provider, {workerId: 'w', limit: 0}), /1\.\.500/);
   await assert.rejects(runRefundWorkerOnce(
     port, provider, {workerId: ''}), /1\.\.128/);
+});
+
+test('refund reclaim looks up a lost response and stops on unavailable or mismatched evidence', async () => {
+  const provider = new FakePaymentProvider();
+  const refund = {refundId: 'refund-1', providerPaymentRef: 'charge-1',
+    amountKrw: 10000, currency: 'KRW', idempotencyKey: 'key-1'};
+  const result = await provider.refund(refund);
+  const events = [];
+  const port = {
+    async claim() { return [refund]; },
+    async ingest(event) {
+      events.push(event);
+      return {resultCode: 'refund_succeeded'};
+    },
+  };
+  let calls = 0;
+  provider.refund = async () => {
+    calls++;
+    throw new Error('duplicate request');
+  };
+  const run = () => runRefundWorkerOnce(port, provider, {workerId: 'reclaim'});
+  assert.equal((await run()).succeeded, 1);
+  assert.equal(events[0].payload.providerRefundRef, result.providerRefundRef);
+  refund.providerPaymentRef = 'charge-2';
+  assert.equal((await run()).errors, 1);
+  provider.getRefundByIdempotencyKey = async () => { throw new Error('offline'); };
+  assert.equal((await run()).errors, 1);
+  assert.equal(events.length, 1);
+  assert.equal(calls, 0);
+});
+
+test('local provider restart preserves unknown and permanent outcomes without resubmission', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'reel-refund-test-'));
+  t.after(() => rmSync(directory, {recursive: true, force: true}));
+  for (const outcome of [{kind: 'unknown'}, {kind: 'fail', failureCode: 'account_closed'}]) {
+    const refund = {refundId: 'refund-' + outcome.kind, providerPaymentRef: 'charge-1',
+      amountKrw: 10000, currency: 'KRW', idempotencyKey: 'key-' + outcome.kind};
+    const provider = localFakeProvider(directory);
+    provider.queueRefundOutcome(outcome);
+    const lost = await provider.refund(refund);
+    const restarted = localFakeProvider(directory);
+    assert.deepEqual(await restarted.getRefundByIdempotencyKey(refund), lost);
+    await assert.rejects(localFakeProvider(directory).getRefundByIdempotencyKey(
+      {...refund, providerPaymentRef: 'other'}), /IDEMPOTENCY_CONFLICT/);
+    let submitted = 0;
+    restarted.refund = async () => { submitted++; throw new Error('duplicate'); };
+    const result = await runRefundWorkerOnce({
+      async claim() { return [refund]; },
+      async ingest(event) {
+        assert.equal(event.eventType, 'refund.' + lost.status);
+        assert.equal(event.payload.failureCode ?? null, lost.failureCode);
+        return {resultCode: 'refund_' + lost.status};
+      },
+    }, restarted, {workerId: 'restart'});
+    assert.equal(result[lost.status], 1);
+    assert.equal(submitted, 0);
+  }
 });
 
 test('refund reclaim after restart uses stable references and distinct event IDs', async () => {

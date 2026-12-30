@@ -338,11 +338,11 @@ const claimRefunds = (limit = 100, worker = 'pay-worker') =>
   JSON.parse(scalar(
     `select public.payment_refund_claim(${limit}, '${worker}', 60)`)
   ).data.refunds;
-const settleRefund = (refund, outcome = 'succeeded') => ingest(
+const settleRefund = (refund, outcome = 'succeeded', failureCode = 'account_closed') => ingest(
   'refund.' + outcome, {
     refundId: refund.refundId,
     providerRefundRef: 'fake-refund-' + randomUUID(),
-    failureCode: 'account_closed',
+    failureCode,
   });
 function payAll(home, away, applicationId) {
   approve(home.a, applicationId);
@@ -559,11 +559,16 @@ check('delayed approval refunded in full, no revival (decision 1)', () => {
     .filter(r => r.reasonCode === 'late_approval');
   assert.equal(lateRefund.length, 1);
   assert.equal(settleRefund(lateRefund[0], 'unknown').resultCode, 'refund_unknown');
+  const revision = () => BigInt(scalar(`select revision from reel_private.reconciliation_case
+    where dedupe_key = 'refund-unknown:' || ${uuid(lateRefund[0].refundId)}::text`));
+  const before = revision();
   assert.equal(settleRefund(lateRefund[0], 'failed').resultCode, 'refund_unknown');
+  assert.equal(revision(), before);
   assert.equal(claimRefunds().some(r =>
     r.providerPaymentId === lateRefund[0].providerPaymentId), false);
   assert.equal(settleRefund(lateRefund[0]).resultCode,
                'refund_succeeded');
+  assert.ok(revision() > before);
   assert.equal(obligationState(app2.applicationId, home2.b.id),
                'due');
 });
@@ -595,7 +600,7 @@ check('window expiry refunds paid and expires due',
       .filter(r => r.reasonCode === 'payment_window_expired');
     assert.equal(claimed.length, 1);
     // Refund failure reopens as a fresh row on the next claim.
-    assert.equal(settleRefund(claimed[0], 'failed').resultCode,
+    assert.equal(settleRefund(claimed[0], 'failed', 'temporary_unavailable').resultCode,
                  'refund_failed');
     const reclaimed = claimRefunds()
       .filter(r => r.reasonCode === 'payment_window_expired');
@@ -749,6 +754,12 @@ check('late success of failed attempt and approval of unknown retry', () => {
   assert.equal(duplicate.reasonCode, 'duplicate_approval');
   assert.equal(settleRefund(duplicate).resultCode, 'refund_succeeded');
   assert.equal(obligationState(app.applicationId, left.a.id), 'paid');
+  assert.equal(approveAttempt(retry).resultCode, 'duplicate_approval_refund_created');
+  const permanent = claimRefunds(1)[0];
+  assert.equal(settleRefund(permanent, 'failed').resultCode, 'refund_failed');
+  assert.equal(scalar(`select count(*) from reel_private.reconciliation_case
+    where status = 'open' and dedupe_key = 'refund-permanent:' || ${uuid(permanent.refundId)}::text`), '1');
+  assert.equal(claimRefunds().some(r => r.providerPaymentId === permanent.providerPaymentId), false);
 });
 
 check('grants: ingest/claim service-only, intent auth-only', () => {

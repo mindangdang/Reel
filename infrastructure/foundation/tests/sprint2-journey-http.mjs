@@ -3,13 +3,14 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {FakePaymentProvider} from '../payment-provider.ts';
+import {lookupPaymentEvent} from '../payment-provider.ts';
+import {localFakeProvider} from '../local-fake-provider.mjs';
 import {admin, base, key, makeAccount, ok, rawRequest, rpc, runJourney, sql}
   from './sprint1-http.mjs';
 import {assertRefundLines, shiftMeeting} from './sprint2-fixtures.mjs';
 
 const hour = 3600000;
-const provider = new FakePaymentProvider();
+const provider = localFakeProvider();
 const service = (name, body) => rawRequest('/rest/v1/rpc/' + name, admin,
   body, 'POST', 'application/json', admin);
 async function error(response, status, message) {
@@ -89,12 +90,16 @@ async function meetingJourney({A, B, C, D, appId}, extend) {
     assert.equal(intent.amountKrw, 10000);
     assert.equal(intent.currency, 'KRW');
     assert.equal(intent.provider, 'fake');
-    const {providerRef} = await provider.createIntent({
+    await provider.createIntent({
       obligationId: intent.obligationId, idempotencyKey: intent.intentId,
       amountKrw: intent.amountKrw, currency: intent.currency,
     });
+    // The provider committed but its response was lost. Recover by the
+    // original key without creating a second charge.
+    const event = await lookupPaymentEvent(provider, intent.intentId);
+    assert.equal(event.eventType, 'payment.approved');
+    const providerRef = event.payload.providerPaymentRef;
     provider.bindIntent(providerRef, intent.intentId);
-    const event = provider.paymentEvent(providerRef);
     const body = {p_provider: event.provider, p_event_id: event.eventId,
       p_event_type: event.eventType, p_payload: event.payload};
     const ingest = async () => ok(await service('payment_provider_event_ingest',
@@ -105,6 +110,18 @@ async function meetingJourney({A, B, C, D, appId}, extend) {
       assert.equal(lost.status, 200);
       await lost.body.cancel();
       assert.equal((await ingest()).duplicate, true);
+      const webhook = provider.paymentEvent(providerRef);
+      const redelivered = await ok(await service('payment_provider_event_ingest',
+        {...body, p_event_id: webhook.eventId, p_payload: webhook.payload}), 'new event for the same charge');
+      assert.equal(redelivered.resultCode, 'provider_payment_duplicate');
+      for (const outcome of ['failed', 'unknown']) {
+        const stale = await ok(await service('payment_provider_event_ingest', {
+          p_provider: 'fake', p_event_id: key(), p_event_type: 'payment.' + outcome,
+          p_payload: {intentId: firstIntent},
+        }), 'stale payment outcome');
+        assert.equal(stale.resultCode, 'intent_already_terminal');
+      }
+      assert.equal((await call(A, 'payment_status')).myIntent.status, 'succeeded');
       await error(await service('payment_provider_event_ingest', {
         ...body, p_payload: {...event.payload, amountKrw: 1},
       }), 422, 'IDEMPOTENCY_KEY_CONFLICT');
@@ -174,6 +191,7 @@ async function meetingJourney({A, B, C, D, appId}, extend) {
   const [refund] = claim.refunds;
   assert.equal(refund.reasonCode, 'late_approval');
   const {providerRefundRef} = await provider.refund(refund);
+  assert.equal((await provider.getRefund(providerRefundRef)).status, 'succeeded');
   assert.equal((await worker()).refund.claimed, 0);
   // A worker process can take more than a second to start on a loaded
   // host. Advance only the interrupted lease after verifying exclusion.
@@ -182,6 +200,13 @@ async function meetingJourney({A, B, C, D, appId}, extend) {
     where id = $1::uuid and status = 'processing' and claimed_by = 'interrupted'
       and claimed_until > clock_timestamp() returning id`, [refund.refundId]), refund.refundId);
   assert.equal((await worker()).refund.succeeded, 1);
+  for (const outcome of ['succeeded', 'unknown', 'failed']) {
+    const stale = await ok(await service('payment_provider_event_ingest', {
+      p_provider: 'fake', p_event_id: key(), p_event_type: 'refund.' + outcome,
+      p_payload: {refundId: refund.refundId, providerRefundRef},
+    }), 'redelivered refund outcome');
+    assert.equal(stale.resultCode, 'refund_already_succeeded');
+  }
   assert.equal(sql(`select count(*) from reel_private.payment_refund
     where id = $1::uuid and status = 'succeeded' and attempts = 2
       and provider_refund_ref = $2`, [refund.refundId, providerRefundRef]), '1');

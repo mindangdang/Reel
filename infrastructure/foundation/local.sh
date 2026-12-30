@@ -446,6 +446,67 @@ case "${1:-}" in
       delete from auth.users where id='b1111111-1111-4111-8111-111111111111'"
     echo "PASS S4-B1 .037 to .038 identity preservation and closed operator surface"
     ;;
+  upgrade-sprint4-b2)
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt)
+    "${cli[@]}" db reset --local --version 202612290038
+    node tests/sprint2-journey-db.mjs
+    "${pg[@]}" -c "select public.payment_provider_event_ingest('fake', 'upgrade-unknown',
+      'payment.approved', jsonb_build_object('intentId',gen_random_uuid()))" >/dev/null
+    snapshot="select md5(string_agg(t.row_data, ',' order by t.row_data)) from (
+      select to_jsonb(o)::text as row_data from reel_private.payment_obligation o
+      union all select to_jsonb(i)::text from reel_private.payment_intent i
+      union all select to_jsonb(p)::text from reel_private.provider_payment p
+      union all select to_jsonb(r)::text from reel_private.payment_refund r
+      union all select to_jsonb(l)::text from reel_private.settlement_line l
+      union all select (to_jsonb(c) - 'revision' - 'overdue_acknowledged_at')::text from reel_private.settlement_case c
+      union all select (to_jsonb(c) - 'revision')::text from reel_private.reconciliation_case c
+    ) t"
+    before=$("${pg[@]}" -c "$snapshot")
+    [[ -n "$before" ]]
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -c "$snapshot")" == "$before" ]]
+    [[ "$("${pg[@]}" -c "select exists (select from reel_private.settlement_case where revision=1)
+      and exists (select from reel_private.reconciliation_case where event_id='upgrade-unknown'
+        and status='open' and revision=1)
+      and not exists (select from reel_private.operator_permission)
+      and not exists (select from reel_private.audit_log)")" == t ]]
+    echo "PASS S4-B2 .038 upgrade, financial history and disabled permissions"
+    # .038-legal operator state (multiple roles, refund.record ceiling)
+    # must fail the .040 preflight explicitly, without deleting state.
+    # Owner resolution (revoke extra roles, remove the permission row)
+    # then lets the same upgrade succeed.
+    "${cli[@]}" db reset --local --version 202612290038
+    "${pg[@]}" -c "insert into auth.users(id) values ('b1111111-1111-4111-8111-111111111111');
+      insert into reel_private.operator_account(id, auth_user_id)
+        values ('b2222222-2222-4222-8222-222222222222','b1111111-1111-4111-8111-111111111111');
+      insert into reel_private.operator_role values
+        ('b2222222-2222-4222-8222-222222222222','settlement_reviewer'),
+        ('b2222222-2222-4222-8222-222222222222','finance_reconciler');
+      insert into reel_private.operator_permission values ('finance_reconciler','refund.record')"
+    if preflight_log=$("${cli[@]}" migration up --local 2>&1); then
+      echo "S4-B2 preflight unexpectedly accepted .038-legal multi-role state" >&2; exit 1
+    fi
+    [[ "$preflight_log" == *'S4-B2 upgrade preflight: 1 operator(s) hold multiple roles and 1 refund.record permission row(s) exist'* ]] || {
+      echo "S4-B2 preflight failure lacked the explicit resolution message with both counts" >&2; exit 1; }
+    # The failed migration must roll back and delete nothing.
+    [[ "$("${pg[@]}" -c "select count(*) from reel_private.operator_role
+      where operator_id='b2222222-2222-4222-8222-222222222222'")" == 2 ]]
+    [[ "$("${pg[@]}" -c "select count(*) from reel_private.operator_permission
+      where action='refund.record'")" == 1 ]]
+    [[ "$("${pg[@]}" -c "select to_regclass('reel_private.fault_proposal') is null")" == t ]]
+    "${pg[@]}" -c "delete from reel_private.operator_role
+        where operator_id='b2222222-2222-4222-8222-222222222222' and role_name='finance_reconciler';
+      delete from reel_private.operator_permission where action='refund.record'"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -c "select count(*) from reel_private.operator_role
+      where operator_id='b2222222-2222-4222-8222-222222222222'")" == 1 ]]
+    [[ "$("${pg[@]}" -c "select count(*) from pg_constraint
+      where conname in ('operator_single_role','no_manual_refund')")" == 2 ]]
+    echo "PASS S4-B2 .040 preflight rejects multi-role/refund.record state until Owner resolution"
+    # Isolate the committed fixture before the full suite.
+    "${cli[@]}" db reset --local --version 202612290038
+    "${cli[@]}" migration up --local
+    ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
@@ -457,14 +518,14 @@ case "${1:-}" in
     # the CI job timeout as steps accumulated, and each step's reset
     # already isolates it from the previous step's cleanup. `set -e`
     # stops at the first failing step and propagates its exit code.
-    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship upgrade-receipt-replay upgrade-receipt-replay-group-media upgrade-sprint35 upgrade-sprint4-b1; do
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship upgrade-receipt-replay upgrade-receipt-replay-group-media upgrade-sprint35 upgrade-sprint4-b1 upgrade-sprint4-b2; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
       echo "=== formation upgrade PASS: $step ==="
     done
     echo "=== formation upgrade full suite after final step ==="
     bash "$PWD/local.sh" test
-    echo "formation upgrades PASS (20/20)"
+    echo "formation upgrades PASS (21/21)"
     ;;
   stop) "${cli[@]}" stop ;;
   test)
@@ -579,6 +640,6 @@ case "${1:-}" in
     # at a stale offset if this runner is edited during a long test run.
     exec node tests/operations-http.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-sprint35|upgrade-sprint4-b1|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-sprint35|upgrade-sprint4-b1|upgrade-sprint4-b2|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 

@@ -5,7 +5,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {workerTransport} from './worker-transport.mjs';
 import {runReservationWorkerOnce} from './reservation-worker.ts';
 import {runRefundWorkerOnce} from './payment-refund-worker.ts';
-import {FakePaymentProvider} from './payment-provider.ts';
+import {localFakeProvider} from './local-fake-provider.mjs';
 
 const mode = process.argv[2] ?? '--once';
 const base = process.env.SUPABASE_URL?.replace(/\/$/, '');
@@ -19,7 +19,7 @@ if (!['--once', '--loop'].includes(mode) || process.argv.length > 3 ||
 const intervalMs = 30000;
 const limit = 20;
 const leaseSeconds = 60;
-const provider = new FakePaymentProvider();
+const provider = localFakeProvider();
 const controller = new AbortController();
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.once(signal, () => controller.abort());

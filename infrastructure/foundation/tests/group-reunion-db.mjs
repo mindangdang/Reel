@@ -1265,4 +1265,26 @@ await checkAsync031('concurrent Group workers, rollback and bounded retry', asyn
     where aggregate_id = ${uuid(proposal.proposalId)} and event_type = 'reunion.decided'`), '4');
 });
 
+// Leave a paid reunion held settlement for the operator HTTP suite:
+// no check-in evidence, so completion holds every obligation and the
+// overdue alert is escalated before the suite reviews it.
+check('paid reunion overdue held fixture for operator review', () => {
+  const {id} = paidReunion();
+  sql(`update reel_private.meeting set starts_at = now() - interval '3 hours',
+    ends_at = now() - interval '1 hour', chat_opens_at = now() - interval '9 hours',
+    chat_closes_at = now() - interval '1 hour' where reunion_proposal_id = ${uuid(id)}`);
+  groupWorker();
+  assert.equal(scalar(`select count(*) from reel_private.payment_obligation
+    where reunion_proposal_id = ${uuid(id)} and status = 'held'`), '4');
+  sql(`update reel_private.settlement_case set
+    dispute_deadline_at = clock_timestamp() - interval '6 days',
+    review_deadline_at = clock_timestamp() - interval '1 day'
+    where reunion_proposal_id = ${uuid(id)}`);
+  workerRunMeeting();
+  assert.equal(scalar(`select count(*) from reel_private.reconciliation_case r
+    join reel_private.settlement_case c
+      on r.dedupe_key = 'settlement-review-overdue:' || c.id::text
+    where c.reunion_proposal_id = ${uuid(id)} and r.status = 'open'`), '1');
+});
+
 console.log(`group-reunion-db: ${passed} checks passed`);
