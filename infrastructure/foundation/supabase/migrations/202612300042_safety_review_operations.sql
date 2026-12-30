@@ -9,11 +9,14 @@
 -- report.view/report.review and account_admin to
 -- account.restrict/account.lift, and one operator holds one role.
 --
--- OD-S4-04 is enforced per case, not only by role: the operator who
--- holds or decided a report cannot restrict its target for that
--- report, and an operator who restricted an account for a report
--- cannot later decide that report (role changes do not launder the
--- separation). A restriction with no related report is an independent
+-- OD-S4-04 is enforced per account, not only by role: an operator who
+-- viewed, held or decided any report against an account cannot
+-- restrict, lift or view the restriction of that account, and an
+-- operator who restricted or lifted an account cannot view, assign
+-- or decide reports against it (role changes do not launder the
+-- separation). A party to a case (reporter or target) never reviews
+-- it, and a reporter never enforces against their own report's
+-- target. A restriction with no related report is an independent
 -- account_admin action and records related_report_id null.
 --
 -- Lock order: operator account(s) -> safety_report -> account_guard
@@ -108,6 +111,38 @@ returns uuid language sql stable set search_path = '' as $$
   select i.account_id from reel_private.operator_account o
   join reel_private.auth_identity i on i.auth_user_id = o.auth_user_id
   where o.id = p_operator;
+$$;
+
+-- Review-side involvement with an account: holding, deciding,
+-- assigning, or audited detail viewing of any report against it.
+create function reel_private.operator_reviewed_account(
+  p_operator uuid, p_account uuid)
+returns boolean language sql stable set search_path = '' as $$
+  select exists (
+    select from reel_private.safety_report h
+    where h.target = p_account
+      and (h.assignee_operator_id = p_operator
+        or h.decided_by_operator_id = p_operator
+        or exists (select from reel_private.safety_report_assignment a
+             where a.report_id = h.id
+               and (a.from_operator_id = p_operator
+                 or a.to_operator_id = p_operator
+                 or a.assigned_by_operator_id = p_operator))
+        or exists (select from reel_private.audit_log v
+             where v.operator_id = p_operator
+               and v.action = 'report.view'
+               and v.target_kind = 'report' and v.target_id = h.id)));
+$$;
+
+-- Enforcement-side involvement: restricting or lifting the account.
+create function reel_private.operator_enforced_account(
+  p_operator uuid, p_account uuid)
+returns boolean language sql stable set search_path = '' as $$
+  select exists (
+    select from reel_private.account_restriction x
+    where x.account_id = p_account
+      and (x.restricted_by_operator_id = p_operator
+        or x.lifted_by_operator_id = p_operator));
 $$;
 
 create function public.ops_safety(p_proof uuid, p_request jsonb)
@@ -220,6 +255,15 @@ begin
   if r.revision <> v_expected then
     raise sqlstate 'PT409' using message = 'STATE_CONFLICT';
   end if;
+  -- A party never reviews their own case, and the enforcement side
+  -- never views, assigns or decides reports against the account it
+  -- restricted or lifted (OD-S4-04).
+  if reel_private.operator_own_account(v_actor.operator_id)
+       in (r.reporter, r.target)
+     or reel_private.operator_enforced_account(
+          v_actor.operator_id, r.target) then
+    raise sqlstate 'PT403' using message = 'FORBIDDEN';
+  end if;
 
   if v_op = 'detail' then
     v_detail := reel_private.safety_report_detail(r, v_can_act);
@@ -245,9 +289,7 @@ begin
         where role_name = 'safety_reviewer' and action = 'report.review')
        or reel_private.operator_own_account(v_assignee)
             in (r.reporter, r.target)
-       or exists (select from reel_private.account_restriction x
-        where x.account_id = r.target
-          and x.restricted_by_operator_id = v_assignee) then
+       or reel_private.operator_enforced_account(v_assignee, r.target) then
       raise sqlstate 'PT403' using message = 'FORBIDDEN';
     end if;
     v_audit_reason := case when r.state = 'submitted'
@@ -268,13 +310,6 @@ begin
       raise sqlstate 'PT409' using message = 'STATE_CONFLICT';
     end if;
     if r.assignee_operator_id <> v_actor.operator_id then
-      raise sqlstate 'PT403' using message = 'FORBIDDEN';
-    end if;
-    if reel_private.operator_own_account(v_actor.operator_id)
-         in (r.reporter, r.target)
-       or exists (select from reel_private.account_restriction x
-        where x.account_id = r.target
-          and x.restricted_by_operator_id = v_actor.operator_id) then
       raise sqlstate 'PT403' using message = 'FORBIDDEN';
     end if;
     v_audit_reason := 'report_' || v_decision;
@@ -394,7 +429,8 @@ begin
   -- fixed-term restriction returns its receipt even if the expiry
   -- instant has since passed.
   if v_op = 'restrict' and v_expires_at is not null
-     and v_expires_at <= clock_timestamp() then
+     and (v_expires_at <= clock_timestamp()
+       or v_expires_at = 'infinity'::timestamptz) then
     raise sqlstate 'PT422' using message = 'VALIDATION_FAILED';
   end if;
 
@@ -408,25 +444,20 @@ begin
       raise sqlstate 'PT409' using message = 'STATE_CONFLICT';
     end if;
   end if;
-  if v_op in ('restrict', 'lift') then
-    -- OD-S4-04 at account level: an operator who held or decided any
-    -- report against this account never enforces its restriction,
-    -- whether or not this request links that report. Independent
-    -- restriction stays available to a truly separate operator.
-    if reel_private.operator_own_account(v_actor.operator_id) = v_target
-       or (v_op = 'restrict' and exists (
-         select from reel_private.safety_report h
-         where h.target = v_target
-           and (h.assignee_operator_id = v_actor.operator_id
-             or h.decided_by_operator_id = v_actor.operator_id
-             or exists (select from reel_private.safety_report_assignment a
-                  where a.report_id = h.id
-                    and (a.from_operator_id = v_actor.operator_id
-                      or a.to_operator_id = v_actor.operator_id
-                      or a.assigned_by_operator_id
-                           = v_actor.operator_id))))) then
-      raise sqlstate 'PT403' using message = 'FORBIDDEN';
-    end if;
+  -- OD-S4-04 at account level, for status/restrict/lift alike: the
+  -- review side (viewed/held/decided/assigned any report against
+  -- this account), a reporter against this account, and the account
+  -- itself never enforce or inspect its restriction, whether or not
+  -- this request links that report. Independent restriction stays
+  -- available to a truly separate operator.
+  if reel_private.operator_own_account(v_actor.operator_id) = v_target
+     or reel_private.operator_reviewed_account(
+          v_actor.operator_id, v_target)
+     or exists (select from reel_private.safety_report h
+          where h.target = v_target
+            and h.reporter = reel_private.operator_own_account(
+                  v_actor.operator_id)) then
+    raise sqlstate 'PT403' using message = 'FORBIDDEN';
   end if;
 
   select access_revoked into v_revoked from reel_private.account_guard
@@ -549,10 +580,13 @@ begin
     raise sqlstate 'PT422' using message = 'VALIDATION_FAILED';
   end if;
   for v_id in
+    -- Account order matches the sorted guard locking of user paths,
+    -- so holding earlier guards while waiting for a later one cannot
+    -- cycle against a multi-guard user transaction.
     select id from reel_private.account_restriction
      where state = 'active' and expires_at is not null
        and expires_at <= clock_timestamp()
-     order by expires_at, id
+     order by account_id, expires_at, id
      limit p_limit
   loop
     select account_id into v_account

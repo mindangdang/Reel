@@ -84,6 +84,7 @@ select o.id, o.recipient, g.epoch, 'report', o.aggregate_id
 from reel_private.outbox o
 join reel_private.account_guard g
   on g.principal_id = o.recipient and not g.access_revoked
+  and g.epoch = o.recipient_epoch
 where o.event_type = 'safety.report.decided'
 on conflict do nothing;
 

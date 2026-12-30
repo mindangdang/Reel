@@ -87,6 +87,8 @@ for (const role of ['anon', 'authenticated', 'service_role']) {
       where n.nspname='reel_private'
         and p.proname in ('safety_report_summary','safety_report_detail',
           'safety_report_queue','account_restriction_summary',
+          'operator_own_account','operator_reviewed_account',
+          'operator_enforced_account',
           'safety_report_notice_project','reject_assignment_change')
         and has_function_privilege('${role}', p.oid, 'execute'))`), 't');
   for (const fn of ['public.ops_safety(uuid,jsonb)',
@@ -509,6 +511,108 @@ try {
       values ('safety_reviewer','report.review')`);
   }
   console.log('PASS S4-B3 DB: account-level separation, rejected anchor, superseded lift, expiry replay');
+  // OD-S4-04 counterexamples: party detail/assign, detail-then-
+  // restrict, enforcer assign/detail intervention, decider lift and
+  // status, reporter enforcement, infinity expiry.
+  function linkedOperator() {
+    const op = operator(); const acct = id();
+    sql(`insert into reel_private.account_guard(principal_id)
+           values ('${acct}');
+      insert into reel_private.user_account(id,registration_complete)
+        values ('${acct}',true);
+      insert into reel_private.auth_identity(auth_user_id,account_id)
+        values ('${op.user}','${acct}')`);
+    return {...op, acct};
+  }
+  function reportAgainst(reporterAcct, targetAcct) {
+    const rid = id();
+    sql(`insert into reel_private.safety_report(
+        id,reporter,target,reason_code,statement)
+      values ('${rid}','${reporterAcct}','${targetAcct}',
+        'harassment','counterexample')`);
+    return rid;
+  }
+  function switchRole(user, from, to) {
+    call('ops_operator_change', manager, {action: 'registry.revoke',
+      role: from, expectedRevision: 1, targetId: user.actor,
+      idempotencyKey: id(), reasonCode: 'access_revoked'});
+    grant(user, to, 2);
+  }
+  const partyOp = linkedOperator(); grant(partyOp, 'safety_reviewer');
+  const partyReport = reportAgainst(reporter.acct, partyOp.acct);
+  code(runAs('ops_safety', partyOp, {action: 'report.view',
+    operation: 'detail', targetId: partyReport, expectedRevision: 1,
+    idempotencyKey: id(), reasonCode: 'report_viewed'}), 'PT403');
+  code(runAs('ops_safety', partyOp, {action: 'report.review',
+    operation: 'assign', targetId: partyReport, expectedRevision: 1,
+    idempotencyKey: id(), assigneeId: revB.actor,
+    reasonCode: 'report_assignment'}), 'PT403');
+
+  const viewerOp = operator(); grant(viewerOp, 'safety_reviewer');
+  const viewedTarget = account();
+  const viewedReport = reportAgainst(reporter.acct, viewedTarget.acct);
+  safety(viewerOp, {action: 'report.view', operation: 'detail',
+    targetId: viewedReport, expectedRevision: 1, idempotencyKey: id(),
+    reasonCode: 'report_viewed'});
+  switchRole(viewerOp, 'safety_reviewer', 'account_admin');
+  code(runAs('ops_account', viewerOp, {action: 'account.restrict',
+    operation: 'restrict', targetId: viewedTarget.acct,
+    relatedReportId: null, expiresAt: null, idempotencyKey: id(),
+    reasonCode: 'policy_violation'}), 'PT403');
+
+  const enforcerOp = operator(); grant(enforcerOp, 'account_admin');
+  const enforcedTarget = account();
+  accountOp(enforcerOp, {action: 'account.restrict',
+    operation: 'restrict', targetId: enforcedTarget.acct,
+    relatedReportId: null, expiresAt: null, idempotencyKey: id(),
+    reasonCode: 'policy_violation'});
+  switchRole(enforcerOp, 'account_admin', 'safety_reviewer');
+  const enforcedReport = reportAgainst(reporter.acct, enforcedTarget.acct);
+  code(runAs('ops_safety', enforcerOp, {action: 'report.view',
+    operation: 'detail', targetId: enforcedReport, expectedRevision: 1,
+    idempotencyKey: id(), reasonCode: 'report_viewed'}), 'PT403');
+  code(runAs('ops_safety', enforcerOp, {action: 'report.review',
+    operation: 'assign', targetId: enforcedReport, expectedRevision: 1,
+    idempotencyKey: id(), assigneeId: revB.actor,
+    reasonCode: 'report_assignment'}), 'PT403');
+
+  const deciderOp = operator(); grant(deciderOp, 'safety_reviewer');
+  const decidedTarget = account();
+  const decidedReport = reportAgainst(reporter.acct, decidedTarget.acct);
+  safety(deciderOp, {action: 'report.review', operation: 'assign',
+    targetId: decidedReport, expectedRevision: 1, idempotencyKey: id(),
+    assigneeId: deciderOp.actor, reasonCode: 'report_assignment'});
+  safety(deciderOp, {action: 'report.review', operation: 'decide',
+    targetId: decidedReport, expectedRevision: 2, idempotencyKey: id(),
+    decision: 'resolved', reasonCode: 'evidence_confirmed'});
+  const decidedRestriction = accountOp(admin, {action: 'account.restrict',
+    operation: 'restrict', targetId: decidedTarget.acct,
+    relatedReportId: decidedReport, expiresAt: null,
+    idempotencyKey: id(), reasonCode: 'policy_violation'});
+  switchRole(deciderOp, 'safety_reviewer', 'account_admin');
+  code(runAs('ops_account', deciderOp, {action: 'account.lift',
+    operation: 'status', targetId: decidedTarget.acct,
+    idempotencyKey: id(), reasonCode: 'account_viewed'}), 'PT403');
+  code(runAs('ops_account', deciderOp, {action: 'account.lift',
+    operation: 'lift', targetId: decidedTarget.acct,
+    restrictionId: decidedRestriction.restriction.restrictionId,
+    expectedRevision: 1, idempotencyKey: id(),
+    reasonCode: 'appeal_accepted'}), 'PT403');
+
+  const reporterOp = linkedOperator(); grant(reporterOp, 'account_admin');
+  const reportedTarget = account();
+  reportAgainst(reporterOp.acct, reportedTarget.acct);
+  code(runAs('ops_account', reporterOp, {action: 'account.restrict',
+    operation: 'restrict', targetId: reportedTarget.acct,
+    relatedReportId: null, expiresAt: null, idempotencyKey: id(),
+    reasonCode: 'policy_violation'}), 'PT403');
+  const infinityTarget = account();
+  code(runAs('ops_account', admin, {action: 'account.restrict',
+    operation: 'restrict', targetId: infinityTarget.acct,
+    relatedReportId: null, expiresAt: 'infinity',
+    idempotencyKey: id(), reasonCode: 'policy_violation'}), 'PT422');
+  console.log('PASS S4-B3 DB: OD-S4-04 party/view/enforcer/decider/reporter counterexamples');
+
 } finally {
   sql(`delete from reel_private.operator_permission
     where (role_name, action) in (
