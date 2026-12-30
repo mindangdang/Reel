@@ -21,20 +21,33 @@ export class JourneyBarrier {
     this.open = new Set();
     this.values = new Map();
     this.failures = new Map();
+    this.inFlight = new Map();
   }
   async arrive(stage, role) {
     assert.ok(this.arrived.has(stage), 'unknown stage ' + stage);
     assert.ok(ROLES.includes(role), 'unknown role ' + role);
+    const index = STAGES.indexOf(stage);
+    assert.ok(index === 0 || this.open.has(STAGES[index - 1]),
+      'previous stage not open: ' + STAGES[index - 1]);
     this.arrived.get(stage).add(role);
     if (this.arrived.get(stage).size === ROLES.length
         && !this.open.has(stage) && !this.failures.has(stage)) {
-      try {
-        await this.hooks[stage]?.(this);
-        this.open.add(stage);
-      } catch (error) {
-        this.failures.set(stage, String(error?.message ?? error));
-        console.error('CHECKPOINT FAIL', stage, this.failures.get(stage));
+      // Atomic guard: check-and-set with no await between, so
+      // concurrent duplicate arrivals share one hook execution
+      // and one result. The settled promise is kept, so the hook
+      // runs at most once per stage even after failure.
+      if (!this.inFlight.has(stage)) {
+        this.inFlight.set(stage, (async () => {
+          try {
+            await this.hooks[stage]?.(this);
+            this.open.add(stage);
+          } catch (error) {
+            this.failures.set(stage, String(error?.message ?? error));
+            console.error('CHECKPOINT FAIL', stage, this.failures.get(stage));
+          }
+        })());
       }
+      await this.inFlight.get(stage);
     }
     return this.isOpen(stage);
   }
