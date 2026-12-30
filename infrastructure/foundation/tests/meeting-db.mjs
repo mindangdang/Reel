@@ -1044,4 +1044,26 @@ check('overdue review fixture retains attendance evidence and held obligations',
     where application_id=${uuid(fixture.appId)} and status='held'`), '4');
 });
 
+// Second overdue case, distinguished by an older review deadline: the
+// operator suite reviews everyone before acknowledging the overdue
+// alert, so the case closes first (D1 regression fixture).
+check('overdue review fixture for review-before-acknowledge ordering', () => {
+  const fixture = confirmedMeeting();
+  shiftMeeting(fixture.appId, -3 * hour, -hour);
+  workerRunMeeting();
+  mCall(fixture.home.a, 'meeting_dispute_file',
+    `${uuid(fixture.appId)}, 'synthetic-dispute-late-ack', ${uuid(randomUUID())}`);
+  sql(`update reel_private.settlement_case set
+    dispute_deadline_at=clock_timestamp()-interval '6 days',
+    review_deadline_at=clock_timestamp()-interval '2 days'
+    where application_id=${uuid(fixture.appId)}`);
+  workerRunMeeting();
+  assert.equal(scalar(`select count(*) from reel_private.payment_obligation
+    where application_id=${uuid(fixture.appId)} and status='held'`), '4');
+  assert.equal(scalar(`select count(*) from reel_private.reconciliation_case r
+    join reel_private.settlement_case c
+      on r.dedupe_key = 'settlement-review-overdue:' || c.id::text
+    where c.application_id=${uuid(fixture.appId)} and r.status='open'`), '1');
+});
+
 console.log(`meeting-db PASS (${passed} checks)`);

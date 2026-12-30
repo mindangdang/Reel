@@ -82,6 +82,8 @@ Foundation의 `reel_private`에만 적용한다. [운영 제안 §2.6~2.7](../..
 
 서버 전용 `financeOperation(config, token, request)`가 B1과 같은 사용자 JWT로 `operator_session_proof(p_request)`를 호출한 뒤 `ops_finance(p_proof, p_request)`에 같은 JSON을 전달한다. 콘솔은 서버에 사용자 세션과 요청만 전달한다. 증명과 서비스 키는 서버에서 처리한다. 실제 aal2 세션, 검증된 MFA, 활성 역할과 업무 권한을 실행 시 확인한다. 역할은 한 명당 하나다. 업무 권한은 기본적으로 비어 있으며, 테스트에서만 합성 계정에 임시 부여한다.
 
+**Owner Decision (2026-12-30 확정)** — 운영자당 단일 역할, 귀책 판정 2인 확정(출석·면책은 1인 확정 유지), 운영자 직접 환불(수동 환불 기록) 금지·Worker 전담을 현 구현대로 확정했다. .038에서 복수 역할이나 `refund.record` 권한 행이 이미 있는 환경은 .040 preflight가 명시적으로 실패한다. 자동 삭제는 하지 않으며, Owner가 추가 역할을 회수하고 `refund.record` 권한 행을 제거한 뒤 migration을 다시 실행한다. 일반 역할은 레지스트리로 회수하지만, `registry_admin`과 다른 역할을 함께 가진 운영자는 레지스트리 관리 대상에서 제외되므로 Owner가 DB 소유자 SQL로 정리해야 하며(유일한 관리자라면 순서에 주의), `refund.record` 행 제거도 감사 기록 없는 직접 SQL이다. preflight와 제약 추가 사이의 동시 쓰기를 피하려면 upgrade 동안 운영자 쓰기를 멈춘다.
+
 | 역할 | action | operation | reasonCode |
 | --- | --- | --- | --- |
 | finance_reconciler | reconciliation.view | list, detail | detail은 case_viewed |
@@ -100,8 +102,8 @@ Foundation의 `reel_private`에만 적용한다. [운영 제안 §2.6~2.7](../..
 
 **상태와 처리**
 
-- 대사 목록은 open만 반환한다. `resolve`는 동일 거래에 대한 기존 ingest 결과와 내부 상태가 일치할 때 사건만 resolved로 전환한다. 출처가 불명확한 거래, 금액 불일치, 환불 충돌, 영구 실패는 수동 검토 대기다. `settlement_review_overdue` 해소에는 기한 확인과 미판정 보류 건 해소가 모두 필요하다.
-- 정산 목록은 held_external_review 사건을 표시한다. 상태는 `dispute_window`, `pending_review`, `overdue`, `overdue_acknowledged`, `held_external_review`이며 상세는 closed도 반환할 수 있다. 기한 확인은 판정과 독립적이다. 이의 기간 종료 후 보류 중인 미판정 참여자만 심사할 수 있다. 출석·면책은 1인이 확정하고 기존 환불 예약을 사용한다. 귀책은 첫 심사자가 proposed를 받고 다른 활성 심사자가 같은 참여자와 최신 revision으로 확정한다. 증거·금융 상태·사건 revision이 바뀌거나 제안자 권한이 회수되면 새 제안이 필요하다. 귀책 금액은 보류되며 실제 몰수·지급은 차단된다.
+- 대사 목록은 open만 반환한다. `resolve`는 동일 거래에 대한 기존 ingest 결과와 내부 상태가 일치할 때 사건만 resolved로 전환한다. 출처가 불명확한 거래(`unknown-refund:`·`unknown-approval:`·`confirm-after-start:`), 금액 불일치(`amount-mismatch:`), 환불 충돌(`refund-conflict:`), 영구 실패(`refund-permanent:`)는 종결 disposition이 없어 수동 검토 대기로 남으며 금전 이동은 없다. 후속 정책 결정이 필요하다. `settlement_review_overdue` 해소에는 기한 확인과 미판정 보류 건 해소가 모두 필요하다.
+- 정산 목록은 held_external_review 사건과, 심사가 먼저 끝나 closed가 됐지만 기한 초과 경보가 아직 확인되지 않은 사건을 표시한다. 상태는 `dispute_window`, `pending_review`, `overdue`, `overdue_acknowledged`, `held_external_review`이며 상세는 closed도 반환할 수 있다. 기한 확인은 closed 이후에도 열린 기한 초과 대사 사건이 있는 동안 가능하고, 확인 후 closed 사건은 상태 `closed`로 목록에서 빠진다. 다만 기한 확인도 사건 revision을 올리므로, 제안 전에 확인하거나 확인 후 다시 제안해야 한다. 이의 기간 종료 후 보류 중인 미판정 참여자만 심사할 수 있다. 출석·면책은 1인이 확정하고 기존 환불 예약을 사용한다. 귀책은 첫 심사자가 proposed를 받고 다른 활성 심사자가 같은 참여자와 최신 revision으로 확정한다. 증거·금융 상태·사건 revision이 바뀌거나 제안자 권한(역할·정지·`settlement.review` 업무 권한)이 회수되면 새 제안이 필요하다. `settlement.review` 권한의 회수·재부여는 정책 epoch를 올려 기존 제안을 영구 무효화하므로, 권한을 다시 부여해도 옛 제안은 부활하지 않는다. 제안 자체에는 TTL이나 제안자 세션 연결이 없다. 귀책 금액은 보류되며 실제 몰수·지급은 차단된다.
 - `lookupPaymentEvent`는 서버의 원래 intent 키와 거래 참조로 결과를 대조하고 기존 `payment_provider_event_ingest`에 사용할 이벤트만 생성한다. 환불 Worker는 원래 키와 거래 조건으로 결과를 조회하고 확인된 미집행 건만 같은 키로 요청한다. 불명·불일치·영구 실패의 임의 재집행, 수동 환불 기록, 재판정, 상각과 포기는 금지한다. 기존 증거와 감사 이력은 보존한다. 실제 PG는 별도 승인 대상이다.
 - `local.sh upgrade-sprint4-b2`는 .038에서 금융 이력과 기본 비활성 권한을 검사한다. `local.sh test`는 결제·Meeting 합성 사건을 만든 뒤 실제 Auth, PostgREST 및 fake Worker로 운영자 경로를 검증한다.
 

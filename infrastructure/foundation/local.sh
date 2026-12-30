@@ -471,6 +471,38 @@ case "${1:-}" in
       and not exists (select from reel_private.operator_permission)
       and not exists (select from reel_private.audit_log)")" == t ]]
     echo "PASS S4-B2 .038 upgrade, financial history and disabled permissions"
+    # .038-legal operator state (multiple roles, refund.record ceiling)
+    # must fail the .040 preflight explicitly, without deleting state.
+    # Owner resolution (revoke extra roles, remove the permission row)
+    # then lets the same upgrade succeed.
+    "${cli[@]}" db reset --local --version 202612290038
+    "${pg[@]}" -c "insert into auth.users(id) values ('b1111111-1111-4111-8111-111111111111');
+      insert into reel_private.operator_account(id, auth_user_id)
+        values ('b2222222-2222-4222-8222-222222222222','b1111111-1111-4111-8111-111111111111');
+      insert into reel_private.operator_role values
+        ('b2222222-2222-4222-8222-222222222222','settlement_reviewer'),
+        ('b2222222-2222-4222-8222-222222222222','finance_reconciler');
+      insert into reel_private.operator_permission values ('finance_reconciler','refund.record')"
+    if preflight_log=$("${cli[@]}" migration up --local 2>&1); then
+      echo "S4-B2 preflight unexpectedly accepted .038-legal multi-role state" >&2; exit 1
+    fi
+    [[ "$preflight_log" == *'S4-B2 upgrade preflight: 1 operator(s) hold multiple roles and 1 refund.record permission row(s) exist'* ]] || {
+      echo "S4-B2 preflight failure lacked the explicit resolution message with both counts" >&2; exit 1; }
+    # The failed migration must roll back and delete nothing.
+    [[ "$("${pg[@]}" -c "select count(*) from reel_private.operator_role
+      where operator_id='b2222222-2222-4222-8222-222222222222'")" == 2 ]]
+    [[ "$("${pg[@]}" -c "select count(*) from reel_private.operator_permission
+      where action='refund.record'")" == 1 ]]
+    [[ "$("${pg[@]}" -c "select to_regclass('reel_private.fault_proposal') is null")" == t ]]
+    "${pg[@]}" -c "delete from reel_private.operator_role
+        where operator_id='b2222222-2222-4222-8222-222222222222' and role_name='finance_reconciler';
+      delete from reel_private.operator_permission where action='refund.record'"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -c "select count(*) from reel_private.operator_role
+      where operator_id='b2222222-2222-4222-8222-222222222222'")" == 1 ]]
+    [[ "$("${pg[@]}" -c "select count(*) from pg_constraint
+      where conname in ('operator_single_role','no_manual_refund')")" == 2 ]]
+    echo "PASS S4-B2 .040 preflight rejects multi-role/refund.record state until Owner resolution"
     # Isolate the committed fixture before the full suite.
     "${cli[@]}" db reset --local --version 202612290038
     "${cli[@]}" migration up --local

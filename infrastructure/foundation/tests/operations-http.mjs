@@ -209,7 +209,9 @@ try {
   console.log('PASS S4-B2 HTTP: proof binding, least privilege, verified resolution, replay and manual holds');
 
   const [caseId, rev] = revision('settlement_case',
-    "status='held_external_review' and review_deadline_at < now() and overdue_acknowledged_at is null");
+    "status='held_external_review' and application_id is not null" +
+    " and review_deadline_at < now() and review_deadline_at >= now() - interval '36 hours'" +
+    ' and overdue_acknowledged_at is null');
   const read = (actor, version) => run(actor, view(reviewList.action, caseId, version));
   const overdue = await read(first, rev);
   assert.equal(overdue.status, 'overdue');
@@ -290,13 +292,144 @@ try {
   const latest = Number(state().split('|')[0]);
   const finalReview = {...next, expectedRevision: latest};
   const applied = await run(first, finalReview);
+  assert.equal(applied.result, 'applied');
+  assert.equal(state(), applied.revision + '|2');
+
+  // Paid reunion held settlement: detail, two-person fault review,
+  // overdue acknowledge and verified resolution over the reunion anchor.
+  // The proposal must not revive after the settlement.review permission
+  // is revoked and re-granted, nor after the proposer is suspended.
+  const [reunionCaseId, reunionRev] = revision('settlement_case',
+    "status='held_external_review' and reunion_proposal_id is not null" +
+    ' and review_deadline_at < now() and overdue_acknowledged_at is null');
+  const readCase = (actor, id, version) => run(actor, view(reviewList.action, id, version));
+  const reunion = await readCase(first, reunionCaseId, reunionRev);
+  assert.equal(reunion.status, 'overdue');
+  const reunionReviewable = reunion.participants.filter(p => p.canReview);
+  assert.equal(reunionReviewable.length, 4);
+  const faultProposal = decision(reunion, 'review', 'fault_evidence',
+    reunionReviewable[0].participantId);
+  const reunionProposed = await run(first, faultProposal);
+  assert.equal(reunionProposed.result, 'proposed');
+  const reunionPending = await readCase(second, reunionCaseId, reunionProposed.revision);
+  const reunionFault = reunionPending.participants
+    .find(p => p.participantId === reunionReviewable[0].participantId);
+  assert.equal(reunionFault.faultPending, true);
+  assert.equal(reunionFault.canConfirmFault, true);
+  sql("delete from reel_private.operator_permission where role_name='settlement_reviewer'" +
+    " and action='settlement.review'");
+  const revokedDetail = await readCase(first, reunionCaseId, reunionProposed.revision);
+  assert.equal(revokedDetail.participants
+    .find(p => p.participantId === reunionReviewable[0].participantId).faultPending, false);
+  sql("insert into reel_private.operator_permission values ('settlement_reviewer','settlement.review')");
+  const confirmFault = (version) => ({
+    ...faultProposal, expectedRevision: version, idempotencyKey: randomUUID(),
+  });
+  const reproposed = await run(second, confirmFault(reunionProposed.revision));
+  assert.equal(reproposed.result, 'proposed');
+  await changeOperator(transport, token, {...grant(second.id, 'settlement_reviewer', 1),
+    action: 'registry.suspend', role: null, reasonCode: 'access_suspended'});
+  const reproposedAgain = await run(first, confirmFault(reproposed.revision));
+  assert.equal(reproposedAgain.result, 'proposed');
+  await changeOperator(transport, token, {...grant(second.id, 'settlement_reviewer', 2),
+    action: 'registry.activate', role: null, reasonCode: 'access_restored'});
+  const reunionConfirmed = await run(second, confirmFault(reproposedAgain.revision));
+  assert.equal(reunionConfirmed.result, 'applied');
+  let reunionRevision = reunionConfirmed.revision;
+  for (const participant of reunionReviewable.slice(1)) {
+    const reviewed = await run(first, {
+      ...faultProposal, participantId: participant.participantId,
+      reasonCode: 'attendance_confirmed', expectedRevision: reunionRevision,
+      idempotencyKey: randomUUID(),
+    });
+    assert.equal(reviewed.result, 'applied');
+    reunionRevision = reviewed.revision;
+  }
+  const reunionAck = await run(first, {
+    ...decision(reunion, 'acknowledge_overdue', 'overdue_acknowledged'),
+    expectedRevision: reunionRevision,
+  });
+  assert.equal(reunionAck.result, 'applied');
+  const [reunionAlertId, reunionAlertRev] = revision('reconciliation_case',
+    "dedupe_key='settlement-review-overdue:" + reunionCaseId + "'");
+  const reunionAlert = await run(finance,
+    view(financeList.action, reunionAlertId, reunionAlertRev));
+  assert.deepEqual(reunionAlert.actions, ['resolve']);
+  assert.equal((await run(finance,
+    decision(reunionAlert, 'resolve', 'overdue_acknowledged'))).result, 'applied');
+  assert.equal(sql(`select count(*) from reel_private.settlement_line
+    where settlement_case_id='${reunionCaseId}' and kind='forfeit_record'`), '1');
+  assert.equal(sql(`select count(*) from reel_private.settlement_line
+    where settlement_case_id='${reunionCaseId}'
+      and (kind like '%payout%' or kind like '%victim%')`), '0');
+  console.log('PASS S4-B2 HTTP: reunion two-person review, permission/suspension invalidation, overdue resolution');
+
+  // Review-before-acknowledge: every participant is reviewed while the
+  // overdue alert is still unacknowledged, closing the settlement case.
+  // The alert must stay acknowledgeable and resolvable afterwards (D1).
+  const [lateCaseId, lateRev] = revision('settlement_case',
+    "status='held_external_review' and application_id is not null" +
+    " and review_deadline_at < now() - interval '36 hours' and overdue_acknowledged_at is null");
+  const late = await readCase(first, lateCaseId, lateRev);
+  assert.equal(late.status, 'overdue');
+  assert.equal(late.participants.filter(p => p.canReview).length, 4);
+  let lateRevision = late.revision;
+  for (const participant of late.participants.filter(p => p.canReview)) {
+    const reviewed = await run(first, {
+      ...decision(late, 'review', 'attendance_confirmed', participant.participantId),
+      expectedRevision: lateRevision, idempotencyKey: randomUUID(),
+    });
+    assert.equal(reviewed.result, 'applied');
+    lateRevision = reviewed.revision;
+  }
+  assert.equal(sql(`select status from reel_private.settlement_case where id='${lateCaseId}'`),
+    'closed');
+  const lateClosed = await readCase(first, lateCaseId, lateRevision);
+  assert.equal(lateClosed.status, 'overdue');
+  assert.ok(lateClosed.actions.includes('acknowledge_overdue'));
+  assert.ok(lateClosed.participants.every(p => !p.canConfirmFault && !p.canReview));
+  let listed = null;
+  let afterId = null;
+  for (let page = 0; page < 10 && !listed; page++) {
+    const queuePage = await run(first, {...reviewList, afterId});
+    listed = queuePage.items.find(item => item.targetId === lateCaseId) ?? null;
+    afterId = queuePage.nextAfterId;
+    if (!afterId) break;
+  }
+  assert.ok(listed && listed.actions.includes('acknowledge_overdue'));
+  const lateAck = await run(first, {
+    ...decision(late, 'acknowledge_overdue', 'overdue_acknowledged'),
+    expectedRevision: lateRevision,
+  });
+  assert.equal(lateAck.result, 'applied');
+  const lateAcked = await readCase(first, lateCaseId, lateAck.revision);
+  assert.equal(lateAcked.status, 'closed');
+  assert.deepEqual(lateAcked.actions, []);
+  const [lateAlertId, lateAlertRev] = revision('reconciliation_case',
+    "dedupe_key='settlement-review-overdue:" + lateCaseId + "'");
+  const lateAlert = await run(finance, view(financeList.action, lateAlertId, lateAlertRev));
+  assert.deepEqual(lateAlert.actions, ['resolve']);
+  assert.equal((await run(finance,
+    decision(lateAlert, 'resolve', 'overdue_acknowledged'))).result, 'applied');
+  console.log('PASS S4-B2 HTTP: closed overdue case stays acknowledgeable and resolvable');
+
+  // Unlinked unknown-refund escalations have no verified disposition:
+  // they stay open for manual review and cannot be resolved (D6 hold).
+  const unknownEvent = 'synthetic-unknown-' + randomUUID();
+  sql(`insert into reel_private.reconciliation_case(kind, provider, event_id, dedupe_key)
+    values ('refund_unknown_escalation', 'fake', '${unknownEvent}',
+      'unknown-refund:fake:${unknownEvent}')`);
+  const [unknownId, unknownRev] = revision('reconciliation_case',
+    "dedupe_key='unknown-refund:fake:" + unknownEvent + "'");
+  const unknown = await run(finance, view(financeList.action, unknownId, unknownRev));
+  assert.deepEqual(unknown.actions, []);
+  await assert.rejects(run(finance, decision(unknown, 'resolve', 'pg_match')),
+    /STATE_CONFLICT/);
   const staleProof = await issue(first, finalReview);
   await changeOperator(transport, token, {...grant(first.id, 'settlement_reviewer', 1),
     action: 'registry.revoke', reasonCode: 'access_revoked'});
   assert.equal((await execute(staleProof, finalReview)).status, 403);
   await assert.rejects(run(first, finalReview), /FORBIDDEN/);
-  assert.equal(applied.result, 'applied');
-  assert.equal(state(), applied.revision + '|2');
   await auth('logout', second.jwt, {});
   await assert.rejects(run(second, reviewList), /FORBIDDEN/);
   console.log('PASS S4-B2 HTTP: overdue, two reviewers, audit rollback, race, Worker CAS, revocation and logout');

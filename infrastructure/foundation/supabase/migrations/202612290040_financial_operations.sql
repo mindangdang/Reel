@@ -1,4 +1,28 @@
--- S4-B2 Owner decisions. The registry remains empty by default.
+-- S4-B2 Owner decisions, confirmed by the Owner on 2026-12-30:
+-- one role per operator, two-person fault confirmation (attended and
+-- excused verdicts stay one-person), and no manual refund recording --
+-- refunds are Worker-only. The registry remains empty by default.
+-- .038 allowed multiple roles and a refund.record permission ceiling.
+-- Refuse the upgrade explicitly instead of deleting operator state:
+-- the Owner first revokes extra roles (registry, or owner SQL for a
+-- registry_admin holder) and removes any refund.record permission
+-- row, then reruns this migration. See README for the procedure.
+do $$
+declare
+  v_multi_role bigint;
+  v_manual_refund bigint;
+begin
+  select count(*) into v_multi_role from (
+    select operator_id from reel_private.operator_role
+    group by operator_id having count(*) > 1) multi;
+  select count(*) into v_manual_refund from reel_private.operator_permission
+    where action = 'refund.record';
+  if v_multi_role > 0 or v_manual_refund > 0 then
+    raise exception 'S4-B2 upgrade preflight: % operator(s) hold multiple roles and % refund.record permission row(s) exist. Revoke extra roles via the registry and delete refund.record permission rows, then rerun migration .040.',
+      v_multi_role, v_manual_refund;
+  end if;
+end;
+$$;
 alter table reel_private.operator_role add constraint operator_single_role unique (operator_id);
 alter table reel_private.operator_permission add constraint no_manual_refund
   check (action <> 'refund.record');
@@ -12,12 +36,47 @@ alter table reel_private.audit_log
   add constraint audit_log_result_check check (result in ('applied', 'viewed', 'proposed'));
 
 alter table reel_private.settlement_case add column overdue_acknowledged_at timestamptz;
+create index settlement_overdue_ack_idx on reel_private.settlement_case(id)
+  where overdue_acknowledged_at is null and review_deadline_at is not null;
+
+-- A fault proposal is a stored cross-time authorization artifact tied to
+-- the settlement.review permission. Revoking and re-granting that
+-- permission must not revive an old proposal. A policy epoch captures
+-- the permission generation at proposal time; validity reads take no
+-- epoch lock, so this adds no lock-order cycle against
+-- operator_authorize (accounts, then permission FOR SHARE) and leaves
+-- B1 operator revision semantics untouched.
+create table reel_private.settlement_review_policy (
+  id boolean primary key check (id),
+  epoch bigint not null default 0 check (epoch >= 0)
+);
+insert into reel_private.settlement_review_policy values (true, 0);
+alter table reel_private.settlement_review_policy enable row level security;
+create function reel_private.settlement_review_policy_changed()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  update reel_private.settlement_review_policy set epoch = epoch + 1 where id;
+  return coalesce(new, old);
+end;
+$$;
+create trigger settlement_review_policy_granted
+  after insert on reel_private.operator_permission
+  for each row when (new.role_name = 'settlement_reviewer'
+    and new.action = 'settlement.review')
+  execute function reel_private.settlement_review_policy_changed();
+create trigger settlement_review_policy_revoked
+  after delete on reel_private.operator_permission
+  for each row when (old.role_name = 'settlement_reviewer'
+    and old.action = 'settlement.review')
+  execute function reel_private.settlement_review_policy_changed();
+
 create table reel_private.fault_proposal (
   case_id uuid not null references reel_private.settlement_case,
   participant_id uuid not null,
   revision bigint not null,
   reviewer_id uuid not null references reel_private.operator_account,
   reviewer_revision bigint not null,
+  policy_epoch bigint not null,
   primary key (case_id, participant_id, revision)
 );
 alter table reel_private.fault_proposal enable row level security;
@@ -167,11 +226,27 @@ returns boolean language sql stable set search_path = '' as $$
           where a.meeting_id = m.id and a.account_id = o.account_id and a.basis = 'operator_review'));
 $$;
 
+-- The overdue alert stays acknowledgeable after review closes the
+-- settlement case: acknowledging records that the deadline was missed,
+-- it does not reopen review. A closed case qualifies only while its
+-- settlement_review_overdue reconciliation case is still open, so
+-- ordinary closed cases never grow an acknowledge action.
+create function reel_private.overdue_acknowledgeable(s reel_private.settlement_case)
+returns boolean language sql stable set search_path = '' as $$
+  select s.review_deadline_at is not null
+    and s.review_deadline_at < statement_timestamp()
+    and s.overdue_acknowledged_at is null
+    and (s.status = 'held_external_review'
+      or exists (
+        select from reel_private.reconciliation_case c
+        where c.status = 'open'
+          and c.dedupe_key = 'settlement-review-overdue:' || s.id::text));
+$$;
+
 create function reel_private.settlement_actions(s reel_private.settlement_case)
 returns text[] language sql stable set search_path = '' as $$
   select array_remove(array[
-    case when s.status = 'held_external_review' and s.review_deadline_at < statement_timestamp()
-        and s.overdue_acknowledged_at is null
+    case when reel_private.overdue_acknowledgeable(s)
       then 'acknowledge_overdue' end,
     case when exists (select from reel_private.payment_obligation o
         where o.application_reservation_id = s.application_reservation_id
@@ -192,9 +267,9 @@ $$;
 create function reel_private.settlement_summary(s reel_private.settlement_case)
 returns jsonb language sql stable set search_path = '' as $$
   select jsonb_build_object('targetId',s.id, 'revision',s.revision, 'cause',s.reason_code,
-    'status',case when s.status <> 'held_external_review' then s.status
-      when s.review_deadline_at < statement_timestamp() then
-        case when s.overdue_acknowledged_at is null then 'overdue' else 'overdue_acknowledged' end
+    'status',case when reel_private.overdue_acknowledgeable(s) then 'overdue'
+      when s.status <> 'held_external_review' then s.status
+      when s.review_deadline_at < statement_timestamp() then 'overdue_acknowledged'
       when s.dispute_deadline_at >= statement_timestamp() then 'dispute_window'
       when 'review' = any(reel_private.settlement_actions(s)) then 'pending_review'
       else 'held_external_review' end,
@@ -213,7 +288,8 @@ returns jsonb language sql stable set search_path = '' as $$
     union all
     select id, reel_private.settlement_summary(s)
       from reel_private.settlement_case s
-      where p_action = 'settlement.view' and s.status = 'held_external_review'
+      where p_action = 'settlement.view'
+        and (s.status = 'held_external_review' or reel_private.overdue_acknowledgeable(s))
         and (p_after is null or s.id > p_after)
     order by id limit 51
   )
@@ -223,6 +299,23 @@ returns jsonb language sql stable set search_path = '' as $$
   from (select *, row_number() over(order by id) n, count(*) over() total from page) rows;
 $$;
 
+-- Single validity predicate for a stored fault proposal, shared by the
+-- detail projection and the confirmation path so they cannot drift.
+-- The proposer must still be an active settlement reviewer at the
+-- revision captured when proposing, the settlement.review permission
+-- must still be enabled, and its policy epoch must be unchanged since
+-- the proposal (no revoke/re-grant cycle in between).
+create function reel_private.fault_proposal_valid(p reel_private.fault_proposal)
+returns boolean language sql stable set search_path = '' as $$
+  select exists (select from reel_private.operator_account a
+      join reel_private.operator_role r on r.operator_id = a.id
+      where a.id = p.reviewer_id and a.status = 'active'
+        and a.revision = p.reviewer_revision and r.role_name = 'settlement_reviewer')
+    and exists (select from reel_private.operator_permission
+      where role_name = 'settlement_reviewer' and action = 'settlement.review')
+    and p.policy_epoch = (select epoch from reel_private.settlement_review_policy where id);
+$$;
+
 create function reel_private.settlement_detail(s reel_private.settlement_case, p_actor uuid, p_can_act boolean)
 returns jsonb language sql stable set search_path = '' as $$
   select reel_private.settlement_summary(s) || jsonb_build_object(
@@ -230,8 +323,10 @@ returns jsonb language sql stable set search_path = '' as $$
     'participants', coalesce((select jsonb_agg(jsonb_build_object(
       'participantId', reel_private.case_participant(s.id,mp.account_id),
       'canReview', p_can_act and reel_private.reviewable(s,mp.account_id),
-      'faultPending', proposal.reviewer_id is not null,
-      'canConfirmFault', p_can_act and coalesce(proposal.reviewer_id <> p_actor, false),
+      'faultPending', proposal.reviewer_id is not null
+        and reel_private.reviewable(s,mp.account_id),
+      'canConfirmFault', p_can_act and reel_private.reviewable(s,mp.account_id)
+        and coalesce(proposal.reviewer_id <> p_actor, false),
       'amountKrw', o.amount_krw, 'obligationStatus', o.status,
       'payments', (select coalesce(jsonb_agg(jsonb_build_object(
         'status',p.status, 'amountKrw',p.amount_krw, 'currency',p.currency,
@@ -257,10 +352,7 @@ returns jsonb language sql stable set search_path = '' as $$
       left join reel_private.fault_proposal proposal on proposal.case_id = s.id
         and proposal.participant_id = reel_private.case_participant(s.id,mp.account_id)
         and proposal.revision = s.revision
-        and exists (select from reel_private.operator_account a
-          join reel_private.operator_role r on r.operator_id = a.id
-          where a.id = proposal.reviewer_id and a.status = 'active'
-            and a.revision = proposal.reviewer_revision and r.role_name = 'settlement_reviewer')
+        and reel_private.fault_proposal_valid(proposal)
       where m.application_reservation_id = s.application_reservation_id),'[]'::jsonb));
 $$;
 
@@ -300,15 +392,13 @@ begin
   select * into proposal from reel_private.fault_proposal
     where case_id = s.id and participant_id = participant and revision = s.revision;
   if verdict = 'absent_fault' then
-    if not found or not exists (select from reel_private.operator_account a
-        join reel_private.operator_role r on r.operator_id = a.id
-        where a.id = proposal.reviewer_id and a.status = 'active'
-          and a.revision = proposal.reviewer_revision and r.role_name = 'settlement_reviewer') then
+    if not found or not reel_private.fault_proposal_valid(proposal) then
       select revision into actor_revision from reel_private.operator_account where id = actor.operator_id;
       update reel_private.settlement_case set updated_at = clock_timestamp()
         where id = s.id returning revision into s.revision;
       insert into reel_private.fault_proposal
-        values (s.id, participant, s.revision, actor.operator_id, actor_revision);
+        values (s.id, participant, s.revision, actor.operator_id, actor_revision,
+          (select epoch from reel_private.settlement_review_policy where id));
       return 'proposed';
     end if;
     if proposal.reviewer_id = actor.operator_id then
@@ -433,8 +523,7 @@ begin
     update reel_private.reconciliation_case set status = 'resolved', resolved_at = clock_timestamp()
       where id = target returning revision into revision_after;
   elsif op = 'acknowledge_overdue' then
-    if s.status <> 'held_external_review' or s.overdue_acknowledged_at is not null
-      or s.review_deadline_at is null or s.review_deadline_at >= clock_timestamp() then
+    if not reel_private.overdue_acknowledgeable(s) then
       raise sqlstate 'PT409' using message = 'STATE_CONFLICT';
     end if;
     update reel_private.settlement_case set overdue_acknowledged_at = clock_timestamp()
@@ -449,7 +538,8 @@ begin
 end;
 $$;
 
-revoke all on reel_private.fault_proposal from public, anon, authenticated, service_role;
+revoke all on reel_private.fault_proposal, reel_private.settlement_review_policy
+  from public, anon, authenticated, service_role;
 revoke execute on all functions in schema reel_private from public, anon, authenticated, service_role;
 revoke execute on function public.ops_finance(uuid,jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.ops_finance(uuid,jsonb) to service_role;
