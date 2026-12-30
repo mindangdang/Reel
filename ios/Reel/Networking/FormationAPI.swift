@@ -236,6 +236,8 @@ enum InboxDestinationKind: FormationStateEnum, Equatable, Hashable {
     /// reunion the proposal identity.
     case question, venue, interest, after
     case payment, settlement, group, reunion
+    /// S4-B3 reporter result notice; opens the safety surface.
+    case report
     case unknown(String)
     init(rawValue: String) {
         switch rawValue {
@@ -255,6 +257,7 @@ enum InboxDestinationKind: FormationStateEnum, Equatable, Hashable {
         case "settlement": self = .settlement
         case "group": self = .group
         case "reunion": self = .reunion
+        case "report": self = .report
         default: self = .unknown(rawValue)
         }
     }
@@ -268,6 +271,7 @@ enum InboxDestinationKind: FormationStateEnum, Equatable, Hashable {
         case .interest: "interest"; case .after: "after"
         case .payment: "payment"; case .settlement: "settlement"
         case .group: "group"; case .reunion: "reunion"
+        case .report: "report"
         case .unknown(let v): v
         }
     }

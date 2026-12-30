@@ -778,7 +778,7 @@ check('chat purge after 90d preserves reported evidence', () => {
 
 // --- Block / restricted ----------------------------------------------
 const B = confirmedMeeting();
-check('block closes group surfaces; restricted cannot send', () => {
+check('block closes group surfaces; restricted keeps existing meeting', () => {
   shiftMeeting(B.appId, 2 * hour, 5 * hour);
   const message = `public.meeting_chat_send(
     ${uuid(B.appId)}, '안녕하세요', ${uuid(randomUUID())})`;
@@ -802,12 +802,114 @@ check('block closes group surfaces; restricted cannot send', () => {
   sql(`update reel_private.user_account
        set account_state = 'restricted'
        where id = ${uuid(B.away.b.id)}`);
-  assert.match(callError(B.away.b,
-    `public.meeting_question_send(${uuid(B.appId)}, 'a', '질문', ${uuid(randomUUID())})`),
-    /PT403:ACCOUNT_RESTRICTED/);
+  // OD-S4-06: the block closes only the blocked pair; a restricted
+  // participant in an unblocked pair keeps existing-Meeting
+  // fulfillment (asserted fully in the dedicated check below).
+  assert.ok(mCall(B.away.b, 'meeting_question_send',
+    `${uuid(B.appId)}, 'a', '질문', ${uuid(randomUUID())}`)
+    .question.questionId);
   sql(`update reel_private.user_account
        set account_state = 'normal'
        where id = ${uuid(B.away.b.id)}`);
+});
+
+// OD-S4-06: restriction blocks new matching formation but keeps a
+// confirmed Meeting fulfillable: venue/question/chat, inbox,
+// application/plan reads, opponent photo, payment status and
+// cancellation with refunds. Interest (new relationship) and
+// terminating the confirmed application row stay blocked.
+check('OD-S4-06 restricted fulfills confirmed meeting, cannot form new', () => {
+  const R = confirmedMeeting();
+  shiftMeeting(R.appId, 2 * hour, 5 * hour);
+  sql(`update reel_private.user_account
+       set account_state = 'restricted'
+       where id = ${uuid(R.away.b.id)}`);
+  const venue = mCall(R.away.b, 'meeting_venue_set',
+    `${uuid(R.appId)}, '시청', 37.5, 127, ${uuid(randomUUID())}`);
+  assert.ok(venue.venue.venueId);
+  const question = mCall(R.away.b, 'meeting_question_send',
+    `${uuid(R.appId)}, 'a', '질문 있어요', ${uuid(randomUUID())}`);
+  assert.ok(question.question.questionId);
+  const answer = mCall(R.home.a, 'meeting_answer_send',
+    `${uuid(R.appId)}, ${uuid(question.question.questionId)}, ` +
+    `'text', '답변이에요', null, ${uuid(randomUUID())}`);
+  assert.ok(answer.question.answer.answerId);
+  const chat = mCall(R.away.b, 'meeting_chat_send',
+    `${uuid(R.appId)}, '내일 봐요', ${uuid(randomUUID())}`);
+  assert.equal(chat.message.senderRef, 'me');
+  assert.equal(meetingStatus(R.away.b, R.appId).status, 'confirmed');
+  const inbox = call(R.away.b,
+    'public.formation_inbox_list(100)').data;
+  assert.ok(Array.isArray(inbox.events));
+  assert.equal(getApp(R.away.b, R.appId).status, 'confirmed');
+  assert.ok(call(R.away.b,
+    `public.application_list_mine('incoming')`).data
+    .applications.some(a => a.applicationId === R.appId));
+  assert.ok(call(R.away.b,
+    `public.plan_get(${uuid(R.away.plan.planId)})`).data.planId);
+  assert.ok(call(R.away.b,
+    `public.plan_list_mine(${uuid(R.away.teamId)})`).data.plans.length);
+  // Plan pause/close cascade into unconfirmed applications, so
+  // they keep the formation gate pending a separate decision.
+  assert.match(callError(R.away.b,
+    `public.plan_pause(${uuid(R.away.plan.planId)}, ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  // Opponent photo of the confirmed Meeting stays accessible to
+  // the restricted participant (disclosure still governs).
+  const photoId = scalar(`select id from reel_private.media_asset
+    where account_id = ${uuid(R.home.a.id)} and state = 'active'
+    order by sort_order, id limit 1`);
+  assert.ok(call(R.away.b,
+    `public.application_photo_access(${uuid(R.appId)}, ${uuid(photoId)})`)
+    .data.issueToken);
+  assert.ok(call(R.home.a,
+    `public.application_photo_access(${uuid(R.appId)}, ` +
+    `${uuid(scalar(`select id from reel_private.media_asset
+      where account_id = ${uuid(R.away.b.id)} and state = 'active'
+      order by sort_order, id limit 1`))})`).data.issueToken);
+  // New formation stays closed while restricted.
+  assert.match(callError(R.away.b,
+    `public.plan_create(${uuid(R.away.teamId)}, array['coffee'], ` +
+    `'${iso(4 * day)}'::timestamptz, '${iso(4 * day + 3 * hour)}'::timestamptz, ` +
+    `'마포구', false, null::jsonb, ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(R.away.b,
+    `public.meeting_interest_send(${uuid(R.appId)}, 'a', ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  // The confirmed application cannot be terminated outside the
+  // payment_cancel refund path, by withdraw or decline.
+  assert.match(callError(R.home.a,
+    `public.application_withdraw(${uuid(R.appId)}, ${uuid(randomUUID())})`),
+    /PT409:INVALID_STATE/);
+  const digest = termsDigest(R.home.plan.planId, R.away.plan.planId);
+  callEnvelope(R.away.b,
+    `public.application_consent_decide(${uuid(R.appId)}, 'decline', ` +
+    `'${digest}', ${uuid(randomUUID())})`, 'INVALID_STATE');
+  assert.equal(internalStatus(R.appId), 'confirmed');
+  // Payment read + cancellation (with refund rows) stay available.
+  assert.ok(payStatus(R.away.b, R.appId));
+  const cancelled = payCancel(R.away.b, R.appId);
+  assert.match(cancelled.outcome, /^cancelled/);
+  assert.equal(internalStatus(R.appId), 'cancelled');
+  assert.notEqual(refundCount(R.appId), '0');
+});
+
+check('OD-S4-06 restricted checkin and attendance confirm', () => {
+  const R = confirmedMeeting();
+  mCall(R.home.a, 'meeting_venue_set',
+    `${uuid(R.appId)}, '시청', ${VENUE.lat}, ${VENUE.lng}, ${uuid(randomUUID())}`);
+  shiftMeeting(R.appId, -10 * 60 * 1000, 170 * 60 * 1000);
+  sql(`update reel_private.user_account
+       set account_state = 'restricted'
+       where id = ${uuid(R.away.b.id)}`);
+  const checked = mCall(R.away.b, 'meeting_checkin',
+    `${uuid(R.appId)}, ${VENUE.lat}, ${VENUE.lng}, 10, ${uuid(randomUUID())}`);
+  assert.equal(checked.checkinResult, 'within_radius');
+  mCall(R.away.b, 'meeting_attendance_confirm',
+    `${uuid(R.appId)}, 'a', 'attended', ${uuid(randomUUID())}`);
+  const status = mCall(R.away.b, 'meeting_attendance_status',
+    uuid(R.appId));
+  assert.ok(status.participants.length);
 });
 
 // --- Concurrency ------------------------------------------------------

@@ -1772,7 +1772,7 @@ final class FormationHomeRoutingTests: XCTestCase {
         XCTAssertFalse(controller.hasUnconfirmedDisclosure)
     }
 
-    func testE1A13RestrictedAccountGetsNoHome() async throws {
+    func testE1A13RestrictedAccountGetsRestrictedExistingHome() async throws {
         let subject = UUID()
         let account = UUID()
         let environment = try FoundationAPIEnvironment(
@@ -1812,7 +1812,10 @@ final class FormationHomeRoutingTests: XCTestCase {
         controller.signIn(email: "synthetic@example.invalid", password: "synthetic")
         try await wait(controller)
         XCTAssertEqual(controller.stage, .restricted)
-        XCTAssertNil(controller.homeStore)
+        // OD-S4-06: restricted-existing home (inbox/existing
+        // appointments) plus the safety store; never general Home.
+        XCTAssertEqual(controller.homeStore?.access, .restrictedExisting)
+        XCTAssertEqual(controller.homeStore?.accountId, account)
         // E1c Q6: the safety store binds the domain accountId from
         // identity_context; the Auth subject is never substituted.
         XCTAssertEqual(controller.safetyStore?.accountId, account)

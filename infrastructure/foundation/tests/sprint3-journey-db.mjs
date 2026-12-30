@@ -724,21 +724,23 @@ check('safety: block ends friendship, dissolves group, revokes media', () => {
   }
 });
 
-check('safety: restriction denies mutations and media read', () => {
+check('safety: OD-S4-06 restriction keeps meeting/media, blocks interest', () => {
   const N = confirmedMeeting();
   const d = bindDailyShare(N, N.home.a, N.away.b, 'b');
   sql(`update reel_private.user_account
        set account_state = 'restricted'
        where id = ${uuid(N.away.b.id)}`);
-  // Media read revoked for both parties while restricted.
+  // OD-S4-06: existing-Meeting media read stays available to both
+  // parties while one is restricted.
   for (const who of [N.home.a, N.away.b]) {
-    assert.match(accessError(who, N.appId, d.q.questionId,
-      d.media.mediaId, 'read'), /PT404:RESOURCE_NOT_FOUND/);
+    assert.ok(access(who, N.appId, d.q.questionId,
+      d.media.mediaId, 'read').issueToken);
   }
-  // Restricted account cannot mutate meeting surfaces.
-  assert.match(callError(N.away.b,
-    `public.meeting_question_send(${uuid(N.appId)}, 'a', '질문', ${uuid(randomUUID())})`),
-    /PT403:ACCOUNT_RESTRICTED|PT404:RESOURCE_NOT_FOUND/);
+  // Existing-Meeting question send stays available; new
+  // relationship formation (interest) stays blocked.
+  assert.ok(mCall(N.away.b, 'meeting_question_send',
+    `${uuid(N.appId)}, 'a', '질문', ${uuid(randomUUID())}`)
+    .question.questionId);
   assert.match(callError(N.away.b,
     `public.meeting_interest_send(${uuid(N.appId)}, 'a', ${uuid(randomUUID())})`),
     /PT403:ACCOUNT_RESTRICTED|PT409:INTEREST_NOT_OPEN|PT404:RESOURCE_NOT_FOUND/);

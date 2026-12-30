@@ -287,6 +287,9 @@ try {
   assert.equal(capability.formationAllowed, false);
   assert.equal(capability.matchingEligible, false);
   assert.equal(capability.profileAllowed, false);
+  // OD-S4-06: existing-appointment and inbox access stay allowed.
+  assert.equal(capability.existingAppointmentAllowed, true);
+  assert.equal(capability.inboxAllowed, true);
   const claims = {sub: target.user, session_id: target.session,
     role: 'authenticated', aal: 'aal1',
     exp: Math.floor(Date.now() / 1000) + 120};
@@ -612,6 +615,83 @@ try {
     relatedReportId: null, expiresAt: 'infinity',
     idempotencyKey: id(), reasonCode: 'policy_violation'}), 'PT422');
   console.log('PASS S4-B3 DB: OD-S4-04 party/view/enforcer/decider/reporter counterexamples');
+
+  // OD-S4-06 inbox: restrict/lift re-anchor existing-appointment
+  // notices across the guard-epoch advance, new-formation notices
+  // keep the invalidation, and projection while restricted admits
+  // existing-appointment kinds only.
+  const inboxUser = account();
+  const meetingEvent = id(), inviteEvent = id(), destination = id();
+  const epoch0 = sql(`select epoch from reel_private.account_guard
+    where principal_id='${inboxUser.acct}'`);
+  sql(`insert into reel_private.outbox
+      (id,event_type,aggregate_id,revision,recipient,recipient_epoch)
+    values ('${meetingEvent}','meeting.confirmed','${destination}',1,
+      '${inboxUser.acct}',${epoch0}),
+      ('${inviteEvent}','formation.invitation.accepted','${destination}',1,
+      '${inboxUser.acct}',${epoch0});
+    insert into reel_private.local_inbox
+      (event_id,recipient,recipient_epoch,destination_kind,destination_id)
+    values ('${meetingEvent}','${inboxUser.acct}',${epoch0},
+      'meeting','${destination}'),
+      ('${inviteEvent}','${inboxUser.acct}',${epoch0},
+      'invitation','${destination}')`);
+  const inboxRestriction = accountOp(admin, {action: 'account.restrict',
+    operation: 'restrict', targetId: inboxUser.acct,
+    relatedReportId: null, expiresAt: null,
+    idempotencyKey: id(), reasonCode: 'policy_violation'});
+  const epoch1 = sql(`select epoch from reel_private.account_guard
+    where principal_id='${inboxUser.acct}'`);
+  assert.notEqual(epoch1, epoch0);
+  assert.equal(sql(`select recipient_epoch from reel_private.local_inbox
+    where event_id='${meetingEvent}'`), epoch1);
+  assert.equal(sql(`select recipient_epoch from reel_private.local_inbox
+    where event_id='${inviteEvent}'`), epoch0);
+  // Restricted inbox list/mark-read surface is admitted (relation
+  // revalidation still filters the synthetic destination out).
+  const inboxClaims = {sub: inboxUser.user,
+    session_id: inboxUser.session, role: 'authenticated', aal: 'aal1',
+    exp: Math.floor(Date.now() / 1000) + 120};
+  const restrictedInbox = JSON.parse(sql(
+    `begin; set local role authenticated;
+     set local request.jwt.claims = '${JSON.stringify(inboxClaims)}';
+     select public.formation_inbox_list(100); commit`));
+  assert.ok(Array.isArray(restrictedInbox.data.events));
+  // Projection while restricted: payment kind admitted, plan kind not.
+  const paymentEvent = id(), planEvent = id();
+  sql(`insert into reel_private.outbox
+      (id,event_type,aggregate_id,revision,recipient,recipient_epoch)
+    values ('${paymentEvent}','payment.refunded','${destination}',1,
+      '${inboxUser.acct}',${epoch1}),
+      ('${planEvent}','plan.published','${destination}',1,
+      '${inboxUser.acct}',${epoch1})`);
+  assert.equal(sql(`select reel_private.inbox_project(
+    '${paymentEvent}','${inboxUser.acct}','payment','${destination}')`), 't');
+  assert.equal(sql(`select reel_private.inbox_project(
+    '${planEvent}','${inboxUser.acct}','plan','${destination}')`), 'f');
+  // Lift re-anchors again; nothing is auto-restored beyond notices.
+  accountOp(admin2, {action: 'account.lift', operation: 'lift',
+    targetId: inboxUser.acct,
+    restrictionId: inboxRestriction.restriction.restrictionId,
+    expectedRevision: 1, idempotencyKey: id(),
+    reasonCode: 'appeal_accepted'});
+  const epoch2 = sql(`select epoch from reel_private.account_guard
+    where principal_id='${inboxUser.acct}'`);
+  assert.equal(sql(`select recipient_epoch from reel_private.local_inbox
+    where event_id='${meetingEvent}'`), epoch2);
+  assert.equal(sql(`select recipient_epoch from reel_private.local_inbox
+    where event_id='${inviteEvent}'`), epoch0);
+  // Underage keeps the existing denial on the inbox surface.
+  const underage = account();
+  sql(`update reel_private.user_account set account_state='underage'
+    where id='${underage.acct}'`);
+  const underageClaims = {sub: underage.user,
+    session_id: underage.session, role: 'authenticated', aal: 'aal1',
+    exp: Math.floor(Date.now() / 1000) + 120};
+  code(`begin; set local role authenticated;
+    set local request.jwt.claims = '${JSON.stringify(underageClaims)}';
+    select public.formation_inbox_list(100); commit`, 'PT403');
+  console.log('PASS S4-B3 DB: OD-S4-06 inbox preservation and projection');
 
 } finally {
   sql(`delete from reel_private.operator_permission

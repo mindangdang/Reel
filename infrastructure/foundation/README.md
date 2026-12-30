@@ -124,8 +124,8 @@ Foundation의 `reel_private`에만 적용한다. [운영 제안 §2.6~2.7](../..
 없고, 제한을 집행한 운영자는 그 계정에 대한 신고를 담당·판정할
 수 없으며, 역할 변경으로도 우회 불가. 운영자 본인이 당사자인
 사건·본인 계정 제한/해제도 불가), OD-S4-05 기간제·무기한 제한 모두 지원, OD-S4-06 제한
-시 신규 매칭 차단·기존 약속과 환불 유지(기존 restricted capability
-계약을 그대로 적용), OD-S4-07 만료 자동 해제와 운영자 해제,
+시 신규 매칭 차단·기존 약속과 환불 유지(확정 약속 이행·취소,
+결제 조회·환불·정산·이의제기, 관련 inbox, 필수 안전 기능 유지), OD-S4-07 만료 자동 해제와 운영자 해제,
 OD-S4-08 이의제기는 고객지원 채널 접수(앱 내부 이의제기 없음),
 OD-S4-09 담당자 지정·재할당과 이력 보존(종결 사건 재개 없음).
 레지스트리는
@@ -167,10 +167,25 @@ targetId, relatedReportId, expiresAt, idempotencyKey, reasonCode}`다.
 일치해야 하고 rejected로 종결된 사건은 연결할 수 없다. 정상 계정만 제한할 수
 있고 이미 제한된 계정에 겹쳐 쌓거나 기간을 조용히 연장하지 않는다
 (연장은 해제 후 재제한). underage·deletion_pending의 의미는 바꾸지
-않는다. 제한은 guard epoch를 올려 stale inbox/outbox 투영을
-무효화하되(세션 종료는 아니다) 접근 자체는 회수하지 않으므로 기존 약속·결제·환불·정산과
-필수 안전 기능(차단·신고·탈퇴 등 기존 restricted 표면)은 유지되고
-신규 매칭만 기존 capability 계약대로 차단된다. status 요청은
+않는다. 제한은 guard epoch를 올려 stale 신규 형성 inbox/outbox
+투영을 무효화하되(세션 종료는 아니다) 접근 자체는 회수하지
+않는다. OD-S4-06 capability 계약(`.043`): 제한 계정은 확정
+Meeting·재만남의 조회·장소·질문·답변(미디어 포함)·채팅·체크인·
+출석 확인·취소(`payment_cancel`/`reunion_payment_cancel` 환불
+경로), 결제 조회·정산·이의제기, 기존 약속·금융·신고 inbox
+목록/읽음/투영, plan 조회, 확정 Meeting 상대 사진, 신청·재만남
+거절/철회, 신고·차단·탈퇴를 유지한다. 제한·해제·만료 시 기존
+약속·금융·신고 inbox 행은 새 epoch로 재앵커링해 가시성을
+보존하고, 신규 형성 kind는 무효화를 유지한다. Discovery, plan
+생성·수정·게시·승인·pause·close(미확정 신청 cascade 때문에 별도
+결정 전까지 formation 게이트 유지), 신청 생성, 동의 수락, 결제 intent 생성
+(일반·재만남), 재만남 제안·동의 수락, 호감·애프터, 친구 채팅·
+연락처 동의, Group 유지 투표, 팀·초대 형성은 normal 전용 게이트를
+유지하므로 제한 중 새 약속이 성립·확정되지 않는다(INV-PP-12).
+capability 투영은 `existingAppointmentAllowed`/`inboxAllowed`를
+추가로 제공한다. 확정 application은 `application_withdraw`나
+동의 거절로 종료할 수 없고 `payment_cancel` 환불 경로로만
+취소된다. underage/deletion_pending 의미는 바꾸지 않는다. status 요청은
 `{action:"account.lift", operation:"status", targetId,
 idempotencyKey, reasonCode:"account_viewed"}`로 현재 상태와 활성
 제한을 반환하고 조회마다 감사한다. lift 요청은 `{action,
@@ -198,15 +213,14 @@ idempotencyKey, reasonCode}`다. 해제 시 계정이 여전히 restricted일
 증명을 받지 않는다). Worker 실행 파일 변경은 B4 담당이다.
 
 **미확정 정책** — 신고·제한 사유 taxonomy, 제한 기간 상한, 심사
-SLA, 해제 추가 승인, 신규 매칭 차단의 세부 capability 범위, 증거·
-이력 보존 기간, 고객지원 이의제기 절차는 확정하지 않았다. 사유
-코드는 `.013`과 같은 형식 검사만 한다. 기존 restricted 계약을
-그대로 적용하므로, 결제 확정 시점에 제한된 당사자가 있으면 기존
-확정 차단·환불 경로가 동작하고, 확정된 Meeting의 참여 쓰기
-(채팅·질문·체크인 등)와 inbox 목록은 제한 중 차단되며, 제한
-기간 중 통지는 inbox에 투영되지 않는다. 이 지점들이 OD-S4-06의
-"기존 약속 유지"와 어떻게 맞물리는지는 세부 capability 범위
-결정에서 확정해야 한다. 삭제된 질문·답변·채팅 본문은 보존되지
+SLA, 해제 추가 승인, 증거·이력 보존 기간, 고객지원 이의제기
+절차는 확정하지 않았다. 사유 코드는 `.013`과 같은 형식 검사만
+한다. 미확정 신청·결제 대기 예약·미확정 재만남·기존
+Group/Friendship의 제한 중 세부 처리도 별도 결정 대상이며, 현재
+구현은 기존 계약을 유지한다: 결제 확정 시점에 제한된 당사자가
+있으면 확정 차단·환불 경로가 동작하고(INV-PP-12), 미확정 재만남은
+구성원 제한 시 무효화되며, Group 유지 투표와 친구 채팅·연락처
+동의는 제한 중 차단된다(조회·탈퇴·종료 출구는 유지). 삭제된 질문·답변·채팅 본문은 보존되지
 않으므로 상세의 맥락 원본이 없을 수 있다. `local.sh
 upgrade-sprint4-b3`는 .040의 기존 신고 행 보존과 기본 비활성 권한을
 검사하고, `local.sh test`의 `safety-ops-db.mjs`가 심사·제한·만료·

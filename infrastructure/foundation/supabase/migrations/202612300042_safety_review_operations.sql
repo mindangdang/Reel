@@ -350,6 +350,35 @@ returns jsonb language sql stable set search_path = '' as $$
     'liftKind', x.lift_kind, 'liftReasonCode', x.lift_reason_code);
 $$;
 
+-- OD-S4-06: restrict/lift/expire advance the guard epoch, which
+-- would otherwise hide every previously projected inbox notice.
+-- Existing-appointment, finance and report notices are re-anchored
+-- to the new epoch in the same transaction so the confirmed
+-- Meeting/payment/refund/settlement surfaces stay reachable;
+-- new-formation kinds (invitation/team/plan/interest/after/group)
+-- keep the epoch invalidation. Listing still revalidates the
+-- relation per row, so re-anchoring grants no new capability.
+-- Caller holds the account guard UPDATE lock and has just advanced
+-- the epoch via change_account_guard.
+create function reel_private.inbox_preserve_existing_appointment(
+  p_account uuid
+) returns void language plpgsql volatile set search_path = '' as $$
+declare v_epoch bigint;
+begin
+  select epoch into v_epoch from reel_private.account_guard
+    where principal_id = p_account;
+  if not found then return; end if;
+  update reel_private.local_inbox
+     set recipient_epoch = v_epoch
+   where recipient = p_account
+     and recipient_epoch <> v_epoch
+     and revoked_at is null
+     and destination_kind in (
+       'application', 'consent', 'reservation', 'meeting',
+       'question', 'venue', 'payment', 'settlement', 'reunion',
+       'report');
+end $$;
+
 create function public.ops_account(p_proof uuid, p_request jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -506,11 +535,12 @@ begin
     values (v_target, v_related_report, v_reason, v_actor.operator_id, v_expires_at)
     returning * into x;
     -- Guard epoch advance (the .002 transition contract) invalidates
-    -- stale inbox/outbox projections; it does not end sessions.
-    -- Access itself is not revoked, so existing
-    -- appointments, payments, refunds and safety surfaces keep
-    -- working under the existing restricted capability contract.
+    -- stale new-formation inbox/outbox projections; it does not end
+    -- sessions. Access itself is not revoked, and OD-S4-06 keeps
+    -- existing appointments, payments, refunds, inbox notices for
+    -- them and safety surfaces working while restricted.
     perform reel_private.change_account_guard(v_target, false);
+    perform reel_private.inbox_preserve_existing_appointment(v_target);
     update reel_private.user_account set account_state = 'restricted'
       where id = v_target;
     perform reel_private.operator_audit(v_actor, v_action_name, 'account',
@@ -543,6 +573,7 @@ begin
   -- guard revocation of that state is left untouched.
   if v_state = 'restricted' and not v_revoked then
     perform reel_private.change_account_guard(v_target, false);
+    perform reel_private.inbox_preserve_existing_appointment(v_target);
     update reel_private.user_account set account_state = 'normal'
       where id = v_target;
   end if;
@@ -615,6 +646,7 @@ begin
      returning * into x;
     if v_state = 'restricted' and not v_revoked then
       perform reel_private.change_account_guard(x.account_id, false);
+      perform reel_private.inbox_preserve_existing_appointment(x.account_id);
       update reel_private.user_account set account_state = 'normal'
         where id = x.account_id;
     end if;

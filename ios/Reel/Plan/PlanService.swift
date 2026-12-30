@@ -537,6 +537,9 @@ protocol PlanService: Sendable {
                    cursor: String?) async throws -> DiscoveryPage
 
     func applications(teamId: UUID) async throws -> [ApplicationSummary]
+    /// OD-S4-06: every application of mine, both directions,
+    /// without a team scope (restricted-existing entry point).
+    func myApplications() async throws -> [ApplicationSummary]
     func application(id: UUID) async throws -> ApplicationDetail
     func apply(basisPlanId: UUID, targetPlanId: UUID, termsDigest: String,
                idempotencyKey: UUID) async throws -> ApplicationDetail
@@ -615,6 +618,7 @@ struct UnconnectedPlanService: PlanService {
     func discovery(basisPlanId: UUID, filter: DiscoveryFilter,
                    cursor: String?) async throws -> DiscoveryPage { try fail() }
     func applications(teamId: UUID) async throws -> [ApplicationSummary] { try fail() }
+    func myApplications() async throws -> [ApplicationSummary] { try fail() }
     func application(id: UUID) async throws -> ApplicationDetail { try fail() }
     func apply(basisPlanId: UUID, targetPlanId: UUID, termsDigest: String,
                idempotencyKey: UUID) async throws -> ApplicationDetail { try fail() }

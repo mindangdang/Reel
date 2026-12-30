@@ -544,6 +544,21 @@ struct ServerPlanService: PlanService {
             .map { applicationDetail($0).summary }
     }
 
+    func myApplications() async throws -> [ApplicationSummary] {
+        async let outgoing = api.planRead(
+            "application_list_mine",
+            DirectionBody(p_direction: "outgoing"),
+            ApplicationListDTO.self)
+        async let incoming = api.planRead(
+            "application_list_mine",
+            DirectionBody(p_direction: "incoming"),
+            ApplicationListDTO.self)
+        let all = try await outgoing.applications + incoming.applications
+        return all
+            .sorted { $0.createdAt > $1.createdAt }
+            .map { applicationDetail($0).summary }
+    }
+
     func application(id: UUID) async throws -> ApplicationDetail {
         let dto = try await api.planRead(
             "application_get",
