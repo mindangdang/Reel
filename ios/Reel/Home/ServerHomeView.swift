@@ -635,9 +635,39 @@ private struct ServerBatchRow: View {
 /// relation ended; unknown kinds never navigate.
 struct ServerInboxView: View {
     @Bindable var store: FormationHomeStore
-    var myPhoto: UIImage?
+    let myPhoto: UIImage?
+    let restrictedSafety: RestrictedSafetyView?
     @State private var destination: InboxEvent?
     @State private var notice: String?
+
+    init(store: FormationHomeStore, myPhoto: UIImage?) {
+        self.store = store
+        self.myPhoto = myPhoto
+        restrictedSafety = nil
+    }
+
+    init(store: FormationHomeStore, safetyStore: RestrictedSafetyStore?,
+         onWithdraw: @escaping () -> Void, onSignOut: @escaping () -> Void) {
+        self.store = store
+        myPhoto = nil
+        restrictedSafety = safetyStore.map {
+            RestrictedSafetyView(store: $0, accountState: "restricted",
+                                 onWithdraw: onWithdraw, onSignOut: onSignOut)
+        }
+    }
+
+    func canNavigate(to kind: InboxKind) -> Bool {
+        if case .unknown = kind { return false }
+        guard store.isRestrictedExisting else { return true }
+        // OD-S4-06: only existing appointments, finance and safety.
+        switch kind {
+        case .application, .consent, .reservation, .meeting,
+             .question, .venue, .payment, .settlement, .reunion, .report:
+            return true
+        default:
+            return false
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -647,27 +677,13 @@ struct ServerInboxView: View {
                     .padding(.vertical, 8)
             }
             InboxView(service: store.inboxService, onSelect: { event in
-                if store.isRestrictedExisting {
-                    // OD-S4-06: only existing-appointment, finance
-                    // and reunion destinations navigate while
-                    // restricted; formation/relationship/group
-                    // destinations stay closed.
-                    switch event.destinationKind {
-                    case .application, .consent, .reservation, .meeting,
-                         .question, .venue, .payment, .settlement,
-                         .reunion, .report:
-                        notice = nil
-                        destination = event
-                    default:
-                        notice = tr("제한 중에는 이용할 수 없는 알림이에요.")
-                    }
-                } else if case .unknown = event.destinationKind {
-                    // Unknown kinds never navigate, but the tap
-                    // is never silent either.
-                    notice = tr("더 이상 이용할 수 없는 알림이에요.")
-                } else {
+                if canNavigate(to: event.destinationKind) {
                     notice = nil
                     destination = event
+                } else {
+                    notice = store.isRestrictedExisting
+                        ? tr("제한 중에는 이용할 수 없는 알림이에요.")
+                        : tr("더 이상 이용할 수 없는 알림이에요.")
                 }
             }, onMarkRead: { event in
                 store.noteInboxRead(eventId: event.eventId)
@@ -703,12 +719,8 @@ struct ServerInboxView: View {
                                        proposalId: event.destinationId,
                                        home: store)
             case .report:
-                if let safetyStore {
-                    RestrictedSafetyView(
-                        store: safetyStore,
-                        accountState: "restricted",
-                        onWithdraw: onWithdraw,
-                        onSignOut: onSignOut)
+                if let restrictedSafety {
+                    restrictedSafety
                 } else {
                     ServerSafetyListsView(store: store)
                 }

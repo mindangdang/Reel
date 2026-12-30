@@ -404,6 +404,92 @@ final class FormationHomeTests: XCTestCase {
         XCTAssertEqual(store.availability(of: event), .unavailable)
     }
 
+    func testInboxReportRoutesAndRestrictedDestinations() throws {
+        let normal = try homeStore(teams: myTeamsJSON(count: 0))
+        let photo = UIImage()
+        let regularInbox = ServerInboxView(store: normal, myPhoto: photo)
+        XCTAssertTrue(regularInbox.myPhoto === photo)
+        XCTAssertNil(regularInbox.restrictedSafety)
+        XCTAssertTrue(regularInbox.canNavigate(to: .report))
+        XCTAssertTrue(regularInbox.canNavigate(to: .plan))
+        XCTAssertFalse(regularInbox.canNavigate(to: .unknown("future")))
+
+        let home = FormationHomeStore(api: normal.api, accountId: normal.accountId,
+                                      defaults: normal.defaults, access: .restrictedExisting)
+        let safety = RestrictedSafetyStore(api: home.api, accountId: home.accountId,
+                                           defaults: home.defaults)
+        var actions: [String] = []
+        let inbox = ServerInboxView(store: home, safetyStore: safety,
+                                    onWithdraw: { actions.append("withdraw") },
+                                    onSignOut: { actions.append("signOut") })
+        for kind: InboxKind in [.application, .consent, .reservation, .meeting,
+                                .question, .venue, .payment, .settlement, .reunion, .report] {
+            XCTAssertTrue(inbox.canNavigate(to: kind), "\(kind)")
+        }
+        for kind: InboxKind in [.team, .invitation, .invitationBatch, .plan,
+                                .interest, .after, .group, .unknown("future")] {
+            XCTAssertFalse(inbox.canNavigate(to: kind), "\(kind)")
+        }
+        let report = try XCTUnwrap(inbox.restrictedSafety)
+        XCTAssertTrue(report.store === safety)
+        XCTAssertEqual(report.accountState, "restricted")
+        report.onWithdraw()
+        report.onSignOut()
+        XCTAssertEqual(actions, ["withdraw", "signOut"])
+    }
+
+    func testRestrictedInboxAndConfirmedApplicationFallback() async throws {
+        let requests = RequestBox()
+        let applicationId = UUID()
+        let api = try makeAPI { request in
+            requests.append(request)
+            switch request.url?.lastPathComponent {
+            case "formation_inbox_list":
+                return try http(request, 200, """
+                {"data":{"events":[{"eventId":"\(self.eventId)",
+                "eventType":"meeting.confirmed","destinationKind":"meeting",
+                "destinationId":"\(applicationId)",
+                "createdAt":"2026-12-22T00:00:00+00:00","readAt":null}]}}
+                """)
+            case "application_list_mine":
+                guard requests.body(of: request)["p_direction"] as? String == "incoming" else {
+                    return try http(request, 200, #"{"data":{"applications":[]}}"#)
+                }
+                return try http(request, 200, """
+                {"data":{"applications":[{"applicationId":"\(applicationId)",
+                "direction":"incoming","status":"confirmed","projectionStatus":"confirmed",
+                "myPlanId":"\(UUID())","opponentPlanId":"\(UUID())",
+                "terms":{"meetingStartsAt":"2026-12-27T18:00:00+09:00",
+                "meetingEndsAt":"2026-12-27T21:00:00+09:00","regionCode":"마포구",
+                "activityCodes":["coffee"],"termsDigest":"digest"},
+                "myTeamConsent":[],"opponentMembers":[],"opponentConsent":"complete",
+                "reservation":{"state":"confirmed"},"revision":9,
+                "createdAt":"2026-12-25T18:00:00+09:00"}]}}
+                """)
+            default:
+                XCTFail("Unexpected restricted RPC: \(request.url?.lastPathComponent ?? "")")
+                return try http(request, 404, #"{"code":"PT404","message":"RESOURCE_NOT_FOUND"}"#)
+            }
+        }
+        let home = FormationHomeStore(api: api, accountId: UUID(),
+                                      defaults: UserDefaults(suiteName: "reel.tests.\(UUID())")!,
+                                      access: .restrictedExisting)
+        await home.refresh()
+        let event = try XCTUnwrap(home.inbox.value?.first)
+        XCTAssertEqual(event.destinationKind, .meeting)
+        XCTAssertEqual(event.destinationId, applicationId)
+        XCTAssertNil(home.teams.value)
+        XCTAssertNil(home.batches.value)
+
+        await home.planFlow.refreshMyApplications()
+        let applications = try XCTUnwrap(home.planFlow.myApplications.value)
+        XCTAssertEqual(applications.map(\.id), [applicationId])
+        XCTAssertEqual(applications.first?.status, .confirmed)
+        XCTAssertTrue(applications.first?.status.opensMeetingDetail == true)
+        XCTAssertEqual(requests.all.compactMap { $0.url?.lastPathComponent },
+                       ["formation_inbox_list", "application_list_mine", "application_list_mine"])
+    }
+
     // E1A-12: inbox read marking only after server confirmation
     func testE1A12InboxMarkRead() async throws {
         let markStatus = StatusBox()
