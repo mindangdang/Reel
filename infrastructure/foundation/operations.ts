@@ -28,11 +28,36 @@ export type FinanceRequest =
        reasonCode: 'pg_match' | 'overdue_acknowledged'}
   );
 
+// S4-B3. Reason codes are format-checked server-side only; the
+// report/restriction taxonomy is undecided, so no enum is baked in.
+export type SafetyRequest =
+  | {action: 'report.view'; operation: 'list';
+     state: 'submitted' | 'under_review' | 'resolved' | 'rejected' | null;
+     afterId: string | null}
+  | {action: 'report.view'; operation: 'detail'; targetId: string;
+     expectedRevision: number; idempotencyKey: string; reasonCode: 'report_viewed'}
+  | {action: 'report.review'; operation: 'assign'; targetId: string;
+     expectedRevision: number; idempotencyKey: string; assigneeId: string;
+     reasonCode: 'report_assignment'}
+  | {action: 'report.review'; operation: 'decide'; targetId: string;
+     expectedRevision: number; idempotencyKey: string;
+     decision: 'resolved' | 'rejected'; reasonCode: string};
+
+export type AccountRequest =
+  | {action: 'account.lift'; operation: 'status'; targetId: string;
+     idempotencyKey: string; reasonCode: 'account_viewed'}
+  | {action: 'account.restrict'; operation: 'restrict'; targetId: string;
+     relatedReportId: string | null; expiresAt: string | null;
+     idempotencyKey: string; reasonCode: string}
+  | {action: 'account.lift'; operation: 'lift'; targetId: string;
+     restrictionId: string; expectedRevision: number;
+     idempotencyKey: string; reasonCode: string};
+
 async function authorizedRpc(
   config: OperatorTransport,
   token: string,
-  endpoint: 'ops_operator_change' | 'ops_finance',
-  request: OperatorChange | FinanceRequest,
+  endpoint: 'ops_operator_change' | 'ops_finance' | 'ops_safety' | 'ops_account',
+  request: OperatorChange | FinanceRequest | SafetyRequest | AccountRequest,
 ) {
   // Snapshot once. Both calls must cover exactly the same request.
   const body = JSON.stringify(request);
@@ -76,6 +101,33 @@ export async function financeOperation(config: OperatorTransport, token: string,
   if (['review', 'resolve', 'acknowledge_overdue'].includes(request.operation) &&
       ['proposed', 'applied'].includes(result?.result) && Number.isSafeInteger(result.revision)) {
     return {result: result.result, revision: result.revision};
+  }
+  throw new Error('OPERATOR_CHANGE_FAILED');
+}
+
+export async function safetyOperation(config: OperatorTransport, token: string, request: SafetyRequest) {
+  const result = await authorizedRpc(config, token, 'ops_safety', request);
+  if (request.operation === 'list' && Array.isArray(result?.items)) return result;
+  if (request.operation === 'detail' && result?.targetId === request.targetId &&
+      result.revision === request.expectedRevision) return result;
+  if (['assign', 'decide'].includes(request.operation) &&
+      result?.result === 'applied' && Number.isSafeInteger(result.revision)) {
+    return {result: result.result, revision: result.revision};
+  }
+  throw new Error('OPERATOR_CHANGE_FAILED');
+}
+
+export async function accountOperation(config: OperatorTransport, token: string, request: AccountRequest) {
+  const result = await authorizedRpc(config, token, 'ops_account', request);
+  if (request.operation === 'status' && result?.targetId === request.targetId &&
+      typeof result.accountState === 'string') return result;
+  if (['restrict', 'lift'].includes(request.operation) &&
+      result?.result === 'applied' && Number.isSafeInteger(result.revision)) {
+    // A replay returns the audit receipt only, without the restriction
+    // projection; callers re-read status when they need it.
+    return result.restriction
+      ? {result: result.result, revision: result.revision, restriction: result.restriction}
+      : {result: result.result, revision: result.revision};
   }
   throw new Error('OPERATOR_CHANGE_FAILED');
 }

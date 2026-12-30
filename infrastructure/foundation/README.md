@@ -107,6 +107,111 @@ Foundation의 `reel_private`에만 적용한다. [운영 제안 §2.6~2.7](../..
 - `lookupPaymentEvent`는 서버의 원래 intent 키와 거래 참조로 결과를 대조하고 기존 `payment_provider_event_ingest`에 사용할 이벤트만 생성한다. 환불 Worker는 원래 키와 거래 조건으로 결과를 조회하고 확인된 미집행 건만 같은 키로 요청한다. 불명·불일치·영구 실패의 임의 재집행, 수동 환불 기록, 재판정, 상각과 포기는 금지한다. 기존 증거와 감사 이력은 보존한다. 실제 PG는 별도 승인 대상이다.
 - `local.sh upgrade-sprint4-b2`는 .038에서 금융 이력과 기본 비활성 권한을 검사한다. `local.sh test`는 결제·Meeting 합성 사건을 만든 뒤 실제 Auth, PostgREST 및 fake Worker로 운영자 경로를 검증한다.
 
+## S4-B3 신고 심사와 계정 제한 (.041~.043) — Muse 연동 계약
+
+서버 전용 `safetyOperation(config, token, request)`와
+`accountOperation(config, token, request)`가 B1과 같은 사용자 JWT로
+`operator_session_proof(p_request)`를 호출한 뒤 각각
+`ops_safety(p_proof, p_request)`, `ops_account(p_proof, p_request)`에
+같은 JSON을 전달한다. 실제 aal2 세션, 검증된 MFA, 활성 역할과 업무
+권한을 실행 시 확인한다. 역할은 한 명당 하나다. 업무 권한은
+기본적으로 비어 있으며, 테스트에서만 합성 계정에 임시 부여한다.
+실제 권한 활성화는 별도 Owner Decision이다.
+
+**Owner Decision (2026-12-30 확정)** — OD-S4-04 신고 심사와 계정
+제한은 별도 운영자(같은 대상 계정에 대한 신고를 담당·재할당·
+판정한 운영자는 신고 연결 여부와 무관하게 그 계정을 제한할 수
+없고, 제한을 집행한 운영자는 그 계정에 대한 신고를 담당·판정할
+수 없으며, 역할 변경으로도 우회 불가. 운영자 본인이 당사자인
+사건·본인 계정 제한/해제도 불가), OD-S4-05 기간제·무기한 제한 모두 지원, OD-S4-06 제한
+시 신규 매칭 차단·기존 약속과 환불 유지(기존 restricted capability
+계약을 그대로 적용), OD-S4-07 만료 자동 해제와 운영자 해제,
+OD-S4-08 이의제기는 고객지원 채널 접수(앱 내부 이의제기 없음),
+OD-S4-09 담당자 지정·재할당과 이력 보존(종결 사건 재개 없음).
+레지스트리는
+[04-owner-technical-decisions.md](../../docs/migration/product-policy-delta/04-owner-technical-decisions.md)
+§0.5를 따른다.
+
+| 역할 | action | operation | reasonCode |
+| --- | --- | --- | --- |
+| safety_reviewer | report.view | list, detail | detail은 report_viewed |
+| safety_reviewer | report.review | assign | report_assignment |
+| safety_reviewer | report.review | decide | 판정 사유 코드(형식 검사만) |
+| account_admin | account.restrict | restrict | 제한 사유 코드(형식 검사만) |
+| account_admin | account.lift | status, lift | status는 account_viewed, lift는 해제 사유 코드 |
+
+**신고 심사** — 목록 요청은 `{action, operation:"list", state, afterId}`다.
+`state`가 null이면 미종결 큐(submitted·under_review), 아니면 해당
+상태만 반환한다. 응답은 `{items, nextAfterId}`이며 접수 시각·ID
+순서 최대 50건, 다음 요청에 `nextAfterId`를 전달한다. 항목은
+`targetId, revision, state, reasonCode, contextKind, createdAt,
+ageSeconds, assigneeId, evidenceState, actions`만 담고 본문과
+당사자 식별자는 제외한다. 상세·처분 요청은 `{action, operation,
+targetId, expectedRevision, idempotencyKey, reasonCode}`에 assign의
+`assigneeId`, decide의 `decision`(`resolved`|`rejected`)을 더한다.
+상세는 본문·당사자 ID·맥락 앵커·판정 정보·담당자 이력을 담고
+조회마다 새 키로 `viewed`를 감사한다. 맥락 원본(질문·채팅 본문)은
+반환하지 않는다. 전이는 `submitted → under_review →
+resolved|rejected`뿐이며 판정은 현재 담당자만 한다(인계는 재할당).
+판정 시 증거 상태는 `held`에서 `released`가 되어 기존 채팅 purge
+예외가 종료되지만, 신고 본문 자체의 보존 기간은 미확정이라 삭제는
+하지 않는다. 신고자에게는 결과만 통지한다: 고정 이벤트
+`safety.report.decided`와 신고 앵커만 inbox(`report` destination)에
+들어가고 대상·제한 여부·판정 사유는 포함하지 않는다. 제한된 신고자는 기존 안전 표면
+(`safety_blocks_reports`)에서 같은 결과를 확인한다.
+
+**계정 제한** — restrict 요청은 `{action, operation:"restrict",
+targetId, relatedReportId, expiresAt, idempotencyKey, reasonCode}`다.
+`expiresAt`가 null이면 무기한, 시각이면 기간제다(상한은 미확정이라
+강제하지 않는다). `relatedReportId`가 있으면 그 신고의 대상과
+일치해야 하고 rejected로 종결된 사건은 연결할 수 없다. 정상 계정만 제한할 수
+있고 이미 제한된 계정에 겹쳐 쌓거나 기간을 조용히 연장하지 않는다
+(연장은 해제 후 재제한). underage·deletion_pending의 의미는 바꾸지
+않는다. 제한은 guard epoch를 올려 stale inbox/outbox 투영을
+무효화하되(세션 종료는 아니다) 접근 자체는 회수하지 않으므로 기존 약속·결제·환불·정산과
+필수 안전 기능(차단·신고·탈퇴 등 기존 restricted 표면)은 유지되고
+신규 매칭만 기존 capability 계약대로 차단된다. status 요청은
+`{action:"account.lift", operation:"status", targetId,
+idempotencyKey, reasonCode:"account_viewed"}`로 현재 상태와 활성
+제한을 반환하고 조회마다 감사한다. lift 요청은 `{action,
+operation:"lift", targetId, restrictionId, expectedRevision,
+idempotencyKey, reasonCode}`다. 해제 시 계정이 여전히 restricted일
+때만 normal로 복원하고, 별도 상태(deletion_pending 등)가
+대체한 경우에는 제한 기록만 닫고 계정을 되살리지 않는다. 제한·해제
+이력은 `account_restriction`에 사유·시각·담당자·관련 신고와 함께
+남는다. 처분 응답은 `{result:"applied", revision, restriction}`이며
+응답 유실 후 동일 요청 재시도는 감사 영수증 `{result, revision}`만
+반환하므로 제한 투영이 필요하면 status를 다시 조회한다. 동일
+운영자·action·대상·키에 다른 요청 또는 상세/status 키 재사용은 409
+`IDEMPOTENCY_CONFLICT`, revision·상태 불일치는 409 `STATE_CONFLICT`,
+권한·분리 위반·대상 부재는 403 `FORBIDDEN`, 형식 오류는 422
+`VALIDATION_FAILED`다.
+
+**B4 연결 계약 (만료 자동 해제)** — B3는 기계 전용 RPC
+`public.account_restriction_expire_due(p_limit)`를 정의하고
+테스트한다. B4는 lifecycle Worker tick마다 service role로 이 RPC를
+호출한다(`p_limit` 1~500, 다른 worker RPC와 같은 상한). 응답은
+`{"data":{"expired":<이번 호출에서 해제한 수>}}`다. 멱등하고 동시
+호출에 안전하다: 만료된 제한은 정확히 한 번만 해제되며 이력·감사
+(`account.lift`/`restriction_expired`, 운영자 없음)가 같은
+트랜잭션에 남는다. 운영자 콘솔에는 이 RPC를 전달하지 않는다(운영자
+증명을 받지 않는다). Worker 실행 파일 변경은 B4 담당이다.
+
+**미확정 정책** — 신고·제한 사유 taxonomy, 제한 기간 상한, 심사
+SLA, 해제 추가 승인, 신규 매칭 차단의 세부 capability 범위, 증거·
+이력 보존 기간, 고객지원 이의제기 절차는 확정하지 않았다. 사유
+코드는 `.013`과 같은 형식 검사만 한다. 기존 restricted 계약을
+그대로 적용하므로, 결제 확정 시점에 제한된 당사자가 있으면 기존
+확정 차단·환불 경로가 동작하고, 확정된 Meeting의 참여 쓰기
+(채팅·질문·체크인 등)와 inbox 목록은 제한 중 차단되며, 제한
+기간 중 통지는 inbox에 투영되지 않는다. 이 지점들이 OD-S4-06의
+"기존 약속 유지"와 어떻게 맞물리는지는 세부 capability 범위
+결정에서 확정해야 한다. 삭제된 질문·답변·채팅 본문은 보존되지
+않으므로 상세의 맥락 원본이 없을 수 있다. `local.sh
+upgrade-sprint4-b3`는 .040의 기존 신고 행 보존과 기본 비활성 권한을
+검사하고, `local.sh test`의 `safety-ops-db.mjs`가 심사·제한·만료·
+동시성·감사 원자성을 검증한다.
+
 ## Reservation worker
 
 Sprint 1 expiry/promotion materialization is driven by

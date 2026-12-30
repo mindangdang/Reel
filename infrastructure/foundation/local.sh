@@ -507,6 +507,14 @@ case "${1:-}" in
     "${cli[@]}" db reset --local --version 202612290038
     "${cli[@]}" migration up --local
     ;;
+  upgrade-sprint4-b3)
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt)
+    "${cli[@]}" db reset --local --version 202612290040
+    "${pg[@]}" -c "insert into reel_private.account_guard(principal_id) values ('c1111111-1111-4111-8111-111111111111'),('c2222222-2222-4222-8222-222222222222'); insert into reel_private.user_account(id,registration_complete) values ('c1111111-1111-4111-8111-111111111111',true),('c2222222-2222-4222-8222-222222222222',true); insert into reel_private.safety_report(id,reporter,target,reason_code,statement,state) values ('c3333333-3333-4333-8333-333333333333','c1111111-1111-4111-8111-111111111111','c2222222-2222-4222-8222-222222222222','harassment','pre-upgrade open report','submitted'),('c4444444-4444-4444-8444-444444444444','c2222222-2222-4222-8222-222222222222','c1111111-1111-4111-8111-111111111111','spam','pre-upgrade closed report','resolved')"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -c "select (select count(*) from reel_private.safety_report where id='c3333333-3333-4333-8333-333333333333' and state='submitted' and evidence_state='held' and revision=1 and assignee_operator_id is null) + (select count(*) from reel_private.safety_report where id='c4444444-4444-4444-8444-444444444444' and state='resolved' and evidence_state='released' and decided_by_operator_id is null) = 2 and not exists (select from reel_private.operator_permission) and not exists (select from reel_private.account_restriction) and to_regprocedure('public.ops_safety(uuid,jsonb)') is not null and to_regprocedure('public.ops_account(uuid,jsonb)') is not null and to_regprocedure('public.account_restriction_expire_due(integer)') is not null and has_function_privilege('service_role','public.account_restriction_expire_due(integer)','execute') and not has_function_privilege('authenticated','public.ops_safety(uuid,jsonb)','execute')")" == t ]] || exit 1
+    echo "PASS S4-B3 .040 upgrade preserves reports and keeps permissions unseeded"
+    ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
@@ -518,14 +526,14 @@ case "${1:-}" in
     # the CI job timeout as steps accumulated, and each step's reset
     # already isolates it from the previous step's cleanup. `set -e`
     # stops at the first failing step and propagates its exit code.
-    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship upgrade-receipt-replay upgrade-receipt-replay-group-media upgrade-sprint35 upgrade-sprint4-b1 upgrade-sprint4-b2; do
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship upgrade-receipt-replay upgrade-receipt-replay-group-media upgrade-sprint35 upgrade-sprint4-b1 upgrade-sprint4-b2 upgrade-sprint4-b3; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
       echo "=== formation upgrade PASS: $step ==="
     done
     echo "=== formation upgrade full suite after final step ==="
     bash "$PWD/local.sh" test
-    echo "formation upgrades PASS (21/21)"
+    echo "formation upgrades PASS (22/22)"
     ;;
   stop) "${cli[@]}" stop ;;
   test)
@@ -636,10 +644,12 @@ case "${1:-}" in
     # plus receipt-replay reauthorization (.030/.031).
     node tests/sprint3-journey-db.mjs
     node tests/operations-db.mjs
+    node tests/safety-ops-db.mjs
     # Return the final test's status directly. Bash 3.2 can resume parsing
     # at a stale offset if this runner is edited during a long test run.
-    exec node tests/operations-http.mjs
+    node tests/operations-http.mjs
+    exec node tests/safety-ops-http.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-sprint35|upgrade-sprint4-b1|upgrade-sprint4-b2|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-sprint35|upgrade-sprint4-b1|upgrade-sprint4-b2|upgrade-sprint4-b3|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 
