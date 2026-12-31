@@ -30,6 +30,18 @@ final class FormationHomeStore {
         var hasLoaded: Bool { value != nil }
     }
 
+    /// OD-S4-06 access mode. `.restrictedExisting` is created only
+    /// for a registration-complete restricted account: it hydrates
+    /// the inbox alone and reaches existing-appointment, finance
+    /// and safety surfaces. New matching formation stays closed
+    /// server-side and its entry points are hidden client-side.
+    enum Access: Equatable, Sendable {
+        case normal
+        case restrictedExisting
+    }
+
+    let access: Access
+    var isRestrictedExisting: Bool { access == .restrictedExisting }
     let accountId: UUID
     /// Session generation the token provider is bound to. Reauthenti-
     /// cation rotates it; a store bound to a stale generation must be
@@ -120,7 +132,8 @@ final class FormationHomeStore {
     private var evictedPartners: [UUID: Int] = [:]
 
     init(api: FormationAPI, accountId: UUID, defaults: UserDefaults = .standard,
-         sessionGeneration: UUID? = nil) {
+         sessionGeneration: UUID? = nil, access: Access = .normal) {
+        self.access = access
         self.api = api
         self.accountId = accountId
         self.defaults = defaults
@@ -196,12 +209,17 @@ final class FormationHomeStore {
     var unreadCount: Int { (inbox.value ?? []).filter { !$0.isRead }.count }
     var isInitialLoading: Bool { !hasLoadedOnce && isRefreshing }
     var isEmpty: Bool {
-        hasLoadedOnce && activeTeams.isEmpty && openBatches.isEmpty
+        if isRestrictedExisting {
+            return hasLoadedOnce && (inbox.value?.isEmpty ?? true)
+                && inbox.failure == nil
+        }
+        return hasLoadedOnce && activeTeams.isEmpty && openBatches.isEmpty
             && waitingChoiceCount == 0 && waitingSelectionCount == 0
             && teams.failure == nil && batches.failure == nil
     }
     var hasPartialFailure: Bool {
-        teams.failure != nil || batches.failure != nil || inbox.failure != nil
+        if isRestrictedExisting { return inbox.failure != nil }
+        return teams.failure != nil || batches.failure != nil || inbox.failure != nil
     }
 
     func photo(for summary: FormationProfileSummary) -> Data? {
@@ -253,6 +271,45 @@ final class FormationHomeStore {
 
         let removedAtStart = locallyRemovedEventIds
         let api = self.api
+        if isRestrictedExisting {
+            // OD-S4-06: my_teams/invite_batches stay formation-gated
+            // server-side; hydrating them would fail with
+            // ACCOUNT_RESTRICTED and bounce the restricted surface.
+            // The inbox is the existing-obligation entry point.
+            teams.isLoading = false
+            batches.isLoading = false
+            let inboxOutcome = await capture { try await api.formationInbox() }
+            guard generation == epoch, refreshSequence == sequence,
+                  !Task.isCancelled else { return }
+            let localReadAt: [UUID: Date] = Dictionary(
+                uniqueKeysWithValues: (inbox.value ?? []).compactMap { event in
+                    event.readAt.map { (event.eventId, $0) }
+                })
+            let locallyRemoved = locallyRemovedEventIds
+                .subtracting(removedAtStart)
+            apply(inboxOutcome, to: \.inbox) { result in
+                result.events.compactMap { event in
+                    if locallyRemoved.contains(event.eventId) { return nil }
+                    if event.readAt == nil,
+                       let readAt = localReadAt[event.eventId] {
+                        return FormationInboxEvent(
+                            eventId: event.eventId, eventType: event.eventType,
+                            destinationKind: event.destinationKind,
+                            destinationId: event.destinationId,
+                            createdAt: event.createdAt, readAt: readAt)
+                    }
+                    return event
+                }
+            }
+            if case .success(let result) = inboxOutcome {
+                locallyRemovedEventIds.formIntersection(
+                    result.events.map(\.eventId))
+                promotedSessionFailure = nil
+            }
+            hasLoadedOnce = true
+            updateSessionFailure()
+            return
+        }
         async let teamsResult = capture { try await api.myTeams() }
         async let batchesResult = capture { try await api.inviteBatches() }
         async let inboxResult = capture { try await api.formationInbox() }
@@ -367,7 +424,8 @@ final class FormationHomeStore {
     private func updateSessionFailure() {
         let failures = [teams.failure, batches.failure, inbox.failure].compactMap { $0 }
         sessionFailure = failures.first {
-            $0 == .unauthenticated || $0 == .accountRestricted || $0 == .registrationIncomplete
+            $0 == .unauthenticated || $0 == .registrationIncomplete
+                || ($0 == .accountRestricted && !isRestrictedExisting)
         } ?? promotedSessionFailure
     }
 
@@ -376,6 +434,10 @@ final class FormationHomeStore {
     /// leaving the child screen on a dead projection.
     func noteChildSessionFailure(_ failure: FormationFailure) {
         guard failure.isSessionFailure else { return }
+        // OD-S4-06: ACCOUNT_RESTRICTED is the expected state of a
+        // restricted-existing store, not a routing signal. State
+        // changes are picked up by the controller refresh instead.
+        if isRestrictedExisting, failure == .accountRestricted { return }
         promotedSessionFailure = failure
         sessionFailure = failure
     }
@@ -436,7 +498,7 @@ final class FormationHomeStore {
             return known ? .available : .unavailable
         case .plan, .application, .consent, .reservation, .meeting,
              .question, .venue, .interest, .after, .payment,
-             .settlement, .group, .reunion:
+             .settlement, .group, .reunion, .report:
             // Relation-checked server-side on every read; the
             // destination screen fails closed when the relation
             // ended. Terminal result notices stay openable.

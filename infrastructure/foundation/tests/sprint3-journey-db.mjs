@@ -40,6 +40,18 @@ function run(input, stage = 'statement') {
 const sql = statement => run(statement + ';\n');
 const scalar = sql;
 const bool = statement => scalar(statement) === 't';
+// The runner selects the contract explicitly. Verify the fixture schema
+// before writing anything so a misplaced upgrade flag cannot mask a regression.
+const mode = process.argv[2];
+assert.ok(process.argv.length <= 3 && (mode === undefined || mode === '--upgrade-from-031'));
+const historical = mode === '--upgrade-from-031';
+if (historical) {
+  assert.equal(scalar('select max(version) from supabase_migrations.schema_migrations'),
+    '202612270031');
+} else {
+  assert.ok(bool(`select exists (select from supabase_migrations.schema_migrations
+    where version = '202612300043')`), 'OD-S4-06 requires migration .043');
+}
 const uuid = value => {
   assert.match(value, /^[0-9a-f-]{36}$/);
   return `'${value}'::uuid`;
@@ -724,21 +736,44 @@ check('safety: block ends friendship, dissolves group, revokes media', () => {
   }
 });
 
-check('safety: restriction denies mutations and media read', () => {
+function restrictedMeetingFixture() {
   const N = confirmedMeeting();
   const d = bindDailyShare(N, N.home.a, N.away.b, 'b');
   sql(`update reel_private.user_account
        set account_state = 'restricted'
        where id = ${uuid(N.away.b.id)}`);
-  // Media read revoked for both parties while restricted.
+  return {N, d};
+}
+
+function assertPreUpgradeRestriction(N, d) {
   for (const who of [N.home.a, N.away.b]) {
     assert.match(accessError(who, N.appId, d.q.questionId,
       d.media.mediaId, 'read'), /PT404:RESOURCE_NOT_FOUND/);
   }
-  // Restricted account cannot mutate meeting surfaces.
-  assert.match(callError(N.away.b,
+  assert.equal(callError(N.away.b,
     `public.meeting_question_send(${uuid(N.appId)}, 'a', '질문', ${uuid(randomUUID())})`),
-    /PT403:ACCOUNT_RESTRICTED|PT404:RESOURCE_NOT_FOUND/);
+    'PT403:ACCOUNT_RESTRICTED');
+}
+
+function assertExistingAppointmentAccess(N, d) {
+  for (const who of [N.home.a, N.away.b]) {
+    assert.ok(access(who, N.appId, d.q.questionId,
+      d.media.mediaId, 'read').issueToken);
+  }
+  assert.ok(mCall(N.away.b, 'meeting_question_send',
+    `${uuid(N.appId)}, 'a', '질문', ${uuid(randomUUID())}`)
+    .question.questionId);
+}
+
+check(historical
+  ? 'safety: .031 restriction denies media and questions, blocks interest'
+  : 'safety: OD-S4-06 restriction keeps meeting/media, blocks interest', () => {
+  const {N, d} = restrictedMeetingFixture();
+  if (historical) {
+    assertPreUpgradeRestriction(N, d);
+  } else {
+    assertExistingAppointmentAccess(N, d);
+  }
   assert.match(callError(N.away.b,
     `public.meeting_interest_send(${uuid(N.appId)}, 'a', ${uuid(randomUUID())})`),
     /PT403:ACCOUNT_RESTRICTED|PT409:INTEREST_NOT_OPEN|PT404:RESOURCE_NOT_FOUND/);

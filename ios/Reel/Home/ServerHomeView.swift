@@ -23,21 +23,34 @@ struct ServerHomeView: View {
     /// once by the respond sheet, never persisted.
     var pendingInviteToken: String?
     var onConsumePendingInvite: () -> Void = {}
+    /// OD-S4-06: present only with a restricted-existing store;
+    /// the single safety-mutation surface (block/report/leave).
+    var safetyStore: RestrictedSafetyStore?
     @State private var tab = 0
     @State private var respondToken: InviteTokenRoute?
 
     var body: some View {
         TabView(selection: $tab) {
-            ServerTeamsTab(store: store, myPhoto: myPhoto)
-                .tint(.primary)
-                .tabItem { Label(tr("팀"), systemImage: "person.2.fill") }
-                .tag(0)
+            if store.isRestrictedExisting {
+                ServerRestrictedTab(store: store, safetyStore: safetyStore,
+                                    onSignOut: onSignOut,
+                                    onWithdraw: onWithdraw)
+                    .tint(.primary)
+                    .tabItem { Label(tr("약속"), systemImage: "calendar") }
+                    .tag(0)
+            } else {
+                ServerTeamsTab(store: store, myPhoto: myPhoto)
+                    .tint(.primary)
+                    .tabItem { Label(tr("팀"), systemImage: "person.2.fill") }
+                    .tag(0)
+            }
             ServerMeTab(store: store, profile: profile, capability: capability,
                         myPhoto: myPhoto, onEditProfile: onEditProfile,
                         onToggleDisclosure: onToggleDisclosure,
                         hasUnconfirmedDisclosure: hasUnconfirmedDisclosure,
                         onConfirmDisclosure: onConfirmDisclosure,
-                        onSignOut: onSignOut, onWithdraw: onWithdraw)
+                        onSignOut: onSignOut, onWithdraw: onWithdraw,
+                        safetyStore: safetyStore)
                 .tint(.primary)
                 .tabItem { Label(tr("나"), systemImage: "person.crop.circle.fill") }
                 .tag(1)
@@ -45,14 +58,18 @@ struct ServerHomeView: View {
         .tint(ReelBrand.accent)
         .task {
             await store.refresh()
-            await store.flow.refreshWaiting()
-            if let pendingInviteToken {
+            // OD-S4-06: waiting/invite formation stays closed while
+            // restricted; never call those RPCs from this surface.
+            if !store.isRestrictedExisting {
+                await store.flow.refreshWaiting()
+            }
+            if let pendingInviteToken, !store.isRestrictedExisting {
                 respondToken = InviteTokenRoute(token: pendingInviteToken)
                 onConsumePendingInvite()
             }
         }
         .onChange(of: pendingInviteToken) { _, token in
-            if let token {
+            if let token, !store.isRestrictedExisting {
                 respondToken = InviteTokenRoute(token: token)
                 onConsumePendingInvite()
             }
@@ -66,6 +83,172 @@ struct ServerHomeView: View {
 }
 
 
+
+// MARK: - 제한 계정 기존 약속 탭 (OD-S4-06)
+
+/// Inbox-first surface for a restricted account: existing
+/// appointment/finance notices route to their screens, new
+/// matching formation entry points do not exist here, and the
+/// safety surface stays reachable for block/report/leave.
+private struct ServerRestrictedTab: View {
+    @Bindable var store: FormationHomeStore
+    let safetyStore: RestrictedSafetyStore?
+    let onSignOut: () -> Void
+    let onWithdraw: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                OnboardingCaption(
+                    text: tr("계정 이용이 제한돼 새 미팅은 만들 수 없어요. 기존 약속과 환불·정산은 그대로 이용할 수 있어요."),
+                    isWarning: true)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .accessibilityIdentifier("foundation-restricted-banner")
+                if let safetyStore {
+                    NavigationLink {
+                        RestrictedSafetyView(
+                            store: safetyStore,
+                            accountState: "restricted",
+                            onWithdraw: onWithdraw,
+                            onSignOut: onSignOut)
+                    } label: {
+                        HStack {
+                            Image(systemName: "shield")
+                            Text(tr("안전 · 차단·신고")).foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("foundation-restricted-safety")
+                }
+                NavigationLink {
+                    ServerRestrictedApplicationsView(store: store)
+                } label: {
+                    HStack {
+                        Image(systemName: "calendar.badge.clock")
+                        Text(tr("내 약속 목록")).foregroundStyle(.primary)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("foundation-restricted-applications")
+                ServerInboxView(store: store, safetyStore: safetyStore,
+                                onWithdraw: onWithdraw,
+                                onSignOut: onSignOut)
+            }
+            .background(ReelBrand.background.ignoresSafeArea())
+            .navigationTitle(tr("기존 약속"))
+            .refreshable { await store.refresh() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await store.refresh() }
+            }
+        }
+    }
+}
+
+/// OD-S4-06 fallback entry: confirmed obligations stay
+/// reachable even when their inbox notice was read, revoked,
+/// relation-filtered, or pushed past the inbox page cap.
+private struct ServerRestrictedApplicationsView: View {
+    @Bindable var store: FormationHomeStore
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var section: PlanFlowStore.Section<[ApplicationSummary]> {
+        store.planFlow.myApplications
+    }
+
+    var body: some View {
+        FormationScreen {
+            if let applications = section.value {
+                if section.failure != nil {
+                    failureRow {
+                        Task { await store.planFlow.refreshMyApplications() }
+                    }
+                }
+                if applications.isEmpty {
+                    ContentUnavailableView {
+                        Label(tr("기존 약속이 없어요"), systemImage: "tray")
+                    }
+                }
+                ForEach(applications) { application in
+                    NavigationLink {
+                        ServerApplicationInboxView(
+                            store: store, applicationId: application.id)
+                    } label: {
+                        HStack(spacing: 14) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                if !application.opponentTeamName.isEmpty {
+                                    Text(application.opponentTeamName)
+                                        .font(.headline).lineLimit(1)
+                                }
+                                if let snapshot = application.snapshot {
+                                    Text(verbatim: snapshot.activityTitles
+                                        .joined(separator: " · ") + " · "
+                                        + PlanFormat.range(snapshot.startsAt,
+                                                           snapshot.endsAt))
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                            PlanStatusPill(
+                                text: application.status.label,
+                                emphasized: application.status == .confirmed
+                                    || application.status == .paymentPending)
+                        }
+                        .padding(16)
+                        .contentShape(RoundedRectangle(
+                            cornerRadius: 24, style: .continuous))
+                        .foregroundStyle(.primary)
+                        .background(Color.primary.opacity(0.05),
+                                    in: RoundedRectangle(
+                                        cornerRadius: 24,
+                                        style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(
+                        "foundation-restricted-application-row")
+                }
+            } else if section.failure != nil {
+                ContentUnavailableView {
+                    Label(tr("약속을 불러오지 못했어요"),
+                          systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(tr("연결을 확인하고 다시 시도해 주세요."))
+                } actions: {
+                    Button(tr("다시 시도")) {
+                        Task { await store.planFlow.refreshMyApplications() }
+                    }
+                    .buttonStyle(.bordered)
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+                    .padding(.vertical, 40)
+            }
+        }
+        .navigationTitle(tr("내 약속 목록"))
+        .task { await store.planFlow.refreshMyApplications() }
+        .refreshable { await store.planFlow.refreshMyApplications() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await store.planFlow.refreshMyApplications() }
+            }
+        }
+    }
+}
 
 // MARK: - 팀 탭
 
@@ -452,9 +635,39 @@ private struct ServerBatchRow: View {
 /// relation ended; unknown kinds never navigate.
 struct ServerInboxView: View {
     @Bindable var store: FormationHomeStore
-    var myPhoto: UIImage?
+    let myPhoto: UIImage?
+    let restrictedSafety: RestrictedSafetyView?
     @State private var destination: InboxEvent?
     @State private var notice: String?
+
+    init(store: FormationHomeStore, myPhoto: UIImage?) {
+        self.store = store
+        self.myPhoto = myPhoto
+        restrictedSafety = nil
+    }
+
+    init(store: FormationHomeStore, safetyStore: RestrictedSafetyStore?,
+         onWithdraw: @escaping () -> Void, onSignOut: @escaping () -> Void) {
+        self.store = store
+        myPhoto = nil
+        restrictedSafety = safetyStore.map {
+            RestrictedSafetyView(store: $0, accountState: "restricted",
+                                 onWithdraw: onWithdraw, onSignOut: onSignOut)
+        }
+    }
+
+    func canNavigate(to kind: InboxKind) -> Bool {
+        if case .unknown = kind { return false }
+        guard store.isRestrictedExisting else { return true }
+        // OD-S4-06: only existing appointments, finance and safety.
+        switch kind {
+        case .application, .consent, .reservation, .meeting,
+             .question, .venue, .payment, .settlement, .reunion, .report:
+            return true
+        default:
+            return false
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -464,13 +677,13 @@ struct ServerInboxView: View {
                     .padding(.vertical, 8)
             }
             InboxView(service: store.inboxService, onSelect: { event in
-                if case .unknown = event.destinationKind {
-                    // Unknown kinds never navigate, but the tap
-                    // is never silent either.
-                    notice = tr("더 이상 이용할 수 없는 알림이에요.")
-                } else {
+                if canNavigate(to: event.destinationKind) {
                     notice = nil
                     destination = event
+                } else {
+                    notice = store.isRestrictedExisting
+                        ? tr("제한 중에는 이용할 수 없는 알림이에요.")
+                        : tr("더 이상 이용할 수 없는 알림이에요.")
                 }
             }, onMarkRead: { event in
                 store.noteInboxRead(eventId: event.eventId)
@@ -505,6 +718,12 @@ struct ServerInboxView: View {
                 ServerReunionInboxView(flow: store.groupFlow,
                                        proposalId: event.destinationId,
                                        home: store)
+            case .report:
+                if let restrictedSafety {
+                    restrictedSafety
+                } else {
+                    ServerSafetyListsView(store: store)
+                }
             case .unknown:
                 ContentUnavailableView(tr("더 이상 이용할 수 없어요"),
                                        systemImage: "bell.slash")
@@ -528,6 +747,7 @@ private struct ServerMeTab: View {
     var onConfirmDisclosure: () -> Void = {}
     let onSignOut: () -> Void
     let onWithdraw: () -> Void
+    var safetyStore: RestrictedSafetyStore?
     @State private var asksSignOut = false
     @State private var asksWithdraw = false
 
@@ -549,10 +769,13 @@ private struct ServerMeTab: View {
                     }
                     .padding(.vertical, 4)
                     .accessibilityElement(children: .combine)
-                    Button(tr("프로필 수정")) { onEditProfile() }
-                        .foregroundStyle(.primary)
+                    if !store.isRestrictedExisting {
+                        Button(tr("프로필 수정")) { onEditProfile() }
+                            .foregroundStyle(.primary)
+                    }
                 }
 
+                if !store.isRestrictedExisting {
                 Section {
                     Toggle(tr("미팅 상대에게 프로필 사진 공개"),
                            isOn: Binding(get: { profile?.candidatePhotoDisclosure ?? false },
@@ -576,12 +799,25 @@ private struct ServerMeTab: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                }
 
                 Section(tr("안전")) {
-                    NavigationLink {
-                        ServerSafetyListsView(store: store)
-                    } label: {
-                        Text(tr("차단한 사람·내 신고")).foregroundStyle(.primary)
+                    if let safetyStore {
+                        NavigationLink {
+                            RestrictedSafetyView(
+                                store: safetyStore,
+                                accountState: "restricted",
+                                onWithdraw: onWithdraw,
+                                onSignOut: onSignOut)
+                        } label: {
+                            Text(tr("차단한 사람·내 신고")).foregroundStyle(.primary)
+                        }
+                    } else {
+                        NavigationLink {
+                            ServerSafetyListsView(store: store)
+                        } label: {
+                            Text(tr("차단한 사람·내 신고")).foregroundStyle(.primary)
+                        }
                     }
                 }
 

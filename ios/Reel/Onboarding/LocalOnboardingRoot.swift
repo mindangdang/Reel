@@ -17,7 +17,8 @@ struct LocalOnboardingRoot: View {
 
     var body: some View {
         Group {
-            if controller.stage == .ready && controller.homeStore != nil {
+            if (controller.stage == .ready || controller.stage == .restricted)
+                && controller.homeStore != nil {
                 // Each Home tab owns its navigation bar and destinations.
                 content
             } else {
@@ -323,11 +324,24 @@ struct LocalOnboardingRoot: View {
     }
 
     @ViewBuilder private var restricted: some View {
-        if let safetyStore = controller.safetyStore {
-            // Q6: registration-complete restricted/underage accounts
-            // get exactly the safety surface (minimal team targets,
-            // block/report/lists/leave) plus logout/withdrawal.
-            // General Formation stays unreachable from here.
+        if let homeStore = controller.homeStore,
+           homeStore.isRestrictedExisting {
+            // OD-S4-06: a restricted account keeps its existing
+            // appointments, inbox, finance and safety surfaces;
+            // new matching formation stays unreachable.
+            ServerHomeView(store: homeStore,
+                           profile: nil,
+                           capability: nil,
+                           myPhoto: nil,
+                           onEditProfile: {},
+                           onToggleDisclosure: { _ in },
+                           onSignOut: { clearCredentials(); controller.signOut() },
+                           onWithdraw: { controller.prepareWithdrawal() },
+                           safetyStore: controller.safetyStore)
+        } else if let safetyStore = controller.safetyStore {
+            // Q6: underage (and any restricted account without the
+            // restricted-existing store) gets exactly the safety
+            // surface plus logout/withdrawal.
             RestrictedSafetyView(
                 store: safetyStore,
                 accountState: controller.status?.accountState ?? "restricted",

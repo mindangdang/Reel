@@ -979,6 +979,7 @@ private final class StubPlanService: PlanService, @unchecked Sendable {
         guard let applicationsHandler else { return [] }
         return try await applicationsHandler(teamId)
     }
+    func myApplications() async throws -> [ApplicationSummary] { [] }
     func application(id: UUID) async throws -> ApplicationDetail {
         guard let applicationHandler else { throw FormationFailure.generic }
         return try await applicationHandler(id)

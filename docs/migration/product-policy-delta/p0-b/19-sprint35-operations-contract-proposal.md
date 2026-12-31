@@ -12,6 +12,13 @@
 > §1, PP-C-26(operator.adjudicate)·PP-C-27(worker)이 상위 계약이다.
 > 미결정 정책은 §5 표에 의존성으로만 표시하고 여기서 확정하지 않는다
 > ([11-open-decisions.md](11-open-decisions.md) §5 일정 준수).
+>
+> 구현 상태 (2026-12-30): §2.6~2.7 인가·감사는 S4-B1(`.038`),
+> §2.3~2.4 금융 심사는 S4-B2(`.039~.040`), §2.1 신고 심사와
+> §2.2 계정 제한·해제는 S4-B3(`.041~.043`)로 구현됐다. 확정 정책은
+> OD-S4-04~09([04 레지스트리](../04-owner-technical-decisions.md)
+> §0.5)이며, 이 제안과 충돌하면 승인된 최신 계약이 우선한다.
+> 만료 자동 해제의 lifecycle Worker 연결은 B4 통합 단계다.
 
 인용 표기: `.NNN:행`은
 `infrastructure/foundation/supabase/migrations/`의 해당 번호

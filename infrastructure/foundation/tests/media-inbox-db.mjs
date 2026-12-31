@@ -620,13 +620,13 @@ check('inbox: venue change consent + changed to other participants', () => {
   }
 });
 
-check('media: restriction revokes read for both parties', () => {
+check('media: OD-S4-06 restriction keeps read for both parties', () => {
   sql(`update reel_private.user_account set account_state = 'restricted'
        where id = ${uuid(M.away.a.id)}`);
-  assert.match(accessError(M.home.a, M.appId, q1.questionId,
-    media1.mediaId, 'read'), /PT404:RESOURCE_NOT_FOUND/);
-  assert.match(accessError(M.away.a, M.appId, q1.questionId,
-    media1.mediaId, 'read'), /PT404:RESOURCE_NOT_FOUND/);
+  assert.ok(access(M.home.a, M.appId, q1.questionId,
+    media1.mediaId, 'read').issueToken);
+  assert.ok(access(M.away.a, M.appId, q1.questionId,
+    media1.mediaId, 'read').issueToken);
   sql(`update reel_private.user_account set account_state = 'normal'
        where id = ${uuid(M.away.a.id)}`);
   assert.ok(access(M.home.a, M.appId, q1.questionId, media1.mediaId,
@@ -887,25 +887,25 @@ check('.031 reserve/answer replay reauthorized (restriction)',
     .question.answer.answerId,
     answered.question.answer.answerId);
 
+  // OD-S4-06: restriction no longer revokes existing-Meeting
+  // reserve/answer replay; state rules still apply to new keys.
   restrict031(N.away.a, 'restricted');
-  assert.match(callError(N.away.a,
-    `public.answer_media_reserve(${uuid(N.appId)},
-      ${uuid(q.questionId)}, ${uuid(reserveKey)})`),
-    /PT403:ACCOUNT_RESTRICTED/);
+  assert.equal(reserve(N.away.a, N.appId, q.questionId,
+    reserveKey).mediaId, media.mediaId);
   assert.match(callError(N.away.a,
     `public.answer_media_reserve(${uuid(N.appId)},
       ${uuid(q.questionId)}, ${uuid(randomUUID())})`),
-    /PT403:ACCOUNT_RESTRICTED/);
-  assert.match(callError(N.away.a,
-    `public.meeting_answer_send(${uuid(N.appId)},
-      ${uuid(q.questionId)}, 'text', '산책했어요', null,
-      ${uuid(answerKey)})`),
-    /PT403:ACCOUNT_RESTRICTED/);
+    /PT409:INVALID_STATE/);
+  assert.equal(mCall(N.away.a, 'meeting_answer_send',
+    `${uuid(N.appId)}, ${uuid(q.questionId)}, 'text', ` +
+    `'산책했어요', null, ${uuid(answerKey)}`)
+    .question.answer.answerId,
+    answered.question.answer.answerId);
   assert.match(callError(N.away.a,
     `public.meeting_answer_send(${uuid(N.appId)},
       ${uuid(q.questionId)}, 'text', '산책했어요', null,
       ${uuid(randomUUID())})`),
-    /PT403:ACCOUNT_RESTRICTED/);
+    /PT409:ANSWER_ALREADY_EXISTS/);
   assert.equal(receiptCount031(N.away.a,
     'answer_media_reserve', reserveKey), '1');
   assert.equal(receiptCount031(N.away.a,
@@ -998,13 +998,12 @@ await checkAsync031(
     callAsync(N.away.a, reserveExpr),
   ]);
   assert.equal(restrictRace.ok, true, JSON.stringify(restrictRace));
-  if (replayRace.ok) {
-    assert.equal(replayRace.data.mediaId, media.mediaId);
-  } else {
-    assert.match(replayRace.message, /PT403:ACCOUNT_RESTRICTED/);
-  }
-  assert.match(callError(N.away.a, reserveExpr),
-    /PT403:ACCOUNT_RESTRICTED/);
+  // OD-S4-06: replay linearizes successfully on either side of the
+  // restriction transition, exactly once.
+  assert.equal(replayRace.ok, true, JSON.stringify(replayRace));
+  assert.equal(replayRace.data.mediaId, media.mediaId);
+  assert.equal(reserve(N.away.a, N.appId, q.questionId,
+    reserveKey).mediaId, media.mediaId);
   restrict031(N.away.a, 'normal');
   assert.equal(reserve(N.away.a, N.appId, q.questionId,
     reserveKey).mediaId, media.mediaId);

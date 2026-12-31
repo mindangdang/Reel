@@ -11,6 +11,8 @@ enum InboxKind: Equatable, Hashable, Sendable {
     case plan, application, consent, reservation, meeting
     case question, venue, interest, after
     case payment, settlement, group, reunion
+    /// S4-B3 reporter result notice; opens the safety surface.
+    case report
     case unknown(String)
 
     init(rawValue: String) {
@@ -31,6 +33,7 @@ enum InboxKind: Equatable, Hashable, Sendable {
         case "settlement": self = .settlement
         case "group": self = .group
         case "reunion": self = .reunion
+        case "report": self = .report
         default: self = .unknown(rawValue)
         }
     }
@@ -53,6 +56,7 @@ enum InboxKind: Equatable, Hashable, Sendable {
         case .settlement: "settlement"
         case .group: "group"
         case .reunion: "reunion"
+        case .report: "report"
         case .unknown(let value): value
         }
     }
@@ -132,6 +136,7 @@ struct InboxEvent: Decodable, Equatable, Hashable, Sendable,
         case "plan.paused": "약속 공개가 멈췄어요"
         case "plan.closed": "약속이 마무리됐어요"
         case "reservation.acquired": "임시 예약이 잡혔어요"
+        case "safety.report.decided": "신고 처리 결과가 도착했어요"
         default: "새 알림이 있어요"
         }
     }
@@ -147,6 +152,7 @@ struct InboxEvent: Decodable, Equatable, Hashable, Sendable,
         case .meeting, .reservation: "calendar"
         case .invitation, .invitationBatch: "envelope"
         case .team, .plan, .application, .consent: "person.2"
+        case .report: "shield"
         case .unknown: "bell"
         }
     }

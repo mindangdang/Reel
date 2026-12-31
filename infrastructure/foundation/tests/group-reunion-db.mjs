@@ -917,6 +917,52 @@ check('restricted member prevents paid reunion confirmation', () => {
     join reel_private.payment_obligation o on o.id = r.obligation_id
     where o.reunion_proposal_id = ${uuid(proposal.proposalId)}`), '4');
 });
+// OD-S4-06: a confirmed reunion (waived or paid) stays fulfillable
+// while a member is restricted, including cancellation; creating
+// or consenting to a new reunion stays blocked, declining is an
+// exit.
+check('OD-S4-06 restricted fulfills confirmed waived and paid reunion', () => {
+  const waived = retainedGroup();
+  const waivedProposal = propose(waived.M.home.a, waived.group.groupId);
+  consentAllReunion(waived.M, waivedProposal);
+  restrict031(waived.M.away.b, 'restricted');
+  assert.equal(call(waived.M.away.b,
+    `public.reunion_get(${uuid(waivedProposal.proposalId)})`).data.status,
+    'confirmed');
+  assert.equal(meetingStatus(waived.M.away.b,
+    waivedProposal.proposalId).status, 'confirmed');
+  const q = mCall(waived.M.away.b, 'meeting_question_send',
+    `${uuid(waivedProposal.proposalId)}, 'a', '질문', ${uuid(randomUUID())}`);
+  assert.ok(q.question.questionId);
+  assert.equal(reunionCancel(waived.M.away.b,
+    waivedProposal.proposalId).status, 'cancelled');
+  assert.equal(reunionRefunds(waivedProposal.proposalId), '0');
+
+  const {M, id} = paidReunion();
+  restrict031(M.away.b, 'restricted');
+  assert.equal(meetingStatus(M.away.b, id).status, 'confirmed');
+  const venue = mCall(M.away.b, 'meeting_venue_set',
+    `${uuid(id)}, '광화문역', ${VENUE.lat}, ${VENUE.lng}, ${uuid(randomUUID())}`);
+  assert.ok(venue.venue.venueId);
+  assert.equal(reunionStatus(M.away.b, id).myObligation.status, 'paid');
+  assert.equal(reunionCancel(M.away.b, id).status, 'cancelled');
+  assert.notEqual(reunionRefunds(id), '0');
+
+  // New reunion formation stays closed; decline is an exit.
+  const fresh = retainedGroup();
+  const proposal = propose(fresh.M.home.a, fresh.group.groupId);
+  restrict031(fresh.M.away.b, 'restricted');
+  assert.match(callError(fresh.M.away.b,
+    `public.reunion_consent_decide(${uuid(proposal.proposalId)}, ` +
+    `'consent', true, '${proposal.termsDigest}', ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(fresh.M.away.b,
+    `public.reunion_propose(${uuid(fresh.group.groupId)}, ` +
+    `'${iso(3 * day)}'::timestamptz, '${iso(3 * day + 2 * hour)}'::timestamptz, ` +
+    `'마포구', false, array['coffee'], true, ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+});
+
 check('leave dissolves; friendship-independent records stand', () => {
   const {M, group} = retainedGroup();
   const after = call(M.away.b,
