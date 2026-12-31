@@ -20,7 +20,7 @@ struct VibeList: ViewModifier {
 }
 
 /// 줄의 오른쪽 값도 색 바탕 위에서 읽히게 흰색으로 둔다.
-private struct VibeLabeled: LabeledContentStyle {
+struct VibeLabeled: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) { configuration.label }
@@ -69,6 +69,7 @@ struct VibeEmpty: View {
         .padding(.horizontal, VibePageMetrics.edge)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title + ". " + detail)
+        .accessibilityAddTraits(.isStaticText)
     }
 }
 

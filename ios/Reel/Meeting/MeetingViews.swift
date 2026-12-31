@@ -28,6 +28,7 @@ struct ServerMeetingView: View {
     @State private var venueLabel = ""
     @State private var locatingVenue = false
     @State private var asksVenueReject = false
+    @State private var photos = PhotoBook()
     @Environment(\.scenePhase) private var scenePhase
 
     private var flow: MeetingFlowStore { store.meetingFlow }
@@ -38,14 +39,19 @@ struct ServerMeetingView: View {
         store.planFlow.applicationDetails[applicationId]
     }
 
+    /// 결제를 기다리는 동안은 청록, 확정되면 파랑, 끝났거나 취소됐으면 조용한 색
+    private var tone: Tone { (section.value?.applicationStatus ?? detail?.summary.status ?? .paymentPending).tone }
+
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: tone) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
             if let payment = section.value {
                 if section.failure != nil {
                     failureRow { Task { await refresh() } }
                 }
+                ServerHead(word: payment.applicationStatus.bigWord, isWaiting: payment.isPaymentPending)
                 statusCard(payment)
+                if let detail, !detail.opponentMembers.isEmpty { opponents(detail) }
                 if let detail, let snapshot = detail.summary.snapshot {
                     termsCard(snapshot, payment: payment)
                 }
@@ -61,7 +67,7 @@ struct ServerMeetingView: View {
                     cancelCard(payment)
                 }
             } else if let failure = section.failure {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("미팅 상태를 불러오지 못했어요"),
                           systemImage: "wifi.exclamationmark")
                 } description: {
@@ -73,10 +79,10 @@ struct ServerMeetingView: View {
                          : failure.userMessage)
                 } actions: {
                     Button(tr("다시 시도")) { Task { await refresh() } }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ServerPill())
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 40)
                 OnboardingCaption(text: tr("미팅 상태를 불러오고 있어요"))
             }
         }
@@ -130,7 +136,7 @@ struct ServerMeetingView: View {
                         emphasized: payment.isPaymentPending || payment.isConfirmed)
                 }
                 Text(detail(payment))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.vibeSoft)
                 if payment.isCompleted {
                     completedParticipantsRow
                 } else if payment.totalCount > 0 {
@@ -141,7 +147,7 @@ struct ServerMeetingView: View {
                           systemImage: "clock")
                         .font(.footnote.weight(.semibold))
                     Text(tr("기한 안에 승인된 결제는 늦게 도착해도 유효해요. 기한이 지나면 임시 예약이 해제되고, 이미 결제한 분은 전액 환불돼요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
                 paymentAction(payment)
             }
@@ -186,29 +192,31 @@ struct ServerMeetingView: View {
             if !names.isEmpty {
                 Label(tr("함께한 참가자 \(names.joined(separator: " · "))"),
                       systemImage: "person.3")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
 
     private func progressRow(_ payment: PaymentStatus) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                ForEach(0..<payment.totalCount, id: \.self) { index in
-                    Image(systemName: index < payment.paidCount
-                          ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(index < payment.paidCount
-                                         ? AnyShapeStyle(ReelBrand.accent)
-                                         : AnyShapeStyle(.secondary))
-                        .accessibilityHidden(true)
+            BesideOrBelow {
+                HStack(spacing: 8) {
+                    ForEach(0..<payment.totalCount, id: \.self) { index in
+                        Image(systemName: index < payment.paidCount
+                              ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(index < payment.paidCount
+                                             ? AnyShapeStyle(.vibeInk)
+                                             : AnyShapeStyle(.vibeSoft))
+                            .accessibilityHidden(true)
+                    }
                 }
                 Spacer(minLength: 0)
                 Text(tr("\(payment.paidCount)/\(payment.totalCount)명 결제 완료"))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
             .accessibilityElement(children: .combine)
             Text(tr("다른 참가자 개인의 결제 여부는 공개되지 않아요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
         }
     }
 
@@ -221,7 +229,7 @@ struct ServerMeetingView: View {
             OnboardingCaption(
                 text: tr("결제 결과를 확인하고 있어요. 중복 결제를 막기 위해 새 결제를 시작할 수 없어요."),
                 isWarning: true)
-            WaitAction(symbol: "", title: tr("결제 상태 새로고침")) {
+            ServerAction(title: tr("결제 상태 새로고침")) {
                 Task { await refresh() }
             }
             .accessibilityIdentifier("foundation-meeting-refresh")
@@ -250,11 +258,11 @@ struct ServerMeetingView: View {
             .disabled(flow.isBusy(slot))
             .accessibilityIdentifier("foundation-meeting-pay")
             Text(tr("결제 수단 연결이 끝나기 전에는 결제 완료로 표시되지 않아요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
         } else if payment.isPaymentPending {
             Text(tr("결제가 진행 중이에요. 상태가 바뀌면 여기에 표시돼요."))
-                .font(.footnote).foregroundStyle(.secondary)
-            WaitAction(symbol: "", title: tr("결제 상태 새로고침")) {
+                .font(.footnote).foregroundStyle(.vibeSoft)
+            ServerAction(title: tr("결제 상태 새로고침")) {
                 Task { await refresh() }
             }
             .accessibilityIdentifier("foundation-meeting-refresh")
@@ -283,39 +291,35 @@ struct ServerMeetingView: View {
         formationCard {
             VStack(alignment: .leading, spacing: 8) {
                 Text(tr("미팅 조건")).font(.headline)
+                FitWord(word: (payment.meetingStartsAt ?? snapshot.startsAt).bigWhen, limit: 10)
+                    .frame(height: 78)
+                    .padding(.vertical, 4)
+                    .accessibilityHidden(true)
                 Label(snapshot.activityTitles.joined(separator: " · "),
-                      systemImage: "sparkles").font(.subheadline)
+                      systemImage: "square.grid.2x2").font(.subheadline)
                 Label(PlanFormat.range(payment.meetingStartsAt ?? snapshot.startsAt,
                                        payment.meetingEndsAt ?? snapshot.endsAt),
                       systemImage: "calendar").font(.subheadline)
                 Label(snapshot.regionLabel, systemImage: "mappin.and.ellipse")
                     .font(.subheadline)
-                Label(tr("방지금 1인 \(payment.amountKRW)원"), systemImage: "won.circle")
+                Label(tr("방지금 1인 \(payment.amountKRW)원"), systemImage: "wonsign.circle")
                     .font(.subheadline)
-                if let detail, !detail.opponentMembers.isEmpty {
-                    Divider()
-                    Text(tr("상대 팀")).font(.subheadline.weight(.semibold))
-                    ForEach(detail.opponentMembers) { member in
-                        HStack(spacing: 12) {
-                            MemberFace(member: member, size: 40,
-                                       photo: member.photos.first.flatMap {
-                                           store.planFlow.cachedPhoto(
-                                               photoId: $0.id, applicationId: applicationId)
-                                               .flatMap(UIImage.init(data:))
-                                       })
-                            Text(member.nickname).font(.subheadline)
-                            Spacer(minLength: 0)
-                        }
-                        .task {
-                            if let photoId = member.photos.first?.id {
-                                await store.planFlow.loadPhoto(
-                                    photoId: photoId, applicationId: applicationId)
-                            }
-                        }
-                    }
-                }
             }
         }
+    }
+
+    /// 상대 팀 두 사람. 사진은 서버가 준 것을 그때그때 저장 도구에서 읽는다: 거둔 사진이나 끊긴 관계의 사진은 남지 않는다.
+    private func opponents(_ detail: ApplicationDetail) -> some View {
+        let team = CandidateTeam(detail) { id in
+            photos.image(id, from: store.planFlow.cachedPhoto(photoId: id, applicationId: applicationId))
+        }
+        return PairPhotos(members: team.members)
+            .frame(height: 200)
+            .task(id: detail.opponentMembers.compactMap { $0.photos.first?.id }) {
+                for id in detail.opponentMembers.compactMap({ $0.photos.first?.id }) {
+                    await store.planFlow.loadPhoto(photoId: id, applicationId: applicationId)
+                }
+            }
     }
 
     private var interactionCard: some View {
@@ -412,8 +416,8 @@ struct ServerMeetingView: View {
                     venueBody(detail)
                 } else if let failure = section.failure {
                     Text(failure.userMessage)
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    WaitAction(symbol: "", title: tr("다시 시도")) {
+                        .font(.subheadline).foregroundStyle(.vibeSoft)
+                    ServerAction(title: tr("다시 시도")) {
                         Task {
                             await flow.refreshMeetingDetail(
                                 applicationId: applicationId)
@@ -421,7 +425,7 @@ struct ServerMeetingView: View {
                     }
                 } else {
                     Text(tr("장소 상태를 불러오고 있어요."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.vibeSoft)
                 }
             }
         }
@@ -433,7 +437,7 @@ struct ServerMeetingView: View {
                 .font(.subheadline.weight(.semibold))
         } else {
             Text(tr("아직 정해진 장소가 없어요. 누구든 먼저 정할 수 있어요."))
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(.vibeSoft)
         }
         if let pending = detail.pendingVenue {
             Divider()
@@ -443,14 +447,14 @@ struct ServerMeetingView: View {
             Text(pending.proposedByMe
                  ? tr("내가 제안한 변경이에요. 네 명 모두 동의해야 바뀌어요.")
                  : tr("네 명 모두 동의해야 장소가 바뀌어요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
             Text(tr("동의 \(pending.consentCount)/\(pending.consentTotal)명"))
                 .font(.footnote.weight(.semibold))
             if let mine = pending.myDecision {
                 Text(mine == .consent
                      ? tr("동의했어요. 나머지 분들의 동의를 기다리고 있어요.")
                      : tr("내 결정이 기록됐어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
             if detail.canDecideVenue(now: Date()) {
                 let slot = MeetingFlowStore.Slot.venueDecide(
@@ -460,15 +464,14 @@ struct ServerMeetingView: View {
                         text: tr("이전 결정의 결과를 확인하지 못했어요. 같은 결정으로 다시 확인해 주세요."),
                         isWarning: true)
                 }
-                HStack(spacing: 10) {
-                    WaitAction(symbol: "",
-                               title: pending.myDecision == .consent
-                                   ? tr("동의했어요 ✓") : tr("동의하기")) {
+                HStack(spacing: VibePageMetrics.gap) {
+                    ServerAction(title: pending.myDecision == .consent
+                                   ? tr("동의했어요 ✓") : tr("동의하기"), kind: .main) {
                         Task { await decideVenue(.consent) }
                     }
                     .disabled(flow.isBusy(slot))
                     .accessibilityIdentifier("foundation-meeting-venue-consent")
-                    WaitAction(symbol: "", title: tr("거절하기")) {
+                    ServerAction(title: tr("거절하기")) {
                         asksVenueReject = true
                     }
                     .disabled(flow.isBusy(slot))
@@ -476,7 +479,7 @@ struct ServerMeetingView: View {
                 }
             } else {
                 Text(tr("미팅이 시작돼 장소 변경 동의를 받을 수 없어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         } else if detail.canProposeVenue(now: Date()) {
             Divider()
@@ -485,12 +488,12 @@ struct ServerMeetingView: View {
                 .font(.subheadline.weight(.semibold))
             if detail.venue != nil {
                 Text(tr("변경은 네 명 모두 동의해야 확정돼요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
-            TextField(tr("장소 이름 (예: 홍대입구역 9번 출구 앞)"),
+            ServerInput(tr("장소 이름 (예: 홍대입구역 9번 출구 앞)"),
                       text: $venueLabel, axis: .vertical)
                 .accessibilityIdentifier("foundation-meeting-venue-input")
-                .textFieldStyle(.roundedBorder)
+                .serverField()
             let slot = MeetingFlowStore.Slot.venueSet(applicationId)
             if flow.hasUnknownOutcome(slot) {
                 OnboardingCaption(
@@ -511,10 +514,10 @@ struct ServerMeetingView: View {
                           in: .whitespacesAndNewlines).isEmpty)
             .accessibilityIdentifier("foundation-meeting-venue-propose")
             Text(tr("현재 위치 좌표는 체크인 기준점으로만 쓰이고, 참가자에게만 보여요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
         } else if detail.status == .confirmed {
             Text(tr("미팅이 시작돼 장소를 바꿀 수 없어요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
         }
     }
 
@@ -579,16 +582,16 @@ struct ServerMeetingView: View {
             HStack(spacing: 12) {
                 Image(systemName: symbol)
                     .frame(width: 36, height: 36)
-                    .background(Color.primary.opacity(0.07), in: Circle())
+                    .background(.vibeFaint, in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.subheadline.weight(.semibold))
-                    Text(subtitle).font(.footnote).foregroundStyle(.secondary)
+                    Text(subtitle).font(.footnote).foregroundStyle(.vibeSoft)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.vibeSoft)
                     .accessibilityHidden(true)
             }
             .padding(.vertical, 8)
@@ -606,7 +609,7 @@ struct ServerMeetingView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(tr("환불 · 정산")).font(.headline)
                 Text(refundDetail(payment))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.vibeSoft)
                 if let until = payment.fullRefundUntil, payment.isConfirmed {
                     Label(tr("\(PlanFormat.deadline(until))까지 취소하면 전액 환불돼요"),
                           systemImage: "arrow.uturn.backward.circle")
@@ -614,7 +617,7 @@ struct ServerMeetingView: View {
                 }
                 if let grace = payment.graceUntil, payment.isConfirmed {
                     Text(tr("확정 직후 취소 유예는 \(PlanFormat.deadline(grace))까지예요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
                 if let refundedAt = payment.myObligation?.refundedAt {
                     Label(tr("\(PlanFormat.deadline(refundedAt))에 환불이 완료됐어요"),
@@ -661,7 +664,7 @@ struct ServerMeetingView: View {
                             emphasized: settlement.isHeldForReview)
                     }
                     Text(settlementDetail(settlement))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.vibeSoft)
                     if let deadline = settlement.disputeDeadlineAt,
                        settlement.canFileDispute(now: Date()) {
                         Label(tr("이의 제기는 \(PlanFormat.deadline(deadline))까지 가능해요"),
@@ -716,18 +719,18 @@ struct ServerMeetingView: View {
                     OnboardingCaption(
                         text: tr("이전 취소 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),
                         isWarning: true)
-                    WaitAction(symbol: "", title: tr("같은 요청으로 다시 확인")) {
+                    ServerAction(title: tr("같은 요청으로 다시 확인")) {
                         Task { await cancel() }
                     }
                     .disabled(flow.isBusy(slot))
                 } else {
-                    WaitAction(symbol: "", title: tr("미팅 취소하기")) {
+                    ServerAction(title: tr("미팅 취소하기")) {
                         asksCancel = true
                     }
                     .disabled(flow.isBusy(slot))
                     .accessibilityIdentifier("foundation-meeting-cancel")
                     Text(tr("한 명이 취소하면 미팅 전체가 취소돼요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
             }
         }

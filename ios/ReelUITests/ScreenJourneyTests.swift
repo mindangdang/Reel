@@ -40,7 +40,8 @@ final class ScreenJourneyTests: XCTestCase {
     func testDemoDynamicTypeKeepsHomeEntriesReachable() {
         app.launchArguments = ["-foundation-demo", "-fast", "YES",
                                "-clearUnderage", "YES", "-home", "YES",
-                               "-teams", "4", "-endings", "YES",
+                               // 팀이 넷이면 가득 차서 새 팀 단추가 나오지 않는다.
+                               "-teams", "3", "-endings", "YES",
                                "-UIPreferredContentSizeCategoryName",
                                "UICTContentSizeCategoryAccessibilityXXXL",
                                "-AppleLanguages", "(ko)",
@@ -274,7 +275,9 @@ final class ScreenJourneyTests: XCTestCase {
         ui.tap(id: "foundation-plan-discovery")
         ui.tap(id: "foundation-discovery-card")
         ui.tap(id: "foundation-discovery-apply")
-        ui.see("신청했어요")
+        // The sheet closes by itself; the same team's button then
+        // leads to the application instead of applying again.
+        ui.waitExists(id: "foundation-discovery-status")
         ui.shot("41-journey-applied", in: self)
     }
 
@@ -286,6 +289,18 @@ final class ScreenJourneyTests: XCTestCase {
         // one that needs my answer comes first, so the consent button
         // is on this screen without opening a row.
         ui.tap(id: "foundation-application-consent")
+        // Consent is explicit: a dialog repeats the exact time and
+        // deposit, and only its own button records the consent.
+        let confirm = app.buttons.matching(NSPredicate(
+            format: "label == %@ AND identifier != %@", "동의하기",
+            "foundation-application-consent")).firstMatch
+        ui.tap(confirm, "확인 창의 동의하기")
+        let recorded = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: ui.element(id: "foundation-application-consent"))
+        XCTAssertEqual(XCTWaiter().wait(for: [recorded],
+                                       timeout: UITestDriver.patience),
+                       .completed, "동의가 기록되면 동의 단추가 사라져야 한다")
         ui.shot("42-journey-consented-\(role)", in: self)
         ui.back(); ui.back()
     }

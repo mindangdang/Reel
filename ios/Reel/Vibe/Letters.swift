@@ -12,13 +12,17 @@ struct Glyph {
     private var give = [0.0]
     /// 홀쭉한 글자 양옆에 비워 둔 자리(칸 너비의 몇 배인지)
     private var side: CGFloat = 0
-    /// 가로로 나란히 설 때 차지하는 너비. 한글·한자·숫자는 모두 1이고, 영문자처럼 너비가 제각각인 글자는 제 너비대로다.
+    /// 가로로 나란히 설 때 차지하는 너비. 한글·한자는 모두 `square`, 숫자는 모두 1이고, 영문자처럼 너비가 제각각인 글자는 제 너비대로다.
     private(set) var wide: CGFloat = 1
+    /// 네모난 글자(한글·한자)의 너비
+    static let square: CGFloat = 1.35
     /// 모양을 다듬은 칸. 이 높이에서는 늘어난 곳이 없다.
     static let shape = CGSize(width: 78, height: 104)
 
     /// 한 번 만든 글자는 다시 쓴다. 그림이 없는 글자(이모지 등)는 nil.
     @MainActor private static var made: [String: Glyph?] = [:]
+    /// 가로로 나란히 설 때의 너비. 띄어쓰기는 좁게 벌린다.
+    @MainActor static func width(_ text: String) -> CGFloat { text == " " ? 0.3 : of(text)?.wide ?? 1 }
     @MainActor static func of(_ text: String) -> Glyph? {
         if let known = made[text] { return known }
         let glyph = Glyph(text)
@@ -58,7 +62,8 @@ struct Glyph {
             side = (0.5 - max(slim, 0.16) * 0.95) * q.width / cell.width
             q = q.insetBy(dx: side * cell.width, dy: 0)
         }
-        if let first = s.unicodeScalars.first, first.value < 0x1100, first.properties.isAlphabetic { wide = min(1.5, max(0.36, b.width / 112)) }
+        // 쌍점과 느낌표도 제 너비대로다. 숫자는 자리가 흔들리지 않게 모두 같은 너비로 둔다.
+        if let first = s.unicodeScalars.first, !isDigit { wide = first.value < 0x1100 ? min(1.5, max(0.36, b.width / 112)) : Glyph.square }
         let fit = p.applying(CGAffineTransform(translationX: -b.minX, y: -b.maxY)
             .concatenating(.init(scaleX: q.width / b.width, y: -q.height / b.height))
             .concatenating(.init(translationX: q.minX, y: q.minY)))
@@ -316,9 +321,9 @@ struct Letters: View {
     var body: some View {
         GeometryReader { proxy in
             let cells = word.map(String.init)
-            // 가로로 서는 영문자는 제 너비대로 나눈다. 고르게 나누면 i나 l 옆이 휑하게 벌어진다.
-            let isNatural = axis == .horizontal && weights.isEmpty
-            let frames = Self.frames(count: cells.count, weights: isNatural ? cells.map { Glyph.of($0)?.wide ?? 1 } : weights, axis: axis, size: proxy.size, gap: gap)
+            // 가로로 서는 영문자는 제 너비대로 나누고, 무게는 그 너비에 곱한다. 고르게 나누면 i나 l 옆이 휑하게 벌어진다.
+            let isNatural = axis == .horizontal
+            let frames = Self.frames(count: cells.count, weights: isNatural ? cells.indices.map { Glyph.width(cells[$0]) * ($0 < weights.count ? weights[$0] : 1) } : weights, axis: axis, size: proxy.size, gap: gap)
             ZStack(alignment: .topLeading) {
                 ForEach(cells.indices, id: \.self) { i in
                     BigLetter(text: cells[i], fills: isNatural)

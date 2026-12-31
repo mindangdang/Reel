@@ -1,7 +1,7 @@
 import XCTest
 @testable import Reel
 
-/// 매칭 뒤의 방(보내기함, 뭐 할지 고르기, 맡긴 크레딧)과 팀 프로필, 알림함이 약속대로 움직이는지 시험한다.
+/// 매칭 뒤의 방(보내기함, 뭐 할지 고르기, 취소 안내)과 팀 프로필, 알림함이 약속대로 움직이는지 시험한다.
 @MainActor
 final class RoomTests: XCTestCase {
     /// 방이 열린 팀 하나가 있는 앱 상태. 시연 서비스는 기다리지 않는다.
@@ -42,7 +42,6 @@ final class RoomTests: XCTestCase {
             ("글 보내기", { _ = try await service.send("안녕하세요", id: "1", room: "r") }),
             ("사진 보내기", { _ = try await service.send(.photo(UIImage()), id: "2", room: "r") }),
             ("새 말 받기", { _ = try await service.nextMessage(room: "r", known: []) }),
-            ("오늘의 일상", { _ = try await service.postMoment(UIImage(), room: "r") }),
             ("뭐 할지 고르기", { _ = try await service.pickActivities(["산책"], room: "r") }),
             ("체크인", { _ = try await service.checkIn(room: "r", latitude: nil, longitude: nil) }),
             ("약속 소식", { _ = try await service.nextPlanChange(room: "r") }),
@@ -135,45 +134,33 @@ final class RoomTests: XCTestCase {
         XCTAssertNil(plan.activity, "한 사람이 모두 끄면 다시 고르는 중이 된다")
     }
 
-    // MARK: 크레딧
+    // MARK: 취소 안내
 
-    /// 예전 앱에서 맡겨 둔 크레딧은 한 번만 돌려준다. 새 기획에서는 크레딧을 새로 맡기지 않는다.
-    func testHeldCreditsAreReturnedOnce() throws {
-        let store = try makeStore().store
-        let before = store.credits
-        store.edit(slot: store.activeID) { $0.heldCredits = MeetPlan.deposit }
-        XCTAssertTrue(store.releaseCredits(of: store.activeID))
-        XCTAssertEqual(store.heldCredits, 0)
-        XCTAssertFalse(store.releaseCredits(of: store.activeID), "두 번 돌려받지 않는다")
-        XCTAssertEqual(store.credits, before + MeetPlan.deposit)
+    /// 환불은 서버가 정한다. 앱은 남은 시간을 셈해서 얼마를 돌려받는지 말하지 않고, 취소할 약속이 없으면 아무 말도 하지 않는다.
+    func testCancelNoteNeverPromisesARefundAmount() throws {
+        let (store, id, _) = try makeStore()
+        func note(daysAhead days: Int) throws -> String? {
+            store.updateRoom(id) { $0.plan.day = Calendar.current.date(byAdding: .day, value: days, to: Calendar.current.startOfDay(for: .now)) ?? .now }
+            return try XCTUnwrap(store.room(id)).cancelNote
+        }
+        let early = try XCTUnwrap(try note(daysAhead: 5))
+        XCTAssertEqual(try note(daysAhead: 1), early, "남은 시간에 따라 다른 약속을 하지 않는다")
+        XCTAssertNil(try note(daysAhead: -2), "약속한 때가 지났으면 취소할 약속이 없다")
+        _ = try note(daysAhead: 5)
+        store.updateRoom(id) { $0.closed = .otherLeft }
+        XCTAssertNil(try XCTUnwrap(store.room(id)).cancelNote, "닫힌 방에는 취소할 약속이 없다")
     }
 
-    /// 취소하면 이틀 전까지 모두, 하루 전까지 절반, 그 뒤에는 돌려받지 못한다. 이미 도착했으면 언제든 모두 돌려받는다(2026-12-20 합의).
-    func testRefundFollowsTheTimeLeft() {
-        var plan = MeetPlan(day: Calendar.current.startOfDay(for: .now), place: "성동구", options: [])
-        func refund(hoursBefore hours: Double) -> Int { plan.refund(at: plan.date.addingTimeInterval(-hours * 3_600)) }
-        XCTAssertEqual(refund(hoursBefore: 48), MeetPlan.deposit)
-        XCTAssertEqual(refund(hoursBefore: 47.9), MeetPlan.deposit / 2)
-        XCTAssertEqual(refund(hoursBefore: 24), MeetPlan.deposit / 2)
-        XCTAssertEqual(refund(hoursBefore: 23.9), 0)
-        XCTAssertEqual(refund(hoursBefore: -5), 0)
-        plan.checkedIn = [MeetRoom.me]
-        XCTAssertEqual(refund(hoursBefore: -5), MeetPlan.deposit)
-    }
-
-    /// 팀을 그만둬도 이미 열린 방은 남는다(R2 Q3). 방이 없으면 자리가 없어지고 맡긴 크레딧을 돌려받는다.
+    /// 팀을 그만둬도 이미 열린 방은 남는다(R2 Q3). 방이 없으면 자리가 없어진다.
     func testLeavingATeamKeepsItsOpenRoom() throws {
         let (store, room, _) = try makeStore()
-        store.edit(slot: store.activeID) { $0.heldCredits = MeetPlan.deposit }
-        let id = store.activeID, left = store.credits
+        let id = store.activeID
         store.leftTeam(id: id)
         XCTAssertEqual(store.ending?.reason, .selfLeft)
         XCTAssertNotNil(store.room(room))
-        XCTAssertEqual(store.credits, left, "약속이 남아 있으니 아직 돌려받지 않는다")
         store.match.room = nil
         store.leftTeam(id: id)
         XCTAssertFalse(store.slots.contains { $0.id == id })
-        XCTAssertEqual(store.credits, left + MeetPlan.deposit)
     }
 
     // MARK: 팀 프로필

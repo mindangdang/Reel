@@ -227,11 +227,11 @@ struct TeamPlan: Equatable {
         return tr("\(startsAt.formatted(from))~다음 날 \(endsAt.clockText)")
     }
 
-    /// "6시", "6시반". 다른 나라 말은 시각을 쓰는 법이 저마다 달라서 보통 글자로 쓴다.
+    /// "6PM", "6:30PM". 다른 나라 말은 시각을 쓰는 법이 저마다 달라서 보통 글자로 쓴다.
     var bigHour: String? {
-        guard AppLanguage.shared.isKorean else { return nil }
+        guard BigWords.isEnglish else { return nil }
         let hour = start % 1_440 / 60, minute = start % 60
-        return "\((hour + 11) % 12 + 1)시" + (minute == 0 ? "" : "반")
+        return "\((hour + 11) % 12 + 1)" + (minute == 0 ? "" : String(format: ":%02d", minute)) + (hour < 12 ? "AM" : "PM")
     }
 
     /// "오후 6:00". 시작 시각 하나를 말로 쓴다.

@@ -160,7 +160,7 @@ final class OnboardingSmokeTests: XCTestCase {
         app.launchArguments += ["-teamstage", "waiting", "-teamfriends", "0"]
         app.launch()
         see("아직 팀원이 없어요")
-        see("친구 한 명만 초대하면 바로 시작돼요.")
+        see("친구를 초대하면 둘이 한 팀이 돼요.")
         // 무엇이 어떻게 진행되는지 세 단계로 알려 준다.
         see("상대 팀 만나기")
         shot("10-team-empty")
@@ -169,15 +169,14 @@ final class OnboardingSmokeTests: XCTestCase {
         see("같이 나갈 친구를 골라요")
     }
 
-    /// 가입 뒤 팀 흐름: 우리 팀이 생겼어요 → 팀 이름 → 날짜 → 활동 → 장소 → 상대 → 약속 올리기 → 친구의 확인 → 공개 → 약속 고치기.
+    /// 가입 뒤 팀 흐름: 우리 팀이 생겼어요(잠시 뒤 저절로 넘어간다) → 팀 이름 → 날짜 → 활동 → 장소 → 상대 → 약속 올리기 → 친구의 확인 → 공개 → 약속 고치기.
     /// `-teamstage created`는 친구가 이미 수락한 상태에서 시작한다.
     func testTeamFlowFromCreatedToPublished() {
         app.launchArguments += ["-teamstage", "created"]
         app.launch()
-        see("우리 팀이 생겼어요!")
-        shot("11-team-created")
-        tap("팀 프로필 만들기")
+        // 팀이 생겼다는 화면은 몇 초 보였다가 저절로 이름 화면으로 넘어간다. 느린 CI에서는 놓칠 수 있어 다음 화면으로 확인한다.
         see("팀 이름을 지어 주세요")
+        shot("11-team-name")
         tap("하늘지우")  // 두 사람 이름으로 만든 예시
         tap("다음")
         // 친구와 이미 잡은 약속에서 같이 놀 시간만 고른다.
@@ -187,12 +186,12 @@ final class OnboardingSmokeTests: XCTestCase {
         day.tap()
         tap("다음")
         see("넷이서 뭐 하고 놀까요?")
-        tap("보드게임")
+        // 맨 위 "요즘 인기" 칸의 단추는 고른 팀 수까지 함께 읽힌다("보드게임, 1,950팀이 골랐어요").
+        tap(containing: "보드게임")
         shot("12-team-activity")
         tap("다음")
         see("어디서 만날까요?")
-        // 장소 칸은 제목과 설명이 한 버튼으로 읽힌다("어디든 좋아요, 지역을 가리지 않아요.").
-        tap(containing: "어디든 좋아요")
+        tap("어디든 좋아요")
         shot("13-team-place")
         tap("다음")
         see("어떤 팀을 만날까요?")
@@ -201,20 +200,20 @@ final class OnboardingSmokeTests: XCTestCase {
         see("약속이 공개 중이에요")
         XCTAssertTrue(app.buttons["맞는 팀 둘러보기"].waitForExistence(timeout: Self.patience))
         shot("14-team-published")
-        // 약속을 누르면 올린 값이 그대로 든 화면이 열리고, 취소하면 돌아온다.
-        tap(containing: "어디든 좋아요 · 보드게임")
+        // 올린 값이 그대로 든 화면이 열리고, 취소하면 돌아온다.
+        tap("약속 수정하기")
         see("어떤 걸 바꿀까요?")
         XCTAssertTrue(button(containing: "보드게임").exists, "올린 활동이 그대로 있어야 한다")
         tap("취소")
         see("약속이 공개 중이에요")
     }
 
-    /// 네 명이 동의했어도 1만 원을 맡기기 전에는 매칭됐다고 하지 않는다.
+    /// 네 명이 동의했어도 10,000원을 맡기기 전에는 매칭됐다고 하지 않는다.
     func testAgreedTeamsAreNotConfirmedBeforeDeposit() {
         app.launchArguments += ["-teamstage", "agreed"]
         app.launch()
         see("네 명이 모두 동의했어요!")
-        XCTAssertTrue(app.buttons["1만 원 맡기기"].waitForExistence(timeout: Self.patience), "맡기는 단추가 있어야 한다")
+        XCTAssertTrue(app.buttons["10,000원 맡기기"].waitForExistence(timeout: Self.patience), "맡기는 단추가 있어야 한다")
         XCTAssertFalse(app.staticTexts["매칭됐어요!"].exists, "맡기기 전에는 매칭됐다고 하지 않는다")
         shot("19-team-agreed")
     }
@@ -233,8 +232,9 @@ final class OnboardingSmokeTests: XCTestCase {
         app.launch()
         // 시연 서비스에서는 잠시 뒤 친구가 차례로 수락한다.
         tap("지우 님이랑 팀 하기")
-        see("우리 팀이 생겼어요!")
-        see("지우 님과 한 팀이 됐어요.")
+        // 팀이 생겼다는 화면은 저절로 넘어가므로, 고른 친구의 이름이 든 다음 화면으로 확인한다.
+        see("팀 이름을 지어 주세요")
+        XCTAssertTrue(app.buttons["하늘지우"].waitForExistence(timeout: Self.patience), "고른 친구와 팀이 돼야 한다")
     }
 
     /// 매칭 뒤의 방: 말 보내기 → 뭐 할지 고르기 → 방 정보에서 우리 팀 이름 고치기 → 방 나가기.
@@ -273,10 +273,12 @@ final class OnboardingSmokeTests: XCTestCase {
         tap("성수동 단짝")
         XCTAssertTrue(button(containing: "새 이름").waitForExistence(timeout: Self.patience), "고친 팀 이름이 보여야 한다")
 
-        // 나가면 약속이 취소되고, 되는 날부터 다시 고른다. 방 정보는 반 높이로 열려서 위로 밀어야 끝의 "방 나가기"가 보인다.
+        // 나가면 약속이 취소되고, 새 약속을 올리는 화면으로 간다. 방 정보는 반 높이로 열려서 위로 밀어야 끝의 "방 나가기"가 보인다.
         app.swipeUp()
         tap("방 나가기")
         tap("나가기")
+        see("만나 볼까요?")
+        tap("약속 올리기")
         see("언제 만날까요?")
     }
 

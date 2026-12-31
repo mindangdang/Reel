@@ -72,7 +72,7 @@ struct ServerReunionListView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .cocoa) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
             if let proposals = section.value {
                 if section.failure != nil {
@@ -83,7 +83,7 @@ struct ServerReunionListView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(tr("아직 제안이 없어요")).font(.headline)
                             Text(tr("다시 만날 시간과 활동을 제안해 보세요. 네 명 모두 동의하면 확정돼요."))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(.vibeSoft)
                         }
                     }
                 }
@@ -103,51 +103,25 @@ struct ServerReunionListView: View {
                         ServerReunionProposeView(
                             flow: flow, groupId: group.id)
                     } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "plus")
-                                .font(.body.weight(.bold))
-                                .frame(width: 44, height: 44)
-                                .background(Color.primary.opacity(0.07),
-                                            in: Circle())
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(tr("다시 만나기 제안하기"))
-                                    .font(.headline)
-                                Text(tr("시간·지역·활동을 정해 네 명에게 제안해요."))
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(16)
-                        .contentShape(RoundedRectangle(
-                            cornerRadius: 24, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 24,
-                                             style: .continuous)
-                                .strokeBorder(
-                                    Color.primary.opacity(0.12),
-                                    style: StrokeStyle(lineWidth: 1,
-                                                       dash: [5, 5]))
-                        }
+                        TextTile(title: tr("다시 만나기 제안하기"), detail: tr("시간·지역·활동을 정해 네 명에게 제안해요."), symbol: "plus")
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.primary)
+                    .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
                     .accessibilityIdentifier("foundation-reunion-propose")
                 }
             } else if let failure = section.failure, failure.isDefinitiveDenial {
                 OnboardingCaption(text: failure.userMessage, isWarning: true)
             } else if section.failure != nil {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("제안을 불러오지 못했어요"),
                           systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(tr("연결을 확인하고 다시 시도해 주세요."))
                 } actions: {
                     Button(tr("다시 시도")) { Task { await refresh() } }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ServerPill())
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 40)
                 OnboardingCaption(text: tr("제안을 불러오고 있어요"))
             }
         }
@@ -169,33 +143,10 @@ struct ServerReunionListView: View {
 private struct ReunionRow: View {
     let proposal: ReunionProposal
     var body: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(proposal.activityTitles.joined(separator: " · "))
-                    .font(.headline).lineLimit(1)
-                Text(verbatim: PlanFormat.range(
-                    proposal.startsAt, proposal.endsAt))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                Text(proposal.regionLabel)
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            PlanStatusPill(
-                text: proposal.status.label,
-                emphasized: proposal.status.isConsenting
-                    || proposal.status == .confirmed
-                    || proposal.status == .paymentPending)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-        }
-        .padding(16)
-        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .foregroundStyle(.primary)
-        .background(Color.primary.opacity(0.05),
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .accessibilityElement(children: .combine)
+        ServerCard(word: proposal.startsAt.bigWhen,
+                   title: (TermsSnapshot.titles(proposal.activityTitles) + [TermsSnapshot.place(proposal.regionLabel)]).dotted(),
+                   detail: PlanFormat.range(proposal.startsAt, proposal.endsAt),
+                   pill: proposal.status.label, isLit: proposal.canDecide)
     }
 }
 
@@ -207,8 +158,9 @@ struct ServerReunionProposeView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var notice: String?
     @State private var activityCodes: [String] = []
-    @State private var startsAt = Date().addingTimeInterval(3 * 24 * 3600)
-    @State private var endsAt = Date().addingTimeInterval(3 * 24 * 3600 + 3 * 3600)
+    // 처음에 놓이는 시각은 새 약속과 같이 정각이다. 어중간한 분은 고르기도 읽기도 불편하다.
+    @State private var startsAt = ServerPlanEditorView.defaultStart.addingTimeInterval(2 * 24 * 3600)
+    @State private var endsAt = ServerPlanEditorView.defaultStart.addingTimeInterval(2 * 24 * 3600 + 3 * 3600)
     @State private var region = ""
     @State private var anywhere = false
     @State private var waiverRequested = false
@@ -228,8 +180,9 @@ struct ServerReunionProposeView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .cocoa) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            ServerHead(word: poster("또만나요"))
             if !canPropose {
                 OnboardingCaption(text: tr("그룹 상태를 확인해 주세요."))
             } else if flow.hasUnknownOutcome(slot) {
@@ -254,7 +207,7 @@ struct ServerReunionProposeView: View {
                 .disabled(flow.isBusy(slot))
                 .accessibilityIdentifier("foundation-reunion-propose-send")
                 Text(tr("제안하면 내 동의가 함께 기록돼요. 나머지 세 명 모두 동의해야 확정되고, 동의 기한은 제안 후 24시간과 시작 15분 전 중 이른 쪽이에요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
         .task { await flow.refreshGroup(id: groupId) }
@@ -270,7 +223,7 @@ struct ServerReunionProposeView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("뭐 하고 놀까요?")).font(.headline)
                 Text(tr("최대 5개까지 고를 수 있어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
                 ChipFlowLayout(spacing: 8, alignment: .leading) {
                     ForEach(PlanCatalog.activities) { option in
                         chip(option.label,
@@ -292,12 +245,12 @@ struct ServerReunionProposeView: View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(selected ? AnyShapeStyle(.white)
+                .foregroundStyle(selected ? AnyShapeStyle(.vibeDeep)
                                  : AnyShapeStyle(.primary))
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
-                .background(selected ? AnyShapeStyle(ReelBrand.accent)
-                            : AnyShapeStyle(Color.primary.opacity(0.07)),
+                .background(selected ? AnyShapeStyle(.vibeInk)
+                            : AnyShapeStyle(.vibeFaint),
                             in: Capsule())
         }
         .buttonStyle(TapStyle())
@@ -308,14 +261,10 @@ struct ServerReunionProposeView: View {
         formationCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("언제 만날까요?")).font(.headline)
-                DatePicker(tr("시작"), selection: $startsAt,
-                           in: Date().addingTimeInterval(15 * 60)...,
-                           displayedComponents: [.date, .hourAndMinute])
-                DatePicker(tr("끝"), selection: $endsAt,
-                           in: startsAt.addingTimeInterval(60 * 60)...,
-                           displayedComponents: [.date, .hourAndMinute])
+                ServerWhen(title: tr("시작"), date: $startsAt, range: Date().addingTimeInterval(15 * 60)...)
+                ServerWhen(title: tr("끝"), date: $endsAt, range: startsAt.addingTimeInterval(60 * 60)...)
                 Text(tr("최소 1시간 이상으로 정해 주세요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -328,22 +277,18 @@ struct ServerReunionProposeView: View {
                     .accessibilityIdentifier("foundation-reunion-anywhere")
                     .font(.subheadline)
                 if !anywhere {
-                    TextField(tr("지역 (예: 마포구)"), text: $region)
+                    ServerInput(tr("지역 (예: 마포구)"), text: $region)
                         .accessibilityIdentifier("foundation-reunion-region-input")
-                        .padding(12)
-                        .background(Color.primary.opacity(0.05),
-                                    in: RoundedRectangle(
-                                        cornerRadius: 14,
-                                        style: .continuous))
+                        .serverField()
                     if !region.isEmpty,
                        !PlanInput.isValidRegionCode(region) {
                         Text(tr("마포구처럼 구·시·군 단위로 적어 주세요."))
                             .font(.footnote)
-                            .foregroundStyle(ReelBrand.warning)
+                            .foregroundStyle(.vibeInk)
                     }
                 }
                 Text(tr("정확한 장소는 확정된 뒤 정해요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -359,7 +304,7 @@ struct ServerReunionProposeView: View {
                 Text(waiverRequested
                      ? tr("네 명 모두 면제에 따로 동의해야 방지금 없이 확정돼요. 한 명이라도 동의하지 않으면 이 제안은 마무리돼요.")
                      : tr("네 명 모두 동의한 뒤 각자 방지금을 결제하면 확정돼요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -402,12 +347,13 @@ struct ServerReunionDetailView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .cocoa) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
             if let proposal = section.value {
                 if section.failure != nil {
                     failureRow { Task { await refresh() } }
                 }
+                ServerPoster(when: proposal.startsAt, words: ServerPoster.words(activities: proposal.activityTitles, region: proposal.regionLabel))
                 statusCard(proposal)
                 termsCard(proposal)
                 if showsPaymentCard(proposal) {
@@ -428,17 +374,17 @@ struct ServerReunionDetailView: View {
             } else if let failure = section.failure, failure.isDefinitiveDenial {
                 OnboardingCaption(text: failure.userMessage, isWarning: true)
             } else if section.failure != nil {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("제안을 불러오지 못했어요"),
                           systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(tr("연결을 확인하고 다시 시도해 주세요."))
                 } actions: {
                     Button(tr("다시 시도")) { Task { await refresh() } }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ServerPill())
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 40)
                 OnboardingCaption(text: tr("제안을 불러오고 있어요"))
             }
         }
@@ -559,7 +505,7 @@ struct ServerReunionDetailView: View {
                             || proposal.status == .paymentPending)
                 }
                 Text(detail(proposal))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.vibeSoft)
                 if proposal.status.isConsenting {
                     Label(tr("\(PlanFormat.deadline(proposal.consentDeadline))까지 동의해 주세요"),
                           systemImage: "clock")
@@ -613,26 +559,28 @@ struct ServerReunionDetailView: View {
 
     private func progressRow(_ proposal: ReunionProposal) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                ForEach(0..<4, id: \.self) { index in
-                    Image(systemName: index < proposal.consentedCount
-                          ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(index < proposal.consentedCount
-                                         ? AnyShapeStyle(ReelBrand.accent)
-                                         : AnyShapeStyle(.secondary))
-                        .accessibilityHidden(true)
+            BesideOrBelow {
+                HStack(spacing: 8) {
+                    ForEach(0..<4, id: \.self) { index in
+                        Image(systemName: index < proposal.consentedCount
+                              ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(index < proposal.consentedCount
+                                             ? AnyShapeStyle(.vibeInk)
+                                             : AnyShapeStyle(.vibeSoft))
+                            .accessibilityHidden(true)
+                    }
                 }
                 Spacer(minLength: 0)
                 Text(tr("\(proposal.consentedCount)/4명 동의 완료"))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
             .accessibilityElement(children: .combine)
             if proposal.waiverRequested {
                 Text(tr("방지금 면제 동의 \(proposal.waiverConsentedCount)/4명"))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
             Text(tr("누가 동의했는지는 공개되지 않아요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
         }
     }
 
@@ -641,7 +589,7 @@ struct ServerReunionDetailView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(tr("제안 조건")).font(.headline)
                 Label(proposal.activityTitles.joined(separator: " · "),
-                      systemImage: "sparkles").font(.subheadline)
+                      systemImage: "square.grid.2x2").font(.subheadline)
                 Label(PlanFormat.range(proposal.startsAt, proposal.endsAt),
                       systemImage: "calendar").font(.subheadline)
                 Label(proposal.regionLabel,
@@ -650,11 +598,11 @@ struct ServerReunionDetailView: View {
                 Label(proposal.waiverRequested
                       ? tr("방지금 면제 제안")
                       : tr("방지금 1인 10,000원"),
-                      systemImage: "won.circle").font(.subheadline)
+                      systemImage: "wonsign.circle").font(.subheadline)
                 Text(proposal.proposedByMe
                      ? tr("내가 제안했어요.")
                      : tr("\(proposal.proposerRef.roleLabel)가 제안했어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -680,9 +628,9 @@ struct ServerReunionDetailView: View {
                                   || self.section.isLoading || self.section.failure != nil)
                 } else if let failure = section.failure {
                     Text(failure.userMessage)
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.vibeSoft)
                     if !failure.isDefinitiveDenial {
-                        WaitAction(symbol: "", title: tr("다시 시도")) {
+                        ServerAction(title: tr("다시 시도")) {
                             Task { await refresh() }
                         }
                     }
@@ -691,7 +639,7 @@ struct ServerReunionDetailView: View {
                         ProgressView()
                         Text(tr("방지금 상태를 불러오고 있어요"))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.vibeSoft)
                     }
                 }
             }
@@ -707,7 +655,7 @@ struct ServerReunionDetailView: View {
                   systemImage: "checkmark.circle.fill")
                 .font(.subheadline.weight(.semibold))
             Text(tr("결제하거나 환불받을 금액은 없어요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
         } else {
             if payment.showsPaidProgress {
                 paidProgressRow(payment)
@@ -718,7 +666,7 @@ struct ServerReunionDetailView: View {
                       systemImage: "clock")
                     .font(.footnote.weight(.semibold))
                 Text(tr("기한 안에 승인된 결제는 늦게 도착해도 유효해요. 기한이 지나면 임시 예약이 해제되고, 이미 결제한 분은 전액 환불돼요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
             Text(obligationText(payment))
                 .font(.subheadline)
@@ -744,8 +692,7 @@ struct ServerReunionDetailView: View {
             OnboardingCaption(
                 text: tr("이전 결제 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),
                 isWarning: true)
-            WaitAction(symbol: "",
-                       title: tr("같은 요청으로 다시 확인")) {
+            ServerAction(title: tr("같은 요청으로 다시 확인")) {
                 Task { await pay() }
             }
             .disabled(flow.isBusy(
@@ -762,17 +709,17 @@ struct ServerReunionDetailView: View {
                     Image(systemName: index < payment.paidCount
                           ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(index < payment.paidCount
-                                         ? AnyShapeStyle(ReelBrand.accent)
-                                         : AnyShapeStyle(.secondary))
+                                         ? AnyShapeStyle(.vibeInk)
+                                         : AnyShapeStyle(.vibeSoft))
                         .accessibilityHidden(true)
                 }
                 Spacer(minLength: 0)
                 Text(tr("\(payment.paidCount)/\(payment.totalCount)명 결제 완료"))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
             .accessibilityElement(children: .combine)
             Text(tr("다른 참가자 개인의 결제 여부는 공개되지 않아요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
         }
     }
 
@@ -807,14 +754,14 @@ struct ServerReunionDetailView: View {
             OnboardingCaption(
                 text: tr("결제 결과를 확인하고 있어요. 중복 결제를 막기 위해 새 결제를 시작할 수 없어요."),
                 isWarning: true)
-            WaitAction(symbol: "", title: tr("결제 상태 새로고침")) {
+            ServerAction(title: tr("결제 상태 새로고침")) {
                 Task { await refresh() }
             }
             .accessibilityIdentifier("foundation-reunion-refresh")
         } else if payment.intentInProgress {
             Text(tr("결제가 진행 중이에요. 상태가 바뀌면 여기에 표시돼요."))
-                .font(.footnote).foregroundStyle(.secondary)
-            WaitAction(symbol: "", title: tr("결제 상태 새로고침")) {
+                .font(.footnote).foregroundStyle(.vibeSoft)
+            ServerAction(title: tr("결제 상태 새로고침")) {
                 Task { await refresh() }
             }
             .disabled(flow.isBusy(slot))
@@ -838,7 +785,7 @@ struct ServerReunionDetailView: View {
             .disabled(flow.isBusy(slot) || cancelUnknown)
             .accessibilityIdentifier("foundation-reunion-pay")
             Text(tr("결제 수단 연결이 끝나기 전에는 결제 완료로 표시되지 않아요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
         }
     }
 
@@ -871,7 +818,7 @@ struct ServerReunionDetailView: View {
                     HStack(spacing: 12) {
                         Image(systemName: "person.3")
                             .frame(width: 36, height: 36)
-                            .background(Color.primary.opacity(0.07),
+                            .background(.vibeFaint,
                                         in: Circle())
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
@@ -879,12 +826,12 @@ struct ServerReunionDetailView: View {
                                 .font(.subheadline.weight(.semibold))
                             Text(tr("장소, 질문, 채팅과 출석을 확인해요."))
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.vibeSoft)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.vibeSoft)
                             .accessibilityHidden(true)
                     }
                     .padding(.vertical, 8)
@@ -909,20 +856,18 @@ struct ServerReunionDetailView: View {
                     OnboardingCaption(
                         text: tr("이전 취소 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),
                         isWarning: true)
-                    WaitAction(symbol: "",
-                               title: tr("같은 요청으로 다시 확인")) {
+                    ServerAction(title: tr("같은 요청으로 다시 확인")) {
                         Task { await cancelPayment() }
                     }
                     .disabled(flow.isBusy(slot))
                 } else {
-                    WaitAction(symbol: "",
-                               title: tr("다시 만나기 취소하기")) {
+                    ServerAction(title: tr("다시 만나기 취소하기")) {
                         asksCancelPayment = true
                     }
                     .disabled(flow.isBusy(slot) || payUnknown)
                     .accessibilityIdentifier("foundation-reunion-cancel")
                     Text(tr("한 명이 취소하면 다시 만나기 전체가 취소돼요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
             }
         }
@@ -965,7 +910,7 @@ struct ServerReunionDetailView: View {
                         .accessibilityIdentifier("foundation-reunion-waiver-consent")
                         .font(.subheadline)
                     Text(tr("면제 동의는 만남 동의와 따로 정해요. 면제에 동의하지 않고 만남에만 동의하면, 유료로 바뀌지 않고 이 제안은 마무리돼요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
                 OnboardingPrimaryButton(
                     title: tr("이 조건에 동의하기"),
@@ -976,7 +921,7 @@ struct ServerReunionDetailView: View {
                 }
                 .disabled(flow.isBusy(slot))
                 .accessibilityIdentifier("foundation-reunion-consent")
-                WaitAction(symbol: "", title: tr("거절하기")) {
+                ServerAction(title: tr("거절하기")) {
                     if flow.hasUnknownOutcome(slot) {
                         Task { await decide(.decline) }
                     } else {
@@ -986,7 +931,7 @@ struct ServerReunionDetailView: View {
                 .disabled(flow.isBusy(slot))
                 .accessibilityIdentifier("foundation-reunion-decline")
                 Text(tr("결정은 한 번만 할 수 있고 바꿀 수 없어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -1028,13 +973,12 @@ struct ServerReunionDetailView: View {
                     OnboardingCaption(
                         text: tr("이전 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),
                         isWarning: true)
-                    WaitAction(symbol: "",
-                               title: tr("같은 요청으로 다시 확인")) {
+                    ServerAction(title: tr("같은 요청으로 다시 확인")) {
                         Task { await withdraw() }
                     }
                     .disabled(flow.isBusy(slot))
                 } else {
-                    WaitAction(symbol: "", title: tr("제안 철회하기")) {
+                    ServerAction(title: tr("제안 철회하기")) {
                         asksWithdraw = true
                     }
                     .disabled(flow.isBusy(slot))
@@ -1082,7 +1026,7 @@ struct ServerReunionMeetingView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .blue) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
             if let detail = section.value {
                 if section.failure != nil {
@@ -1092,7 +1036,7 @@ struct ServerReunionMeetingView: View {
                 venueCard(detail)
                 interactionCard
             } else if let failure = section.failure {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("미팅 상태를 불러오지 못했어요"),
                           systemImage: "wifi.exclamationmark")
                 } description: {
@@ -1101,10 +1045,10 @@ struct ServerReunionMeetingView: View {
                          : failure.userMessage)
                 } actions: {
                     Button(tr("다시 시도")) { Task { await refresh() } }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ServerPill())
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 40)
                 OnboardingCaption(text: tr("미팅 상태를 불러오고 있어요"))
             }
         }
@@ -1149,7 +1093,7 @@ struct ServerReunionMeetingView: View {
                 if !names.isEmpty {
                     Label(tr("함께하는 참가자 \(names.joined(separator: " · "))"),
                           systemImage: "person.3")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
             }
         }
@@ -1200,7 +1144,7 @@ struct ServerReunionMeetingView: View {
                 .font(.subheadline.weight(.semibold))
         } else {
             Text(tr("아직 정해진 장소가 없어요. 누구든 먼저 정할 수 있어요."))
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(.vibeSoft)
         }
         if let pending = detail.pendingVenue {
             Divider()
@@ -1210,14 +1154,14 @@ struct ServerReunionMeetingView: View {
             Text(pending.proposedByMe
                  ? tr("내가 제안한 변경이에요. 네 명 모두 동의해야 바뀌어요.")
                  : tr("네 명 모두 동의해야 장소가 바뀌어요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
             Text(tr("동의 \(pending.consentCount)/\(pending.consentTotal)명"))
                 .font(.footnote.weight(.semibold))
             if let mine = pending.myDecision {
                 Text(mine == .consent
                      ? tr("동의했어요. 나머지 분들의 동의를 기다리고 있어요.")
                      : tr("내 결정이 기록됐어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
             if detail.canDecideVenue(now: Date()) {
                 let slot = MeetingFlowStore.Slot.venueDecide(
@@ -1227,21 +1171,20 @@ struct ServerReunionMeetingView: View {
                         text: tr("이전 결정의 결과를 확인하지 못했어요. 같은 결정으로 다시 확인해 주세요."),
                         isWarning: true)
                 }
-                HStack(spacing: 10) {
-                    WaitAction(symbol: "",
-                               title: pending.myDecision == .consent
-                                   ? tr("동의했어요 ✓") : tr("동의하기")) {
+                HStack(spacing: VibePageMetrics.gap) {
+                    ServerAction(title: pending.myDecision == .consent
+                                   ? tr("동의했어요 ✓") : tr("동의하기"), kind: .main) {
                         Task { await decideVenue(.consent) }
                     }
                     .disabled(flow.isBusy(slot))
-                    WaitAction(symbol: "", title: tr("거절하기")) {
+                    ServerAction(title: tr("거절하기")) {
                         asksVenueReject = true
                     }
                     .disabled(flow.isBusy(slot))
                 }
             } else if detail.status == .confirmed {
                 Text(tr("미팅이 시작돼 장소 변경 동의를 받을 수 없어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         } else if detail.canProposeVenue(now: Date()) {
             Divider()
@@ -1250,11 +1193,11 @@ struct ServerReunionMeetingView: View {
                 .font(.subheadline.weight(.semibold))
             if detail.venue != nil {
                 Text(tr("변경은 네 명 모두 동의해야 확정돼요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
-            TextField(tr("장소 이름 (예: 홍대입구역 9번 출구 앞)"),
+            ServerInput(tr("장소 이름 (예: 홍대입구역 9번 출구 앞)"),
                       text: $venueLabel, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
+                .serverField()
             let slot = MeetingFlowStore.Slot.venueSet(proposalId)
             if flow.hasUnknownOutcome(slot) {
                 OnboardingCaption(
@@ -1274,10 +1217,10 @@ struct ServerReunionMeetingView: View {
                       || venueLabel.trimmingCharacters(
                           in: .whitespacesAndNewlines).isEmpty)
             Text(tr("현재 위치 좌표는 체크인 기준점으로만 쓰이고, 참가자에게만 보여요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
         } else if detail.status == .confirmed {
             Text(tr("미팅이 시작돼 장소를 바꿀 수 없어요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
         }
     }
 
@@ -1383,16 +1326,16 @@ struct ServerReunionMeetingView: View {
             HStack(spacing: 12) {
                 Image(systemName: symbol)
                     .frame(width: 36, height: 36)
-                    .background(Color.primary.opacity(0.07), in: Circle())
+                    .background(.vibeFaint, in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.subheadline.weight(.semibold))
-                    Text(subtitle).font(.footnote).foregroundStyle(.secondary)
+                    Text(subtitle).font(.footnote).foregroundStyle(.vibeSoft)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.vibeSoft)
                     .accessibilityHidden(true)
             }
             .padding(.vertical, 8)

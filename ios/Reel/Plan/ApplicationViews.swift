@@ -102,21 +102,26 @@ private struct ApplicationCards: View {
 
     var body: some View {
         ZStack {
-            ReelBrand.background.ignoresSafeArea()
             if !pages.isEmpty {
                 cards.transition(.opacity)
             } else if section.value != nil {
                 nothing.transition(.opacity)
             } else if section.failure != nil {
-                BrowseNotice(title: tr("신청을 불러오지 못했어요"), detail: tr("연결을 확인하고 다시 시도해 주세요.")) { retry }
+                BrowseNotice(title: tr("신청을 불러오지 못했어요"), detail: tr("연결을 확인하고 다시 시도해 주세요."), word: poster("다시한번")) { retry }
             } else {
-                ProgressView().accessibilityLabel(tr("신청을 불러오고 있어요")).transition(.opacity)
+                ProgressView().tint(.white).accessibilityLabel(tr("신청을 불러오고 있어요")).transition(.opacity)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.smooth(duration: 0.35), value: pages.isEmpty)
         .animation(.smooth(duration: 0.35), value: section.value == nil)
         .navigationTitle(tr("신청 현황"))
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(ServerGround(tone: shown?.one?.status.tone ?? .forest))
+        // 차단했거나 계정이 바뀌어 받아 둔 것을 모두 버렸다. 붙잡고 있던 상대 팀의 모습과 묻고 있던 창도 바로 놓는다.
+        .onChange(of: flow.photoCacheEpoch) {
+            (frozen, asked) = (nil, nil)
+            (asksAgree, asksDecline, asksWithdraw) = (false, false, false)
+        }
         .toolbar {
             if only == nil, !past.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -133,7 +138,7 @@ private struct ApplicationCards: View {
             order += Self.sorted(listed.filter { !$0.isPast && !order.contains($0.id) }).map(\.id)
             // 목록이 알려 준 상태가 받아 둔 내용과 다르면 그 신청을 다시 읽는다.
             for one in listed {
-                if let detail = flow.applicationDetails[one.id]?.summary, detail.status != one.status || detail.myConsentState != one.myConsentState || detail.snapshot?.digest != one.snapshot?.digest { checked.remove(one.id) }
+                if let detail = flow.applicationDetails[one.id]?.summary, detail.status != one.status || detail.myConsentState != one.myConsentState || detail.snapshot?.digest != one.snapshot?.digest || detail.updatedAt < one.updatedAt { checked.remove(one.id) }
             }
             check()
         }
@@ -151,25 +156,25 @@ private struct ApplicationCards: View {
             if one.one == nil, let failure = one.failure {
                 // 확정된 거절은 연결 문제가 아니다: 다시 시도하라고 하지 않는다.
                 if failure.isDefinitiveDenial {
-                    BrowseNotice(title: tr("더 이상 이용할 수 없어요"), detail: failure.text) { EmptyView() }
+                    BrowseNotice(title: tr("더 이상 이용할 수 없어요"), detail: failure.text, word: poster("다음에")) { EmptyView() }
                 } else {
-                    BrowseNotice(title: tr("신청을 불러오지 못했어요"), detail: tr("연결을 확인하고 다시 시도해 주세요.")) { retry }
+                    BrowseNotice(title: tr("신청을 불러오지 못했어요"), detail: tr("연결을 확인하고 다시 시도해 주세요."), word: poster("다시한번")) { retry }
                 }
             } else if let now = one.one {
                 TeamCardContent(title: title(of: now), team: team(of: one), caption: caption(of: now), status: status(of: now), warning: one.id == shown?.id ? warning ?? problem(with: one) : nil,
-                                isOver: now.status.isEnded, consent: consent(of: one.detail), allowsTurning: pages.count == 1,
+                                isOver: now.status.isEnded, consent: consent(of: one.detail), asking: checked.contains(one.key) ? asking(one) : nil, allowsTurning: pages.count == 1,
                                 bake: { CandidateArt.info(for: $0, isKept: false) }, isLoading: !checked.contains(one.key), onRefresh: { await load() })
             } else {
-                ProgressView().accessibilityLabel(tr("신청 상태를 불러오고 있어요")).frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView().tint(.white).accessibilityLabel(tr("신청 상태를 불러오고 있어요")).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .onboardingTopFade()
         .onboardingBottomBar { if let shown { footer(for: shown).animation(.smooth(duration: 0.3), value: shown.needsMe) } }
     }
 
-    @ViewBuilder private var nothing: some View {
+    private var nothing: some View {
         let plan = teamId.flatMap { flow.planList(teamId: $0).value?.plans.first { $0.status == .published } }
-        BrowseNotice(title: tr("진행 중인 신청이 없어요"), detail: tr("상대 팀을 둘러보고 신청해 보세요."), showsCards: true) {
+        return BrowseNotice(title: tr("진행 중인 신청이 없어요"), detail: tr("상대 팀을 둘러보고 신청해 보세요."), word: poster("같이놀자"), onRefresh: { await load() }) {
             if let plan {
                 NavigationLink { ServerDiscoveryView(store: store, basisPlan: plan) } label: { OnboardingSecondaryLabel(title: tr("맞는 팀 둘러보기")) }.onboardingSecondaryButton()
             }
@@ -187,8 +192,17 @@ private struct ApplicationCards: View {
     }
 
     private func consent(of detail: ApplicationDetail?) -> ConsentLine? {
-        guard let detail, detail.summary.status.isActive, !detail.myTeamConsents.isEmpty else { return nil }
+        guard let detail, [.applied, .consenting, .reconsentRequired].contains(detail.summary.status), !detail.myTeamConsents.isEmpty else { return nil }
         return ConsentLine(mateName: mateName, mine: detail.summary.myConsentState == .consented, mate: detail.mateAgreed, theirs: detail.opponentProgress == .complete)
+    }
+
+    /// 진행 중인 신청: 두 사람의 사진 아래에 만나는 때를 큰 글자로 세운다. 답하는 기한은 단추 바로 위에 있다.
+    private func asking(_ page: Page) -> TeamCardContent.Asking? {
+        guard let one = page.detail, let terms = one.summary.snapshot, one.summary.status.isActive || one.summary.status == .confirmed else { return nil }
+        let line = consent(of: one), needsMe = one.summary.needsMe
+        // 누가 남았는지: 내 차례이면 늘, 기다리는 중이면 제목이 말하지 않는 때(우리 팀원도 상대 팀도 아직)에만 적는다.
+        let left = line.flatMap { needsMe || $0.mine && !$0.mate && !$0.theirs ? $0.sentence : nil }
+        return .init(terms: TeamPlan(terms), guide: [left, needsMe ? nil : status(of: one.summary)].compactMap { $0 }.joined(separator: "\n"))
     }
 
     // MARK: 말
@@ -196,7 +210,9 @@ private struct ApplicationCards: View {
     private func title(of one: ApplicationSummary) -> String {
         let name = one.opponentTeamName
         switch one.status {
-        case .consentComplete, .paymentPending: return tr("네 명이 모두\n동의했어요!")
+        // 동의가 끝난 것, 시간을 임시로 잡은 것, 미팅이 확정된 것은 서로 다른 단계다.
+        case .consentComplete: return tr("네 명이 모두\n동의했어요!")
+        case .paymentPending: return isReleased(one.id) ? tr("임시 예약이 해제됐어요") : tr("임시 예약이 잡혔어요")
         case .confirmed: return tr("미팅이\n확정됐어요!")
         case .completed: return tr("미팅이\n끝났어요")
         case .cancelled: return tr("미팅이\n취소됐어요")
@@ -218,8 +234,12 @@ private struct ApplicationCards: View {
     /// 조건 아래 한 줄: 언제까지 무엇을 하는지
     private func status(of one: ApplicationSummary) -> String? {
         switch one.status {
-        case .paymentPending: one.paymentDeadline.map { tr("\($0.nearText)까지 네 명이 10,000원씩 맡기면 확정돼요") }
-        case .consentComplete: tr("겹치는 일정이 없는지 확인하고 있어요.")
+        case .paymentPending where isReleased(one.id): tr("상태를 확인하고 있어요.")
+        case .paymentPending:
+            if let until = one.paymentDeadline, let won = one.snapshot?.depositAmountKRW {
+                tr("\(until.nearText)까지 네 명이 \(won.formatted())원씩 맡기면 확정돼요. 기한이 지나면 예약이 풀려요.")
+            } else { tr("네 명이 모두 맡기면 확정돼요. 아직 확정된 건 아니에요.") }
+        case .consentComplete: tr("겹치는 일정이 없는지 확인하고 있어요. 아직 확정된 건 아니에요.")
         case .reconsentRequired where isPlanClosed(one.id): tr("약속이 다시 공개된 뒤에 동의할 수 있어요.")
         case .applied, .consenting, .reconsentRequired: one.consentDeadline.map { one.needsMe ? tr("\($0.nearText)까지 답해 주세요") : tr("\($0.nearText)까지 기다려요") }
         case .cancelled, .completed: tr("환불 상태는 결제 내역에서 볼 수 있어요.")
@@ -227,6 +247,9 @@ private struct ApplicationCards: View {
         case .confirmed, .unknown: nil
         }
     }
+
+    /// 임시로 잡아 둔 시간이 풀렸다(기한이 지났거나 겹쳤다). 신청의 상태가 바뀌어 오기 전에도 잡혀 있다고 하지 않는다.
+    private func isReleased(_ id: UUID) -> Bool { flow.applicationDetails[id]?.reservation?.state == .released }
 
     /// 고치느라 닫아 둔 우리 약속이 아직 다시 공개되지 않았다. 상대 팀의 약속이 닫혀 있는지는 답해 보아야 안다.
     private func isPlanClosed(_ id: UUID) -> Bool {
@@ -244,7 +267,8 @@ private struct ApplicationCards: View {
 
     /// 보냈는데 결과를 모르는 답. 같은 요청으로만 다시 확인한다.
     private func unsure(_ one: ApplicationDetail) -> Work? {
-        guard one.summary.status.isActive else { return nil }
+        // 맡기는 단계로 넘어갔으면 앞의 답은 더 확인할 것이 없다. 맡기러 가는 길을 막지 않는다.
+        guard one.summary.status.isActive, one.summary.status != .paymentPending else { return nil }
         if flow.hasUnknownOutcome(PlanFlowStore.Slot.decline(one.id)) { return .decline }
         if flow.hasUnknownOutcome(PlanFlowStore.Slot.withdraw(one.id)) { return .withdraw }
         return one.summary.needsMe && flow.hasUnknownOutcome(PlanFlowStore.Slot.consent(one)) ? .agree : nil
@@ -253,8 +277,9 @@ private struct ApplicationCards: View {
     @ViewBuilder
     private func footer(for page: Page) -> some View {
         if pages.count > 1 { PageDots(ids: pages.map(\.id), shown: page.id, marked: Set(pages.filter(\.needsMe).map(\.id))).padding(.bottom, 6) }
-        if page.one != nil, page.failure != nil, checked.contains(page.key) { WaitAction(symbol: "", title: tr("다시 시도")) { Task { await load() } } }
-        if let one = page.detail {
+        if page.one != nil, page.failure != nil, checked.contains(page.key) { ServerAction(title: tr("다시 시도")) { Task { await load() } } }
+        // 다시 읽기 전에는 지난번에 받아 둔 조건에 답하지 못하게 단추를 내놓지 않는다.
+        if let one = page.detail, checked.contains(page.key) {
             let status = one.summary.status
             if let work = unsure(one) {
                 OnboardingPrimaryButton(title: tr("다시 확인하기"), showsArrow: false, isBusy: busy != nil) { run(work, one) }
@@ -265,6 +290,9 @@ private struct ApplicationCards: View {
                 OnboardingPrimaryButton(title: status == .confirmed ? tr("미팅 보기") : tr("이어서 하기")) { meeting = MeetingRoute(id: one.id) }
                     .accessibilityIdentifier("foundation-application-meeting")
             } else if one.summary.needsMe {
+                if let status = self.status(of: one.summary) {
+                    Text(status).font(.footnote.weight(.semibold)).multilineTextAlignment(.center).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                }
                 OnboardingButtonPair {
                     if one.summary.direction == .received { decline(one) } else { withdraw(one) }
                     OnboardingPrimaryButton(title: tr("동의하기"), showsArrow: false, isBusy: busy == .agree) { asked = one; asksAgree = true }
@@ -273,8 +301,11 @@ private struct ApplicationCards: View {
                         .confirmationDialog(tr("\((asked ?? one).summary.opponentTeamName) 팀과의 약속에 동의할까요?"), isPresented: $asksAgree, titleVisibility: .visible, presenting: asked) { asked in
                             Button(tr("동의하기")) { run(.agree, asked) }
                             Button(tr("취소"), role: .cancel) {}
-                        } message: { _ in
-                            Text(tr("네 명이 모두 동의하면 한 사람에 10,000원을 맡겨요. 만나면 전액 돌려받아요."))
+                        } message: { asked in
+                            // 화면의 큰 글자에는 끝나는 시각이 없다. 동의하기 바로 앞에서 정확한 때를 한 번 보여 준다.
+                            Text([asked.summary.snapshot?.whenText,
+                                  asked.summary.snapshot.map { tr("네 명이 모두 동의하면 한 사람에 \($0.depositAmountKRW.formatted())원을 맡겨요. 참석하면 만난 뒤에 환불 절차가 진행돼요.") },
+                                  tr("정확한 장소는 확정된 뒤 정해요. 조건이 바뀌면 다시 동의가 필요해요.")].compactMap { $0 }.joined(separator: "\n"))
                         }
                 }
             } else if status.isActive {
@@ -312,7 +343,7 @@ private struct ApplicationCards: View {
         if isQuiet {
             QuietButton(title: title) { asked = one; ask() }
                 .opacity(busy == nil ? 1 : 0)
-                .overlay { if busy != nil { ProgressView() } }
+                .overlay { if busy != nil { ProgressView().tint(.white) } }
                 .disabled(busy != nil)
         } else {
             Button { asked = one; ask() } label: { OnboardingSecondaryLabel(title: title, isBusy: busy == work) }
@@ -426,19 +457,18 @@ private struct PastApplicationsView: View {
             NavigationLink { ServerApplicationDetailView(store: store, teamId: teamId, applicationId: one.id) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(one.opponentTeamName.isEmpty ? (one.direction == .sent ? tr("보낸 신청") : tr("받은 신청")) : one.opponentTeamName).font(.headline)
-                    Text([one.updatedAt.formatted(.dateTime.month().day()), one.status.label].dotted()).font(.subheadline).foregroundStyle(.secondary)
+                    Text([one.updatedAt.formatted(.inApp.month().day()), one.status.label].dotted()).font(.subheadline).foregroundStyle(.vibeSoft)
                 }
                 .padding(.vertical, 6)
                 .accessibilityElement(children: .combine)
             }
             .accessibilityIdentifier("foundation-application-row")
             .listRowBackground(Color.clear)
+            .listRowSeparatorTint(.white.opacity(0.16))
         }
         .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(ReelBrand.background.ignoresSafeArea())
         .navigationTitle(tr("지난 신청"))
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(ServerGround(tone: .calm))
     }
 }
 
@@ -461,21 +491,23 @@ struct ServerApplicationInboxView: View {
 
     var body: some View {
         ZStack {
-            ReelBrand.background.ignoresSafeArea()
+            Ground(tone: .forest).ignoresSafeArea()
             if resolved {
                 ServerApplicationDetailView(store: store, teamId: teamId, applicationId: applicationId)
             } else if let failure {
                 if failure.isDefinitiveDenial {
-                    BrowseNotice(title: tr("더 이상 이용할 수 없어요"), detail: failure.text) { EmptyView() }
+                    BrowseNotice(title: tr("더 이상 이용할 수 없어요"), detail: failure.text, word: poster("다음에")) { EmptyView() }
                 } else {
-                    BrowseNotice(title: tr("신청을 불러오지 못했어요"), detail: tr("연결을 확인하고 다시 시도해 주세요.")) {
+                    BrowseNotice(title: tr("신청을 불러오지 못했어요"), detail: tr("연결을 확인하고 다시 시도해 주세요."), word: poster("다시한번")) {
                         Button { Task { await resolve() } } label: { OnboardingSecondaryLabel(title: tr("다시 시도")) }.onboardingSecondaryButton()
                     }
                 }
             } else {
-                ProgressView().accessibilityLabel(tr("신청 상태를 불러오고 있어요"))
+                ProgressView().tint(.white).accessibilityLabel(tr("신청 상태를 불러오고 있어요"))
             }
         }
+        .foregroundStyle(.white)
+        .environment(\.vibe, .forest)
         .task { if !resolved { await resolve() } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, !resolved {

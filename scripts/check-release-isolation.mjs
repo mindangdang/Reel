@@ -22,6 +22,8 @@ export const forbiddenInRelease = [
   'DemoMeetingService',
   'DemoGroupService',
   'DemoRelationshipService',
+  'ServerScreenCheck',
+  'servercheck',
   'demoQuickStart',
   'LocalAuthService',
   'LocalOnboardingRoot',

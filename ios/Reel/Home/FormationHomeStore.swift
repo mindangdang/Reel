@@ -131,8 +131,13 @@ final class FormationHomeStore {
     /// resurrect that partner's team.
     private var evictedPartners: [UUID: Int] = [:]
 
+    /// `meeting`, `relationship` and `group` stay nil in the app, so
+    /// every value is a server projection; only the screen check
+    /// (Debug) and tests hand in a fixture.
     init(api: FormationAPI, accountId: UUID, defaults: UserDefaults = .standard,
-         sessionGeneration: UUID? = nil, access: Access = .normal) {
+         sessionGeneration: UUID? = nil, access: Access = .normal,
+         meeting: MeetingService? = nil, relationship: RelationshipService? = nil,
+         group: GroupService? = nil) {
         self.access = access
         self.api = api
         self.accountId = accountId
@@ -150,15 +155,15 @@ final class FormationHomeStore {
             generation: { generationBox.generation })
         self.meetingFlow = MeetingFlowStore(
             runner: runner, defaults: defaults,
-            service: ServerMeetingService(api: api),
+            service: meeting ?? ServerMeetingService(api: api),
             generation: { generationBox.generation })
         self.relationshipFlow = RelationshipFlowStore(
             runner: runner, defaults: defaults,
-            service: ServerRelationshipService(api: api),
+            service: relationship ?? ServerRelationshipService(api: api),
             generation: { generationBox.generation })
         self.groupFlow = GroupFlowStore(
             runner: runner, defaults: defaults,
-            service: ServerGroupService(api: api),
+            service: group ?? ServerGroupService(api: api),
             generation: { generationBox.generation })
         let mediaCache = answerMediaCache
         meetingFlow.onQuestionOrAnswerDeleted = mediaCache.revoke

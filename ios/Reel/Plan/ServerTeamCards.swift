@@ -33,7 +33,7 @@ extension CandidateTeam {
     init(_ card: DiscoveryCard, photo: (UUID) -> UIImage?) {
         self.init(id: card.id.uuidString, name: card.teamName, intro: card.teamIntro ?? "",
                   members: card.members.enumerated().map { MatchPerson($1, at: $0, photo: $1.photos.first.flatMap { photo($0.id) }) },
-                  plan: TeamPlan(from: card.startsAt, to: card.endsAt), days: [],
+                  plan: TeamPlan(from: card.startsAt, to: card.endsAt, activities: card.activityTitles, region: card.regionLabel), days: [],
                   activities: TermsSnapshot.titles(card.activityTitles), area: TermsSnapshot.place(card.regionLabel))
     }
 
@@ -42,36 +42,38 @@ extension CandidateTeam {
         let terms = detail.summary.snapshot
         self.init(id: detail.id.uuidString, name: detail.summary.opponentTeamName, intro: "",
                   members: detail.opponentMembers.enumerated().map { MatchPerson($1, at: $0, photo: $1.photos.first.flatMap { photo($0.id) }) },
-                  plan: terms.map { TeamPlan(from: $0.startsAt, to: $0.endsAt) }, days: [],
+                  plan: terms.map { TeamPlan($0) }, days: [],
                   activities: terms.map { TermsSnapshot.titles($0.activityTitles) } ?? [], area: terms.map { TermsSnapshot.place($0.regionLabel) } ?? "")
     }
 }
 
 extension TeamPlan {
-    /// 서버의 시작·끝 시각을 이 휴대폰의 날짜와 분으로 옮긴다. 언제인지 적을 때만 쓴다.
-    fileprivate init(from start: Date, to end: Date) {
+    /// 서버의 시작·끝 시각을 이 휴대폰의 날짜와 분으로 옮긴다. 보여 줄 때만 쓰고 서버에 되돌려 보내지 않는다.
+    fileprivate init(from start: Date, to end: Date, activities: [String], region: String) {
         let clock = Calendar.current.dateComponents([.hour, .minute], from: start)
-        self.init(day: Calendar.current.startOfDay(for: start), start: (clock.hour ?? 0) * 60 + (clock.minute ?? 0), length: Int(end.timeIntervalSince(start) / 60))
+        self.init(day: Calendar.current.startOfDay(for: start), start: (clock.hour ?? 0) * 60 + (clock.minute ?? 0), length: Int(end.timeIntervalSince(start) / 60),
+                  activities: activities.map(MeetActivity.init(server:)), place: region == "어디서나" ? .anywhere : .area(name: region, latitude: nil, longitude: nil))
     }
+
+    /// 신청하고 동의하는 조건
+    init(_ terms: TermsSnapshot) {
+        self.init(from: terms.startsAt, to: terms.endsAt, activities: terms.activityTitles, region: terms.regionLabel)
+    }
+}
+
+extension MeetActivity {
+    /// 서버는 활동을 우리말 이름으로 준다. 앱이 모르는 이름이면 온 그대로 쓴다.
+    init(server title: String) { self = TermsSnapshot.activity(title) ?? MeetActivity(typed: title) }
 }
 
 // MARK: - 만남 조건
 
 /// 두 약속이 겹치는 만큼의 조건. 신청과 동의는 이 내용에 하는 것이라, 앱이 모르는 활동이 와도 빼지 않고 온 그대로 적는다.
 extension TermsSnapshot {
-    private var time: TeamPlan { TeamPlan(from: startsAt, to: endsAt) }
-    var whenText: String { time.whenText ?? "" }
+    var whenText: String { TeamPlan(self).whenText ?? "" }
     var whereAndWhat: String { ([Self.place(regionLabel)] + Self.titles(activityTitles)).filter { !$0.isEmpty }.dotted() }
     /// 함께 있는 시간이 1시간은 돼야 신청할 수 있다.
     var isLongEnough: Bool { endsAt.timeIntervalSince(startsAt) >= 3600 }
-
-    /// 신청하기 전에 보여 주는 조건 전부: 언제, 뭐 하고, 어디서, 얼마를 맡기는지
-    var lines: [TermsCard.Line] {
-        [.init(icon: "calendar", text: time.dayText ?? "", detail: time.timeText),
-         .init(icon: Self.activity(activityTitles.first ?? "")?.icon ?? MeetActivity.meal.icon, text: Self.titles(activityTitles).dotted()),
-         .init(icon: "mappin.and.ellipse", text: Self.place(regionLabel)),
-         .init(icon: "wonsign.circle", text: tr("한 사람에 \(depositAmountKRW.formatted())원"), detail: tr("네 명이 모두 동의하면 맡기고, 만나면 전액 돌려받아요."))]
-    }
 
     /// 서버 쪽 코드는 활동을 우리말 이름으로 준다. 앱의 이름(열 개 언어)으로 바꾼다.
     static func activity(_ title: String) -> MeetActivity? {

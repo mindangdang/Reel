@@ -685,6 +685,46 @@ final class PlanFlowTests: XCTestCase {
         XCTAssertEqual(stub.photoCalls, 2)
     }
 
+    /// 화면이 그림으로 풀어 둔 사진도 저장 도구가 바이트를 거두면 함께 사라진다. 새 카드와 만남 화면이 모두 이 사진첩을 거친다.
+    func testDecodedPhotoIsDroppedWithItsBytes() async throws {
+        let applicationId = UUID(), photoId = UUID()
+        let bytes = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { $0.fill(CGRect(x: 0, y: 0, width: 2, height: 2)) }.pngData())
+        let stub = StubPlanService()
+        let detail = makeDetail(id: applicationId, photoId: photoId)
+        stub.applicationHandler = { _ in detail }
+        stub.photoHandler = { _ in bytes }
+        let store = makeStore(service: stub), book = PhotoBook()
+        func shown() -> UIImage? { book.image(photoId, from: store.cachedPhoto(photoId: photoId, applicationId: applicationId)) }
+        await store.refreshApplication(id: applicationId)
+        XCTAssertNil(shown(), "받기 전에는 보여 줄 그림이 없다")
+        await store.loadPhoto(photoId: photoId, applicationId: applicationId)
+        XCTAssertNotNil(shown())
+        XCTAssertTrue(shown() === shown(), "같은 사진은 한 번만 푼다")
+        let before = store.photoCacheEpoch
+        store.evictAllPhotos()
+        XCTAssertNil(shown(), "거둔 사진은 화면에 남지 않는다")
+        XCTAssertGreaterThan(store.photoCacheEpoch, before, "화면이 붙잡은 상대 정보와 열어 둔 창도 이 신호로 닫힌다")
+        await store.loadPhoto(photoId: photoId, applicationId: applicationId)
+        XCTAssertNotNil(shown())
+        let evicted = store.photoCacheEpoch
+        store.purge()
+        XCTAssertNil(shown(), "계정이 바뀌면 남지 않는다")
+        XCTAssertGreaterThan(store.photoCacheEpoch, evicted)
+    }
+
+    /// 앱이 모르는 활동이 와도 조건에서 빼지 않는다. 신청과 동의는 보이는 내용에 하는 것이다.
+    func testTermsKeepActivitiesTheAppDoesNotKnow() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let terms = TermsSnapshot(startsAt: start, endsAt: start.addingTimeInterval(3 * 3600), regionLabel: "마포구",
+                                  activityTitles: ["카페", "연날리기"], depositAmountKRW: 10_000, digest: "digest")
+        let plan = TeamPlan(terms)
+        XCTAssertEqual(plan.activities.count, 2)
+        XCTAssertEqual(plan.activities.first, .coffee)
+        XCTAssertEqual(plan.activities.last?.title, "연날리기")
+        XCTAssertEqual(plan.length, 180)
+        XCTAssertTrue(terms.whereAndWhat.contains("연날리기"))
+    }
+
     func testListRefreshEndedOrAbsentInvalidatesDetailAndPhoto() async throws {
         let photoId = UUID()
         let applicationId = UUID()

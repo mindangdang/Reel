@@ -110,7 +110,7 @@ struct TalkingPair: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(members.map { [$0.name, $0.age > 0 ? tr("만 \($0.age)세") : "", $0.bio, $0.isAIPhoto ? tr("AI로 생성된 프로필") : ""].filter { !$0.isEmpty }.joined(separator: ", ") }.joined(separator: ". "))
+        .accessibilityLabel(members.map { [$0.name, $0.age > 0 ? tr("만 \($0.age)세") : "", $0.bio, $0.aiNote].filter { !$0.isEmpty }.joined(separator: ", ") }.joined(separator: ". "))
     }
 
     private func show(_ index: Int?) { withAnimation(calm ? .easeOut(duration: 0.25) : .smooth(duration: 0.95)) { speaker = index } }
@@ -167,7 +167,7 @@ struct TeamPoster: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(isTurned ? TeamStory.reading(team) : [team.name, team.members.map { $0.age > 0 ? "\($0.name) \($0.age)" : $0.name }.dotted(), terms?.title ?? "", terms?.detail ?? "",
-                                                                    team.members.contains(where: \.isAIPhoto) ? tr("AI로 생성된 프로필") : ""].filter { !$0.isEmpty }.joined(separator: ", "))
+                                                                    (team.members.first(where: \.isAIPhoto) ?? team.members.first(where: \.hasOtherAIPhoto))?.aiNote ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
             .accessibilityHint(tr("카드를 눌러 뒷면도 볼 수 있어요."))
             .accessibilityAddTraits(.isButton)
             .onChange(of: team.id) { isTurned = false }
@@ -387,8 +387,8 @@ struct MemberPoster: View {
             if let photo = person.photo {
                 VibePhoto(image: photo)
                     .overlay(alignment: .bottomLeading) {
-                        if person.isAIPhoto || person.hasOtherAIPhoto {
-                            Text(person.isAIPhoto ? tr("AI로 생성된 프로필") : tr("AI 포함"))
+                        if !person.aiNote.isEmpty {
+                            Text(person.aiNote)
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 13)
@@ -405,7 +405,7 @@ struct MemberPoster: View {
                      detail: ((person.bio.isEmpty || person.age == 0 ? [] : [tr("만 \(person.age)세")]) + person.tags.prefix(4)).dotted(), symbol: "")
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([person.name, tr("만 \(person.age)세"), person.bio, person.tags.dotted(), person.isAIPhoto ? tr("AI로 생성된 프로필") : ""].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel([person.name, tr("만 \(person.age)세"), person.bio, person.tags.dotted(), person.aiNote].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 }
 

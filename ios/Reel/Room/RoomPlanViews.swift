@@ -1,10 +1,10 @@
 import SwiftUI
 
 // 약속 시트와 뭐 할지 고르기 (2026-12-20 처음, 2026-12-22 다시 짬).
-// 날짜·시간·동네는 네 명이 동의할 때 이미 정해졌고, 방에서는 뭐 할지만 고른다. 누가 약속을 제안하고, 네 명이 동의하고, 크레딧을 맡기던 단계는 없앴다
+// 날짜·시간·동네는 네 명이 동의할 때 이미 정해졌고, 방에서는 뭐 할지만 고른다. 누가 약속을 제안하고, 네 명이 동의하던 단계는 없앴다
 // (2026-12-22 사용자: "우리가 이미 약속 시간까지 다 잡아주고 그냥 뭐 할지만 정하는 형식임").
-//   뭐 할지 고르는 중 → 네 명이 다 고르면 가장 많이 고른 것으로 정해짐 → 만나는 날 체크인 → 맡긴 1만 원을 돌려받는다.
-// 2026-12-25 새 기획에서 크레딧 대신 한 사람에 1만 원을 맡긴다. 맡긴 크레딧(heldCredits)은 늘 0이라, 남아 있는 크레딧 정리 코드는 아무 일도 하지 않는다.
+//   뭐 할지 고르는 중 → 네 명이 다 고르면 가장 많이 고른 것으로 정해짐 → 만나는 날 체크인.
+// 맡긴 1만 원의 환불은 서버가 정하고, 앱은 셈하지도 약속하지도 않는다(2027-01-01 민준님 리뷰).
 
 // MARK: - 약속 단계와 받아 오기
 
@@ -69,16 +69,14 @@ extension MeetPlan {
 
 extension MeetRoom {
     /// 지금 약속을 취소하면(방 나가기, 차단하기) 맡긴 1만 원이 어떻게 되는지 한 문장. 닫힌 방이거나 약속한 때가 지났으면 취소할 약속이 없어 nil이다.
-    /// 노션 새 기획: 시작 6시간 전까지는 전액 돌려주고, 그 뒤에는 까닭을 보고 정한다. 정본은 서버다.
-    var refundText: String? {
-        let left = plan.date.timeIntervalSinceNow
-        guard closed == nil, !isMeetingDone, left > 0 else { return nil }
-        return left >= 6 * 3_600 ? tr("맡긴 10,000원은 전액 돌려받아요.") : tr("만날 때까지 6시간이 남지 않아서 맡긴 10,000원을 돌려받지 못할 수 있어요.")
+    /// 남은 시간을 앱이 셈해서 얼마를 돌려받는지 말하지 않는다. 6시간 기준, 확정 직후의 유예, 까닭 확인은 모두 서버의 일이다.
+    var cancelNote: String? {
+        guard closed == nil, !isMeetingDone, plan.date > .now else { return nil }
+        return tr("맡긴 10,000원의 환불 여부는 취소한 때와 까닭에 따라 정해져요.")
     }
 }
 
-/// 다른 사람이 고르거나 체크인한 것을 받아 오고, 만남을 마치면 크레딧을 정리한다.
-/// 방 화면에 한 번만 붙인다: 약속 시트가 닫혀 있는 동안에도 받아 와야 하고, 두 곳에 붙이면 같은 크레딧이 두 번 돌아온다.
+/// 다른 사람이 고르거나 체크인한 것을 받아 온다. 방 화면에 한 번만 붙인다: 약속 시트가 닫혀 있는 동안에도 받아 와야 한다.
 struct RoomPlanSync: ViewModifier {
     let room: MeetRoom
     @Environment(AppStore.self) private var store
@@ -86,7 +84,7 @@ struct RoomPlanSync: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task(id: room.id) { await watch() }
-            .onChange(of: room.isMeetingDone, initial: true) { _, done in if done { settle() } }
+            .onChange(of: room.isMeetingDone) { _, done in if done { Haptic.success() } }
             // 마지막 사람이 골라 뭐 할지 정해진 순간. 머리줄과 대화 맨 위의 글이 함께 바뀐다.
             .onChange(of: room.plan.activity) { old, new in if old == nil, new != nil { Haptic.success() } }
     }
@@ -107,13 +105,6 @@ struct RoomPlanSync: ViewModifier {
                 try? await Task.sleep(for: .seconds(5))
             }
         }
-    }
-
-    /// 네 명이 모두 체크인했을 때 한 번: 맡긴 크레딧을 돌려받고 참석 크레딧을 받는다. 이미 돌려받았으면 아무 일도 하지 않는다.
-    private func settle() {
-        guard store.match.room?.id == room.id, store.releaseCredits(of: store.activeID) else { return }
-        store.addCredits(MeetPlan.reward, title: tr("만남 참석"))
-        Haptic.success()
     }
 }
 
@@ -360,7 +351,7 @@ struct RoomPlanSheet: View {
         return switch room.planStep {
         case .today: room.plan.checkedIn.contains(MeetRoom.me) ? tr("다른 사람을 기다리고 있어요.") : nil
         case .missedDay: tr("약속한 날이 지났어요")
-        case .done: tr("모두 만났어요. 맡긴 10,000원은 전액 돌려받아요.")
+        case .done: tr("모두 만났어요. 맡긴 10,000원의 환불 절차가 진행돼요.")
         case .choosing, .chosen: nil
         }
     }
@@ -379,10 +370,7 @@ struct RoomPlanSheet: View {
     private func actions(_ room: MeetRoom) -> some View {
         if room.closed != nil {
             // 닫힌 방은 여기서 정리하고 다음 팀을 찾으러 간다.
-            pill(tr("방 닫기"), isMain: true, room) {
-                store.releaseCredits(of: store.activeID)
-                onClosed()
-            }
+            pill(tr("방 닫기"), isMain: true, room) { onClosed() }
         } else {
             switch room.planStep {
             case .today:
@@ -394,10 +382,7 @@ struct RoomPlanSheet: View {
                 }
             case .missedDay:
                 // 넷이 다 체크인하지 않은 채 약속한 날이 지났다. 맡긴 1만 원을 어떻게 할지는 서버가 정한다.
-                pill(tr("모임 마치기"), isMain: true, room) {
-                    store.releaseCredits(room.plan.refund(), of: store.activeID)
-                    close(room)
-                }
+                pill(tr("모임 마치기"), isMain: true, room) { close(room) }
             case .choosing, .chosen:
                 EmptyView()
             }
@@ -561,7 +546,7 @@ struct ReportSheet: View {
 struct BlockSheet: View {
     let people: [MatchPerson]
     /// 차단하면 약속도 취소된다. 맡긴 1만 원이 어떻게 되는지 한 문장(취소할 약속이 없으면 비어 있다).
-    let refundText: String
+    let note: String
     /// 차단한 뒤. 방에서 나가는 일을 맡는다.
     let onBlocked: () -> Void
     @Environment(AppStore.self) private var store
@@ -589,7 +574,7 @@ struct BlockSheet: View {
                         .disabled(isBusy)
                     }
                 } footer: {
-                    Text(warning ?? [tr("차단하면 서로 다시 만나지 않아요. 지금 방에서도 팀원과 함께 나가요. 상대에게 알리지 않아요."), refundText]
+                    Text(warning ?? [tr("차단하면 서로 다시 만나지 않아요. 지금 방에서도 팀원과 함께 나가요. 상대에게 알리지 않아요."), note]
                         .filter { !$0.isEmpty }.joined(separator: "\n"))
                         .foregroundStyle(vibe != nil ? .white : warning == nil ? Color.secondary : ReelBrand.warning)
                 }

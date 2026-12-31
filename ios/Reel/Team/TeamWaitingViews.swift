@@ -281,6 +281,7 @@ private struct TeamHowItWorks: View {
                 .frame(minHeight: 112, maxHeight: 220)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(step.title + ", " + step.detail)
+                .accessibilityAddTraits(.isStaticText)
                 .rise(0.2 + 0.3 * Double(step.rawValue), distance: 84)
             }
         }

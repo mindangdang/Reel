@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// 방 아래의 입력창. 애플 메시지 앱의 입력창과 같은 구성이다(2026-12-22 사용자: 메시지 앱의 입력창에 동그라미를 치고 "입력창은 저런식으로 해줘").
-/// 왼쪽에 동그란 더하기(사진 찍기 · 사진 보내기 · 약속 · 오늘의 일상 · 테마), 오른쪽에 글칸, 글칸 안 끝에 음성 메시지.
+/// 왼쪽에 동그란 더하기(사진 찍기 · 사진 보내기 · 약속 · 테마), 오른쪽에 글칸, 글칸 안 끝에 음성 메시지.
 /// 글을 적으면 음성 자리에 보내기가 나온다. 녹음하는 동안에는 더하기가 "녹음 지우기"로, 글칸이 소리 물결로 바뀐다.
 /// 자리와 크기는 그 화면과 시뮬레이터의 메시지 앱을 재서 맞춘 값이다(402pt 너비에서 더하기 40, 사이 12, 글칸 높이 40, 글 시작 15.8,
 /// 보내기 38×28). 눈대중으로 바꾸지 말 것.
 struct ChatComposer: View {
-    enum Action { case send(String), camera, photos, record, sendVoice, dropVoice, plan, moments, theme }
+    enum Action { case send(String), camera, photos, record, sendVoice, dropVoice, plan, theme }
 
     @Bindable var draft: ChatDraft
     var isTyping: FocusState<Bool>.Binding
@@ -40,7 +40,6 @@ struct ChatComposer: View {
             }
             Section {
                 Button { act(.plan) } label: { Label(tr("약속"), systemImage: "calendar") }
-                Button { act(.moments) } label: { Label(tr("오늘의 일상"), systemImage: "photo.on.rectangle.angled") }
                 Button { act(.theme) } label: { Label(tr("테마"), systemImage: "paintpalette") }
             }
         } label: { SideIcon(symbol: "plus").dynamicTypeSize(...DynamicTypeSize.xxLarge) }

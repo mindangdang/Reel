@@ -88,7 +88,7 @@ struct RoomInfoSheet: View {
                 Button(tr("취소"), role: .cancel) {}
             } message: {
                 // 나가면 약속이 취소되니, 맡긴 1만 원이 어떻게 되는지 미리 알린다. 취소할 약속이 없으면(만남을 마쳤거나 때가 지났으면) 그 말을 뺀다.
-                Text(room.refundText.map { tr("팀원도 함께 나가고 약속이 취소돼요.") + "\n" + $0 } ?? tr("팀원도 함께 나가고 방이 닫혀요. 되돌릴 수 없어요."))
+                Text(room.cancelNote.map { tr("팀원도 함께 나가고 약속이 취소돼요.") + "\n" + $0 } ?? tr("팀원도 함께 나가고 방이 닫혀요. 되돌릴 수 없어요."))
             }
         }
     }

@@ -66,29 +66,30 @@ struct ServerConditionView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .orange) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
             if flow.conditionFailure[teamId] == .unavailable {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("더 이상 이용할 수 없어요"), systemImage: "person.2.slash")
                 } description: {
                     Text(tr("이 팀은 마무리됐어요."))
                 }
             } else if !flow.hasLoadedCondition(teamId: teamId) {
                 if flow.conditionFailure[teamId] != nil {
-                    ContentUnavailableView {
+                    ServerNotice {
                         Label(tr("조건을 불러오지 못했어요"),
                               systemImage: "wifi.exclamationmark")
                     } description: {
                         Text(tr("연결을 확인하고 다시 시도해 주세요."))
                     } actions: {
                         Button(tr("다시 시도")) { Task { await load() } }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(ServerPill())
                     }
                 } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                    ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 40)
                 }
             } else {
+                ServerHead(word: poster("약속"))
                 statusCard
                 if let draft, !isEditing { summaryCard(draft) }
                 if let draft, canDecide(draft) { decideCard(draft) }
@@ -133,13 +134,13 @@ struct ServerConditionView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(statusTitle).font(.headline)
                 Text(statusDetail)
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.vibeSoft)
                 if draft?.state == .approved {
                     Text(tr("조건 승인은 매칭 시작이 아니에요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
                 if draft != nil, !isEditing {
-                    WaitAction(symbol: "", title: tr("조건 새로 정하기")) {
+                    ServerAction(title: tr("조건 새로 정하기")) {
                         beginEditing()
                     }
                     .disabled(flow.isBusy(saveSlot))
@@ -185,7 +186,7 @@ struct ServerConditionView: View {
                             .font(.subheadline.weight(.semibold))
                         Text(verbatim: day.hourSlots
                             .map { tr("\($0)시") }.joined(separator: ", "))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(.vibeSoft)
                     }
                 }
                 if !draft.activities.isEmpty {
@@ -195,7 +196,7 @@ struct ServerConditionView: View {
                 Text(draft.anywhere
                      ? tr("지역은 어디든 가능해요")
                      : tr("\(draft.regionCode ?? "")에서 만나요"))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -208,12 +209,12 @@ struct ServerConditionView: View {
                     retryTitle: tr("같은 결정으로 다시 확인")) {
                     Task { await retryDecide(draft) }
                 }
-                HStack(spacing: 4) {
-                    WaitAction(symbol: "", title: tr("승인하기")) {
+                HStack(spacing: VibePageMetrics.gap) {
+                    ServerAction(title: tr("승인하기"), kind: .main) {
                         Task { await decide(draft, approve: true) }
                     }
                     .accessibilityIdentifier("foundation-condition-approve")
-                    WaitAction(symbol: "", title: tr("반려하기")) {
+                    ServerAction(title: tr("반려하기")) {
                         asksReject = true
                     }
                     .accessibilityIdentifier("foundation-condition-reject")
@@ -235,15 +236,15 @@ struct ServerConditionView: View {
                 regionEditor
                 if !isSubmittable, !flow.hasUnknownOutcome(saveSlot) {
                     Text(tr("미래 날짜 하루 이상과 시간 하나 이상을 골라 주세요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
                 FormationUnknownNotice(
                     flow: flow, slot: saveSlot,
                     retryTitle: tr("같은 내용으로 다시 확인")) {
                     Task { await save() }
                 }
-                HStack(spacing: 4) {
-                    WaitAction(symbol: "", title: tr("조건 저장")) {
+                HStack(spacing: VibePageMetrics.gap) {
+                    ServerAction(title: tr("조건 저장"), kind: .main) {
                         Task { await save() }
                     }
                     .disabled(flow.isBusy(saveSlot)
@@ -251,7 +252,7 @@ struct ServerConditionView: View {
                                   && !flow.hasUnknownOutcome(saveSlot)))
                     .accessibilityIdentifier("foundation-condition-save")
                     if draft != nil {
-                        WaitAction(symbol: "", title: tr("취소")) {
+                        ServerAction(title: tr("취소")) {
                             isEditing = false
                         }
                         .disabled(flow.hasUnknownOutcome(saveSlot))
@@ -317,7 +318,7 @@ struct ServerConditionView: View {
                             VStack(spacing: 2) {
                                 Text(verbatim: weekdayLabel(day))
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.vibeSoft)
                                 Text(verbatim: dayNumberLabel(day))
                                     .font(.body.weight(.semibold))
                                     .monospacedDigit()
@@ -422,13 +423,10 @@ struct ServerConditionView: View {
                 }
             }
             HStack(spacing: 8) {
-                TextField(tr("예: 성수에서 저녁"), text: $activityDraft)
+                ServerInput(tr("예: 성수에서 저녁"), text: $activityDraft)
                     .accessibilityIdentifier("foundation-condition-activity-input")
                     .disabled(saveLocked || activities.count >= 5)
-                    .padding(12)
-                    .background(Color.primary.opacity(0.05),
-                                in: RoundedRectangle(cornerRadius: 14,
-                                                     style: .continuous))
+                    .serverField()
                     .submitLabel(.done)
                     .onSubmit { addActivity() }
                 Button(tr("추가")) { addActivity() }
@@ -444,20 +442,17 @@ struct ServerConditionView: View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle(tr("지역은 어디든 가능해요"), isOn: $anywhere)
                 .accessibilityIdentifier("foundation-condition-anywhere")
-                .tint(ReelBrand.accent)
+                .serverTint()
                 .disabled(saveLocked)
             if !anywhere {
-                TextField(tr("지역 (예: 강남구)"), text: $regionCode)
+                ServerInput(tr("지역 (예: 강남구)"), text: $regionCode)
                     .accessibilityIdentifier("foundation-condition-region-input")
                     .disabled(saveLocked)
-                    .padding(12)
-                    .background(Color.primary.opacity(0.05),
-                                in: RoundedRectangle(cornerRadius: 14,
-                                                     style: .continuous))
+                    .serverField()
                 if !regionCode.isEmpty,
                    !FormationConditionValidation.isValidRegionCode(regionCode) {
                     Text(tr("구·시·군 단위 지역을 적어 주세요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
             }
         }

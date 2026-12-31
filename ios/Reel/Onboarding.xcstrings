@@ -27496,71 +27496,6 @@
         }
       }
     },
-    "크레딧": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "크레딧"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Credits"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "クレジット"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "积分"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "積分"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Créditos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Crédits"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Credits"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Credit"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เครดิต"
-          }
-        }
-      }
-    },
     "켜짐": {
       "extractionState": "manual",
       "localizations": {
@@ -28341,71 +28276,6 @@
         }
       }
     },
-    "기록": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "기록"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "History"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "履歴"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "记录"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "記錄"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Historial"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Historique"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verlauf"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lịch sử"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ประวัติ"
-          }
-        }
-      }
-    },
     "차단한 사람이 없어요": {
       "extractionState": "manual",
       "localizations": {
@@ -28857,71 +28727,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "แชตและการนัดที่ผ่านมา"
-          }
-        }
-      }
-    },
-    "크레딧 %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "크레딧 %lld"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Credits %lld"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "クレジット %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "积分 %lld"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "積分 %lld"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Créditos %lld"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Crédits %lld"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Credits %lld"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Credit %lld"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เครดิต %lld"
           }
         }
       }
@@ -31006,136 +30811,6 @@
         }
       }
     },
-    "맡긴 크레딧 돌려받음": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "맡긴 크레딧 돌려받음"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deposited credits returned"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "預けたクレジットが戻りました"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "存入的积分已退还"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "存入的積分已退還"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Créditos depositados devueltos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Crédits déposés restitués"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hinterlegte Credits zurückerhalten"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đã nhận lại credit đã gửi"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ได้รับเครดิตที่ฝากไว้คืนแล้ว"
-          }
-        }
-      }
-    },
-    "만남 참석": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "만남 참석"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Attended meetup"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "集まりに参加"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出席聚会"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出席聚會"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Asistencia a la quedada"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Présence à la rencontre"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Treffen besucht"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đã đến buổi gặp"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "มาตามนัด"
-          }
-        }
-      }
-    },
     "직접 적기": {
       "extractionState": "manual",
       "localizations": {
@@ -33086,396 +32761,6 @@
         }
       }
     },
-    "오늘의 일상이에요. 내일 또 올릴 수 있어요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "오늘의 일상이에요. 내일 또 올릴 수 있어요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "That's today's moment. You can post again tomorrow."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今日の日常です。明日また投稿できます。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这是今天的日常，明天还可以再发。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "這是今天的日常，明天還可以再發。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este es tu momento de hoy. Mañana puedes subir otro."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voilà ton moment du jour. Tu pourras en poster un autre demain."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das ist dein Moment von heute. Morgen kannst du wieder einen posten."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đây là khoảnh khắc hôm nay. Mai bạn đăng tiếp được."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "นี่คือช่วงเวลาประจำวันของวันนี้ พรุ่งนี้โพสต์ได้อีก"
-          }
-        }
-      }
-    },
-    "오늘 사진을 한 장 올리면\n다른 사람의 오늘도 볼 수 있어요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "오늘 사진을 한 장 올리면\n다른 사람의 오늘도 볼 수 있어요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Post one photo today\nand you can see everyone else's too."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今日の写真を1枚投稿すると\nほかの人の今日も見られます。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "发一张今天的照片，\n就能看到其他人的今天。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "發一張今天的照片，\n就能看到其他人的今天。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sube una foto de hoy\ny verás también el día de los demás."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poste une photo du jour\net tu verras aussi celles des autres."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poste ein Foto von heute,\ndann siehst du auch den Tag der anderen."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đăng một ảnh hôm nay\nlà bạn xem được ngày hôm nay của người khác."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "โพสต์รูปวันนี้หนึ่งรูป\nก็จะเห็นวันนี้ของคนอื่นด้วย"
-          }
-        }
-      }
-    },
-    "오늘의 사진 올리기": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "오늘의 사진 올리기"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Post today's photo"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今日の写真を投稿"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "发布今天的照片"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "發布今天的照片"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subir la foto de hoy"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poster la photo du jour"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Foto von heute posten"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đăng ảnh hôm nay"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "โพสต์รูปวันนี้"
-          }
-        }
-      }
-    },
-    "아직 올리지 않았어요": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "아직 올리지 않았어요"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hasn't posted yet"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "まだ投稿していません"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还没有发布"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "還沒有發布"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aún no ha subido nada"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "N'a pas encore posté"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch nichts gepostet"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chưa đăng"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ยังไม่ได้โพสต์"
-          }
-        }
-      }
-    },
-    "내 사진을 올리면 보여요": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "내 사진을 올리면 보여요"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Post yours to see it"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自分の写真を投稿すると見られます"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "发布你的照片后就能看到"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "發布你的照片後就能看到"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se ve cuando subes tu foto"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Visible quand tu postes la tienne"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sichtbar, sobald du deins postest"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đăng ảnh của bạn là sẽ thấy"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "โพสต์รูปของคุณแล้วจะเห็น"
-          }
-        }
-      }
-    },
-    "올리지 못했어요. 다시 골라 주세요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "올리지 못했어요. 다시 골라 주세요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't post it. Please pick again."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "投稿できませんでした。もう一度選んでください。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "发布失败，请重新选择。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "發布失敗，請重新選擇。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo subir. Elige otra vez."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible de poster. Choisis-la à nouveau."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das hat nicht geklappt. Wähl bitte noch mal aus."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chưa đăng được. Bạn chọn lại nhé."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "โพสต์ไม่สำเร็จ ลองเลือกใหม่อีกครั้ง"
-          }
-        }
-      }
-    },
     "다른 친구를 초대해 볼까요?": {
       "extractionState": "manual",
       "localizations": {
@@ -33862,71 +33147,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ปิดห้อง"
-          }
-        }
-      }
-    },
-    "가입 환영": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "가입 환영"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Welcome bonus"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "登録ウェルカム"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "注册欢迎"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "註冊歡迎"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bienvenida"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bienvenue"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Willkommensbonus"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chào mừng đăng ký"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ต้อนรับสมาชิกใหม่"
           }
         }
       }
@@ -38156,71 +37376,6 @@
         }
       }
     },
-    "새 사진이 있어요": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "새 사진이 있어요"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New photos"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新しい写真があります"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "有新照片"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "有新照片"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hay fotos nuevas"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nouvelles photos"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Fotos"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Có ảnh mới"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "มีรูปใหม่"
-          }
-        }
-      }
-    },
     "숲": {
       "extractionState": "manual",
       "localizations": {
@@ -38412,71 +37567,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "เมื่อวาน %@"
-          }
-        }
-      }
-    },
-    "오늘의 일상": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "오늘의 일상"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Today's Moments"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今日の日常"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今日日常"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今日日常"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Momentos de hoy"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Moments du jour"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Momente von heute"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Khoảnh khắc hôm nay"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "โมเมนต์วันนี้"
           }
         }
       }
@@ -42572,71 +41662,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "กำลังโหลด"
-          }
-        }
-      }
-    },
-    "톡 누르면 뒷면도 볼 수 있어요": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "톡 누르면 뒷면도 볼 수 있어요"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap the card to see the back"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "タップすると裏面も見られます"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "轻点卡片可以看背面"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "點一下卡片可以看背面"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toca la tarjeta para ver el reverso"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touche la carte pour voir le verso"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tippe auf die Karte für die Rückseite"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chạm vào thẻ để xem mặt sau"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "แตะการ์ดเพื่อดูด้านหลัง"
           }
         }
       }
@@ -48816,71 +47841,6 @@
         }
       }
     },
-    "%@ 님과 상대 팀도 동의해야 해요. 네 명이 모두 동의하면 한 사람에 10,000원을 맡기고, 만나면 전액 돌려받아요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 님과 상대 팀도 동의해야 해요. 네 명이 모두 동의하면 한 사람에 10,000원을 맡기고, 만나면 전액 돌려받아요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ and the other team need to agree too. Once all four agree, each person leaves a ₩10,000 deposit, fully returned when you meet."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@さんと相手チームの同意も必要です。4人全員が同意したら1人₩10,000を預け、会えば全額戻ります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还需要%@和对方队伍同意。四个人都同意后，每人交₩10,000押金，见面后全额退还。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "還需要%@和對方隊伍同意。四個人都同意後，每人交₩10,000押金，見面後全額退還。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ y el otro equipo también tienen que aceptar. Cuando acepten los cuatro, cada persona deja un depósito de ₩10,000, que se devuelve entero al quedar."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ et l’autre équipe doivent aussi accepter. Quand les quatre ont accepté, chacun dépose ₩10,000, rendus en entier après la rencontre."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ und das andere Team müssen auch zustimmen. Wenn alle vier zustimmen, hinterlegt jede Person ₩10,000 – nach dem Treffen gibt es alles zurück."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ và đội kia cũng cần đồng ý. Khi cả bốn người đồng ý, mỗi người đặt cọc ₩10,000 và được hoàn lại toàn bộ sau khi gặp."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ และอีกทีมต้องตกลงด้วย เมื่อตกลงครบสี่คน แต่ละคนวางมัดจำ ₩10,000 และได้คืนเต็มจำนวนเมื่อเจอกัน"
-          }
-        }
-      }
-    },
     "그 팀이 약속을 바꿔서 이제 시간이 맞지 않아요.": {
       "extractionState": "manual",
       "localizations": {
@@ -49726,71 +48686,6 @@
         }
       }
     },
-    "네 명이 모두 동의하면 한 사람에 10,000원을 맡겨요. 만나면 전액 돌려받아요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "네 명이 모두 동의하면 한 사람에 10,000원을 맡겨요. 만나면 전액 돌려받아요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Once all four agree, each person leaves a ₩10,000 deposit. You get it all back when you meet."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "4人全員が同意したら、1人₩10,000を預けます。会えば全額戻ります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "四个人都同意后，每人交₩10,000押金。见面后全额退还。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "四個人都同意後，每人交₩10,000押金。見面後全額退還。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuando acepten los cuatro, cada persona deja un depósito de ₩10,000. Al quedar se devuelve entero."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quand les quatre ont accepté, chacun dépose ₩10,000. Tout est rendu après la rencontre."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn alle vier zustimmen, hinterlegt jede Person ₩10,000. Nach dem Treffen gibt es alles zurück."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Khi cả bốn người đồng ý, mỗi người đặt cọc ₩10,000. Gặp nhau xong sẽ được hoàn lại toàn bộ."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เมื่อตกลงครบสี่คน แต่ละคนวางมัดจำ ₩10,000 เจอกันแล้วได้คืนเต็มจำนวน"
-          }
-        }
-      }
-    },
     "동의 취소하기": {
       "extractionState": "manual",
       "localizations": {
@@ -50372,136 +49267,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "วางมัดจำ ₩10,000"
-          }
-        }
-      }
-    },
-    "만나면 전액 돌려받아요. 시연이라 실제로 결제되지 않아요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "만나면 전액 돌려받아요. 시연이라 실제로 결제되지 않아요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You get it all back when you meet. This is a demo, so nothing is charged."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会えば全額戻ります。デモなので実際には決済されません。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "见面后全额退还。这是演示，不会真的扣款。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "見面後全額退還。這是示範，不會真的扣款。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Al quedar se devuelve entero. Es una demo: no se cobra nada."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tout est rendu après la rencontre. C’est une démo : rien n’est débité."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nach dem Treffen gibt es alles zurück. Das ist eine Demo, es wird nichts abgebucht."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gặp nhau xong sẽ được hoàn lại toàn bộ. Đây là bản demo nên không trừ tiền thật."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เจอกันแล้วได้คืนเต็มจำนวน นี่เป็นเดโม จึงไม่มีการตัดเงินจริง"
-          }
-        }
-      }
-    },
-    "만나면 전액 돌려받아요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "만나면 전액 돌려받아요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You get it all back when you meet."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会えば全額戻ります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "见面后全额退还。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "見面後全額退還。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Al quedar se devuelve entero."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tout est rendu après la rencontre."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nach dem Treffen gibt es alles zurück."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gặp nhau xong sẽ được hoàn lại toàn bộ."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เจอกันแล้วได้คืนเต็มจำนวน"
           }
         }
       }
@@ -51152,71 +49917,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "กรองตามกิจกรรม"
-          }
-        }
-      }
-    },
-    "옆으로 넘기고, 톡 누르면 뒷면이에요": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "옆으로 넘기고, 톡 누르면 뒷면이에요"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Swipe to browse, tap to flip"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "横にスワイプ、タップで裏面"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "左右滑动，轻点看背面"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "左右滑動，輕點看背面"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desliza para ver más, toca para girar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fais glisser, touche pour retourner"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wischen zum Blättern, tippen zum Umdrehen"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vuốt để xem, chạm để lật"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ปัดเพื่อดู แตะเพื่อพลิก"
           }
         }
       }
@@ -52651,71 +51351,6 @@
         }
       }
     },
-    "이제 약속을 지키는 데 크레딧을 쓰지 않아요. 네 명이 모두 동의하면 한 사람에 10,000원을 맡기고, 만나면 전액 돌려받아요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이제 약속을 지키는 데 크레딧을 쓰지 않아요. 네 명이 모두 동의하면 한 사람에 10,000원을 맡기고, 만나면 전액 돌려받아요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Credits are no longer used to hold plans. Once all four agree, each person leaves a ₩10,000 deposit, fully returned when you meet."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "約束を守るためにクレジットを使うことはなくなりました。4人全員が同意したら1人₩10,000を預け、会えば全額戻ります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "现在不再用积分来保证赴约。四个人都同意后，每人交₩10,000押金，见面后全额退还。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "現在不再用積分來保證赴約。四個人都同意後，每人交₩10,000押金，見面後全額退還。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los créditos ya no se usan para asegurar los planes. Cuando acepten los cuatro, cada persona deja ₩10,000, que se devuelven enteros al quedar."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les crédits ne servent plus à garantir les plans. Quand les quatre ont accepté, chacun dépose ₩10,000, rendus en entier après la rencontre."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Credits werden nicht mehr als Sicherheit genutzt. Wenn alle vier zustimmen, hinterlegt jede Person ₩10,000 – nach dem Treffen gibt es alles zurück."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Credit không còn dùng để giữ hẹn nữa. Khi cả bốn người đồng ý, mỗi người đặt cọc ₩10,000 và được hoàn lại toàn bộ sau khi gặp."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ไม่ใช้เครดิตในการรักษานัดแล้ว เมื่อตกลงครบสี่คน แต่ละคนวางมัดจำ ₩10,000 และได้คืนเต็มจำนวนเมื่อเจอกัน"
-          }
-        }
-      }
-    },
     "%@ 팀과 네 명이 모두 동의했어요": {
       "extractionState": "manual",
       "localizations": {
@@ -52907,71 +51542,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "รูป AI"
-          }
-        }
-      }
-    },
-    "모두 만났어요. 맡긴 10,000원은 전액 돌려받아요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모두 만났어요. 맡긴 10,000원은 전액 돌려받아요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Everyone met up. Your ₩10,000 deposit is fully returned."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全員会えました。預けた₩10,000は全額戻ります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大家都见面了。₩10,000押金全额退还。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大家都見面了。₩10,000押金全額退還。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Habéis quedado todos. Tu depósito de ₩10,000 se devuelve entero."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tout le monde s’est retrouvé. Tes ₩10,000 te sont rendus en entier."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle haben sich getroffen. Deine ₩10,000 bekommst du komplett zurück."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mọi người đã gặp nhau. ₩10,000 đặt cọc được hoàn lại toàn bộ."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เจอกันครบแล้ว มัดจำ ₩10,000 ได้คืนเต็มจำนวน"
           }
         }
       }
@@ -53362,136 +51932,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ทีมนั้นเปลี่ยนนัดแล้ว แต่โหลดรายละเอียดใหม่ไม่ได้ กดอีกครั้ง"
-          }
-        }
-      }
-    },
-    "맡긴 10,000원은 전액 돌려받아요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "맡긴 10,000원은 전액 돌려받아요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your ₩10,000 deposit is fully returned."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "預けた₩10,000は全額戻ります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "₩10,000押金全额退还。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "₩10,000押金全額退還。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu depósito de ₩10,000 se devuelve entero."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tes ₩10,000 te sont rendus en entier."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deine ₩10,000 bekommst du komplett zurück."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "₩10,000 đặt cọc được hoàn lại toàn bộ."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "มัดจำ ₩10,000 ได้คืนเต็มจำนวน"
-          }
-        }
-      }
-    },
-    "만날 때까지 6시간이 남지 않아서 맡긴 10,000원을 돌려받지 못할 수 있어요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "만날 때까지 6시간이 남지 않아서 맡긴 10,000원을 돌려받지 못할 수 있어요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It's less than 6 hours away, so you may not get your ₩10,000 deposit back."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会うまで6時間を切っているため、預けた₩10,000が戻らないことがあります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "距离见面不到6小时，₩10,000押金可能无法退还。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "距離見面不到6小時，₩10,000押金可能無法退還。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Faltan menos de 6 horas, así que puede que no recuperes tu depósito de ₩10,000."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "C'est dans moins de 6 heures : tes ₩10,000 pourraient ne pas t'être rendus."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bis zum Treffen sind es weniger als 6 Stunden, deshalb bekommst du deine ₩10,000 vielleicht nicht zurück."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Còn chưa đến 6 giờ nên có thể bạn không nhận lại được ₩10,000 đặt cọc."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เหลือไม่ถึง 6 ชั่วโมง จึงอาจไม่ได้รับมัดจำ ₩10,000 คืน"
           }
         }
       }
@@ -68381,71 +66821,6 @@
         }
       }
     },
-    "겹치는 일정이 없는지 확인하고 있어요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "겹치는 일정이 없는지 확인하고 있어요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Checking that the time doesn’t clash with anything else."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ほかの予定と重なっていないか確認しています。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在确认是否与其他行程冲突。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在確認是否與其他行程衝突。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estamos comprobando que no coincida con otro plan."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nous vérifions que l’horaire ne chevauche rien d’autre."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wir prüfen, ob sich der Termin mit etwas anderem überschneidet."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đang kiểm tra xem có trùng lịch nào khác không."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "กำลังตรวจสอบว่าเวลาไม่ชนกับนัดอื่น"
-          }
-        }
-      }
-    },
     "약속이 다시 공개된 뒤에 동의할 수 있어요.": {
       "extractionState": "manual",
       "localizations": {
@@ -69287,71 +67662,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "คนละ %@ วอน"
-          }
-        }
-      }
-    },
-    "네 명이 모두 동의하면 맡기고, 만나면 전액 돌려받아요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "네 명이 모두 동의하면 맡기고, 만나면 전액 돌려받아요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Left once all four agree, fully returned when you meet."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "4人全員が同意したら預け、会えば全額戻ります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "四人都同意后支付，见面后全额退还。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "四人都同意後支付，見面後全額退還。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se deja cuando los cuatro aceptan y se devuelve entero al veros."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "À verser quand vous êtes tous les quatre d’accord, rendu en entier à la rencontre."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fällig, wenn alle vier zustimmen, und beim Treffen voll zurück."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đặt khi cả bốn đồng ý, hoàn lại đủ khi gặp."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "วางเมื่อทั้งสี่คนตกลง และได้คืนเต็มจำนวนเมื่อพบกัน"
           }
         }
       }
@@ -73450,71 +71760,6 @@
         }
       }
     },
-    "만나면 10,000원 그대로": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "만나면 10,000원 그대로"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "After you meet: all ₩10,000"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会えば₩10,000がそのまま"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "见面后 ₩10,000 全额"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "見面後 ₩10,000 全額"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Al quedar: los ₩10,000 enteros"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Après la rencontre : ₩10,000"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nach dem Treffen: volle ₩10,000"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gặp nhau xong: đủ ₩10,000"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เจอกันแล้วได้ ₩10,000 เต็ม"
-          }
-        }
-      }
-    },
     "친구랑 둘이 한 팀이에요": {
       "extractionState": "manual",
       "localizations": {
@@ -74100,71 +72345,6 @@
         }
       }
     },
-    "네 명이 모두 맡기면 약속이 확정돼요.\n6시간 전까지 취소하면 전액 돌려받아요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "네 명이 모두 맡기면 약속이 확정돼요.\n6시간 전까지 취소하면 전액 돌려받아요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It’s confirmed once all four have paid in. Cancel up to 6 hours before and you get it all back."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "4人全員が預けると約束が確定します。会う6時間前までのキャンセルなら全額戻ります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "四个人都交了押金，见面就确定了。提前6小时以上取消，全额退还。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "四個人都交了押金，見面就確定了。提前6小時以上取消，全額退還。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se confirma cuando los cuatro lo dejan. Si cancelas hasta 6 horas antes, se devuelve entero."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "C’est confirmé quand les quatre ont déposé. Annulation jusqu’à 6 heures avant : tout est rendu."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Haben alle vier hinterlegt, steht das Treffen. Bei Absage bis 6 Stunden vorher gibt es alles zurück."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cả bốn người đặt cọc là chốt hẹn. Hủy trước giờ gặp ít nhất 6 tiếng sẽ được hoàn toàn bộ."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เมื่อวางครบสี่คน นัดก็ยืนยัน ยกเลิกก่อนเจอกันอย่างน้อย 6 ชั่วโมงได้คืนเต็มจำนวน"
-          }
-        }
-      }
-    },
     "뭐 할지는 채팅에서 정해요. 도착하면 알리고,\n마음이 맞으면 또 만나요.": {
       "extractionState": "manual",
       "localizations": {
@@ -74746,6 +72926,1046 @@
           "stringUnit": {
             "state": "translated",
             "value": "คนที่ชวนเป็นคนกำหนดวัน\nแตะ “ให้เพื่อนเลือก” เพื่อให้เพื่อนเลือก"
+          }
+        }
+      }
+    },
+    "맡긴 10,000원의 환불은 확인을 거쳐 진행돼요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맡긴 10,000원의 환불은 확인을 거쳐 진행돼요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The refund of your ₩10,000 goes through after a review."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預けた10,000ウォンの返金は確認のうえで進みます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你交的10,000韩元会在核实后退款。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你交的10,000韓元會在核實後退款。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El reembolso de tus 10.000 wones se tramita tras una revisión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le remboursement de tes 10 000 wons se fait après vérification."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Erstattung deiner 10.000 Won erfolgt nach einer Prüfung."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Việc hoàn 10.000 won sẽ được tiến hành sau khi kiểm tra."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "การคืนเงิน 10,000 วอนจะดำเนินการหลังตรวจสอบ"
+          }
+        }
+      }
+    },
+    "모두 만났어요. 맡긴 10,000원의 환불 절차가 진행돼요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모두 만났어요. 맡긴 10,000원의 환불 절차가 진행돼요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everyone met up. The refund of your ₩10,000 is being processed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全員会えました。預けた10,000ウォンの返金手続きが進みます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大家都见到了。你交的10,000韩元正在办理退款。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大家都見到了。你交的10,000韓元正在辦理退款。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya se encontraron todos. Se está tramitando el reembolso de tus 10.000 wones."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout le monde s’est retrouvé. Le remboursement de tes 10 000 wons est en cours."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle haben sich getroffen. Die Erstattung deiner 10.000 Won läuft."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi người đã gặp nhau. Khoản hoàn 10.000 won đang được xử lý."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ทุกคนเจอกันแล้ว กำลังดำเนินการคืนเงิน 10,000 วอน"
+          }
+        }
+      }
+    },
+    "맡긴 10,000원의 환불 여부는 취소한 때와 까닭에 따라 정해져요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맡긴 10,000원의 환불 여부는 취소한 때와 까닭에 따라 정해져요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whether your ₩10,000 is refunded depends on when and why it was canceled."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預けた10,000ウォンが返金されるかは、キャンセルの時期と理由で決まります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你交的10,000韩元是否退还，取决于取消的时间和原因。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你交的10,000韓元是否退還，取決於取消的時間和原因。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El reembolso de tus 10.000 wones depende de cuándo y por qué se canceló."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le remboursement de tes 10 000 wons dépend du moment et de la raison de l’annulation."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ob deine 10.000 Won erstattet werden, hängt von Zeitpunkt und Grund der Absage ab."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Việc hoàn 10.000 won tùy vào thời điểm và lý do hủy."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "จะได้คืน 10,000 วอนหรือไม่ ขึ้นอยู่กับเวลาและเหตุผลที่ยกเลิก"
+          }
+        }
+      }
+    },
+    "네 명이 모두 동의하면 맡겨요. 참석하면 만난 뒤에 환불 절차가 진행돼요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "네 명이 모두 동의하면 맡겨요. 참석하면 만난 뒤에 환불 절차가 진행돼요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You pay once all four agree. The refund process starts after the meetup if you show up."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4人全員が同意したら預けます。参加すれば、会ったあとに返金手続きが進みます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四人都同意后再交。到场的话，见面后会办理退款。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四人都同意後再交。到場的話，見面後會辦理退款。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se deja cuando los cuatro aceptan. Si asistes, el reembolso se tramita después de la quedada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À verser quand vous êtes tous les quatre d’accord. Si tu viens, le remboursement est lancé après la rencontre."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fällig, sobald alle vier zustimmen. Wenn du kommst, wird die Erstattung nach dem Treffen bearbeitet."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đặt cọc khi cả bốn người đồng ý. Nếu bạn có mặt, việc hoàn tiền sẽ được xử lý sau buổi gặp."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "วางเมื่อทั้งสี่คนตกลง ถ้ามาตามนัด จะดำเนินการคืนเงินหลังเจอกัน"
+          }
+        }
+      }
+    },
+    "네 명이 모두 동의하면 한 사람에 %@원을 맡겨요. 참석하면 만난 뒤에 환불 절차가 진행돼요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "네 명이 모두 동의하면 한 사람에 %@원을 맡겨요. 참석하면 만난 뒤에 환불 절차가 진행돼요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once all four agree, each person deposits ₩%@. The refund process starts after the meetup if you show up."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4人全員が同意したら、1人%@ウォンを預けます。参加すれば、会ったあとに返金手続きが進みます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四人都同意后，每人交%@韩元。到场的话，见面后会办理退款。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四人都同意後，每人交%@韓元。到場的話，見面後會辦理退款。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando los cuatro acepten, cada persona deja %@ wones. Si asistes, el reembolso se tramita después de la quedada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand vous êtes tous les quatre d’accord, chacun verse %@ wons. Si tu viens, le remboursement est lancé après la rencontre."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobald alle vier zustimmen, hinterlegt jede Person %@ Won. Wenn du kommst, wird die Erstattung nach dem Treffen bearbeitet."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi cả bốn người đồng ý, mỗi người đặt cọc %@ won. Nếu bạn có mặt, việc hoàn tiền sẽ được xử lý sau buổi gặp."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เมื่อทั้งสี่คนตกลง แต่ละคนวาง %@ วอน ถ้ามาตามนัด จะดำเนินการคืนเงินหลังเจอกัน"
+          }
+        }
+      }
+    },
+    "%@ 님과 상대 팀도 동의해야 해요. 네 명이 모두 동의하면 한 사람에 10,000원을 맡기고, 참석하면 만난 뒤에 환불 절차가 진행돼요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 님과 상대 팀도 동의해야 해요. 네 명이 모두 동의하면 한 사람에 10,000원을 맡기고, 참석하면 만난 뒤에 환불 절차가 진행돼요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ and the other team need to agree too. Once all four agree, each person deposits ₩10,000. The refund process starts after the meetup if you show up."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@さんと相手チームの同意も必要です。4人全員が同意したら1人10,000ウォンを預けます。参加すれば、会ったあとに返金手続きが進みます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@和对方队伍也要同意。四人都同意后，每人交10,000韩元。到场的话，见面后会办理退款。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@和對方隊伍也要同意。四人都同意後，每人交10,000韓元。到場的話，見面後會辦理退款。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ y el otro equipo también tienen que aceptar. Cuando los cuatro acepten, cada persona deja 10.000 wones. Si asistes, el reembolso se tramita después de la quedada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ et l’autre équipe doivent aussi accepter. Ensuite, chacun verse 10 000 wons. Si tu viens, le remboursement est lancé après la rencontre."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ und das andere Team müssen auch zustimmen. Dann hinterlegt jede Person 10.000 Won. Wenn du kommst, wird die Erstattung nach dem Treffen bearbeitet."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ và đội kia cũng phải đồng ý. Khi cả bốn người đồng ý, mỗi người đặt cọc 10.000 won. Nếu bạn có mặt, việc hoàn tiền sẽ được xử lý sau buổi gặp."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ และอีกทีมต้องตกลงด้วย เมื่อทั้งสี่คนตกลง แต่ละคนวาง 10,000 วอน ถ้ามาตามนัด จะดำเนินการคืนเงินหลังเจอกัน"
+          }
+        }
+      }
+    },
+    "참석하면 만난 뒤에 환불 절차가 진행돼요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "참석하면 만난 뒤에 환불 절차가 진행돼요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The refund process starts after the meetup if you show up."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "参加すれば、会ったあとに返金手続きが進みます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到场的话，见面后会办理退款。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到場的話，見面後會辦理退款。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si asistes, el reembolso se tramita después de la quedada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si tu viens, le remboursement est lancé après la rencontre."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn du kommst, wird die Erstattung nach dem Treffen bearbeitet."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nếu bạn có mặt, việc hoàn tiền sẽ được xử lý sau buổi gặp."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ถ้ามาตามนัด จะดำเนินการคืนเงินหลังเจอกัน"
+          }
+        }
+      }
+    },
+    "참석하면 만난 뒤에 환불 절차가 진행돼요. 시연이라 실제로 결제되지 않아요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "참석하면 만난 뒤에 환불 절차가 진행돼요. 시연이라 실제로 결제되지 않아요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The refund process starts after the meetup if you show up. This is a demo, so nothing is charged."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "参加すれば、会ったあとに返金手続きが進みます。デモなので実際には決済されません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到场的话，见面后会办理退款。这是演示，不会真的扣款。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到場的話，見面後會辦理退款。這是示範，不會真的扣款。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si asistes, el reembolso se tramita después de la quedada. Es una demo: no se cobra nada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si tu viens, le remboursement est lancé après la rencontre. C’est une démo, rien n’est débité."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn du kommst, wird die Erstattung nach dem Treffen bearbeitet. Dies ist eine Demo, es wird nichts abgebucht."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nếu bạn có mặt, việc hoàn tiền sẽ được xử lý sau buổi gặp. Đây là bản demo nên không trừ tiền thật."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ถ้ามาตามนัด จะดำเนินการคืนเงินหลังเจอกัน นี่คือเดโม จึงไม่มีการตัดเงินจริง"
+          }
+        }
+      }
+    },
+    "참석하면 환불 절차가 진행돼요": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "참석하면 환불 절차가 진행돼요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show up and your refund gets processed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "参加すれば返金手続きが進みます"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到场后会办理退款"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到場後會辦理退款"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si asistes, se tramita el reembolso"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viens et le remboursement est lancé"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komm, und die Erstattung wird bearbeitet"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có mặt là tiền sẽ được xử lý hoàn lại"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "มาตามนัด แล้วจะดำเนินการคืนเงิน"
+          }
+        }
+      }
+    },
+    "네 명이 모두 맡기면 약속이 확정돼요.\n취소하면 때와 까닭에 따라 환불이 정해져요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "네 명이 모두 맡기면 약속이 확정돼요.\n취소하면 때와 까닭에 따라 환불이 정해져요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It’s confirmed once all four have paid.\nIf canceled, refunds depend on when and why."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4人全員が預けると約束が確定します。\nキャンセル時の返金は時期と理由で決まります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四人都交了就确定约会。\n取消时，退款取决于时间和原因。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四人都交了就確定約會。\n取消時，退款取決於時間和原因。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se confirma cuando los cuatro han pagado.\nSi se cancela, el reembolso depende de cuándo y por qué."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C’est confirmé quand vous avez payé tous les quatre.\nEn cas d’annulation, le remboursement dépend du moment et de la raison."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fest wird es, wenn alle vier bezahlt haben.\nBei einer Absage zählt für die Erstattung, wann und warum."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chốt hẹn khi cả bốn người đã đặt cọc.\nNếu hủy, việc hoàn tiền tùy thời điểm và lý do."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "นัดจะยืนยันเมื่อทั้งสี่คนวางเงินแล้ว\nถ้ายกเลิก การคืนเงินขึ้นอยู่กับเวลาและเหตุผล"
+          }
+        }
+      }
+    },
+    "임시 예약이 해제됐어요": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "임시 예약이 해제됐어요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The temporary hold was released"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一時予約が解除されました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "临时预留已解除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "臨時預留已解除"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reserva temporal se liberó"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La réservation temporaire a été libérée"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die vorläufige Reservierung wurde freigegeben"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ chỗ tạm thời đã được hủy"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "การจองชั่วคราวถูกยกเลิกแล้ว"
+          }
+        }
+      }
+    },
+    "%@까지 네 명이 %@원씩 맡기면 확정돼요. 기한이 지나면 예약이 풀려요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@까지 네 명이 %2$@원씩 맡기면 확정돼요. 기한이 지나면 예약이 풀려요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It’s confirmed once all four deposit ₩%2$@ by %1$@. After that, the hold is released."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@までに4人が%2$@ウォンずつ預けると確定します。期限を過ぎると仮予約は解除されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四人在%1$@前各交%2$@韩元即可确定。过期后临时预约会取消。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四人在%1$@前各交%2$@韓元即可確定。過期後臨時預約會取消。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se confirma si los cuatro dejan %2$@ wones antes de: %1$@. Después, la reserva se libera."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C’est confirmé si vous versez chacun %2$@ wons avant : %1$@. Passé ce délai, la réservation est annulée."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fest wird es, wenn alle vier je %2$@ Won hinterlegen, bis %1$@. Danach verfällt die Reservierung."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chốt hẹn khi cả bốn người đặt cọc %2$@ won trước %1$@. Quá hạn, chỗ giữ tạm sẽ bị hủy."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ยืนยันเมื่อทั้งสี่คนวางคนละ %2$@ วอนภายใน %1$@ หากเลยกำหนด การจองชั่วคราวจะถูกยกเลิก"
+          }
+        }
+      }
+    },
+    "네 명이 모두 맡기면 확정돼요. 아직 확정된 건 아니에요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "네 명이 모두 맡기면 확정돼요. 아직 확정된 건 아니에요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It’s confirmed once all four have paid. It isn’t confirmed yet."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4人全員が預けると確定します。まだ確定ではありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四人都交了才确定，现在还没有确定。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四人都交了才確定，現在還沒有確定。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se confirma cuando los cuatro han pagado. Aún no está confirmado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C’est confirmé quand vous avez payé tous les quatre. Ce n’est pas encore le cas."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fest wird es, wenn alle vier bezahlt haben. Noch ist nichts fest."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chốt hẹn khi cả bốn người đã đặt cọc. Hiện vẫn chưa chốt."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ยืนยันเมื่อทั้งสี่คนวางเงินแล้ว ตอนนี้ยังไม่ยืนยัน"
+          }
+        }
+      }
+    },
+    "겹치는 일정이 없는지 확인하고 있어요. 아직 확정된 건 아니에요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "겹치는 일정이 없는지 확인하고 있어요. 아직 확정된 건 아니에요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking for schedule conflicts. It isn’t confirmed yet."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予定が重なっていないか確認しています。まだ確定ではありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在确认日程是否冲突，现在还没有确定。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在確認日程是否衝突，現在還沒有確定。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando que no haya conflictos de horario. Aún no está confirmado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérification des conflits d’horaire. Ce n’est pas encore confirmé."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wir prüfen auf Terminkonflikte. Noch ist nichts fest."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang kiểm tra trùng lịch. Hiện vẫn chưa chốt."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "กำลังตรวจสอบว่าเวลาชนกันไหม ตอนนี้ยังไม่ยืนยัน"
+          }
+        }
+      }
+    },
+    "알림 설정 열기": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알림 설정 열기"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Notification Settings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知設定を開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开通知设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟通知設定"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir ajustes de notificaciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les réglages de notifications"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilungseinstellungen öffnen"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở cài đặt thông báo"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เปิดการตั้งค่าการแจ้งเตือน"
+          }
+        }
+      }
+    },
+    "기존 약속의 결제, 환불, 신고 소식이 여기에 모여요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기존 약속의 결제, 환불, 신고 소식이 여기에 모여요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment, refund and report updates for your existing meetups show up here."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これまでの約束の決済・返金・通報のお知らせがここに届きます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有约会的付款、退款和举报消息会显示在这里。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有約會的付款、退款和檢舉消息會顯示在這裡。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí verás los avisos de pago, reembolso y denuncias de tus quedadas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les nouvelles de paiement, remboursement et signalement de tes rencontres s’affichent ici."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier erscheinen Neuigkeiten zu Zahlung, Erstattung und Meldungen deiner Treffen."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tin về thanh toán, hoàn tiền và báo cáo của các buổi hẹn sẽ hiện ở đây."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ข่าวการชำระเงิน การคืนเงิน และการรายงานของนัดเดิมจะแสดงที่นี่"
           }
         }
       }

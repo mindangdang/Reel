@@ -46,7 +46,7 @@ struct GuideView: View {
             case .agree:
                 AgreePage(progress: progress, skip: skip) { move(1) }
             case .deposit:
-                page(tr("한 사람에 10,000원씩 맡겨요"), tr("네 명이 모두 맡기면 약속이 확정돼요.\n6시간 전까지 취소하면 전액 돌려받아요.")) { DepositScene() }
+                page(tr("한 사람에 10,000원씩 맡겨요"), tr("네 명이 모두 맡기면 약속이 확정돼요.\n취소하면 때와 까닭에 따라 환불이 정해져요.")) { DepositScene() }
             case .meet:
                 page(tr("채팅하고, 만나고, 또 만나요"), tr("뭐 할지는 채팅에서 정해요. 도착하면 알리고,\n마음이 맞으면 또 만나요.")) { MeetScene() }
             }
@@ -166,7 +166,7 @@ private struct ApplyScene: View {
                     let isOn = isSent && index == plays.count - 1
                     VibeTile(fill: isOn ? tone.ink : nil) {
                         VStack(spacing: 18) {
-                            FitWord(word: play.bigWord, limit: 8, widest: 150).environment(\.vibe, isOn ? tone.flipped : tone).frame(maxHeight: 170)
+                            FitWord(word: play.bigWord, limit: 10, widest: 150).environment(\.vibe, isOn ? tone.flipped : tone).frame(maxHeight: 170)
                             Text(isOn ? tr("신청했어요") : tr("신청하기"))
                                 .font(.headline)
                                 .contentTransition(.opacity)
@@ -256,8 +256,8 @@ private struct DepositScene: View {
 
     var body: some View {
         VStack(spacing: VibePageMetrics.gap) {
-            tile(poster("맡겨요"), tr("네 명이 동의하면 10,000원"), isOn: !isBack)
-            tile(poster("돌려받아요"), tr("만나면 10,000원 그대로"), isOn: isBack)
+            tile(bigLabel("맡겨요"), tr("네 명이 동의하면 10,000원"), isOn: !isBack)
+            tile(bigLabel("돌려받아요"), tr("참석하면 환불 절차가 진행돼요"), isOn: isBack)
         }
         .frame(maxHeight: 520)
         .rise(0.3, distance: 92)

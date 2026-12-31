@@ -1,7 +1,7 @@
 import SwiftUI
 import UserNotifications
 
-// "나" 화면 (2026-12-20, 12-22부터 왼쪽 위 내 얼굴(FaceButton)로 여는 시트): 내 프로필, 내 팀, 크레딧, 다녀온 모임, 알림, 차단한 사람, 약관,
+// "나" 화면 (2026-12-20, 12-22부터 왼쪽 위 내 얼굴(FaceButton)로 여는 시트): 내 프로필, 내 팀, 다녀온 모임, 알림, 차단한 사람, 약관,
 // 로그아웃, 계정 삭제.
 // 앱 안에서 계정을 지울 수 있어야 하고(앱 심사 기준), 신고·차단한 결과를 스스로 관리할 수 있어야 한다.
 
@@ -68,13 +68,8 @@ struct MeView: View {
                     }
                 }
 
-                Section {
-                    NavigationLink {
-                        CreditsView()
-                    } label: {
-                        LabeledContent(tr("크레딧")) { Text(verbatim: "\(store.credits)").monospacedDigit() }
-                    }
-                    if !store.archive.isEmpty {
+                if !store.archive.isEmpty {
+                    Section {
                         NavigationLink {
                             ArchiveView()
                         } label: {
@@ -320,57 +315,6 @@ private struct ArchiveView: View {
     }
 }
 
-// MARK: - 크레딧
-
-/// 크레딧 잔액과 오간 기록. 새 기획(2026-12-25)에서는 크레딧 대신 한 사람에 1만 원을 맡겨서, 더 오가지 않는다. 이 화면을 없앨지는 사용자가 정한다.
-private struct CreditsView: View {
-    @Environment(\.vibe) private var vibe
-    @Environment(AppStore.self) private var store
-
-    var body: some View {
-        List {
-            Group {
-            Section {
-                VStack(spacing: 6) {
-                    if vibe == nil {
-                        Text(verbatim: "\(store.credits)")
-                            .font(.system(size: 52, weight: .heavy, design: .rounded))  // 둥근 글꼴 허용: 큰 숫자 제목
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                        Text(tr("크레딧")).font(.subheadline).foregroundStyle(.white.opacity(0.85))
-                    } else {
-                        WordBanner(word: "\(store.credits)", height: 150)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .accessibilityLabel(tr("크레딧") + " \(store.credits)")
-                .accessibilityElement(children: .combine)
-            } footer: {
-                Text(tr("이제 약속을 지키는 데 크레딧을 쓰지 않아요. 네 명이 모두 동의하면 한 사람에 10,000원을 맡기고, 만나면 전액 돌려받아요."))
-            }
-            Section(tr("기록")) {
-                ForEach(store.creditLog) { entry in
-                    LabeledContent {
-                        Text(verbatim: (entry.amount > 0 ? "+" : "") + "\(entry.amount)")
-                            .monospacedDigit()
-                            .foregroundStyle(entry.amount > 0 ? AnyShapeStyle((vibe?.ink ?? ReelBrand.accent)) : AnyShapeStyle(.white.opacity(0.85)))
-                    } label: {
-                        Text(entry.title)
-                        Text(entry.date.formatted(.inApp.month().day().hour().minute()))
-                    }
-                }
-            }
-            }
-            .listRowBackground(vibe?.row)
-            .listRowSeparatorTint(.white.opacity(0.16))
-        }
-        .navigationTitle(tr("크레딧"))
-        .navigationBarTitleDisplayMode(.inline)
-        .modifier(VibeList())
-    }
-}
-
 // MARK: - 차단한 사람
 
 private struct BlockedView: View {
@@ -451,7 +395,7 @@ private struct DeleteAccountView: View {
 
     private var items: [(symbol: String, text: String)] {
         [("person.crop.rectangle", tr("프로필과 사진")), ("person.2", tr("내 팀과 보낸 초대")),
-         ("bubble.left.and.bubble.right", tr("대화와 다녀온 모임")), ("circle.hexagongrid", tr("크레딧 \(store.credits)"))]
+         ("bubble.left.and.bubble.right", tr("대화와 다녀온 모임"))]
     }
 
     var body: some View {
@@ -506,6 +450,8 @@ enum AlertsPermission {
 
     /// 알림이 꺼져 있거나 아직 묻지 않았다. 그때는 "알림으로 알려 드릴게요"라고 하지 않고, 이 화면에 나온다고 말한다(2026-12-23 디자인 검토).
     static var isOff: Bool { known == .denied || known == .notDetermined }
+    /// 켜는 단추의 글. 한 번 거절했으면 다시 물을 수 없고 설정을 열게 되므로, 누르면 일어나는 일을 그대로 적는다.
+    static var actionTitle: String { known == .denied ? tr("알림 설정 열기") : tr("알림 켜기") }
 
     static func read() async -> UNAuthorizationStatus {
         let status = await current()
@@ -538,7 +484,7 @@ struct AlertsButton: View {
 
     var body: some View {
         if AlertsPermission.isOff {
-            WaitAction(symbol: "", title: tr("알림 켜기")) {
+            WaitAction(symbol: "", title: AlertsPermission.actionTitle) {
                 Task { _ = await AlertsPermission.change(from: AlertsPermission.known, openURL: openURL) }
             }
             .accessibilityIdentifier("foundation-home-alerts-enable")

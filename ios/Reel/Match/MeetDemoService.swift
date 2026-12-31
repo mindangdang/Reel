@@ -368,14 +368,6 @@ final class DemoMeetService: MeetService {
         return RoomMessage(id: next.id, sender: person(next.sender, in: room), text: next.text, date: .now)
     }
 
-    func postMoment(_ photo: UIImage, room: String) async throws -> [RoomMoment] {
-        try await wait(0.9)
-        return [RoomMoment(person: MeetRoom.me, photo: photo, caption: ""),
-                RoomMoment(person: MeetRoom.mate, photo: nil, caption: demo("퇴근길 노을")),
-                RoomMoment(person: person(0, in: room), photo: nil, caption: demo("오늘 점심은 마라탕")),
-                RoomMoment(person: person(1, in: room), photo: nil, caption: demo("러닝 5km 완료"))]
-    }
-
     /// `-failsend YES`면 첫 글, 첫 사진·음성, 뭐 할지의 첫 고르기, 첫 팀 프로필 고치기, 첫 약속 올리기·공개하기·내리기, 첫 나가기가 한 번씩 실패한다(되돌리기와 다시 하기를 볼 때).
     private func failOnce(_ what: String) throws {
         guard Self.flag("failsend"), didFail.insert(what).inserted else { return }

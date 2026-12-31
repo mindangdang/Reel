@@ -71,24 +71,24 @@ struct ExtrasStepView: View {
         ) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 30) {
-                    VibeSection(word: poster("키"), label: tr("키")) { heightPicker }
+                    VibeSection(word: bigLabel("키"), label: tr("키")) { heightPicker }
                     VibeSection(word: "MBTI", label: "MBTI") { mbtiPicker }
-                    VibeSection(word: poster("학교"), label: tr("학교와 하는 일")) {
+                    VibeSection(word: bigLabel("학교"), label: tr("학교와 하는 일")) {
                         VStack(spacing: 8) {
                             input(tr("학교"), $model.school)
                             input(tr("전공"), $model.major)
                             input(tr("하는 일"), $model.job)
                         }
                     }
-                    VibeSection(word: poster("성격"), label: tr("성격"), hint: tr("3개까지")) { traitPicker }
-                    VibeSection(word: poster("친구"), label: tr("친구들이 말하는 나"), hint: tr("친구들이 말하는 나")) { input(tr("예: 리액션이 큰 사람"), $model.friendsSay, limit: 30) }
-                    VibeSection(word: poster("소셜"), label: tr("소셜 미디어")) { socialPicker }
-                    VibeSection(word: poster("술"), label: tr("술")) { habit(\.drinking, [tr("안 마셔요"), tr("가끔 마셔요"), tr("즐겨 마셔요")]) }
-                    VibeSection(word: poster("담배"), label: tr("담배")) { habit(\.smoking, [tr("안 피워요"), tr("가끔 피워요"), tr("피워요")]) }
-                    VibeSection(word: poster("운동"), label: tr("운동")) { habit(\.exercise, [tr("안 해요"), tr("가끔 해요"), tr("자주 해요")]) }
-                    VibeSection(word: poster("동물"), label: tr("반려동물")) { habit(\.pets, [tr("없어요"), tr("좋아해요"), tr("키워요")]) }
-                    VibeSection(word: poster("연락"), label: tr("연락")) { habit(\.texting, [tr("필요할 때만"), tr("적당히"), tr("자주 해요")]) }
-                    VibeSection(word: poster("주말"), label: tr("주말")) { habit(\.weekend, [tr("집에서 쉬어요"), tr("반반이에요"), tr("밖에 나가요")]) }
+                    VibeSection(word: bigLabel("성격"), label: tr("성격"), hint: tr("3개까지")) { traitPicker }
+                    VibeSection(word: bigLabel("친구"), label: tr("친구들이 말하는 나"), hint: tr("친구들이 말하는 나")) { input(tr("예: 리액션이 큰 사람"), $model.friendsSay, limit: 30) }
+                    VibeSection(word: bigLabel("소셜"), label: tr("소셜 미디어")) { socialPicker }
+                    VibeSection(word: bigLabel("술"), label: tr("술")) { habit(\.drinking, [tr("안 마셔요"), tr("가끔 마셔요"), tr("즐겨 마셔요")]) }
+                    VibeSection(word: bigLabel("담배"), label: tr("담배")) { habit(\.smoking, [tr("안 피워요"), tr("가끔 피워요"), tr("피워요")]) }
+                    VibeSection(word: bigLabel("운동"), label: tr("운동")) { habit(\.exercise, [tr("안 해요"), tr("가끔 해요"), tr("자주 해요")]) }
+                    VibeSection(word: bigLabel("동물"), label: tr("반려동물")) { habit(\.pets, [tr("없어요"), tr("좋아해요"), tr("키워요")]) }
+                    VibeSection(word: bigLabel("연락"), label: tr("연락")) { habit(\.texting, [tr("필요할 때만"), tr("적당히"), tr("자주 해요")]) }
+                    VibeSection(word: bigLabel("주말"), label: tr("주말")) { habit(\.weekend, [tr("집에서 쉬어요"), tr("반반이에요"), tr("밖에 나가요")]) }
                     Text(tr("건너뛰어도 괜찮아요.\n프로필에서 언제든 바꿀 수 있어요."))
                         .font(.footnote.weight(.medium)).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 }

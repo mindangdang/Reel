@@ -10,7 +10,7 @@ struct TeamWall<Page: View>: View {
     let teams: [CandidateTeam]
     /// 지금 보고 있는 팀
     @Binding var shown: String?
-    /// 목록에서 팀이 빠진 횟수. 바뀔 때마다 줄을 새로 만든다(CardDeck과 같은 까닭).
+    /// 목록에서 팀이 빠진 횟수. 바뀔 때마다 줄을 새로 만든다(사라지던 줄이 그대로 다시 쓰이면 보이는 팀과 답하는 팀이 어긋난다).
     let cuts: Int
     /// 넘긴 정도 (0: 첫 팀, 1: 둘째 팀 …)
     @Binding var page: CGFloat
@@ -92,6 +92,8 @@ struct TeamSpread<When: View, Action: View>: View {
     let terms: TeamPlan?
     /// 화면 끝에서 안전한 자리까지의 여백
     let insets: EdgeInsets
+    /// 안전한 자리 아래에서 위쪽 단추들이 차지하는 높이. 시스템 막대가 있는 화면에서는 막대가 이미 insets에 들어 있어서 작다.
+    var bar: CGFloat = 64
     let away: CGFloat
     /// 팀 이름 아래의 한마디
     let line: String
@@ -124,8 +126,8 @@ struct TeamSpread<When: View, Action: View>: View {
             ZStack(alignment: .topLeading) {
                 Group {
                     clock
-                        .frame(width: side - edge, height: max(0, middle - insets.top - 66), alignment: .top)
-                        .offset(x: wide + gap, y: insets.top + 64)
+                        .frame(width: side - edge, height: max(0, middle - insets.top - bar - 2), alignment: .top)
+                        .offset(x: wide + gap, y: insets.top + bar)
                     doing(width: side - edge)
                         .frame(width: side - edge, height: max(0, floor - middle - gap / 2 - 16), alignment: .top)
                         .offset(x: edge, y: middle + gap / 2 + 16)
@@ -215,7 +217,7 @@ struct TeamSpread<When: View, Action: View>: View {
             withAnimation(calm ? .easeOut(duration: 0.25) : .smooth(duration: 0.75)) { focus = isBig ? nil : index }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([person.name, person.age > 0 ? tr("만 \(person.age)세") : "", person.bio, person.tags.dotted(), person.isAIPhoto ? tr("AI로 생성된 프로필") : ""].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel([person.name, person.age > 0 ? tr("만 \(person.age)세") : "", person.bio, person.tags.dotted(), person.aiNote].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
         .rise(index == 0 ? 0.05 : 0.35, distance: 96)
         .offset(x: box.rect.minX, y: box.rect.minY)
@@ -229,7 +231,7 @@ struct TeamSpread<When: View, Action: View>: View {
             }
             if !person.bio.isEmpty { Text(person.bio).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true) }
             if !person.tags.isEmpty { Text(person.tags.prefix(4).dotted()).font(.subheadline.weight(.semibold)).opacity(0.9) }
-            if person.isAIPhoto || person.hasOtherAIPhoto { Text(person.isAIPhoto ? tr("AI로 생성된 프로필") : tr("AI 포함")).font(.footnote.weight(.semibold)).opacity(0.9) }
+            if !person.aiNote.isEmpty { Text(person.aiNote).font(.footnote.weight(.semibold)).opacity(0.9) }
         }
         .multilineTextAlignment(.leading)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -261,7 +263,7 @@ struct TeamSpread<When: View, Action: View>: View {
     /// 왼쪽 아래: 동네와, 큰 글자로 같이 할 것(세 개까지)
     private func doing(width: CGFloat) -> some View {
         let words = plan.map { $0.activities.prefix(3).map(\.bigWord) } ?? team.activities.prefix(3).map { $0 }
-        let isBig = words.allSatisfy { FitWord.fits($0, limit: BlockWord.isSquare($0) ? 5 : 7) }
+        let isBig = words.allSatisfy { FitWord.fits($0, limit: BlockWord.isSquare($0) ? 5 : 10) }
         return VStack(alignment: .leading, spacing: 9) {
             Text(plan?.place?.title ?? Districts.shown(team.area)).font(.footnote.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
             ForEach(words, id: \.self) { word in

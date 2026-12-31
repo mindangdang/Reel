@@ -72,8 +72,6 @@ final class AppStore {
         get { slots[index].match }
         set { slots[index].match = newValue }
     }
-    /// 이 팀이 맡겨 둔 크레딧. 새 기획에서는 크레딧을 맡기지 않아 늘 0이다.
-    var heldCredits: Int { slots[index].heldCredits }
     /// 이 자리가 끝났으면 그 까닭(초대 마감·취소·만료, 팀 해체). 끝난 자리는 끝맺음 화면을 보여 준다.
     var ending: TeamEnding? {
         get { slots[index].ending }
@@ -104,7 +102,6 @@ final class AppStore {
 
     /// 지금 자리를 새 빈 자리로 바꾼다. 끝난 자리에서 "친구 초대하기"로 초대를 마치면 같은 줄에서 새로 시작한다.
     func resetActiveTeam() {
-        releaseCredits(of: activeID)
         slots[index] = TeamSlot()
     }
 
@@ -115,9 +112,7 @@ final class AppStore {
 
     /// 이 id의 자리를 지운다. 하나뿐이면 빈 자리로 되돌린다.
     /// 서버 답을 기다린 뒤에 지울 때는 꼭 이것을 쓴다: 그 사이 다른 팀을 열었어도 보고 있는 자리는 그대로 가리킨다.
-    /// 매칭되기 전에 그만둔 팀이면 맡긴 크레딧을 돌려받는다.
     func removeTeam(id: UUID) {
-        releaseCredits(of: id)
         guard let gone = slots.firstIndex(where: { $0.id == id }) else { return }
         guard slots.count > 1 else {
             slots = [TeamSlot()]
@@ -188,8 +183,6 @@ final class AppStore {
     var busyTeams: Set<UUID> = []
     /// 체크인의 서버 답을 기다리는 방들. 약속 시트에 두면 시트를 닫았다 열 때 단추가 되살아나 같은 요청을 두 번 보낸다(2026-12-22 독립 리뷰).
     var busyRooms: Set<String> = []
-    /// 오늘의 일상을 올리는 중인 방. 시트를 닫았다 열어도 같은 사진을 또 올리지 않게 앱 상태에 둔다.
-    var postingRooms: Set<String> = []
 
     // MARK: 가입 뒤 화면
 
@@ -284,18 +277,8 @@ final class AppStore {
         mergeNotices(fresh)
     }
 
-    // MARK: 크레딧·모임·차단
+    // MARK: 모임·차단
 
-    /// 크레딧. 실제 돈으로 사지 않는다(민준님 명세 D-08). 잔액과 기록은 서버가 정본이고 여기 값은 화면용이다.
-    /// 가입 환영 크레딧(D-08). 서버가 붙기 전의 출시 빌드에서는 가짜 잔액을 보여 주지 않는다. 서버가 붙으면 잔액과 기록은 서버 값을 쓴다.
-    #if DEBUG || REEL_DEMO
-    static let welcomeCredits = 100
-    #else
-    static let welcomeCredits = 0
-    #endif
-    private static var welcomeLog: [CreditEntry] { welcomeCredits > 0 ? [CreditEntry(title: tr("가입 환영"), amount: welcomeCredits)] : [] }
-    var credits = AppStore.welcomeCredits
-    var creditLog: [CreditEntry] = AppStore.welcomeLog
     /// 다녀온 모임
     var archive: [MeetRecord] = []
     /// 차단한 사람
@@ -304,23 +287,6 @@ final class AppStore {
     var explore = ExploreState()
     /// 함께 팀을 한 친구가 근처에 있을 때 알림을 받을지 (민준님 저장소 이슈 33, 화면 시안)
     var nearbyAlerts = false
-
-    func addCredits(_ amount: Int, title: String) {
-        credits += amount
-        creditLog.insert(CreditEntry(title: title, amount: amount), at: 0)
-    }
-
-    /// 이 팀이 맡긴 크레딧을 정리한다: amount만큼(말하지 않으면 모두) 돌려받고, 나머지는 돌아오지 않는다.
-    /// 맡긴 것이 없으면 아무 일도 하지 않으니, 같은 약속을 두 번 정리해도 한 번만 돌아온다. 돌려받은 것이 있으면 참.
-    @discardableResult
-    func releaseCredits(_ amount: Int = MeetPlan.deposit, of id: UUID) -> Bool {
-        guard let found = slots.firstIndex(where: { $0.id == id }), slots[found].heldCredits > 0 else { return false }
-        let back = min(amount, slots[found].heldCredits)
-        slots[found].heldCredits = 0
-        guard back > 0 else { return false }
-        addCredits(back, title: tr("맡긴 크레딧 돌려받음"))
-        return true
-    }
 
     // MARK: 약속 (2026-12-25 새 기획)
 
@@ -474,8 +440,6 @@ final class AppStore {
         archive = [MeetRecord(id: "old", teamName: demo("한강 치맥단"), names: [demo("보리"), demo("하루")], date: .now.addingTimeInterval(-9 * 86_400),
                               place: demo("여의나루역"), activity: demo("한강 치맥"), wantsAgain: true)]
         blocked = [others[2].members[0]]
-        creditLog.insert(CreditEntry(title: demo("만남 참석"), amount: MeetPlan.reward), at: 0)
-        credits += MeetPlan.reward
         // 알림함 예시: 위 팀들에서 있었던 일
         let hour = 3_600.0
         func at(_ index: Int) -> UUID? { slots.indices.contains(index) ? slots[index].id : nil }
@@ -616,8 +580,6 @@ final class AppStore {
         showsMe = false
         showsNotices = false
         didSeeCurtain = false
-        credits = Self.welcomeCredits
-        creditLog = Self.welcomeLog
         archive = []
         blocked = []
         explore = ExploreState()
@@ -625,7 +587,6 @@ final class AppStore {
         unsentReads = []
         busyTeams = []
         busyRooms = []
-        postingRooms = []
         for room in outboxes.keys { closeOutbox(of: room) }
         nearbyAlerts = false
         phase = .welcome
@@ -662,8 +623,6 @@ struct TeamSlot: Identifiable {
     /// 고치기 전의 약속에 진행 중인 신청이 있었는지. 팀원이 확인하기 전에 또 고칠 때도 "네 명이 다시 동의해야 해요"를 알려 준다.
     var hadApplications = false
     var match = MatchProgress()
-    /// 맡겨 둔 크레딧. 새 기획에서는 크레딧을 맡기지 않아 늘 0이다.
-    var heldCredits = 0
     /// 끝났으면 그 까닭. 끝난 자리는 진행 중인 팀 뒤에 놓인다.
     var ending: TeamEnding?
     /// 내가 초대받은 팀원일 때, "우리 팀이 생겼어요"를 봤는지. 다른 팀에 다녀와도 "약속을 정하고 있어요" 화면으로 돌아오게 적어 둔다.

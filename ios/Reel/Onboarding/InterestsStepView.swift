@@ -113,18 +113,18 @@ struct InterestsStepView: View {
     /// 분야마다의 큰 글자
     private static func bigWord(_ id: String) -> String {
         switch id {
-        case "food": poster("맛있는거")
-        case "active": poster("몸쓰는거")
-        case "out": poster("놀러가기")
-        case "art": poster("전시공연")
-        case "screen": poster("영화보기")
-        case "music": poster("음악듣기")
-        case "game": poster("게임한판")
-        case "learn": poster("배우는거")
-        case "style": poster("꾸미는거")
-        case "nature": poster("동물자연")
-        case "mind": poster("마음돌봄")
-        default: poster("일상수다")
+        case "food": bigLabel("맛있는거")
+        case "active": bigLabel("몸쓰는거")
+        case "out": bigLabel("놀러가기")
+        case "art": bigLabel("전시공연")
+        case "screen": bigLabel("영화보기")
+        case "music": bigLabel("음악듣기")
+        case "game": bigLabel("게임한판")
+        case "learn": bigLabel("배우는거")
+        case "style": bigLabel("꾸미는거")
+        case "nature": bigLabel("동물자연")
+        case "mind": bigLabel("마음돌봄")
+        default: bigLabel("일상수다")
         }
     }
 

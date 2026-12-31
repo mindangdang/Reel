@@ -948,7 +948,8 @@ struct PlanMixView: View {
                 let frames = Letters.frames(count: choices.count, weights: choices.map { isOn($0) ? 1.4 : 1 }, axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
                 ZStack(alignment: .topLeading) {
                     ForEach(Array(choices.enumerated()), id: \.offset) { index, mix in
-                        WordChoice(word: mix.poster, label: mix?.title ?? tr("상관없어요"), isOn: isOn(mix), inset: 20, limit: 8, at: Double(index) * 0.25) { pick(mix) }
+                        let label = mix?.title ?? tr("상관없어요")
+                        WordChoice(word: mix.poster, label: label, isOn: isOn(mix), inset: 20, limit: 8, at: Double(index) * 0.25) { pick(mix) }
                             .frame(width: frames[index].width, height: frames[index].height)
                             .offset(y: frames[index].minY)
                     }
@@ -977,20 +978,15 @@ extension Optional where Wrapped == TeamMix {
     /// 칸을 채우는 큰 낱말. nil이면 상관없다는 뜻이다.
     var poster: String {
         switch self {
-        case nil: Reel.poster("누구나")
-        case .women: Reel.poster("여자둘")
-        case .mixed: Reel.poster("남녀둘")
-        case .men: Reel.poster("남자둘")
+        case nil: Reel.bigLabel("누구나")
+        case .women: Reel.bigLabel("여자둘")
+        case .mixed: Reel.bigLabel("남녀둘")
+        case .men: Reel.bigLabel("남자둘")
         }
     }
 }
 
 extension MeetActivity {
-    /// 칸을 채우는 큰 낱말. 우리말 이름은 짧아서 그대로 쓴다.
-    var poster: String {
-        self == .exercise && AppLanguage.shared.isKorean ? title : title.replacingOccurrences(of: " ", with: title.count < 6 ? "" : " ")
-    }
-
     /// 포스터에 크게 세우는 낱말. 우리말은 붙여 써도 읽혀서 한 덩어리로 세운다.
     var bigWord: String {
         let joined = title.replacingOccurrences(of: " ", with: "")
@@ -1082,7 +1078,7 @@ struct PlanReviewView: View {
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    FitWord(word: word(question), limit: question == .day ? 8 : question == .place && !Districts.usesKorean ? 10 : 5, widest: 104)
+                    FitWord(word: word(question), limit: question == .day ? 8 : BlockWord.isSquare(word(question)) ? 5 : 12, widest: 104)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 TileMark(symbol: "chevron.right")
@@ -1097,8 +1093,8 @@ struct PlanReviewView: View {
     private func word(_ question: PlanQuestion) -> String {
         switch question {
         case .day: plan.hasWhen ? plan.bigWhen : poster("언제")
-        case .activity: plan.activities.first?.poster ?? ""
-        case .place: if case .area(let name, _, _) = plan.place { Districts.short(name) } else { poster("어디든") }
+        case .activity: plan.activities.first?.bigWord ?? ""
+        case .place: if case .area(let name, _, _) = plan.place { Districts.short(name) } else { bigLabel("어디든") }
         case .people: plan.mixes.count > 1 ? plan.mixText : plan.mixes.first.poster
         }
     }

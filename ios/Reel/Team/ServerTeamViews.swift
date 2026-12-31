@@ -38,13 +38,13 @@ struct ServerTeamDetailView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .blue) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
             if loadFailure?.isDefinitiveDenial == true {
                 // Disbanded / blocked / non-member are indistinguishable
                 // (contract §3): generic unavailable, no retry into a
                 // stale relation.
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("더 이상 이용할 수 없어요"), systemImage: "person.2.slash")
                 } description: {
                     Text(tr("이 팀은 마무리됐어요."))
@@ -59,16 +59,16 @@ struct ServerTeamDetailView: View {
                 if partnerUserRef(team) != nil { safetyCard(team) }
                 leaveCard
             } else if loadFailure != nil {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("팀을 불러오지 못했어요"), systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(tr("연결을 확인하고 다시 시도해 주세요."))
                 } actions: {
                     Button(tr("다시 시도")) { Task { await load() } }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ServerPill())
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 40)
             }
         }
         .navigationTitle(tr("팀"))
@@ -103,22 +103,19 @@ struct ServerTeamDetailView: View {
     }
 
     @ViewBuilder private func partnerCard(_ team: FormationTeam) -> some View {
+        let photo = partner.flatMap { flow.photo(for: $0) }.flatMap(UIImage.init(data:))
+        VStack(spacing: VibePageMetrics.gap) {
+            WordBanner(word: partner?.nickname?.withFriend ?? poster("우리팀"), height: 116)
+            if let photo { VibePhoto(image: photo).frame(height: 260) }
+        }
+        .padding(.bottom, 4)
+        .accessibilityHidden(true)
         formationCard {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 14) {
-                    FacePair(size: 64) { TeamFace(photo: myPhoto, size: $0) } front: { size in
-                        TeamFace(photo: partner.flatMap { flow.photo(for: $0) }
-                            .flatMap(UIImage.init(data:)), size: size)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(partnerTitle).font(.headline)
-                        if let region = partner?.region {
-                            Text(region).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        if let age = partner?.age {
-                            Text(tr("\(age)세")).font(.footnote).foregroundStyle(.secondary)
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(partnerTitle).font(.headline)
+                    let facts = [partner?.age.map { tr("\($0)세") }, partner?.region].compactMap { $0 }
+                    if !facts.isEmpty { Text(facts.dotted()).font(.subheadline).foregroundStyle(.vibeSoft) }
                 }
                 if let intro = partner?.intro, !intro.isEmpty {
                     Text(intro).font(.subheadline)
@@ -126,7 +123,7 @@ struct ServerTeamDetailView: View {
                 if let interests = partner?.interestIds, !interests.isEmpty {
                     Text(interests.map(InterestCategory.label(for:))
                         .joined(separator: " · "))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
             }
         }
@@ -136,27 +133,23 @@ struct ServerTeamDetailView: View {
         formationCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("팀 프로필")).font(.headline)
-                TextField(tr("팀 이름 (최대 12자)"), text: $profileName)
+                ServerInput(tr("팀 이름 (최대 12자)"), text: $profileName)
                     .accessibilityIdentifier("foundation-team-profile-name")
                     .disabled(profileLocked)
-                    .padding(12)
-                    .background(Color.primary.opacity(0.05),
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                TextField(tr("팀 소개 (최대 30자)"), text: $profileIntro)
+                    .serverField()
+                ServerInput(tr("팀 소개 (최대 30자)"), text: $profileIntro)
                     .accessibilityIdentifier("foundation-team-profile-intro")
                     .disabled(profileLocked)
-                    .padding(12)
-                    .background(Color.primary.opacity(0.05),
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .serverField()
                 if let updated = team.teamProfile?.updatedAt {
                     Text(tr("\(updated.formatted(date: .abbreviated, time: .shortened))에 수정됐어요"))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
                 FormationUnknownNotice(flow: flow, slot: profileSlot,
                                        retryTitle: tr("같은 내용으로 다시 확인")) {
                     Task { await saveProfile() }
                 }
-                WaitAction(symbol: "", title: tr("팀 프로필 저장")) {
+                ServerAction(title: tr("팀 프로필 저장"), kind: .main) {
                     Task { await saveProfile() }
                 }
                 .disabled(flow.isBusy(profileSlot)
@@ -176,7 +169,7 @@ struct ServerTeamDetailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(tr("약속과 미팅")).font(.headline)
                 Text(tr("친구와의 약속을 올려 상대 팀을 만나요."))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.vibeSoft)
                 NavigationLink {
                     ServerPlanListView(store: store, teamId: teamId)
                 } label: {
@@ -194,17 +187,7 @@ struct ServerTeamDetailView: View {
     }
 
     private func planEntryLabel(_ title: String) -> some View {
-        HStack(spacing: 4) {
-            Text(title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.primary)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-        }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
+        ServerRow(title: title)
     }
 
     @ViewBuilder private func conditionCard(_ team: FormationTeam) -> some View {
@@ -212,22 +195,12 @@ struct ServerTeamDetailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(tr("약속 조건")).font(.headline)
                 Text(conditionStatus(team))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.vibeSoft)
                 NavigationLink {
                     ServerConditionView(store: store, teamId: teamId,
                                         partnerNickname: partner?.nickname)
                 } label: {
-                    HStack(spacing: 4) {
-                        Text(tr("조건 정하기·확인하기"))
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.primary)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                    ServerRow(title: tr("조건 정하기·확인하기"))
                 }
                 .accessibilityIdentifier("foundation-team-condition")
             }
@@ -249,10 +222,10 @@ struct ServerTeamDetailView: View {
                     }
                 }
                 HStack(spacing: 4) {
-                    WaitAction(symbol: "", title: tr("신고하기")) {
+                    ServerAction(title: tr("신고하기")) {
                         showsReport = true
                     }
-                    WaitAction(symbol: "", title: tr("차단하기")) {
+                    ServerAction(title: tr("차단하기")) {
                         asksBlock = true
                     }
                     .disabled(partnerUserRef(team).map {
@@ -262,7 +235,7 @@ struct ServerTeamDetailView: View {
                     } ?? true)
                 }
                 Text(tr("신고와 차단은 별개예요. 신고해도 상대에게 알려지지 않아요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -293,11 +266,11 @@ struct ServerTeamDetailView: View {
                                        retryTitle: tr("같은 요청으로 다시 확인")) {
                     Task { await leave() }
                 }
-                WaitAction(symbol: "", title: tr("팀 나가기")) { asksLeave = true }
+                ServerAction(title: tr("팀 나가기")) { asksLeave = true }
                     .disabled(flow.isBusy(leaveSlot) || flow.hasUnknownOutcome(leaveSlot))
                     .accessibilityIdentifier("foundation-team-leave")
                 Text(tr("나가면 팀이 해체돼요. 상대 동의는 필요하지 않아요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }

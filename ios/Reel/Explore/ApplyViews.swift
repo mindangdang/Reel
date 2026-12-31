@@ -44,7 +44,7 @@ struct ApplySheet: View {
 
     private var guide: String {
         let mate = store.slot(slot)?.inviter?.name ?? tr("팀원")
-        return tr("\(mate) 님과 상대 팀도 동의해야 해요. 네 명이 모두 동의하면 한 사람에 10,000원을 맡기고, 만나면 전액 돌려받아요.")
+        return tr("\(mate) 님과 상대 팀도 동의해야 해요. 네 명이 모두 동의하면 한 사람에 10,000원을 맡기고, 참석하면 만난 뒤에 환불 절차가 진행돼요.")
     }
 
     private func send() {
@@ -85,53 +85,6 @@ struct ApplySheet: View {
     private func fail(_ message: String) {
         Haptic.warning()
         warning = message
-    }
-}
-
-/// 만남 조건을 한 장에: 언제, 뭐 하고, 어디서. 네 명이 동의하는 것이 이 내용이다. 올린 약속을 살펴보는 카드(PlanReviewView)와 같은 모양이고, 고칠 수는 없다.
-struct TermsCard: View {
-    /// 한 줄: 그림, 큰 글, 그 아래 작은 글
-    struct Line { var icon: String; var text: String; var detail: String? }
-    let lines: [Line]
-
-    init(lines: [Line]) { self.lines = lines }
-    init(terms: TeamPlan) {
-        lines = [Line(icon: "calendar", text: terms.dayText ?? "", detail: terms.timeText),
-                 Line(icon: terms.activities.first?.icon ?? MeetActivity.meal.icon, text: terms.activities.map(\.title).dotted()),
-                 Line(icon: "mappin.and.ellipse", text: terms.place?.title ?? "")]
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(lines.indices, id: \.self) { index in
-                if index > 0 { Divider().padding(.leading, 62).padding(.trailing, 20) }
-                line(lines[index].icon, lines[index].text, detail: lines[index].detail)
-            }
-        }
-        .padding(.vertical, 6)
-        .frame(maxWidth: 400)
-        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-    }
-
-    private func line(_ icon: String, _ text: String, detail: String? = nil) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.body.weight(.semibold))
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .foregroundStyle(.secondary)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(text).font(.headline)
-                if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
-            }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .frame(minHeight: 52)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -288,7 +241,7 @@ struct ApplicationsView: View {
                             Button(tr("취소"), role: .cancel) {}
                         } message: { asked in
                             // 카드의 큰 글자에는 끝나는 시각이 없다. 동의하기 바로 앞에서 정확한 때를 한 번 보여 준다.
-                            Text((asked.terms.whenText ?? "") + "\n" + tr("네 명이 모두 동의하면 한 사람에 10,000원을 맡겨요. 만나면 전액 돌려받아요."))
+                            Text((asked.terms.whenText ?? "") + "\n" + tr("네 명이 모두 동의하면 한 사람에 \("10,000")원을 맡겨요. 참석하면 만난 뒤에 환불 절차가 진행돼요."))
                         }
                 }
             } else {
@@ -384,7 +337,7 @@ struct ConsentLine: View {
     }
 
     /// 누가 남았는지 한 문장으로
-    private var sentence: String {
+    var sentence: String {
         switch (theirs, mine, mate) {
         case (true, true, true): tr("네 명이 모두 동의했어요")
         case (true, false, false): tr("상대 팀은 동의했어요. 우리 둘만 남았어요.")
@@ -496,9 +449,9 @@ struct AgreedView: View {
 
     private static var note: String {
         #if DEBUG || REEL_DEMO
-        tr("만나면 전액 돌려받아요. 시연이라 실제로 결제되지 않아요.")
+        tr("참석하면 만난 뒤에 환불 절차가 진행돼요. 시연이라 실제로 결제되지 않아요.")
         #else
-        tr("만나면 전액 돌려받아요.")
+        tr("참석하면 만난 뒤에 환불 절차가 진행돼요.")
         #endif
     }
 }
@@ -670,7 +623,7 @@ struct TeamCardContent: View {
     }
 }
 
-private struct Refreshes: ViewModifier {
+struct Refreshes: ViewModifier {
     let action: (@MainActor () async -> Void)?
     func body(content: Content) -> some View { if let action { content.refreshable { await action() } } else { content } }
 }

@@ -130,7 +130,7 @@ struct PostedPlanView: View {
                         Color.clear.frame(maxHeight: .infinity).onAppear { launched = when }
                     } else {
                         // 큰 글자들은 위의 때와 한 덩어리로 이어진다. 정확한 날짜 같은 작은 글은 그 아래에 모은다.
-                        PlanWords(items: words).frame(minHeight: typeSize.isAccessibilitySize ? nil : 236, maxHeight: .infinity).padding(.top, 4)
+                        PlanWords(items: words, wave: front).frame(minHeight: typeSize.isAccessibilitySize ? nil : 236, maxHeight: .infinity).padding(.top, 4)
                         countdown.rise(0.9)
                     }
                 }
@@ -173,7 +173,7 @@ struct PostedPlanView: View {
             // 알림이 꺼져 있으면 "알려 드릴게요"가 거짓말이 된다. 켜는 길을 그 자리에 둔다.
             if news == nil, asksAlerts {
                 Button { Task { _ = await AlertsPermission.change(from: alerts, openURL: openURL) } } label: {
-                    (Text(subtitle.replacingOccurrences(of: "\n", with: " ") + " ").fontWeight(.medium) + Text(tr("알림 켜기")).fontWeight(.bold).underline())
+                    (Text(subtitle.replacingOccurrences(of: "\n", with: " ") + " ").fontWeight(.medium) + Text(AlertsPermission.actionTitle).fontWeight(.bold).underline())
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -210,7 +210,7 @@ struct PostedPlanView: View {
         onPick(question)
     }
 
-    /// 정확한 날짜와 며칠 남았는지, 고치기. 큰 글자는 요일과 시각만 말해서 날짜는 여기 적는다.
+    /// 정확한 날짜와 동네, 며칠 남았는지, 고치기. 큰 글자는 요일과 시각만, 그것도 영어로 말해서 정확한 날짜는 여기 적는다.
     private var countdown: some View {
         HStack(alignment: .center, spacing: 10) {
             Button { pick(.day) } label: {
@@ -254,15 +254,15 @@ struct PostedPlanView: View {
     /// 약속의 답들을 한 문장처럼 읽히는 차례로: 어디서, 할 것, 같이 가는 팀원("지우랑"), 만날 팀
     private var words: [PlanWords.Item] {
         let change = tr("눌러서 바꿔요"), mateName = mate?.name ?? tr("팀원")
-        var all = [PlanWords.Item(id: "place", label: tr("어디서"), word: plan.place == .anywhere ? poster("어디든") : Districts.short(placeName),
+        var all = [PlanWords.Item(id: "place", label: tr("어디서"), word: plan.place == .anywhere ? bigLabel("어디든") : Districts.short(placeName),
                                   says: tr("어디서") + ", " + (plan.place?.title ?? ""), hint: change) { pick(.place) }]
         for (index, item) in plan.activities.enumerated() {
             all.append(PlanWords.Item(id: "activity-" + item.id, label: index == 0 ? tr("할 것") : "", word: item.bigWord, says: tr("할 것") + ", " + item.title, hint: change) { pick(.activity) })
         }
         all.append(PlanWords.Item(id: "mate", label: team.name.isEmpty ? tr("우리 팀") : team.name, word: mateName.withFriend, says: tr("\(mateName) 님 프로필 보기"), action: onMate))
-        let mixes = plan.mixes.isEmpty ? [TeamMix?.none.poster] : TeamMix.allCases.filter(plan.mixes.contains).map { Optional($0).poster }
+        let mixes = plan.mixes.isEmpty ? [TeamMix?.none] : TeamMix.allCases.filter(plan.mixes.contains).map(Optional.init)
         for (index, mix) in mixes.enumerated() {
-            all.append(PlanWords.Item(id: "mix-\(index)", label: index == 0 ? tr("만날 팀") : "", word: mix, says: tr("만날 팀") + ", " + plan.mixText, hint: change) { pick(.people) })
+            all.append(PlanWords.Item(id: "mix-\(index)", label: index == 0 ? tr("만날 팀") : "", word: mix.poster, says: tr("만날 팀") + ", " + plan.mixText, hint: change) { pick(.people) })
         }
         return all
     }
@@ -298,8 +298,8 @@ extension TeamPlan {
 }
 
 extension Date {
-    /// "토요일6시"처럼 요일과 시각만 줄인 말. 칸이 좁아지지 않게 되도록 여덟 글자를 넘지 않는다.
-    var bigWhen: String { bigWhen(in: AppLanguage.shared.locale) }
+    /// "SAT6PM"처럼 요일과 시각만 줄인 말. 칸이 좁아지지 않게 되도록 여덟 글자를 넘지 않는다.
+    var bigWhen: String { bigWhen(in: BigWords.locale) }
 
     func bigWhen(in locale: Locale) -> String {
         let calendar = Calendar.current, hour = calendar.component(.hour, from: self), minute = calendar.component(.minute, from: self)
@@ -332,8 +332,8 @@ extension Date {
         }
     }
 
-    /// "1월2일"처럼 세로로 세우는 날짜
-    var bigDay: String { bigDay(in: AppLanguage.shared.locale) }
+    /// "JAN2"처럼 세로로 세우는 날짜
+    var bigDay: String { bigDay(in: BigWords.locale) }
 
     func bigDay(in locale: Locale) -> String {
         let calendar = Calendar.current, month = calendar.component(.month, from: self), day = calendar.component(.day, from: self)

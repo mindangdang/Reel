@@ -128,7 +128,8 @@ final class PlanFlowStore {
     /// never re-cache bytes afterwards (AUD2-01).
     private var referencedPhotosByScope: [PhotoScope: Set<UUID>] = [:]
     private var photoScopeGenerations: [PhotoScope: Int] = [:]
-    private var photoCacheEpoch = 0
+    /// 받아 둔 사진을 한꺼번에 버린 횟수(차단, 로그아웃, 계정 전환). 화면이 붙잡고 있던 상대 정보도 이때 놓는다.
+    private(set) var photoCacheEpoch = 0
 
     init(runner: FormationMutationRunner, defaults: UserDefaults,
          service: any PlanService,

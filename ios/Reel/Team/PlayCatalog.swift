@@ -15,16 +15,16 @@ enum PlayCatalog {
         /// 분야 이름으로 쓰는 큰 글자
         var word: String {
             switch id {
-            case "eat": poster("맛있는거")
-            case "cafe": poster("카페투어")
-            case "drink": poster("한잔하기")
-            case "play": poster("게임한판")
-            case "active": poster("몸쓰는거")
-            case "out": poster("놀러가기")
-            case "watch": poster("전시공연")
-            case "make": poster("배우는거")
-            case "shop": poster("구경하기")
-            default: poster("일상수다")
+            case "eat": bigLabel("맛있는거")
+            case "cafe": bigLabel("카페투어")
+            case "drink": bigLabel("한잔하기")
+            case "play": bigLabel("게임한판")
+            case "active": bigLabel("몸쓰는거")
+            case "out": bigLabel("놀러가기")
+            case "watch": bigLabel("전시공연")
+            case "make": bigLabel("배우는거")
+            case "shop": bigLabel("구경하기")
+            default: bigLabel("일상수다")
             }
         }
     }

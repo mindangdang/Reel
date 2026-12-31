@@ -401,7 +401,7 @@ struct VibePill: View {
     #endif
 }
 
-private struct PillGlass: ViewModifier {
+struct PillGlass: ViewModifier {
     let fill: Color?
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {

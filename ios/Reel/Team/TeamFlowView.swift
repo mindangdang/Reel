@@ -811,7 +811,6 @@ struct TeamFlowView: View {
 
     /// 상대 팀이 나가서 닫힌 방을 방 밖에서 정리한다.
     private func closeDeadRoom() {
-        store.releaseCredits(of: store.activeID)
         closeRoom()
     }
 

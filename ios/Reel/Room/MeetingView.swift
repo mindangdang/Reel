@@ -14,7 +14,7 @@ struct MeetingView: View {
 
     var body: some View {
         TeamCardPage(title: isClosed ? tr("상대 팀이 나가서 방이 닫혔어요") : room.shortStatus, team: room.other,
-                     caption: isClosed ? room.isMeetingDone ? "" : tr("맡긴 10,000원은 전액 돌려받아요.") : room.plan.whenText + "\n" + room.plan.whereText,
+                     caption: isClosed ? room.isMeetingDone ? "" : tr("맡긴 10,000원의 환불은 확인을 거쳐 진행돼요.") : room.plan.whenText + "\n" + room.plan.whereText,
                      isOver: isClosed) {
             if isClosed {
                 OnboardingPrimaryButton(title: isLast ? tr("방 닫기") : tr("다음 팀 만나기"), showsArrow: false, action: onClose)

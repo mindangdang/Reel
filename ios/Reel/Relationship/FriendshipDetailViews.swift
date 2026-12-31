@@ -52,7 +52,7 @@ struct FriendshipDetailView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .pink) {
             if let notice {
                 OnboardingCaption(text: notice, isWarning: true)
             }
@@ -60,6 +60,7 @@ struct FriendshipDetailView: View {
                 if detail.failure != nil || chat.failure != nil {
                     failureRow { Task { await refresh() } }
                 }
+                ServerHead(word: summary.displayName.posterName)
                 headerCard(summary)
                 contactCard(summary)
                 messagesSection(summary)
@@ -71,7 +72,7 @@ struct FriendshipDetailView: View {
                 }
             } else if let failure = detail.failure ?? chat.failure {
                 if failure.isDefinitiveDenial {
-                    ContentUnavailableView {
+                    ServerNotice {
                         Label(tr("더 이상 이용할 수 없어요"),
                               systemImage: "person.2.slash")
                     } description: {
@@ -154,10 +155,10 @@ struct FriendshipDetailView: View {
                         emphasized: summary.isActive)
                 }
                 Text(tr("\(PlanFormat.deadline(summary.createdAt))에 애프터가 성립됐어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
                 if let endedAt = summary.endedAt {
                     Text(tr("\(PlanFormat.deadline(endedAt))에 종료됐어요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
             }
         }
@@ -179,13 +180,13 @@ struct FriendshipDetailView: View {
                           systemImage: "checkmark.circle.fill")
                         .font(.subheadline.weight(.semibold))
                     Text(tr("연락처 공개 방식이 확정되기 전에는 실제 연락처가 표시되지 않아요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 } else if state.myConsent {
                     Text(tr("내 동의가 접수됐어요. 상대도 동의하면 양쪽 동의가 완료돼요. 한쪽 동의만으로는 연락처가 공개되지 않아요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 } else {
                     Text(tr("양쪽이 모두 명시적으로 동의해야 연락처 교환이 성립돼요. 한쪽 동의만으로는 상대 연락처가 공개되지 않아요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                     if summary.isActive {
                         OnboardingPrimaryButton(
                             title: flow.hasUnknownOutcome(slot)
@@ -209,7 +210,7 @@ struct FriendshipDetailView: View {
     ) -> some View {
         if let chat = chat.value {
             if chat.messages.isEmpty {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("아직 메시지가 없어요"),
                           systemImage: "bubble.left.and.bubble.right")
                 } description: {
@@ -241,7 +242,7 @@ struct FriendshipDetailView: View {
                 if !message.isMine {
                     Text(summary.displayName)
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.vibeSoft)
                 }
                 Text(message.deleted
                      ? tr("삭제된 메시지예요.")
@@ -251,17 +252,16 @@ struct FriendshipDetailView: View {
                     .padding(.vertical, 10)
                     .background(
                         message.isMine
-                            ? AnyShapeStyle(ReelBrand.accent)
-                            : AnyShapeStyle(
-                                Color.primary.opacity(0.06)),
+                            ? AnyShapeStyle(.vibeInk)
+                            : AnyShapeStyle(.vibeFaint),
                         in: RoundedRectangle(
                             cornerRadius: 20, style: .continuous))
                     .foregroundStyle(
                         message.isMine
-                            ? AnyShapeStyle(.white)
+                            ? AnyShapeStyle(.vibeDeep)
                             : AnyShapeStyle(.primary))
                 Text(PlanFormat.deadline(message.createdAt))
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(.vibeSoft)
             }
             if !message.isMine { Spacer(minLength: 40) }
         }
@@ -273,11 +273,11 @@ struct FriendshipDetailView: View {
             friendshipId)
         return formationCard {
             VStack(alignment: .leading, spacing: 10) {
-                TextField(tr("메시지를 입력해 주세요"),
+                ServerInput(tr("메시지를 입력해 주세요"),
                           text: $draft, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
+                    .serverField()
                 Text(tr("연락처나 외부 연락을 유도하는 내용은 보낼 수 없어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
                 OnboardingPrimaryButton(
                     title: flow.hasUnknownOutcome(slot)
                         ? tr("같은 메시지로 다시 확인")
@@ -313,7 +313,7 @@ struct FriendshipDetailView: View {
                 }
                 if let applicationId = summary.sourceApplicationId,
                    let slot = summary.counterpartSlot {
-                    WaitAction(symbol: "", title: tr("신고하기")) {
+                    ServerAction(title: tr("신고하기")) {
                         reporting = ReportTarget(
                             applicationId: applicationId,
                             slot: slot,
@@ -321,9 +321,7 @@ struct FriendshipDetailView: View {
                     }
                     Divider()
                 }
-                WaitAction(
-                    symbol: "",
-                    title: blockUnknown
+                ServerAction(title: blockUnknown
                         ? tr("차단 같은 요청으로 다시 확인")
                         : tr("차단하기")) {
                     if blockUnknown {
@@ -334,9 +332,7 @@ struct FriendshipDetailView: View {
                 }
                 .disabled(flow.isBusy(blockSlot) || endUnknown)
                 Divider()
-                WaitAction(
-                    symbol: "",
-                    title: endUnknown
+                ServerAction(title: endUnknown
                         ? tr("종료 같은 요청으로 다시 확인")
                         : tr("친구 관계 종료하기")) {
                     if endUnknown {
@@ -356,7 +352,7 @@ struct FriendshipDetailView: View {
                 Text(tr("종료된 친구 관계예요"))
                     .font(.headline)
                 Text(tr("개인 채팅을 더 보낼 수 없고, 연락처 교환 동의는 철회됐어요. 지난 메시지는 볼 수 있어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }

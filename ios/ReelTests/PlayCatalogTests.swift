@@ -18,6 +18,21 @@ final class PlayCatalogTests: XCTestCase {
         for section in PlayCatalog.all { XCTAssertNotEqual(section.label, "cat." + section.id) }
     }
 
+    /// 읽어야 뜻이 통하는 큰 글자(동네, 할 것, 만날 팀, 같이 가는 친구)는 늘 화면의 말로 쓴다. 분위기를 내는 낱말만 우리말 화면에서도 영어다.
+    func testBigWordsThatInformStayInTheScreenLanguage() throws {
+        try XCTSkipUnless(BigWords.isEnglish)
+        let isKorean = AppLanguage.shared.isKorean
+        XCTAssertEqual(MeetActivity.coffee.bigWord, isKorean ? "카페" : MeetActivity.coffee.title)
+        XCTAssertEqual(MeetActivity(typed: "연날리기").bigWord, "연날리기", "직접 적은 것은 적힌 그대로 선다")
+        XCTAssertEqual(bigLabel("누구나"), isKorean ? "누구나" : "ANYONE")
+        XCTAssertEqual("지우".withFriend, isKorean ? "지우랑" : "WITH 지우")
+        XCTAssertEqual("소담".withFriend, isKorean ? "소담이랑" : "WITH 소담")
+        XCTAssertEqual(poster("골라줘요"), "PICK")
+        XCTAssertEqual(TeamPlan(start: 18 * 60).bigHour, "6PM")
+        XCTAssertEqual(TeamPlan(start: 11 * 60 + 30).bigHour, "11:30AM")
+        XCTAssertEqual(TeamPlan(start: 24 * 60).bigHour, "12AM")
+    }
+
     func testServerCodesAreAllReachable() {
         for activity in MeetActivity.allCases {
             XCTAssertTrue(ids.contains(activity.rawValue))

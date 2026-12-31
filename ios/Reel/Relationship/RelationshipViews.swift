@@ -164,10 +164,11 @@ struct RelationshipInterestView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .pink) {
             if let notice {
                 OnboardingCaption(text: notice, isWarning: true)
             }
+            ServerHead(word: poster("호감"))
             windowCard
             if isLoaded {
                 if hasFailure {
@@ -190,11 +191,11 @@ struct RelationshipInterestView: View {
                                     .foregroundStyle(.primary)
                                 Text(tr("애프터가 성립된 친구와 개인 채팅을 볼 수 있어요."))
                                     .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.vibeSoft)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.vibeSoft)
                                 .accessibilityHidden(true)
                         }
                     }
@@ -248,7 +249,7 @@ struct RelationshipInterestView: View {
             || applicationFailure?.isDefinitiveDenial == true {
             // Terminal: the relation ended, was denied, or the
             // loaded projection carries no addressable opponent.
-            ContentUnavailableView {
+            ServerNotice {
                 Label(tr("더 이상 이용할 수 없어요"),
                       systemImage: "person.2.slash")
             } description: {
@@ -258,17 +259,17 @@ struct RelationshipInterestView: View {
             // Transient failure outranks a loaded-but-empty
             // projection: opponents may have been cleared by
             // the failed refresh, so offer retry, not terminal.
-            ContentUnavailableView {
+            ServerNotice {
                 Label(tr("상대 정보를 불러오지 못했어요"),
                       systemImage: "wifi.exclamationmark")
             } description: {
                 Text(tr("연결을 확인하고 다시 시도해 주세요."))
             } actions: {
                 Button(tr("다시 시도")) { Task { await refresh() } }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(ServerPill())
             }
         } else if applicationLoaded {
-            ContentUnavailableView {
+            ServerNotice {
                 Label(tr("더 이상 이용할 수 없어요"),
                       systemImage: "person.2.slash")
             } description: {
@@ -298,9 +299,9 @@ struct RelationshipInterestView: View {
                 Text(tr("마음에 드는 상대에게 호감을 보내 보세요"))
                     .font(.headline)
                 Text(tr("호감은 두 사람 모두 참석이 확인된 뒤 30분이 지나면 보낼 수 있고, 만남 종료 후 7일까지 열려 있어요. 받은 사람은 보낸 사람을 바로 확인할 수 있고, 팀원에게는 보이지 않아요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
                 Text(tr("서로 호감이 성립돼도 애프터는 자동으로 되지 않아요. 한 명이 신청하고 상대가 수락해야 친구와 개인 채팅이 열려요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -366,11 +367,11 @@ struct RelationshipInterestView: View {
                         tr("\(opponent.nickname)님이 호감을 보냈어요"),
                         systemImage: "heart.fill")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ReelBrand.accent)
+                        .foregroundStyle(.vibeInk)
                 }
                 if mutual, after == nil {
                     Text(tr("서로 호감이 성립됐어요. 애프터를 신청하면 상대가 수락할 때 친구가 돼요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
                 afterStateText(after, opponent: opponent)
                 actions(opponent, sent: sent, after: after,
@@ -382,13 +383,11 @@ struct RelationshipInterestView: View {
                         text: tr("이전 차단 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),
                         isWarning: true)
                 }
-                HStack(spacing: 16) {
-                    WaitAction(symbol: "", title: tr("신고하기")) {
+                HStack(spacing: VibePageMetrics.gap) {
+                    ServerAction(title: tr("신고하기")) {
                         reporting = opponent
                     }
-                    WaitAction(
-                        symbol: "",
-                        title: flow.hasUnknownOutcome(blockSlot)
+                    ServerAction(title: flow.hasUnknownOutcome(blockSlot)
                             ? tr("같은 요청으로 다시 확인")
                             : tr("차단하기")) {
                         if flow.hasUnknownOutcome(blockSlot) {
@@ -434,19 +433,19 @@ struct RelationshipInterestView: View {
             switch after.status {
             case .requested where after.direction == .sent:
                 Text(tr("\(opponent.nickname)님의 수락을 기다리고 있어요. \(PlanFormat.deadline(after.expiresAt))까지 답할 수 있어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             case .requested:
                 Text(tr("\(opponent.nickname)님이 애프터를 신청했어요. 수락하면 친구와 개인 채팅이 열려요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             case .accepted:
                 Text(tr("애프터가 성립됐어요. 개인 채팅에서 대화를 이어가 보세요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             case .declined, .withdrawn, .expired:
                 Text(tr("이 만남에서의 애프터는 마무리됐어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             case .unknown:
                 Text(tr("상태를 확인하고 있어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -488,16 +487,16 @@ struct RelationshipInterestView: View {
                 }
                 .disabled(flow.isBusy(slot))
                 .accessibilityIdentifier("foundation-after-accept")
-                WaitAction(symbol: "", title: tr("거절하기")) {
+                ServerAction(title: tr("거절하기")) {
                     Task { await decide(after, .decline) }
                 }
                 .disabled(flow.isBusy(slot))
                 .accessibilityIdentifier("foundation-after-decline")
             }
             Text(tr("거절해도 사유는 전달되지 않고, 결과만 상대에게 보여요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
         } else if let after, after.canWithdraw {
-            WaitAction(symbol: "", title: tr("애프터 신청 철회하기")) {
+            ServerAction(title: tr("애프터 신청 철회하기")) {
                 Task { await decide(after, .withdraw) }
             }
             .accessibilityIdentifier("foundation-after-withdraw")
@@ -525,16 +524,14 @@ struct RelationshipInterestView: View {
                         text: tr("이전 철회 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),
                         isWarning: true)
                 }
-                WaitAction(
-                    symbol: "",
-                    title: flow.hasUnknownOutcome(withdrawSlot)
+                ServerAction(title: flow.hasUnknownOutcome(withdrawSlot)
                         ? tr("같은 요청으로 다시 확인")
                         : tr("호감 철회하기")) {
                     Task { await withdrawInterest(opponent) }
                 }
                 .disabled(flow.isBusy(withdrawSlot))
                 Text(tr("철회해도 상대가 이미 확인한 사실은 되돌릴 수 없어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             } else {
                 let slot = RelationshipFlowStore.Slot.sendInterest(
                     applicationId, slot: opponent.slot)
@@ -672,7 +669,7 @@ struct FriendshipListView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .pink) {
             if let friendships = section.value {
                 if section.failure != nil {
                     failureRow {
@@ -680,12 +677,7 @@ struct FriendshipListView: View {
                     }
                 }
                 if friendships.isEmpty {
-                    ContentUnavailableView {
-                        Label(tr("아직 친구가 없어요"),
-                              systemImage: "person.2")
-                    } description: {
-                        Text(tr("만남 뒤 서로 호감이 성립되고 애프터가 수락되면 여기에 표시돼요."))
-                    }
+                    ServerHead(word: bigLabel("친구"), title: tr("아직 친구가 없어요"), detail: tr("만남 뒤 서로 호감이 성립되고 애프터가 수락되면 여기에 표시돼요."), height: 150)
                 }
                 ForEach(active) { friendship in
                     friendshipRow(friendship)
@@ -728,31 +720,10 @@ struct FriendshipListView: View {
             FriendshipDetailView(
                 flow: flow, friendshipId: friendship.id)
         } label: {
-            formationCard {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            Text(tr("\(friendship.displayName)님"))
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                            PlanStatusPill(
-                                text: friendship.isActive
-                                    ? tr("친구") : tr("종료됨"),
-                                emphasized: friendship.isActive)
-                        }
-                        Text(preview(friendship))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
-            }
+            ServerCard(word: friendship.displayName.posterName, title: tr("\(friendship.displayName)님"), detail: preview(friendship),
+                       pill: friendship.isActive ? tr("친구") : tr("종료됨"))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
     }
 
     private func preview(_ friendship: FriendshipSummary) -> String {
@@ -787,16 +758,17 @@ struct RelationshipReportView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .wine) {
             if let notice {
                 OnboardingCaption(text: notice, isWarning: true)
             }
+            ServerHead(word: poster("신고"), height: 92)
             formationCard {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(tr("\(nickname)님을 신고할까요?"))
                         .font(.headline)
                     Text(tr("신고 내용은 운영 검토에만 쓰이고, 상대에게 알리지 않아요. 신고만으로 차단되지는 않아요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                     ForEach(FormationReportReason.allCases,
                             id: \.self) { candidate in
                         Button {
@@ -809,7 +781,7 @@ struct RelationshipReportView: View {
                                 if reason == candidate {
                                     Image(systemName: "checkmark")
                                         .foregroundStyle(
-                                            ReelBrand.accent)
+                                            .vibeInk)
                                         .accessibilityHidden(true)
                                 }
                             }
@@ -819,15 +791,15 @@ struct RelationshipReportView: View {
                             reason == candidate
                                 ? .isSelected : [])
                     }
-                    TextField(
+                    ServerInput(
                         tr("자세한 내용을 적어 주세요 (기타는 필수)"),
                         text: $statement, axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
+                        .serverField()
                     if submitted {
                         Label(tr("신고가 접수됐어요."),
                               systemImage: "checkmark.circle.fill")
                             .font(.subheadline.weight(.semibold))
-                        WaitAction(symbol: "", title: tr("닫기")) {
+                        ServerAction(title: tr("닫기")) {
                             dismiss()
                         }
                     } else {
@@ -875,13 +847,13 @@ struct RelationshipReportView: View {
 func relationshipFailureView(
     retry: @escaping () -> Void
 ) -> some View {
-    ContentUnavailableView {
+    ServerNotice {
         Label(tr("불러오지 못했어요"),
               systemImage: "wifi.exclamationmark")
     } description: {
         Text(tr("연결을 확인하고 다시 시도해 주세요."))
     } actions: {
         Button(tr("다시 시도")) { retry() }
-            .buttonStyle(.bordered)
+            .buttonStyle(ServerPill())
     }
 }

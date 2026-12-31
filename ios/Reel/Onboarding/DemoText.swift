@@ -32,12 +32,11 @@ private let demoEnglish: [String: String] = [
     // 좋아하는 것과 할 것
     "맛집": "Food", "전시": "Exhibitions", "산책": "Walks", "러닝": "Running", "음악": "Music", "사진": "Photos", "커피": "Coffee", "영화": "Movies", "책": "Books",
     "게임": "Games", "디저트": "Dessert", "여행": "Travel", "성수 카페 투어": "Seongsu café tour", "한강 치맥": "Chicken & beer by the river", "보드게임 카페": "Board game café",
-    "방탈출": "Escape room", "전시 보고 저녁": "Exhibition, then dinner", "카페에서 수다": "Chat at a café", "만남 참석": "Showed up", "여의나루역": "Yeouinaru Station",
-    // 대화와 오늘의 일상
+    "방탈출": "Escape room", "전시 보고 저녁": "Exhibition, then dinner", "카페에서 수다": "Chat at a café", "여의나루역": "Yeouinaru Station",
+    // 대화
     "안녕하세요! 반가워요": "Hi! Nice to meet you", "안녕하세요~ 저희도 반가워요": "Hey, nice to meet you too", "벌써 기대돼요 ㅎㅎ": "Already looking forward to it", "우리 뭐 할지부터 골라 봐요!": "Let's pick what to do first!",
     "안녕하세요! 매칭돼서 반가워요": "Hi! So glad we matched", "저희 둘 다 성수 자주 가요": "We're both in Seongsu a lot", "안녕하세요!": "Hi!", "저희도 성수 좋아해요 ㅎㅎ": "We love Seongsu too",
     "카페 투어 어때요?": "How about a café tour?", "좋아요 좋아요": "Yes, yes", "한강 치맥도 좋은데 고민되네요": "Chicken by the river sounds good too, hmm", "저는 둘 다 골라 놓을게요!": "I'll pick both!",
-    "퇴근길 노을": "Sunset on the way home", "오늘 점심은 마라탕": "Malatang for lunch", "러닝 5km 완료": "5 km done",
     // 내 정보
     "한국대학교": "Hangang University", "시각디자인": "Visual design", "디자이너": "Designer", "리액션이 큰 사람": "Has the best reactions", "잘 들어줘요": "Great listener"
 ]
