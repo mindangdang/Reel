@@ -65,17 +65,22 @@ final class AppStore {
         get { slots[index].plan }
         set { slots[index].plan = newValue }
     }
-    /// 후보·투표·방의 진행 상태
+    /// 열린 방의 진행 상태
     var match: MatchProgress {
         get { slots[index].match }
         set { slots[index].match = newValue }
     }
-    /// 이 팀이 매칭을 시작하며 맡겨 둔 크레딧(holdCredits·releaseCredits로만 바꾼다)
+    /// 이 팀이 맡겨 둔 크레딧. 새 기획에서는 크레딧을 맡기지 않아 늘 0이다.
     var heldCredits: Int { slots[index].heldCredits }
     /// 이 자리가 끝났으면 그 까닭(초대 마감·취소·만료, 팀 해체). 끝난 자리는 끝맺음 화면을 보여 준다.
     var ending: TeamEnding? {
         get { slots[index].ending }
         set { slots[index].ending = newValue }
+    }
+    /// 이 팀이 약속 없이 쉬고 있으면 그 까닭
+    var idle: TeamIdle? {
+        get { slots[index].idle }
+        set { slots[index].idle = newValue }
     }
 
     /// 실제로 생긴 팀 수. 팀 네 개 상한은 이것만 센다: 초대·수락·선택 대기와 끝난 자리는 세지 않는다(민준님 R2, 2026-12-21).
@@ -86,10 +91,14 @@ final class AppStore {
     @discardableResult
     func addTeam() -> Bool {
         guard canAddTeam else { return false }
+        cameFrom = activeID
         slots.append(TeamSlot())
         active = slots.count - 1
         return true
     }
+
+    /// 새 자리를 만들기 전에 보던 팀. 초대를 보내지 않고 나와서 새 자리가 지워지면 이 팀으로 돌아간다.
+    @ObservationIgnored private var cameFrom: UUID?
 
     /// 지금 자리를 새 빈 자리로 바꾼다. 끝난 자리에서 "친구 초대하기"로 초대를 마치면 같은 줄에서 새로 시작한다.
     func resetActiveTeam() {
@@ -114,8 +123,49 @@ final class AppStore {
             return
         }
         let current = activeID
+        let back = slots[gone].isBlank ? cameFrom : nil
         slots.remove(at: gone)
-        active = slots.firstIndex(where: { $0.id == current }) ?? min(gone, slots.count - 1)
+        if let kept = slots.firstIndex(where: { $0.id == current }) ?? slots.firstIndex(where: { $0.id == back }) { active = kept } else { openFirstTeam() }
+    }
+
+    /// 앱을 켰을 때와 보던 팀이 없어졌을 때 먼저 보여 줄 팀을 고른다: 만나기로 한 팀(가까운 날부터)이 있으면 그 채팅방,
+    /// 없으면 내가 할 일이 있는 팀, 그것도 없으면 첫 팀 (2026-12-22 사용자: "매칭되었으면 앱 들어오자마자 채팅이랑 저런거 나왔으면").
+    func openFirstTeam() {
+        let meets = slots.filter { $0.match.room?.closed == nil && ($0.match.room?.plan.daysLeft ?? -1) >= 0 }
+        let first = meets.min { ($0.match.room?.plan.date ?? .distantFuture) < ($1.match.room?.plan.date ?? .distantFuture) }
+            ?? slots.first { $0.headline.needsMe && !$0.isBlank } ?? slots.inOrder.first
+        active = slots.firstIndex { $0.id == first?.id } ?? 0
+    }
+
+    /// 이 id의 팀 화면을 연다. 왼쪽 위 얼굴의 메뉴와 알림함에서 팀을 골랐을 때다.
+    func open(team id: UUID) {
+        guard let found = slots.firstIndex(where: { $0.id == id }) else { return }
+        active = found
+        tab = .team
+    }
+
+    /// 탐색에서 "약속 올리기"나 "약속 수정하기"를 눌렀다. 그 팀의 화면을 열되, 쉬는 화면을 거치지 않고 바로 첫 질문이나 고치는 화면부터 보여 준다(TeamFlowView.beginIfAsked).
+    func startPost(team id: UUID) {
+        posting = id
+        open(team: id)
+    }
+
+    /// 이 id의 자리
+    func slot(_ id: UUID) -> TeamSlot? { slots.first { $0.id == id } }
+
+    /// 이 id의 자리를 고친다. 서버 답은 늘 이것으로 적는다: 기다리는 사이 다른 팀을 열었을 수 있어서, "지금 자리"에 적으면 엉뚱한 팀이 바뀐다.
+    /// 고치는 묶음 안에서 slots를 다시 읽지 않는다(같은 값을 동시에 건드려 앱이 멈춘다).
+    func edit(slot id: UUID, _ change: (inout TeamSlot) -> Void) {
+        guard let found = slots.firstIndex(where: { $0.id == id }) else { return }
+        change(&slots[found])
+    }
+
+    /// 초대나 팀이 끝났다. 이 자리를 끝난 자리로 바꾼다.
+    func end(slot id: UUID, with ending: TeamEnding) {
+        edit(slot: id) { slot in
+            slot.acceptedInvite = nil
+            slot.ending = ending
+        }
     }
 
     /// 내가 팀을 그만뒀다. 이미 열린 방이 있으면 방과 약속은 남으니(민준님 R2 Q3) 방이 닫힐 때까지 자리를 남기고, 없으면 지운다.
@@ -132,7 +182,7 @@ final class AppStore {
         slots[found].team = edit.applied(to: team)
     }
 
-    /// 서버 답을 기다리는 자리들. 홈의 그 줄을 흐리게 하고 막는다. 홈을 나갔다 와도 이어지도록 여기에 둔다.
+    /// 서버 답을 기다리는 자리들. 그동안 "나" 화면에서 그 팀을 다시 그만두지 못하게 막는다. 닫았다 열어도 이어지도록 여기에 둔다.
     var busyTeams: Set<UUID> = []
     /// 체크인의 서버 답을 기다리는 방들. 약속 시트에 두면 시트를 닫았다 열 때 단추가 되살아나 같은 요청을 두 번 보낸다(2026-12-22 독립 리뷰).
     var busyRooms: Set<String> = []
@@ -141,12 +191,17 @@ final class AppStore {
 
     // MARK: 가입 뒤 화면
 
-    /// 참이면 홈(내 팀 목록과 내 정보), 거짓이면 지금 팀의 진행 화면을 보여 준다.
-    /// 가입 직후에는 홈이 아니라 팀 흐름부터 보여 준다 (2026-12-18 사용자 결정).
-    var showsHome = false
-    /// 팀 화면의 시작 로고 애니메이션을 이미 봤는지. 홈에서 팀으로 들어갈 때는 다시 틀지 않는다.
+    /// 아래 탭. 지금 팀의 진행 화면이 곧 메인이다. 홈 화면은 따로 없다 (2026-12-22 사용자 결정).
+    enum Tab { case team, explore }
+    var tab = Tab.team
+    /// 열리자마자 약속 올리기를 시작할 팀(startPost)
+    var posting: UUID?
+    /// 내 정보("나")와 알림함 시트가 떠 있는지
+    var showsMe = false
+    var showsNotices = false
+    /// 팀 화면의 시작 로고 애니메이션을 이미 봤는지. 다른 팀을 열 때는 다시 틀지 않는다.
     var didSeeCurtain = false
-    /// 후보·방·약속을 맡는 서비스
+    /// 둘러보기·신청·방·약속을 맡는 서비스
     let meet: MeetService = MeetBuild.makeService()
 
     // MARK: 방
@@ -221,7 +276,7 @@ final class AppStore {
         }
     }
 
-    /// 홈이 뜰 때와 앱으로 돌아올 때 알림을 새로 받는다. 종 단추의 점이 알림함을 열지 않아도 맞게 된다. 실패하면 그대로 둔다.
+    /// 메인이 뜰 때와 앱으로 돌아올 때 알림을 새로 받는다. 종 단추의 점이 알림함을 열지 않아도 맞게 된다. 실패하면 그대로 둔다.
     func refreshNotices() async {
         guard let fresh = try? await meet.notices() else { return }
         mergeNotices(fresh)
@@ -243,22 +298,14 @@ final class AppStore {
     var archive: [MeetRecord] = []
     /// 차단한 사람
     var blocked: [MatchPerson] = []
+    /// 탐색 탭에서 보고 있는 팀들
+    var explore = ExploreState()
     /// 함께 팀을 한 친구가 근처에 있을 때 알림을 받을지 (민준님 저장소 이슈 33, 화면 시안)
     var nearbyAlerts = false
 
     func addCredits(_ amount: Int, title: String) {
         credits += amount
         creditLog.insert(CreditEntry(title: title, amount: amount), at: 0)
-    }
-
-    /// 매칭을 시작할 때(약속을 처음 올릴 때) 크레딧을 맡긴다. 이 팀이 이미 맡겼으면 그대로 두고 참, 잔액이 모자라면 거짓이다.
-    @discardableResult
-    func holdCredits() -> Bool {
-        guard slots[index].heldCredits == 0 else { return true }
-        guard credits >= MeetPlan.deposit else { return false }
-        slots[index].heldCredits = MeetPlan.deposit
-        addCredits(-MeetPlan.deposit, title: tr("약속 크레딧 맡김"))
-        return true
     }
 
     /// 이 팀이 맡긴 크레딧을 정리한다: amount만큼(말하지 않으면 모두) 돌려받고, 나머지는 돌아오지 않는다.
@@ -273,51 +320,166 @@ final class AppStore {
         return true
     }
 
+    // MARK: 약속 (2026-12-25 새 기획)
+
+    /// 내가 이 팀의 약속을 올렸다(고쳐서 다시 올릴 때도 같다). 올린 나는 확인한 것이고, 팀원까지 확인하면 공개된다.
+    func post(_ plan: TeamPlan, of id: UUID) { place(plan, in: id, approval: .waitsForMate) }
+
+    /// 올린 약속을 자리에 적는다. 누가 올렸는지에 따라 다음에 확인할 사람(approval)이 다르다.
+    func place(_ plan: TeamPlan, in id: UUID, approval: PlanApproval) {
+        edit(slot: id) { slot in
+            guard slot.ending == nil, slot.match.room == nil else { return }
+            slot.isRevised = slot.plan != nil
+            slot.hadApplications = slot.plan != nil && (slot.hadApplications || slot.applications.contains { $0.state != .ended })
+            slot.plan = plan
+            slot.approval = approval
+            slot.planDraft = nil
+            slot.idle = nil
+            // 진행 중이던 신청은 앞의 약속에 한 것이다. 바뀐 약속이 공개되면, 네 명이 다시 동의할 신청들을 서버에서 새로 받아 온다.
+            slot.applications = []
+        }
+    }
+
+    /// 두 사람이 모두 확인해서 공개됐다. seen은 확인한 약속이다: 그 사이 고쳤으면 앞의 약속에 한 확인이라 받지 않는다.
+    func publish(_ seen: TeamPlan, of id: UUID) {
+        edit(slot: id) { slot in
+            guard slot.plan == seen else { return }
+            slot.approval = .published
+            slot.hadApplications = false
+        }
+    }
+
+    /// 이 팀의 약속이 끝났다(내렸거나 시간이 지났다). 답은 남겨 두어, 다시 올릴 때 처음부터 고르지 않게 한다.
+    func endPlan(of id: UUID, because reason: TeamIdle) {
+        edit(slot: id) { slot in
+            guard var draft = slot.plan, slot.match.room == nil else { return }
+            if draft.hasStarted { draft.day = nil }
+            slot.plan = nil
+            slot.planDraft = draft
+            slot.idle = reason
+            slot.applications = []
+        }
+    }
+
+    /// 올려 둔 약속 가운데 가장 먼저 시간이 다 되는 때
+    var nextPlanEnd: Date? { slots.compactMap(\.planEnd).min() }
+
+    /// 시간이 다 된 약속을 접는다. 서버도 그때부터 보여 주지 않는다.
+    func expirePlans(at now: Date = .now) {
+        for slot in slots {
+            if let end = slot.planEnd, end <= now { endPlan(of: slot.id, because: .expired) }
+        }
+    }
+
+    // MARK: 신청과 동의 (2026-12-25 새 기획)
+
+    /// 이 id의 팀 이름으로 신청한다. 신청한 나는 동의한 것이고, 나머지 세 사람에게는 서버가 묻는다. 실패하면 까닭을 던진다.
+    func apply(to other: CandidateTeam, terms: TeamPlan, from id: UUID) async throws {
+        note(try await meet.apply(to: other.id, team: id.uuidString, terms: terms), of: id)
+    }
+
+    /// 신청에 동의한다. 거절과 취소는 카드가 넘어가는 움직임과 함께 적어야 해서 신청 현황 창(ApplicationsView)이 서버에 알린 뒤 drop·forget을 부른다.
+    func agree(to application: TeamApplication, of id: UUID) async throws {
+        note(try await meet.answer(application.id, team: id.uuidString, agrees: true, terms: application.terms), of: id)
+    }
+
+    /// 우리가 거둔 신청을 목록에서 지운다. 그 팀은 둘러보기에 남아서 다시 신청할 수 있다.
+    func forget(_ application: TeamApplication, of id: UUID) {
+        edit(slot: id) { $0.applications.removeAll { $0.id == application.id } }
+    }
+
+    /// 이 신청은 더 보여 주지 않는다: 내가 거절했거나, 이어지지 않았다는 말을 봤다.
+    func drop(_ application: TeamApplication, of id: UUID) {
+        edit(slot: id) { slot in
+            slot.seenEnds.insert(application.id)
+            // 서버의 다음 목록을 기다리지 않고 바로 끝난 것으로 적는다. 그 사이 거절한 카드가 남아 있지 않게.
+            if let found = slot.applications.firstIndex(where: { $0.id == application.id }) { slot.applications[found].state = .ended }
+        }
+        // 다른 팀의 약속으로 둘러보는 중이면 그 목록은 그대로 둔다.
+        if explore.query?.team == id { explore.remove(team: application.other.id) }
+    }
+
+    /// 서버가 돌려준 신청 하나를 자리에 적는다. 기다리는 사이 약속이 내려갔거나 방이 열렸으면 적지 않는다.
+    private func note(_ application: TeamApplication, of id: UUID) {
+        edit(slot: id) { slot in
+            guard slot.isPublic else { return }
+            if let found = slot.applications.firstIndex(where: { $0.id == application.id }) { slot.applications[found] = application } else { slot.applications.append(application) }
+        }
+    }
+
+    /// 이 id의 팀의 약속이 확정돼 방이 열렸다. 넣어 둔 신청과 들어온 신청은 여기서 끝나고, 만나기로 한 팀은 탐색에서 뺀다.
+    func openRoom(_ room: MeetRoom, of id: UUID) {
+        edit(slot: id) { slot in
+            slot.applications = []
+            slot.idle = nil
+            slot.match = MatchProgress(room: room, isNew: true)
+        }
+        explore.remove(team: room.other.id)
+    }
+
+    /// 사람을 차단했다: 그 사람이 있는 팀을 둘러보기에서 빼고, 진행 중이던 신청도 더 보여 주지 않는다(서버도 그 신청을 끝낸다).
+    func block(_ person: MatchPerson) {
+        if !blocked.contains(where: { $0.id == person.id }) { blocked.append(person) }
+        explore.remove(person: person.id)
+        for old in slots {
+            edit(slot: old.id) { slot in
+                let gone = slot.applications.filter { $0.other.members.contains { $0.id == person.id } }.map(\.id)
+                slot.seenEnds.formUnion(gone)
+                slot.applications.removeAll { gone.contains($0.id) }
+            }
+        }
+    }
+
     func createTeam(tagline: String) { self.tagline = tagline }
 
     #if DEBUG
-    /// 확인용: 홈 화면을 여러 상태의 팀으로 채운다.
+    /// 시연 팀이 올린 약속: 사흘 뒤 저녁, 성동구. `-plandays 5`면 닷새 뒤로, `-planstart 1110`이면 시작을 그날 0시부터 1110분 뒤(오후 6:30)로 바꿔 본다.
+    static var demoPlan: TeamPlan {
+        func number(_ name: String) -> Int? { UserDefaults.standard.string(forKey: name).flatMap { Int($0) } }
+        var plan = TeamPlan(day: Calendar.current.date(byAdding: .day, value: number("plandays") ?? 3, to: Calendar.current.startOfDay(for: .now)),
+                            activities: [.meal, .coffee], place: .area(name: "성동구", latitude: 37.5446, longitude: 127.0559))
+        if let start = number("planstart") { plan.start = start }
+        return plan
+    }
+
+    /// 확인용: 여러 상태의 팀으로 채운다.
     func loadDemoTeams(count: Int) {
         guard count > 0 else { return }
-        let round = DemoMeetService.sampleRound()
-        func mate(_ name: String, _ color: Int) -> User { User(id: "friend", name: name, age: 24, gender: .other, colorIndex: color) }
+        let others = DemoMeetService.sampleTeams()
+        func mate(_ name: String, _ color: Int) -> User { User(id: "friend", name: name, age: 24, gender: .other, colorIndex: color, photo: DemoFace.image(color)) }
+        if me.photo == nil { me.photo = DemoFace.image(4) }
         var made: [TeamSlot] = []
-        var first = TeamSlot(inviter: mate("지우", 6), team: TeamProfile(name: "하늘지우"), plan: TeamPlan())
-        first.match = MatchProgress(round: round)
-        made.append(first)
-        // 팀 사진이 있는 팀. 나머지는 두 얼굴이 겹쳐 보인다.
-        var second = TeamSlot(inviter: mate("민서", 2), team: TeamProfile(name: "주말 러닝", photo: DemoFace.day), plan: TeamPlan())
-        var room = DemoMeetService.room(with: round.teams[1])
+        made.append(TeamSlot(inviter: mate(demo("지우"), 6), team: TeamProfile(name: demo("하늘지우")), plan: Self.demoPlan, approval: .published))
+        // 팀 사진이 있는 팀. 나머지는 두 사람의 사진이 보인다.
+        var second = TeamSlot(inviter: mate(demo("민서"), 2), team: TeamProfile(name: demo("주말 러닝"), photo: DemoFace.day), plan: Self.demoPlan, approval: .published)
+        var room = DemoMeetService.room(with: others[1])
         let choice = room.plan.options[0]
         for id in room.everyone { room.plan.picks[id] = [choice] }
         room.plan.activity = choice
         (meet as? DemoMeetService)?.adopt(room)
         second.match = MatchProgress(room: room)
         made.append(second)
-        made.append(TeamSlot(invited: [InvitedFriend(id: "demo-9", name: "서연", isMember: true)]))
-        made.append(TeamSlot(inviter: mate("도윤", 4), team: TeamProfile(name: "맛집 탐험대"), plan: TeamPlan()))
+        made.append(TeamSlot(invited: [InvitedFriend(id: "demo-9", name: demo("서연"), photo: DemoFace.image(2), isMember: true)]))
+        made.append(TeamSlot(inviter: mate(demo("도윤"), 4), team: TeamProfile(name: demo("맛집 탐험대")), plan: Self.demoPlan, approval: .published))
         slots = Array(made.prefix(min(count, Self.teamLimit)))
-        // 약속을 올린 팀은 크레딧을 맡긴 상태다.
-        for index in slots.indices where slots[index].plan != nil {
-            active = index
-            holdCredits()
-        }
         active = 0
-        archive = [MeetRecord(id: "old", teamName: "한강 치맥단", names: ["보리", "하루"], date: .now.addingTimeInterval(-9 * 86_400),
-                              place: "여의나루역", activity: "한강 치맥", wantsAgain: true)]
-        blocked = [round.teams[2].members[0]]
-        creditLog.insert(CreditEntry(title: "만남 참석", amount: MeetPlan.reward), at: 0)
+        for slot in slots { DemoMeetService.posted[slot.id.uuidString] = slot.plan }
+        archive = [MeetRecord(id: "old", teamName: demo("한강 치맥단"), names: [demo("보리"), demo("하루")], date: .now.addingTimeInterval(-9 * 86_400),
+                              place: demo("여의나루역"), activity: demo("한강 치맥"), wantsAgain: true)]
+        blocked = [others[2].members[0]]
+        creditLog.insert(CreditEntry(title: demo("만남 참석"), amount: MeetPlan.reward), at: 0)
         credits += MeetPlan.reward
         // 알림함 예시: 위 팀들에서 있었던 일
         let hour = 3_600.0
         func at(_ index: Int) -> UUID? { slots.indices.contains(index) ? slots[index].id : nil }
         notices = [
-            ReelNotice(id: "n-round", kind: .candidates, date: .now.addingTimeInterval(-0.4 * hour), slot: at(0)),
+            ReelNotice(id: "n-public", kind: .planPublished, date: .now.addingTimeInterval(-0.4 * hour), slot: at(0)),
             ReelNotice(id: "n-plan", kind: .activityChosen, date: .now.addingTimeInterval(-3 * hour), slot: at(1)),
             ReelNotice(id: "n-match", kind: .matched, date: .now.addingTimeInterval(-30 * hour), isRead: true, slot: at(1)),
-            ReelNotice(id: "n-team", kind: .teamMade, name: "도윤", date: .now.addingTimeInterval(-50 * hour), isRead: true, slot: at(3),
-                       photo: mate("도윤", 4).photo),
-            ReelNotice(id: "n-accept", kind: .accepted, name: "지우", date: .now.addingTimeInterval(-12 * 24 * hour), isRead: true, slot: at(0))
+            ReelNotice(id: "n-team", kind: .teamMade, name: demo("도윤"), date: .now.addingTimeInterval(-50 * hour), isRead: true, slot: at(3),
+                       photo: mate(demo("도윤"), 4).photo),
+            ReelNotice(id: "n-accept", kind: .accepted, name: demo("지우"), date: .now.addingTimeInterval(-12 * 24 * hour), isRead: true, slot: at(0),
+                       photo: mate(demo("지우"), 6).photo)
         ].filter { $0.slot != nil }
     }
 
@@ -325,27 +487,114 @@ final class AppStore {
     /// 그리고 수락하고 기다리는 자리와 아직 답하지 않은 받은 초대. 알림함에도 그 일들을 넣는다.
     func loadDemoEndings() {
         let hour = 3_600.0
-        let asked = TeamSlot(pendingInvite: OnboardingInviter(token: "demo-ask", name: "준호", colorIndex: 1, photo: DemoFace.image(1)))
-        let waiting = TeamSlot(acceptedInvite: OnboardingInviter(token: "demo-wait", name: "다은", colorIndex: 2, photo: DemoFace.image(2)))
+        let asked = TeamSlot(pendingInvite: OnboardingInviter(token: "demo-ask", name: demo("준호"), colorIndex: 1, photo: DemoFace.image(1)))
+        let waiting = TeamSlot(acceptedInvite: OnboardingInviter(token: "demo-wait", name: demo("다은"), colorIndex: 2, photo: DemoFace.image(2)))
         var closed = TeamSlot()
-        closed.ending = TeamEnding(reason: .inviteClosed, name: "유나", photo: DemoFace.image(5), date: .now.addingTimeInterval(-2 * hour))
-        var sent = TeamSlot(invited: [InvitedFriend(id: "demo-21", name: "하준", isMember: true), InvitedFriend(id: "demo-22", name: "수아", isMember: false)])
+        closed.ending = TeamEnding(reason: .inviteClosed, name: demo("유나"), photo: DemoFace.image(5), date: .now.addingTimeInterval(-2 * hour))
+        var sent = TeamSlot(invited: [InvitedFriend(id: "demo-21", name: demo("하준"), isMember: true), InvitedFriend(id: "demo-22", name: demo("수아"), isMember: false)])
         sent.ending = TeamEnding(reason: .sentExpired, date: .now.addingTimeInterval(-26 * hour))
-        var left = TeamSlot(inviter: User(id: "friend", name: "태오", age: 25, gender: .other, colorIndex: 3, photo: DemoFace.image(3)),
-                            team: TeamProfile(name: "보드게임 모임"))
-        left.ending = TeamEnding(reason: .teamLeft, name: "태오", photo: DemoFace.image(3), date: .now.addingTimeInterval(-3 * 24 * hour))
+        var left = TeamSlot(inviter: User(id: "friend", name: demo("태오"), age: 25, gender: .other, colorIndex: 3, photo: DemoFace.image(3)),
+                            team: TeamProfile(name: demo("보드게임 모임")))
+        left.ending = TeamEnding(reason: .teamLeft, name: demo("태오"), photo: DemoFace.image(3), date: .now.addingTimeInterval(-3 * 24 * hour))
         // 팀을 채우지 않고 열었으면 처음의 빈 자리는 빼고 보여 준다.
-        if slots.count == 1, let only = slots.first, only.inviter == nil, only.invited.isEmpty, only.pendingInvite == nil, only.acceptedInvite == nil, only.ending == nil {
-            slots = []
-        }
+        if slots.count == 1, slots[0].isBlank { slots = [] }
         slots += [asked, waiting, closed, sent, left]
         active = 0
         mergeNotices([
-            ReelNotice(id: "n-ask", kind: .invited, name: "준호", date: .now.addingTimeInterval(-0.1 * hour), slot: asked.id, photo: DemoFace.image(1)),
-            ReelNotice(id: "n-closed", kind: .inviteEnded, name: "유나", date: closed.ending!.date, slot: closed.id, photo: DemoFace.image(5)),
+            ReelNotice(id: "n-ask", kind: .invited, name: demo("준호"), date: .now.addingTimeInterval(-0.1 * hour), slot: asked.id, photo: DemoFace.image(1)),
+            ReelNotice(id: "n-closed", kind: .inviteEnded, name: demo("유나"), date: closed.ending!.date, slot: closed.id, photo: DemoFace.image(5)),
             ReelNotice(id: "n-sent", kind: .sentExpired, date: sent.ending!.date, slot: sent.id),
-            ReelNotice(id: "n-left", kind: .teamEnded, name: "태오", date: left.ending!.date, isRead: true, slot: left.id, photo: DemoFace.image(3))
+            ReelNotice(id: "n-left", kind: .teamEnded, name: demo("태오"), date: left.ending!.date, isRead: true, slot: left.id, photo: DemoFace.image(3))
         ])
+    }
+
+    /// 확인용(`-homestates YES`): 팀 자리가 가질 수 있는 상태를 하나씩 모두 늘어놓는다. `-homepage N`으로 그 자리부터 본다.
+    func loadDemoStates() {
+        if me.photo == nil { me.photo = DemoFace.image(4) }
+        let others = DemoMeetService.sampleTeams(), open = DemoMeetService.openTeams(matching: Self.demoPlan)
+        /// 그 팀과 주고받는 신청 하나
+        func application(_ index: Int, _ direction: TeamApplication.Direction, _ edit: (inout TeamApplication) -> Void = { _ in }) -> TeamApplication {
+            let other = open[index]
+            var one = TeamApplication(id: "demo-\(index)", direction: direction, other: other, terms: other.plan.flatMap(Self.demoPlan.overlap) ?? Self.demoPlan,
+                                      sentAt: .now.addingTimeInterval(-600 * Double(index)), deadline: .now + 80_000)
+            if direction == .sent { one.mine = true } else { one.theirs = true }
+            edit(&one)
+            return one
+        }
+        func friend(_ name: String, _ face: Int, accepted: Bool = false, declined: Bool = false) -> InvitedFriend {
+            InvitedFriend(id: "demo-\(name)", name: name, photo: DemoFace.image(face), isMember: true, hasAccepted: accepted, hasDeclined: declined)
+        }
+        func team(_ name: String?, _ edit: (inout TeamSlot) -> Void = { _ in }) -> TeamSlot {
+            var slot = TeamSlot(inviter: User(id: "friend", name: demo("지우"), age: 24, gender: .other, colorIndex: 6, photo: DemoFace.image(6)), team: name.map { TeamProfile(name: $0) })
+            edit(&slot)
+            return slot
+        }
+        func room(_ days: Int, _ edit: (inout MeetRoom) -> Void = { _ in }) -> TeamSlot {
+            team(demo("하늘지우")) { slot in
+                var room = DemoMeetService.room(with: others[0])
+                room.plan.day = Calendar.current.date(byAdding: .day, value: days, to: TeamPlan.choices()[0]) ?? room.plan.day
+                edit(&room)
+                slot.plan = Self.demoPlan
+                slot.approval = .published
+                slot.match = MatchProgress(room: room)
+            }
+        }
+        /// 두 사람이 모두 확인해서 공개된 약속이 있는 팀
+        func posted(_ edit: (inout TeamSlot) -> Void = { _ in }) -> TeamSlot {
+            team(demo("하늘지우")) { slot in
+                slot.plan = Self.demoPlan
+                slot.approval = .published
+                edit(&slot)
+            }
+        }
+        func decide(_ room: inout MeetRoom) {
+            for id in room.everyone { room.plan.picks[id] = [room.plan.options[0]] }
+            room.plan.activity = room.plan.options[0]
+        }
+        slots = [
+            TeamSlot(),
+            TeamSlot(invited: [friend(demo("서연"), 2)]),
+            TeamSlot(invited: [friend(demo("서연"), 2), friend(demo("민서"), 4)]),
+            TeamSlot(invited: [friend(demo("서연"), 2, accepted: true), friend(demo("민서"), 4)]),
+            TeamSlot(invited: [friend(demo("서연"), 2, accepted: true), friend(demo("민서"), 4, accepted: true)]),
+            TeamSlot(invited: [friend(demo("서연"), 2, declined: true)]),
+            TeamSlot(invited: [InvitedFriend(id: "demo-kate", name: "Kate Bell", photo: nil, isMember: false)]),
+            TeamSlot(invited: [InvitedFriend(id: "demo-mom", name: demo("동네친구"), photo: nil, isMember: false, hasAccepted: true)]),
+            TeamSlot(pendingInvite: OnboardingInviter(token: "demo-ask", name: demo("준호"), colorIndex: 1, photo: DemoFace.image(3))),
+            TeamSlot(acceptedInvite: OnboardingInviter(token: "demo-wait", name: demo("다은"), colorIndex: 2, photo: DemoFace.image(2))),
+            team(nil),
+            team(nil) { $0.isHost = false },
+            team(nil) { $0.isHost = false; $0.sawTeamMade = true },
+            team(demo("하늘지우")),
+            // 14부터: 공개됨, 팀원의 확인을 기다림, 이어지지 않은 신청, 답할 신청이 섞여 있음(새로 들어옴·팀원이 보냄·다시 동의), 답을 기다리는 신청 셋
+            posted(),
+            posted { $0.approval = .waitsForMate },
+            posted { $0.applications = [application(0, .sent) { $0.state = .ended }] },
+            posted { $0.applications = [application(0, .received), application(1, .sent) { $0.mine = false; $0.mate = true },
+                                        application(2, .sent) { $0.mine = false; $0.needsAgain = true }] },
+            posted { $0.applications = [application(0, .sent), application(1, .sent) { $0.mate = true }, application(2, .received) { $0.mine = true }] },
+            room(3),
+            room(1, decide),
+            room(0, decide),
+            room(-1, decide),
+            room(0) { decide(&$0); $0.plan.checkedIn = Set($0.everyone) },
+            room(2) { $0.closed = .otherLeft },
+            posted { $0.team?.photo = DemoFace.day },
+            { var slot = room(2, decide); slot.team?.photo = DemoFace.day; slot.match.room?.other.photo = DemoFace.dusk; return slot }(),
+            { var slot = team(demo("하늘지우")); slot.ending = TeamEnding(reason: .teamLeft, name: demo("지우"), photo: DemoFace.image(6)); return slot }(),
+            // 28부터: 답을 기다리는 신청 하나(팀원도 동의함), 들어온 신청 하나, 네 명이 모두 동의함, 들어온 신청 셋, 만남을 마친 팀, 팀원이 보낸 신청
+            posted { $0.applications = [application(0, .sent) { $0.mate = true }] },
+            posted { $0.applications = [application(4, .received)] },
+            posted { $0.applications = [application(0, .sent) { $0.mate = true; $0.theirs = true; $0.state = .paying; $0.deadline = .now + 3_600 }] },
+            posted { $0.applications = [3, 4, 5].map { application($0, .received) } },
+            team(demo("하늘지우")) { $0.idle = .met },
+            posted { $0.applications = [application(1, .sent) { $0.mine = false; $0.mate = true }] },
+            // 34부터: 팀원이 올린 약속을 내가 확인할 차례, 내린 약속, 시간이 지난 약속
+            posted { $0.approval = .needsMe },
+            team(demo("하늘지우")) { $0.idle = .closed(by: nil); $0.planDraft = Self.demoPlan },
+            team(demo("하늘지우")) { $0.idle = .expired }
+        ]
+        active = 0
     }
     #endif
 
@@ -356,12 +605,15 @@ final class AppStore {
         tagline = ""
         slots = [TeamSlot()]
         active = 0
-        showsHome = false
+        tab = .team
+        showsMe = false
+        showsNotices = false
         didSeeCurtain = false
         credits = Self.welcomeCredits
         creditLog = Self.welcomeLog
         archive = []
         blocked = []
+        explore = ExploreState()
         notices = []
         unsentReads = []
         busyTeams = []
@@ -376,8 +628,9 @@ final class AppStore {
     /// 시연: 이미 가입한 사람이 로그인했을 때. 서버가 붙으면 저장된 프로필을 불러온다.
     /// Release에는 이 진입점이 없다: 실제 로그인 연결 전까지 fail-closed다.
     func demoQuickStart() {
-        me.name = "하늘"
+        me.name = demo("하늘")
         me.age = 24
+        openFirstTeam()
         phase = .main
     }
     #endif
@@ -395,30 +648,50 @@ struct TeamSlot: Identifiable {
     var team: TeamProfile?
     var teamDraft: TeamProfile?
     var plan: TeamPlan?
+    /// 올린 약속을 두 사람이 다 확인했는지. 약속(plan)이 있을 때만 뜻이 있다.
+    var approval = PlanApproval.waitsForMate
+    /// 올라가 있던 약속을 고친 것인지. 내가 확인할 차례일 때 "올렸어요"와 "고쳤어요"를 가른다.
+    var isRevised = false
+    /// 고치기 전의 약속에 진행 중인 신청이 있었는지. 팀원이 확인하기 전에 또 고칠 때도 "네 명이 다시 동의해야 해요"를 알려 준다.
+    var hadApplications = false
     var match = MatchProgress()
-    /// 매칭을 시작하며 맡겨 둔 크레딧. 맡긴 만큼 잔액에서 이미 빠져 있다. 만나서 체크인하거나, 취소하거나, 매칭 전에 그만두면 정리하고 0이 된다.
+    /// 맡겨 둔 크레딧. 새 기획에서는 크레딧을 맡기지 않아 늘 0이다.
     var heldCredits = 0
-    /// 끝났으면 그 까닭. 끝난 자리는 홈 목록 아래쪽 "끝난 초대와 팀"에 모인다.
+    /// 끝났으면 그 까닭. 끝난 자리는 진행 중인 팀 뒤에 놓인다.
     var ending: TeamEnding?
+    /// 내가 초대받은 팀원일 때, "우리 팀이 생겼어요"를 봤는지. 다른 팀에 다녀와도 "약속을 정하고 있어요" 화면으로 돌아오게 적어 둔다.
+    var sawTeamMade = false
 
+    /// 보내고 받은 신청들. 서버의 목록 그대로이고, 화면에는 골라서 보여 준다(openApplications). 약속이 공개돼 있는 동안에만 있다.
+    var applications: [TeamApplication] = []
+    /// 내가 거절했거나, 이어지지 않았다는 말을 본 신청들. 다시 보여 주지 않는다.
+    var seenEnds: Set<String> = []
+    /// 올린 약속이 없으면 그 까닭. 새 약속을 올리는 화면(OpenTeamView)을 보여 준다. 아직 한 번도 올리지 않은 팀은 nil이다.
+    var idle: TeamIdle?
+    /// 고르다 만 약속. 다른 팀을 보고 돌아와도 처음부터 다시 고르지 않게 적어 둔다.
+    var planDraft: TeamPlan?
+    /// 초대를 마지막으로 보낸 때. "초대 다시 보내기"를 언제부터 누를 수 있는지 여기서 센다.
+    var invitesSentAt = Date.now
+
+    /// 올린 약속이 저절로 끝나는 때: 공개됐으면 약속이 끝나는 시각, 아직 확인을 기다리면 시작하는 시각이다(그 뒤로는 공개할 수 없다).
+    var planEnd: Date? {
+        guard ending == nil, match.room == nil, let plan else { return nil }
+        return approval == .published ? plan.endsAt : plan.startsAt
+    }
     /// 다 끝난 자리. 팀이 끝났어도 이미 열린 방이 남아 있으면(민준님 R2 Q3) 방이 닫힐 때까지는 진행 중으로 본다.
     var isFinished: Bool { ending != nil && match.room == nil }
     /// 사진과 이름을 고칠 수 있는 팀 프로필. 아직 팀 이름을 짓기 전이거나 팀이 끝났으면 nil이다.
     var editableTeam: TeamProfile? { ending == nil ? team : nil }
+    /// 아직 아무 일도 없는 빈 자리
+    var isBlank: Bool { inviter == nil && invited.isEmpty && pendingInvite == nil && acceptedInvite == nil && ending == nil }
 }
 
-/// 약속을 올린 뒤의 진행 상태: 받은 후보, 낸 투표, 열린 방
+/// 약속이 확정된 뒤의 진행 상태
 struct MatchProgress: Equatable {
-    /// 받은 후보 묶음. 아직 오지 않았으면 nil이고, 왔는데 teams가 비어 있으면 이번에는 맞는 팀이 없었던 것이다.
-    var round: CandidateRound?
-    /// 내가 낸 투표. 아직 내지 않았으면 nil이다(아무도 고르지 않고 내면 빈 묶음).
-    var myPicks: Set<String>?
-    /// 팀원이 낸 투표. 아직이면 nil.
-    var matePicks: Set<String>?
-    /// 지난 묶음이 이어지지 않았다.
-    var missed = false
     /// 열린 방
     var room: MeetRoom?
+    /// 방이 막 열려서 "매칭됐어요" 화면을 아직 보지 않았다.
+    var isNew = false
 }
 
 enum Gender: String, CaseIterable, Identifiable {

@@ -46,10 +46,12 @@ final class ScreenJourneyTests: XCTestCase {
                                "-AppleLanguages", "(ko)",
                                "-AppleLocale", "ko_KR"]
         app.launch()
-        ui.see("내 팀")
+        // 매칭된 팀이 있으면 메인이 그 팀의 방부터 연다. 방에서 나와야 위쪽 단추들이 보인다.
+        let back = app.buttons["뒤로"]
+        if back.waitForExistence(timeout: 10) { back.tap() }
         ui.tap(id: "foundation-home-inbox")
-        ui.waitExists(id: "foundation-inbox-row")
-        ui.back()
+        ui.see("알림")
+        ui.tap(label: "완료")
         ui.waitExists(id: "foundation-home-new-team")
         ui.shot("40-demo-dynamic-type", in: self)
     }
@@ -280,16 +282,12 @@ final class ScreenJourneyTests: XCTestCase {
         guard role != "A" else { return }
         openTeam()
         ui.tap(id: "foundation-team-applications")
-        // Received (C/D) vs sent (B) segment: try the row directly,
-        // then the sent segment.
-        if !ui.element(id: "foundation-application-row")
-            .waitForExistence(timeout: 15) {
-            ui.tap(label: "보낸 신청")
-        }
-        ui.tap(id: "foundation-application-row")
+        // Sent and received applications share one card deck, and the
+        // one that needs my answer comes first, so the consent button
+        // is on this screen without opening a row.
         ui.tap(id: "foundation-application-consent")
         ui.shot("42-journey-consented-\(role)", in: self)
-        ui.back(); ui.back(); ui.back()
+        ui.back(); ui.back()
     }
 
     // MARK: - Payment / meeting

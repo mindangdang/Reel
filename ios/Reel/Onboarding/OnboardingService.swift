@@ -21,6 +21,10 @@ enum OnboardingFailure: Error, Equatable {
     case rejected
     /// 팀을 하려던 친구가 그 사이 다른 사람과 팀이 됨
     case taken
+    /// 신청하려는 팀이 그 사이 약속을 바꿨다. 바뀐 내용을 다시 보고 신청해야 한다.
+    case changed
+    /// 신청을 이미 10곳에 보내 두었다.
+    case full
     /// 초대가 끝남(마감·취소·7일 지남). 받은 초대는 waitForInviterChoice가, 내가 보낸 초대는 nextAcceptance가 던진다.
     case inviteEnded(InviteEnd)
 }
@@ -114,26 +118,10 @@ protocol OnboardingService: AnyObject {
     func cancelInvites(phones: [String]) async throws
     /// 팀 프로필(이름·소개·팀 사진)을 저장한다. 사진은 넣지 않아도 된다(nil). 나중에 고치는 것은 MeetService.updateTeam이다.
     func saveTeam(_ team: TeamProfile) async throws
-    /// 팀원이 이미 골라 둔 되는 날. 아직 고르지 않았으면 비어 있다.
-    /// 날짜는 이 기기의 시간대에서 그날 0시(Calendar.current.startOfDay)로 맞춰서 준다. 화면이 그 값과 같은지로 견준다.
-    /// 서버에는 시각 없이 날짜만(yyyy-MM-dd) 두고, 여기서 기기 시간대의 0시로 바꾸면 된다.
-    func teammateDays() async throws -> Set<Date>
-    /// "넷이서 뭐 하고 놀까요?" 화면의 추천 목록. 두 사람의 관심사·성향을 AI가 분석해서 우리 팀에 맞는 활동을 골라 준다
-    /// (2026-12-19 사용자 요청, 서버에서 구현). 비어 있거나 실패하면 앱은 기본 보기(TeamPlan.basicIdeas)를 보여 준다.
-    /// 첫 번째 추천은 입력칸의 예시("예: ○○")로도 쓰이니, 가장 잘 맞는 것을 맨 앞에 둔다.
-    func activityIdeas() async throws -> [TeamActivity]
-    /// 초대받아 들어온 팀원이 자기 되는 날만 먼저 올린다. 첫 약속은 호스트(초대한 사람)가 정하므로, 팀원은 이것만 보낸다.
-    func saveMyDays(_ days: Set<Date>) async throws
-    /// 호스트가 첫 약속을 올릴 때까지 기다렸다가, 올린 팀 이름과 약속을 돌려준다. 이때부터 팀원도 "수정하기"로 고칠 수 있다.
+    /// 내가 초대받은 팀원일 때: 호스트가 첫 약속을 올릴 때까지 기다렸다가, 올린 팀 이름과 약속을 돌려준다. 내가 확인하면(MeetService.approvePlan) 공개된다.
+    /// 그 뒤로는 두 사람 누구나 고칠 수 있고, 올리고 고치는 일은 MeetService가 맡는다.
     func waitForHostPlan() async throws -> HostPlan
-    /// 약속(되는 날·하고 싶은 것·대략적인 장소)을 올린다. 이때부터 상대 팀 찾기가 시작되고, 찾으면 서버가 푸시 알림을 보낸다.
-    /// plan.days도 기기 시간대의 그날 0시다. 보낼 때는 날짜만(yyyy-MM-dd) 보내는 것이 안전하다.
-    /// 이미 올린 팀이 다시 부르면("수정하기") 올린 약속을 새 것으로 바꾸고, 그 약속으로 다시 찾는다.
-    func savePlan(_ plan: TeamPlan) async throws
-    /// 상대 팀을 찾을 때까지 걸릴 것으로 보이는 시간(초). "팀을 찾고 있어요" 화면에 "예상 대기 시간 약 2일"처럼 보여 준다
-    /// (2026-12-19 사용자 요청: 가능하면). 서버가 어림할 수 없으면 nil을 주고, 그러면 화면은 이 줄을 숨긴다.
-    func expectedMatchWait() async throws -> TimeInterval?
-    /// 내 팀원의 프로필 카드. "팀을 찾고 있어요" 화면에서 팀원 얼굴을 누르면 보여 준다.
+    /// 내 팀원의 프로필 카드. 약속을 올린 뒤의 메인에서 팀원 얼굴을 누르면 보여 준다.
     /// name이 비어 있거나 photo가 없으면 앱이 이미 알고 있는 이름과 사진을 쓴다.
     func teammateProfile() async throws -> ProfileCardInfo
     /// 계정을 지운다.
@@ -172,12 +160,7 @@ final class UnconnectedOnboardingService: OnboardingService {
     func answerInvite(token: String, accept: Bool) async throws { throw OnboardingFailure.notConnected }
     func waitForInviterChoice(token: String) async throws -> OnboardingTeammate { throw OnboardingFailure.notConnected }
     func saveTeam(_ team: TeamProfile) async throws { throw OnboardingFailure.notConnected }
-    func teammateDays() async throws -> Set<Date> { throw OnboardingFailure.notConnected }
-    func activityIdeas() async throws -> [TeamActivity] { throw OnboardingFailure.notConnected }
-    func saveMyDays(_ days: Set<Date>) async throws { throw OnboardingFailure.notConnected }
     func waitForHostPlan() async throws -> HostPlan { throw OnboardingFailure.notConnected }
-    func savePlan(_ plan: TeamPlan) async throws { throw OnboardingFailure.notConnected }
-    func expectedMatchWait() async throws -> TimeInterval? { throw OnboardingFailure.notConnected }
     func teammateProfile() async throws -> ProfileCardInfo { throw OnboardingFailure.notConnected }
     func deleteAccount() {}
 }

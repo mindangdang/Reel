@@ -64,7 +64,7 @@ struct ChatComposer: View {
     private var writing: some View {
         let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
         return HStack(alignment: .bottom, spacing: 0) {
-            TextField(tr("메시지"), text: $draft.text, axis: .vertical)
+            TextField(tr("메시지"), text: $draft.text, prompt: Text(tr("메시지")).foregroundStyle(Color.chatQuiet), axis: .vertical)
                 .font(.body)
                 .foregroundStyle(Color.chatInk)
                 .lineLimit(1...5)
@@ -90,7 +90,7 @@ struct ChatComposer: View {
     private var voiceButton: some View {
         Button { act(.record) } label: {
             ChatIcon(.voice)
-                .foregroundStyle(Color(uiColor: .systemGray2))
+                .foregroundStyle(Color.chatQuiet)
                 .frame(width: 43, height: 40)
                 .modifier(TallTap())
         }
@@ -135,7 +135,7 @@ private struct SendIcon: View {
     var body: some View {
         Image(systemName: "arrow.up")
             .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(theme.onColor)
             .frame(width: 38, height: 28)
             .background(theme.gradient, in: Capsule())
             .padding(.leading, 4)

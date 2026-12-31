@@ -60,10 +60,10 @@ final class DemoOnboardingService: OnboardingService {
     }
 
     private static let members = [
-        ReelMember(nickname: "도토리", age: 25, region: "마포구", bio: "맛집 지도 채우는 게 취미예요", interests: ["food", "coffee", "walk"], colorIndex: 3),
-        ReelMember(nickname: "여름", age: 24, region: "성동구", bio: "주말엔 한강에서 러닝해요", interests: ["run", "music", "photo"], colorIndex: 1),
-        ReelMember(nickname: "보리", age: 26, region: "송파구", bio: "영화 보고 수다 떠는 걸 좋아해요", interests: ["movie", "book", "show"], colorIndex: 7),
-        ReelMember(nickname: "하루", age: 23, region: "강남구", bio: "게임은 져도 재밌게 해요", interests: ["game", "music", "food"], colorIndex: 4)
+        ReelMember(nickname: demo("도토리"), age: 25, region: "마포구", bio: demo("맛집 지도 채우는 게 취미예요"), interests: ["food", "coffee", "walk"], colorIndex: 3),
+        ReelMember(nickname: demo("여름"), age: 24, region: "성동구", bio: demo("주말엔 한강에서 러닝해요"), interests: ["run", "music", "photo"], colorIndex: 1),
+        ReelMember(nickname: demo("보리"), age: 26, region: "송파구", bio: demo("영화 보고 수다 떠는 걸 좋아해요"), interests: ["movie", "book", "show"], colorIndex: 7),
+        ReelMember(nickname: demo("하루"), age: 23, region: "강남구", bio: demo("게임은 져도 재밌게 해요"), interests: ["game", "music", "food"], colorIndex: 4)
     ]
 
     func sendInvites(to phones: [String]) async throws {
@@ -76,7 +76,7 @@ final class DemoOnboardingService: OnboardingService {
 
     /// 이름은 링크의 name 값이나 예시 이름을 쓴다.
     func inviter(token: String, nameHint: String?) -> OnboardingInviter? {
-        OnboardingInviter(token: token, name: nameHint?.isEmpty == false ? nameHint! : "지우")
+        OnboardingInviter(token: token, name: nameHint?.isEmpty == false ? nameHint! : demo("지우"))
     }
 
     func interestPeople(for id: String) -> Int? {
@@ -175,54 +175,20 @@ final class DemoOnboardingService: OnboardingService {
         try await wait(0.8)
     }
 
-    /// 친구가 내일·모레와 다음 주말을 골라 둔 것으로 본다.
-    func teammateDays() async throws -> Set<Date> {
-        try await wait(0.3)
-        // 확인용: `-matenodays YES`로 실행하면 친구가 아직 고르지 않은 것으로 본다.
-        #if DEBUG
-        if UserDefaults.standard.bool(forKey: "matenodays") { return [] }
-        #endif
-        let today = Calendar.current.startOfDay(for: .now)
-        return Set([1, 2, 5, 8, 9].compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) })
-    }
-
-    /// 서버의 AI 추천을 흉내 낸 예시. 실제로는 두 사람의 관심사·성향을 보고 서버가 골라 준다.
-    func activityIdeas() async throws -> [TeamActivity] {
-        try await wait(0.6)
-        return [("demo-cafe", "성수 카페 투어"), ("demo-board", "보드게임 카페"), ("demo-han", "한강 치맥"),
-                ("demo-show", "전시 보고 저녁"), ("demo-escape", "방탈출"), ("demo-wine", "와인 한잔")]
-            .map { TeamActivity(ideaID: $0.0, title: $0.1) }
-    }
-
-    func savePlan(_ plan: TeamPlan) async throws {
-        try await wait(1.0)
-    }
-
-    func saveMyDays(_ days: Set<Date>) async throws {
-        try await wait(0.6)
-        myDays = days
-    }
-
-    /// 시연: 호스트가 몇 초 뒤에 약속을 올린 것으로 본다. 되는 날은 내가 고른 날을 그대로 쓴다.
+    /// 시연: 호스트가 몇 초 뒤에 약속을 올린 것으로 본다. 사흘 뒤 저녁, 성동구.
     func waitForHostPlan() async throws -> HostPlan {
         try await wait(5)
         try Task.checkCancellation()
-        return HostPlan(team: TeamProfile(name: "지우네", intro: "맛있는 거 먹으러 가요"),
-                        plan: TeamPlan(days: myDays, activities: [TeamActivity(ideaID: "demo-cafe", title: "성수 카페 투어")], place: .nearHome))
-    }
-    private var myDays: Set<Date> = []
-
-    /// 시연: 이틀쯤 걸린다고 본다.
-    func expectedMatchWait() async throws -> TimeInterval? {
-        try await wait(0.5)
-        return 2 * 24 * 3_600
+        let plan = TeamPlan(day: Calendar.current.date(byAdding: .day, value: 3, to: Calendar.current.startOfDay(for: .now)),
+                            activities: [.meal, .coffee], place: .area(name: "성동구", latitude: 37.5446, longitude: 127.0559))
+        return HostPlan(team: TeamProfile(name: demo("지우네"), intro: demo("맛있는 거 먹으러 가요")), plan: plan)
     }
 
     /// 시연: 이름과 사진은 비워 두어 앱이 아는 것을 쓰게 한다.
     func teammateProfile() async throws -> ProfileCardInfo {
         try await wait(0.6)
-        return ProfileCardInfo(photo: nil, name: "", detail: tr("만 \(24)세") + " · 성동구", bio: "맛집 지도 채우는 게 취미예요",
-                               tags: ["맛집", "전시", "산책"], facts: ["168cm", "ISFJ"], about: ["잘 들어줘요"])
+        return ProfileCardInfo(photo: nil, name: "", detail: tr("만 \(24)세") + " · " + Districts.shown("성동구"), bio: demo("맛집 지도 채우는 게 취미예요"),
+                               tags: [demo("맛집"), demo("전시"), demo("산책")], facts: ["168cm", "ISFJ"], about: [demo("잘 들어줘요")])
     }
 
     func deleteAccount() {
@@ -300,8 +266,8 @@ extension OnboardingModel {
         // 확인용: `-extras YES`로 실행하면 선택 정보를 채운 모습을 본다.
         if UserDefaults.standard.bool(forKey: "extras") {
             height = 172; mbti = ["E", "N", "F", "P"]; drinking = .sometimes; exercise = .often; weekend = .often
-            school = "한국대학교"; major = "시각디자인"; job = "디자이너"
-            traits = ["lively", "listener", "foodie"]; friendsSay = "리액션이 큰 사람"; socials = ["instagram": "haneul.day"]
+            school = demo("한국대학교"); major = demo("시각디자인"); job = demo("디자이너")
+            traits = ["lively", "listener", "foodie"]; friendsSay = demo("리액션이 큰 사람"); socials = ["instagram": "haneul.day"]
         }
         // 확인용: `-invite 지우`로 실행하면 초대 링크로 들어온 것처럼 연다.
         if let name = UserDefaults.standard.string(forKey: "invite"), inviter == nil { inviter = OnboardingInviter(token: "demo", name: name) }
@@ -329,8 +295,8 @@ extension OnboardingModel {
             // 확인용: `-gender female|male|other`로 성별을 바꿔 볼 수 있다 (키 범위 확인 등).
             gender = UserDefaults.standard.string(forKey: "gender").flatMap(Gender.init(rawValue:)) ?? .male
         }
-        if target.rawValue > OnboardingStep.region.rawValue { setRegionName("마포구"); nickname = UserDefaults.standard.string(forKey: "nickname") ?? "하늘" }
-        if target.rawValue > OnboardingStep.bio.rawValue { bio = "주말엔 새로 생긴 카페를 찾아다녀요" }
+        if target.rawValue > OnboardingStep.region.rawValue { setRegionName("마포구"); nickname = UserDefaults.standard.string(forKey: "nickname") ?? demo("하늘") }
+        if target.rawValue > OnboardingStep.bio.rawValue { bio = demo("주말엔 새로 생긴 카페를 찾아다녀요") }
         if target.rawValue > OnboardingStep.interests.rawValue { interests = ["coffee", "run", "show"] }
         path = flow.filter { $0.rawValue <= target.rawValue }
     }

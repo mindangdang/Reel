@@ -38,7 +38,7 @@ struct AnswerMediaView: View {
         }
         .frame(maxWidth: 240)
         .aspectRatio(4 / 3, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .task(id: LoadID(key: key, revision: store.refreshRevision)) {
             await store.load(key)
         }

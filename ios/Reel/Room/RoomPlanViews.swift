@@ -1,14 +1,14 @@
 import SwiftUI
 
 // 약속 시트와 뭐 할지 고르기 (2026-12-20 처음, 2026-12-22 다시 짬).
-// 날짜·시간·동네는 매칭될 때 앱이 이미 잡아 두었고, 방에서는 뭐 할지만 고른다. 누가 약속을 제안하고, 네 명이 동의하고, 크레딧을 맡기던 단계는 없앴다
+// 날짜·시간·동네는 네 명이 동의할 때 이미 정해졌고, 방에서는 뭐 할지만 고른다. 누가 약속을 제안하고, 네 명이 동의하고, 크레딧을 맡기던 단계는 없앴다
 // (2026-12-22 사용자: "우리가 이미 약속 시간까지 다 잡아주고 그냥 뭐 할지만 정하는 형식임").
-//   뭐 할지 고르는 중 → 네 명이 다 고르면 가장 많이 고른 것으로 정해짐 → 만나는 날 체크인 → 맡긴 크레딧을 돌려받고 참석 크레딧을 받는다.
-// 크레딧은 약속을 올려 매칭을 시작할 때 맡기고(AppStore.holdCredits), 만나거나 취소할 때 정리한다(releaseCredits). 실제 돈은 쓰지 않는다.
+//   뭐 할지 고르는 중 → 네 명이 다 고르면 가장 많이 고른 것으로 정해짐 → 만나는 날 체크인 → 맡긴 1만 원을 돌려받는다.
+// 2026-12-25 새 기획에서 크레딧 대신 한 사람에 1만 원을 맡긴다. 맡긴 크레딧(heldCredits)은 늘 0이라, 남아 있는 크레딧 정리 코드는 아무 일도 하지 않는다.
 
 // MARK: - 약속 단계와 받아 오기
 
-/// 약속이 어디까지 왔는지. 약속 시트와 방 위쪽, 홈의 팀 줄이 함께 쓴다.
+/// 약속이 어디까지 왔는지. 약속 시트와 방 위쪽, "나" 화면의 팀 줄이 함께 쓴다.
 enum PlanStep { case choosing, chosen, today, missedDay, done }
 
 extension MeetRoom {
@@ -26,7 +26,7 @@ extension MeetRoom {
     /// 뭐 할지 고른 사람 수
     var pickers: Int { everyone.filter { plan.picks[$0]?.isEmpty == false }.count }
 
-    /// 방 머리줄의 이름 아래와 홈의 팀 줄에 쓰는 짧은 한 줄: 며칠 뒤에 만나는지.
+    /// 방 머리줄의 이름 아래와 "나" 화면의 팀 줄에 쓰는 짧은 한 줄: 며칠 뒤에 만나는지.
     var shortStatus: String {
         if closed != nil { return tr("방이 닫혔어요") }
         switch planStep {
@@ -63,15 +63,17 @@ extension MeetPlan {
     /// "성동구 근처에서 만나요", 뭐 할지 정해졌으면 "성동구 · 성수 카페 투어"
     var whereText: String {
         guard let activity else { return tr("\(place) 근처에서 만나요") }
-        return [place, activity].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [place, activity].filter { !$0.isEmpty }.dotted()
     }
+}
 
-    /// 지금 약속을 취소하면(방 나가기, 차단하기) 맡긴 크레딧이 어떻게 되는지 한 문장
-    func refundText(held: Int) -> String {
-        let back = min(refund(), held)
-        if back == held { return tr("맡긴 크레딧 \(held)은 돌려받아요.") }
-        return back > 0 ? tr("만날 때까지 48시간이 남지 않아서 맡긴 크레딧 \(held) 중 \(back)만 돌려받아요.")
-            : tr("만날 때까지 24시간이 남지 않아서 맡긴 크레딧 \(held)은 돌려받지 못해요.")
+extension MeetRoom {
+    /// 지금 약속을 취소하면(방 나가기, 차단하기) 맡긴 1만 원이 어떻게 되는지 한 문장. 닫힌 방이거나 약속한 때가 지났으면 취소할 약속이 없어 nil이다.
+    /// 노션 새 기획: 시작 6시간 전까지는 전액 돌려주고, 그 뒤에는 까닭을 보고 정한다. 정본은 서버다.
+    var refundText: String? {
+        let left = plan.date.timeIntervalSinceNow
+        guard closed == nil, !isMeetingDone, left > 0 else { return nil }
+        return left >= 6 * 3_600 ? tr("맡긴 1만 원은 전액 돌려받아요.") : tr("만날 때까지 6시간이 남지 않아서 맡긴 1만 원을 돌려받지 못할 수 있어요.")
     }
 }
 
@@ -168,8 +170,11 @@ struct RoomPlanSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.chatTheme) private var theme
+    @Environment(\.vibe) private var vibe
     @AppStorage("reel.showDemoButtons") private var showDemoButtons = true
     @State private var typed = ""
+    /// 직접 적는 것의 가장 긴 글자 수
+    private static let optionLength = 20
     @State private var warning: String?
     @FocusState private var isTyping: Bool
 
@@ -181,7 +186,7 @@ struct RoomPlanSheet: View {
             .navigationTitle(tr("약속"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(tr("완료")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { VibeBarButton(tr("완료")) { dismiss() } }
             }
         }
         .presentationDetents([.medium, .large])
@@ -190,18 +195,25 @@ struct RoomPlanSheet: View {
     private func list(_ room: MeetRoom) -> some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(room.plan.whenText).font(.title2.weight(.bold))
-                    Text(room.plan.whereText)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: vibe == nil ? 3 : 12) {
+                    if vibe == nil {
+                        Text(room.plan.whenText).font(.title2.weight(.bold))
+                    } else {
+                        WordBanner(word: room.plan.date.bigWhen, height: 96)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(room.plan.whenText)
+                    }
+                    Text(vibe == nil ? room.plan.whereText : room.plan.date.formatted(.dateTime.month().day().weekday(.wide)) + " · " + room.plan.whereText)
+                        .font(.subheadline.weight(vibe == nil ? .regular : .semibold))
+                        .foregroundStyle(vibe == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
                         .contentTransition(.opacity)
+                        .padding(.leading, vibe == nil ? 0 : 8)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .listRowBackground(Color.clear)
                 // 아래 묶음의 제목·그림과 같은 줄에서 시작한다.
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                .listRowInsets(EdgeInsets(top: vibe == nil ? 0 : 12, leading: vibe == nil ? 16 : 6, bottom: vibe == nil ? 0 : 12, trailing: vibe == nil ? 16 : 6))
                 .accessibilityElement(children: .combine)
             }
             if room.canChoose { chooser(room) }
@@ -212,9 +224,11 @@ struct RoomPlanSheet: View {
             }
             #endif
         }
+        .modifier(VibeList())
+        .listRowSpacing(vibe == nil ? nil : VibePageMetrics.gap)
         // 제목 막대와 날짜 사이의 넓은 빈틈을 줄여, 반 높이 시트에서도 보기와 안내가 다 보이게 한다.
         .contentMargins(.top, 8, for: .scrollContent)
-        .tint(theme.accent)
+        .tint(vibe?.ink ?? theme.accent)
         .animation(.rState, value: room.plan)
         .animation(.rState, value: choice.mine)
         .onChange(of: room.plan.picks[MeetRoom.me], initial: true) { _, picks in choice.sync(picks ?? []) }
@@ -226,12 +240,14 @@ struct RoomPlanSheet: View {
         // 방금 적은 것은 서버 답이 오기 전에도 보기에 보인다.
         let options = room.plan.options + choice.mine.subtracting(room.plan.options).sorted()
         return Section {
-            ForEach(options, id: \.self) { row($0, room) }
-            if options.count < MeetPlan.optionLimit { field(room) }
+            ForEach(options, id: \.self) { option in
+                row(option, room).listRowBackground(vibe.map { choice.mine.contains(option) ? $0.ink : $0.row })
+            }
+            if options.count < MeetPlan.optionLimit { field(room).listRowBackground(vibe?.row) }
         } header: {
             Text(tr("만나서 뭐 할까요?"))
         } footer: {
-            Text(chooserNote(room)).foregroundStyle(choice.hasFailed ? ReelBrand.warning : Color.secondary)
+            Text(chooserNote(room)).foregroundStyle(choice.hasFailed && vibe == nil ? ReelBrand.warning : vibe == nil ? Color.secondary : .white)
                 .announcesWarning(choice.hasFailed ? chooserNote(room) : nil)
         }
     }
@@ -252,10 +268,10 @@ struct RoomPlanSheet: View {
                 // 단추 안에서 .primary·.tertiary는 단추 색(강조색)의 옅은 정도가 된다. 글과 빈 동그라미는 색을 정해 준다.
                 Image(systemName: isMine ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(isMine ? theme.accent : Color(.tertiaryLabel))
+                    .foregroundStyle(vibe.map { isMine ? $0.deep : .white.opacity(0.6) } ?? (isMine ? theme.accent : Color(.tertiaryLabel)))
                 Text(option)
-                    .font(.body.weight(isDecided ? .bold : .regular))
-                    .foregroundStyle(Color.primary)
+                    .font(vibe == nil ? .body.weight(isDecided ? .bold : .regular) : .headline.weight(isDecided ? .heavy : .semibold))
+                    .foregroundStyle(vibe.map { isMine ? $0.deep : .white } ?? Color.primary)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 HStack(spacing: 4) {
@@ -265,7 +281,7 @@ struct RoomPlanSheet: View {
             .contentShape(Rectangle())
         }
         .accessibilityLabel(option)
-        .accessibilityValue(fans.compactMap { $0 == MeetRoom.me ? tr("나") : people[$0]?.name }.joined(separator: ", "))
+        .accessibilityValue(fans.compactMap { $0 == MeetRoom.me ? tr("나 (사람)") : people[$0]?.name }.joined(separator: ", "))
         .accessibilityAddTraits(isMine ? .isSelected : [])
     }
 
@@ -273,13 +289,14 @@ struct RoomPlanSheet: View {
         HStack(spacing: 12) {
             Image(systemName: "plus.circle")
                 .font(.title3)
-                .foregroundStyle(Color(.tertiaryLabel))
+                .foregroundStyle(vibe == nil ? Color(.tertiaryLabel) : .white.opacity(0.6))
                 .accessibilityHidden(true)
-            TextField(tr("직접 적기"), text: $typed)
+            TextField("", text: $typed, prompt: Text(tr("직접 적기")).foregroundStyle(vibe == nil ? Color(.placeholderText) : .white.opacity(0.75)))
+                .accessibilityLabel(tr("직접 적기"))
                 .focused($isTyping)
                 .submitLabel(.done)
                 .onSubmit { add(room) }
-                .onChange(of: typed) { _, new in if new.count > TeamPlan.activityLength { typed = String(new.prefix(TeamPlan.activityLength)) } }
+                .onChange(of: typed) { _, new in if new.count > Self.optionLength { typed = String(new.prefix(Self.optionLength)) } }
             if !typed.trimmingCharacters(in: .whitespaces).isEmpty {
                 Button(tr("추가")) { add(room) }
                     .font(.subheadline.weight(.semibold))
@@ -319,7 +336,7 @@ struct RoomPlanSheet: View {
                         Spacer()
                         Text(tr("\(room.plan.checkedIn.count)/\(room.everyone.count) 도착"))
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(vibe == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
                             .contentTransition(.numericText())
                     }
                     .accessibilityElement(children: .combine)
@@ -327,7 +344,7 @@ struct RoomPlanSheet: View {
                 if let note = warning ?? meetingNote(room) {
                     Text(note)
                         .font(.subheadline)
-                        .foregroundStyle(warning == nil ? Color.secondary : ReelBrand.warning)
+                        .foregroundStyle(vibe != nil ? .white : warning == nil ? Color.secondary : ReelBrand.warning)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 actions(room)
@@ -335,6 +352,7 @@ struct RoomPlanSheet: View {
             .padding(.vertical, 6)
             .announcesWarning(warning)
         }
+        .listRowBackground(vibe?.row)
     }
 
     private func meetingNote(_ room: MeetRoom) -> String? {
@@ -342,7 +360,7 @@ struct RoomPlanSheet: View {
         return switch room.planStep {
         case .today: room.plan.checkedIn.contains(MeetRoom.me) ? tr("다른 사람을 기다리고 있어요.") : nil
         case .missedDay: tr("약속한 날이 지났어요")
-        case .done: tr("맡긴 크레딧 \(MeetPlan.deposit)을 돌려받고, 참석 크레딧 \(MeetPlan.reward)을 받았어요.")
+        case .done: tr("모두 만났어요. 맡긴 1만 원은 전액 돌려받아요.")
         case .choosing, .chosen: nil
         }
     }
@@ -353,14 +371,14 @@ struct RoomPlanSheet: View {
             .saturation(isHere ? 1 : 0.1)
             .opacity(isHere ? 1 : 0.45)
             .padding(2.5)
-            .overlay { Circle().strokeBorder(isHere ? theme.accent : Color.primary.opacity(0.12), lineWidth: 2) }
+            .overlay { Circle().strokeBorder(isHere ? vibe?.ink ?? theme.accent : Color.primary.opacity(0.12), lineWidth: 2) }
             .accessibilityHidden(true)
     }
 
     @ViewBuilder
     private func actions(_ room: MeetRoom) -> some View {
         if room.closed != nil {
-            // 닫힌 방은 여기서 정리하고 다음 팀을 찾으러 간다. 맡겨 둔 크레딧은 돌려받는다.
+            // 닫힌 방은 여기서 정리하고 다음 팀을 찾으러 간다.
             pill(tr("방 닫기"), isMain: true, room) {
                 store.releaseCredits(of: store.activeID)
                 onClosed()
@@ -375,7 +393,7 @@ struct RoomPlanSheet: View {
                     pill(tr("모임 마치기"), isMain: !room.wantsAgain, room) { close(room) }
                 }
             case .missedDay:
-                // 넷이 다 체크인하지 않은 채 약속한 날이 지났다. 나는 체크인했으면 맡긴 크레딧을 돌려받고, 하지 않았으면 돌려받지 못한다(정본은 서버).
+                // 넷이 다 체크인하지 않은 채 약속한 날이 지났다. 맡긴 1만 원을 어떻게 할지는 서버가 정한다.
                 pill(tr("모임 마치기"), isMain: true, room) {
                     store.releaseCredits(room.plan.refund(), of: store.activeID)
                     close(room)
@@ -392,13 +410,13 @@ struct RoomPlanSheet: View {
         return Button(action: action) {
             ZStack {
                 Text(title).lineLimit(1).minimumScaleFactor(0.8).opacity(isBusy && isMain ? 0 : 1)
-                if isBusy, isMain { ProgressView().controlSize(.small).tint(.white) }
+                if isBusy, isMain { ProgressView().controlSize(.small).tint(vibe?.deep ?? theme.onColor) }
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(isMain ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            .foregroundStyle(isMain ? AnyShapeStyle(vibe?.deep ?? theme.onColor) : AnyShapeStyle(.primary))
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(isMain ? AnyShapeStyle(theme.tint) : AnyShapeStyle(Color.primary.opacity(0.08)), in: Capsule())
+            .background(isMain ? vibe.map { AnyShapeStyle($0.ink) } ?? AnyShapeStyle(theme.tint) : AnyShapeStyle(Color.primary.opacity(vibe == nil ? 0.08 : 0.16)), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(TapStyle())
@@ -461,6 +479,7 @@ struct ReportSheet: View {
     let people: [MatchPerson]
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.vibe) private var vibe
     @State private var person: String?
     @State private var reason: ReportReason?
     @State private var detail = ""
@@ -471,6 +490,7 @@ struct ReportSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Group {
                 Section(tr("누구를 신고할까요?")) {
                     Picker(tr("신고할 사람"), selection: $person) {
                         ForEach(people) { Text($0.name).tag(Optional($0.id)) }
@@ -486,22 +506,26 @@ struct ReportSheet: View {
                     .labelsHidden()
                 }
                 Section {
-                    TextField(tr("자세한 내용 (선택)"), text: $detail, axis: .vertical)
+                    TextField("", text: $detail, prompt: Text(tr("자세한 내용 (선택)")).foregroundStyle(vibe == nil ? Color(.placeholderText) : .white.opacity(0.75)), axis: .vertical)
+                        .accessibilityLabel(tr("자세한 내용 (선택)"))
                         .lineLimit(3...6)
                         .onChange(of: detail) { _, new in if new.count > 300 { detail = String(new.prefix(300)) } }
                 } footer: {
                     Text(warning ?? tr("신고해도 상대에게 알리지 않아요. 확인한 뒤 필요한 조치를 해요."))
-                        .foregroundStyle(warning == nil ? Color.secondary : ReelBrand.warning)
+                        .foregroundStyle(vibe != nil ? .white : warning == nil ? Color.secondary : ReelBrand.warning)
                 }
+                }
+                .listRowBackground(vibe?.row)
             }
+            .modifier(VibeList())
             // 고른 표시와 커서만 강조색이다. 위쪽 단추는 다른 창처럼 검정으로 둔다.
-            .tint(ReelBrand.accent)
+            .tint(vibe?.ink ?? ReelBrand.accent)
             .navigationTitle(tr("신고하기"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("취소")) { dismiss() }.disabled(isBusy) }
+                ToolbarItem(placement: .cancellationAction) { VibeBarButton(tr("취소")) { dismiss() }.disabled(isBusy) }
                 ToolbarItem(placement: .confirmationAction) {
-                    if isBusy { ProgressView() } else { Button(tr("보내기"), action: send).disabled(person == nil || reason == nil) }
+                    if isBusy { ProgressView() } else { VibeBarButton(tr("보내기"), action: send).disabled(person == nil || reason == nil) }
                 }
             }
             .interactiveDismissDisabled(isBusy)
@@ -533,15 +557,16 @@ struct ReportSheet: View {
     }
 }
 
-/// 차단하는 창. 차단하면 서로 다시 후보로 만나지 않고, 지금 방에서도 나간다.
+/// 차단하는 창. 차단하면 서로 둘러보기에 다시 나오지 않고, 지금 방에서도 나간다.
 struct BlockSheet: View {
     let people: [MatchPerson]
-    /// 차단하면 약속도 취소된다. 맡긴 크레딧이 어떻게 되는지 한 문장(맡긴 것이 없으면 비어 있다).
+    /// 차단하면 약속도 취소된다. 맡긴 1만 원이 어떻게 되는지 한 문장(취소할 약속이 없으면 비어 있다).
     let refundText: String
     /// 차단한 뒤. 방에서 나가는 일을 맡는다.
     let onBlocked: () -> Void
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.vibe) private var vibe
     @State private var asking: MatchPerson?
     @State private var isBusy = false
     @State private var warning: String?
@@ -558,7 +583,7 @@ struct BlockSheet: View {
                                 TeamFace(photo: person.photo, size: 36)
                                 Text(person.name).foregroundStyle(.primary)
                                 Spacer()
-                                Text(tr("차단")).foregroundStyle(.red)
+                                Text(tr("차단")).fontWeight(vibe == nil ? .regular : .bold).foregroundStyle(vibe?.ink ?? .red)
                             }
                         }
                         .disabled(isBusy)
@@ -566,13 +591,15 @@ struct BlockSheet: View {
                 } footer: {
                     Text(warning ?? [tr("차단하면 서로 다시 만나지 않아요. 지금 방에서도 팀원과 함께 나가요. 상대에게 알리지 않아요."), refundText]
                         .filter { !$0.isEmpty }.joined(separator: "\n"))
-                        .foregroundStyle(warning == nil ? Color.secondary : ReelBrand.warning)
+                        .foregroundStyle(vibe != nil ? .white : warning == nil ? Color.secondary : ReelBrand.warning)
                 }
+                .listRowBackground(vibe?.row)
             }
+            .modifier(VibeList())
             .navigationTitle(tr("차단하기"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("닫기")) { dismiss() }.disabled(isBusy) }
+                ToolbarItem(placement: .cancellationAction) { VibeBarButton(tr("닫기")) { dismiss() }.disabled(isBusy) }
             }
             .interactiveDismissDisabled(isBusy)
             .announcesWarning(warning)
@@ -594,7 +621,7 @@ struct BlockSheet: View {
             do {
                 try await store.meet.block(person: person.id)
                 isBusy = false
-                if !store.blocked.contains(where: { $0.id == person.id }) { store.blocked.append(person) }
+                store.block(person)
                 Haptic.success()
                 dismiss()
                 onBlocked()

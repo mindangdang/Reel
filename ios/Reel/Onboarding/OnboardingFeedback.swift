@@ -8,16 +8,17 @@ func tr(_ key: String.LocalizationValue) -> String { String(localized: key, tabl
 struct GlassCheck: View {
     var size: CGFloat = 56
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.vibe) private var vibe
     @State private var isShown = false
     @State private var drawn: CGFloat = 0
 
     var body: some View {
         CheckStroke()
             .trim(from: 0, to: drawn)
-            .stroke(.white, style: StrokeStyle(lineWidth: size * 0.08, lineCap: .round, lineJoin: .round))
+            .stroke(vibe?.deep ?? .white, style: StrokeStyle(lineWidth: size * 0.08, lineCap: .round, lineJoin: .round))
             .frame(width: size * 0.38, height: size * 0.28)
             .frame(width: size, height: size)
-            .background(ReelBrand.accent, in: Circle())
+            .background(vibe?.ink ?? ReelBrand.accent, in: Circle())
             .overlay { Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1) }
             .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
             .scaleEffect(isShown ? 1 : 0.8)

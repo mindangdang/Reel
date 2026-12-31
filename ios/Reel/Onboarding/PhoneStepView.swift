@@ -70,41 +70,63 @@ struct PhoneStepView: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        OnboardingPage(
+        VibePage(
             title: tr("전화번호를 알려 주세요"),
-            subtitle: message ?? tr("가입 확인에만 써요. 상대에게는 보이지 않아요."),
+            caption: message ?? tr("가입 확인에만 써요. 상대에게는 보이지 않아요."),
             isWarning: message != nil,
-            progress: model.progress(.phone)
-        ) {
-            VStack(spacing: 22) {
-                countryPicker
-                OnboardingInput(placeholder: model.country.pattern, text: $number, isFocused: $isFocused)
-                    .onChange(of: number) { _, new in
-                        // 보내는 중에는 번호를 바꾸지 못한다. 보낸 번호와 다음 화면에 적힌 번호가 달라지지 않게.
-                        guard !isSending else { number = model.country.format(model.phone); return }
-                        let digits = model.country.digits(from: new)
-                        if digits != model.phone { message = nil }
-                        model.phone = digits
-                        number = model.country.format(digits)
-                    }
-                    .keyboardType(.numberPad)
-                    .textContentType(.telephoneNumber)
-                    .accessibilityLabel(tr("전화번호"))
-            }
-        } footer: {
-            OnboardingPrimaryButton(
+            primary: VibeButton(
                 title: tr("다음"),
-                isBusy: isSending,
                 isReady: model.country.isValid(model.phone),
+                isBusy: isSending,
                 onNotReady: {
                     message = model.phone.count < model.country.digitCount ? tr("숫자 \(model.country.digitCount)개가 다 있어야 해요") : tr("010으로 시작하는 번호를 적어 주세요")
                 },
                 demo: model.demoChoices([("문자 보내기 실패", .failed)]) { send() }
-            ) { send() }
+            ) { send() },
+            progress: model.progress(.phone),
+            back: VibeBack(isHidden: isSending)
+        ) {
+            VStack(spacing: 12) {
+                countryPicker.rise(0.1, distance: 36)
+                ZStack {
+                    TextField("", text: Binding(get: { number }, set: { number = $0; take($0) }))
+                        .focused($isFocused)
+                        .modifier(Unseen())
+                        .onChange(of: number) { _, new in take(new) }
+                        .keyboardType(.numberPad)
+                        .textContentType(.telephoneNumber)
+                        .accessibilityLabel(tr("전화번호"))
+                    // 적은 번호가 화면을 채우는 큰 숫자가 된다.
+                    BigDigits(rows: rows, next: model.phone.count < model.country.digitCount ? model.phone.count : nil)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { isFocused = true }
+                .frame(minHeight: 180, maxHeight: .infinity)
+            }
         }
-        .onboardingBackHidden(isSending)
         .onAppear { number = model.country.format(model.phone) }
         .onboardingFocus($isFocused)
+    }
+
+    /// 적은 글자를 받아들인다. 글자가 몰려 들어오면 onChange가 몇 개를 건너뛰므로 입력칸이 바로 부른다.
+    private func take(_ new: String) {
+        // 보내는 중에는 번호를 바꾸지 못한다. 보낸 번호와 다음 화면에 적힌 번호가 달라지지 않게.
+        let digits = isSending ? model.phone : model.country.digits(from: new)
+        if digits != model.phone { message = nil; model.phone = digits }
+        let shown = model.country.format(digits)
+        if shown != number { number = shown }
+    }
+
+    /// 나라마다 끊어 읽는 자리에서 줄을 나눈다 (010 / 1234 / 5678).
+    private var rows: [[(text: String, isOn: Bool)]] {
+        let typed = model.phone.map(String.init)
+        var index = 0
+        return model.country.pattern.split(separator: "-").map { part in
+            part.map { mark in
+                defer { index += 1 }
+                return index < typed.count ? (typed[index], true) : (String(mark), false)
+            }
+        }
     }
 
     private var countryPicker: some View {
@@ -124,9 +146,9 @@ struct PhoneStepView: View {
             HStack(spacing: 8) {
                 Text(model.country.flag)
                 Text(model.country.code).font(.headline)
-                Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(ReelBrand.accent)
+                Image(systemName: "chevron.down").font(.footnote.weight(.bold))
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(.white)
             .padding(.horizontal, 18)
             .frame(minHeight: 46)
             .contentShape(Capsule())
@@ -165,45 +187,67 @@ struct CodeStepView: View {
     @State private var isChecking = false
     @State private var message: String?
     @State private var hasResent = false
+    @State private var shake: CGFloat = 0
     @FocusState private var isFocused: Bool
 
     /// 인증번호 자릿수. 서버가 보내는 문자와 같아야 한다 (여섯 자리로 확정, 2026-12-20 민준님 명세 D-05에 맞춤).
     private let length = 6
 
     var body: some View {
-        OnboardingPage(
+        VibePage(
             title: tr("문자로 온 숫자 6개를 적어요"),
-            subtitle: message ?? (hasResent ? tr("문자를 다시 보냈어요!") + "\n" : "") + tr("\(model.country.format(model.phone)) 번호로 보냈어요"),
+            caption: message ?? (hasResent ? tr("문자를 다시 보냈어요!") + "\n" : "") + tr("\(model.country.format(model.phone)) 번호로 보냈어요"),
             isWarning: message != nil,
-            progress: model.progress(.code)
-        ) {
-            VStack(spacing: 22) {
-                resendButton
-                OnboardingInput(placeholder: "000000", text: $code, tracking: 1, isFocused: $isFocused)
-                .onChange(of: code) { _, new in
-                    // 여섯 자리를 넘기거나 확인하는 동안 친 글자는 바로 지운다.
-                    let next = isChecking ? accepted : String(new.plainDigits.prefix(length))
-                    if next != new { code = next }
-                    guard next != accepted else { return }
-                    accepted = next
-                    if !next.isEmpty { message = nil }
-                    // 여섯 자리가 차면 버튼을 누르지 않아도 확인한다.
-                    if next.count == length { check() }
-                }
-                .keyboardType(.numberPad)
-                .textContentType(.oneTimeCode)
-                .accessibilityLabel(tr("인증번호 여섯 자리"))
-            }
-        } footer: {
-            OnboardingPrimaryButton(
+            primary: VibeButton(
                 title: tr("확인하기"),
-                isBusy: isChecking,
                 isReady: accepted.count == length,
+                isBusy: isChecking,
                 onNotReady: { message = tr("숫자 여섯 개가 다 있어야 해요") }
-            ) { check() }
+            ) { check() },
+            progress: model.progress(.code),
+            back: VibeBack(isHidden: isChecking)
+        ) {
+            VStack(spacing: 12) {
+                ZStack {
+                    TextField("", text: Binding(get: { code }, set: { code = $0; take($0) }))
+                        .focused($isFocused)
+                        .modifier(Unseen())
+                        .onChange(of: code) { _, new in take(new) }
+                        .keyboardType(.numberPad)
+                        .textContentType(.oneTimeCode)
+                        .accessibilityLabel(tr("인증번호 여섯 자리"))
+                    BigDigits(rows: [Array(cells.prefix(3)), Array(cells.suffix(3))], next: accepted.count < length ? accepted.count : nil)
+                        .modifier(ProfileSetupNextButtonShakeEffect(animatableData: shake))
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { isFocused = true }
+                .frame(minHeight: 160, maxHeight: .infinity)
+                resendButton.rise(1, distance: 36)
+            }
         }
-        .onboardingBackHidden(isChecking)
         .onboardingFocus($isFocused)
+        .onAppear {
+            guard let done = model.checkedCode, done.phone == model.phone else { return }
+            accepted = done.code
+            code = done.code
+        }
+    }
+
+    /// 적은 글자를 받아들인다. 글자가 한순간에 몰려 들어오면 onChange가 하나를 건너뛰어 마지막 숫자를 놓치므로 입력칸이 바로 부른다.
+    private func take(_ new: String) {
+        // 여섯 자리를 넘기거나 확인하는 동안 친 글자는 바로 지운다.
+        let next = isChecking ? accepted : String(new.plainDigits.prefix(length))
+        if next != code { code = next }
+        guard next != accepted else { return }
+        accepted = next
+        if !next.isEmpty { message = nil }
+        // 여섯 자리가 차면 버튼을 누르지 않아도 확인한다.
+        if next.count == length { check() }
+    }
+
+    private var cells: [(text: String, isOn: Bool)] {
+        let typed = accepted.map(String.init)
+        return (0..<length).map { $0 < typed.count ? (typed[$0], true) : ("0", false) }
     }
 
     private var resendButton: some View {
@@ -225,7 +269,7 @@ struct CodeStepView: View {
                 Text(left > 0 ? tr("\(left)초 뒤 다시 받기") : tr("문자 다시 받기"))
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(left > 0 ? .secondary : .primary)
+                    .foregroundStyle(.white.opacity(left > 0 ? 0.8 : 1))
                     .padding(.horizontal, 18)
                     .frame(minHeight: 46)
                     .contentShape(Capsule())
@@ -238,18 +282,21 @@ struct CodeStepView: View {
 
     private func check() {
         guard !isChecking, accepted.count == length else { return }
+        if let done = model.checkedCode, done == (model.phone, accepted) { model.advance(from: .code); return }
         // 작업을 만들기 전에 켠다. 자동 확인과 버튼이 같은 순간에 겹쳐도 한 번만 확인한다.
         isChecking = true
-        let sent = accepted
+        let sent = accepted, phone = model.phone
         Task {
             do {
-                try await model.service.checkCode(sent, for: model.country.format(model.phone))
+                try await model.service.checkCode(sent, for: model.country.format(phone))
                 isChecking = false
+                model.checkedCode = (phone, sent)
                 Haptic.success()
                 model.advance(from: .code)
             } catch {
                 isChecking = false
                 Haptic.warning()
+                withAnimation(.linear(duration: 0.42)) { shake += 1 }
                 code = ""
                 let failure = error.onboardingFailure
                 message = failure == .wrongCode ? tr("숫자가 달라요. 문자를 다시 봐 주세요.") : failure.message
@@ -268,28 +315,42 @@ struct BirthStepView: View {
     /// 날짜를 한 번이라도 골라야 넘어간다. 미리 놓인 날짜 그대로 "다음"만 눌러 지나가지 않게 한다.
     @State private var didPick = false
     @State private var asksToPick = false
+    @Environment(\.vibe) private var vibe
+
+    private var rows: [[(text: String, isOn: Bool)]] {
+        let day = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        let parts = [String(day.year ?? 2000), String(format: "%02d%02d", day.month ?? 1, day.day ?? 1)]
+        return parts.map { part in part.map { (String($0), didPick) } }
+    }
 
     var body: some View {
-        OnboardingPage(
+        VibePage(
             title: tr("생일을 알려 주세요"),
-            subtitle: isUnderage ? tr("Reel은 만 19세부터 쓸 수 있어요.") : asksToPick ? tr("생일을 골라 주세요.") : tr("상대에게는 나이만 보여요."),
+            caption: isUnderage ? tr("Reel은 만 19세부터 쓸 수 있어요.") : asksToPick ? tr("생일을 골라 주세요.") : tr("상대에게는 나이만 보여요."),
             isWarning: isUnderage || asksToPick,
-            progress: model.progress(.birth)
-        ) {
-            DatePicker("", selection: $date, in: ...Date.now, displayedComponents: .date)
-                .datePickerStyle(.wheel)
-                .labelsHidden()
-                .frame(maxWidth: 340)
-                .onChange(of: date) { isUnderage = false; asksToPick = false; didPick = true }
-                .accessibilityLabel(tr("생일"))
-        } footer: {
-            OnboardingPrimaryButton(title: tr("다음"), isReady: didPick, onNotReady: { asksToPick = true }) {
+            primary: VibeButton(title: tr("다음"), isReady: didPick, onNotReady: { asksToPick = true }) {
                 if model.setBirth(date) {
                     model.advance(from: .birth)
                 } else {
                     Haptic.warning()
                     withAnimation(.rState) { isUnderage = true }
                 }
+            },
+            progress: model.progress(.birth)
+        ) {
+            VStack(spacing: 14) {
+                // 바퀴를 돌리면 고른 날짜가 큰 숫자로 바뀐다. 아직 고르지 않은 날짜는 옅다.
+                BigDigits(rows: rows).frame(minHeight: 220, maxHeight: .infinity)
+                DatePicker("", selection: $date, in: ...Date.now, displayedComponents: .date)
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 196)
+                    .background((vibe ?? .violet).well, in: RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
+                    .onChange(of: date) { isUnderage = false; asksToPick = false; didPick = true }
+                    .accessibilityLabel(tr("생일"))
+                    .rise(1, distance: 92)
             }
         }
         .onAppear { if let saved = model.birthDate { date = saved; didPick = true } }

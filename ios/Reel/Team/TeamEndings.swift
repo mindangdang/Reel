@@ -61,7 +61,7 @@ struct TeamEnding: Equatable {
     /// 주 버튼
     var inviteTitle: String { reason == .sentExpired ? tr("다시 초대하기") : tr("친구 초대하기") }
 
-    /// 홈 목록 한 줄의 상태
+    /// 왼쪽 위 얼굴의 메뉴와 "나" 화면에서 이 자리를 말하는 한마디
     var rowStatus: String {
         switch reason {
         case .inviteClosed, .inviteCancelled, .inviteExpired: tr("초대가 끝났어요")
@@ -83,48 +83,48 @@ extension InviteEnd {
     }
 }
 
-/// 초대나 팀이 끝났을 때 보는 화면. 붙어 있던 두 얼굴이 물방울이 갈라지듯 조용히 떨어지고, 상대 얼굴은 색이 빠진다.
-/// 반짝이·고리 같은 장식은 쓰지 않는다. 동작 줄이기를 켜면 처음부터 떨어진 모습이다.
+/// 초대나 팀이 끝났을 때 보는 화면. 큰 낱말 아래에 친구의 칸이 있고, 천천히 색이 빠지며 물러난다.
+/// 반짝이·고리 같은 장식은 쓰지 않는다. 동작 줄이기를 켜면 처음부터 물러난 모습이다.
 struct TeamEndedView: View {
     let ending: TeamEnding
     let me: UIImage?
-    /// "확인": 이 자리를 목록에서 지우고 홈으로 간다.
+    /// "확인": 이 자리를 지운다.
     let onClose: () -> Void
     /// 이 자리를 비우고 친구 고르기로 간다.
     let onInvite: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var calm
     @State private var isApart = false
 
     var body: some View {
         TeamPage(title: ending.title, subtitle: ending.detail) {
-            // 처음에는 두 유리가 바짝 붙어 하나로 이어져 보이고(사진은 겹치지 않는다, 2026-12-20 사용자 규칙), 떨어지며 갈라진다.
-            GlassGroup(spacing: 24) {
-                HStack(spacing: isApart ? 40 : 2) {
-                    TeamFace(photo: me, size: 104).padding(7).onboardingGlass(in: Circle())
-                    // 내가 보낸 초대가 끝났으면 누구 한 사람이 아니라 빈자리로 보인다.
-                    TeamFace(photo: ending.reason == .sentExpired ? nil : ending.photo, size: 104)
-                        .saturation(isApart ? 0 : 1)
-                        .opacity(isApart ? 0.5 : 1)
-                        .padding(7)
-                        .onboardingGlass(in: Circle())
+            GeometryReader { proxy in
+                let hasFriend = ending.reason != .sentExpired && !ending.name.isEmpty
+                let frames = Letters.frames(count: 2, weights: hasFriend ? isApart ? [1, 1.25] : [0.7, 1.7] : [1, 0.001], axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
+                ZStack(alignment: .topLeading) {
+                    Letters(word: poster("다음에"), axis: .horizontal)
+                        .frame(width: frames[0].width, height: min(frames[0].height, 360))
+                    if hasFriend {
+                        PersonTile(name: ending.name, photo: ending.photo)
+                            .saturation(isApart ? 0 : 1)
+                            .opacity(isApart ? 0.45 : 1)
+                            .frame(width: frames[1].width, height: frames[1].height)
+                            .rise(0.6, distance: 92)
+                            .offset(y: frames[1].minY)
+                    }
                 }
             }
+            .frame(minHeight: 300, maxHeight: .infinity)
             .accessibilityHidden(true)
         } footer: {
             OnboardingButtonPair {
                 Button(action: onClose) { OnboardingSecondaryLabel(title: tr("확인")) }
                     .onboardingSecondaryButton()
-                    .accessibilityHint(tr("목록에서 지우고 홈으로 가요"))
                 OnboardingPrimaryButton(title: ending.inviteTitle, showsArrow: false, action: onInvite)
             }
         }
         .onAppear {
             guard !isApart else { return }
-            if reduceMotion {
-                isApart = true
-            } else {
-                withAnimation(.smooth(duration: 1.1).delay(0.35)) { isApart = true }
-            }
+            withAnimation(calm ? nil : .timingCurve(0.45, 0, 0.2, 1, duration: 1.8).delay(0.9)) { isApart = true }
         }
     }
 }

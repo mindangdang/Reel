@@ -87,11 +87,11 @@ struct LocalOnboardingRoot: View {
         case .step(.region):
             region
         case .step(.nickname):
-            NicknameStepView()
+            VibeStage(id: "nickname", tone: .blue) { NicknameStepView() }
         case .step(.bio):
-            BioStepView()
+            VibeStage(id: "bio", tone: .violet) { BioStepView() }
         case .step(.interests):
-            InterestsStepView()
+            VibeStage(id: "interests", tone: .green) { InterestsStepView() }
         case .step(.face):
             photos
         case .demographics:

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 채팅방의 선 그림.
 enum ChatGlyph: CaseIterable {
-    /// 뒤로(홈)
+    /// 뒤로
     case back
     /// 약속
     case calendar

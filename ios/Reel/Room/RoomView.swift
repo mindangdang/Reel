@@ -4,17 +4,19 @@ import SwiftUI
 
 // 두 팀 네 명의 방 (2026-12-20, 민준님 명세 2.3의 5번).
 // 2026-12-22 인스타그램 DM 형식으로 다시 짰다 (사용자: "지금 채팅방 디자인은 완전히 변경해 답답해. 인스타그램 DM형식으로", 캡처에 주석으로 짚은 곳을 반영).
-//   위(떠 있는 유리): 뒤로(홈) · 가운데에 동그란 사진과 그 아래 이름 알약(누르면 방 정보: 멤버·테마·신고·차단·나가기) ·
+//   위(떠 있는 유리): 뒤로(만나기로 한 팀 화면, MeetingView) · 가운데에 동그란 사진과 그 아래 이름 알약(누르면 방 정보: 멤버·테마·신고·차단·나가기) ·
 //                    오른쪽 캡슐에 우리 용도의 단추 둘(약속, 오늘의 일상). 인스타그램의 전화·태그 자리다.
 //   약속(날짜·시간·동네)은 방이 열릴 때 이미 잡혀 있고 여기서는 뭐 할지만 고른다(RoomPlanViews.swift). 만나는 날에만 머리줄 아래에 약속 막대가 나온다.
 //   가운데: 대화. 맨 위에는 인스타그램 DM의 첫 화면처럼 상대 팀(사진·이름·짧은 글·단추 둘·안내 한마디)이 있고(ChatIntro.swift), 그 아래는 모두 말풍선이다.
 //          보낸 말은 오른쪽 그러데이션, 받은 말은 왼쪽 회색과 얼굴. 같은 사람이 잇달아 보낸 말은 한 묶음이고, 시간이 벌어지면 가운데에 날짜·시각.
-//   아래: 메시지 앱과 같은 입력창(더하기 · 글칸 · 음성, ChatComposer.swift). 닫힌 방이면 입력창 대신 "방 닫기".
+//   아래: 메시지 앱과 같은 입력창(더하기 · 글칸 · 음성, ChatComposer.swift). 닫힌 방이면 입력창 대신 "다음 팀 만나기".
 //         보내는 일은 ChatOutbox.swift(방마다 하나씩 앱이 들고 있는 보내기함), 사진과 음성은 ChatMedia.swift.
 //   위아래 유리(ChatGlass.swift)의 뒤는 덮지 않는다. 대화가 그 뒤로 비치며 점점 흐려진다(ChatEdge.swift).
 // 테마(말풍선 색·바탕)는 ChatTheme.swift. 방의 값은 AppStore.match.room에 있고, 서버 일은 AppStore.meet(MeetService)이 맡는다.
 
 struct RoomView: View {
+    /// 뒤로 단추를 눌렀을 때
+    let onBack: () -> Void
     /// 만남을 마치고 방을 닫았거나 방에서 나갔을 때
     let onClosed: () -> Void
     @Environment(AppStore.self) private var store
@@ -77,6 +79,7 @@ struct RoomView: View {
                         .ignoresSafeArea(.keyboard)
                 }
                 .coordinateSpace(.named(ChatTheme.space))
+                .modifier(EdgeBack(action: isLeaving ? nil : onBack))
                 .modifier(RoomPlanSync(room: room))
                 .task(id: room.id) { await watchMessages(room.id) }
                 .onChange(of: room.id) {
@@ -92,7 +95,7 @@ struct RoomView: View {
                     player.stop()
                 }
                 .sheet(item: $sheet, onDismiss: runAfterSheet) { which in
-                    sheetContent(which, room: room).onAppear { isSheetUp = true }
+                    dressed(which, room: room).onAppear { isSheetUp = true }
                 }
                 .photosPicker(isPresented: $showsPhotos, selection: $picked, maxSelectionCount: 10, selectionBehavior: .ordered, matching: .images)
                 .onChange(of: picked) { _, items in
@@ -122,6 +125,8 @@ struct RoomView: View {
                 }
                 // 시트보다 바깥에 둬야 시트 안(약속 시트)도 방의 테마를 받는다.
                 .environment(\.chatTheme, theme)
+                // 방에서 여는 창과 부품도 방의 색을 따른다.
+                .environment(\.vibe, theme.tone)
         }
     }
 
@@ -176,8 +181,8 @@ struct RoomView: View {
     }
 
     private var backButton: some View {
-        // 나가는 중에 다른 팀으로 옮기면, 응답이 왔을 때 옮겨 간 팀의 진행을 지우게 된다. 그동안은 홈으로 가지 않는다.
-        Button { if !isLeaving { store.showsHome = true } } label: {
+        // 나가는 중에 다른 팀으로 옮기면, 응답이 왔을 때 옮겨 간 팀의 진행을 지우게 된다. 그동안은 나가지 않는다.
+        Button { if !isLeaving { onBack() } } label: {
             ChatIcon(.back)
                 .foregroundStyle(Color.chatInk)
                 .frame(width: 44, height: 44)
@@ -185,9 +190,8 @@ struct RoomView: View {
                 .modifier(ChatGlass(shape: Circle()))
         }
         .buttonStyle(TapStyle())
-        .accessibilityLabel(tr("홈"))
-        .accessibilityHint(tr("내 팀 목록과 내 정보를 봐요"))
-        .accessibilityShowsLargeContentViewer { Label(tr("홈"), systemImage: "chevron.left") }
+        .accessibilityLabel(tr("뒤로"))
+        .accessibilityShowsLargeContentViewer { Label(tr("뒤로"), systemImage: "chevron.left") }
     }
 
     /// 가운데: 상대 팀의 동그라미와, 그 아래에 6pt 겹쳐 붙은 이름 알약. 누르면 방 정보가 열린다.
@@ -428,18 +432,18 @@ struct RoomView: View {
         }
     }
 
-    /// 닫힌 방: 입력칸 대신 닫힌 까닭(과 맡긴 크레딧을 돌려받는다는 말)과 "방 닫기".
+    /// 닫힌 방: 입력칸 대신 닫힌 까닭(과 맡긴 1만 원을 돌려받는다는 말)과 방을 정리하고 다음으로 가는 단추. 팀도 이미 끝났으면 다음 팀을 만날 수 없으니 "방 닫기"라고 한다.
     private func closedBar(_ room: MeetRoom) -> some View {
         VStack(spacing: 10) {
             // 글만 띄우면 뒤로 지나가는 대화와 겹쳐 읽히지 않아서(독립 리뷰, 2026-12-22) 머리줄과 같은 유리에 담는다.
-            Text([status(room), store.heldCredits > 0 ? tr("맡긴 크레딧 \(store.heldCredits)은 돌려받아요.") : ""].filter { !$0.isEmpty }.joined(separator: "\n"))
+            Text([status(room), room.isMeetingDone ? "" : tr("맡긴 1만 원은 전액 돌려받아요.")].filter { !$0.isEmpty }.joined(separator: "\n"))
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Color.chatInk)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 9)
                 .modifier(ChatGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous), isInteractive: false, endLine: 0.09))
-            OnboardingPrimaryButton(title: tr("방 닫기"), isWide: true) {
+            OnboardingPrimaryButton(title: store.ending == nil ? tr("다음 팀 만나기") : tr("방 닫기"), isWide: true) {
                 store.releaseCredits(of: store.activeID)
                 finish()
             }
@@ -573,10 +577,19 @@ struct RoomView: View {
     }
 
     @ViewBuilder
+    private func dressed(_ which: RoomSheet, room: MeetRoom) -> some View {
+        switch which {
+        // 스스로 색을 입히는 창들이다. 두 번 입히면 색이 또 돌아간다.
+        case .team, .profile, .guidelines: sheetContent(which, room: room)
+        default: sheetContent(which, room: room).modifier(VibeSheet())
+        }
+    }
+
+    @ViewBuilder
     private func sheetContent(_ which: RoomSheet, room: MeetRoom) -> some View {
         switch which {
         case .info:
-            RoomInfoSheet(room: room, held: store.heldCredits, mine: store.activeSlot, me: store.me.photo, theme: themeBinding(room),
+            RoomInfoSheet(room: room, mine: store.activeSlot, me: store.me.photo, theme: themeBinding(room),
                           onProfile: { present(.profile($0)) },
                           onTeam: { present(.team) },
                           onReport: { present(.report) },
@@ -600,7 +613,7 @@ struct RoomView: View {
             ReportSheet(people: room.other.members)
         case .block:
             // 차단하면 시트가 스스로 닫힌다. 다 닫힌 뒤에 방에서 나간다.
-            BlockSheet(people: room.other.members, refundText: room.closed == nil && store.heldCredits > 0 ? room.plan.refundText(held: store.heldCredits) : "") {
+            BlockSheet(people: room.other.members, refundText: room.refundText ?? "") {
                 afterSheet = .leave
             }
         case .team:
@@ -1091,7 +1104,7 @@ private struct RoomThemeSheet: View {
         NavigationStack {
             ChatThemePicker(theme: $theme) { height = max($0.rounded(.up), 300) }
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button(tr("완료")) { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { VibeBarButton(tr("완료")) { dismiss() } }
                 }
         }
         .presentationDetents([.height(height)])
@@ -1112,7 +1125,7 @@ private struct RoomMomentsSheet: View {
             .navigationTitle(tr("오늘의 일상"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(tr("완료")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { VibeBarButton(tr("완료")) { dismiss() } }
             }
         }
     }
@@ -1125,6 +1138,7 @@ private struct RoomMomentsView: View {
     let room: MeetRoom
     let people: [String: RoomPerson]
     @Environment(AppStore.self) private var store
+    @Environment(\.vibe) private var vibe
     @State private var picked: PhotosPickerItem?
     @State private var warning: String?
 
@@ -1132,17 +1146,30 @@ private struct RoomMomentsView: View {
     private var didPost: Bool { room.moments.contains { $0.person == MeetRoom.me } }
 
     var body: some View {
+        // 네 칸이 창을 꽉 채운다. 글자를 아주 크게 키운 사람에게만 아래로 넘어간다.
+        GeometryReader { proxy in scroll(proxy.size.height) }
+    }
+
+    private func scroll(_ height: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: 16) {
                 OnboardingCaption(text: warning ?? (didPost ? tr("오늘의 일상이에요. 내일 또 올릴 수 있어요.") : tr("오늘 사진을 한 장 올리면\n다른 사람의 오늘도 볼 수 있어요.")),
                                   isWarning: warning != nil)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    ForEach(room.everyone, id: \.self) { id in
-                        tile(for: id)
+                if vibe == nil {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                        ForEach(room.everyone, id: \.self) { tile(for: $0).aspectRatio(0.82, contentMode: .fit) }
+                    }
+                } else {
+                    let rows = stride(from: 0, to: room.everyone.count, by: 2).map { Array(room.everyone[$0..<min($0 + 2, room.everyone.count)]) }
+                    VStack(spacing: VibePageMetrics.gap) {
+                        ForEach(rows, id: \.self) { row in
+                            HStack(spacing: VibePageMetrics.gap) { ForEach(row, id: \.self) { tile(for: $0).frame(minHeight: 180, maxHeight: .infinity) } }
+                        }
                     }
                 }
             }
             .padding(16)
+            .frame(minHeight: height)
         }
         .scrollIndicators(.hidden)
         .announcesWarning(warning)
@@ -1155,8 +1182,8 @@ private struct RoomMomentsView: View {
     @ViewBuilder
     private func tile(for id: String) -> some View {
         let moment = room.moments.first { $0.person == id }
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        let name = id == MeetRoom.me ? tr("나") : people[id]?.name ?? ""
+        let shape = RoundedRectangle(cornerRadius: vibe == nil ? 24 : VibePageMetrics.corner, style: .continuous)
+        let name = id == MeetRoom.me ? tr("나 (사람)") : people[id]?.name ?? ""
         ZStack(alignment: .bottomLeading) {
             if let photo = moment?.photo {
                 // 사진 위의 이름은 흰 글씨라서, 밝은 사진에서도 읽히게 아래쪽만 어둡게 한다(검은 글씨는 어두운 사진에서 보이지 않았다).
@@ -1164,19 +1191,22 @@ private struct RoomMomentsView: View {
                     .overlay { LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: UnitPoint(x: 0.5, y: 0.6), endPoint: .bottom) }
             } else {
                 // 방 안의 차례로 색을 정한다(두 칸씩 건너 네 색이 뚜렷이 다르게). hashValue는 앱을 켤 때마다 달라져서 같은 사람의 색이 매번 바뀌었다.
-                PersonPalette.color(at: (room.everyone.firstIndex(of: id) ?? 0) * 2).opacity(moment == nil ? 0.1 : 0.28)
+                if let vibe { id == MeetRoom.me ? vibe.ink : vibe.well } else { PersonPalette.color(at: (room.everyone.firstIndex(of: id) ?? 0) * 2).opacity(moment == nil ? 0.1 : 0.28) }
             }
             if id == MeetRoom.me, moment == nil {
                 PhotosPicker(selection: $picked, matching: .images) {
                     VStack(spacing: 8) {
-                        if isBusy { ProgressView() } else { Image(systemName: "plus").font(.title2.weight(.semibold)) }
-                        Text(tr("오늘의 사진 올리기")).font(.footnote.weight(.semibold))
+                        if isBusy { ProgressView().tint(vibe?.deep) } else { Image(systemName: "plus").font(vibe == nil ? .title2.weight(.semibold) : .system(size: 42, weight: .bold)) }
+                        Text(tr("오늘의 사진 올리기")).font(vibe == nil ? .footnote.weight(.semibold) : .subheadline.weight(.bold))
                     }
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(vibe.map { AnyShapeStyle($0.deep) } ?? AnyShapeStyle(.primary))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(shape)
                 }
                 .disabled(isBusy)
+            } else if moment == nil, vibe != nil {
+                // 아직 사진이 없는 사람은 이름이 칸을 채운다. 잠겨 있는 동안은 옅다.
+                PersonTile(name: name, photo: nil, isTall: true).opacity(didPost ? 1 : 0.5).accessibilityHidden(true)
             } else if moment == nil {
                 Image(systemName: didPost ? "hourglass" : "lock.fill")
                     .font(.title3.weight(.semibold))
@@ -1185,18 +1215,17 @@ private struct RoomMomentsView: View {
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.footnote.weight(.bold))
+                if vibe == nil || moment != nil { Text(name).font(.footnote.weight(.bold)) }
                 if let caption = moment?.caption, !caption.isEmpty {
                     Text(caption).font(.caption).lineLimit(2)
                 } else if moment == nil, id != MeetRoom.me, didPost {
-                    Text(tr("아직 올리지 않았어요")).font(.caption).foregroundStyle(.secondary)
+                    Text(tr("아직 올리지 않았어요")).font(.caption).opacity(0.85)
                 }
             }
             .foregroundStyle(moment?.photo == nil ? Color.primary : Color.white)
             .padding(12)
             .allowsHitTesting(false)
         }
-        .aspectRatio(0.82, contentMode: .fit)
         .clipShape(shape)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(label(for: id, name: name, moment: moment))

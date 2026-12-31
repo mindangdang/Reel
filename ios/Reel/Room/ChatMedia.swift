@@ -16,12 +16,12 @@ struct ChatPhoto: View {
     let photo: UIImage?
     /// 방 화면의 너비. 사진은 그 60%까지, 240을 넘지 않는다.
     let areaWidth: CGFloat
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.chatTheme) private var theme
 
     var body: some View {
         let width = min(areaWidth * 0.6, 240)
         let ratio = photo.map { min(max($0.size.width / max($0.size.height, 1), 0.7), 1.6) } ?? 1
-        BubbleSkin.received(scheme)
+        theme.tone.well
             .frame(width: width, height: width / ratio)
             .overlay {
                 if let photo { Image(uiImage: photo).resizable().scaledToFill() }

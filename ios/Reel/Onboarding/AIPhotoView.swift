@@ -18,6 +18,7 @@ struct AIPhotoView: View {
 
     @Environment(OnboardingModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.vibe) private var vibe
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phase: Phase = .intro
     @State private var problem: String?
@@ -43,13 +44,13 @@ struct AIPhotoView: View {
                     }
                 }
                 .frame(maxWidth: 480)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, VibePageMetrics.edge)
                 .padding(.top, 8)
                 .padding(.bottom, 24)
                 .frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .background(ReelBrand.background.ignoresSafeArea())
+            .background { Ground(tone: vibe ?? .blue).ignoresSafeArea() }
             .onboardingBottomBar { footer }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -73,18 +74,20 @@ struct AIPhotoView: View {
     // MARK: 안내
 
     private var intro: some View {
-        VStack(spacing: 24) {
-            tile(original, label: nil)
-                .frame(maxWidth: 220)
+        VStack(spacing: 18) {
+            VStack(spacing: VibePageMetrics.gap) {
+                VibePhoto(image: original).frame(height: 236).rise(0.3, distance: 92)
+                Letters(word: "AI" + poster("사진"), axis: .horizontal, isStill: true).frame(height: 88)
+            }
             VStack(alignment: .leading, spacing: 14) {
                 promise("face.smiling", tr("얼굴은 그대로 둬요"))
                 promise("photo.on.rectangle.angled", tr("배경, 조명, 구도, 옷차림 분위기만 바꿔요"))
-                promise("sparkles", tr("사진에 AI로 만들었다는 표시가 붙어요"))
+                promise("checkmark.circle.fill", tr("사진에 AI로 만들었다는 표시가 붙어요"))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
             .padding(.vertical, 18)
-            .onboardingGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .background((vibe ?? .blue).well, in: RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
         }
     }
 
@@ -92,7 +95,7 @@ struct AIPhotoView: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: icon)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(ReelBrand.accent)
+                .foregroundStyle(vibe?.ink ?? ReelBrand.accent)
                 .frame(width: 26)
                 .accessibilityHidden(true)
             Text(text).font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
@@ -102,17 +105,11 @@ struct AIPhotoView: View {
     // MARK: 만드는 중
 
     private var making: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: VibePageMetrics.gap), GridItem(.flexible(), spacing: VibePageMetrics.gap)], spacing: VibePageMetrics.gap) {
             ForEach(0..<4, id: \.self) { index in
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(.primary.opacity(pulse ? 0.12 : 0.05))
+                RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous)
+                    .fill(.white.opacity(pulse ? 0.26 : 0.1))
                     .aspectRatio(3.0 / 4, contentMode: .fit)
-                    .overlay {
-                        Image(systemName: "sparkles")
-                            .font(.title2)
-                            .foregroundStyle(.tertiary)
-                            .symbolEffect(.pulse, isActive: !reduceMotion)
-                    }
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever().delay(Double(index) * 0.15), value: pulse)
             }
         }
@@ -125,7 +122,7 @@ struct AIPhotoView: View {
     private var picker: some View {
         VStack(spacing: 18) {
             // 원본과 나란히
-            HStack(spacing: 10) {
+            HStack(spacing: VibePageMetrics.gap) {
                 tile(original, label: tr("원본"))
                 tile(selected.map { results[$0] } ?? original, label: selected == nil ? tr("원본") : "AI")
                     .id(selected)
@@ -143,7 +140,6 @@ struct AIPhotoView: View {
             if dropped > 0 {
                 Text(tr("\(dropped)장은 얼굴이 달라 보여서 뺐어요."))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
         }
@@ -162,7 +158,7 @@ struct AIPhotoView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(isSelected ? ReelBrand.accent : Color.primary.opacity(0.1), lineWidth: isSelected ? 3 : 1)
+                        .strokeBorder(isSelected ? vibe?.ink ?? ReelBrand.accent : Color.white.opacity(0.18), lineWidth: isSelected ? 3 : 1)
                 }
         }
         .buttonStyle(TapStyle(scale: 0.95, hasHaptic: false))
@@ -172,9 +168,9 @@ struct AIPhotoView: View {
 
     private func tile(_ image: UIImage, label: String?) -> some View {
         Color.clear
-            .aspectRatio(3.0 / 4, contentMode: .fit)
+            .aspectRatio(0.54, contentMode: .fit)
             .overlay { Image(uiImage: image).resizable().scaledToFill() }
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
             .overlay(alignment: .bottomLeading) {
                 if let label {
                     Text(label)

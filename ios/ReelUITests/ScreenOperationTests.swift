@@ -37,14 +37,14 @@ final class ScreenOperationTests: XCTestCase {
     func testDemoEmptyHomeInboxEmptyBackAndInviteEntry() {
         app.launchArguments += ["-home", "YES"]
         app.launch()
-        ui.see("내 팀")
+        ui.see("아직 팀원이 없어요")
         ui.waitExists(id: "foundation-home-new-team")
         ui.shot("20-demo-home-empty", in: self)
 
         ui.tap(id: "foundation-home-inbox")
         ui.see("아직 알림이 없어요")
         ui.shot("21-demo-inbox-empty", in: self)
-        ui.back()
+        ui.tap(label: "완료")
         ui.waitExists(id: "foundation-home-new-team")
 
         // New-team entry reaches the friend picker (demo invite).
@@ -66,7 +66,7 @@ final class ScreenOperationTests: XCTestCase {
         ui.see("알림을 불러오지 못했어요")
         XCTAssertFalse(ui.element(id: "foundation-inbox-empty").exists,
                        "실패를 빈 목록으로 보여 주면 안 된다")
-        ui.back()
+        ui.tap(label: "완료")
         ui.waitExists(id: "foundation-home-new-team")
     }
 
@@ -74,25 +74,30 @@ final class ScreenOperationTests: XCTestCase {
         app.launchArguments += ["-home", "YES", "-teams", "4",
                                 "-endings", "YES"]
         app.launch()
-        ui.see("내 팀")
-        ui.waitExists(id: "foundation-home-team-row")
+        // The matched team opens in its room; back leads home.
+        ui.tap(label: "뒤로")
+        // With two or more teams the avatar is a menu that
+        // switches teams and leads to my profile.
+        ui.tap(label: "팀 바꾸기와 내 정보")
+        XCTAssertTrue(app.buttons["주말 러닝"].waitForExistence(
+            timeout: UITestDriver.patience), "팀이 메뉴에 보여야 한다")
         ui.shot("23-demo-home-teams", in: self)
+        ui.tap(label: "주말 러닝")
 
         ui.tap(id: "foundation-home-inbox")
         ui.waitExists(id: "foundation-inbox-row")
         ui.shot("24-demo-inbox-rows", in: self)
-        ui.back()
+        ui.tap(label: "완료")
 
-        ui.tap(app.tabBars.buttons["나"], "나 탭")
-        ui.see("하늘")
-        ui.tap(app.tabBars.buttons["팀"], "팀 탭")
-        ui.waitExists(id: "foundation-home-team-row")
+        ui.tap(app.tabBars.buttons["탐색"], "탐색 탭")
+        ui.tap(app.tabBars.buttons["내 팀"], "내 팀 탭")
+        ui.waitExists(id: "foundation-home-inbox")
 
-        // Relaunch with the same demo seed recovers the home list.
+        // Relaunch with the same demo seed recovers the same team.
         app.terminate()
         app.launch()
-        ui.see("내 팀")
-        ui.waitExists(id: "foundation-home-team-row")
+        ui.tap(label: "뒤로")
+        ui.waitExists(id: "foundation-home-inbox")
     }
 
     func testDemoRoomSendOnceAndSendButtonDisappears() {
@@ -141,27 +146,28 @@ final class ScreenOperationTests: XCTestCase {
         // Settings without re-prompting (tapping would open the
         // Settings app, so do not tap in that state).
         app.terminate()
-        app.launchArguments += ["-home", "YES"]
+        // The published-plan screen says it will notify me, so it
+        // offers the switch right there while alerts are off.
+        app.launchArguments += ["-teamstage", "ready"]
         app.launch()
+        ui.see("약속이 공개 중이에요")
         let enable = ui.element(id: "foundation-home-alerts-enable")
         guard enable.waitForExistence(timeout: UITestDriver.patience) else {
             throw XCTSkip("Notifications already authorized; denial path unreachable without a reset API")
         }
-        if !enable.label.contains("설정 열기") {
-            ui.tap(id: "foundation-home-alerts-enable")
-            ui.denySystemPrompt()
+        ui.tap(id: "foundation-home-alerts-enable")
+        // Fresh install prompts; an already-denied device opens the
+        // system Settings app instead of re-prompting.
+        guard ui.systemAlert.waitForExistence(timeout: 10) else {
+            app.activate()
+            XCTAssertTrue(enable.waitForExistence(timeout: UITestDriver.patience),
+                          "꺼 둔 동안에는 켜는 길이 남아 있어야 한다")
+            return
         }
-        // Denied state offers Settings instead of re-prompting.
-        // The nudge re-reads the status asynchronously, so wait
-        // for the button itself to switch to the Settings path.
-        let settingsPath = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label CONTAINS %@",
-                                   "설정 열기"),
-            object: enable)
-        XCTAssertEqual(XCTWaiter().wait(for: [settingsPath],
-                                       timeout: UITestDriver.patience),
-                       .completed,
-                       "거절 뒤에는 설정 열기 경로가 보여야 한다")
+        ui.denySystemPrompt()
+        // Denied: the path to turn alerts on must stay visible.
+        XCTAssertTrue(enable.waitForExistence(timeout: UITestDriver.patience),
+                      "거절 뒤에도 켜는 길이 보여야 한다")
         ui.shot("26-demo-alerts-denied", in: self)
     }
 

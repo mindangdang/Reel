@@ -6,12 +6,14 @@ import SwiftUI
 
 struct FaceStepView: View {
     @Environment(OnboardingModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.vibe) private var vibe
     private enum Phase { case ready, review, checking, retake, verified }
 
     @State private var phase: Phase = .ready
     @State private var candidate: UIImage?
-    @State private var ring: CGFloat = 0
+    @State private var showsAlbum = false
+    /// 확인하는 동안 천천히 번갈아 바뀐다.
+    @State private var breath = false
     @State private var pickerItem: PhotosPickerItem?
     @State private var showsCamera = false
     @State private var loadFailed = false
@@ -20,14 +22,34 @@ struct FaceStepView: View {
     @State private var failure: OnboardingFailure?
 
     var body: some View {
-        OnboardingPage(title: title, subtitle: subtitle, progress: model.progress(.face)) {
-            viewfinder
-        } footer: {
-            footer
+        VibePage(
+            title: title,
+            caption: subtitle,
+            primary: primary,
+            secondary: secondary,
+            progress: model.progress(.face),
+            tone: phase == .verified ? .green : nil,
+            back: VibeBack(isHidden: phase == .checking)
+        ) {
+            VStack(spacing: VibePageMetrics.gap) {
+                viewfinder.frame(minHeight: 260, maxHeight: .infinity).rise(0.25, distance: 92)
+            }
         }
-        .onboardingBackHidden(phase == .checking)
+        .modifier(Breathing(isOn: phase == .checking, phase: $breath))
+        .photosPicker(isPresented: $showsAlbum, selection: $pickerItem, matching: .images)
+        // 본인 확인을 통과한 사진으로만 만든다. 고른 결과가 프로필 사진이 되고, 원본은 확인용으로 남는다.
+        .sheet(isPresented: $showsAI) {
+            if let original = model.verifiedPhoto {
+                AIPhotoView(original: original) { picked in
+                    model.photo = picked ?? original
+                    model.photoIsAI = picked != nil
+                    withAnimation(.rState) { candidate = picked ?? original }
+                }
+                .modifier(VibeSheet())
+            }
+        }
         .onAppear {
-            if model.isFaceVerified { candidate = model.photo; ring = 1; phase = .verified }
+            if model.isFaceVerified { candidate = model.photo; phase = .verified }
         }
         .task(id: pickerItem) { await loadPicked() }
         .fullScreenCover(isPresented: $showsCamera) {
@@ -67,83 +89,55 @@ struct FaceStepView: View {
         case .review: tr("얼굴 전체가 밝고\n또렷하게 보여야 해요.")
         case .checking: tr("잠깐이면 돼요.\n화면을 그대로 두세요.")
         case .retake: failure == .notConnected ? OnboardingFailure.notConnected.message : tr("얼굴이 잘 보이지 않아요.\n밝은 곳에서 정면을 봐 주세요.")
-        case .verified: tr("상대 팀에게는\n동의한 뒤에만 보여요.")
+        case .verified: tr("약속을 공개하면\n다른 팀에게 보여요.")
         }
     }
 
-    // MARK: 둥근 화면과 눈금 고리
+    // MARK: 사진 칸
 
+    /// 넓은 사진 칸. 사진이 없으면 큰 글자가 자리를 채운다. 누르면 단추와 같은 일을 한다.
     private var viewfinder: some View {
         ZStack {
-            TickRing().stroke(.primary.opacity(0.18), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-            // 눈금은 색 없이 바탕과 반대되는 밝기 하나로 찬다 (2026-12-20 사용자 요청: 무지개색 대신 무채색).
-            TickRing(amount: ring).stroke(.primary, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-
-            Group {
-                if let candidate {
-                    Image(uiImage: candidate).resizable().scaledToFill()
-                } else {
-                    Color.primary.opacity(0.06).overlay(alignment: .bottom) {
-                        Image(systemName: "person.fill")
-                            .resizable()
-                            .scaledToFit()
-                            .foregroundStyle(.primary.opacity(0.16))
-                            .frame(width: 178)
-                            .offset(y: 14)
+            if let candidate {
+                VibePhoto(image: candidate)
+                    .overlay {
+                        // 확인하는 동안 사진이 바탕색에 아주 옅게 잠겼다 떠오른다.
+                        RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous).fill((vibe ?? .rose).ground).opacity(phase == .checking ? (breath ? 0.42 : 0.12) : 0)
                     }
+                    .id(ObjectIdentifier(candidate))
+                    .transition(.opacity)
+            } else {
+                VibeTile {
+                    // 사진이 들어올 자리를 큰 글자가 채우고 있다가, 사진이 오면 비켜난다.
+                    BlockWord(word: phase == .retake ? poster("다시한번") : poster("얼굴사진")).padding(26)
                 }
-            }
-            .frame(width: 226, height: 226)
-            .clipShape(Circle())
-            .overlay {
-                if phase == .verified { GlassCheck().offset(x: 80, y: 80) }
+                .transition(.opacity)
             }
         }
-        .frame(width: 282, height: 282)
+        .overlay(alignment: .bottomTrailing) {
+            if phase == .verified { GlassCheck(size: 56).padding(14).transition(.opacity) }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
+        .onTapGesture { if candidate == nil { takePhoto() } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(candidate == nil ? tr("사진이 들어갈 자리") : tr("고른 사진"))
     }
 
     // MARK: 버튼
 
-    @ViewBuilder private var footer: some View {
+    private var primary: VibeButton {
         switch phase {
-        case .ready, .retake:
-            OnboardingButtonPair {
-                PhotosPicker(selection: $pickerItem, matching: .images) {
-                    OnboardingSecondaryLabel(title: tr("앨범"))
-                }
-                .onboardingSecondaryButton()
-                .accessibilityLabel(tr("앨범에서 고르기"))
-                OnboardingPrimaryButton(title: phase == .ready ? tr("사진 찍기") : tr("다시 찍기"), showsArrow: false, action: takePhoto)
-            }
-        case .review, .checking:
-            OnboardingButtonPair {
-                Button { reset() } label: { OnboardingSecondaryLabel(title: tr("다시 고르기")) }
-                    .onboardingSecondaryButton()
-                    .disabled(phase == .checking)
-                OnboardingPrimaryButton(
-                    title: tr("이 사진 쓰기"),
-                    isBusy: phase == .checking,
-                    demo: model.demoChoices([("확인 실패", .rejected)]) { submit() }
-                ) { submit() }
-            }
-        case .verified:
-            OnboardingButtonPair {
-                Button { showsAI = true } label: { OnboardingSecondaryLabel(title: tr("AI로 꾸미기")) }
-                    .onboardingSecondaryButton()
-                OnboardingPrimaryButton(title: tr("계속")) { model.advance(from: .face) }
-            }
-            // 본인 확인을 통과한 사진으로만 만든다. 고른 결과가 프로필 사진이 되고, 원본은 확인용으로 남는다.
-            .sheet(isPresented: $showsAI) {
-                if let original = model.verifiedPhoto {
-                    AIPhotoView(original: original) { picked in
-                        model.photo = picked ?? original
-                        model.photoIsAI = picked != nil
-                        withAnimation(.rState) { candidate = picked ?? original }
-                    }
-                }
-            }
+        case .ready, .retake: VibeButton(title: phase == .ready ? tr("사진 찍기") : tr("다시 찍기"), action: takePhoto)
+        case .review, .checking: VibeButton(title: tr("이 사진 쓰기"), isBusy: phase == .checking, demo: model.demoChoices([("확인 실패", .rejected)]) { submit() }) { submit() }
+        case .verified: VibeButton(title: tr("계속")) { model.advance(from: .face) }
+        }
+    }
+
+    private var secondary: VibeButton {
+        switch phase {
+        case .ready, .retake: VibeButton(title: tr("앨범")) { showsAlbum = true }
+        case .review, .checking: VibeButton(title: tr("다시 고르기"), isDisabled: phase == .checking) { reset() }
+        case .verified: VibeButton(title: tr("AI로 꾸미기")) { showsAI = true }
         }
     }
 
@@ -158,18 +152,19 @@ struct FaceStepView: View {
     }
 
     private func review(_ image: UIImage) {
+        // 확인하는 동안 늦게 도착한 사진은 받지 않는다.
+        guard phase != .checking else { return }
         Haptic.medium()
         let image = Self.shrunk(image)
         withAnimation(.smooth(duration: 0.35)) {
             candidate = image
-            ring = 0
             phase = .review
         }
     }
 
     private func reset() {
         pickerItem = nil
-        withAnimation(.rState) { candidate = nil; ring = 0; phase = .ready }
+        withAnimation(.smooth(duration: 0.4)) { candidate = nil; phase = .ready }
     }
 
     /// 긴 쪽 1600픽셀로 줄인다. 원본은 너무 커서 들고 있거나 올리기에 무겁다.
@@ -185,7 +180,6 @@ struct FaceStepView: View {
         guard phase != .checking, let sent = candidate else { return }
         Task {
             withAnimation(.rState) { phase = .checking }
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 1.8)) { ring = 0.9 }
             let passes: Bool
             do {
                 try await model.service.checkFace(sent)
@@ -195,17 +189,18 @@ struct FaceStepView: View {
                 failure = error.onboardingFailure
             }
             if passes {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { ring = 1 }
-                model.photo = candidate
-                model.verifiedPhoto = candidate
+                // 확인에 보낸 그 사진만 쓴다.
+                candidate = sent
+                model.photo = sent
+                model.verifiedPhoto = sent
                 model.photoIsAI = false
                 model.isFaceVerified = true
                 Haptic.success()
-                withAnimation(.spring(duration: 0.5, bounce: 0.3)) { phase = .verified }
+                withAnimation(.smooth(duration: 0.6)) { phase = .verified }
             } else {
                 Haptic.warning()
                 pickerItem = nil
-                withAnimation(.rState) { candidate = nil; ring = 0; phase = .retake }
+                withAnimation(.smooth(duration: 0.5)) { candidate = nil; phase = .retake }
             }
         }
     }
@@ -243,28 +238,6 @@ struct FaceStepView: View {
             smile.stroke()
         }
     }()
-}
-
-/// 얼굴 등록 화면처럼 둥글게 늘어선 눈금. amount만큼 위에서부터 채워진다.
-private struct TickRing: Shape {
-    var amount: CGFloat = 1
-    var animatableData: CGFloat {
-        get { amount }
-        set { amount = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let count = 72
-        let outer = min(rect.width, rect.height) / 2 - 2
-        for index in 0..<count where CGFloat(index) < amount * CGFloat(count) {
-            let angle = CGFloat(index) / CGFloat(count) * 2 * .pi - .pi / 2
-            let direction = CGPoint(x: cos(angle), y: sin(angle))
-            path.move(to: CGPoint(x: rect.midX + direction.x * (outer - 12), y: rect.midY + direction.y * (outer - 12)))
-            path.addLine(to: CGPoint(x: rect.midX + direction.x * outer, y: rect.midY + direction.y * outer))
-        }
-        return path
-    }
 }
 
 private struct FrontCamera: UIViewControllerRepresentable {

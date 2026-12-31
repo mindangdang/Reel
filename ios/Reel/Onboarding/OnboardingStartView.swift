@@ -19,16 +19,16 @@ struct OnboardingStartView: View {
     @State private var busy: AuthProvider?
     @State private var signingUp: AuthProvider?
     @State private var problem: String?
+    /// 지금 앞에 나온 사람의 색
+    @State private var tone = Tone.blue
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 0)
+        VStack(spacing: 14) {
             if let inviter = model.inviter {
-                InviteHero(inviter: inviter).transition(.opacity)
+                InviteHero(inviter: inviter).padding(.horizontal, VibePageMetrics.edge).padding(.top, 16).transition(.opacity)
             } else {
-                ReelLogoHero(showsLogo: true, logoWidth: 284, isQuiet: sheet != nil || busy != nil)
+                StartPoster(tone: $tone, isQuiet: sheet != nil || busy != nil).transition(.opacity)
             }
-            Spacer(minLength: 0)
 
             VStack(spacing: 10) {
                 // 유리 버튼 둘은 한 묶음에서 그린다. 서로 녹아 붙지 않을 만큼만 묶는다.
@@ -45,7 +45,7 @@ struct OnboardingStartView: View {
 
                 Button { sheet = .signup } label: {
                     // 글자는 로그인 버튼에 붙이고, 누르는 자리는 아래로 44pt를 지킨다.
-                    (Text(tr("처음이라면") + " ").foregroundStyle(.secondary) + Text(tr("회원가입")).bold())
+                    (Text(tr("처음이라면") + " ") + Text(tr("회원가입")).bold().underline())
                         .padding(.top, 10)
                         .frame(minHeight: 44, alignment: .top)
                         .contentShape(Rectangle())
@@ -68,13 +68,10 @@ struct OnboardingStartView: View {
                 LegalNotice().padding(.top, 8)
             }
             .frame(maxWidth: 480)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, VibePageMetrics.edge)
             .padding(.bottom, LegalNotice.bottomPadding)
-            // 시트가 떠 있을 때 흰 버튼이 유리 시트에 비치지 않게 잠깐 숨긴다.
-            .opacity(sheet == nil ? 1 : 0)
-            .animation(.rState, value: sheet == nil)
+            .rise(1, distance: 60)
         }
-        .background(ReelBrand.background.ignoresSafeArea())
         #if DEBUG || REEL_DEMO
         .onAppear { model.jumpForTesting() }
         #endif
@@ -98,7 +95,15 @@ struct OnboardingStartView: View {
                 NoAccountSheet(provider: provider, onSignup: { startSignup(provider) })
             }
         }
+        .background { Ground(tone: shown).ignoresSafeArea() }
+        .foregroundStyle(.white)
+        .tint(shown.ink)
+        .environment(\.vibe, shown)
+        .animation(.smooth(duration: 0.95), value: shown)
+        .preferredColorScheme(.dark)
     }
+
+    private var shown: Tone { model.inviter == nil ? tone : .rose }
 
     private func login(_ provider: AuthProvider) {
         Task {
@@ -135,7 +140,7 @@ private struct SignupSheet: View {
     @State private var busy: AuthProvider?
 
     var body: some View {
-        OnboardingSheet(title: tr("반가워요! 가입부터 해요"), message: tr("만 19세부터 함께할 수 있어요."), hugsBottom: true) {
+        OnboardingSheet(word: poster("반가워요"), title: tr("반가워요! 가입부터 해요"), message: tr("만 19세부터 함께할 수 있어요."), hugsBottom: true) {
             ForEach(AuthProvider.allCases) { provider in
                 ProviderButton(provider: provider, title: provider.signupTitle, isBusy: busy == provider) {
                     Task {
@@ -163,7 +168,7 @@ private struct NoAccountSheet: View {
     let onSignup: () -> Void
 
     var body: some View {
-        OnboardingSheet(title: tr("아직 계정이 없네요"), message: tr("\(provider.label)로 바로 만들거나,\n다른 방법으로 로그인해 주세요."), hugsBottom: true) {
+        OnboardingSheet(word: poster("처음이죠"), title: tr("아직 계정이 없네요"), message: tr("\(provider.label)로 바로 만들거나,\n다른 방법으로 로그인해 주세요."), hugsBottom: true) {
             OnboardingPrimaryButton(title: provider.signupTitle, isWide: true, action: onSignup)
             Button { dismiss() } label: { OnboardingSecondaryLabel(title: tr("다른 방법으로 로그인"), isWide: true) }
                 .onboardingSecondaryButton()
@@ -174,18 +179,22 @@ private struct NoAccountSheet: View {
 
 /// 내용 높이에 맞춰 뜨는 시트. 바탕을 칠하지 않아서 iOS 26에서는 시스템이 유리로 그린다.
 struct OnboardingSheet<Actions: View>: View {
+    /// 새 느낌의 화면에서만 보이는 큰 글자 한 줄
+    var word = ""
     let title: String
     let message: String
     /// 맨 아래가 약관 안내일 때 바닥에 붙인다.
     var hugsBottom = false
     @ViewBuilder var actions: Actions
     @State private var height: CGFloat = 340
+    @Environment(\.vibe) private var vibe
 
     var body: some View {
         VStack(spacing: 24) {
+            if vibe != nil, !word.isEmpty { Letters(word: word, axis: .horizontal).frame(height: 118) }
             VStack(spacing: 8) {
                 OnboardingTitle(text: title)
-                Text(message).font(.callout).foregroundStyle(.secondary)
+                Text(message).font(.callout).foregroundStyle(vibe == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
             }
             .multilineTextAlignment(.center)
             VStack(spacing: 10) { actions }
@@ -197,6 +206,7 @@ struct OnboardingSheet<Actions: View>: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
+        .modifier(VibeSheet())
     }
 }
 
@@ -235,12 +245,13 @@ enum LegalDocument: String, Identifiable {
 
 struct LegalSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.vibe) private var vibe
     let document: LegalDocument
     var body: some View {
         OnboardingSheet(title: document.title, message: document.summary) {
             Text(tr("전체 내용은 출시 전에 여기에 연결돼요."))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(vibe == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
                 .multilineTextAlignment(.center)
                 .padding(.bottom, 4)
             OnboardingPrimaryButton(title: tr("확인"), isWide: true) { dismiss() }
@@ -250,6 +261,7 @@ struct LegalSheet: View {
 
 struct LegalNotice: View {
     @State private var reading: LegalDocument?
+    @Environment(\.vibe) private var vibe
 
     /// 홈 표시줄 바로 위까지 내린다. 홈 버튼이 있는 아이폰은 아래 여백이 없으므로 조금 띄운다.
     @MainActor static var bottomPadding: CGFloat {
@@ -280,8 +292,8 @@ struct LegalNotice: View {
             sentences.fixedSize(horizontal: false, vertical: true)
         }
         .font(.caption2)
-        .foregroundStyle(.secondary)
-        .tint(ReelBrand.accent)
+        .foregroundStyle(vibe == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
+        .tint(vibe?.ink ?? ReelBrand.accent)
         .multilineTextAlignment(.center)
         .environment(\.openURL, OpenURLAction { url in
             reading = url.host().flatMap(LegalDocument.init(rawValue:))

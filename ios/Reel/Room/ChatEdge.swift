@@ -126,7 +126,9 @@ private final class SteppedBlurView: UIView {
         panes = steps.map { _ in (UIVisualEffectView(effect: nil), FadeMask(edge: edge)) }
         super.init(frame: .zero)
         isUserInteractionEnabled = false
-        for pane in panes {
+        for (index, pane) in panes.enumerated() {
+            // 흐림에는 밝은 것과 어두운 것뿐이라 중간 밝기의 색 바탕이 한쪽으로 물든다. 번갈아 겹쳐서 색이 그대로 남게 한다(2026-12-31).
+            pane.view.overrideUserInterfaceStyle = index % 2 == 0 ? .light : .dark
             pane.view.mask = pane.mask
             addSubview(pane.view)
         }

@@ -96,6 +96,10 @@ final class OnboardingModel {
     /// 숫자만
     var phone = ""
     var codeSentAt = Date()
+    /// 확인을 마친 번호와 그 인증번호. 뒤로 갔다 와도 같은 번호면 다시 확인하지 않는다.
+    var checkedCode: (phone: String, code: String)?
+    /// 완성 카드까지 만들었다. 친구 초대에서 뒤로 오면 다시 저장하지 않고 카드를 바로 보여 준다. 앞 단계를 지나 다시 오면 새로 만든다.
+    var isCardMade = false
     var verifiedAge: Int?
     var photo: UIImage?
     var isFaceVerified = false
@@ -175,6 +179,7 @@ final class OnboardingModel {
         let next = flow[index]
         // 초대받아 들어온 사람은 이미 팀이 있어서 친구를 고르지 않는다. 완성 카드에서 가입이 끝난다.
         if next == .friend, !invitesAfterCard { return }
+        if next == .done { isCardMade = false }
         path.append(next)
     }
 
@@ -230,7 +235,7 @@ final class OnboardingModel {
 
     /// 가입을 저장하고(서비스), 성공하면 적은 값을 앱에 넘긴다. 가입의 마지막 버튼이 부른다.
     func complete(into store: AppStore) async throws {
-        // 가입을 마친 뒤 팀 화면이나 홈에서 친구를 초대하러 온 사람: 가입도 프로필도 건드리지 않고 초대만 이 팀에 합친다.
+        // 가입을 마친 뒤 팀 화면이나 탐색에서 친구를 초대하러 온 사람: 가입도 프로필도 건드리지 않고 초대만 이 팀에 합친다.
         if invitesFromMain {
             finishInvites(into: store)
             return
@@ -408,15 +413,34 @@ final class OnboardingModel {
         inviter = nil
     }
 
-    /// 가입을 마친 사람이 팀 화면이나 홈에서 친구 초대에 왔다가 마쳤다. 보낸 초대만 지금 팀에 합친다.
-    /// 프로필은 다시 덮지 않는다: 덮으면 "나" 탭에서 고친 내용이나, 가입 값이 이 기기에 없는 사람(다시 로그인·시연 로그인)의 이름이 지워진다.
+    /// 가입을 마친 사람이 팀 화면에서 친구 초대에 왔다가 마쳤다. 보낸 초대만 지금 팀에 합친다.
+    /// 프로필은 다시 덮지 않는다: 덮으면 "나" 화면에서 고친 내용이나, 가입 값이 이 기기에 없는 사람(다시 로그인·시연 로그인)의 이름이 지워진다.
     func finishInvites(into store: AppStore) {
         // 끝난 자리에서 "친구 초대하기"로 와서 초대를 마쳤다. 끝난 기록과 예전 초대 목록은 지우고 같은 줄에서 새로 시작한다.
         // 초대를 보내기 전에 뒤로 가면 끝난 화면이 그대로 남도록, 들어갈 때가 아니라 여기서 비운다.
         if store.ending != nil { store.resetActiveTeam() }
         mergeInvited(into: store)
+        store.edit(slot: store.activeID) { $0.invitesSentAt = .now }
+        // 이제 그 팀의 "답장을 기다려요" 화면으로 간다. invitesFromMain은 끄지 않는다(FriendStepView.leave와 같은 까닭).
+        store.tab = .team
         store.phase = .main
-        invitesFromMain = false
+    }
+
+    /// 가입을 마친 사람이 팀 화면에서 친구 고르기로 간다. 초대 링크로 가입해서 그 화면을 건너뛴 사람에게는 길 끝에 붙여 준다.
+    /// 초대를 보내면 finishInvites로, 보내지 않고 나오면 보던 화면으로 돌아온다(FriendStepView.leave).
+    func pickFriends(for store: AppStore) {
+        // 다른 팀을 만들면서 남은 목록이 이 팀에 섞이지 않게 비우고 시작한다. 이미 초대한 친구는 끝낼 때 그대로 합쳐진다.
+        friends = []
+        invited = []
+        invitesFromMain = true
+        if path.last != .friend { path.append(.friend) }
+        store.phase = .signup
+    }
+
+    /// 새 팀 만들기: 새 자리를 만들고 친구 고르기로 간다. 빈 자리가 이미 있으면 그 자리에서 고른다.
+    func startNewTeam(in store: AppStore) {
+        if let blank = store.slots.first(where: \.isBlank) { store.open(team: blank.id) } else if !store.addTeam() { return }
+        pickFriends(for: store)
     }
 
     /// 이미 수락한 친구는 수락한 채로 둔다("친구 초대하기"로 돌아왔다가 다시 끝낸 경우).

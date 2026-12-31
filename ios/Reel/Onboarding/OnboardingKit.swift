@@ -31,7 +31,8 @@ struct OnboardingPage<Content: View, Footer: View>: View {
     var lead = ""
     let subtitle: String
     var isWarning = false
-    let progress: CGFloat
+    /// 가입이 어디까지 왔는지. 가입을 마친 뒤에 쓰는 화면이면 nil이고 막대를 그리지 않는다.
+    let progress: CGFloat?
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
 
@@ -59,7 +60,7 @@ struct OnboardingPage<Content: View, Footer: View>: View {
         .background(ReelBrand.background.ignoresSafeArea())
         .onboardingBottomBar {
             footer
-            OnboardingProgressBar(progress: progress)
+            if let progress { OnboardingProgressBar(progress: progress) }
         }
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -67,9 +68,11 @@ struct OnboardingPage<Content: View, Footer: View>: View {
 
 struct OnboardingTitle: View {
     let text: String
+    @Environment(\.vibe) private var vibe
     var body: some View {
         Text(text)
-            .font(.system(.title2, design: .rounded, weight: .bold))  // 둥근 글꼴 허용: 제목 (2026-12-18 사용자 결정)
+            // 새 느낌에서는 큰 글자가 뼈대를 맡으므로 제목은 조용하게 쓴다.
+            .font(vibe == nil ? .system(.title2, design: .rounded, weight: .bold) : .title3.weight(.bold))  // 둥근 글꼴 허용: 제목 (2026-12-18 사용자 결정)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .contentTransition(.opacity)
@@ -82,10 +85,15 @@ struct OnboardingCaption: View {
     var isWarning = false
     /// 지도 위에서는 회색 글자가 묻혀서 더 진하게 쓴다.
     var isOnMap = false
+    @Environment(\.vibe) private var vibe
+    private var style: AnyShapeStyle {
+        if let vibe { return isWarning ? AnyShapeStyle(vibe.ink) : AnyShapeStyle(.white) }
+        return isWarning ? AnyShapeStyle(ReelBrand.warning) : isOnMap ? AnyShapeStyle(.primary.opacity(0.72)) : AnyShapeStyle(.secondary)
+    }
     var body: some View {
         (isWarning ? Text(Image(systemName: "exclamationmark.circle.fill")) + Text(" ") + Text(text) : Text(text))
             .font(.subheadline)
-            .foregroundStyle(isWarning ? AnyShapeStyle(ReelBrand.warning) : isOnMap ? AnyShapeStyle(.primary.opacity(0.72)) : AnyShapeStyle(.secondary))
+            .foregroundStyle(style)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .contentTransition(.opacity)
@@ -187,15 +195,15 @@ extension View {
     /// 아래 버튼 자리. 버튼 뒤로 지나가는 내용은 `EdgeFade`로 잦아든다.
     /// 시스템 막대(safeAreaBar)의 흐림은 쓰지 않는다: 어두운 화면에서 뭉개진 내용이 버튼 뒤에 그대로 보인다 (2026-12-19 사용자 지적).
     @ViewBuilder
-    func onboardingBottomBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+    func onboardingBottomBar<Bar: View>(fade: CGFloat = 72, @ViewBuilder _ bar: () -> Bar) -> some View {
         let content = VStack(spacing: 10) { bar() }
             .frame(maxWidth: 480)
-            .padding(.horizontal, 20)
+            .modifier(BarEdges())
             .padding(.top, 10)
             .padding(.bottom, 16)
             .frame(maxWidth: .infinity)
-            // 버튼 위 72pt부터 서서히 녹아들기 시작한다.
-            .background { EdgeFade(edge: .bottom).padding(.top, -72).ignoresSafeArea(.container, edges: .bottom) }
+            // 버튼 위 72pt(fade)부터 서서히 녹아들기 시작한다.
+            .background { UnlessVibe { EdgeFade(edge: .bottom).padding(.top, -fade).ignoresSafeArea(.container, edges: .bottom) } }
             .modifier(LargeTextBacking())
         if #available(iOS 26.0, *) {
             safeAreaInset(edge: .bottom, spacing: 0) { content }.scrollEdgeEffectHidden(true, for: .bottom)
@@ -207,13 +215,27 @@ extension View {
     /// 화면 위쪽(뒤로 가기 단추가 있는 자리) 뒤로 지나가는 내용이 `EdgeFade`로 잦아든다. 스크롤되는 화면에 붙인다.
     func onboardingTopFade() -> some View { modifier(TopFade()) }
 
-    @ViewBuilder
-    func onboardingGlass<S: Shape>(in shape: S, selected: Bool = false, isFaded: Bool = false, tint: Color = ReelBrand.accent) -> some View {
-        let accent = tint.opacity(isFaded ? 0.42 : 1)
+    func onboardingGlass<S: Shape>(in shape: S, selected: Bool = false, isFaded: Bool = false, tint: Color = ReelBrand.accent, isInteractive: Bool = true) -> some View {
+        modifier(OnboardingGlass(shape: shape, selected: selected, isFaded: isFaded, tint: tint, isInteractive: isInteractive))
+    }
+}
+
+/// 유리 조각. 새 느낌의 화면에서는 고른 것이 그 화면의 밝은 색으로 찬다. 그 위의 글자는 짙은 색(`Tone.deep`)으로 쓴다.
+private struct OnboardingGlass<S: Shape>: ViewModifier {
+    let shape: S
+    let selected: Bool
+    let isFaded: Bool
+    let tint: Color
+    let isInteractive: Bool
+    @Environment(\.vibe) private var vibe
+
+    func body(content: Content) -> some View {
+        let accent = (vibe?.ink ?? tint).opacity(isFaded ? 0.42 : 1)
         if #available(iOS 26.0, *) {
-            glassEffect(selected ? .regular.tint(accent).interactive() : .regular.interactive(), in: shape)
+            // 투명 유리는 반 높이 창 안에서 검게 보인다. 어디서나 같은 색으로 보이게 화면 색을 스며들게 한다.
+            content.glassEffect((selected ? Glass.regular.tint(accent) : vibe.map { Glass.regular.tint($0.plate) } ?? .regular).interactive(isInteractive), in: shape)
         } else {
-            background(selected ? AnyShapeStyle(accent) : AnyShapeStyle(.ultraThinMaterial), in: shape)
+            content.background(selected ? AnyShapeStyle(accent) : vibe.map { AnyShapeStyle($0.plate) } ?? AnyShapeStyle(.ultraThinMaterial), in: shape)
         }
     }
 }
@@ -264,6 +286,7 @@ struct EdgeFade: View {
                     },
                     startPoint: edge == .top ? .bottom : .top, endPoint: edge == .top ? .top : .bottom
                 )
+                .opacity(strength)
             }
         }
         .allowsHitTesting(false)
@@ -285,7 +308,9 @@ struct EdgeFade: View {
         .compositingGroup()
         .mask {
             VStack(spacing: 0) {
-                if edge == .top { Color.black }
+                // 맨 위에 있을 때(strength 0)는 통째로 걷는다. 이 자리만 남겨 두면 바로 아래 제목의 어두운 기운이 흐림에 번져 들어와,
+                // 막이 끝나는 자리에 옅은 가로선이 생긴다 (2026-12-22 밤 화면에서 잼).
+                if edge == .top { Color.black.opacity(strength) }
                 LinearGradient(
                     stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.94), location: 0.12), .init(color: .black.opacity(0.8), location: 0.26),
                             .init(color: .black.opacity(0.58), location: 0.42), .init(color: .black.opacity(0.36), location: 0.58), .init(color: .black.opacity(0.17), location: 0.74),
@@ -300,13 +325,29 @@ struct EdgeFade: View {
     }
 }
 
+/// 새 느낌의 화면에서는 보이지 않는 것(단추 뒤의 어두운 막 등)
+private struct UnlessVibe<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.vibe) private var vibe
+    var body: some View { if vibe == nil { content } }
+}
+
+/// 새 느낌에서는 아래 단추가 위의 칸들과 같은 너비로 선다.
+private struct BarEdges: ViewModifier {
+    @Environment(\.vibe) private var vibe
+    func body(content: Content) -> some View { content.padding(.horizontal, vibe == nil ? 20 : VibePageMetrics.edge) }
+}
+
 private struct TopFade: ViewModifier {
     /// 내용을 얼마나 올렸는지 (0: 맨 위, 1: 18pt 넘게 올림).
     /// 맨 위에 있을 때는 가릴 것이 없으므로 옅어지는 띠를 치운다. 그대로 두면 제목 윗부분이 흐려진다 (2026-12-19 리뷰).
     @State private var scrolled: CGFloat = 0
+    @Environment(\.vibe) private var vibe
 
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
+        if vibe != nil {
+            content.toolbarBackground(.hidden, for: .navigationBar)
+        } else if #available(iOS 18.0, *) {
             fade(content, strength: scrolled)
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     min(1, max(0, (geometry.contentOffset.y + geometry.contentInsets.top) / 18))
@@ -418,6 +459,8 @@ struct OnboardingPrimaryButton: View {
     let title: String
     var isWide = false
     var showsArrow = true
+    /// 글자 앞에 놓는 그림. 있으면 화살표를 그리지 않는다.
+    var symbol: String?
     var isBusy = false
     var isReady = true
     var onNotReady: () -> Void = {}
@@ -425,10 +468,17 @@ struct OnboardingPrimaryButton: View {
     let action: () -> Void
     @AppStorage("reel.showDemoButtons") private var showDemoButtons = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.vibe) private var vibe
     @State private var shake: CGFloat = 0
     @State private var isPopping = false
 
     var body: some View {
+        if vibe == nil { plain } else {
+            VibePill(button: VibeButton(title: title, isReady: isReady, isBusy: isBusy, onNotReady: onNotReady, demo: demo, action: action))
+        }
+    }
+
+    private var plain: some View {
         Button {
             if isReady { action(); return }
             Haptic.warning()
@@ -436,9 +486,10 @@ struct OnboardingPrimaryButton: View {
             onNotReady()
         } label: {
             ZStack {
-                HStack(spacing: 10) {
+                HStack(spacing: symbol == nil ? 10 : 8) {
+                    if let symbol { Image(systemName: symbol).font(.subheadline.weight(.semibold)) }
                     Text(title).lineLimit(1).minimumScaleFactor(0.6)
-                    if showsArrow, !isWide { Image(systemName: "arrow.right") }
+                    if showsArrow, !isWide, symbol == nil { Image(systemName: "arrow.right") }
                 }
                 .opacity(isBusy ? 0 : 1)
                 if isBusy { ProgressView().controlSize(.regular).tint(.white) }
@@ -446,6 +497,7 @@ struct OnboardingPrimaryButton: View {
             .font(.headline)
             .foregroundStyle(.white)
             .padding(.horizontal, 24)
+            .padding(.vertical, 10)
             .frame(maxWidth: isWide ? .infinity : nil, minHeight: 50)
             .contentShape(Capsule())
             // 유리째 흐리게 하면 뒤의 지도 글자가 비친다. 색만 옅게 한다.
@@ -489,16 +541,24 @@ struct OnboardingPrimaryButton: View {
 struct OnboardingSecondaryLabel: View {
     let title: String
     var isWide = false
+    var isBusy = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.vibe) private var vibe
     var body: some View {
         Text(title)
             .font(.headline)
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            // 글자를 아주 크게 쓰는 사람에게는 조금 줄여서라도 끝까지 보여 준다("0:15 뒤에 다시 보낼 수…"로 잘렸다).
+            .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.5 : 0.8)
             .foregroundStyle(.primary)
+            .opacity(isBusy ? 0 : 1)
+            .overlay { if isBusy { ProgressView() } }
             .padding(.horizontal, 22)
-            .frame(maxWidth: isWide ? .infinity : nil, minHeight: 50)
+            .padding(.vertical, 10)
+            .frame(maxWidth: isWide ? .infinity : nil, minHeight: vibe == nil ? 50 : 56)
             .contentShape(Capsule())
             .onboardingGlass(in: Capsule())
+            .accessibilityLabel(isBusy ? tr("\(title), 진행 중") : title)
     }
 }
 
@@ -523,23 +583,24 @@ struct ProviderButton: View {
     let title: String
     var isBusy = false
     let action: () -> Void
+    @Environment(\.vibe) private var vibe
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if isBusy {
-                    ProgressView()
+                    ProgressView().tint(vibe?.deep)
                 } else {
                     mark.frame(width: 20, height: 20)
                 }
                 Text(title).lineLimit(1).minimumScaleFactor(0.6)
             }
             .font(.headline)
-            .foregroundStyle(.primary)
+            .foregroundStyle(vibe?.deep ?? .primary)
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity, minHeight: 54)
             .contentShape(Capsule())
-            .onboardingGlass(in: Capsule())
+            .onboardingGlass(in: Capsule(), selected: vibe != nil)
         }
         .buttonStyle(TapStyle(scale: 0.97))
     }
@@ -617,4 +678,9 @@ private struct SwipeBackBlocker: UIViewControllerRepresentable {
             if #available(iOS 26.0, *) { navigation.interactiveContentPopGestureRecognizer?.isEnabled = isEnabled }
         }
     }
+}
+
+extension Sequence where Element == String {
+    /// 가운뎃점으로 이어 적는다. 줄이 바뀔 때 점이 다음 줄 맨 앞으로 넘어가지 않게 앞 말에 붙여 둔다.
+    func dotted() -> String { joined(separator: "\u{00A0}· ") }
 }

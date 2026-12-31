@@ -11,7 +11,7 @@ final class RoomTests: XCTestCase {
         demo.pace = 0
         store.inviter = User(id: "friend", name: "지우", age: 24, gender: .other, colorIndex: 6)
         store.team = TeamProfile(name: "하늘지우")
-        let room = DemoMeetService.room(with: DemoMeetService.sampleRound().teams[0])
+        let room = DemoMeetService.room(with: DemoMeetService.openTeams(matching: TeamPlan(day: TeamPlan.choices()[3], activities: [.meal], place: .anywhere))[0])
         demo.adopt(room)
         store.match = MatchProgress(room: room)
         return (store, room.id, demo)
@@ -28,10 +28,16 @@ final class RoomTests: XCTestCase {
     func testUnconnectedMeetServiceFailsClosed() async {
         let service = UnconnectedMeetService()
         let calls: [(String, () async throws -> Void)] = [
-            ("후보 받기", { _ = try await service.nextRound(team: "t") }),
-            ("투표", { try await service.submitVote([], team: "t") }),
-            ("팀원의 투표", { _ = try await service.teammateVote(team: "t") }),
-            ("결과", { _ = try await service.roundResult(team: "t") }),
+            ("약속 올리기", { try await service.postPlan(TeamPlan(), team: "t") }),
+            ("약속 확인하기", { try await service.approvePlan(TeamPlan(), team: "t") }),
+            ("약속 내리기", { try await service.closePlan(team: "t") }),
+            ("둘러보기", { _ = try await service.matchingTeams(team: "t", activities: [], next: nil) }),
+            ("신청하기", { _ = try await service.apply(to: "o", team: "t", terms: TeamPlan()) }),
+            ("신청에 답하기", { _ = try await service.answer("a", team: "t", agrees: true, terms: TeamPlan()) }),
+            ("신청 거두기", { try await service.withdraw("a", team: "t") }),
+            ("신청 목록", { _ = try await service.nextApplications(team: "t", known: []) }),
+            ("1만 원 맡기기", { _ = try await service.payDeposit("a", team: "t") }),
+            ("팀원이 바꾼 일", { _ = try await service.nextTeamChange(team: "t") }),
             ("글 보내기", { _ = try await service.send("안녕하세요", id: "1", room: "r") }),
             ("사진 보내기", { _ = try await service.send(.photo(UIImage()), id: "2", room: "r") }),
             ("새 말 받기", { _ = try await service.nextMessage(room: "r", known: []) }),
@@ -130,23 +136,15 @@ final class RoomTests: XCTestCase {
 
     // MARK: 크레딧
 
-    func testDepositIsTakenOnceAndReturnedOnce() throws {
+    /// 예전 앱에서 맡겨 둔 크레딧은 한 번만 돌려준다. 새 기획에서는 크레딧을 새로 맡기지 않는다.
+    func testHeldCreditsAreReturnedOnce() throws {
         let store = try makeStore().store
         let before = store.credits
-        XCTAssertTrue(store.holdCredits())
-        XCTAssertTrue(store.holdCredits(), "이미 맡겼으면 그대로 둔다")
-        XCTAssertEqual(store.credits, before - MeetPlan.deposit)
+        store.edit(slot: store.activeID) { $0.heldCredits = MeetPlan.deposit }
         XCTAssertTrue(store.releaseCredits(of: store.activeID))
-        XCTAssertFalse(store.releaseCredits(of: store.activeID), "두 번 돌려받지 않는다")
-        XCTAssertEqual(store.credits, before)
-    }
-
-    func testDepositNeedsEnoughCredits() throws {
-        let store = try makeStore().store
-        store.credits = MeetPlan.deposit - 1
-        XCTAssertFalse(store.holdCredits())
         XCTAssertEqual(store.heldCredits, 0)
-        XCTAssertEqual(store.credits, MeetPlan.deposit - 1)
+        XCTAssertFalse(store.releaseCredits(of: store.activeID), "두 번 돌려받지 않는다")
+        XCTAssertEqual(store.credits, before + MeetPlan.deposit)
     }
 
     /// 취소하면 이틀 전까지 모두, 하루 전까지 절반, 그 뒤에는 돌려받지 못한다. 이미 도착했으면 언제든 모두 돌려받는다(2026-12-20 합의).
@@ -165,7 +163,7 @@ final class RoomTests: XCTestCase {
     /// 팀을 그만둬도 이미 열린 방은 남는다(R2 Q3). 방이 없으면 자리가 없어지고 맡긴 크레딧을 돌려받는다.
     func testLeavingATeamKeepsItsOpenRoom() throws {
         let (store, room, _) = try makeStore()
-        store.holdCredits()
+        store.edit(slot: store.activeID) { $0.heldCredits = MeetPlan.deposit }
         let id = store.activeID, left = store.credits
         store.leftTeam(id: id)
         XCTAssertEqual(store.ending?.reason, .selfLeft)
@@ -225,7 +223,7 @@ final class RoomTests: XCTestCase {
         XCTAssertEqual(store.notices.first?.slot, id, "서버가 알려 준 팀과 잇는다")
         XCTAssertEqual(store.unreadNotices, 1)
         store.markNoticesRead()
-        store.mergeNotices([ReelNotice(id: "a", kind: .matched, date: .now), ReelNotice(id: "b", kind: .candidates, date: .now.addingTimeInterval(60))])
+        store.mergeNotices([ReelNotice(id: "a", kind: .matched, date: .now), ReelNotice(id: "b", kind: .planPublished, date: .now.addingTimeInterval(60))])
         XCTAssertEqual(store.notices.map(\.id), ["b", "a"], "새것이 위에 온다")
         XCTAssertEqual(store.unreadNotices, 1, "이미 읽은 알림은 읽은 채로 둔다")
         XCTAssertEqual(store.notices.last?.slot, id, "이어 둔 팀을 잃지 않는다")

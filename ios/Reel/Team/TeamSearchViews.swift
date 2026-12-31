@@ -1,373 +1,295 @@
 import SwiftUI
 import UserNotifications
 
-// 약속을 올리는 애니메이션과, 그 뒤의 "맞는 팀을 찾고 있어요" 화면 (2026-12-19 사용자 요청).
+// 약속을 올리는 애니메이션(2026-12-19 사용자 요청)과, 올린 뒤에 머무는 내 팀의 메인 화면.
 
 // MARK: - 약속 올리기
 
-/// "약속 올리기"를 누르면 화면을 덮는다. 약속 내용(날짜·하고 싶은 것·장소)이 하나씩 우리 팀 속으로 빨려 들어가고,
-/// 저장이 끝나면 팀이 다음 화면(찾는 중)에서 놓일 자리로 그대로 옮겨 가며 커진다. 그동안 이 화면의 바탕이 걷혀 다음 화면이 드러난다.
-/// 화면 밖으로 날아갔다가 다시 내려오지 않는다: 같은 팀이 끊기지 않고 한 번에 제자리를 찾는다 (2026-12-20 사용자 지적: 내려오는 게 부자연스럽다).
-/// 진동: 내용이 들어갈 때마다 톡, 옮겨 갈 때 성공 진동(TeamFlowView.savePlan).
+/// "약속 올리기"를 누르면 만나는 때가 한 글자씩 올라와 화면을 가득 채운다. 저장을 기다리는 동안 글자들이 번갈아 천천히 넓어지고,
+/// 저장이 끝나면 그 글자가 그대로 줄어들어 다음 화면(PostedPlanView)의 제자리에 놓인다. 같은 글자가 끊기지 않고 이어진다.
+/// 진동: 글자가 들어올 때마다 톡, 제자리로 갈 때 성공 진동(TeamFlowView.savePlan).
 struct PlanLaunchView: View {
     enum Phase { case gathering, lifting }
-    /// 내용이 다 모일 때까지 걸리는 시간과 제자리로 옮겨 가는 시간
-    static let gatherTime = 1.65
-    static let liftTime = 0.85
-    private static let pairSize: CGFloat = 92
+    /// 글자가 다 들어와 자리를 잡을 때까지 걸리는 시간과 제자리로 줄어드는 시간
+    static let gatherTime = 1.9
+    static let liftTime = 1.0
 
     let phase: Phase
-    let items: [String]
-    let me: UIImage?
-    let mate: UIImage?
-    /// 찾는 화면에서 우리 팀이 놓일 자리(화면 전체 좌표). 아직 모르면 그 자리에서 사라진다.
+    /// 만나는 때("토요일6시")
+    let word: String
+    /// 다음 화면에서 이 글자가 놓일 자리(화면 전체 좌표). 아직 모르면 위쪽 가운데로 간다.
     var spot: CGRect?
-    /// 이 화면에서 팀이 서 있는 자리의 한가운데(화면 전체 좌표)
-    @State private var home: CGPoint?
-    @State private var isShown = false
-    @State private var arrived = 0
-    @State private var pop = 0
-    @State private var isHolding = false
-
-    /// 옮겨 갈 때의 크기와 거리. 두 얼굴 묶음의 너비는 얼굴 크기의 2.26배다(TeamPair).
-    private var move: (scale: CGFloat, offset: CGSize) {
-        guard phase == .lifting, let spot, let home, spot.width > 0 else { return (1, .zero) }
-        return (spot.width / (Self.pairSize * 2.26), CGSize(width: spot.midX - home.x, height: spot.midY - home.y))
-    }
+    @Environment(\.accessibilityReduceMotion) private var calm
+    @State private var front: Int?
 
     var body: some View {
-        ZStack {
-            ReelBrand.background.ignoresSafeArea()
-                // 팀이 옮겨 가는 동안 바탕이 걷힌다. 앞 화면이 사라질 틈을 조금 준 뒤에 걷기 시작한다.
-                .opacity(phase == .lifting ? 0 : 1)
-                .animation(.easeInOut(duration: 0.42).delay(0.26), value: phase)
-            ZStack {
-                // 팀이 서 있는 자리를 재는 표시
-                Color.clear.frame(width: 1, height: 1)
-                    .onGeometryChange(for: CGPoint.self) { proxy in
-                        let frame = proxy.frame(in: .global)
-                        return CGPoint(x: frame.midX, y: frame.midY)
-                    } action: { home = $0 }
-                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    let isIn = index < arrived
-                    Text(item)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .padding(.horizontal, 20)
-                        .frame(minHeight: 48)
-                        .onboardingGlass(in: Capsule())
-                        .scaleEffect(isIn ? 0.15 : isShown ? 1 : 0.8)
-                        .opacity(isIn ? 0 : isShown ? 1 : 0)
-                        .offset(y: isIn ? 0 : 108 + CGFloat(index) * 60)
-                }
-                TeamPair(me: me, mate: mate, size: Self.pairSize)
-                    .keyframeAnimator(initialValue: CGFloat(1), trigger: pop) { content, scale in
-                        content.scaleEffect(scale)
-                    } keyframes: { _ in
-                        SpringKeyframe(1.16, duration: 0.12, spring: .snappy)
-                        SpringKeyframe(1, duration: 0.3, spring: .bouncy)
-                    }
-                    // 저장을 기다리는 동안에는 천천히 숨 쉰다.
-                    .scaleEffect(isHolding && phase == .gathering ? 1.05 : 1)
-                    // 찾는 화면의 제자리로 옮겨 가며 그 크기가 된다.
-                    .scaleEffect(move.scale)
-                    .offset(move.offset)
+        GeometryReader { proxy in
+            let size = proxy.size, top = proxy.safeAreaInsets.top, whole = size.height + top + proxy.safeAreaInsets.bottom
+            let isLifting = phase == .lifting
+            // 글자를 화면 끝까지 늘이면 읽기 어렵다. 읽히는 높이까지만 키우고 화면 가운데에 둔다.
+            let room = whole - top - 74 - max(24, proxy.safeAreaInsets.bottom), tall = min(room, 360)
+            let big = CGRect(x: VibePageMetrics.edge, y: top + 74 + (room - tall) * 0.42, width: size.width - VibePageMetrics.edge * 2, height: tall)
+            let frame = isLifting ? spot ?? CGRect(x: big.minX, y: top + 130, width: big.width, height: 122) : big
+            ZStack(alignment: .topLeading) {
+                Text(tr("약속을 올리고 있어요"))
+                    .font(.title3.weight(.bold))
+                    .frame(maxWidth: .infinity)
+                    .offset(y: top + 18)
+                    .opacity(isLifting ? 0 : 1)
+                Letters(word: word, axis: .horizontal, weights: Array(word).indices.map { front != nil && $0 % 2 == front ? 1.3 : 1 },
+                        // 제자리로 가는 동안 다음 화면의 옅은 글자색으로 바뀌어, 덮개를 걷을 때 색이 튀지 않는다.
+                        isClear: word.map { _ in !isLifting })
+                    .frame(width: frame.width, height: frame.height)
+                    .offset(x: frame.minX, y: frame.minY)
             }
-            .offset(y: -40)
+            .frame(width: size.width, height: whole, alignment: .topLeading)
+            .ignoresSafeArea()
         }
-        .animation(.spring(duration: Self.liftTime, bounce: 0.1), value: phase)
-        .animation(.spring(duration: 0.4, bounce: 0), value: spot)
+        .animation(calm ? .easeOut(duration: 0.3) : .timingCurve(0.5, 0, 0.2, 1, duration: Self.liftTime), value: phase)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("약속을 올리고 있어요"))
         .accessibilityAddTraits(.isModal)
+        .onChange(of: phase) { withAnimation(.smooth(duration: 0.8)) { front = nil } }
         .task {
             // 저장이 실패해 이 화면이 걷히면(작업 취소) 남은 진동을 몰아서 내지 않고 바로 멈춘다.
-            withAnimation(.spring(duration: 0.4, bounce: 0.3)) { isShown = true }
-            guard (try? await Task.sleep(for: .milliseconds(480))) != nil else { return }
-            for index in items.indices {
-                withAnimation(.easeIn(duration: 0.26)) { arrived = index + 1 }
-                guard (try? await Task.sleep(for: .milliseconds(230))) != nil else { return }
-                UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: min(1, 0.55 + 0.15 * CGFloat(index)))
-                pop += 1
-                guard (try? await Task.sleep(for: .milliseconds(120))) != nil else { return }
+            for index in word.indices.enumerated().map(\.offset) {
+                guard (try? await Task.sleep(for: .milliseconds(index == 0 ? 220 : 90))) != nil else { return }
+                UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: min(1, 0.45 + 0.09 * CGFloat(index)))
             }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { isHolding = true }
+            guard !calm else { return }
+            while (try? await Task.sleep(for: .seconds(front == nil ? 0.9 : 1.7))) != nil, phase == .gathering {
+                withAnimation(.timingCurve(0.45, 0, 0.35, 1, duration: 1.7)) { front = front == 0 ? 1 : 0 }
+            }
         }
     }
 }
 
-// MARK: - 맞는 팀을 찾는 중
+// MARK: - 올린 약속
 
-/// 약속을 올린 뒤의 화면. 우리 팀이 한가운데 떠 있고, 뒤에서 색 없는 빛이 천천히 돌며 흐른다.
-/// 그 아래에서 "AI가 살펴보는 중"이라는 말이 몇 초마다 바뀌고, 글자 위로 빛이 지나간다.
-/// 찾으면 알림으로 알려 주니 앱을 나가도 된다고 말하고, 알림이 꺼져 있으면 켜는 버튼을 보여 준다.
-/// 팀원 얼굴을 누르면 팀원 프로필이 열리고, "수정하기"로 올린 약속을 고칠 수 있다.
-/// (2026-12-19 사용자 요청: 둘레를 돌던 다른 팀 방울들은 없애고 다른 움직임으로 바꿨다.)
-struct TeamSearchView: View {
-    /// 찾는 중에 알릴 일. 막다른 화면을 따로 두지 않고, 이 화면에 머문 채 말과 할 수 있는 일만 바뀐다
-    /// (2026-12-20 사용자 지적: 아이콘 하나만 있는 "찾지 못했어요" 화면은 별로다). 그동안에도 계속 찾는다.
-    enum Pause {
-        /// 지난 후보와 이어지지 않았다.
-        case missed
-        /// 이번에는 맞는 팀이 없었다.
-        case empty
-    }
-
+/// 약속을 올린 뒤의 화면이자 내 팀의 메인. 새 느낌: 만나는 날이 화면 너비를 채운 큰 글자이고, 그 아래에 우리 둘의 사진이 붙어 있다.
+/// 두 사람이 모두 확인해야 다른 팀에게 보인다. 팀원의 확인을 기다리는 동안에는 큰 글자가 옅고, 공개되는 순간 또렷해지며 바탕색이 바뀐다.
+/// 공개된 뒤에 할 일은 하나다: 맞는 팀을 둘러보고 신청하기. 신청이 오갔으면 그 소식이 밝은 칸으로 뜨고, 내가 답할 것이 있으면 그 칸이 먼저다.
+/// 팀원 사진을 누르면 팀원 프로필이 열리고, 약속 칸을 누르면 올린 약속을 고칠 수 있다.
+/// (두 얼굴을 세로로 반 자른 배치는 거절된 모양이라 위아래로 쌓는다.)
+struct PostedPlanView: View {
     let team: TeamProfile
-    var pause: Pause?
-    /// 장소부터 고치러 간다. 없으면 그 줄을 보이지 않는다.
-    var onEditPlace: (() -> Void)?
-    /// 올린 약속을 줄인 말들 (날짜, 하고 싶은 것, 장소)
-    let summary: [String]
-    let me: UIImage?
+    let plan: TeamPlan
+    let me: User
     let mate: User?
-    /// 상대 팀을 찾을 때까지 걸릴 것으로 보이는 시간(초). 모르면 nil이고 그 줄은 숨긴다.
-    let wait: TimeInterval?
+    let approval: PlanApproval
     let onEdit: () -> Void
     let onMate: () -> Void
-    /// 약속 올리는 화면의 팀이 이 화면의 제자리로 옮겨 오는 중. 그동안 이 화면의 팀은 감춰 두고, 다 오면 그 자리에서 바로 이어받는다.
+    let onExplore: () -> Void
+    /// 약속 올리는 화면이 아직 앞을 덮고 있다. 걷히면 그때 들어온다.
     var isArriving = false
-    /// 우리 팀이 놓인 자리(화면 전체 좌표)를 알려 준다. 옮겨 오는 팀이 이 자리를 향한다.
-    var onPairFrame: ((CGRect) -> Void)?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
+    /// 만나는 때의 큰 글자가 놓이는 자리(화면 전체 좌표)
+    var onSpot: (CGRect) -> Void = { _ in }
+    /// 보내고 받은 신청들의 소식 한마디(TeamSlot.applicationNews)
+    var news: (team: CandidateTeam, text: String, needsMe: Bool)?
+    var onNews: () -> Void = {}
+    @Environment(\.accessibilityReduceMotion) private var calm
     @Environment(\.openURL) private var openURL
-    /// 팀이 자리를 잡았다. 그 뒤에 빛이 번지고 팀이 천천히 떠 있기 시작한다.
-    @State private var isSettled = false
-    @State private var wasArriving = false
-    @State private var floats = false
-    @State private var start = Date.now
-    @State private var alerts: UNAuthorizationStatus?
-
-    /// 작은 화면(iPhone SE 등)인지. 얼굴과 둘레를 줄여서 "수정하기"까지 한 화면에 들어오게 한다.
-    @State private var isCompact = false
-
-    /// 두 얼굴은 이 화면의 주인공이라 크게 보여 준다 (2026-12-19 사용자 요청으로 키움).
-    private var faceSize: CGFloat { isCompact ? 84 : 116 }
+    /// 앞으로 나온 사진. 한 사람씩 천천히 번갈아 넓어진다.
+    @State private var front: Int?
+    /// 약속을 올리는 화면에서 이어졌는지. 그때는 큰 글자가 이미 제자리에 와 있어서 다시 들어오지 않는다.
+    @State private var cameFromLaunch = false
+    private var alerts: UNAuthorizationStatus? { AlertsPermission.known }
+    private var isPublished: Bool { approval == .published }
+    /// 꺼져 있는 알림을 글 옆에서 켤 수 있게 할지. 확인을 기다리는 동안 아직 묻지 않았으면 아래 큰 단추가 그 일을 한다.
+    private var asksAlerts: Bool { AlertsPermission.isOff && (isPublished || alerts == .denied) }
+    private var when: String { plan.bigWhen }
+    /// 앞으로 나온 사진과 함께 요일과 시각이 번갈아 넓어진다.
+    private var whenWeights: [CGFloat] {
+        let letters = Array(when), day = letters.firstIndex(where: \.isNumber) ?? letters.count
+        return letters.indices.map { front != nil && ($0 < day) == (front == 0) ? 1.24 : 1 }
+    }
 
     var body: some View {
-        TeamPage(title: title, subtitle: subtitle) {
-            VStack(spacing: isCompact ? 10 : 18) {
-                ZStack {
-                    // 팀이 자리를 잡으면 그 뒤에서 빛이 천천히 번져 나온다.
-                    SearchHalo(start: start)
-                        .scaleEffect((isCompact ? 0.72 : 1) * (isSettled ? 1 : 0.8))
-                        .opacity(isSettled ? 1 : 0)
-                    pair
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if isArriving { onPairFrame?($0) } }
-                        // 제자리에서 천천히 떠 있다.
-                        .offset(y: floats ? -5 : 5)
-                        // 옮겨 오는 팀이 다 올 때까지는 감춰 두었다가, 온 순간 그대로 이어받는다(움직임 없이 바로).
-                        .opacity(isArriving ? 0 : 1)
-                        .animation(nil, value: isArriving)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: isCompact ? 168 : 250)
-
-                SearchNote(start: start)
-
-                VStack(spacing: 10) {
-                    VStack(spacing: 6) {
-                        Text(team.name).font(.title3.weight(.heavy)).multilineTextAlignment(.center)
-                        Text(summary.joined(separator: " · "))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .accessibilityElement(children: .combine)
-                    if pause == .empty {
-                        // 맞는 팀이 없었을 때는 더 빨리 만나는 길 두 가지를 바로 누를 수 있게 둔다.
-                        ChipFlowLayout(spacing: 6) {
-                            WaitAction(symbol: "calendar.badge.plus", title: tr("되는 날 더 고르기"), action: onEdit)
-                            if let onEditPlace { WaitAction(symbol: "map", title: tr("만날 곳 넓히기"), action: onEditPlace) }
+        GeometryReader { proxy in
+            // 보통은 한 화면에 다 들어온다. 글씨를 아주 크게 쓰는 사람에게만 아래로 넘어간다.
+            ScrollView {
+                VStack(spacing: VibePageMetrics.gap) {
+                    header.opacity(isArriving ? 0 : 1).animation(.easeInOut(duration: 0.5), value: isArriving)
+                    // 올리는 화면의 큰 글자가 이 자리로 줄어들어 온다. 다 오면 같은 글자가 여기서 이어받는다.
+                    Color.clear
+                        .frame(height: min(122, max(72, proxy.size.height * 0.18)))
+                        .overlay {
+                            if !isArriving {
+                                Letters(word: when, axis: .horizontal, weights: whenWeights, isClear: when.map { _ in isPublished }, isStill: cameFromLaunch)
+                            }
                         }
-                        .frame(maxWidth: 330)
-                        .padding(.top, 8)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onSpot($0) }
+                    if isArriving {
+                        Color.clear.frame(maxHeight: .infinity).onAppear { cameFromLaunch = true }
                     } else {
-                    // 글자형 버튼 (2026-12-20 밤 사용자 지적: 알약 버튼 말고 가볍게 텍스트형으로).
-                    WaitAction(symbol: "", title: tr("수정하기"), action: onEdit)
-                        .accessibilityHint(tr("올린 약속을 고쳐요"))
-                    // 서버가 알려 주면 보인다. 늦게 와도 다른 것들이 밀리지 않게 자리는 늘 잡아 둔다.
-                    Text(waitText.map { tr("예상 대기 시간 \($0)") } ?? "\u{00A0}")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .opacity(waitText == nil ? 0 : 1)
-                        .accessibilityHidden(waitText == nil)
+                        photos.frame(minHeight: 190, maxHeight: .infinity)
+                        if let news { newsTile(news) }
+                        planTile
+                        action.dynamicTypeSize(...DynamicTypeSize.accessibility2).padding(.top, 5).rise(0.95)
                     }
                 }
+                .padding(.horizontal, VibePageMetrics.edge)
+                .padding(.bottom, 12)
+                .frame(maxWidth: 480, minHeight: proxy.size.height)
+                .frame(maxWidth: .infinity)
             }
-        } footer: {
-            // 알림을 아직 묻지 않았거나 꺼 둔 사람에게만 보인다.
-            if alerts == .notDetermined {
-                OnboardingPrimaryButton(title: tr("알림 받기"), showsArrow: false) {
-                    Task {
-                        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
-                        await readAlerts()
-                    }
-                }
-            } else if alerts == .denied {
-                Button {
-                    if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
-                } label: { OnboardingSecondaryLabel(title: tr("설정에서 알림 켜기")) }
-                    .onboardingSecondaryButton()
-            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
         }
-        // 이 화면은 위쪽 막대가 없어서 화면 높이가 그대로 잡힌다(iPhone SE는 647, 그다음으로 낮은 기기는 760 이상).
-        .onGeometryChange(for: Bool.self) { $0.size.height < 700 } action: { isCompact = $0 }
-        .task { await readAlerts() }
+        .foregroundStyle(.white)
+        .task { _ = await AlertsPermission.read() }
         .task(id: isArriving) {
-            if isArriving { wasArriving = true; return }
-            guard !isSettled else { return }
-            // 같은 자리에서 말만 바뀐 것이면(이어지지 않았을 때 등) 빛이 다시 번지지 않는다.
-            if reduceMotion || pause != nil { isSettled = true; return }
-            // 옮겨 온 팀이 자리를 잡는 순간 부드럽게 한 번 울린다.
-            if wasArriving { UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7) }
-            withAnimation(.easeOut(duration: 1.4)) { isSettled = true }
-            guard (try? await Task.sleep(for: .milliseconds(450))) != nil else { return }
-            withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) { floats = true }
+            guard !isArriving, !calm, team.photo == nil else { return }
+            // 숨 쉬듯 천천히. 끝에서 멈칫하지 않게 처음과 끝이 모두 완만한 곡선이다.
+            while (try? await Task.sleep(for: .seconds(front == nil ? 2 : 4.8))) != nil {
+                withAnimation(.timingCurve(0.45, 0, 0.35, 1, duration: 2.8)) { front = front == 0 ? 1 : 0 }
+            }
         }
-        // 설정에서 알림을 켜고 돌아오면 버튼을 지운다.
-        .onChange(of: scenePhase) { if scenePhase == .active { Task { await readAlerts() } } }
+        .animation(.smooth(duration: 1.0), value: approval)
+        .animation(.smooth(duration: 1.0), value: news?.text)
         .animation(.rState, value: alerts)
-        .animation(.rState, value: wait)
+    }
+
+    private var header: some View {
+        VStack(spacing: 3) {
+            VibeHeader(title: title, caption: news != nil || asksAlerts ? "" : subtitle, minHeight: 28, side: 0)
+            // 알림이 꺼져 있으면 "알려 드릴게요"가 거짓말이 된다. 켜는 길을 그 자리에 둔다.
+            if news == nil, asksAlerts {
+                Button { Task { _ = await AlertsPermission.change(from: alerts, openURL: openURL) } } label: {
+                    (Text(subtitle.replacingOccurrences(of: "\n", with: " ") + " ").fontWeight(.medium) + Text(tr("알림 켜기")).fontWeight(.bold).underline())
+                        .font(.subheadline)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        // 글은 작아도 누르는 자리는 44pt가 넘는다.
+                        .contentShape(Rectangle().inset(by: -14))
+                }
+                .buttonStyle(TapStyle(bounce: 0))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .accessibilityIdentifier("foundation-home-alerts-enable")
+                .transition(.opacity)
+            }
+        }
+        .padding(.top, 6)
+        .padding(.bottom, 7)
     }
 
     private var title: String {
-        switch pause {
-        case .missed: tr("이번엔 이어지지 않았어요\n다음 팀을 찾고 있어요")
-        case .empty: tr("아직 딱 맞는 팀이 없어요\n계속 찾고 있어요")
-        case nil: tr("우리 팀과 맞는 팀을\n찾고 있어요")
-        }
+        isPublished ? tr("약속이 공개 중이에요") : tr("\(mate?.name ?? tr("팀원")) 님의 확인을\n기다리고 있어요").replacingOccurrences(of: "\n", with: " ")
     }
 
     private var subtitle: String {
-        switch pause {
-        case .missed: tr("맡긴 크레딧은 그대로 있어요.\n찾으면 알림으로 알려 드릴게요.")
-        case .empty: tr("되는 날이나 만날 곳을 넓히면\n더 빨리 만날 수 있어요.")
-        case nil: tr("찾으면 알림으로 알려 드릴게요.\n앱을 나가도 괜찮아요.")
+        let isOff = AlertsPermission.isOff
+        if !isPublished { return isOff ? tr("확인하면 바로 다른 팀에게 보여요.") : tr("확인하면 바로 다른 팀에게 보여요.\n그때 알림으로 알려 드릴게요.") }
+        return isOff ? tr("알림을 켜면 신청이 올 때 알려 드려요.") : tr("신청이 오면 알림으로 알려 드릴게요.")
+    }
+
+    /// 우리 팀의 사진. 팀 사진이 있으면 한 장, 없으면 나와 팀원이 위아래로 붙는다.
+    private var photos: some View {
+        GeometryReader { proxy in
+            if let photo = team.photo {
+                VibePhoto(image: photo).rise(0.4, distance: 92)
+            } else {
+                let frames = Letters.frames(count: 2, weights: [0, 1].map { $0 == front ? 1.36 : 1 }, axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
+                ZStack(alignment: .topLeading) {
+                    PersonTile(name: me.name, photo: me.photo)
+                        .frame(width: frames[0].width, height: frames[0].height)
+                        .rise(0.35, distance: 92)
+                    Button(action: onMate) {
+                        PersonTile(name: mate?.name ?? tr("팀원"), photo: mate?.photo)
+                    }
+                    .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
+                    .accessibilityLabel(tr("\(mate?.name ?? tr("팀원")) 님 프로필 보기"))
+                    .frame(width: frames[1].width, height: frames[1].height)
+                    .rise(0.55, distance: 92)
+                    .offset(y: frames[1].minY)
+                }
+            }
         }
     }
 
-    /// 나와 팀원. 팀원 얼굴은 눌러서 프로필을 볼 수 있다.
-    private var pair: some View {
-        TeamPair(me: me, mate: mate?.photo, size: faceSize)
-            .overlay(alignment: .trailing) {
-                if let mate {
-                Button(action: onMate) {
-                    Color.clear
-                        .frame(width: faceSize * 1.12, height: faceSize * 1.12)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(TapStyle())
-                .accessibilityLabel(tr("\(mate.name) 님 프로필 보기"))
-                }
-            }
+    /// 올린 약속 한 칸. 누르면 고친다.
+    private var planTile: some View {
+        Button(action: onEdit) {
+            TextTile(title: plan.timeText ?? "", detail: plan.whereAndWhat, symbol: "slider.horizontal.3")
+        }
+        .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
+        .accessibilityLabel([plan.whenText, plan.whereAndWhat].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityHint(tr("올린 약속을 고쳐요"))
+        .rise(0.75)
     }
 
-    private var waitText: String? {
-        guard let wait, wait > 0 else { return nil }
-        let hours = Int((wait / 3_600).rounded())
-        if hours < 1 { return tr("1시간 이내") }
-        if hours < 24 { return tr("약 \(hours)시간") }
-        let days = Int((wait / 86_400).rounded())
-        return tr("약 \(days)일")
+    private func newsTile(_ news: (team: CandidateTeam, text: String, needsMe: Bool)) -> some View {
+        Button(action: onNews) {
+            TextTile(title: news.text, isLit: true)
+        }
+        .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
+        .accessibilityHint(tr("신청 현황을 봐요"))
+        .transition(.opacity)
     }
 
-    private func readAlerts() async {
-        alerts = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    @ViewBuilder private var action: some View {
+        if isPublished, news?.needsMe != true {
+            VibePill(button: VibeButton(title: tr("맞는 팀 둘러보기"), action: onExplore)).transition(.opacity)
+        } else if !isPublished, alerts == .notDetermined {
+            VibePill(button: VibeButton(title: tr("알림 받기")) {
+                Task { _ = await AlertsPermission.change(from: alerts, openURL: openURL) }
+            }).transition(.opacity)
+        }
     }
 }
 
-/// 우리 팀 뒤에서 흐르는 빛. 색 없는 빛 덩어리들이 서로 반대 방향으로 천천히 돌면서 밝아졌다 어두워진다
-/// (2026-12-20 사용자 요청: 파란 불빛을 무채색으로). 무언가를 계속 살펴보고 있다는 느낌을 준다. 고리나 선 없이 흐릿한 빛만 쓴다.
-struct SearchHalo: View {
-    let start: Date
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-
-    private static func light(_ amount: Double) -> Color { ReelBrand.glow.opacity(amount) }
-
-    var body: some View {
-        // 앱이 앞에 있을 때만 움직인다.
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || scenePhase != .active)) { context in
-            let time = reduceMotion ? 0 : context.date.timeIntervalSince(start)
-            let wave = sin(time * 1.1)
-            ZStack {
-                Ellipse()
-                    .fill(AngularGradient(colors: [Self.light(1), Self.light(0.1), Self.light(0.62), Self.light(0.06), Self.light(0.85), Self.light(1)],
-                                          center: .center, angle: .radians(time * 0.75)))
-                    .frame(width: 340, height: 230)
-                    .blur(radius: 46)
-                    .opacity(0.17 + 0.03 * wave)
-                Ellipse()
-                    .fill(AngularGradient(colors: [Self.light(0.9), Self.light(0.06), Self.light(1), Self.light(0.06), Self.light(0.9)],
-                                          center: .center, angle: .radians(1 - time * 1.2)))
-                    .frame(width: 260, height: 176)
-                    .blur(radius: 30)
-                    .opacity(0.16 + 0.04 * wave)
-            }
-            .scaleEffect(1 + 0.05 * wave)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
+extension TeamPlan {
+    /// 화면 너비를 채우는 만나는 때
+    var bigWhen: String { startsAt?.bigWhen ?? "Reel" }
 }
 
-/// "AI가 살펴보고 있어요"라는 말. 몇 초마다 다음 말로 바뀌고, 글자 위로 색 없는 밝은 빛이 왼쪽에서 오른쪽으로 지나간다.
-/// (2026-12-19 사용자 요청: AI가 계속 살펴보는 중이라는 말을 여러 개 번갈아 띄운다.)
-private struct SearchNote: View {
-    let start: Date
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+extension Date {
+    /// "토요일6시"처럼 요일과 시각만 줄인 말. 칸이 좁아지지 않게 되도록 여덟 글자를 넘지 않는다.
+    var bigWhen: String { bigWhen(in: .current) }
 
-    private static let stay = 3.6
-    private static var lines: [String] {
-        [tr("AI가 두 분의 취향을 살펴보고 있어요"), tr("되는 날이 겹치는 팀을 찾고 있어요"), tr("하고 싶은 게 비슷한 팀을 고르고 있어요"),
-         tr("가까운 곳의 팀부터 보고 있어요"), tr("잘 맞을 것 같은 팀을 추리고 있어요")]
-    }
-
-    var body: some View {
-        // 동작 줄이기를 켠 사람에게는 빛 없이 말만 바뀐다.
-        TimelineView(.animation(minimumInterval: reduceMotion ? Self.stay / 3 : 1 / 30)) { context in
-            let time = max(context.date.timeIntervalSince(start), 0)
-            let lines = Self.lines
-            let index = Int(time / Self.stay) % lines.count
-            let sweep = reduceMotion ? nil : (time / 2.2).truncatingRemainder(dividingBy: 1)
-            ZStack {
-                line(lines[index], sweep: sweep)
-                    .id(index)
-                    .transition(reduceMotion ? AnyTransition.opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 9)),
-                                                                                  removal: .opacity.combined(with: .offset(y: -9))))
-            }
-            .animation(.smooth(duration: 0.5), value: index)
+    func bigWhen(in locale: Locale) -> String {
+        let calendar = Calendar.current, hour = calendar.component(.hour, from: self), minute = calendar.component(.minute, from: self)
+        let language = locale.language.languageCode?.identifier, twelve = (hour + 11) % 12 + 1
+        if language == "ko" {
+            return formatted(.dateTime.weekday(.wide).locale(locale)) + "\(twelve)시" + (minute == 0 ? "" : minute == 30 ? "반" : "\(minute)")
         }
-        .frame(maxWidth: .infinity, minHeight: 24)
-        // 화면 읽기 기능에는 바뀔 때마다 읽지 않도록 한 가지 말로 들려준다.
-        .accessibilityElement()
-        .accessibilityLabel(tr("AI가 잘 맞는 팀을 살펴보고 있어요"))
+        let day: String = switch language {
+        // 베트남어의 줄임말은 "Thứ 3"처럼 숫자라 시각과 붙으면 헷갈리고, 태국어는 줄임말이 길다. 그 말에서 부르는 짧은 이름을 쓴다.
+        case "vi": ["CN", "HAI", "BA", "TƯ", "NĂM", "SÁU", "BẢY"][calendar.component(.weekday, from: self) - 1]
+        case "th": ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"][calendar.component(.weekday, from: self) - 1]
+        default: String(formatted(.dateTime.weekday(.abbreviated).locale(locale)).filter(\.isLetter).prefix(3)).uppercased()
+        }
+        let minutes = minute == 0 ? "" : ":" + String(format: "%02d", minute)
+        // 숫자만 붙이면 "SUN18"이 18일로 읽힌다. 열두 시간으로 읽는 곳은 오전·오후를, 나머지는 그 말의 "시"를 붙인다.
+        if locale.hourCycle == .oneToTwelve || locale.hourCycle == .zeroToEleven {
+            if language == "zh" { return day + (hour < 12 ? "上午" : "下午") + "\(twelve)" + (minute == 0 ? Self.hourMark(in: locale) : minutes) }
+            return day + "\(twelve)" + minutes + (hour < 12 ? "AM" : "PM")
+        }
+        return day + "\(hour)" + (minute == 0 ? Self.hourMark(in: locale) : minutes)
     }
 
-    private func line(_ text: String, sweep: Double?) -> some View {
-        let words = Text(text).font(.subheadline.weight(.semibold))
-        return words
-            .foregroundStyle(.secondary)
-            .overlay {
-                if let sweep {
-                    let spot = -0.3 + 1.6 * sweep
-                    words
-                        .foregroundStyle(.primary)
-                        .mask {
-                            LinearGradient(stops: [
-                                .init(color: .clear, location: min(max(spot - 0.28, 0), 1)),
-                                .init(color: .black, location: min(max(spot, 0), 1)),
-                                .init(color: .clear, location: min(max(spot + 0.28, 0), 1))
-                            ], startPoint: .leading, endPoint: .trailing)
-                        }
-                }
-            }
-            .multilineTextAlignment(.center)
-            .lineLimit(2)
-            .minimumScaleFactor(0.85)
+    private static func hourMark(in locale: Locale) -> String {
+        switch locale.language.languageCode?.identifier {
+        case "ja": "時"
+        case "zh": locale.language.script == .hanTraditional ? "點" : "点"
+        case "de": "UHR"
+        case "th": "น."
+        default: "H"
+        }
+    }
+
+    /// "1월2일"처럼 세로로 세우는 날짜
+    var bigDay: String { bigDay(in: .current) }
+
+    func bigDay(in locale: Locale) -> String {
+        let calendar = Calendar.current, month = calendar.component(.month, from: self), day = calendar.component(.day, from: self)
+        return switch locale.language.languageCode?.identifier {
+        case "ko": "\(month)월\(day)일"
+        case "ja", "zh": "\(month)月\(day)日"
+        case "vi": "\(day)/\(month)"
+        // 네 글자까지 둔다. 세 글자로 자르면 프랑스어의 6월과 7월이 같아진다.
+        default: String(formatted(.dateTime.month(.abbreviated).locale(locale)).filter(\.isLetter).prefix(4)).uppercased() + "\(day)"
+        }
     }
 }
 
@@ -401,6 +323,7 @@ struct TeammateProfileSheet: View {
         .padding(.bottom, 12)
         .presentationDetents([.height(570)])
         .presentationDragIndicator(.visible)
+        .modifier(VibeSheet())
         .task {
             guard info == nil else { return }
             do {

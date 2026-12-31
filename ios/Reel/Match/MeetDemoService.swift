@@ -3,7 +3,7 @@ import AVFoundation
 import SwiftUI
 
 // 시연용 가짜 동작. 개발 빌드(DEBUG)와 시연 빌드(REEL_DEMO)에만 들어가고, 출시 빌드에는 이 파일의 코드가 없다.
-// 후보 세 팀이 잠시 뒤 도착하고, 팀원과 상대 팀이 차례로 답하며, 방에서는 정해 둔 말이 하나씩 올라온다.
+// 약속을 올리면 잠시 뒤 팀원이 확인하고, 신청하면 팀원과 상대 팀이 차례로 동의하며, 방에서는 정해 둔 말이 하나씩 올라온다.
 
 @MainActor
 final class DemoMeetService: MeetService {
@@ -11,15 +11,34 @@ final class DemoMeetService: MeetService {
     var forced: OnboardingFailure?
     /// 기다리는 시간의 배수. 시험에서는 0에 가깝게 둔다.
     var pace = 1.0
-    private var myPicks: Set<String> = []
-    private var round: CandidateRound?
     /// 열려 있는 방들. 팀이 여럿이면 방도 여럿이라, 약속과 사람을 방마다 따로 기억한다.
     private var rooms: [String: MeetRoom] = [:]
     private var sent = 0
+    /// 우리 팀 id → 올려 둔 약속. 둘러보는 팀들의 약속은 이것과 겹치게 만든다.
+    static var posted: [String: TeamPlan] = [:]
     /// 시연에서 한 번 실패시킨 일들(failOnce)
     private var didFail: Set<String> = []
     /// 방을 연 횟수
     private var opened = 0
+    /// 우리 팀 id → 보내고 받은 신청들과, 그 신청들에 앞으로 일어날 일
+    private var applications: [String: [TeamApplication]] = [:]
+    private var steps: [String: [Step]] = [:]
+    /// 신청이 들어오기로 정해 둔 팀
+    private var expected: Set<String> = []
+    /// 이미 이어지지 않은 팀들. 둘러보기에 다시 나오지 않는다.
+    private var gone: Set<String> = []
+
+    /// 신청에 앞으로 일어날 일 하나
+    private struct Step {
+        enum What { case arrive(TeamApplication), mate, theirs, refuse }
+        let application: String
+        let date: Date
+        let what: What
+    }
+    /// `-matechange`로 팀원이 한 일을 이미 알린 팀
+    private var changed: Set<String> = []
+    /// 우리 팀 id → 팀원이 확인할 약속과 확인하는 때
+    private var confirms: [String: (plan: TeamPlan, date: Date)] = [:]
 
     private func wait(_ seconds: Double) async throws {
         try await Task.sleep(for: .seconds(seconds * pace))
@@ -36,6 +55,14 @@ final class DemoMeetService: MeetService {
     }
 
     /// 확인용 실행 인자. 시연 빌드(REEL_DEMO)에서는 읽지 않는다.
+    /// 확인용 실행 인자의 값. 화면을 살펴보는 개발 빌드에서만 읽는다.
+    static func word(_ name: String) -> String? {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: name)
+        #else
+        return nil
+        #endif
+    }
     private static func flag(_ name: String) -> Bool {
         #if DEBUG
         return UserDefaults.standard.bool(forKey: name)
@@ -44,42 +71,258 @@ final class DemoMeetService: MeetService {
         #endif
     }
 
-    // MARK: 후보와 투표
+    // MARK: 약속 올리기
 
-    /// 시연: 4.5초 뒤 후보 세 팀이 온다. `-nocandidates YES`로 실행하면 맞는 팀이 없는 경우를 본다.
-    /// `-holdround YES`면 후보가 오지 않고 찾는 화면에 머문다. 찾는 화면을 다루는 화면 시험용이다:
-    /// 느린 CI에서는 4.5초 안에 "수정하기"까지 누르지 못해, 그사이 후보 화면으로 넘어가 시험이 멈췄다(2026-12-21).
-    func nextRound(team: String) async throws -> CandidateRound {
-        if Self.flag("holdround") { return try await never() }
-        try await wait(4.5)
-        let made = Self.flag("nocandidates") ? CandidateRound(teams: [], deadline: .now) : Self.sampleRound()
-        round = made
+    /// 시연: 올리고 6초 뒤에 팀원이 확인한다(nextTeamChange가 알린다). `-holdapproval YES`면 확인하지 않아서, 기다리는 화면을 오래 볼 수 있다.
+    func postPlan(_ plan: TeamPlan, team: String) async throws {
+        try await wait(1)
+        try failOnce("plan")
+        Self.posted[team] = plan
+        revise(team, to: plan)
+        confirms[team] = Self.flag("holdapproval") ? nil : (plan, .now + 6 * pace)
+    }
+
+    func approvePlan(_ plan: TeamPlan, team: String) async throws {
+        try await wait(0.8)
+        try failOnce("approve")
+        Self.posted[team] = plan
+    }
+
+    func closePlan(team: String) async throws {
+        try await wait(0.7)
+        try failOnce("close")
+        confirms[team] = nil
+        Self.posted[team] = nil
+        applications[team] = nil
+        steps[team] = nil
+        expected.remove(team)
+    }
+
+    // MARK: 둘러보기와 신청
+
+    /// 시연: 우리 약속과 겹치는 여섯 팀을 네 팀, 두 팀으로 나눠 준다. `-noexplore YES`면 하나도 없고, `-explorefail YES`면 처음 한 번 실패한다.
+    func matchingTeams(team: String, activities: Set<MeetActivity>, next: String?) async throws -> MatchPage {
+        try await wait(0.7)
+        if Self.flag("explorefail"), didFail.insert("explore").inserted { throw OnboardingFailure.failed }
+        guard !Self.flag("noexplore"), let mine = Self.posted[team] else { return MatchPage(teams: []) }
+        let all = Self.openTeams(matching: mine).filter { other in
+            guard !gone.contains(other.id), let plan = other.plan, mine.overlap(with: plan) != nil else { return false }
+            return activities.isEmpty || !activities.isDisjoint(with: plan.activities)
+        }
+        let from = next.flatMap { Int($0) } ?? 0, to = min(from + 4, all.count)
+        return MatchPage(teams: Array(all[min(from, to)..<to]), next: to < all.count ? String(to) : nil)
+    }
+
+    /// 시연: 신청하면 4초 뒤 팀원이, 9초 뒤 상대 팀이 동의한다. `-applyanswer no`면 상대 팀이 거절하고, `-applyanswer wait`면 아무도 답하지 않는다.
+    /// `-failsend YES`면 첫 신청이 한 번 실패하고, `-termschanged YES`면 첫 신청 때 그 팀이 약속을 바꾼 것으로 본다.
+    func apply(to other: String, team: String, terms: TeamPlan) async throws -> TeamApplication {
+        try await wait(0.9)
+        try failOnce("apply")
+        if Self.flag("termschanged"), didFail.insert("terms").inserted {
+            Self.shifted.insert(other)
+            throw OnboardingFailure.changed
+        }
+        guard let mine = Self.posted[team], let match = Self.openTeams(matching: mine).first(where: { $0.id == other }) else { throw OnboardingFailure.taken }
+        var list = applications[team] ?? []
+        // 신청하는 사이 그 팀이 먼저 신청해 왔으면 하나로 합쳐진다. 신청한 나는 동의한 것이다.
+        if let found = list.firstIndex(where: { $0.other.id == other && $0.state != .ended }) {
+            return try await answer(list[found].id, team: team, agrees: true, terms: list[found].terms)
+        }
+        guard list.filter({ $0.direction == .sent && $0.state != .ended }).count < TeamApplication.limit else { throw OnboardingFailure.full }
+        var made = Self.application(.sent, to: match, terms: terms, id: "sent-\(other)-\(sent)")
+        sent += 1
+        made.mine = true
+        list.append(made)
+        applications[team] = list
+        switch Self.word("applyanswer") {
+        case "wait": break
+        case "no": plan([(4, .mate), (9, .refuse)], for: made.id, of: team)
+        default: plan([(4, .mate), (9, .theirs)], for: made.id, of: team)
+        }
         return made
     }
 
-    func submitVote(_ picks: Set<String>, team: String) async throws {
+    func answer(_ application: String, team: String, agrees: Bool, terms: TeamPlan) async throws -> TeamApplication {
         try await wait(0.8)
-        myPicks = picks
+        try failOnce("answer")
+        guard let found = applications[team]?.firstIndex(where: { $0.id == application }), var one = applications[team]?[found] else { throw OnboardingFailure.failed }
+        guard one.terms == terms else { throw OnboardingFailure.changed }
+        if agrees {
+            one.mine = true
+            // 내가 동의한 뒤에 아직 답하지 않은 사람들이 차례로 동의한다.
+            if Self.word("applyanswer") != "wait" {
+                plan((one.mate ? [] : [(3, .mate)]) + (one.theirs ? [] : [(6, .theirs)]), for: one.id, of: team)
+            }
+        } else {
+            one.state = .ended
+            gone.insert(one.other.id)
+            steps[team]?.removeAll { $0.application == one.id }
+        }
+        applications[team]?[found] = Self.settled(one)
+        return applications[team]?[found] ?? one
     }
 
-    /// 시연: 팀원은 내가 고른 첫 팀과 마지막 후보를 고른다. `-matediffers YES`면 내가 고르지 않은 팀만 고른다.
-    func teammateVote(team: String) async throws -> Set<String> {
-        try await wait(3.2)
-        let teams = (round ?? Self.sampleRound()).teams.map(\.id)
-        if Self.flag("matediffers") { return Set(teams.filter { !myPicks.contains($0) }.prefix(1)) }
-        return Set([teams.first { myPicks.contains($0) }, teams.last].compactMap { $0 })
+    func withdraw(_ application: String, team: String) async throws {
+        try await wait(0.6)
+        try failOnce("withdraw")
+        applications[team]?.removeAll { $0.id == application }
+        steps[team]?.removeAll { $0.application == application }
     }
 
-    /// 시연: 우리 둘이 함께 고른 팀이 있으면 그 팀과 이어진다. `-nomatch YES`면 이어지지 않는다.
-    func roundResult(team: String) async throws -> MatchOutcome {
-        try await wait(3.4)
-        let teams = (round ?? Self.sampleRound()).teams
-        guard !Self.flag("nomatch"), !Self.flag("matediffers"), let other = teams.first(where: { myPicks.contains($0.id) }) else { return .missed }
-        // 같은 팀과 다시 이어져도 새 방이다. 번호가 같으면 앞 방에 적던 글이 나타나고, 두 번째 모임이 "다녀온 모임"에 남지 않는다.
+    /// 시연: 약속이 공개되고 6초 뒤에 한 팀이 신청한다. `-applicants N`이면 N팀이 이어서 신청하고, `-applicants none`이면 아무도 신청하지 않는다.
+    /// `-matechange applied`면 팀원이 먼저 신청한 것으로 본다(내 동의가 필요하다).
+    func nextApplications(team: String, known: [TeamApplication]) async throws -> [TeamApplication] {
+        expect(team)
+        while true {
+            advance(team)
+            if let now = applications[team], now != known { return now }
+            try await Task.sleep(for: .seconds(0.3))
+        }
+    }
+
+    /// 시연: 내가 맡기면 나머지 세 사람도 맡긴 것으로 보고 방을 연다. 실제로 돈이 오가지는 않는다.
+    func payDeposit(_ application: String, team: String) async throws -> MeetRoom {
+        try await wait(1.4)
+        try failOnce("pay")
+        guard let one = applications[team]?.first(where: { $0.id == application }), one.state == .paying else { throw OnboardingFailure.taken }
         opened += 1
-        let made = Self.room(with: other, id: "room-\(other.id)-\(team.prefix(8))-\(opened)")
+        let made = Self.room(for: one, ours: Self.posted[team], id: "room-\(one.other.id)-\(team.prefix(8))-\(opened)")
         adopt(made)
-        return .matched(made)
+        applications[team] = nil
+        steps[team] = nil
+        expected.remove(team)
+        return made
+    }
+
+    /// 확인용으로 만든 신청을 이 서비스도 알게 한다.
+    func adopt(_ one: TeamApplication, of team: String) {
+        applications[team, default: []].append(one)
+        expected.insert(team)
+    }
+
+    private static func application(_ direction: TeamApplication.Direction, to other: CandidateTeam, terms: TeamPlan, id: String) -> TeamApplication {
+        TeamApplication(id: id, direction: direction, other: other, terms: terms, deadline: min(.now + 86_400, terms.startsAt ?? .now))
+    }
+
+    /// 네 명이 모두 동의했으면 1만 원을 맡기는 단계로 넘긴다. 기한은 한 시간 뒤나 만나는 시각 가운데 이른 쪽이다.
+    private static func settled(_ one: TeamApplication) -> TeamApplication {
+        guard one.state == .consenting, one.mine, one.mate, one.theirs else { return one }
+        var one = one
+        one.state = .paying
+        one.deadline = min(.now + 3_600, one.terms.startsAt ?? .now)
+        return one
+    }
+
+    private func plan(_ what: [(Double, Step.What)], for application: String, of team: String) {
+        steps[team, default: []] += what.map { Step(application: application, date: .now + $0.0 * pace, what: $0.1) }
+    }
+
+    /// 때가 된 일들을 신청에 적는다.
+    private func advance(_ team: String) {
+        // 답하거나 맡길 기한이 지난 신청은 끝난다.
+        if applications[team]?.contains(where: { $0.state != .ended && $0.deadline <= .now }) == true {
+            applications[team] = applications[team]?.map { old in
+                var one = old
+                if one.deadline <= .now { one.state = .ended }
+                return one
+            }
+        }
+        guard let all = steps[team], all.contains(where: { $0.date <= .now }) else { return }
+        steps[team] = all.filter { $0.date > .now }
+        for step in all.sorted(by: { $0.date < $1.date }) where step.date <= .now {
+            if case .arrive(let one) = step.what {
+                // 이미 우리가 신청한 팀이면 신청은 하나로 합쳐진다. 새로 만들지 않는다.
+                if applications[team]?.contains(where: { $0.other.id == one.other.id && $0.state != .ended }) != true { applications[team, default: []].append(one) }
+                continue
+            }
+            guard let found = applications[team]?.firstIndex(where: { $0.id == step.application }), var one = applications[team]?[found], one.state == .consenting else { continue }
+            switch step.what {
+            case .mate: one.mate = true
+            case .theirs: one.theirs = true
+            case .refuse:
+                one.state = .ended
+                gone.insert(one.other.id)
+            case .arrive: break
+            }
+            applications[team]?[found] = Self.settled(one)
+        }
+    }
+
+    /// 공개된 약속에 들어올 신청을 한 번 정해 둔다.
+    private func expect(_ team: String) {
+        guard let mine = Self.posted[team], expected.insert(team).inserted else { return }
+        applications[team] = applications[team] ?? []
+        let others = Self.openTeams(matching: mine)
+        var count = 1
+        #if DEBUG
+        if let wanted = UserDefaults.standard.string(forKey: "applicants") { count = Int(wanted) ?? 0 }
+        if UserDefaults.standard.string(forKey: "matechange") == "applied", let plan = others[1].plan, let terms = mine.overlap(with: plan) {
+            var one = Self.application(.sent, to: others[1], terms: terms, id: "mate-\(others[1].id)")
+            one.mate = true
+            self.plan([(5, .arrive(one))], for: one.id, of: team)
+        }
+        #endif
+        let coming = others.reversed().filter { !gone.contains($0.id) }.prefix(count)
+        for (index, other) in coming.enumerated() {
+            guard let terms = other.plan?.overlap(with: mine) else { continue }
+            var one = Self.application(.received, to: other, terms: terms, id: "received-\(other.id)")
+            one.theirs = true
+            self.plan([(6 + Double(index) * 3, .arrive(one))], for: one.id, of: team)
+        }
+    }
+
+    /// 약속이 바뀌었다. 진행 중인 신청은 바뀐 조건으로 네 명이 다시 동의해야 하고, 더는 겹치지 않으면 끝난다.
+    private func revise(_ team: String, to mine: TeamPlan) {
+        steps[team]?.removeAll { step in if case .arrive = step.what { false } else { true } }
+        applications[team] = applications[team]?.compactMap { old in
+            guard old.state != .ended, let theirs = old.other.plan else { return nil }
+            var one = old
+            guard let terms = old.direction == .sent ? mine.overlap(with: theirs) : theirs.overlap(with: mine) else {
+                one.state = .ended
+                return one
+            }
+            // 시간은 바꾸지 않고 다른 것만 고쳐서 조건이 그대로여도, 서버는 다시 동의를 받는다.
+            (one.terms, one.state, one.needsAgain) = (terms, .consenting, true)
+            (one.mine, one.mate, one.theirs) = (false, false, false)
+            one.deadline = min(.now + 86_400, terms.startsAt ?? .now)
+            return one
+        }
+    }
+
+    /// 시연: 팀원은 내가 올린 약속을 확인하기만 한다. 확인용으로 `-matechange planned|closed|opened|left`를 주면 5초 뒤 팀원이 그렇게 한 것으로 본다.
+    func nextTeamChange(team: String) async throws -> TeamChange {
+        #if DEBUG
+        if let wanted = UserDefaults.standard.string(forKey: "matechange"), wanted != "applied", !changed.contains(team) {
+            // `-matewait 초`: 소식이 오는 때를 늦춘다. 고르던 중에 소식이 오는 모습을 볼 때 쓴다.
+            let delay = UserDefaults.standard.double(forKey: "matewait")
+            try await wait(delay > 0 ? delay : 5)
+            changed.insert(team)
+            switch wanted {
+            case "planned":
+                let plan = TeamPlan(day: Self.days([4])[0], start: 14 * 60, length: 4 * 60, activities: [.exhibition, .coffee, .walk], place: .area(name: "종로구", latitude: nil, longitude: nil), mixes: [.mixed])
+                Self.posted[team] = plan
+                revise(team, to: plan)
+                return .planned(plan)
+            case "closed": return .planClosed
+            case "left": return .left
+            default:
+                guard let mine = Self.posted[team] else { return try await never() }
+                let other = Self.openTeams(matching: mine)[1]
+                guard let terms = other.plan.flatMap(mine.overlap) else { return try await never() }
+                opened += 1
+                let made = Self.room(for: Self.application(.sent, to: other, terms: terms, id: "opened"), ours: mine, id: "room-\(other.id)-\(team.prefix(8))-\(opened)")
+                adopt(made)
+                return .opened(made)
+            }
+        }
+        #endif
+        while true {
+            try await Task.sleep(for: .seconds(0.4))
+            if let next = confirms[team], next.date <= .now {
+                confirms[team] = nil
+                return .approved(next.plan)
+            }
+        }
     }
 
     // MARK: 방
@@ -110,12 +353,12 @@ final class DemoMeetService: MeetService {
     func postMoment(_ photo: UIImage, room: String) async throws -> [RoomMoment] {
         try await wait(0.9)
         return [RoomMoment(person: MeetRoom.me, photo: photo, caption: ""),
-                RoomMoment(person: MeetRoom.mate, photo: nil, caption: "퇴근길 노을"),
-                RoomMoment(person: person(0, in: room), photo: nil, caption: "오늘 점심은 마라탕"),
-                RoomMoment(person: person(1, in: room), photo: nil, caption: "러닝 5km 완료")]
+                RoomMoment(person: MeetRoom.mate, photo: nil, caption: demo("퇴근길 노을")),
+                RoomMoment(person: person(0, in: room), photo: nil, caption: demo("오늘 점심은 마라탕")),
+                RoomMoment(person: person(1, in: room), photo: nil, caption: demo("러닝 5km 완료"))]
     }
 
-    /// `-failsend YES`면 첫 글, 첫 사진·음성, 뭐 할지의 첫 고르기, 첫 팀 프로필 고치기, 첫 나가기가 한 번씩 실패한다(되돌리기와 다시 하기를 볼 때).
+    /// `-failsend YES`면 첫 글, 첫 사진·음성, 뭐 할지의 첫 고르기, 첫 팀 프로필 고치기, 첫 약속 올리기·공개하기·내리기, 첫 나가기가 한 번씩 실패한다(되돌리기와 다시 하기를 볼 때).
     private func failOnce(_ what: String) throws {
         guard Self.flag("failsend"), didFail.insert(what).inserted else { return }
         throw OnboardingFailure.failed
@@ -195,7 +438,12 @@ final class DemoMeetService: MeetService {
     // MARK: 안전과 나가기
 
     func report(person: String, reason: ReportReason, detail: String) async throws { try await wait(0.9) }
-    func block(person: String) async throws { try await wait(0.6) }
+    func block(person: String) async throws {
+        try await wait(0.6)
+        for team in applications.keys {
+            applications[team]?.removeAll { $0.other.members.contains { $0.id == person } }
+        }
+    }
     func unblock(person: String) async throws { try await wait(0.4) }
     func leaveRoom(_ room: String) async throws {
         try await wait(0.8)
@@ -213,6 +461,7 @@ final class DemoMeetService: MeetService {
         try await wait(1.6)
         let parts = answers.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard let first = parts.first else { throw OnboardingFailure.failed }
+        guard Districts.usesKorean else { return String(("Lately into \(first)" + (parts.dropFirst().first.map { ", and I like \($0)" } ?? "")).prefix(100)) }
         let rest = parts.dropFirst().first.map { ", \($0) 좋아해요" } ?? ""
         return String("요즘 \(first)에 빠져 있고\(rest)".prefix(100))
     }
@@ -236,52 +485,115 @@ final class DemoMeetService: MeetService {
         return offsets.compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }
     }
 
-    static func sampleRound() -> CandidateRound {
+    /// 확인용 방을 열어 볼 때 쓰는 상대 팀 셋
+    static func sampleTeams() -> [CandidateTeam] {
+        let first = days([0, 2, 5])
         let plain = [
-            CandidateTeam(id: "team-a", name: "성수동 단짝", intro: "맛집이면 어디든 가요",
-                          members: [MatchPerson(id: "c1", name: "여름", age: 24, bio: "주말엔 한강에서 러닝해요", tags: ["러닝", "음악", "사진"], colorIndex: 1),
-                                    MatchPerson(id: "c2", name: "도토리", age: 25, bio: "맛집 지도 채우는 게 취미예요", tags: ["맛집", "커피", "산책"], colorIndex: 3)],
-                          days: days([0, 2, 5]), activities: ["성수 카페 투어", "한강 치맥"], area: "성동구",
-                          reason: "되는 날이 3일 겹치고, 둘 다 카페를 좋아해요"),
-            CandidateTeam(id: "team-b", name: "보드게임 원정대", intro: "져도 웃는 팀",
-                          members: [MatchPerson(id: "c3", name: "보리", age: 26, bio: "영화 보고 수다 떠는 걸 좋아해요", tags: ["영화", "책", "전시"], colorIndex: 7),
-                                    MatchPerson(id: "c4", name: "하루", age: 23, bio: "게임은 져도 재밌게 해요", tags: ["게임", "음악", "맛집"], colorIndex: 4)],
-                          days: days([2, 8]), activities: ["보드게임 카페", "방탈출"], area: "마포구",
-                          reason: "하고 싶은 것이 비슷해요"),
-            CandidateTeam(id: "team-c", name: "주말 산책", intro: "천천히 걷고 오래 얘기해요",
-                          members: [MatchPerson(id: "c5", name: "단비", age: 25, bio: "필름 카메라 들고 다녀요", tags: ["사진", "산책", "전시"], colorIndex: 5),
-                                    MatchPerson(id: "c6", name: "새벽", age: 24, bio: "빵집 도장 깨기 중", tags: ["디저트", "커피", "여행"], colorIndex: 2)],
-                          days: days([5, 9]), activities: ["전시 보고 저녁", "산책"], area: "용산구", reason: nil, photo: DemoFace.dusk)
+            CandidateTeam(id: "team-a", name: demo("성수동 단짝"), intro: demo("맛집이면 어디든 가요"),
+                          members: [MatchPerson(id: "c1", name: demo("여름"), age: 24, bio: demo("주말엔 한강에서 러닝해요"), tags: [demo("러닝"), demo("음악"), demo("사진")], colorIndex: 1),
+                                    MatchPerson(id: "c2", name: demo("도토리"), age: 25, bio: demo("맛집 지도 채우는 게 취미예요"), tags: [demo("맛집"), demo("커피"), demo("산책")], colorIndex: 3)],
+                          days: first, activities: [demo("성수 카페 투어"), demo("한강 치맥")], area: Districts.shown("성동구"),
+                          reason: Districts.usesKorean ? "되는 날이 \(first.count)일 겹치고, 둘 다 카페를 좋아해요" : "\(first.count) days in common, and you both love cafés"),
+            CandidateTeam(id: "team-b", name: demo("보드게임 원정대"), intro: demo("져도 웃는 팀"),
+                          members: [MatchPerson(id: "c3", name: demo("보리"), age: 26, bio: demo("영화 보고 수다 떠는 걸 좋아해요"), tags: [demo("영화"), demo("책"), demo("전시")], colorIndex: 7),
+                                    MatchPerson(id: "c4", name: demo("하루"), age: 23, bio: demo("게임은 져도 재밌게 해요"), tags: [demo("게임"), demo("음악"), demo("맛집")], colorIndex: 4)],
+                          days: days([2, 8]), activities: [demo("보드게임 카페"), demo("방탈출")], area: Districts.shown("마포구"),
+                          reason: demo("하고 싶은 것이 비슷해요")),
+            CandidateTeam(id: "team-c", name: demo("주말 산책"), intro: demo("천천히 걷고 오래 얘기해요"),
+                          members: [MatchPerson(id: "c5", name: demo("단비"), age: 25, bio: demo("필름 카메라 들고 다녀요"), tags: [demo("사진"), demo("산책"), demo("전시")], colorIndex: 5),
+                                    MatchPerson(id: "c6", name: demo("새벽"), age: 24, bio: demo("빵집 도장 깨기 중"), tags: [demo("디저트"), demo("커피"), demo("여행")], colorIndex: 2)],
+                          days: days([5, 9]), activities: [demo("전시 보고 저녁"), demo("산책")], area: Districts.shown("용산구"), reason: nil, photo: DemoFace.dusk)
         ]
-        // 시연에서는 후보 카드에 사진이 깔린 모습을 볼 수 있게, 그림으로 그린 얼굴을 사진 자리에 넣는다. 진짜 사진은 서버가 준다.
-        let teams = plain.map { team in
-            var team = team
-            team.members = team.members.map { person in
-                var person = person
-                person.photo = DemoFace.image(person.colorIndex)
-                return person
-            }
-            return team
-        }
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now)) ?? .now
-        return CandidateRound(teams: teams, deadline: Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: tomorrow) ?? tomorrow)
+        return plain.map(withFaces)
     }
 
-    /// 매칭된 방. 약속은 두 팀이 모두 되는 날 중 내일부터 가장 이른 날 저녁 7시로 잡힌다.
-    static func room(with team: CandidateTeam, id: String? = nil) -> MeetRoom {
+    /// 시연에서는 카드에 사진이 깔린 모습을 볼 수 있게, 그림으로 그린 얼굴을 사진 자리에 넣는다. 진짜 사진은 서버가 준다.
+    private static func withFaces(_ team: CandidateTeam) -> CandidateTeam {
+        var team = team
+        team.members = team.members.map { person in
+            var person = person
+            person.photo = DemoFace.image(person.colorIndex)
+            return person
+        }
+        return team
+    }
+
+    /// 확인용(`-termschanged YES`): 신청하는 사이 약속을 바꾼 팀들. 시작을 30분 늦춘 것으로 본다.
+    private static var shifted: Set<String> = []
+
+    /// 우리 약속(mine)과 겹치는 약속을 공개한 팀들. 시작과 끝을 조금씩 달리해서, 겹치는 시간이 팀마다 다르게 나온다.
+    static func openTeams(matching mine: TeamPlan) -> [CandidateTeam] {
+        // 우리 약속이 1시간뿐이면 어긋나게 할 자리가 없다.
+        let gap = min(60, max(0, mine.length - 60) / 30 * 30)
+        /// late: 시작을 늦추는 만큼(음수면 앞당긴다), longer: 끝을 늦추는 만큼(분)
+        func plan(_ late: Int, _ longer: Int, _ activities: [MeetActivity], _ area: String?) -> TeamPlan {
+            let start = max(0, mine.start + late), end = mine.start + mine.length + longer
+            var plan = TeamPlan(day: mine.day, start: start, length: end - start, activities: activities, place: mine.place)
+            if let area { if mine.place == .anywhere { plan.place = .area(name: area, latitude: nil, longitude: nil) } } else { plan.place = .anywhere }
+            return plan
+        }
+        func team(_ id: String, _ name: String, _ intro: String, _ members: [MatchPerson], _ plan: TeamPlan) -> CandidateTeam {
+            var plan = plan
+            if shifted.contains(id) {
+                // 겹치는 시간이 실제로 달라지게, 우리 약속이 시작한 뒤로 늦춘다.
+                let start = max(plan.start, mine.start) + 30
+                (plan.start, plan.length) = (start, max(60, plan.start + plan.length - start))
+            }
+            return CandidateTeam(id: id, name: name, intro: intro, members: members, plan: plan, days: [mine.day].compactMap { $0 },
+                                 activities: plan.activities.map(\.title), area: plan.place?.title ?? "")
+        }
+        return [
+            team("open-a", demo("퇴근 후 한잔"), demo("가볍게 마시고 일찍 헤어져요"),
+                 [MatchPerson(id: "o1", name: demo("모카"), age: 27, bio: demo("노포 찾아다니는 게 취미예요"), tags: [demo("맛집"), demo("음악"), demo("산책")], colorIndex: 1),
+                  MatchPerson(id: "o2", name: demo("우주"), age: 26, bio: demo("조용한 술집을 많이 알아요"), tags: [demo("커피"), demo("영화"), demo("여행")], colorIndex: 2)],
+                 plan(-gap, gap, [.drinks, .meal], "중구")),
+            team("open-b", demo("놀이공원 오픈런"), demo("문 열기 전에 줄 서 있는 팀"),
+                 [MatchPerson(id: "o3", name: demo("레몬"), age: 23, bio: demo("무서운 건 다 타요"), tags: [demo("여행"), demo("사진"), demo("디저트")], colorIndex: 3),
+                  MatchPerson(id: "o4", name: demo("파도"), age: 24, bio: demo("간식 담당이에요"), tags: [demo("맛집"), demo("게임"), demo("음악")], colorIndex: 5)],
+                 plan(gap, 0, [.culture, .photo, .meal], nil)),
+            team("open-c", demo("책갈피"), demo("책 얘기하다 해 지는 팀"),
+                 [MatchPerson(id: "o5", name: demo("소담"), age: 28, bio: demo("한 달에 네 권쯤 읽어요"), tags: [demo("책"), demo("커피"), demo("전시")], colorIndex: 6),
+                  MatchPerson(id: "o6", name: demo("단풍"), age: 27, bio: demo("독립서점 도장 모으는 중"), tags: [demo("책"), demo("산책"), demo("사진")], colorIndex: 7)],
+                 plan(0, 0, [.coffee, .exhibition], "종로구")),
+            team("open-d", demo("볼링 초보단"), demo("둘 다 진짜 못 쳐요"),
+                 [MatchPerson(id: "o7", name: demo("마루"), age: 25, bio: demo("점수는 두 자리가 목표예요"), tags: [demo("게임"), demo("맛집"), demo("러닝")], colorIndex: 2),
+                  MatchPerson(id: "o8", name: demo("자두"), age: 25, bio: demo("떡볶이는 매운맛만 먹어요"), tags: [demo("맛집"), demo("음악"), demo("영화")], colorIndex: 1)],
+                 plan(gap, gap, [.exercise, .meal], "관악구")),
+            team("open-e", demo("필름 두 롤"), demo("사진 찍어 주는 거 좋아해요"),
+                 [MatchPerson(id: "o9", name: demo("봄"), age: 24, bio: demo("필름 카메라 세 대 있어요"), tags: [demo("사진"), demo("전시"), demo("산책")], isAIPhoto: true, colorIndex: 5),
+                  MatchPerson(id: "o10", name: demo("구름"), age: 26, bio: demo("하늘 사진만 천 장"), tags: [demo("사진"), demo("여행"), demo("커피")], colorIndex: 3)],
+                 plan(-gap, 0, [.photo, .walk, .coffee], "성동구")),
+            team("open-f", demo("러닝 말고 치킨"), demo("뛰다가 결국 치킨 먹어요"),
+                 [MatchPerson(id: "o11", name: demo("라온"), age: 26, bio: demo("한강에서 3km만 뛰어요"), tags: [demo("러닝"), demo("맛집"), demo("음악")], colorIndex: 7),
+                  MatchPerson(id: "o12", name: demo("밤톨"), age: 23, bio: demo("치킨은 무조건 반반"), tags: [demo("맛집"), demo("게임"), demo("영화")], colorIndex: 6)],
+                 plan(0, gap, [.running, .meal, .drinks], "영등포구"))
+        ].map(withFaces)
+    }
+
+    /// 네 명이 모두 1만 원을 맡겨 확정된 방. 동의한 조건 그대로 만나고, 뭐 할지 보기는 두 팀이 올린 것을 모은다.
+    private static func room(for one: TeamApplication, ours: TeamPlan?, id: String) -> MeetRoom {
+        var titles = one.terms.activities.map(\.title)
+        for title in ((ours?.activities ?? []) + (one.other.plan?.activities ?? [])).map(\.title) where !titles.contains(title) { titles.append(title) }
+        let plan = MeetPlan(day: one.terms.day ?? .now, hour: one.terms.start / 60, minute: one.terms.start % 60, place: one.terms.place?.title ?? "",
+                            options: Array(titles.prefix(MeetPlan.optionLimit)))
+        return MeetRoom(id: id, other: one.other, openedAt: .now, plan: plan)
+    }
+
+    /// 확인용으로 바로 열어 보는 방. 약속은 상대 팀이 되는 날 가운데 내일부터 가장 이른 날 저녁 7시로 잡는다.
+    static func room(with team: CandidateTeam) -> MeetRoom {
         let today = Calendar.current.startOfDay(for: .now)
         let day = team.days.sorted().first { $0 > today } ?? days([3])[0]
         // 보기: 상대 팀이 올린 것과 우리 팀이 올린 것
-        let plan = MeetPlan(day: day, place: team.area, options: team.activities + ["카페에서 수다"])
-        return MeetRoom(id: id ?? "room-\(team.id)", other: team, openedAt: .now, plan: plan)
+        let plan = MeetPlan(day: day, place: team.area, options: team.activities + [demo("카페에서 수다")])
+        return MeetRoom(id: "room-\(team.id)", other: team, openedAt: .now, plan: plan)
     }
 
     /// sender는 상대 팀의 몇 번째 사람인지(0, 1)이고 -1은 내 팀원이다.
     private static let script: [(id: String, sender: Int, text: String)] = [
-        ("s1", 0, "안녕하세요! 반가워요"),
-        ("s2", -1, "안녕하세요~ 저희도 반가워요"),
-        ("s3", 1, "벌써 기대돼요 ㅎㅎ"),
-        ("s4", 0, "우리 뭐 할지부터 골라 봐요!")
+        ("s1", 0, demo("안녕하세요! 반가워요")),
+        ("s2", -1, demo("안녕하세요~ 저희도 반가워요")),
+        ("s3", 1, demo("벌써 기대돼요 ㅎㅎ")),
+        ("s4", 0, demo("우리 뭐 할지부터 골라 봐요!"))
     ]
 }
 
@@ -347,12 +659,22 @@ enum DemoFace {
 
     static func image(_ index: Int) -> UIImage {
         if let done = made[index] { return done }
+        // 확인용: `-faces 폴더`면 그 폴더의 1~4.jpg를 얼굴로 쓴다(실제 사진이 들어갔을 때의 느낌을 본다). 폰에서는 앱의 문서 폴더 안 이름만 적는다.
+        let folder = DemoMeetService.word("faces").map { $0.hasPrefix("/") ? $0 : URL.documentsDirectory.appending(path: $0).path }
+        if let folder, let photo = UIImage(contentsOfFile: "\(folder)/\(abs(index) % 4 + 1).jpg") {
+            made[index] = photo
+            return photo
+        }
         let look = looks[abs(index) % looks.count]
         let size = CGSize(width: 480, height: 640)
         let image = UIGraphicsImageRenderer(size: size).image { context in
             let pen = context.cgContext
             look.0.setFill()
             pen.fill(CGRect(origin: .zero, size: size))
+            // 팔을 뻗어 찍은 셀카쯤의 크기로 그린다. 더 크게 그리면 카드의 세로로 긴 칸에서 머리가 잘린다.
+            pen.translateBy(x: 240, y: 340)
+            pen.scaleBy(x: 0.78, y: 0.78)
+            pen.translateBy(x: -240, y: -340)
             // 옷
             look.1.setFill()
             pen.fillEllipse(in: CGRect(x: 30, y: 455, width: 420, height: 440))
