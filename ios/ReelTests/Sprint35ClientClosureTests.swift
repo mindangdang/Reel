@@ -2052,6 +2052,7 @@ private actor FakePlanService: PlanService {
         -> PlanSummary { try fail() }
     func applications(teamId: UUID) async throws
         -> [ApplicationSummary] { [] }
+    func myApplications() async throws -> [ApplicationSummary] { [] }
     func apply(basisPlanId: UUID, targetPlanId: UUID,
                termsDigest: String,
                idempotencyKey: UUID) async throws

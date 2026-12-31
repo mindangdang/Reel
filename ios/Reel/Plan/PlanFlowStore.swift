@@ -85,6 +85,8 @@ final class PlanFlowStore {
 
     private(set) var planLists: [UUID: Section<TeamPlanList>] = [:]
     private(set) var applicationLists: [UUID: Section<[ApplicationSummary]>] = [:]
+    /// OD-S4-06 restricted-existing fallback list (no team scope).
+    private(set) var myApplications = Section<[ApplicationSummary]>()
     private(set) var applicationDetails: [UUID: ApplicationDetail] = [:]
     private(set) var applicationDetailFailures: [UUID: FormationFailure] = [:]
     private(set) var discovery = DiscoveryState()
@@ -914,6 +916,28 @@ final class PlanFlowStore {
             failed.failure = failure
             failed.isLoading = false
             applicationLists[teamId] = failed
+            noteFailure(failure)
+        }
+    }
+
+    func refreshMyApplications() async {
+        let epoch = generation()
+        var section = myApplications
+        section.isLoading = true
+        myApplications = section
+        do {
+            let list = try await service.myApplications()
+            guard generation() == epoch else { return }
+            myApplications = Section(value: list, failure: nil,
+                                     isLoading: false)
+        } catch {
+            guard generation() == epoch else { return }
+            let failure = FormationFailure(error)
+            var failed = myApplications
+            if failure.isDefinitiveDenial { failed.value = nil }
+            failed.failure = failure
+            failed.isLoading = false
+            myApplications = failed
             noteFailure(failure)
         }
     }

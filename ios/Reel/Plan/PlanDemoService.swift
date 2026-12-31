@@ -460,6 +460,11 @@ actor DemoPlanService: PlanService {
         return seedApplications(teamId: teamId).map(\.summary)
     }
 
+    func myApplications() async throws -> [ApplicationSummary] {
+        await wait()
+        return applicationsByTeam.values.flatMap { $0 }.map(\.summary)
+    }
+
     func application(id: UUID) async throws -> ApplicationDetail {
         await wait()
         for applications in applicationsByTeam.values {
