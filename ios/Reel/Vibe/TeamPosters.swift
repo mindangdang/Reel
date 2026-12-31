@@ -47,8 +47,9 @@ struct PairPhotos: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let shift = max(-1, min(1, lean)) * 0.42
-            let weights = members.indices.map { 1 + ($0 == 0 ? shift : -shift) }
+            // 종류를 적어 둔다. 적지 않으면 Xcode 26.6이 Double로 보고 빌드를 멈춘다.
+            let shift: CGFloat = max(-1, min(1, lean)) * 0.42
+            let weights: [CGFloat] = members.indices.map { $0 == 0 ? 1 + shift : 1 - shift }
             let frames = Letters.frames(count: members.count, weights: weights, axis: .horizontal, size: proxy.size, gap: VibePageMetrics.gap)
             ZStack(alignment: .topLeading) {
                 ForEach(Array(members.enumerated()), id: \.element.id) { index, person in
