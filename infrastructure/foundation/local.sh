@@ -395,7 +395,7 @@ case "${1:-}" in
     # Carry a confirmed waiver and its meeting across the upgrade.
     pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt)
     "${cli[@]}" db reset --local --version 202612270031
-    node tests/sprint3-journey-db.mjs
+    node tests/sprint3-journey-db.mjs --upgrade-from-031
     snapshot="select md5(string_agg(concat_ws(':', p.id, p.status, m.id, m.status,
       o.id, o.status, o.paid_at, o.refunded_at), ',' order by o.id))
       from reel_private.reunion_proposal p
