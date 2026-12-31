@@ -515,6 +515,34 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -c "select (select count(*) from reel_private.safety_report where id='c3333333-3333-4333-8333-333333333333' and state='submitted' and evidence_state='held' and revision=1 and assignee_operator_id is null) + (select count(*) from reel_private.safety_report where id='c4444444-4444-4444-8444-444444444444' and state='resolved' and evidence_state='released' and decided_by_operator_id is null) = 2 and not exists (select from reel_private.operator_permission) and not exists (select from reel_private.account_restriction) and to_regprocedure('public.ops_safety(uuid,jsonb)') is not null and to_regprocedure('public.ops_account(uuid,jsonb)') is not null and to_regprocedure('public.account_restriction_expire_due(integer)') is not null and has_function_privilege('service_role','public.account_restriction_expire_due(integer)','execute') and not has_function_privilege('authenticated','public.ops_safety(uuid,jsonb)','execute')")" == t ]] || exit 1
     echo "PASS S4-B3 .040 upgrade preserves reports and keeps permissions unseeded"
     ;;
+  upgrade-sprint4-b4)
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt)
+    "${cli[@]}" db reset --local --version 202612300043
+    "${pg[@]}" -c "insert into reel_private.reconciliation_case(kind, dedupe_key)
+        values ('unknown_approval', 'upgrade-b4-unknown');
+      insert into reel_private.provider_event_inbox(
+          provider, event_id, event_type, payload, payload_digest)
+        values ('fake', 'upgrade-b4-event', 'payment.approved', '{}'::jsonb,
+          extensions.digest('upgrade-b4', 'sha256'))"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -c "select to_regclass('reel_private.worker_heartbeat') is not null
+      and not exists (select from reel_private.worker_heartbeat)
+      and not exists (select from reel_private.operator_permission)
+      and (public.lifecycle_worker_backlog()->'data'->'areas'->'reconciliation'->>'waiting')::int = 1
+      and (public.lifecycle_worker_backlog()->'data'->'areas'->'providerEvents'->>'waiting')::int = 1
+      and (public.lifecycle_worker_backlog()->'data'->'areas'->'accountRestrictionExpiry'->>'available')::boolean = true
+      and (public.lifecycle_worker_backlog()->'data'->'areas'->'accountRestrictionExpiry'->>'waiting')::int = 0
+      and (public.lifecycle_worker_backlog()->'data'->'areas'->'accountRestrictionExpiry'->>'overdue')::int = 0
+      and has_function_privilege('service_role','public.worker_heartbeat_begin(text,text,uuid)','execute')
+      and has_function_privilege('service_role','public.ops_worker_status(uuid,jsonb)','execute')
+      and has_function_privilege('service_role','public.account_restriction_expire_due(integer)','execute')
+      and not has_function_privilege('authenticated','public.ops_worker_status(uuid,jsonb)','execute')
+      and not has_function_privilege('authenticated','public.account_restriction_expire_due(integer)','execute')")" == t ]]
+    echo "PASS S4-B4 .043 upgrade, heartbeat/backlog surface, disabled permissions"
+    # Isolate the committed fixture before the full suite.
+    "${cli[@]}" db reset --local --version 202612300043
+    "${cli[@]}" migration up --local
+    ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
@@ -526,14 +554,14 @@ case "${1:-}" in
     # the CI job timeout as steps accumulated, and each step's reset
     # already isolates it from the previous step's cleanup. `set -e`
     # stops at the first failing step and propagates its exit code.
-    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship upgrade-receipt-replay upgrade-receipt-replay-group-media upgrade-sprint35 upgrade-sprint4-b1 upgrade-sprint4-b2 upgrade-sprint4-b3; do
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship upgrade-receipt-replay upgrade-receipt-replay-group-media upgrade-sprint35 upgrade-sprint4-b1 upgrade-sprint4-b2 upgrade-sprint4-b3 upgrade-sprint4-b4; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
       echo "=== formation upgrade PASS: $step ==="
     done
     echo "=== formation upgrade full suite after final step ==="
     bash "$PWD/local.sh" test
-    echo "formation upgrades PASS (22/22)"
+    echo "formation upgrades PASS (23/23)"
     ;;
   stop) "${cli[@]}" stop ;;
   test)
@@ -543,7 +571,7 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.receipt') is not null")" == t ]] || { echo "Foundation marker missing" >&2; exit 1; }
     "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/foundation.sql
     "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/identity.sql
-    node --test tests/shared.test.ts tests/png-validation.test.ts tests/answer-media-auth.test.ts tests/pg-diagnostic.test.mjs tests/local-worker.test.mjs tests/invitation-worker.test.mjs tests/reservation-worker.test.mjs tests/payment-provider.test.mjs
+    node --test tests/shared.test.ts tests/png-validation.test.ts tests/answer-media-auth.test.ts tests/pg-diagnostic.test.mjs tests/local-worker.test.mjs tests/invitation-worker.test.mjs tests/reservation-worker.test.mjs tests/payment-provider.test.mjs tests/worker-heartbeat.test.mjs
     node tests/http-smoke.mjs
     node tests/profile-http.mjs
     # Local test-only GUC defaults. The Supabase postgres application role
@@ -645,11 +673,14 @@ case "${1:-}" in
     node tests/sprint3-journey-db.mjs
     node tests/operations-db.mjs
     node tests/safety-ops-db.mjs
+    # S4-B4 Worker observability (.044-.046) after operations-db: it
+    # reuses the operator fixtures' model and asserts backlog deltas.
+    node tests/worker-ops-db.mjs
     # Return the final test's status directly. Bash 3.2 can resume parsing
     # at a stale offset if this runner is edited during a long test run.
     node tests/operations-http.mjs
     exec node tests/safety-ops-http.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-sprint35|upgrade-sprint4-b1|upgrade-sprint4-b2|upgrade-sprint4-b3|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-sprint35|upgrade-sprint4-b1|upgrade-sprint4-b2|upgrade-sprint4-b3|upgrade-sprint4-b4|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 

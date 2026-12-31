@@ -46,6 +46,7 @@ import {
 } from './reservation-worker.ts';
 
 import {workerTransport} from './worker-transport.mjs';
+import {createHeartbeatReporter, stageResult} from './worker-heartbeat.mjs';
 
 function fail(code) {
   console.log(JSON.stringify({
@@ -119,6 +120,24 @@ if (!loopback && parsedUrl.protocol !== 'https:') {
 const {reservation: port} = workerTransport(baseUrl, serviceKey);
 
 const workerId = options.workerId ?? createReservationWorkerId();
+// Heartbeat (.044) is fail-open observability with its own short
+// deadline; it never changes run outcomes or exit codes. The
+// instance id is the stable per-process worker id.
+const heartbeat = createHeartbeatReporter({
+  rpc: (name, body) => workerTransport(
+    baseUrl, serviceKey, performance.now() + 2000).rpc(name, body),
+  kind: 'reservation',
+  instanceId: workerId,
+});
+const heartbeatStages = summary => ({
+  reservation: stageResult({
+    claimed: summary.claimed, expired: summary.expired,
+    acquired: summary.acquired, waiting: summary.waiting,
+    noop: summary.noop, skipped: summary.skipped,
+    failed: summary.failed, timedOut: summary.timedOut,
+    deferred: summary.deferred, chunks: summary.chunks,
+  }),
+});
 const logSummary = summary => console.log(JSON.stringify({
   ts: new Date().toISOString(),
   event: 'reservation_worker_run',
@@ -146,6 +165,8 @@ const logError = error => console.log(JSON.stringify({
 }));
 
 if (mode === 'once') {
+  const heartbeatStarted = performance.now();
+  await heartbeat.begin();
   try {
     const summary = await runReservationWorkerOnce(port, {
       workerId,
@@ -155,9 +176,13 @@ if (mode === 'once') {
       perApplicationBudgetMs: options.perApplicationBudgetMs,
       rpcTimeoutMs: options.rpcTimeoutMs,
     });
+    await heartbeat.finish(heartbeatStages(summary), summary.durationMs);
     logSummary(summary);
     process.exit(summary.failed > 0 ? 1 : 0);
   } catch (error) {
+    await heartbeat.finish(
+      {reservation: stageResult({}, {failed: true})},
+      performance.now() - heartbeatStarted);
     logError(error);
     process.exit(1);
   }
@@ -177,10 +202,17 @@ try {
     rpcTimeoutMs: options.rpcTimeoutMs,
     intervalMs: options.intervalMs,
     signal: controller.signal,
+    onRunStart() {
+      void heartbeat.begin();
+    },
     onEvent(event) {
       if (event.type === 'run_complete') {
+        void heartbeat.finish(
+          heartbeatStages(event.summary), event.summary.durationMs);
         logSummary(event.summary);
       } else {
+        void heartbeat.finish(
+          {reservation: stageResult({}, {failed: true})}, 0);
         logError(event.error);
       }
     },

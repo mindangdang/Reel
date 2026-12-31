@@ -188,6 +188,9 @@ export type ReservationWorkerLoopOptions = ReservationWorkerOptions & {
   // the slot after the run's elapsed time.
   intervalMs?: number;
   signal?: AbortSignal;
+  // Observability hook fired before each iteration's run (S4-B4
+  // heartbeat begin). Additive: onEvent semantics are unchanged.
+  onRunStart?: (workerId: string) => void;
   // Test/ops bound; omit for an unbounded loop.
   maxIterations?: number;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -479,6 +482,7 @@ export async function runReservationWorkerLoop(
   while (iterations < maxIterations && !options.signal?.aborted) {
     iterations += 1;
     const startedAt = now();
+    options.onRunStart?.(workerId);
     try {
       summaries.push(
         await runReservationWorkerOnce(port, {
