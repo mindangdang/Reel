@@ -31,13 +31,17 @@ final class LocalOnboardingController {
     private let environment: FoundationAPIEnvironment
     private let transport: FoundationAPIClient.Transport?
     private let defaults: UserDefaults
-    /// Server-backed Home store; exists only while the server capability
-    /// says registration is complete and Formation is allowed.
+    /// Server-backed Home store. Normal access exists only while
+    /// the server capability says registration is complete and
+    /// Formation is allowed; OD-S4-06 restricted-existing access
+    /// exists for a registration-complete restricted account and
+    /// reaches existing-appointment/inbox/finance surfaces only.
     private(set) var homeStore: FormationHomeStore?
     /// Q6 safety store for a registration-complete restricted/
-    /// underage account. Mutually exclusive with `homeStore`: a
-    /// restricted account never gets the general Home store, and a
-    /// normal account never keeps the restricted surface.
+    /// underage account (block/report/lists/leave). It coexists
+    /// with a restricted-existing home store; a normal account
+    /// never keeps the restricted surface, and underage or
+    /// deletion-pending accounts get no home store at all.
     private(set) var safetyStore: RestrictedSafetyStore?
     /// Deep-link invite token held in memory only until Home is
     /// ready; consumed once, cleared on logout/account switch, and
@@ -338,6 +342,9 @@ final class LocalOnboardingController {
             status = minimal
             await syncSafetyStore(status: minimal, capability: capability,
                                   epoch: epoch)
+            await syncRestrictedHomeStore(status: minimal,
+                                          capability: capability,
+                                          epoch: epoch)
             try check(epoch)
             route(.restricted)
         case .normal(let capability):
@@ -454,7 +461,8 @@ final class LocalOnboardingController {
         // and force a logout of a valid session. Recreate it (the
         // account-scoped journal is preserved).
         if homeStore?.accountId == account,
-           homeStore?.sessionGeneration == sessionEpoch { return }
+           homeStore?.sessionGeneration == sessionEpoch,
+           homeStore?.access == .normal { return }
         homeStore?.purge()
         let session = self.session
         let api = FormationAPI(
@@ -462,6 +470,39 @@ final class LocalOnboardingController {
             tokenProvider: { try await session.accessToken(generation: sessionEpoch) })
         homeStore = FormationHomeStore(api: api, accountId: account, defaults: defaults,
                                        sessionGeneration: sessionEpoch)
+    }
+
+    /// OD-S4-06 gate: a registration-complete restricted account
+    /// (never underage/deletion-pending/registration-incomplete)
+    /// gets a restricted-existing home store bound to the domain
+    /// accountId from `identity_context`, alongside the safety
+    /// store. The server remains the policy authority; this store
+    /// only hydrates the inbox and existing-obligation screens.
+    private func syncRestrictedHomeStore(status: AccountStatus,
+                                         capability: IdentityCapability?,
+                                         epoch: UUID) async {
+        guard let capability,
+              capability.registrationComplete,
+              capability.accountState == "restricted",
+              status.accountState == "restricted",
+              !status.deletionRequested else {
+            homeStore?.purge()
+            homeStore = nil
+            return
+        }
+        let sessionEpoch = await session.currentGeneration()
+        guard epoch == generation else { return }
+        if homeStore?.accountId == capability.accountId,
+           homeStore?.sessionGeneration == sessionEpoch,
+           homeStore?.access == .restrictedExisting { return }
+        homeStore?.purge()
+        let session = self.session
+        let api = FormationAPI(
+            client: FoundationAPIClient(environment: environment, transport: transport),
+            tokenProvider: { try await session.accessToken(generation: sessionEpoch) })
+        homeStore = FormationHomeStore(
+            api: api, accountId: capability.accountId, defaults: defaults,
+            sessionGeneration: sessionEpoch, access: .restrictedExisting)
     }
 
     /// Q6 gate, mirroring the server `formation_require_safety`
@@ -510,14 +551,19 @@ final class LocalOnboardingController {
         // while another operation holds `busy`, must not be dropped:
         // onChange will not refire for the same value. Queue it and
         // process it when Home is visible and idle again.
-        guard stage == .ready, homeStore != nil, !busy else {
+        guard (stage == .ready || stage == .restricted),
+              homeStore != nil, !busy else {
             pendingHomeSessionFailure = failure
             return
         }
         pendingHomeSessionFailure = nil
         switch failure {
         case .unauthenticated: signOut()
-        case .accountRestricted, .registrationIncomplete: refresh()
+        case .accountRestricted:
+            // Expected state for a restricted-existing store;
+            // only a normal store routes back through refresh.
+            if homeStore?.access == .normal { refresh() }
+        case .registrationIncomplete: refresh()
         default: break
         }
     }

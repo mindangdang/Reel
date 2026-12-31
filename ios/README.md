@@ -94,10 +94,11 @@ Release 빌드는 서버가 없으면 로그인에서 막히므로 실기기 확
 DEBUG 로컬 경로(`-foundation-local`)에서 가입이 완료되고 서버 capability의
 `formationAllowed`가 참이면 `.ready`에서 기존 SwiftUI Home 디자인의 서버
 Home(`Home/ServerHomeView.swift`)으로 들어갑니다. PASS·얼굴 미완료는
-Formation 진입을 막지 않습니다(매칭 게이트). 제한·미성년 계정은 일반
-Formation Home에 들어가지 못하고, 가입 완료 상태에서는 최소 안전
-기능(팀원 차단·신고·목록·팀 나가기)만 열리며 탈퇴·로그아웃 경로를
-유지합니다.
+Formation 진입을 막지 않습니다(매칭 게이트). 미성년 계정은 일반
+Formation Home에 들어가지 못하고 최소 안전 기능만 열립니다. 제한
+계정은 OD-S4-06에 따라 신규 매칭 형성 표면(팀·초대·탐색·신청·
+재만남 제안) 없이 기존 약속 inbox·확정 Meeting·결제/환불·안전
+표면만 여는 restricted-existing Home으로 들어갑니다.
 
 - `Networking/FormationAPI.swift`: 초대·팀·조건·안전·인박스·관계 사진
   API 27행(전송 연산 28개)의 typed client와 DTO, 오류 매핑
@@ -132,9 +133,13 @@ Formation Home에 들어가지 못하고, 가입 완료 상태에서는 최소 �
 - 조건·안전 화면(E1c)이 연결됐습니다: 팀 상세에서 조건
   작성·승인·반려(신규 제출만 Q2 최소값 강제, 미확정 재시도는 시간
   경과로 막지 않음), 팀 상대 차단·신고(Q1 사유 5종, 차단과 독립),
-  나 탭 차단 목록·해제·내 신고, 제한 계정 최소 안전 화면
+  나 탭 차단 목록·해제·내 신고, 제한 계정 안전 화면
   (`RestrictedSafetyStore`, domain accountId는 `identity_context`
-  바인딩, 일반 Home Store 강제 생성 없음)입니다. 모든 mutation은
+  바인딩)입니다. 제한 계정은 여기에 OD-S4-06 restricted-existing
+  Home(`FormationHomeStore(access: .restrictedExisting)`, inbox만
+  hydration, `ACCOUNT_RESTRICTED`를 라우팅 신호로 승격하지 않음)이
+  함께 열리고, 미성년·탈퇴 대기·가입 미완료는 Home 없이 안전
+  화면/안내만 유지합니다. 모든 mutation은
   공유 journal 엔진(`FormationMutationRunner`)의 동일 계약을
   따릅니다.
   Demo 상태(`AppStore`)는 서버 Home에 들어가지 않으며 Release
