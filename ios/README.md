@@ -30,7 +30,7 @@ Debug 빌드에서 `-servercheck <이름>`으로 켜면, 만든 자료로 답하
 
 영어로 보려면 실행 인자에 `-AppleLanguages "(en)" -AppleLocale en_US`를 넣습니다.
 
-화면 그림은 `docs/screenshots/10-new-look.jpg`(한국어)와 `11-new-look-english.jpg`(영어)입니다. 그보다 앞 번호의 그림은 예전 모양입니다.
+화면 그림은 `docs/screenshots/10-new-look.jpg`(한국어), `11-new-look-english.jpg`(영어), `12-server-screens.jpg`(서버와 이어진 화면, 가짜 서버)입니다. 그보다 앞 번호의 그림은 예전 모양입니다.
 
 ## 실행
 
