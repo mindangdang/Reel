@@ -46,8 +46,15 @@
   IDOR 존재 비공개, 사진 발급 시 하드 필터 재평가와 Edge 재인가,
   질문·호감 당사자 전용, 채팅 서버 시간 강제, 차단 cascade fence.
   [p0-b/08](product-policy-delta/p0-b/08-api-security-client-contracts.md).
-- **Foundation**: migration `.001`~`.016`은 수정하지 않고 forward
-  migration으로만 확장한다. 재사용 매트릭스 30행
+- **Foundation**: migration `.001`~`.046`이 병합됐고(2027-01-01
+  main `96afe96`) 적용된 migration은 수정하지 않으며 forward
+  migration으로만 확장한다. Sprint 1~3 도메인(`.017`~`.031`),
+  재만남 결제·폐쇄(`.032`~`.037`), Sprint 4 운영자 인가·감사
+  (`.038`), 금융 운영(`.039`~`.040`), 신고 심사·계정 제한
+  (`.041`~`.043`), Worker heartbeat·backlog·조회(`.044`~`.046`)가
+  포함된다. 운영자 표면은 서버 전용 전송 계약까지이며 콘솔 UI와
+  실제 권한 활성화는 미완료다. 계약 정본은
+  [../../infrastructure/foundation/README.md](../../infrastructure/foundation/README.md)다. 재사용 매트릭스 30행
   (RETAIN_AS_IS 6 / RETAIN_WITH_ADAPTER 11 / MODIFY 7 /
   SUPERSEDE 4 / DEFER 2)은
   [p0-b/09](product-policy-delta/p0-b/09-foundation-reuse-migration.md).
@@ -84,7 +91,9 @@
   정본이다. §4의 C 행은 이력으로 보존한다.
 - 핵심 불변식 INV-PP-01~18과 테스트 T-PP-01~52 연결은
   [p0-b/10](product-policy-delta/p0-b/10-verification-matrix.md)이
-  정본이며 전부 NOT_RUN이다. 정책→계약→불변식→테스트→단계
+  정본이다. T-PP와 실제 스위트의 대응·실행 상태는 같은 문서
+  §0(2027-01-01 갱신)을 따르며, 공급자·staging·실기기 검증은
+  여전히 NOT_RUN이다. 정책→계약→불변식→테스트→단계
   추적은 같은 문서 §2를 따른다.
 
 ## 1. 목표 구조 (확정 결정 반영, 구정책 서술 포함)

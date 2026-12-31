@@ -110,6 +110,54 @@
 | #88 | R2-0 durable outbox·초대 토큰 foundation | MERGED | 11파일 +1505/-2, head `4f91938`, 병합 커밋 `3ef6fac` | head 체크 16/16 success |
 | #89 | R1-D 실제 온보딩 UI 실행기·증거 handoff(PARTIAL) | MERGED | 8파일 +438/-2, 검토 head `c3b364c`, 병합 커밋 `27bca14` | head 체크 16/16 success; 실제 E2E 3/3·iOS 회귀 76/76은 Mac 실행 기록(§2) |
 
+### 2.2 현재 상태 (2027-01-01, main `96afe96`)
+
+이 절이 현재 진행 상태의 정본이다. §2·§2.1·§3~§5·§9의
+2026-12-22 기준 서술은 역사 기록이며, 현재 상태와 다르면 이 절과
+§4.10을 따른다. 기준선은 main `96afe96`(PR #154 병합,
+migration `.001`~`.046`). 열린 PR은 #156(iOS 새 디자인 시안,
+draft, base `ac0765d`, `ios/`만 변경) 1건이다.
+
+상태 구분: `MERGED`는 main 반영 사실, `LOCAL_COMPLETE`는 단계
+DoD 대조를 거친 선언, `NOT_RUN`은 미실행 검증, `BLOCKED`는
+결정·외부 검토로 차단, `OFFICIAL_GATE_PASS`는 공식 Gate 인수다.
+병합을 `LOCAL_COMPLETE`나 Gate GO로 소급 승격하지 않는다.
+
+| 단계 | 상태 | 근거 |
+|---|---|---|
+| P0-A~P0-D | MERGED. Design Freeze CONDITIONAL_GO, P1 Entry GO (Gate 아님) | PR #114~#118, main `b91202a` |
+| P1 Foundation Closure | MERGED(구현). R2/P1 `LOCAL_COMPLETE` 판정 문서 없음 — 선언 UNKNOWN | PR #110 병합, Sprint 1 후속 병합 |
+| P2 Plan·Discovery | MERGED(로컬). 선언 없음, 공급자·실기기 NOT_RUN | migration `.017`~`.019`, PR #119~#121 |
+| P3 신청·동의·예약 | MERGED(로컬). 선언 없음 | `.020`~`.023`, PR #123~#128 |
+| P4 현금 방지금 | MERGED(로컬/fake). 실제 PG·피해팀 지급 BLOCKED(법률·PG 검토) | `.024`~`.026`, `.034`~`.037`, `.039`~`.040` |
+| P5 질문·채팅 | MERGED(로컬). 선언 없음, APNs NOT_RUN | `.027`~`.031` |
+| P6 참석·애프터·재만남 | MERGED(로컬). 선언 없음 | `.028`, `.032`~`.037` |
+| P7 통합 검증 | 부분 MERGED, `LOCAL_COMPLETE` 미선언, Gate 2 NOT_RUN. 잔여는 §4.10.3 | PR #150~#155, 아래 Sprint 표 |
+| P8 공급자·출시 | NOT_STARTED / BLOCKED. Gate 2 미판정, 프로비저닝·공급자 승인 없음, `CONFIGURED_VERIFIED` 0건 | provider-integration-inventory.md |
+
+| Sprint | 상태 | 근거 |
+|---|---|---|
+| Sprint 1 (P1~P3) | MERGED | PR #119~#128, `.017`~`.023` |
+| Sprint 2 (결제·Meeting) | MERGED(로컬/fake) | PR #129~#137, `.024`~`.026` |
+| Sprint 3 (관계·Group·미디어) | MERGED(로컬) | PR #132~#140, `.027`~`.031` |
+| Sprint 3.5 (재만남 결제·폐쇄) | MERGED(로컬) | PR #143/#145/#147/#149, `.032`~`.037` |
+| Sprint 4-A 화면 E2E | MERGED | PR #151 |
+| 4인 화면 여정 하네스 | MERGED(하네스 구현) / 라이브 여정 NOT_RUN. Owner Mac 실행 전에는 SCREEN_PASS가 아니다 | PR #153, `run-screen-journey.sh` |
+| S4-B1 운영자 인가·감사 | MERGED(로컬 API). 콘솔·권한 활성화 미완료 | PR #150, `.038` |
+| S4-B2 금융 운영 | MERGED(로컬 API). 활성화 미완료 | PR #152, `.039`~`.040` |
+| S4-B3 신고·계정 제한 | MERGED(로컬 API). 활성화·잔여 정책 미완료 | PR #155, `.041`~`.043`, OD-S4-04~09 |
+| S4-B4 Worker 운영 | MERGED. 제한 만료 lifecycle 연결 포함. 호스팅·경보·권한 활성화 미완료 | PR #154, `.044`~`.046` |
+
+공식 Gate: Gate 1 GO(조건부)만 공식 통과다. Gate 2·3은
+미판정이며, Sprint 4 운영 구현 병합이 Gate 2 GO를 의미하지
+않는다. SAFE-R2D-08·INV-R2A-01/02는 실 SMS 활성화와 Gate 2
+주장을 계속 차단한다. 기능별 Backend/SwiftUI/테스트/공급자
+상태와 fail-closed 갭은
+[product-policy-delta/p0-b/10-verification-matrix.md](product-policy-delta/p0-b/10-verification-matrix.md)
+§0, 미결정 결정 순서는
+[product-policy-delta/p0-b/11-open-decisions.md](product-policy-delta/p0-b/11-open-decisions.md)
+§6을 따른다.
+
 ## 3. 전체 Phase 로드맵
 
 Phase 명칭·범위·게이트의 정본은 05 §1이다. 아래는 실행 관리용 요약이며, 종료 조건의 판정은 05를 따른다.
@@ -439,6 +487,31 @@ migration·코드·테스트·문서 갱신을 포함한다.
 선언하지 않는다. 공식 Gate, 외부 공급자 활성화, 출시 기준은
 Sprint 1로 완화되지 않으며 병합은 Owner가 수행한다.
 
+#### 4.10.3 P7 잔여 패키지와 P8 진입 조건 (2027-01-01)
+
+P7 DoD는 로컬 전 여정 PASS/NOT_RUN 표와 Gate 2 판정 자료
+완성이며, P7 완료가 Gate GO 선언은 아니다. 레인 구분은
+payment/settlement/Worker = Codex,
+relationship/Group/reunion/media/SwiftUI = Muse를 기본으로 한다.
+
+| 패키지 | 목표·범위 | 선행 조건 | 담당 | DoD | 필요한 결정 |
+|---|---|---|---|---|---|
+| P7-A 디자인 통합 | PR #156 신규 디자인을 현 main에 재기준하고 실제 서버 화면과 통합. 화면 식별자 변경 시 UI 테스트 영향 점검 | #156 작업자 완료·병합 판단 | Muse | 통합 트리에서 서버 여정 화면 동작, UI 테스트 갱신 | 디자인 확정 여부 |
+| P7-B 운영자 콘솔 | `operations.ts` 계약 소비 콘솔 구현. 권한 활성화는 범위 밖 | 콘솔 호스팅 위치, 운영자 Auth/MFA 방식 | Muse + Codex(인가 경계) | B1~B4 표면 조회·조작, 감사 기록 확인 | 호스팅, 권한 부여 대상 |
+| P7-C 4인 실스택 여정 | #153 하네스로 Owner Mac 라이브 실행, 실패·복구 시나리오 포함 | 본실행은 P7-A 통합 후 트리. 베이스라인 실행은 현 main 가능 | Muse + Owner Mac | 전 여정 PASS/NOT_RUN 표, SCREEN_PASS 판정 근거 | 없음 (fixture 경계 유지) |
+| P7-D Gate 2 준비 | B3~B9 잔여 증거 종합, R2 판정, SAFE-R2D-08 처분 방향, 검증 매트릭스 확정 | P7-A~C 결과 | Muse | Gate 2 판정 입력 자료 완성 | Gate 2 판정 자체는 Owner |
+| P7-E fail-closed 폐쇄 | 차단 시 Friendship 종료 정책, orphaned media cleanup 계약, 채팅 이력 cursor 등 소규모 계약 | Friendship 정책 결정 선행 | Muse | 계약·테스트로 갭 폐쇄 | 차단=Friendship 종료 여부 |
+
+병렬 가능: P7-A, P7-B, P7-E와 P7-D 자료 수집. 순차 필수:
+P7-A → P7-C 본실행 → P7-D 판정 입력 확정 → Gate 2 판정 →
+P8 진입. P8은 Gate 2 GO, 프로비저닝 승인, 공급자별 승인이
+모두 선행 조건이며, 관문 통과 후 PG/SMS/PASS·얼굴/APNs/
+소셜 로그인 트랙은 상호 병렬 가능하다. 단 SMS는
+SAFE-R2D-08 해소(canonical phone), 피해자 지급은 법률 결론,
+APNs·소셜 로그인은 Bundle ID·Apple Developer 설정이 각
+트랙 내부 선행 조건이다. Worker 호스팅·스케줄러·경보와
+운영자 권한 활성화는 P8 운영 활성화 단계다.
+
 ## 5. 의존성 DAG 및 병렬 실행 계획
 
 아래 DAG는 A/B/C 패키지의 공식 의존성이다. R0~R11 로컬 실행 순서와 Gate 2 판정 지점은 §4.9가 우선하며, DAG의 Gate 순서는 공식 완료 판정 순서로 유지한다.
@@ -573,7 +646,7 @@ Codex 담당:
 
 ## 9. 다음 실행 가능 작업
 
-기준선 `27bca14` 시점의 역사 기록이다. 현재 실행 순서는 §4.10.2 Sprint 1이 정본이다:
+기준선 `27bca14` 시점의 역사 기록이다. 현재 상태와 다음 작업은 §2.2와 §4.10.3(P7 잔여 패키지)이 정본이다. 아래는 역사 기록이다:
 
 1. **이 R1-E PR 병합으로 R1 `LOCAL_COMPLETE` 확정** 후 **R2-A 초대 구현 착수 가능**하다. 입력은 [r2-implementation-handoff.md](r2-implementation-handoff.md) §2 Q1~Q7, 토큰 운반 A(URL fragment), R2-0 primitive이며, 공개 endpoint rate-limit·열거 방지와 관계 인가 wrapper는 R2-A 범위에서 구현·실행 검증한다. 실제 공급자·원격 환경은 건드리지 않는다.
 2. R2-E에서 일반 Home 연결과 중단·응답 유실 상태 반영을, R2-F에서 사진 중단·응답 유실·revision 충돌·JWT 만료·네트워크 끊김의 실제 UI 검증을 수행한다(§4.9.1 이관표). 이관 항목을 완료로 표시하지 않는다.
