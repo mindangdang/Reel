@@ -67,17 +67,18 @@ struct InvitedFriend: Identifiable, Equatable {
 struct TeamFlowView: View {
     /// hosted: 초대받은 팀원이 호스트가 첫 약속을 올리기를 기다리는 화면.
     /// days·activity·place·people: 약속을 이루는 네 가지 질문. edit: 올린 약속을 한눈에 보고 고치는 화면. review: 팀원이 올린 약속을 내가 확인하는 화면.
+    /// picks: 방장이 날짜를 맡긴 약속에서 만날 날을 내가 고르는 화면. 고르면 review로 이어진다.
     /// ready: 약속을 올린 뒤의 메인(팀원의 확인을 기다리거나 공개된 상태).
     /// meeting: 채팅방에서 뒤로 나왔을 때의 화면. 만나기로 한 팀의 카드와 언제·어디서가 보인다(MeetingView).
     /// agreed·open: 네 명이 모두 동의해서 1만 원을 맡길 차례인 팀, 약속 없이 쉬는 팀(ApplyViews.swift).
     /// ended: 초대나 팀이 끝난 자리(TeamEnding). 새 친구 초대로 이어 준다.
     enum Stage: String {
-        case waiting, asked, pending, created, profile, days, hosted, activity, place, people, edit, review, ready, agreed, matched, meeting, room
+        case waiting, asked, pending, created, profile, days, hosted, activity, place, people, edit, picks, review, ready, agreed, matched, meeting, room
         case open, ended
     }
 
     /// 기다리는 동안 머무는 화면들. 앱을 켰을 때 보이는 메인이라 탭 막대와 위쪽 단추들이 함께 있다.
-    private static let resting: Set<Stage> = [.waiting, .asked, .pending, .hosted, .review, .ready, .agreed, .meeting, .open, .ended]
+    private static let resting: Set<Stage> = [.waiting, .asked, .pending, .hosted, .picks, .review, .ready, .agreed, .meeting, .open, .ended]
     /// 약속을 이루는 네 가지 질문
     private static let questions: Set<Stage> = [.days, .activity, .place, .people]
     /// 머무는 화면에서 위쪽 단추 줄이 차지하는 높이. 화면의 제목이 단추에 닿지 않게 비워 둔다.
@@ -113,12 +114,14 @@ struct TeamFlowView: View {
     @State private var whenSpot: CGRect?
     /// 새 화면이 들어오는 쪽. 앞으로 갈 때는 아래에서(1), 뒤로 갈 때는 위에서(-1) 온다.
     @State private var way: CGFloat = 1
+    @State private var showsHostOnly = false
     @State private var showsMate = false
-    @State private var showsMyCard = false
     @State private var isResending = false
     @State private var didResend = false
     /// 올린 약속을 고치는 중인지. 고치는 동안에는 "취소"로 보던 화면에 돌아갈 수 있다.
     @State private var isEditing = false
+    /// 올린 약속의 칸을 바로 눌러 고치기 시작했는지. 바꾼 것 없이 나오면 보던 화면으로 곧장 돌아간다.
+    @State private var isQuick = false
     /// 고치기 시작할 때 올라가 있던 약속. 그 사이 팀원이 고치거나 내렸으면 이것과 달라진다.
     @State private var base: TeamPlan?
     /// 고칠 질문에 들어올 때의 답
@@ -137,11 +140,13 @@ struct TeamFlowView: View {
     private var previous: Stage? {
         guard stage != firstStep, launch == nil, !isBusy else { return nil }
         // 올린 약속을 고칠 때는 질문 하나만 들렀다가 한눈에 보는 화면으로 돌아온다.
-        if isEditing { return Self.questions.contains(stage) ? .edit : nil }
+        if isEditing { return Self.questions.contains(stage) || stage == .picks ? .edit : nil }
         switch stage {
         case .activity: return .days
         case .place: return .activity
         case .people: return .place
+        // 고른 날을 바꾸러 왔으면 확인하던 화면으로 돌아간다.
+        case .picks: return store.plan?.day != nil ? .review : nil
         default: return nil
         }
     }
@@ -212,7 +217,7 @@ struct TeamFlowView: View {
         }
         .animation(.smooth(duration: 0.45), value: stage)
         .animation(.smooth(duration: 0.3), value: launch == nil)
-        .animation(.smooth(duration: 0.95), value: tone)
+        .animation(Ground.turn, value: tone)
         .foregroundStyle(.white)
         .tint(tone.ink)
         .environment(\.vibe, tone)
@@ -220,25 +225,23 @@ struct TeamFlowView: View {
         .onChange(of: tone, initial: true) { _, new in scene.tone = new }
     }
 
-    /// 화면마다의 두 색. 약속을 하나씩 정해 가는 동안 바탕이 한 줄 위에서 조금씩 옮겨 간다.
+    /// 화면마다의 두 색. 약속을 하나씩 정할 때마다 바탕이 바뀌되, 이어지는 화면끼리는 가까운 색이다. 멀리 건너뛰면 바뀌는 순간이 번쩍인다.
     private var tone: Tone {
         // 올리는 동안 이미 다음 화면의 색으로 물든다.
-        if launch != nil { return .waiting }
+        if launch != nil { return .navy }
         switch stage {
-        case .waiting, .asked: return .rose
-        case .pending, .hosted: return .violet
-        case .created: return .blue
-        case .profile: return .blue
-        case .days: return .violet
-        case .activity: return .rose
-        case .place: return .teal
-        case .people: return .green
-        case .edit, .review: return .violet
-        case .ready: return store.activeSlot.approval == .published ? .blue : .waiting
-        case .agreed: return .green
-        case .matched: return .rose
-        case .meeting, .room: return .blue
-        case .open: return .teal
+        case .waiting, .asked: return .red
+        case .pending, .hosted: return .wine
+        case .created, .profile: return .pink
+        case .days: return .orange
+        case .activity: return .forest
+        case .place: return .teal.pale
+        case .people: return .blue
+        case .edit, .picks, .review: return .navy
+        case .ready: return store.activeSlot.approval == .published ? .blue : .navy
+        case .agreed: return .forest
+        case .matched, .meeting, .room: return .blue
+        case .open: return .sky
         case .ended: return .calm
         }
     }
@@ -246,7 +249,6 @@ struct TeamFlowView: View {
     /// 자리의 값에 맞춰 화면을 옮기는 일들
     private var synced: some View {
         Held(isHeld: slot != nil && slot != store.activeID, content: layers)
-        .toolbar(isResting ? .visible : .hidden, for: .tabBar)
         // 어디까지 왔는지는 처음 그릴 때 바로, 움직임 없이 정한다. 늦게 정하면 팀이나 탭을 옮길 때 빈 화면이 먼저 보였다가 내용이 나타난다.
         // 다른 탭을 보고 돌아왔으면, 그 사이 온 소식에 맞는 화면으로 옮긴다.
         .onAppear {
@@ -278,8 +280,12 @@ struct TeamFlowView: View {
     var body: some View {
         synced
         .announcesWarning(warning)
+        .alert(tr("시간은 방장인 \(mateName) 님이 정해요"), isPresented: $showsHostOnly) {
+            Button(tr("확인"), role: .cancel) {}
+        } message: {
+            Text(tr("바꾸고 싶으면 \(mateName) 님에게 말해 주세요."))
+        }
         .sheet(isPresented: $showsMate) { TeammateProfileSheet(mate: store.inviter, service: onboarding.service) }
-        .sheet(isPresented: $showsMyCard) { MyCardSheet(info: onboarding.cardInfo()) }
         .sheet(isPresented: $showsApplications) { ApplicationsView(slot: store.activeID) }
         .task(id: watchesMate) { if watchesMate { await store.watchMate(of: store.activeID, isShown: true) } }
         // 답장을 기다리는 동안에는 거절한 친구도 함께 지켜본다.
@@ -309,9 +315,7 @@ struct TeamFlowView: View {
             // 팀원이 없는 사람은 친구 고르기로 갈 수 있다. 초대를 건너뛴 사람도, 초대한 친구가 다른 팀이 된 사람도 마찬가지다.
             TeamWaitingView(me: store.me.photo, friends: store.invited, chosen: chosen, news: news, warning: warning, isBusy: isBusy,
                             onChoose: choose, onConfirm: confirmTeammate, onInvite: inviteFriends,
-                            resendAt: store.activeSlot.invitesSentAt.addingTimeInterval(Self.resendGap), isResending: isResending, didResend: didResend, onResend: resend,
-                            // 가입할 때 적은 내용이 이 기기에 남아 있을 때만 카드를 보여 줄 수 있다.
-                            onCard: onboarding.nickname.trimmingCharacters(in: .whitespaces).isEmpty ? nil : { showsMyCard = true })
+                            resendAt: store.activeSlot.invitesSentAt.addingTimeInterval(Self.resendGap), isResending: isResending, didResend: didResend, onResend: resend)
         case .asked:
             InviteAskView(inviter: store.pendingInvite, warning: warning, isBusy: isBusy, onAnswer: answer)
         case .pending:
@@ -322,7 +326,7 @@ struct TeamFlowView: View {
             }
         case .created:
             // 첫 약속은 호스트(초대한 사람)가 올린다. 초대받은 팀원은 기다렸다가 확인한다.
-            TeamCreatedView(me: store.me, mate: store.inviter, isHost: store.isHost) {
+            TeamCreatedView(mate: store.inviter, isHost: store.isHost) {
                 if store.isHost { return go(.profile) }
                 store.edit(slot: store.activeID) { $0.sawTeamMade = true }
                 go(startStage)
@@ -330,28 +334,30 @@ struct TeamFlowView: View {
         case .profile:
             TeamNameView(team: $team, me: store.me, mate: store.inviter, warning: warning, isBusy: isBusy) { saveTeam() }
         case .days:
-            PlanDayView(plan: $plan, mateName: mateName, action: nextTitle) { go(isEditing ? .edit : .activity) }
+            PlanDayView(plan: $plan, mateName: mateName, isHost: store.isHost, action: nextTitle) { answered(.activity) }
         case .hosted:
             HostPlanningView(me: store.me.photo, mate: store.inviter, warning: warning)
         case .activity:
-            PlanActivityView(picked: $plan.activities, action: nextTitle) { go(isEditing ? .edit : .place) }
+            PlanActivityView(picked: $plan.activities, action: nextTitle) { answered(.place) }
         case .place:
-            PlanPlaceView(place: $plan.place, home: onboarding.region, homeCoordinate: onboarding.regionCoordinate, action: nextTitle) { go(isEditing ? .edit : .people) }
+            PlanPlaceView(place: $plan.place, home: onboarding.region, homeCoordinate: onboarding.regionCoordinate, action: nextTitle) { answered(.people) }
         case .people:
             PlanMixView(mixes: $plan.mixes, action: isEditing ? tr("완료") : tr("약속 올리기"), warning: warning, isBusy: isBusy) {
-                if isEditing { go(.edit) } else { savePlan() }
+                if isEditing { answered(.edit) } else { savePlan() }
             }
         case .edit:
             PlanReviewView(plan: plan, title: tr("어떤 걸 바꿀까요?"), guide: editGuide,
                            action: tr("다시 올리기"), isReady: plan != store.plan, warning: warning, isBusy: isBusy,
                            onPick: change, onClose: store.plan == nil ? nil : closePlan) { savePlan() }
+        case .picks:
+            MateDayView(plan: isEditing ? plan : store.plan ?? plan, mateName: mateName, action: nextTitle, onDone: pickDay)
         case .review:
             PlanReviewView(plan: store.plan ?? plan, title: store.activeSlot.reviewText, guide: tr("공개하면 조건이 맞는 팀에게 보여요.\n바꿀 것이 있으면 칸을 눌러 고쳐 주세요."),
                            mate: store.inviter, action: tr("공개하기"), warning: warning, isBusy: isBusy, onPick: change) { approvePlan() }
         case .ready:
             PostedPlanView(team: store.team ?? team, plan: store.plan ?? plan, me: store.me, mate: store.inviter,
                            approval: store.activeSlot.approval,
-                           onEdit: editPlan, onMate: { showsMate = true }, onExplore: explore, isArriving: launch != nil, onSpot: { whenSpot = $0 },
+                           onPick: changeNow, onEdit: editPlan, onMate: { showsMate = true }, onExplore: explore, isArriving: launch != nil, onSpot: { whenSpot = $0 },
                            news: store.activeSlot.applicationNews, onNews: { showsApplications = true })
         case .agreed:
             if let agreed = store.activeSlot.agreed {
@@ -406,28 +412,68 @@ struct TeamFlowView: View {
     private func startEditing() {
         if let posted = store.plan { plan = posted }
         base = store.plan
+        isQuick = false
         isEditing = true
         firstStep = .edit
     }
 
     /// 한눈에 보는 화면에서 줄을 눌렀다. 그 질문으로 가고, 마치면 한눈에 보는 화면으로 돌아온다. 팀원이 올린 약속을 확인하다가 눌러도 고치기가 된다.
     private func change(_ question: PlanQuestion) {
+        guard allows(question) else { return }
+        // 확인하다가 맡은 날만 다시 고르는 것은 약속을 고치는 것이 아니다.
+        if question == .day, picksDay, !isEditing { return go(.picks, isBack: true) }
         if !isEditing { startEditing() }
         before = plan
         switch question {
-        case .day: go(.days)
+        case .day: go(picksDay ? .picks : .days)
         case .activity: go(.activity)
         case .place: go(.place)
         case .people: go(.people)
         }
     }
 
+    /// 방장이 날짜를 맡겨서 내가 날을 고르는 약속인지. 이미 골랐어도 공개하기 전까지는 다시 고를 수 있다.
+    private var picksDay: Bool { !store.isHost && !(isEditing ? plan : store.plan ?? plan).openDays.isEmpty }
+
+    /// 맡은 날을 골랐다. 약속 전체를 보고 확인하러 간다.
+    private func pickDay(_ day: Date) {
+        if isEditing {
+            plan.day = day
+            return go(.edit)
+        }
+        store.edit(slot: store.activeID) { $0.plan?.day = day }
+        go(.review)
+    }
+
+    /// 올린 약속의 시간은 방장만 바꾼다 (2026-12-31 사용자: "방장이 기본적으로 시간 정할 권한을 갖음"). 이미 지난 약속은 누구든 날부터 다시 고른다.
+    private func allows(_ question: PlanQuestion) -> Bool {
+        guard question == .day, !store.isHost, !picksDay, let posted = store.plan, !posted.hasStarted else { return true }
+        Haptic.warning()
+        showsHostOnly = true
+        return false
+    }
+
+    /// 올린 약속의 칸을 바로 눌렀다.
+    private func changeNow(_ question: PlanQuestion) {
+        guard allows(question) else { return }
+        startEditing()
+        isQuick = true
+        change(question)
+    }
+
+    /// 질문 하나에 답했다. 새로 올릴 때는 다음 질문으로, 고칠 때는 한눈에 보는 화면으로 간다.
+    private func answered(_ next: Stage) {
+        guard isEditing else { return go(next) }
+        isQuick && plan == store.plan ? cancelEdit() : go(.edit)
+    }
+
     /// 앞 화면으로 돌아간다. 고치던 질문의 답을 비운 채 나가면 들어올 때의 답으로 되돌린다: 빈 약속은 올릴 수 없다.
     private func goBack(to step: Stage) {
         if isEditing {
-            if plan.day == nil { (plan.day, plan.start, plan.length) = (before.day, before.start, before.length) }
+            if plan.day == nil, !plan.asksDay { (plan.day, plan.start, plan.length, plan.openDays) = (before.day, before.start, before.length, before.openDays) }
             if plan.activities.isEmpty { plan.activities = before.activities }
             if plan.place == nil { plan.place = before.place }
+            if isQuick, plan == store.plan { return cancelEdit() }
         }
         go(step, isBack: true)
     }
@@ -462,7 +508,7 @@ struct TeamFlowView: View {
         store.explore.base = store.activeID
         // 앞서 다른 팀으로 둘러보던 것은 접는다. 그 팀의 소식(네 명이 모두 동의함)이 이 팀의 둘러보기를 가리지 않게.
         if store.explore.query?.team != store.activeID { store.explore.query = nil }
-        store.tab = .explore
+        store.isExploring = true
     }
 
     /// 초대를 다시 보낼 수 있는 간격(초). 친구에게 연달아 가지 않게 한다. 서버도 번호마다 같은 간격을 지켜야 한다.
@@ -535,7 +581,7 @@ struct TeamFlowView: View {
         guard !didSetUp else { return }
         slot = store.activeID
         #if DEBUG
-        // 확인용: `-teamstage waiting|asked|pending|created|profile|days|activity|place|people|edit|review|ready|…`(Stage의 이름)로 실행하면 그 화면부터 보인다.
+        // 확인용: `-teamstage waiting|asked|pending|created|profile|days|activity|place|people|edit|picks|review|ready|…`(Stage의 이름)로 실행하면 그 화면부터 보인다.
         if !Self.didJump, let name = UserDefaults.standard.string(forKey: "teamstage"), let wanted = Stage(rawValue: name) {
             Self.didJump = true
             // 온보딩 화면을 거치지 않고 바로 들어와도 `-fast YES`가 시연 서비스에 적용되게 한다.
@@ -560,7 +606,7 @@ struct TeamFlowView: View {
             if onboarding.region.isEmpty { onboarding.setRegionName("마포구") }
             if wanted == .asked { store.pendingInvite = OnboardingInviter(token: "demo", name: demo("지우")) }
             // `-teamguest YES`: 초대받아 들어온 팀원의 화면을 본다. `-teamstage hosted`도 팀원 화면이다.
-            if UserDefaults.standard.bool(forKey: "teamguest") || wanted == .hosted { store.isHost = false }
+            if UserDefaults.standard.bool(forKey: "teamguest") || [.hosted, .picks].contains(wanted) { store.isHost = false }
             if wanted == .hosted { store.edit(slot: store.activeID) { $0.sawTeamMade = true } }
             // `-matephoto 파일경로`: 팀원(초대한 사람)의 사진. 팀이 된 순간의 움직임을 화면 녹화로 잴 때 쓴다.
             let matePhoto = UserDefaults.standard.string(forKey: "matephoto").flatMap(UIImage.init(contentsOfFile:)) ?? (isDrawn ? DemoFace.image(6) : nil)
@@ -576,18 +622,23 @@ struct TeamFlowView: View {
             // `-teamphoto mine|other|both`: 우리 팀·상대 팀에 팀 사진이 있는 모습을 본다(없으면 두 얼굴이 겹쳐 보인다).
             let teamPhoto = UserDefaults.standard.string(forKey: "teamphoto") ?? ""
             if ["mine", "both"].contains(teamPhoto) { team.photo = DemoFace.day }
-            if [.place, .people, .edit, .review, .ready].contains(wanted) {
+            if [.place, .people, .edit, .picks, .review, .ready].contains(wanted) {
                 team.name = demo("하늘지우")
                 store.team = team
                 plan = AppStore.demoPlan
                 if wanted == .place { plan.place = nil }
+                // `-asksday YES`: 방장이 날짜를 맡긴 약속이다. `-teamstage picks`는 맡은 팀원의 화면이다.
+                if wanted == .picks || UserDefaults.standard.bool(forKey: "asksday") {
+                    (plan.day, plan.openDays) = (nil, plan.openable.filter { !(2...4).contains(Calendar.current.component(.weekday, from: $0)) })
+                }
                 // `-teamstage ready -approval mate`: 팀원의 확인을 기다리는 모습을 본다. 없으면 공개된 모습이다.
                 let waits = UserDefaults.standard.string(forKey: "approval") == "mate"
-                if [.edit, .review, .ready].contains(wanted) {
+                if [.edit, .picks, .review, .ready].contains(wanted) {
+                    let posted = plan
                     DemoMeetService.posted[store.activeID.uuidString] = plan
                     store.edit(slot: store.activeID) { mine in
-                        mine.plan = AppStore.demoPlan
-                        mine.approval = wanted == .review ? .needsMe : waits ? .waitsForMate : .published
+                        mine.plan = posted
+                        mine.approval = [.picks, .review].contains(wanted) ? .needsMe : waits ? .waitsForMate : .published
                     }
                 }
                 if wanted == .edit { startEditing() }
@@ -607,7 +658,7 @@ struct TeamFlowView: View {
                 if wanted == .agreed {
                     var other = DemoMeetService.openTeams(matching: AppStore.demoPlan)[0]
                     if ["other", "both"].contains(teamPhoto) { other.photo = DemoFace.dusk }
-                    let one = TeamApplication(id: "agreed", direction: .sent, other: other, terms: other.plan.flatMap(AppStore.demoPlan.overlap) ?? AppStore.demoPlan,
+                    let one = TeamApplication(id: "agreed", direction: .sent, other: other, terms: other.plan.flatMap { AppStore.demoPlan.overlap(with: $0) } ?? AppStore.demoPlan,
                                               deadline: .now + 3_600, mine: true, mate: true, theirs: true, state: .paying)
                     (store.meet as? DemoMeetService)?.adopt(one, of: store.activeID.uuidString)
                     store.edit(slot: store.activeID) { $0.applications = [one] }
@@ -1074,6 +1125,8 @@ struct TeamFlowView: View {
             warning = tr("시작하는 시각이 지났어요. 시간을 다시 골라 주세요.")
             return
         }
+        // 날이 정해졌으면 맡겼던 날들은 더 쓸 일이 없다.
+        if plan.day != nil { plan.openDays = [] }
         isBusy = true
         warning = nil
         whenSpot = nil
@@ -1117,8 +1170,9 @@ struct TeamFlowView: View {
 
     /// 팀원이 올린 약속을 확인했다. 두 사람이 모두 확인한 것이라 바로 공개된다.
     private func approvePlan() {
-        guard !isBusy, let seen = store.plan else { return }
-        let slot = store.activeID
+        // 날짜를 맡은 약속이면 내가 고른 날로 정해진 약속을 보낸다.
+        guard !isBusy, let posted = store.plan, let day = posted.day else { return }
+        let slot = store.activeID, seen = posted.on(day)
         isBusy = true
         warning = nil
         Task {
@@ -1170,7 +1224,7 @@ extension TeamSlot {
         if ending != nil { return .ended }
         if pendingInvite != nil { return .asked }
         guard inviter != nil else { return acceptedInvite != nil ? .pending : .waiting }
-        if plan != nil, approval == .needsMe { return .review }
+        if let plan, approval == .needsMe { return plan.asksDay ? .picks : .review }
         if agreed != nil { return .agreed }
         if plan != nil { return .ready }
         if idle != nil { return .open }
@@ -1213,23 +1267,47 @@ struct TeamPage<Content: View, Footer: View>: View {
     var warning: String?
     /// 거짓이면 제목과 안내 글을 숨긴다. 애니메이션이 끝난 뒤에 글이 나타나게 할 때 쓴다.
     var showsText = true
-    /// 자판이 올라와 자리가 좁아지면 위쪽으로 굴려서 보여 줄 것의 이름(.id). 없으면 시스템이 입력칸만 겨우 보이게 하고, 그 아래에 뜨는 것은 단추 뒤로 숨는다.
-    var keeps: String?
+    /// 내용이 스스로 스크롤하는지(할 것 목록처럼 긴 것). 목록은 제목과 아래 단추 뒤로 화면 끝까지 지나간다(`LongScroll`).
+    var scrolls = false
+    /// 뒤에 깔린 지도를 만지는 화면인지. 글과 빈자리가 손길을 막지 않는다.
+    var isMap = false
+    /// 긴 목록을 아래로 내리는 중인지. 그동안 아래 단추가 작아진다.
+    var isSlim = false
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
     @Environment(\.topRow) private var topRow
 
+    /// 뒤로·취소 단추와 나란히 서는 화면에서는 단추만큼 양옆을 비운다.
+    private var header: some View {
+        VibeHeader(title: title, caption: warning ?? subtitle, isWarning: warning != nil, minHeight: topRow > 0 ? 58 : 28, side: topRow > 0 ? 58 : 0)
+            .opacity(showsText ? 1 : 0)
+            .accessibilityHidden(!showsText)
+            .padding(.top, topRow > 0 ? 8 : 6)
+    }
+
     var body: some View {
         GeometryReader { proxy in
-            ScrollViewReader { reader in
+            if scrolls {
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .modifier(FloatingBar(edge: .top) { header.padding(.bottom, 10) })
+                    .padding(.horizontal, VibePageMetrics.edge)
+                    .frame(maxWidth: 480)
+                    .frame(maxWidth: .infinity)
+            } else if isMap {
+                VStack(spacing: 14) {
+                    header.allowsHitTesting(false)
+                    content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .padding(.horizontal, VibePageMetrics.edge)
+                .padding(.bottom, 14)
+                .frame(maxWidth: 480)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+            } else {
                 // 보통은 한 화면에 다 들어온다. 글씨를 아주 크게 쓰는 사람에게만 아래로 넘어간다.
                 ScrollView {
                     VStack(spacing: 14) {
-                        // 뒤로·취소 단추와 나란히 서는 화면에서는 단추만큼 양옆을 비운다.
-                        VibeHeader(title: title, caption: warning ?? subtitle, isWarning: warning != nil, minHeight: topRow > 0 ? 58 : 28, side: topRow > 0 ? 58 : 0)
-                            .opacity(showsText ? 1 : 0)
-                            .accessibilityHidden(!showsText)
-                            .padding(.top, topRow > 0 ? 8 : 6)
+                        header
                         content.frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     .padding(.horizontal, VibePageMetrics.edge)
@@ -1240,20 +1318,20 @@ struct TeamPage<Content: View, Footer: View>: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(.interactively)
                 .scrollIndicators(.hidden)
-                .onChange(of: proxy.size.height) { before, now in
-                    guard let keeps, now < before else { return }
-                    withAnimation(.smooth(duration: 0.3)) { reader.scrollTo(keeps, anchor: UnitPoint(x: 0.5, y: 0.2)) }
-                }
+                .modifier(PlainEdges())
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .modifier(FloatingBar(edge: .bottom, isPlain: isMap) {
             VStack(spacing: 8) { footer }
+                .environment(\.isSlim, isSlim)
+                // 새 색의 단추가 바탕보다 먼저 나타나면 색이 튀어 보인다. 바탕이 물드는 동안 함께 떠오른다.
+                .rise(0.15, distance: 0)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                 .frame(maxWidth: 480)
                 .padding(.horizontal, VibePageMetrics.edge)
                 .padding(.bottom, 12)
                 .frame(maxWidth: .infinity)
-        }
+        })
     }
 }
 
@@ -1271,6 +1349,8 @@ extension EnvironmentValues {
 struct TeamFace: View {
     let photo: UIImage?
     let size: CGFloat
+    /// 사진이 없을 때의 바탕. 비우면 칸의 색이다. 칸 위에 놓일 때는 더 밝은 색을 준다.
+    var fill: Color?
     @Environment(\.vibe) private var vibe
 
     var body: some View {
@@ -1279,7 +1359,7 @@ struct TeamFace: View {
                 Image(uiImage: photo).resizable().scaledToFill()
             } else if let vibe {
                 // 사진이 없으면 화면의 색으로 채운 자리에 밝은 사람 모양을 둔다.
-                vibe.well.overlay { Image(systemName: "person.fill").font(.system(size: size * 0.46, weight: .semibold)).foregroundStyle(vibe.ink) }
+                (fill ?? vibe.well).overlay { Image(systemName: "person.fill").font(.system(size: size * 0.46, weight: .semibold)).foregroundStyle(vibe.ink) }
             } else {
                 Image("DefaultProfile").resizable().scaledToFill()
             }

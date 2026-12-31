@@ -70,7 +70,7 @@ struct ConsentStepView: View {
     private var weights: [CGFloat] { documents.map { $0 == swollen ? 1.5 : 1 } }
 
     private func row(_ document: LegalDocument) -> some View {
-        let isOn = agreed.contains(document), tone = vibe ?? .violet
+        let isOn = agreed.contains(document), tone = vibe ?? .navy
         return VibeTile(fill: isOn ? tone.ink : tone.well) {
             HStack(spacing: 0) {
                 Button { toggle(document) } label: {

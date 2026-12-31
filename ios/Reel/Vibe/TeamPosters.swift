@@ -3,7 +3,6 @@ import SwiftUI
 // 상대 팀을 보여 주는 포스터들. 둘러보기·신청 현황·동의·매칭·만남 화면이 함께 쓴다.
 //   PairPhotos: 두 사람의 사진을 나란히. 넘기는 동안 한쪽이 넓어진다.
 //   TeamPoster: 사진 둘과 팀 이름. 톡 누르면 돌아서며 두 사람의 소개가 나온다.
-//   PosterDeck: 포스터를 옆으로 넘기는 줄. 넘기는 만큼 화면 색도 함께 옮겨 간다.
 //   FourPoster: 네 사람이 다 모인 화면(통과된 확정 화면의 모습)
 
 // MARK: - 사진 위의 이름표
@@ -13,6 +12,8 @@ struct PhotoLabel: View {
     var age = 0
     var isAI = false
     var hasOtherAI = false
+    /// 이름 아래에 붙는 한마디
+    var line = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -23,17 +24,21 @@ struct PhotoLabel: View {
                     .frame(minHeight: 24)
                     .modifier(ClearGlass(shape: Capsule(), isInteractive: false, shade: 0.34))
             }
-            HStack(spacing: 5) {
-                Text(name).fontWeight(.semibold)
-                if age > 0 { Text(verbatim: "\(age)").fontWeight(.medium) }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(name).fontWeight(.semibold)
+                    if age > 0 { Text(verbatim: "\(age)").fontWeight(.medium) }
+                }
+                if !line.isEmpty { Text(line).fontWeight(.medium).lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).transition(.opacity) }
             }
             .font(.subheadline)
             .padding(.horizontal, 13)
+            .padding(.vertical, line.isEmpty ? 0 : 8)
             .frame(minHeight: 32)
-            .modifier(ClearGlass(shape: Capsule(), isInteractive: false, shade: 0.34))
+            .modifier(ClearGlass(shape: RoundedRectangle(cornerRadius: 16, style: .continuous), isInteractive: false, shade: 0.34))
         }
         .foregroundStyle(.white)
-        .lineLimit(1)
+        .lineLimit(line.isEmpty ? 1 : nil)
         .minimumScaleFactor(0.7)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
@@ -44,6 +49,8 @@ struct PairPhotos: View {
     let members: [MatchPerson]
     var lean: CGFloat = 0
     var showsNames = true
+    /// 지금 한마디 하는 사람. 그 사람의 이름표가 말풍선처럼 커지며 한마디가 나온다.
+    var speaker: Int?
 
     var body: some View {
         GeometryReader { proxy in
@@ -53,7 +60,7 @@ struct PairPhotos: View {
             let frames = Letters.frames(count: members.count, weights: weights, axis: .horizontal, size: proxy.size, gap: VibePageMetrics.gap)
             ZStack(alignment: .topLeading) {
                 ForEach(Array(members.enumerated()), id: \.element.id) { index, person in
-                    face(person)
+                    face(person, speaks: speaker == index)
                         .frame(width: frames[index].width, height: frames[index].height)
                         .offset(x: frames[index].minX)
                 }
@@ -61,16 +68,52 @@ struct PairPhotos: View {
         }
     }
 
-    @ViewBuilder private func face(_ person: MatchPerson) -> some View {
+    @ViewBuilder private func face(_ person: MatchPerson, speaks: Bool) -> some View {
         if let photo = person.photo {
             VibePhoto(image: photo)
                 .overlay(alignment: .bottomLeading) {
-                    if showsNames { PhotoLabel(name: person.name, age: person.age, isAI: person.isAIPhoto, hasOtherAI: person.hasOtherAIPhoto).padding(9) }
+                    if showsNames { PhotoLabel(name: person.name, age: person.age, isAI: person.isAIPhoto, hasOtherAI: person.hasOtherAIPhoto, line: speaks ? person.bio : "").padding(9) }
                 }
         } else {
-            PersonTile(name: person.name, photo: nil, note: person.age > 0 ? tr("만 \(person.age)세") : "")
+            PersonTile(name: person.name, photo: nil, note: speaks && !person.bio.isEmpty ? person.bio : person.age > 0 ? tr("만 \(person.age)세") : "")
         }
     }
+}
+
+/// 두 사람이 번갈아 앞으로 나와 한마디씩 하는 사진. 누르면 그 사람이 말하고, 다시 누르면 나란히 선다.
+struct TalkingPair: View {
+    let members: [MatchPerson]
+    @Environment(\.accessibilityReduceMotion) private var calm
+    @State private var speaker: Int?
+    /// 손으로 한 번 고르면 더는 저절로 넘어가지 않는다.
+    @State private var isHeld = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            PairPhotos(members: members, lean: speaker.map { $0 == 0 ? 0.8 : -0.8 } ?? 0, speaker: speaker)
+                .contentShape(Rectangle())
+                .onTapGesture { point in
+                    // 가만히 있을 때의 반반으로 정한다. 늘어난 칸을 기준으로 하면 좁아진 사람을 누르기 어렵다.
+                    let index = point.x < proxy.size.width / 2 ? 0 : min(1, members.count - 1)
+                    isHeld = true
+                    Haptic.select()
+                    show(speaker == index ? nil : index)
+                }
+        }
+        .task(id: members.map(\.id)) {
+            speaker = nil
+            guard !calm, !isHeld, members.count == 2, members.contains(where: { !$0.bio.isEmpty }) else { return }
+            var next: Int? = 0
+            while (try? await Task.sleep(for: .seconds(speaker == nil ? 1.8 : 3.4))) != nil, !isHeld {
+                show(next)
+                next = next == 0 ? 1 : next == 1 ? nil : 0
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(members.map { [$0.name, $0.age > 0 ? tr("만 \($0.age)세") : "", $0.bio, $0.isAIPhoto ? tr("AI로 생성된 프로필") : ""].filter { !$0.isEmpty }.joined(separator: ", ") }.joined(separator: ". "))
+    }
+
+    private func show(_ index: Int?) { withAnimation(calm ? .easeOut(duration: 0.25) : .smooth(duration: 0.95)) { speaker = index } }
 }
 
 /// 팀 이름을 큰 글자로. 두 낱말이면 두 줄로 나누고, 길면 굵은 보통 글자로 쓴다.
@@ -194,92 +237,15 @@ private struct TeamStory: View {
     }
 }
 
-// MARK: - 넘겨 보는 줄
-
-/// 팀 포스터를 옆으로 넘겨 본다. 옆 포스터가 가장자리에 살짝 걸쳐 있어서 넘길 수 있다는 것이 보인다.
-struct PosterDeck: View {
-    let teams: [CandidateTeam]
-    /// 지금 가운데 있는 팀
-    @Binding var shown: String?
-    /// 목록에서 팀이 빠진 횟수. 바뀔 때마다 줄을 새로 만든다(CardDeck과 같은 까닭).
-    let cuts: Int
-    /// 옆으로 넘긴 정도 (0: 첫 팀, 1: 둘째 팀 …)
-    @Binding var page: CGFloat
-    let terms: (CandidateTeam) -> (title: String, detail: String)?
-    /// 끝에 가까워졌다. 다음 묶음을 부를 때다.
-    let onNearEnd: @MainActor () async -> Void
-
-    /// 옆 포스터가 걸쳐 보이는 폭
-    private let peek: CGFloat = 18
-    private let gap: CGFloat = 9
-
-    var body: some View {
-        GeometryReader { proxy in
-            let width = proxy.size.width - 2 * (teams.count > 1 ? peek + gap : VibePageMetrics.edge)
-            let cut = cuts
-            ScrollViewReader { scroller in
-                ScrollView(.horizontal) {
-                    HStack(spacing: gap) {
-                        ForEach(Array(teams.enumerated()), id: \.element.id) { index, team in
-                            let away = CGFloat(index) - page
-                            Group {
-                                if abs(away) < 2.6 { TeamPoster(team: team, lean: away, terms: terms(team)) } else { Color.clear }
-                            }
-                            .frame(width: width, height: proxy.size.height)
-                            .opacity(Double(1 - min(1, abs(away)) * 0.35))
-                            // 옆에 걸친 포스터는 손을 받지 않는다. 그 자리를 끌면 그대로 넘어간다.
-                            .allowsHitTesting(abs(away) < 0.5)
-                            .accessibilityHidden(abs(away) >= 0.5)
-                            .id(team.id)
-                        }
-                    }
-                    .scrollTargetLayout()
-                }
-                .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
-                .scrollPosition(id: Binding { shown } set: { if cut == cuts { shown = $0 } })
-                .contentMargins(.horizontal, (proxy.size.width - width) / 2, for: .scrollContent)
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
-                .modifier(PageReader(page: Binding { page } set: { if cut == cuts { page = $0 } }, step: width + gap))
-                .onAppear {
-                    page = CGFloat(teams.firstIndex { $0.id == shown } ?? 0)
-                    if let shown, shown != teams.first?.id { scroller.scrollTo(shown, anchor: .center) }
-                }
-                .id(cut)
-                .onChange(of: cuts) { page = CGFloat(teams.firstIndex { $0.id == shown } ?? 0) }
-                .onChange(of: [shown ?? ""] + teams.map(\.id), initial: true) {
-                    // 넘긴 정도를 읽지 못하는 iOS 17에서는 멈춘 자리만 안다.
-                    if #unavailable(iOS 18.0), let index = teams.firstIndex(where: { $0.id == shown }) {
-                        withAnimation(.smooth(duration: 0.5)) { page = CGFloat(index) }
-                    }
-                }
-            }
-        }
-        .task(id: [shown ?? ""] + teams.map(\.id)) {
-            guard let index = teams.firstIndex(where: { $0.id == shown }), index >= teams.count - 2 else { return }
-            await onNearEnd()
-        }
-    }
-
-    /// 지금 눈에 보이는 팀. 아래 단추는 이 팀에 신청하므로 실제로 멈춰 있는 자리를 먼저 믿는다.
-    static func current(in teams: [CandidateTeam], page: CGFloat, shown: String?) -> CandidateTeam? {
-        if #available(iOS 18.0, *), !teams.isEmpty { return teams[min(max(Int(page.rounded()), 0), teams.count - 1)] }
-        return teams.first { $0.id == shown } ?? teams.first
-    }
-}
-
 extension Tone {
-    /// 넘기는 줄의 색들. 이웃한 색끼리는 색상각 줄 위에서도 이웃이라, 넘기는 동안 고운 색만 지나간다.
-    private static let row: [Tone] = [.green, .teal, .blue, .violet, .rose, .violet, .blue, .teal]
+    /// 넘기는 줄의 색들. 이웃한 팀끼리 밝기와 색이 모두 달라서, 넘길 때마다 새 화면을 만나는 느낌이 난다.
+    // 이웃한 색끼리 섞이는 도중에 겨자색이나 보라가 끼지 않는 차례다.
+    private static let row: [Tone] = [.orange, .pink, .wine, .forest, .sky, .navy, .green, .blue]
 
     /// 넘긴 만큼(0: 첫 장, 0.5: 둘 사이)의 색
     static func at(page: CGFloat, count: Int) -> Tone {
-        let page = Double(min(max(page, 0), CGFloat(max(count - 1, 0)))), index = Int(page), part = ease(page - Double(index))
-        let a = row[index % row.count], b = row[(index + 1) % row.count]
-        var mixed = a
-        mixed.hue += (b.hue - a.hue) * part
-        mixed.i += (b.i - a.i) * part
-        return mixed
+        let page = Double(min(max(page, 0), CGFloat(max(count - 1, 0)))), index = Int(page)
+        return row[index % row.count].mixed(with: row[(index + 1) % row.count], ease(page - Double(index)))
     }
 }
 
@@ -306,7 +272,7 @@ struct FourPoster: View {
     @Environment(\.vibe) private var vibe
 
     /// 사람마다의 색
-    static let tones: [Tone] = [.rose, .violet, .teal, .green]
+    static let tones: [Tone] = [.red, .orange, .teal, .green]
 
     var body: some View {
         GeometryReader { proxy in

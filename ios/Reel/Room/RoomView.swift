@@ -436,7 +436,7 @@ struct RoomView: View {
     private func closedBar(_ room: MeetRoom) -> some View {
         VStack(spacing: 10) {
             // 글만 띄우면 뒤로 지나가는 대화와 겹쳐 읽히지 않아서(독립 리뷰, 2026-12-22) 머리줄과 같은 유리에 담는다.
-            Text([status(room), room.isMeetingDone ? "" : tr("맡긴 1만 원은 전액 돌려받아요.")].filter { !$0.isEmpty }.joined(separator: "\n"))
+            Text([status(room), room.isMeetingDone ? "" : tr("맡긴 10,000원은 전액 돌려받아요.")].filter { !$0.isEmpty }.joined(separator: "\n"))
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Color.chatInk)
                 .multilineTextAlignment(.center)
@@ -1080,13 +1080,13 @@ private struct ChatTime: View {
     }
 
     static func text(_ date: Date) -> String {
-        let time = date.formatted(date: .omitted, time: .shortened)
+        let time = date.clockText
         let calendar = Calendar.current
         if calendar.isDateInToday(date) { return time }
         if calendar.isDateInYesterday(date) { return tr("어제 \(time)") }
         let day = calendar.isDate(date, equalTo: .now, toGranularity: .year)
-            ? date.formatted(.dateTime.month().day())
-            : date.formatted(.dateTime.year().month().day())
+            ? date.formatted(.inApp.month().day())
+            : date.formatted(.inApp.year().month().day())
         return day + " " + time
     }
 }

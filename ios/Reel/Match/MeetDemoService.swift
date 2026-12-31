@@ -73,13 +73,20 @@ final class DemoMeetService: MeetService {
 
     // MARK: 약속 올리기
 
-    /// 시연: 올리고 6초 뒤에 팀원이 확인한다(nextTeamChange가 알린다). `-holdapproval YES`면 확인하지 않아서, 기다리는 화면을 오래 볼 수 있다.
+    /// 시연: 올리고 6초 뒤에 팀원이 확인한다(nextTeamChange가 알린다). 날짜를 맡겼으면 8초 뒤에 첫 주말을 골라 확인한다. `-holdapproval YES`면 확인하지 않아서, 기다리는 화면을 오래 볼 수 있다.
     func postPlan(_ plan: TeamPlan, team: String) async throws {
         try await wait(1)
         try failOnce("plan")
         Self.posted[team] = plan
-        revise(team, to: plan)
-        confirms[team] = Self.flag("holdapproval") ? nil : (plan, .now + 6 * pace)
+        guard plan.asksDay else {
+            revise(team, to: plan)
+            confirms[team] = Self.flag("holdapproval") ? nil : (plan, .now + 6 * pace)
+            return
+        }
+        // 진행 중이던 신청은 날이 정해진 뒤에 다시 견준다.
+        let days = plan.daysLeft.filter { !Calendar.current.isDateInToday($0) }
+        let picked = days.first(where: Calendar.current.isDateInWeekend) ?? plan.daysLeft.first
+        confirms[team] = Self.flag("holdapproval") ? nil : picked.map { (plan.on($0), .now + 8 * pace) }
     }
 
     func approvePlan(_ plan: TeamPlan, team: String) async throws {
@@ -107,7 +114,7 @@ final class DemoMeetService: MeetService {
         guard !Self.flag("noexplore"), let mine = Self.posted[team] else { return MatchPage(teams: []) }
         let all = Self.openTeams(matching: mine).filter { other in
             guard !gone.contains(other.id), let plan = other.plan, mine.overlap(with: plan) != nil else { return false }
-            return activities.isEmpty || !activities.isDisjoint(with: plan.activities)
+            return activities.isEmpty || !activities.isDisjoint(with: plan.activities.compactMap(\.broad))
         }
         let from = next.flatMap { Int($0) } ?? 0, to = min(from + 4, all.count)
         return MatchPage(teams: Array(all[min(from, to)..<to]), next: to < all.count ? String(to) : nil)
@@ -160,6 +167,15 @@ final class DemoMeetService: MeetService {
         }
         applications[team]?[found] = Self.settled(one)
         return applications[team]?[found] ?? one
+    }
+
+    /// 시연: 만든 숫자다. `-nopopular YES`면 아직 모르는 것으로 본다.
+    func popularActivities() async throws -> [PopularActivity] {
+        if Self.flag("nopopular") { throw OnboardingFailure.failed }
+        return [("hangang", 3_240), ("photobooth", 2_910), ("chimaek", 2_670), ("escape", 2_180), ("boardgame", 1_950), ("mala", 1_720),
+                ("karaoke", 1_490), ("bowling", 1_260), ("nightview", 980), ("exhibition", 870)].compactMap { id, teams in
+            MeetActivity(play: id).map { PopularActivity(activity: $0, teams: teams) }
+        }
     }
 
     func withdraw(_ application: String, team: String) async throws {
@@ -308,7 +324,7 @@ final class DemoMeetService: MeetService {
             default:
                 guard let mine = Self.posted[team] else { return try await never() }
                 let other = Self.openTeams(matching: mine)[1]
-                guard let terms = other.plan.flatMap(mine.overlap) else { return try await never() }
+                guard let terms = other.plan.flatMap({ mine.overlap(with: $0) }) else { return try await never() }
                 opened += 1
                 let made = Self.room(for: Self.application(.sent, to: other, terms: terms, id: "opened"), ours: mine, id: "room-\(other.id)-\(team.prefix(8))-\(opened)")
                 adopt(made)
@@ -320,6 +336,8 @@ final class DemoMeetService: MeetService {
             try await Task.sleep(for: .seconds(0.4))
             if let next = confirms[team], next.date <= .now {
                 confirms[team] = nil
+                if Self.posted[team]?.asksDay == true { revise(team, to: next.plan) }
+                Self.posted[team] = next.plan
                 return .approved(next.plan)
             }
         }
@@ -508,6 +526,18 @@ final class DemoMeetService: MeetService {
     }
 
     /// 시연에서는 카드에 사진이 깔린 모습을 볼 수 있게, 그림으로 그린 얼굴을 사진 자리에 넣는다. 진짜 사진은 서버가 준다.
+    /// 둘러보기에 나오는 팀마다의 견본 사진 두 장. 넷뿐이라 이웃한 팀끼리 겹치지 않게 돌려 쓴다.
+    private static let samplePairs = [[3, 1], [2, 0], [1, 3], [0, 2], [3, 0], [1, 2]]
+    /// 견본 사진(저장소와 출시본에는 없다). 없으면 그린 얼굴을 쓴다.
+    private static let samples = ["haneul", "hangyeol", "jiwoo", "sodam"].map { UIImage(named: "sample-\($0).jpg") }
+
+    private static func withFaces(_ team: CandidateTeam, pair: [Int]) -> CandidateTeam {
+        var team = withFaces(team)
+        guard word("faces") == nil else { return team }
+        for index in team.members.indices where index < pair.count { if let photo = samples[pair[index]] { team.members[index].photo = photo } }
+        return team
+    }
+
     private static func withFaces(_ team: CandidateTeam) -> CandidateTeam {
         var team = team
         team.members = team.members.map { person in
@@ -525,10 +555,11 @@ final class DemoMeetService: MeetService {
     static func openTeams(matching mine: TeamPlan) -> [CandidateTeam] {
         // 우리 약속이 1시간뿐이면 어긋나게 할 자리가 없다.
         let gap = min(60, max(0, mine.length - 60) / 30 * 30)
+        let day = mine.day
         /// late: 시작을 늦추는 만큼(음수면 앞당긴다), longer: 끝을 늦추는 만큼(분)
         func plan(_ late: Int, _ longer: Int, _ activities: [MeetActivity], _ area: String?) -> TeamPlan {
             let start = max(0, mine.start + late), end = mine.start + mine.length + longer
-            var plan = TeamPlan(day: mine.day, start: start, length: end - start, activities: activities, place: mine.place)
+            var plan = TeamPlan(day: day, start: start, length: end - start, activities: activities, place: mine.place)
             if let area { if mine.place == .anywhere { plan.place = .area(name: area, latitude: nil, longitude: nil) } } else { plan.place = .anywhere }
             return plan
         }
@@ -539,7 +570,7 @@ final class DemoMeetService: MeetService {
                 let start = max(plan.start, mine.start) + 30
                 (plan.start, plan.length) = (start, max(60, plan.start + plan.length - start))
             }
-            return CandidateTeam(id: id, name: name, intro: intro, members: members, plan: plan, days: [mine.day].compactMap { $0 },
+            return CandidateTeam(id: id, name: name, intro: intro, members: members, plan: plan, days: [day].compactMap { $0 },
                                  activities: plan.activities.map(\.title), area: plan.place?.title ?? "")
         }
         return [
@@ -567,7 +598,7 @@ final class DemoMeetService: MeetService {
                  [MatchPerson(id: "o11", name: demo("라온"), age: 26, bio: demo("한강에서 3km만 뛰어요"), tags: [demo("러닝"), demo("맛집"), demo("음악")], colorIndex: 7),
                   MatchPerson(id: "o12", name: demo("밤톨"), age: 23, bio: demo("치킨은 무조건 반반"), tags: [demo("맛집"), demo("게임"), demo("영화")], colorIndex: 6)],
                  plan(0, gap, [.running, .meal, .drinks], "영등포구"))
-        ].map(withFaces)
+        ].enumerated().map { withFaces($1, pair: samplePairs[$0]) }
     }
 
     /// 네 명이 모두 1만 원을 맡겨 확정된 방. 동의한 조건 그대로 만나고, 뭐 할지 보기는 두 팀이 올린 것을 모은다.

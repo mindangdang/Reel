@@ -10,8 +10,8 @@ struct PhoneCountry: Identifiable, Hashable {
     let code: String
     /// 숫자 자리는 0, 나머지는 그대로 끼워 넣는다.
     let pattern: String
-    /// 나라 이름은 시스템이 쓰는 언어로 준다.
-    var name: String { Locale.current.localizedString(forRegionCode: id) ?? id }
+    /// 나라 이름은 앱이 쓰는 말로 준다.
+    var name: String { AppLanguage.shared.locale.localizedString(forRegionCode: id) ?? id }
 
     static let all = [
         PhoneCountry(id: "KR", flag: "🇰🇷", code: "+82", pattern: "010-0000-0000"),
@@ -346,7 +346,7 @@ struct BirthStepView: View {
                     .labelsHidden()
                     .frame(maxWidth: .infinity)
                     .frame(height: 196)
-                    .background((vibe ?? .violet).well, in: RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
+                    .background((vibe ?? .blue).well, in: RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
                     .clipShape(RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
                     .onChange(of: date) { isUnderage = false; asksToPick = false; didPick = true }
                     .accessibilityLabel(tr("생일"))

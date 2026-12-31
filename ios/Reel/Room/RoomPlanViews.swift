@@ -51,12 +51,12 @@ extension MeetRoom {
 
 extension MeetPlan {
     /// "12월 24일 목요일 오후 7시". 분이 있으면 "오후 7:30".
-    var whenText: String { text(.dateTime.month().day().weekday(.wide).hour()) }
-    var timeText: String { text(.dateTime.hour()) }
+    var whenText: String { text(.inApp.month().day().weekday(.wide).hour()) }
+    var timeText: String { text(.inApp.hour()) }
 
     private func text(_ style: Date.FormatStyle) -> String {
         // 시만 적으면 숫자 하나("19")만 나오는 말(영국 영어·스페인어·태국어)에서는 "19:00"으로 적는다.
-        let isBare = date.formatted(.dateTime.hour()).allSatisfy(\.isNumber)
+        let isBare = date.formatted(.inApp.hour()).allSatisfy(\.isNumber)
         return date.formatted(minute == 0 && !isBare ? style : style.minute())
     }
 
@@ -73,7 +73,7 @@ extension MeetRoom {
     var refundText: String? {
         let left = plan.date.timeIntervalSinceNow
         guard closed == nil, !isMeetingDone, left > 0 else { return nil }
-        return left >= 6 * 3_600 ? tr("맡긴 1만 원은 전액 돌려받아요.") : tr("만날 때까지 6시간이 남지 않아서 맡긴 1만 원을 돌려받지 못할 수 있어요.")
+        return left >= 6 * 3_600 ? tr("맡긴 10,000원은 전액 돌려받아요.") : tr("만날 때까지 6시간이 남지 않아서 맡긴 10,000원을 돌려받지 못할 수 있어요.")
     }
 }
 
@@ -203,7 +203,7 @@ struct RoomPlanSheet: View {
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(room.plan.whenText)
                     }
-                    Text(vibe == nil ? room.plan.whereText : room.plan.date.formatted(.dateTime.month().day().weekday(.wide)) + " · " + room.plan.whereText)
+                    Text(vibe == nil ? room.plan.whereText : room.plan.date.formatted(.inApp.month().day().weekday(.wide)) + " · " + room.plan.whereText)
                         .font(.subheadline.weight(vibe == nil ? .regular : .semibold))
                         .foregroundStyle(vibe == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
                         .contentTransition(.opacity)
@@ -360,7 +360,7 @@ struct RoomPlanSheet: View {
         return switch room.planStep {
         case .today: room.plan.checkedIn.contains(MeetRoom.me) ? tr("다른 사람을 기다리고 있어요.") : nil
         case .missedDay: tr("약속한 날이 지났어요")
-        case .done: tr("모두 만났어요. 맡긴 1만 원은 전액 돌려받아요.")
+        case .done: tr("모두 만났어요. 맡긴 10,000원은 전액 돌려받아요.")
         case .choosing, .chosen: nil
         }
     }

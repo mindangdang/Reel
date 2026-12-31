@@ -35,12 +35,14 @@ struct VibeReport: Equatable {
     var progress: CGFloat?
     var tone: Tone?
     var back = VibeBack()
+    /// 긴 목록을 아래로 내리는 중인지. 그동안 아래 단추가 작아진다.
+    var isSlim = false
 
     static func == (a: Self, b: Self) -> Bool {
         func same(_ x: VibeButton?, _ y: VibeButton?) -> Bool {
             x?.title == y?.title && x?.isReady == y?.isReady && x?.isBusy == y?.isBusy && x?.isDisabled == y?.isDisabled && x?.demo.count == y?.demo.count
         }
-        return a.id == b.id && same(a.primary, b.primary) && same(a.secondary, b.secondary) && a.progress == b.progress && a.tone == b.tone
+        return a.id == b.id && same(a.primary, b.primary) && same(a.secondary, b.secondary) && a.progress == b.progress && a.tone == b.tone && a.isSlim == b.isSlim
             && a.back.symbol == b.back.symbol && a.back.label == b.back.label && a.back.isHidden == b.back.isHidden && a.back.swipes == b.back.swipes
     }
 }
@@ -94,7 +96,7 @@ struct VibeStage<Page: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .offset(x: calm ? 0 : pull * 0.4)
         .opacity(1 - Double(min(pull, 160)) / 260)
-        .safeAreaInset(edge: .bottom, spacing: 0) { VibeFooter(report: report) }
+        .modifier(FloatingBar(edge: .bottom) { VibeFooter(report: report) })
         .overlay(alignment: .topLeading) { backButton }
         .overlay(alignment: .leading) { edge }
         .background { Ground(tone: shown).ignoresSafeArea() }
@@ -102,7 +104,7 @@ struct VibeStage<Page: View>: View {
         .environment(\.vibe, shown)
         .tint(shown.ink)
         .foregroundStyle(.white)
-        .animation(.smooth(duration: 0.95), value: shown)
+        .animation(Ground.turn, value: shown)
         .animation(.smooth(duration: 0.4), value: id)
         .onChange(of: depth) { old, new in way = new >= old ? 1 : -1 }
         .onPreferenceChange(VibeReportKey.self) { new in
@@ -180,8 +182,12 @@ struct VibePage<Content: View>: View {
     let title: String
     var caption = ""
     var isWarning = false
-    /// 내용이 스스로 스크롤하는지 (관심사처럼 긴 목록)
+    /// 내용이 스스로 스크롤하는지 (관심사처럼 긴 목록). 목록은 제목과 아래 단추 뒤로 화면 끝까지 지나간다(`LongScroll`).
     var scrolls = false
+    /// 뒤에 깔린 지도를 만지는 화면인지. 글과 빈자리가 손길을 막지 않는다.
+    var isMap = false
+    /// 긴 목록을 아래로 내리는 중인지
+    var isSlim = false
     var primary: VibeButton?
     var secondary: VibeButton?
     var progress: CGFloat?
@@ -193,10 +199,18 @@ struct VibePage<Content: View>: View {
     var body: some View {
         GeometryReader { proxy in
             if scrolls {
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .modifier(FloatingBar(edge: .top) { header.padding(.bottom, 10) })
+            } else if isMap {
                 VStack(spacing: 14) {
-                    header
-                    content.frame(maxHeight: .infinity)
+                    header.allowsHitTesting(false)
+                    content
+                        .frame(maxHeight: .infinity)
+                        .padding(.horizontal, VibePageMetrics.edge)
                 }
+                .padding(.bottom, 14)
+                .frame(width: proxy.size.width, height: proxy.size.height)
             } else {
                 ScrollView {
                     VStack(spacing: 14) {
@@ -211,9 +225,10 @@ struct VibePage<Content: View>: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(.interactively)
                 .scrollIndicators(.hidden)
+                .modifier(PlainEdges())
             }
         }
-        .preference(key: VibeReportKey.self, value: [VibeReport(id: id, primary: primary, secondary: secondary, progress: progress, tone: tone, back: back)])
+        .preference(key: VibeReportKey.self, value: [VibeReport(id: id, primary: primary, secondary: secondary, progress: progress, tone: tone, back: back, isSlim: isSlim)])
     }
 
     private var header: some View {
@@ -276,22 +291,22 @@ private struct VibeFooter: View {
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         VStack(spacing: 14) {
-            GlassGroup(spacing: 0) {
-                layout {
-                    if let second = report?.secondary {
-                        VibePill(button: second, isStrong: false)
-                            .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
-                            .transition(.opacity)
-                    }
-                    if let first = report?.primary {
-                        VibePill(button: first, isStrong: true).transition(.opacity)
-                    } else {
-                        Color.clear.frame(height: 56)
-                    }
+            // 유리 묶음(GlassGroup)으로 감싸지 않는다: 아래 막대(safeAreaBar) 안에서는 묶인 단추가 눌리지 않는다(iOS 26.0).
+            layout {
+                if let second = report?.secondary {
+                    VibePill(button: second, isStrong: false)
+                        .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
+                        .transition(.opacity)
+                }
+                if let first = report?.primary {
+                    VibePill(button: first, isStrong: true).transition(.opacity)
+                } else {
+                    Color.clear.frame(height: 56)
                 }
             }
             if let progress = report?.progress { VibeProgress(progress: progress) }
         }
+        .environment(\.isSlim, report?.isSlim ?? false)
         .frame(maxWidth: 480)
         .padding(.horizontal, VibePageMetrics.edge)
         .padding(.top, 4)
@@ -318,7 +333,7 @@ private struct VibeProgress: View {
             .padding(.horizontal, 4)
             .animation(.smooth(duration: 0.8), value: progress)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(tr("가입 진행 \(Int(progress * 100))퍼센트"))
+            .accessibilityLabel(tr("\(Int(progress * 100))퍼센트 진행했어요"))
     }
 }
 
@@ -329,10 +344,14 @@ struct VibePill: View {
     @Environment(\.vibe) private var vibe
     @AppStorage("reel.showDemoButtons") private var showDemoButtons = true
     @State private var shake: CGFloat = 0
+    @Environment(\.isSlim) private var slims
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let tone = vibe ?? .blue
         let isFilled = isStrong && button.isReady
+        // 긴 목록을 내리는 동안에는 작고 옅은 단추로 물러난다. 기다리는 중이거나 글씨가 아주 크면 그대로 둔다.
+        let isSlim = slims && !button.isBusy && !typeSize.isAccessibilitySize
         Button {
             if button.isReady { button.action(); return }
             Haptic.warning()
@@ -348,12 +367,14 @@ struct VibePill: View {
                     .opacity(button.isBusy ? 0 : 1)
                 if button.isBusy { ProgressView().tint(tone.deep) }
             }
-            .font(.headline)
+            .font(isSlim ? .subheadline.weight(.semibold) : .headline)
             .foregroundStyle(isFilled ? tone.deep : .white)
-            .padding(.horizontal, 22)
-            .frame(maxWidth: isStrong ? .infinity : nil, minHeight: 56)
+            .padding(.horizontal, isSlim ? 18 : 22)
+            .frame(maxWidth: isStrong ? (isSlim ? 132 : .infinity) : nil, minHeight: isSlim ? 40 : 56)
             .contentShape(Capsule())
-            .modifier(PillGlass(fill: isFilled ? tone.ink : tone.plate))
+            .modifier(PillGlass(fill: (isFilled ? tone.ink : tone.plate).opacity(isSlim ? 0.6 : 1)))
+            // 작아져도 자리는 그대로여서 목록이 흔들리지 않는다.
+            .frame(minHeight: 56, alignment: .bottom)
         }
         .buttonStyle(TapStyle(bounce: 0))
         .modifier(ProfileSetupNextButtonShakeEffect(animatableData: shake))
@@ -549,15 +570,183 @@ struct VibeSection<Content: View>: View {
     }
 }
 
-/// 스크롤하는 내용이 위아래 끝에서 부드럽게 옅어진다. 아래 단추 뒤로는 비치지 않는다.
+/// 스크롤하는 내용이 위아래 끝에서 부드럽게 옅어진다. 창 안의 짧은 목록에 쓴다.
 struct SoftEnds: ViewModifier {
+    var top: CGFloat = 18
+    var bottom: CGFloat = 26
     func body(content: Content) -> some View {
         content.mask {
             VStack(spacing: 0) {
-                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 18)
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: top)
                 Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 26)
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: bottom)
             }
+        }
+    }
+}
+
+// MARK: - 화면을 가득 지나가는 긴 목록
+
+private struct SlimKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// 긴 목록을 아래로 내리는 중인지. 떠 있는 단추와 찾는 칸이 이때 작고 옅어진다.
+    var isSlim: Bool {
+        get { self[SlimKey.self] }
+        set { self[SlimKey.self] = newValue }
+    }
+}
+
+/// 긴 목록 위에 떠 있는 것(제목, 찾는 칸, 아래 단추). 목록은 그 뒤로 지나간다.
+struct FloatingBar<Bar: View>: ViewModifier {
+    let edge: VerticalEdge
+    /// 뒤에 깔린 지도를 만지는 화면에서는 참. 시스템 막대(safeAreaBar)는 화면 전체를 덮어서 뒤의 지도가 손길을 받지 못한다(iOS 26.0).
+    var isPlain = false
+    @ViewBuilder let bar: Bar
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), !isPlain {
+            content.safeAreaBar(edge: edge, spacing: 0) { bar }
+        } else {
+            content.safeAreaInset(edge: edge, spacing: 0) { bar }
+        }
+    }
+}
+
+/// 한 화면에 다 들어오는 화면에는 가장자리 흐림이 생기지 않게 한다.
+struct PlainEdges: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) { content.scrollEdgeEffectHidden(true, for: .all) } else { content }
+    }
+}
+
+/// 긴 목록(ScrollView)에 붙인다. 제목과 단추 뒤로 화면 끝까지 지나가면서 흐려지고, 끝으로 갈수록 바탕에 스며든다.
+/// (2026-12-31 사용자: 위아래 고정 자리를 두고 "여기 뒤에 배경들 더 연하게 너무 답답함")
+struct LongScroll: ViewModifier {
+    func body(content: Content) -> some View {
+        Group {
+            if #available(iOS 26.0, *) {
+                content.scrollEdgeEffectStyle(.soft, for: .all)
+            } else {
+                content
+            }
+        }
+        .scrollIndicators(.hidden)
+        .mask {
+            GeometryReader { proxy in
+                let top = proxy.safeAreaInsets.top, bottom = proxy.safeAreaInsets.bottom, whole = max(proxy.size.height + top + bottom, 1)
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0), location: 0),
+                    .init(color: .black.opacity(0.26), location: top * 0.5 / whole),
+                    .init(color: .black.opacity(0.7), location: top * 0.86 / whole),
+                    .init(color: .black, location: (top + 16) / whole),
+                    .init(color: .black, location: max(top + 17, whole - bottom - 34) / whole),
+                    .init(color: .black.opacity(0.5), location: max(top + 18, whole - bottom * 0.72) / whole),
+                    .init(color: .black.opacity(0), location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+                .frame(width: proxy.size.width, height: whole)
+                .offset(y: -top)
+            }
+        }
+    }
+}
+
+/// 긴 목록의 내용에 붙인다. 아래로 내리는 동안 `isSlim`이 켜지고, 멈추거나 위로 올리면 꺼진다.
+/// (2026-12-31 사용자: 찾는 칸과 단추를 두고 "화면 아래로 스크롤 중에는 이것들 좀 흐려지거나 작아지게")
+struct SlimsBars: ViewModifier {
+    @Binding var isSlim: Bool
+    /// 화면을 다시 그리지 않고 적어 두는 값들
+    private final class Track {
+        var last: CGFloat?
+        var turn: CGFloat = 0
+        var start = CGFloat.infinity
+        var isDown = false
+        var rest: Task<Void, Never>?
+    }
+    @State private var track = Track()
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .scrollView).minY } action: { moved(to: $0) }
+            .onDisappear { track.rest?.cancel() }
+    }
+
+    private func moved(to y: CGFloat) {
+        defer { track.last = y }
+        track.start = min(track.start, y)
+        guard let last = track.last, y != last else { return }
+        if (y > last) != track.isDown { (track.isDown, track.turn) = (y > last, last) }
+        if y - track.start < 24 {
+            set(false)
+        } else if track.isDown, y - track.turn > 22 {
+            set(true)
+        } else if !track.isDown, track.turn - y > 10 {
+            set(false)
+        }
+        track.rest?.cancel()
+        track.rest = Task {
+            try? await Task.sleep(for: .seconds(0.55))
+            if !Task.isCancelled { set(false) }
+        }
+    }
+
+    private func set(_ new: Bool) {
+        guard isSlim != new else { return }
+        withAnimation(.smooth(duration: 0.45)) { isSlim = new }
+    }
+}
+
+/// 긴 목록 위에 떠 있는 찾는 칸. 유리라서 뒤로 지나가는 것이 비치고, 목록을 내리는 동안에는 작아진다.
+struct SearchPill: View {
+    let prompt: String
+    @Binding var text: String
+    @FocusState.Binding var isFocused: Bool
+    var isSlim = false
+    var submit: SubmitLabel = .search
+    var onSubmit: () -> Void = {}
+    @Environment(\.vibe) private var vibe
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let small = isSlim && !isFocused && text.isEmpty && !typeSize.isAccessibilitySize
+        HStack(spacing: small ? 7 : 10) {
+            Image(systemName: "magnifyingglass").font(small ? .footnote.weight(.semibold) : .body.weight(.semibold)).accessibilityHidden(true)
+            TextField("", text: $text, prompt: Text(prompt).foregroundStyle(.white.opacity(0.8)))
+                .font(small ? .footnote.weight(.medium) : .body.weight(.medium))
+                .autocorrectionDisabled()
+                .submitLabel(submit)
+                .focused($isFocused)
+                .onSubmit(onSubmit)
+                .accessibilityLabel(prompt)
+                .fixedSize(horizontal: small, vertical: false)
+            if !text.isEmpty {
+                Button(tr("지우기"), systemImage: "xmark.circle.fill") { text = "" }
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(width: 44, height: 44)
+            }
+        }
+        .foregroundStyle(.white)
+        .tint(.white)
+        .padding(.leading, small ? 14 : 18)
+        .padding(.trailing, small ? 16 : 4)
+        .frame(minHeight: small ? 34 : 50)
+        .contentShape(Capsule())
+        .onTapGesture { isFocused = true }
+        .modifier(SearchGlass(isSlim: small))
+        // 작아져도 자리는 그대로여서 목록이 흔들리지 않는다.
+        .frame(maxWidth: .infinity, minHeight: 50, alignment: .top)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+}
+
+private struct SearchGlass: ViewModifier {
+    let isSlim: Bool
+    @Environment(\.vibe) private var vibe
+    func body(content: Content) -> some View {
+        let fill = (vibe ?? .blue).plate.opacity(isSlim ? 0.4 : 0.62)
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.tint(fill).interactive(), in: .capsule)
+        } else {
+            content.background(fill, in: Capsule())
         }
     }
 }

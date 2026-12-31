@@ -4,7 +4,7 @@ import SwiftUI
 // 홈 화면을 따로 두지 않는다. 지금 팀의 진행 화면(TeamFlowView)이 곧 메인이다
 // (2026-12-22 사용자: "사실 탐색중이면 계속 탐색중 화면 지금 있는거 떠야하고 거기서 플러스 버튼 누르면 이제 또 팀 만드는 그 화면 재활용 되는거고.
 //  그렇게 팀이 두개가 되면 거기서부터 이제 내 프로필 저거 누르면 그 두개 팀 나와서 보이는거고").
-//   아래 탭 둘: "내 팀"(TeamFlowView)과 "탐색"(ExploreView, 공개한 팀들을 카드로 넘겨 보고 신청한다).
+//   둘러보기(ExploreView)는 공개한 약속 화면의 "맞는 팀 둘러보기"로 들어간다. 아래 탭은 2026-12-31에 없앴다(사용자: "저 아래 탐색 탭이 왜 있는지 모르겠음").
 //   왼쪽 위 내 얼굴(FaceButton): 내 정보. 팀이 둘 이상이면 그 자리에서 팀들이 나와 골라 옮긴다.
 //   오른쪽 위(MainActions): 알림함(NoticesView)과 새 팀 만들기(친구 고르기).
 //   만나기로 한 팀이 있으면 앱을 켤 때 그 채팅방부터 연다(AppStore.openFirstTeam).
@@ -51,7 +51,7 @@ struct MainView: View {
         ZStack {
             // 보고 있지 않은 팀들의 소식은 여기서 받는다.
             TeamWatchers()
-            tabs
+            stack
             if scene.isPlaying {
                 StartCurtain(onOpen: {
                     withAnimation(reduceMotion ? .easeOut(duration: 0.25) : StartCurtain.zoom) { scene.isRevealed = true }
@@ -86,35 +86,31 @@ struct MainView: View {
         }
     }
 
-    /// 지금 보이는 화면의 두 색. 탭 막대와, 이 화면 위에 뜨는 창이 따라간다.
+    /// 지금 보이는 화면의 두 색. 이 화면 위에 뜨는 창이 따라간다.
     private var tone: Tone {
-        guard store.tab == .explore else { return scene.tone ?? .blue }
-        guard store.explore.query == store.exploreQuery, let teams = store.explore.teams else { return .green }
-        return teams.isEmpty ? .teal : Tone.at(page: CGFloat(teams.firstIndex { $0.id == store.explore.shown } ?? 0), count: teams.count)
+        guard store.isExploring else { return scene.tone ?? .blue }
+        guard store.explore.query == store.exploreQuery, let teams = store.explore.teams else { return .orange }
+        return Tone.at(page: CGFloat(teams.firstIndex { $0.id == store.explore.shown } ?? 0), count: teams.count)
     }
 
-    private var tabs: some View {
+    /// 지금 팀의 화면. 둘러보기는 옆에서 들어오고, 왼쪽 끝을 밀거나 뒤로 단추를 누르면 돌아온다.
+    private var stack: some View {
         @Bindable var store = store
-        return TabView(selection: $store.tab) {
+        return NavigationStack {
             ZStack {
                 TeamFlowView(scene: scene)
                     .id(store.activeID)
                     .transition(.opacity)
                 topButtons.environment(\.vibe, scene.tone)
             }
+            .background { Ground(tone: scene.tone ?? .blue).ignoresSafeArea() }
             .animation(.smooth(duration: 0.3), value: store.activeID)
-            .tint(.primary)
-            .tabItem { Label(tr("내 팀"), systemImage: "person.2.fill") }
-            // 탐색을 보는 동안 내가 할 일이 생기면(확인할 약속, 수락한 친구, 들어온 신청, 새로 열린 방) 숫자로 알려 준다.
-            // 다음 약속을 고르는 팀(idle)은 세지 않는다. 그 일은 지금 여기 탐색에서 한다.
-            .badge(store.tab == .explore ? store.slots.filter { $0.headline.needsMe && !$0.isBlank && $0.idle == nil }.count : 0)
-            .tag(AppStore.Tab.team)
-            ExploreView()
-                .tint(.primary)
-                .tabItem { Label(tr("탐색"), systemImage: "rectangle.portrait.on.rectangle.portrait.angled.fill") }
-                .tag(AppStore.Tab.explore)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $store.isExploring) {
+                ExploreView().toolbar(.hidden, for: .navigationBar).keepsSwipeBack()
+            }
         }
-        .tint(tone.ink)
+        .tint(.primary)
         .preferredColorScheme(.dark)
     }
 
@@ -127,6 +123,8 @@ struct MainView: View {
         }
         .animation(.smooth(duration: 0.5), value: scene.showsFace)
         .animation(.smooth(duration: 0.5), value: scene.showsActions)
+        // 바탕과 같은 빠르기로 물든다.
+        .animation(Ground.turn, value: scene.tone)
         // 사라지는 동안에는 눌리지 않는다. 같은 자리에 나타나는 "취소"를 누르려다 내 정보가 열리지 않게 한다.
         .allowsHitTesting(scene.showsFace || scene.showsActions)
         .padding(.horizontal, 16)
@@ -168,7 +166,7 @@ struct FaceButton: View {
             Menu {
                 Section {
                     ForEach(teams) { slot in
-                        Toggle(isOn: Binding { slot.id == store.activeID && store.tab == .team } set: { _ in store.open(team: slot.id) }) {
+                        Toggle(isOn: Binding { slot.id == store.activeID && !store.isExploring } set: { _ in store.open(team: slot.id) }) {
                             Text(slot.title)
                             Text(slot.headline.text)
                             if let icon = TeamIcon.image(of: slot, me: store.me) { Image(uiImage: icon) }

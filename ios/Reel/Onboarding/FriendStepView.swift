@@ -64,7 +64,6 @@ struct FriendStepView: View {
             // (2026-12-20 사용자 결정: "나중에" 단추 제거).
             secondary: model.hasInvited || !model.friends.isEmpty ? VibeButton(title: secondaryTitle, isDisabled: isSending, action: secondaryAction) : nil,
             progress: model.invitesFromMain ? nil : model.progress(.friend),
-            tone: model.hasInvited ? .green : nil,
             // 가입을 마친 뒤 들어왔으면 가입 화면이 아니라 팀 화면이나 탐색으로 돌아간다.
             back: model.invitesFromMain ? VibeBack(action: leave, isHidden: isSending, swipes: false) : VibeBack(isHidden: isSending)
         ) {

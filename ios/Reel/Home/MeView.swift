@@ -16,6 +16,7 @@ struct MeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @State private var showsCard = false
+    @State private var showsGuide = false
     @State private var reading: LegalDocument?
     @State private var asksSignOut = false
     @State private var alerts = AlertsPermission.known
@@ -97,6 +98,8 @@ struct MeView: View {
                     Text(tr("근처 친구 알림을 켜면, 함께 팀을 한 친구가 가까이 있을 때 알려 드려요. 정확한 위치는 서로에게 보이지 않아요."))
                 }
 
+                Section { Button(tr("사용법 다시 보기")) { showsGuide = true }.foregroundStyle(.primary) }
+
                 Section(tr("안전")) {
                     NavigationLink {
                         BlockedView()
@@ -131,6 +134,7 @@ struct MeView: View {
             }
             .modifier(VibeList())
             .sheet(isPresented: $showsCard) { MyCardSheet(info: card) }
+            .fullScreenCover(isPresented: $showsGuide) { GuideView(isReplay: true) { showsGuide = false } }
             .sheet(item: $reading) { LegalSheet(document: $0) }
             .task { alerts = await AlertsPermission.read() }
             .onChange(of: scenePhase) { if scenePhase == .active { Task { alerts = await AlertsPermission.read() } } }
@@ -295,7 +299,7 @@ private struct ArchiveView: View {
     }
 
     private func detail(of record: MeetRecord) -> String {
-        [record.date.formatted(.dateTime.month().day().weekday(.abbreviated)), record.place, record.activity].filter { !$0.isEmpty }.dotted()
+        [record.date.formatted(.inApp.month().day().weekday(.abbreviated)), record.place, record.activity].filter { !$0.isEmpty }.dotted()
     }
 
     /// 만난 날이 큰 글자로 서는 칸
@@ -308,7 +312,7 @@ private struct ArchiveView: View {
             }
             Letters(word: record.date.bigDay, axis: .horizontal, isStill: true).frame(height: 96)
             // 날짜는 위에 크게 있으니 요일부터 적는다.
-            Text(verbatim: [record.date.formatted(.dateTime.weekday(.wide)), record.place, record.activity].filter { !$0.isEmpty }.dotted())
+            Text(verbatim: [record.date.formatted(.inApp.weekday(.wide)), record.place, record.activity].filter { !$0.isEmpty }.dotted())
                 .font(.subheadline.weight(.medium))
         }
         .padding(.vertical, 10)
@@ -343,7 +347,7 @@ private struct CreditsView: View {
                 .accessibilityLabel(tr("크레딧") + " \(store.credits)")
                 .accessibilityElement(children: .combine)
             } footer: {
-                Text(tr("이제 약속을 지키는 데 크레딧을 쓰지 않아요. 네 명이 모두 동의하면 한 사람에 1만 원을 맡기고, 만나면 전액 돌려받아요."))
+                Text(tr("이제 약속을 지키는 데 크레딧을 쓰지 않아요. 네 명이 모두 동의하면 한 사람에 10,000원을 맡기고, 만나면 전액 돌려받아요."))
             }
             Section(tr("기록")) {
                 ForEach(store.creditLog) { entry in
@@ -353,7 +357,7 @@ private struct CreditsView: View {
                             .foregroundStyle(entry.amount > 0 ? AnyShapeStyle((vibe?.ink ?? ReelBrand.accent)) : AnyShapeStyle(.white.opacity(0.85)))
                     } label: {
                         Text(entry.title)
-                        Text(entry.date.formatted(.dateTime.month().day().hour().minute()))
+                        Text(entry.date.formatted(.inApp.month().day().hour().minute()))
                     }
                 }
             }

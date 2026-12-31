@@ -184,6 +184,11 @@ extension View {
         background(SwipeBackBlocker().frame(width: 0, height: 0).accessibilityHidden(true))
     }
 
+    /// 상단 막대를 숨긴 화면에서도 밀어서 뒤로 갈 수 있게 한다. 막대를 숨기면 시스템이 이 몸짓까지 끈다.
+    func keepsSwipeBack() -> some View {
+        background(SwipeBackKeeper().frame(width: 0, height: 0).accessibilityHidden(true))
+    }
+
     /// 처리 중에 뒤로 가기를 숨긴다. 상단 막대까지 사라지면 화면이 밀리므로 빈 자리를 남긴다.
     func onboardingBackHidden(_ isHidden: Bool) -> some View {
         navigationBarBackButtonHidden(isHidden)
@@ -683,4 +688,26 @@ private struct SwipeBackBlocker: UIViewControllerRepresentable {
 extension Sequence where Element == String {
     /// 가운뎃점으로 이어 적는다. 줄이 바뀔 때 점이 다음 줄 맨 앞으로 넘어가지 않게 앞 말에 붙여 둔다.
     func dotted() -> String { joined(separator: "\u{00A0}· ") }
+}
+
+private struct SwipeBackKeeper: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Keeper { Keeper() }
+    func updateUIViewController(_ controller: Keeper, context: Context) {}
+
+    final class Keeper: UIViewController, UIGestureRecognizerDelegate {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let edge = navigationController?.interactivePopGestureRecognizer else { return }
+            edge.delegate = self
+            edge.isEnabled = true
+        }
+
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            guard let navigationController else { return false }
+            return navigationController.viewControllers.count > 1 && navigationController.transitionCoordinator == nil
+        }
+
+        /// 위아래로 넘기는 줄보다 끝을 미는 몸짓이 먼저다.
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { true }
+    }
 }

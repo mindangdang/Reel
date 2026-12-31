@@ -1,8 +1,8 @@
 import SwiftUI
 
-// 둘러보기(탐색 탭) (2026-12-25 새 기획, 노션 "날짜·시간·지역·활동 기반 규칙 추천 및 스크롤 탐색").
-//   우리가 공개한 약속과 시간·지역이 맞는 팀들을 카드로 옆으로 넘겨 보고, 마음에 들면 신청한다.
-//   카드 아래에는 그 팀과 만나면 정해지는 조건(겹치는 시간, 지역, 같이 할 것)이 바로 보인다.
+// 둘러보기 (2026-12-25 새 기획, 노션 "날짜·시간·지역·활동 기반 규칙 추천 및 스크롤 탐색"). 공개한 약속 화면에서 들어온다.
+//   우리가 공개한 약속과 시간·지역이 맞는 팀들을 한 장씩 위로 넘겨 보고(TeamWall), 마음에 들면 신청한다.
+//   사진 옆에는 그 팀과 만나면 정해지는 조건(겹치는 시간, 지역, 같이 할 것)이 큰 글자로 보인다.
 //   둘러보려면 공개된 우리 약속이 있어야 한다. 없으면 지금 할 일을 하나만 보여 준다(BrowseGate).
 // 2026-12-22에 만든 "관심 있음·없음으로 밀기"는 새 기획에서 빠졌다: 신청해 둔 팀은 카드에 그대로 표시되고, 여러 팀에 신청할 수 있다.
 
@@ -104,7 +104,7 @@ struct ExploreView: View {
     @State private var failure: String?
     /// 첫 카드가 그려졌는지. 그때까지는 불러오는 중으로 보인다: 글과 단추만 먼저 뜨고 카드가 나중에 튀어나오지 않게.
     @State private var isShown = false
-    /// 옆으로 넘긴 정도. 화면 색이 이만큼 물든다.
+    /// 넘긴 정도. 화면 색이 이만큼 물든다.
     @State private var page: CGFloat = 0
     /// 떠 있는 창. 어느 내 팀의 일인지 함께 적어 둔다: 창을 보는 사이에 둘러보는 기준이 다른 팀으로 바뀔 수 있다.
     private enum Opened: Identifiable {
@@ -139,16 +139,18 @@ struct ExploreView: View {
         return !isShown && !teams.isEmpty
     }
 
-    private var tone: Tone { teams.map { $0.isEmpty ? .teal : Tone.at(page: page, count: $0.count) } ?? .green }
+    /// 팀을 불러오는 동안에도 첫 팀의 색이라, 다 불러왔을 때 색이 튀지 않는다.
+    private var tone: Tone { Tone.at(page: page, count: teams?.count ?? 0) }
 
     var body: some View {
         ZStack {
-            Ground(tone: tone).ignoresSafeArea()
+            // 넘기는 손가락을 따라 이미 조금씩 바뀌는 색이다. 여기서 또 늦추면 사진 아래의 그늘과 어긋난다.
+            Ground(tone: tone, seconds: 0).ignoresSafeArea()
             Group {
                 if let mine = store.browsing {
                     if let teams {
                         if teams.isEmpty { nobody(for: mine) } else {
-                            MatchDeck(teams: teams, mine: mine, page: $page, onApply: { opened = .apply($0, from: mine.id) }, onCheck: { opened = .check($0, of: mine.id) })
+                            MatchWall(teams: teams, mine: mine, page: $page, onApply: { opened = .apply($0, from: mine.id) }, onCheck: { opened = .check($0, of: mine.id) })
                                 .onAppear { isShown = true }
                         }
                     } else if let failure {
@@ -197,58 +199,44 @@ struct ExploreView: View {
 
     // MARK: 위쪽
 
+    /// 돌아가면 우리 팀에 할 일이 있는지(확인할 약속, 수락한 친구, 들어온 신청, 새로 열린 방). 다음 약속을 고르는 팀은 세지 않는다.
+    private var hasNews: Bool { store.slots.contains { $0.headline.needsMe && !$0.isBlank && $0.idle == nil } }
+
     private var top: some View {
         HStack(spacing: 8) {
-            FaceButton()
+            Button { store.isExploring = false } label: {
+                Image(systemName: "chevron.left")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+                    .onboardingGlass(in: Circle())
+                    .overlay(alignment: .topTrailing) {
+                        if hasNews { Circle().fill(tone.ink).frame(width: 9, height: 9).offset(x: -3, y: 3).transition(.opacity) }
+                    }
+            }
+            .buttonStyle(TapStyle())
+            .accessibilityLabel(tr("뒤로"))
+            .accessibilityValue(hasNews ? tr("새 알림이 있어요") : "")
+            .animation(.smooth(duration: 0.4), value: hasNews)
             Spacer(minLength: 0)
             if store.browsing != nil {
                 ActivityFilter().transition(.opacity)
             }
         }
         .overlay {
-            if let mine = store.browsing { base(mine).padding(.horizontal, 52).transition(.opacity) }
+            // 팀을 보는 동안에는 날짜가 팀마다의 시각 위에 있다.
+            if let mine = store.browsing, teams?.isEmpty != false { BaseMenu(mine: mine) { Text(Self.title(of: mine)).font(.headline) }.padding(.horizontal, 52).transition(.opacity) }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    /// 어느 약속에 맞는 팀들인지. 공개된 약속이 둘 이상이면 눌러서 고른다.
-    @ViewBuilder private func base(_ mine: TeamSlot) -> some View {
-        let title = Self.title(of: mine), all = store.browsable
-        Group {
-            if all.count > 1 {
-                Menu {
-                    ForEach(all) { slot in
-                        Toggle(isOn: Binding { slot.id == mine.id } set: { _ in store.explore.base = slot.id }) {
-                            Text(slot.title)
-                            Text(slot.plan?.whenText ?? "")
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(title)
-                        Image(systemName: "chevron.down").font(.caption.weight(.bold))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .accessibilityHint(tr("다른 약속으로 바꿔요"))
-            } else {
-                Text(title).accessibilityAddTraits(.isHeader)
-            }
-        }
-        .font(.headline)
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    }
-
     /// "12월 29일 약속에 맞는 팀"
     static func title(of slot: TeamSlot) -> String {
         guard let day = slot.plan?.day else { return tr("탐색") }
-        return tr("\(day.formatted(.dateTime.month().day())) 약속에 맞는 팀")
+        return tr("\(day.formatted(.inApp.month().day())) 약속에 맞는 팀")
     }
 
     // MARK: 맞는 팀이 없을 때
@@ -299,45 +287,72 @@ private struct ActivityFilter: View {
     }
 }
 
-// MARK: - 카드 넘겨 보기
+/// 어느 약속에 맞는 팀들인지. 공개된 약속이 둘 이상이면 눌러서 고른다.
+private struct BaseMenu<Title: View>: View {
+    let mine: TeamSlot
+    @ViewBuilder let title: Title
+    @Environment(AppStore.self) private var store
 
-/// 맞는 팀들의 포스터. 우리와 겹치는 조건과, 신청하거나 신청 현황을 보는 단추가 함께 있다.
-private struct MatchDeck: View {
+    var body: some View {
+        let all = store.browsable
+        Group {
+            if all.count > 1 {
+                Menu {
+                    ForEach(all) { slot in
+                        Toggle(isOn: Binding { slot.id == mine.id } set: { _ in store.explore.base = slot.id }) {
+                            Text(slot.title)
+                            Text(slot.plan?.whenText ?? "")
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        title
+                        Image(systemName: "chevron.down").font(.caption2.weight(.heavy))
+                    }
+                    .foregroundStyle(.white)
+                    .contentShape(Rectangle().inset(by: -14))
+                }
+                .accessibilityHint(tr("다른 약속으로 바꿔요"))
+            } else {
+                title.accessibilityAddTraits(.isHeader)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+}
+
+// MARK: - 한 장씩 넘겨 보기
+
+/// 맞는 팀들. 우리와 겹치는 조건과, 신청하거나 신청 현황을 보는 단추가 함께 있다.
+private struct MatchWall: View {
     let teams: [CandidateTeam]
     let mine: TeamSlot
     @Binding var page: CGFloat
     let onApply: (CandidateTeam) -> Void
     let onCheck: (TeamApplication) -> Void
     @Environment(AppStore.self) private var store
+    /// 넘기는 법을 이미 아는지. 한 번 넘기고 나면 그 자리에 팀의 한마디가 온다.
+    @AppStorage("reel.explore.knowsHow") private var knowsHow = false
 
     var body: some View {
         @Bindable var state = store
-        VStack(spacing: 12) {
-            Text(teams.count > 1 ? tr("옆으로 넘기고, 톡 누르면 뒷면이에요") : tr("톡 누르면 뒷면도 볼 수 있어요"))
-                .font(.subheadline.weight(.medium))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .padding(.horizontal, 24)
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .accessibilityHidden(true)
-            PosterDeck(teams: teams, shown: $state.explore.shown, cuts: store.explore.cuts, page: $page, terms: { team in
-                guard let plan = team.plan, let terms = mine.plan?.overlap(with: plan) else { return nil }
-                return (terms.whenText ?? "", terms.whereAndWhat)
-            }, onNearEnd: { await store.loadMoreMatches() })
-            .rise(0.3, distance: 84)
-            if let team = PosterDeck.current(in: teams, page: page, shown: store.explore.shown) {
-                // 이미 신청이 오간 팀이면 어디까지 왔는지 보러 간다.
+        GeometryReader { proxy in
+            TeamWall(teams: teams, shown: $state.explore.shown, cuts: store.explore.cuts, page: $page, onNearEnd: { await store.loadMoreMatches() }) { team, away in
+                // 이미 신청이 오간 팀이면 어디까지 왔는지 보러 간다. 날짜도 신청할 때의 날이다.
                 let one = mine.application(with: team.id)
-                VibePill(button: VibeButton(title: one == nil ? tr("신청하기") : tr("신청 현황 보기")) { if let one { onCheck(one) } else { onApply(team) } }, isStrong: one == nil)
-                    .frame(maxWidth: .infinity)
-                    .animation(.smooth(duration: 0.35), value: one != nil)
-                    .padding(.horizontal, VibePageMetrics.edge)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                    .rise(0.9)
+                let terms = one?.terms ?? team.plan.flatMap { mine.plan?.overlap(with: $0) }
+                TeamSpread(team: team, terms: terms, insets: proxy.safeAreaInsets, away: away,
+                           line: knowsHow || teams.count < 2 ? team.reason ?? team.intro : tr("위로 넘기면 다음 팀,\n사진을 누르면 소개가 나와요")) {
+                    BaseMenu(mine: mine) { Text((terms ?? team.plan)?.dayText ?? tr("탐색")).font(.footnote.weight(.bold)) }
+                } action: {
+                    VibePill(button: VibeButton(title: one == nil ? tr("신청하기") : tr("신청 현황 보기")) { if let one { onCheck(one) } else { onApply(team) } }, isStrong: one == nil)
+                        .animation(.smooth(duration: 0.35), value: one != nil)
+                }
             }
+            .ignoresSafeArea()
         }
-        .padding(.top, 60)
-        .padding(.bottom, 14)
+        .onChange(of: page > 0.9) { _, didTurn in if didTurn { withAnimation(.smooth(duration: 0.5)) { knowsHow = true } } }
     }
 }
 
@@ -369,7 +384,7 @@ private struct BrowseGate: View {
                 OnboardingPrimaryButton(title: tr("약속 올리기")) { store.startPost(team: slot.id) }
             }
         } else if let slot = first({ $0.plan != nil && $0.approval == .waitsForMate && $0.match.room == nil && $0.ending == nil }) {
-            BrowseNotice(title: tr("\(slot.inviter?.name ?? tr("팀원")) 님의 확인을\n기다리고 있어요"), detail: tr("약속이 공개되면\n맞는 팀을 둘러볼 수 있어요."), showsCards: true, word: poster("약속"), isWaiting: true) {
+            BrowseNotice(title: slot.plan?.asksDay == true ? tr("\(slot.inviter?.name ?? tr("팀원")) 님이 날짜를 고르고 있어요") : tr("\(slot.inviter?.name ?? tr("팀원")) 님의 확인을\n기다리고 있어요"), detail: tr("약속이 공개되면\n맞는 팀을 둘러볼 수 있어요."), showsCards: true, word: poster("약속"), isWaiting: true) {
                 OnboardingPrimaryButton(title: tr("우리 약속 보기")) { store.open(team: slot.id) }
             }
         } else if let slot = first({ $0.waitsForHost && $0.ending == nil }) {

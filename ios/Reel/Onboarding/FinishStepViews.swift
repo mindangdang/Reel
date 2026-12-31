@@ -50,6 +50,8 @@ struct ExtrasStepView: View {
     private var lit: Tone { vibe ?? .blue }
     @State private var linking: SocialKind?
     @State private var draft = ""
+    /// 목록을 아래로 내리는 중인지
+    @State private var isSlim = false
 
     var body: some View {
         @Bindable var model = model
@@ -58,6 +60,7 @@ struct ExtrasStepView: View {
             // 채우는 쪽이 훨씬 좋다는 것을 제목 바로 아래에서 알려 준다 (2026-12-19 사용자 요청).
             caption: tr("채울수록 상대가 나를 더 잘 알 수 있어요.\n잘 맞는 팀도 더 쉽게 만나요."),
             scrolls: true,
+            isSlim: isSlim,
             primary: VibeButton(title: tr("다음"), demo: model.demoChoices([("카드 만들기 실패", .failed)]) { model.advance(from: .extras) }) { model.advance(from: .extras) },
             secondary: VibeButton(title: tr("건너뛰기")) {
                 // 건너뛰면 적던 것도 남기지 않는다.
@@ -92,10 +95,10 @@ struct ExtrasStepView: View {
                 .padding(.horizontal, VibePageMetrics.edge)
                 .padding(.top, 18)
                 .padding(.bottom, 26)
+                .modifier(SlimsBars(isSlim: $isSlim))
             }
             .scrollDismissesKeyboard(.interactively)
-            .scrollIndicators(.hidden)
-            .modifier(SoftEnds())
+            .modifier(LongScroll())
         }
     }
 
@@ -438,7 +441,6 @@ struct DoneStepView: View {
                 demo: phase != .ready || model.invitesAfterCard ? [] : model.demoChoices([("저장 실패", .failed)]) { start() }
             ) { start() },
             progress: model.progress(.done),
-            tone: hasLanded ? .violet : nil,
             back: VibeBack(isHidden: isSaving || isWaiting, swipes: false)
         ) {
             VStack(spacing: 6) {

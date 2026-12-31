@@ -27,8 +27,6 @@ struct TeamWaitingView: View {
     var didResend = false
     /// 아직 수락하지 않은 친구들에게 초대를 다시 보낸다. 없으면 버튼을 보이지 않는다.
     var onResend: (() -> Void)?
-    /// 내 프로필 카드를 연다. 없으면 버튼을 보이지 않는다.
-    var onCard: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var calm
     /// 답을 기다리는 칸들이 번갈아 숨 쉬듯 옅어졌다 또렷해진다.
     @State private var breath: Int?
@@ -56,7 +54,7 @@ struct TeamWaitingView: View {
 
     private var subtitle: String {
         let first = friends.first
-        guard !friends.isEmpty else { return tr("먼저 둘러보고 싶으면 아래 탐색을 눌러 보세요.") }
+        guard !friends.isEmpty else { return tr("친구를 초대하면 둘이 한 팀이 돼요.") }
         // 기다리는 동안 앱을 켜 둘 필요가 없다는 것을 알려 준다 (2026-12-19 사용자 요청).
         if allDeclined { return friends.count > 1 ? tr("초대한 친구들이 이번엔 함께하기 어렵대요.") : tr("\(first?.name ?? "") 님이 이번엔 함께하기 어렵대요.") }
         guard !accepted.isEmpty else {
@@ -139,17 +137,14 @@ struct TeamWaitingView: View {
         return breath.map { (friends.firstIndex(of: friend) ?? 0) % 2 == $0 && friends.count > 1 ? 1.12 : 1 } ?? 1
     }
 
-    /// 기다리는 동안 볼 것과 할 것: 앞으로의 순서, 내 프로필 카드 보기, 친구 더 초대하기.
+    /// 기다리는 동안 할 수 있는 일. 앞으로의 순서를 적은 세 칸은 뺐다 (2026-12-31 사용자: "뭔지 잘 모르겠어 그리고 복잡해보이고").
+    /// 순서와 규칙은 가입 뒤의 안내(GuideView)가 알려 준다.
     private var meanwhile: some View {
-        VStack(spacing: 2) {
-            TeamSteps().rise(0.8)
-            ChipFlowLayout(spacing: 2) {
-                if let onCard { WaitAction(symbol: "", title: tr("내 프로필 카드 보기"), action: onCard) }
-                if let onInvite { WaitAction(symbol: "", title: tr("친구 더 초대하기"), action: onInvite) }
-                AlertsButton()
-            }
-            .rise(0.9)
+        ChipFlowLayout(spacing: 2) {
+            if let onInvite { WaitAction(symbol: "", title: tr("친구 더 초대하기"), action: onInvite) }
+            AlertsButton()
         }
+        .rise(0.9)
     }
 
     private func status(of friend: InvitedFriend) -> String {
@@ -267,7 +262,7 @@ private struct TeamHowItWorks: View {
     @Environment(\.vibe) private var vibe
 
     var body: some View {
-        let tone = vibe ?? .rose
+        let tone = vibe ?? .red
         VStack(spacing: VibePageMetrics.gap) {
             ForEach(TeamStep.allCases, id: \.self) { step in
                 let isNow = step == .invite
@@ -289,32 +284,6 @@ private struct TeamHowItWorks: View {
                 .rise(0.2 + 0.3 * Double(step.rawValue), distance: 84)
             }
         }
-    }
-}
-
-/// 기다리는 동안 앞으로의 순서를 한 줄로. 지금 단계만 밝다.
-private struct TeamSteps: View {
-    @Environment(\.vibe) private var vibe
-
-    var body: some View {
-        let tone = vibe ?? .rose
-        HStack(spacing: 5) {
-            ForEach(TeamStep.allCases, id: \.self) { step in
-                let isNow = step == .invite, shape = RoundedRectangle(cornerRadius: 17, style: .continuous)
-                Text(step.title)
-                    .font(.footnote.weight(.bold))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(isNow ? tone.deep : .white)
-                    .padding(.horizontal, 8)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .background(isNow ? tone.ink : tone.well, in: shape)
-            }
-        }
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(tr("이렇게 진행돼요") + ", " + TeamStep.allCases.map(\.title).joined(separator: ", "))
     }
 }
 
@@ -429,17 +398,22 @@ struct HostPlanningView: View {
 
 // MARK: - 우리 팀이 생겼어요
 
-/// "우리 팀이 생겼어요!" 화면. 큰 "우리팀" 글자가 두 사람 사이를 벌리고 있다가 고무판처럼 줄어들며, 위의 나와 아래의 친구가 가까이 붙는다.
+/// "우리 팀이 생겼어요!" 화면. 큰 "우리팀" 글자가 화면을 채우고 있다가 고무판처럼 줄어들며, 새로 한 팀이 된 친구에게 자리를 내준다.
+/// 내 얼굴은 두지 않는다 (2026-12-31 사용자: "여기에 이게 왜 있는지 모르겠음"). 이 화면의 소식은 친구다.
+/// 누를 것이 없다. 글을 읽을 만큼 머문 뒤 저절로 다음 화면(호스트는 팀 프로필 만들기)으로 간다. 화면을 톡 누르면 바로 간다
+/// (2026-12-31 사용자: "버튼 눌러서 팀프로필만든는게 아니라 그냥 저 화면 나오고 바로 팀 프로필 만들기 화면으로 자동으로 이동").
 struct TeamCreatedView: View {
-    let me: User
     let mate: User?
     /// 내가 호스트(초대를 보낸 쪽)인지. 첫 약속을 누가 정하는지 이 화면에서 한 번 알려 준다.
     var isHost = true
     let onNext: () -> Void
     @Environment(\.accessibilityReduceMotion) private var calm
-    /// 둘이 가까이 붙었는지
+    @Environment(\.accessibilityVoiceOverEnabled) private var isRead
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// 친구의 칸이 다 자랐는지
     @State private var isTogether = false
     @State private var showsText = false
+    @State private var didLeave = false
 
     var body: some View {
         let name = mate?.name ?? ""
@@ -448,30 +422,36 @@ struct TeamCreatedView: View {
                                   : tr("\(name) 님과 한 팀이 됐어요.\n첫 약속은 초대한 \(name) 님이 정해요."),
                  showsText: showsText) {
             GeometryReader { proxy in
-                let frames = Letters.frames(count: 3, weights: isTogether ? [1.5, 0.85, 1.5] : [0.75, 2.6, 0.75], axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
+                let frames = Letters.frames(count: 2, weights: isTogether ? [0.62, 1.5] : [2.1, 0.75], axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
                 ZStack(alignment: .topLeading) {
-                    PersonTile(name: me.name, photo: me.photo)
-                        .frame(width: frames[0].width, height: frames[0].height)
-                        .rise(0.1, distance: 92)
                     Letters(word: poster("우리팀"), axis: .horizontal)
-                        .frame(width: frames[1].width, height: frames[1].height)
-                        .offset(y: frames[1].minY)
+                        .frame(width: frames[0].width, height: frames[0].height)
                     PersonTile(name: name, photo: mate?.photo)
-                        .frame(width: frames[2].width, height: frames[2].height)
+                        .frame(width: frames[1].width, height: frames[1].height)
                         .rise(0.7, distance: 92)
-                        .offset(y: frames[2].minY)
+                        .offset(y: frames[1].minY)
                 }
             }
             .frame(minHeight: 360, maxHeight: .infinity)
             .accessibilityHidden(true)
         } footer: {
-            // 초대받은 팀원은 할 일이 없다: 친구가 약속을 올리기를 기다렸다가 확인한다.
-            OnboardingPrimaryButton(title: isHost ? tr("팀 프로필 만들기") : tr("확인"), showsArrow: isHost, action: onNext)
-                .opacity(showsText ? 1 : 0)
-                .allowsHitTesting(showsText)
-                .accessibilityHidden(!showsText)
+            // 화면을 읽어 주는 동안에는 저절로 넘어가면 말이 끊긴다. 그때만 단추를 둔다.
+            if isRead { OnboardingPrimaryButton(title: isHost ? tr("팀 프로필 만들기") : tr("확인"), showsArrow: isHost, action: leave) }
         }
-        .task { await play() }
+        .contentShape(Rectangle())
+        .onTapGesture { if showsText { leave() } }
+        .task {
+            await play()
+            // 큰 글씨로 읽는 사람에게는 시간을 더 준다.
+            guard !Task.isCancelled, !isRead, (try? await Task.sleep(for: .seconds(typeSize.isAccessibilitySize ? 4.5 : 2.6))) != nil else { return }
+            leave()
+        }
+    }
+
+    private func leave() {
+        guard !didLeave else { return }
+        didLeave = true
+        onNext()
     }
 
     @MainActor

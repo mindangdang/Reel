@@ -46,6 +46,14 @@ struct CandidateTeam: Identifiable, Equatable {
     var photo: UIImage?
 }
 
+/// 최근에 많이 고른 할 것 하나
+struct PopularActivity: Equatable, Identifiable {
+    let activity: MeetActivity
+    /// 최근에 이것을 고른 팀의 수
+    let teams: Int
+    var id: String { activity.id }
+}
+
 /// 둘러보기에서 한 번에 받는 팀들
 struct MatchPage: Equatable {
     var teams: [CandidateTeam]
@@ -57,7 +65,7 @@ struct MatchPage: Equatable {
 enum TeamChange: Equatable {
     /// 새 약속을 올렸거나 올린 약속을 고쳤다. 내가 확인하면 공개된다.
     case planned(TeamPlan)
-    /// 내가 올린 약속을 확인해서 공개됐다. 확인한 약속이 함께 온다: 그 사이 내가 또 고쳤으면 앞의 약속에 한 확인이라 앱이 받지 않는다.
+    /// 내가 올린 약속을 확인해서 공개됐다. 확인한 약속이 함께 온다(날짜를 맡겼으면 팀원이 고른 날이 담겨 있다): 그 사이 내가 또 고쳤으면 앞의 약속에 한 확인이라 앱이 받지 않는다.
     case approved(TeamPlan)
     /// 약속을 내렸다.
     case planClosed
@@ -211,8 +219,10 @@ protocol MeetService: AnyObject {
     /// 약속을 올린다. 올려 둔 약속이 있으면 그것을 고친다. 올린 나는 확인한 것이고, 팀원까지 확인하면 공개된다(TeamChange.approved).
     /// 공개된 약속을 고치면 팀원이 다시 확인할 때까지 보이지 않고, 진행 중인 신청은 네 명이 바뀐 약속을 다시 확인해야 한다.
     /// 시각은 기기 시간대로 고른 것이라, 보낼 때 시간대를 붙인 시각(plan.startsAt·endsAt)으로 보낸다.
+    /// 방장이 날짜를 팀원에게 맡겼으면(plan.asksDay) 날 대신 고를 수 있는 날들(plan.openDays)을 보낸다. 팀원이 하루를 골라 확인할 때까지 공개되지 않는다.
     func postPlan(_ plan: TeamPlan, team: String) async throws
     /// 팀원이 올렸거나 고친 약속을 확인한다. 두 사람이 모두 확인한 것이라 바로 공개된다. plan은 내가 보고 확인한 내용이다: 그 사이 팀원이 또 고쳤으면 서버가 거절한다.
+    /// 날짜를 맡은 약속이면 plan.day가 내가 고른 날이다. 맡긴 날들에 없는 날이면 서버가 거절한다.
     func approvePlan(_ plan: TeamPlan, team: String) async throws
     /// 약속을 내린다. 다른 팀에게 더 보이지 않고, 팀원에게는 서버가 알린다.
     func closePlan(team: String) async throws
@@ -226,6 +236,8 @@ protocol MeetService: AnyObject {
     /// 우리 팀(team) 이름으로 상대 팀(other)에 신청한다. terms는 내가 보고 신청한 만남 조건이다: 그 사이 그 팀이 약속을 바꿨으면 서버가 changed로 거절한다.
     /// 신청한 나는 동의한 것이고, 팀원과 상대 팀 두 사람에게는 서버가 알린다. 이미 10곳에 보내 두었으면 full, 그 팀이 더는 받지 않으면 taken이다.
     func apply(to other: String, team: String, terms: TeamPlan) async throws -> TeamApplication
+    /// 최근에 팀들이 가장 많이 고른 할 것과 고른 팀의 수. 많은 것부터 온다. 서버에 아직 없는 기능이다(2026-12-31 사용자: "최근 사용자들이 가장 많이 해둔 그런거").
+    func popularActivities() async throws -> [PopularActivity]
     /// 신청에 동의하거나 거절한다. 네 명이 모두 동의하면 paying이 되고, 한 사람이라도 거절하면 끝난다. terms가 그 사이 바뀌었으면 changed로 거절한다.
     func answer(_ application: String, team: String, agrees: Bool, terms: TeamPlan) async throws -> TeamApplication
     /// 보낸 신청을 거둔다. 신청한 팀이면 누구나, 네 명이 모두 동의하기 전까지 할 수 있다.
@@ -293,6 +305,7 @@ final class UnconnectedMeetService: MeetService {
     func closePlan(team: String) async throws { throw no }
     func matchingTeams(team: String, activities: Set<MeetActivity>, next: String?) async throws -> MatchPage { throw no }
     func apply(to other: String, team: String, terms: TeamPlan) async throws -> TeamApplication { throw no }
+    func popularActivities() async throws -> [PopularActivity] { throw no }
     func answer(_ application: String, team: String, agrees: Bool, terms: TeamPlan) async throws -> TeamApplication { throw no }
     func withdraw(_ application: String, team: String) async throws { throw no }
     func nextApplications(team: String, known: [TeamApplication]) async throws -> [TeamApplication] { throw no }

@@ -19,8 +19,8 @@ struct OnboardingStartView: View {
     @State private var busy: AuthProvider?
     @State private var signingUp: AuthProvider?
     @State private var problem: String?
-    /// 지금 앞에 나온 사람의 색
-    @State private var tone = Tone.blue
+    /// 첫 화면이 지금 물들어 있는 색
+    @State private var tone = Tone.blue.pale
 
     var body: some View {
         VStack(spacing: 14) {
@@ -46,6 +46,8 @@ struct OnboardingStartView: View {
                 Button { sheet = .signup } label: {
                     // 글자는 로그인 버튼에 붙이고, 누르는 자리는 아래로 44pt를 지킨다.
                     (Text(tr("처음이라면") + " ") + Text(tr("회원가입")).bold().underline())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                         .padding(.top, 10)
                         .frame(minHeight: 44, alignment: .top)
                         .contentShape(Rectangle())
@@ -95,15 +97,15 @@ struct OnboardingStartView: View {
                 NoAccountSheet(provider: provider, onSignup: { startSignup(provider) })
             }
         }
-        .background { Ground(tone: shown).ignoresSafeArea() }
+        .background { Ground(tone: shown, seconds: 1.4).ignoresSafeArea() }
         .foregroundStyle(.white)
         .tint(shown.ink)
         .environment(\.vibe, shown)
-        .animation(.smooth(duration: 0.95), value: shown)
+        .animation(.smooth(duration: 1.4), value: shown)
         .preferredColorScheme(.dark)
     }
 
-    private var shown: Tone { model.inviter == nil ? tone : .rose }
+    private var shown: Tone { model.inviter == nil ? tone : .red }
 
     private func login(_ provider: AuthProvider) {
         Task {
@@ -271,8 +273,8 @@ struct LegalNotice: View {
 
     private var sentences: some View {
         VStack(spacing: 3) {
-            Text(Self.bold(AttributedString(localized: "회원가입 또는 로그인을 진행하면 Reel [이용약관](reel-legal://terms)에 동의하게 됩니다.", table: "Onboarding")))
-            Text(Self.bold(AttributedString(localized: "회원 정보 처리 방식은 [개인정보 처리방침](reel-legal://privacy)을 확인해 주세요.", table: "Onboarding")))
+            Text(Self.bold(AttributedString(localized: "회원가입 또는 로그인을 진행하면 Reel [이용약관](reel-legal://terms)에 동의하게 됩니다.", table: "Onboarding", bundle: AppLanguage.shared.bundle, locale: AppLanguage.shared.locale)))
+            Text(Self.bold(AttributedString(localized: "회원 정보 처리 방식은 [개인정보 처리방침](reel-legal://privacy)을 확인해 주세요.", table: "Onboarding", bundle: AppLanguage.shared.bundle, locale: AppLanguage.shared.locale)))
         }
     }
 

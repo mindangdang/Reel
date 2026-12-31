@@ -205,7 +205,7 @@ private struct ApplicationCards: View {
         case .reconsentRequired where one.needsMe: return tr("약속이 바뀌었어요\n다시 확인해 주세요")
         case .applied, .consenting, .reconsentRequired:
             guard !name.isEmpty else { return tr("신청 상태") }
-            if one.needsMe { return one.direction == .received ? tr("\(name) 팀이\n같이 나가자고 했어요") : tr("\(mateName) 님이\n\(name) 팀에 신청했어요") }
+            if one.needsMe { return one.direction == .received ? tr("\(name) 팀이\n같이 놀자고 했어요") : tr("\(mateName) 님이\n\(name) 팀에 신청했어요") }
             return flow.applicationDetails[one.id]?.waitsForMate == true ? tr("\(mateName) 님의 동의를\n기다리고 있어요") : tr("\(name) 팀의\n답을 기다리고 있어요")
         }
     }
@@ -218,7 +218,7 @@ private struct ApplicationCards: View {
     /// 조건 아래 한 줄: 언제까지 무엇을 하는지
     private func status(of one: ApplicationSummary) -> String? {
         switch one.status {
-        case .paymentPending: one.paymentDeadline.map { tr("\($0.nearText)까지 네 명이 1만 원씩 맡기면 확정돼요") }
+        case .paymentPending: one.paymentDeadline.map { tr("\($0.nearText)까지 네 명이 10,000원씩 맡기면 확정돼요") }
         case .consentComplete: tr("겹치는 일정이 없는지 확인하고 있어요.")
         case .reconsentRequired where isPlanClosed(one.id): tr("약속이 다시 공개된 뒤에 동의할 수 있어요.")
         case .applied, .consenting, .reconsentRequired: one.consentDeadline.map { one.needsMe ? tr("\($0.nearText)까지 답해 주세요") : tr("\($0.nearText)까지 기다려요") }
@@ -274,7 +274,7 @@ private struct ApplicationCards: View {
                             Button(tr("동의하기")) { run(.agree, asked) }
                             Button(tr("취소"), role: .cancel) {}
                         } message: { _ in
-                            Text(tr("네 명이 모두 동의하면 한 사람에 1만 원을 맡겨요. 만나면 전액 돌려받아요."))
+                            Text(tr("네 명이 모두 동의하면 한 사람에 10,000원을 맡겨요. 만나면 전액 돌려받아요."))
                         }
                 }
             } else if status.isActive {

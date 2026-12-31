@@ -33,6 +33,7 @@ final class RoomTests: XCTestCase {
             ("약속 내리기", { try await service.closePlan(team: "t") }),
             ("둘러보기", { _ = try await service.matchingTeams(team: "t", activities: [], next: nil) }),
             ("신청하기", { _ = try await service.apply(to: "o", team: "t", terms: TeamPlan()) }),
+            ("요즘 인기", { _ = try await service.popularActivities() }),
             ("신청에 답하기", { _ = try await service.answer("a", team: "t", agrees: true, terms: TeamPlan()) }),
             ("신청 거두기", { try await service.withdraw("a", team: "t") }),
             ("신청 목록", { _ = try await service.nextApplications(team: "t", known: []) }),

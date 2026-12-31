@@ -22,11 +22,11 @@ enum ChatTheme: String, CaseIterable, Identifiable {
     }
 
     /// 방 전체가 물드는 색 한 벌 (2026-12-31 새 느낌). 바탕·받은 말풍선·떠 있는 단추·보낸 말풍선이 모두 여기서 나온다.
-    /// 바탕과 글자의 밝기가 어느 테마든 같아서, 테마를 바꿔도 번쩍이지 않고 색깔만 옮겨 간다.
+    /// 바탕은 모두 흰 글씨가 읽히는 밝기라, 테마를 바꿔도 글이 그대로 읽힌다.
     var tone: Tone {
         switch self {
         case .reel: .blue
-        case .dusk: .rose
+        case .dusk: .orange
         case .ocean: .teal
         case .forest: .green
         case .berry: .violet

@@ -68,111 +68,167 @@ struct TeamNameView: View {
 
 // MARK: - 언제
 
-/// 친구와 잡은 약속에서 다른 팀과 같이 놀 시간을 고른다. 하루만 고르고, 시작과 끝은 바퀴로 맞춘다.
-/// 날을 고르기 전에는 바퀴가 놓일 자리에 안내 글이 있다. 그래서 날을 눌러도 달력이 손가락 밑에서 움직이지 않는다.
+/// 친구와 잡은 약속에서 다른 팀과 같이 놀 시간을 고른다. 하루만 고르고, 시작과 끝은 바퀴로 맞춘다. 바퀴는 처음부터 있어서 날을 눌러도 화면이 움직이지 않는다.
+/// "의견 물어보기"를 누르면 날짜 고르는 일이 팀원에게 넘어간다: 두 주가 모두 켜지고, 방장은 안 되는 날만 눌러서 뺀다. 만나는 시간대는 그대로 방장이 정한다.
+/// 팀원은 받은 약속을 확인하기 전에 그 날들 가운데 하루를 고른다(MateDayView).
 struct PlanDayView: View {
     @Binding var plan: TeamPlan
     let mateName: String
+    /// 시간은 방장(초대를 보낸 사람)이 정한다. 의견을 물어보는 것도 방장의 일이다.
+    var isHost = true
     /// 아래 단추의 글. 처음 올릴 때는 "다음", 올린 약속을 고칠 때는 "완료"다.
     let action: String
     let onNext: () -> Void
     @Environment(\.vibe) private var vibe
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var hint: String?
+    /// 날짜를 맡기기 전에 골라 둔 날. "내가 정하기"로 돌아오면 다시 켜진다.
+    @State private var kept: Date?
+    /// 안 된다고 뺀 날들. 시각을 바꿔 오늘이 빠졌다 돌아와도 뺀 날은 그대로 빠져 있다.
+    @State private var off: Set<Date> = []
 
     private var guide: String {
-        mateName.isEmpty ? tr("친구와 잡은 약속에서\n같이 놀 시간만 골라 주세요.") : tr("\(mateName) 님과 잡은 약속에서\n같이 놀 시간만 골라 주세요.")
+        if plan.asksDay {
+            let name = mateName.isEmpty ? tr("팀원") : mateName
+            return tr("날짜는 \(name) 님이 골라요.\n안 되는 날은 눌러서 빼 주세요.")
+        }
+        return mateName.isEmpty ? tr("친구와 잡은 약속에서\n같이 놀 시간만 골라 주세요.") : tr("\(mateName) 님과 잡은 약속에서\n같이 놀 시간만 골라 주세요.")
     }
 
     var body: some View {
-        // 오늘이 며칠인지 글로 적어 둔다 (2026-12-20 밤 사용자 요청). 달력의 첫 칸이 오늘이다.
-        TeamPage(title: tr("언제 만날까요?"), subtitle: tr("오늘은 \(Date.now.formatted(.dateTime.month().day().weekday(.wide)))")) {
+        TeamPage(title: tr("언제 만날까요?"), subtitle: guide, warning: hint) {
             VStack(spacing: VibePageMetrics.gap) {
                 // 고르는 대로 만나는 때가 화면 너비를 채운다. 올린 뒤의 화면(PostedPlanView)에 보이는 글자와 같다.
-                Letters(word: plan.day == nil ? poster("언제") : plan.bigWhen, axis: .horizontal, isClear: plan.day == nil ? Array(repeating: false, count: 20) : [], isLive: true)
+                Letters(word: plan.hasWhen ? plan.bigWhen : poster("언제"), axis: .horizontal, isClear: plan.hasWhen ? [] : Array(repeating: false, count: 20), isLive: true)
                     .frame(minHeight: 84, maxHeight: 210)
                     .padding(.bottom, 5)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 7), spacing: 5) {
-                    ForEach(Array(TeamPlan.choices().enumerated()), id: \.element) { index, day in cell(day).rise(index < 7 ? 0.4 : 0.55) }
-                }
-                // 칸 크기가 정해져 있어서, 글자를 아주 크게 쓰는 설정에서는 숫자가 잘리지 않을 만큼만 커진다.
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                DayGrid(open: plan.asksDay ? plan.openable : Set(TeamPlan.choices().filter { !TeamPlan.starts(on: $0).isEmpty }),
+                        picked: plan.asksDay ? plan.openDays : Set([plan.day].compactMap(\.self)), onPick: pick)
                 VibeTile {
-                    ZStack {
-                        if plan.day == nil {
-                            Text(hint ?? guide)
-                                .font(.headline)
-                                .minimumScaleFactor(0.6)
-                                .multilineTextAlignment(.center)
-                                .padding(16)
-                                .transition(.opacity)
-                        } else {
-                            TimeRangeWheel(plan: $plan)
-                                .frame(height: 148)
-                                .background {
-                                    // 가운데 줄의 자리. 시스템의 회색 막은 글자 위에 덮여 흰 글자를 탁하게 만들어서 글자 뒤에 따로 깐다.
-                                    Capsule().fill((vibe ?? .violet).ground).frame(maxWidth: 320).frame(height: 36).accessibilityHidden(true)
-                                }
-                                .overlay { Text(verbatim: "~").font(.title3).allowsHitTesting(false).accessibilityHidden(true) }
-                                .transition(.opacity)
+                    TimeRangeWheel(plan: $plan, day: plan.day ?? TeamPlan.choices()[1])
+                        .frame(height: 148)
+                        .background {
+                            // 가운데 줄의 자리. 시스템의 회색 막은 글자 위에 덮여 흰 글자를 탁하게 만들어서 글자 뒤에 따로 깐다.
+                            Capsule().fill((vibe ?? .orange).ground).frame(maxWidth: 320).frame(height: 36).accessibilityHidden(true)
                         }
-                    }
+                        .overlay { Text(verbatim: "~").font(.title3).allowsHitTesting(false).accessibilityHidden(true) }
                 }
-                // 글자를 아주 크게 쓰면 안내 글이 바퀴보다 길어진다. 그때는 자리가 늘어난다.
                 .frame(minHeight: 156, maxHeight: 176)
                 .fixedSize(horizontal: false, vertical: true)
                 .rise(0.75)
             }
-            .animation(.smooth(duration: 0.5), value: plan.day)
+            .animation(.smooth(duration: 0.5), value: plan)
         } footer: {
-            OnboardingPrimaryButton(title: action, showsArrow: action == tr("다음"), isReady: plan.day != nil, onNotReady: { hint = tr("만나는 날을 골라 주세요.") }) {
-                // 이 화면을 켜 둔 사이에 시작 시각이 지났으면 넘어가지 않고, 바퀴를 고를 수 있는 시각으로 옮겨 보여 준다.
-                guard plan.hasStarted else { return onNext() }
-                Haptic.warning()
-                plan.settle()
-                // 밤이 늦어 오늘은 고를 시각이 남지 않았으면 날부터 다시 고른다.
-                if plan.hasStarted {
-                    plan.day = nil
-                    hint = tr("만나는 날을 골라 주세요.")
+            // 유리 묶음(GlassGroup)으로 감싸지 않는다: 아래 막대 안에서는 묶인 단추가 눌리지 않는다(iOS 26.0).
+            OnboardingButtonPair {
+                if isHost {
+                    VibePill(button: VibeButton(title: plan.asksDay ? tr("내가 정하기") : tr("의견 물어보기"), action: turn), isStrong: false)
+                        .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
+                }
+                OnboardingPrimaryButton(title: action, showsArrow: action == tr("다음"), isReady: plan.hasWhen, onNotReady: { hint = tr("만나는 날을 골라 주세요.") }) {
+                    // 이 화면을 켜 둔 사이에 시작 시각이 지났으면 넘어가지 않고, 바퀴를 고를 수 있는 시각으로 옮겨 보여 준다.
+                    guard plan.hasStarted else { return onNext() }
+                    Haptic.warning()
+                    plan.settle()
+                    // 밤이 늦어 오늘은 고를 시각이 남지 않았으면 날부터 다시 고른다.
+                    if plan.hasStarted {
+                        plan.day = nil
+                        hint = tr("만나는 날을 골라 주세요.")
+                    }
                 }
             }
+        }
+        .animation(.smooth(duration: 0.4), value: hint)
+        .onChange(of: plan.start) {
+            if plan.asksDay { plan.openDays = plan.openable.subtracting(off) } else { plan.settle() }
         }
         .onAppear {
             // 지난 약속을 고치러 왔으면 날부터 다시 고른다.
             if let day = plan.day, !TeamPlan.choices().contains(day) { plan.day = nil }
             plan.settle()
+            if plan.asksDay { off = plan.openable.subtracting(plan.openDays) }
         }
     }
 
-    private func cell(_ day: Date) -> some View {
-        let isOn = plan.day == day
-        // 오늘 밤 늦게는 시작할 수 있는 시각이 남지 않는다.
-        let isOpen = !TeamPlan.starts(on: day).isEmpty
-        return Button {
-            Haptic.select()
-            hint = nil
+    /// 날짜를 맡기거나 다시 가져온다.
+    private func turn() {
+        Haptic.select()
+        hint = nil
+        if plan.asksDay {
+            (plan.day, plan.openDays) = (kept, [])
+            plan.settle()
+        } else {
+            kept = plan.day
+            off = []
+            (plan.day, plan.openDays) = (nil, plan.openable)
+            AccessibilityNotification.Announcement(guide).post()
+        }
+    }
+
+    private func pick(_ day: Date) {
+        hint = nil
+        if plan.asksDay {
+            // 하루만 남으면 고를 것이 없다. 그럴 때는 "내가 정하기"로 그날을 고르면 된다.
+            guard !plan.openDays.contains(day) || plan.openDays.count > 2 else {
+                Haptic.warning()
+                hint = tr("두 날은 남겨 주세요.")
+                return
+            }
+            off.formSymmetricDifference([day])
+            plan.openDays.formSymmetricDifference([day])
+        } else {
             plan.day = day
             plan.settle()
-        } label: {
-            let tone = vibe ?? .blue, shape = RoundedRectangle(cornerRadius: 17, style: .continuous)
-            VStack(spacing: 4) {
-                Text(day.formatted(.dateTime.weekday(.narrow)))
-                    .font(.caption.weight(.semibold))
-                Text(verbatim: "\(Calendar.current.component(.day, from: day))")
-                    .font(.title3.weight(.bold))
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-            }
-            .foregroundStyle(isOn ? tone.deep : .white)
-            .frame(maxWidth: .infinity, minHeight: 66)
-            .background(isOn ? tone.ink : tone.well, in: shape)
-            .contentShape(shape)
         }
-        .buttonStyle(TapStyle(scale: 0.94, bounce: 0))
-        .disabled(!isOpen)
-        .opacity(isOpen ? 1 : 0.35)
-        .accessibilityLabel(day.formatted(.dateTime.month().day().weekday(.wide)))
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        Haptic.select()
+    }
+}
+
+/// 방장이 날짜를 맡긴 약속을 받은 팀원이 만날 날을 고른다. 방장이 빼 둔 날은 흐리고, 시간대와 장소는 이미 정해져 있어서 그대로 보여 주기만 한다.
+/// 고르고 나면 약속 전체를 확인하는 화면(PlanReviewView)으로 이어진다.
+struct MateDayView: View {
+    let plan: TeamPlan
+    let mateName: String
+    /// 고치는 중이면 "완료", 처음이면 "다음"이다.
+    let action: String
+    let onDone: (Date) -> Void
+    @State private var picked: Date?
+    @State private var hint: String?
+
+    init(plan: TeamPlan, mateName: String, action: String, onDone: @escaping (Date) -> Void) {
+        (self.plan, self.mateName, self.action, self.onDone) = (plan, mateName, action, onDone)
+        _picked = State(initialValue: plan.day)
+    }
+
+    var body: some View {
+        TeamPage(title: tr("\(mateName) 님이 날짜를 맡겼어요"), subtitle: tr("시간과 장소는 정해져 있어요.\n만나고 싶은 날만 골라 주세요."), warning: hint) {
+            VStack(spacing: VibePageMetrics.gap) {
+                Letters(word: picked.map { plan.on($0).bigWhen } ?? poster("언제"), axis: .horizontal, isClear: picked != nil ? [] : Array(repeating: false, count: 20), isLive: true)
+                    .frame(minHeight: 84, maxHeight: 240)
+                    .padding(.bottom, 5)
+                DayGrid(open: Set(plan.daysLeft), picked: Set([picked].compactMap(\.self))) { day in
+                    Haptic.select()
+                    hint = nil
+                    picked = day
+                }
+                TextTile(title: plan.timeText ?? "", detail: plan.whereAndWhat, symbol: "").rise(0.75)
+            }
+            .animation(.smooth(duration: 0.5), value: picked)
+        } footer: {
+            OnboardingPrimaryButton(title: action, showsArrow: action == tr("다음"), isReady: picked != nil, onNotReady: ask) {
+                // 이 화면을 켜 둔 사이에 그날의 시작 시각이 지났으면 다시 고른다.
+                guard let picked, plan.daysLeft.contains(picked) else { return ask() }
+                onDone(picked)
+            }
+        }
+        .animation(.smooth(duration: 0.4), value: hint)
+        // 고르는 사이에 방장이 약속을 고쳐서 그날이 빠졌으면 다시 고른다.
+        .onChange(of: plan) { if let day = picked, !plan.daysLeft.contains(day) { picked = nil } }
+    }
+
+    private func ask() {
+        picked = nil
+        hint = tr("만나는 날을 골라 주세요.")
     }
 }
 
@@ -180,6 +236,8 @@ struct PlanDayView: View {
 /// 시작을 옮기면 노는 길이는 그대로 두고 끝이 따라온다. 자정을 넘기면 끝에 "다음 날"이라고 적는다.
 private struct TimeRangeWheel: UIViewRepresentable {
     @Binding var plan: TeamPlan
+    /// 바퀴의 시각들이 놓이는 날. 아직 날을 고르지 않았으면 내일로 본다: 오늘의 지난 시각을 흐리게 할 일이 없다.
+    let day: Date
 
     func makeCoordinator() -> Wheel { Wheel() }
 
@@ -195,7 +253,7 @@ private struct TimeRangeWheel: UIViewRepresentable {
             plan.start = start
             plan.length = length
         }
-        context.coordinator.show(plan, in: picker)
+        context.coordinator.show(plan, on: day, in: picker)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIPickerView, context: Context) -> CGSize? {
@@ -223,8 +281,8 @@ private struct TimeRangeWheel: UIViewRepresentable {
         private static let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: 20), maximumPointSize: 26)
         private static let smallFont = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: 13), maximumPointSize: 16)
 
-        func show(_ plan: TeamPlan, in picker: UIPickerView) {
-            guard let day = plan.day, day != self.day || plan.start != start || plan.length != length else { return }
+        func show(_ plan: TeamPlan, on day: Date, in picker: UIPickerView) {
+            guard day != self.day || plan.start != start || plan.length != length else { return }
             // 처음에는 고른 시각에 바로 놓고, 그 뒤에는 굴러가서 멈춘다.
             let isFirst = length == 0, before = (start: start, length: length)
             self.day = day
@@ -256,7 +314,7 @@ private struct TimeRangeWheel: UIViewRepresentable {
             let part = label.tag / 1_000, row = label.tag % 1_000
             let minute = part == 0 ? TeamPlan.times[row] : start + TeamPlan.lengths[row]
             let date = TeamPlan.date(minute, after: day)
-            let time = date.formatted(date: .omitted, time: .shortened)
+            let time = date.clockText
             // "다음 날"은 작게 적는다. 같은 크기면 칸이 좁아서 가운데의 "~"와 겹친다.
             let text = NSMutableAttributedString(string: minute >= 1_440 ? tr("다음 날 \(time)") : time, attributes: [.font: Self.smallFont])
             text.addAttribute(.font, value: Self.font, range: (text.string as NSString).range(of: time))
@@ -295,62 +353,261 @@ private struct TimeRangeWheel: UIViewRepresentable {
 
 // MARK: - 뭐 하고
 
-/// 넷이서 할 것을 고른다. 서버에 정해 둔 12가지에서 5개까지다. 칩은 가입할 때의 관심사 칩과 같은 것이다.
+/// 넷이서 할 것을 고른다. 맨 위 한 칸에서 직접 적거나 찾고, 그 아래에 분야별로 놀거리가 늘어서 있다(PlayCatalog). 5개까지다.
+/// (2026-12-31 사용자: "기본적으로 직접 적을 수 있어야하고 이런 항목은 진짜 많이 만들어서 최대한 다양하게 나오게 그리고 검색도 할 수 있게")
 struct PlanActivityView: View {
     @Binding var picked: [MeetActivity]
     let action: String
     let onNext: () -> Void
+    @State private var text = ""
     @State private var hint: String?
+    /// 다 펼친 분야. 처음에는 분야마다 조금씩만 보여서 열 분야를 금방 훑어볼 수 있다.
+    @State private var opened: Set<String> = []
+    private static let glance = 11
+    /// 최근에 많이 고른 것들. 아직 모르면 그 묶음을 보이지 않는다.
+    @State private var popular = Self.known
+    private static var known: [PopularActivity] = []
+    /// 목록을 아래로 내리는 중인지
+    @State private var isSlim = false
+    @FocusState private var isTyping: Bool
+    @Environment(\.vibe) private var vibe
+    @Environment(AppStore.self) private var store
 
-    /// 열두 칸이 모두 큰 글자로 들어갈 때만 큰 글자로 쓴다. 긴 말이 섞인 나라 말에서는 모두 굵은 보통 글자로 맞춘다.
-    private var limit: Int { MeetActivity.allCases.allSatisfy { FitWord.fits($0.poster) } ? 5 : 0 }
+    private struct Entry: Identifiable {
+        let activity: MeetActivity
+        let label: String
+        var id: String { activity.id }
+    }
+    private struct Shelf: Identifiable {
+        let section: PlayCatalog.Section
+        let label: String
+        let items: [Entry]
+        var id: String { section.id }
+    }
+
+    /// 이름을 찾는 일이 많아서 쓰는 말마다 한 번만 만든다.
+    private static var made: [String: [Shelf]] = [:]
+    private var shelves: [Shelf] {
+        let language = AppLanguage.shared.locale.identifier
+        if let known = Self.made[language] { return known }
+        let new = PlayCatalog.all.map { section in
+            Shelf(section: section, label: section.label, items: section.items.compactMap(MeetActivity.init(play:)).map { Entry(activity: $0, label: $0.title) })
+        }
+        Self.made[language] = new
+        return new
+    }
+
+    /// 적은 글. 띄어쓰기는 하나로 줄인다.
+    private var word: String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+
+    /// 적은 글에 맞는 놀거리. 이름이 맞는 것이 먼저이고, 이름은 다르지만 가까운 것은 따로 모은다.
+    private func matches() -> (found: [Entry], related: [Entry]) {
+        var ranked: [(entry: Entry, rank: InterestSearch.Rank)] = []
+        for shelf in shelves {
+            let isWhole = InterestSearch.matchesCategory(shelf.label, query: word)
+            for entry in shelf.items {
+                if let rank = InterestSearch.rank(id: entry.id, label: entry.label, query: word) ?? (isWhole ? .related : nil) { ranked.append((entry, rank)) }
+            }
+        }
+        // 순서가 같으면 목록의 차례를 지킨다.
+        let sorted = ranked.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }.map(\.element)
+        return (sorted.filter { $0.rank < .related }.map(\.entry), sorted.filter { $0.rank == .related }.map(\.entry))
+    }
+
+    /// 적은 글과 이름이 똑같은 놀거리. 있으면 직접 적은 것 대신 이것을 넣는다.
+    private var same: MeetActivity? {
+        func plain(_ text: String) -> String { text.lowercased().filter { !$0.isWhitespace } }
+        return shelves.lazy.flatMap(\.items).first { plain($0.label) == plain(word) }?.activity
+    }
+
+    private var guide: String {
+        picked.isEmpty ? tr("5개까지 고를 수 있어요.") : tr("\(picked.count)개 골랐어요")
+    }
 
     var body: some View {
-        TeamPage(title: tr("넷이서 뭐 하고 놀까요?"), subtitle: hint ?? tr("5개까지 고를 수 있어요.")) {
-            // 두 칸씩 여섯 줄. 고른 칸은 같은 줄에서 조금 넓어진다.
-            VStack(spacing: VibePageMetrics.gap) {
-                ForEach(Array(stride(from: 0, to: MeetActivity.allCases.count, by: 2)), id: \.self) { row in
-                    GeometryReader { proxy in
-                        let pair = Array(MeetActivity.allCases[row..<row + 2])
-                        let frames = Letters.frames(count: 2, weights: pair.map { picked.contains($0) ? 1.28 : 1 }, axis: .horizontal, size: proxy.size, gap: VibePageMetrics.gap)
-                        ZStack(alignment: .topLeading) {
-                            ForEach(Array(pair.enumerated()), id: \.element) { index, item in
-                                WordChoice(word: item.poster, label: item.title, isOn: picked.contains(item), inset: 14, limit: limit, at: 0.15 + Double(row) * 0.07) { toggle(item) }
-                                    .frame(width: frames[index].width, height: frames[index].height)
-                                    .offset(x: frames[index].minX)
-                            }
-                        }
+        TeamPage(title: tr("넷이서 뭐 하고 놀까요?"), subtitle: hint ?? guide, scrolls: true, isSlim: isSlim) {
+            list
+                .modifier(FloatingBar(edge: .top) {
+                    VStack(spacing: 10) {
+                        SearchPill(prompt: tr("직접 적거나 찾아보세요"), text: Binding { text } set: { text = String($0.prefix(MeetActivity.typedLimit)); hint = nil },
+                                   isFocused: $isTyping, isSlim: isSlim, submit: .done) { if !word.isEmpty { add(same ?? MeetActivity(typed: word)) } }
+                        if !picked.isEmpty { basket.transition(.opacity) }
                     }
-                    .frame(minHeight: 60)
-                }
-            }
-            .frame(maxHeight: 640)
+                    .rise(0.15, distance: 36)
+                })
+                .animation(.smooth(duration: 0.35), value: picked.isEmpty)
         } footer: {
-            OnboardingPrimaryButton(title: action, showsArrow: action == tr("다음"), isReady: !picked.isEmpty, onNotReady: { hint = tr("하나 이상 골라 주세요.") }, action: onNext)
+            OnboardingPrimaryButton(title: action, showsArrow: action == tr("다음"), isReady: !picked.isEmpty, onNotReady: { hint = tr("하나 이상 골라 주세요.") }) {
+                isTyping = false
+                onNext()
+            }
         }
     }
 
-    private func toggle(_ item: MeetActivity) {
-        if let index = picked.firstIndex(of: item) {
-            Haptic.light()
-            hint = nil
-            withAnimation(.smooth(duration: 0.6)) { _ = picked.remove(at: index) }
-        } else if picked.count < TeamPlan.activityLimit {
-            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.85)
-            hint = nil
-            withAnimation(.smooth(duration: 0.6)) { picked.append(item) }
-        } else {
+    /// 고른 것들. 목록을 내려도 늘 보이고, 누르면 빠진다.
+    private var basket: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                HStack(spacing: 7) {
+                    ForEach(picked) { item in
+                        Button { drop(item) } label: {
+                            HStack(spacing: 7) {
+                                Text(item.title).font(.subheadline.weight(.bold)).lineLimit(1)
+                                Image(systemName: "xmark").font(.caption2.weight(.heavy)).opacity(0.7)
+                            }
+                            .foregroundStyle((vibe ?? .red).deep)
+                            .padding(.horizontal, 15)
+                            .frame(minHeight: 40)
+                            .background((vibe ?? .red).ink, in: Capsule())
+                            .contentShape(Rectangle().inset(by: -3))
+                        }
+                        .buttonStyle(TapStyle(hasHaptic: false, bounce: 0))
+                        .accessibilityLabel(tr("\(item.title) 빼기"))
+                        .id(item.id)
+                        .transition(.opacity)
+                    }
+                }
+                .padding(.horizontal, VibePageMetrics.edge)
+            }
+            .scrollIndicators(.hidden)
+            .padding(.horizontal, -VibePageMetrics.edge)
+            .onChange(of: picked) { old, new in
+                guard new.count > old.count, let last = new.last else { return }
+                withAnimation(.smooth(duration: 0.4)) { reader.scrollTo(last.id, anchor: .trailing) }
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    private var list: some View {
+        let result: (found: [Entry], related: [Entry]) = word.isEmpty ? ([], []) : matches()
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 30) {
+                if word.isEmpty {
+                    if !popular.isEmpty { trending }
+                    ForEach(shelves) { shelf in
+                        VibeSection(word: shelf.section.word, label: shelf.label) { chips(opened.contains(shelf.id) ? shelf.items : Array(shelf.items.prefix(Self.glance)), of: shelf) }
+                    }
+                } else {
+                    if same == nil { typedRow }
+                    if !result.found.isEmpty { group(tr("찾는 게 이건가요?"), result.found) }
+                    if !result.related.isEmpty { group(tr("이런 것도 좋아할 것 같아요"), result.related) }
+                }
+            }
+            .padding(.horizontal, VibePageMetrics.edge)
+            .padding(.top, 18)
+            .padding(.bottom, 26)
+            .modifier(SlimsBars(isSlim: $isSlim))
+            .rise(0.4)
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .modifier(LongScroll())
+        .padding(.horizontal, -VibePageMetrics.edge)
+        // 글을 지우면 목록의 맨 위부터 다시 보인다.
+        .id(word.isEmpty)
+        .task {
+            guard let new = try? await store.meet.popularActivities(), new != popular else { return }
+            Self.known = new
+            withAnimation(.smooth(duration: 0.4)) { popular = new }
+        }
+    }
+
+    /// 최근에 팀들이 많이 고른 것. 칩의 숫자는 고른 팀의 수다. (2026-12-31 사용자: "여기 상단에 최근 인기 있는거 뭐 이런식으로 적어둘것")
+    private var trending: some View {
+        VibeSection(word: poster("요즘인기"), label: tr("요즘 인기"), hint: tr("최근 가장 많이 골랐어요")) {
+            GlassGroup(spacing: 2) {
+                ChipFlowLayout(spacing: 8, alignment: .leading) {
+                    ForEach(popular) { one in
+                        let isOn = picked.contains(one.activity)
+                        Button { if isOn { drop(one.activity) } else { add(one.activity) } } label: {
+                            InterestChipLabel(label: one.activity.title, people: one.teams, isSelected: isOn)
+                        }
+                        .buttonStyle(ChipPressStyle())
+                        .accessibilityLabel(tr("\(one.activity.title), \(one.teams)팀이 골랐어요"))
+                        .accessibilityAddTraits(isOn ? .isSelected : [])
+                    }
+                }
+            }
+        }
+    }
+
+    /// 적은 글을 그대로 넣는 줄
+    private var typedRow: some View {
+        Button { add(MeetActivity(typed: word)) } label: {
+            TextTile(title: tr("‘\(word)’ 넣기"), symbol: "plus", isLit: true, minHeight: 60)
+        }
+        .buttonStyle(TapStyle(scale: 0.98, hasHaptic: false, bounce: 0))
+    }
+
+    private func group(_ title: String, _ items: [Entry]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            chips(items)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // 유리 칩은 한 묶음 안에서 그린다(시스템이 함께 처리해 가볍다).
+    private func chips(_ items: [Entry], of shelf: Shelf? = nil) -> some View {
+        GlassGroup(spacing: 2) {
+            ChipFlowLayout(spacing: 8, alignment: .leading) {
+                ForEach(items) { entry in
+                    let isOn = picked.contains(entry.activity)
+                    Button { if isOn { drop(entry.activity) } else { add(entry.activity) } } label: {
+                        InterestChipLabel(label: entry.label, people: nil, isSelected: isOn)
+                    }
+                    .buttonStyle(ChipPressStyle())
+                    .accessibilityLabel(entry.label)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                }
+                if let shelf, items.count < shelf.items.count {
+                    Button {
+                        Haptic.light()
+                        withAnimation(.smooth(duration: 0.4)) { _ = opened.insert(shelf.id) }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(tr("\(shelf.items.count - items.count)개 더 보기"))
+                            Image(systemName: "chevron.down").font(.caption.weight(.heavy))
+                        }
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle((vibe ?? .red).ink)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(TapStyle(hasHaptic: false, bounce: 0))
+                }
+            }
+        }
+    }
+
+    // MARK: 동작
+
+    private func add(_ item: MeetActivity) {
+        guard !picked.contains(item) else { text = ""; return }
+        guard picked.count < TeamPlan.activityLimit else {
             Haptic.warning()
             hint = tr("5개를 다 골랐어요. 하나를 빼면 바꿀 수 있어요.")
+            return
         }
+        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.85)
+        hint = nil
+        withAnimation(.smooth(duration: 0.32)) { picked.append(item) }
+        // 적어서 넣었으면 다음 것을 바로 적을 수 있게 칸을 비운다.
+        if !word.isEmpty { text = "" }
+    }
+
+    private func drop(_ item: MeetActivity) {
+        Haptic.light()
+        hint = nil
+        withAnimation(.smooth(duration: 0.32)) { picked.removeAll { $0 == item } }
     }
 }
 
 // MARK: - 어디서
 
 /// 만날 곳을 구·시·군 하나로 고른다 (2026-12-19 사용자 요청: "대략적인 약속 위치", "주거지 주변에서 만나기 옵션").
-/// 사는 곳 근처 · 다른 동네 · 어디든, 셋 중 하나다. 서버는 구 이름만 받아서, 동네나 역 이름을 적으면 그곳의 구를 찾아 준다.
-/// 지도는 고른 곳을 대략 보여 주기만 하고 움직일 수 없다.
+/// 지도에 적힌 동네를 바로 누르거나, 동네나 역 이름을 적어 찾는다. 서버는 구 이름만 받아서, 적은 곳의 구를 찾아 준다.
 struct PlanPlaceView: View {
     @Binding var place: MeetingPlace?
     /// 가입할 때 적은 내 동네(구 이름)와 그 자리. 없을 수도 있다.
@@ -359,33 +616,22 @@ struct PlanPlaceView: View {
     let action: String
     let onNext: () -> Void
 
-    private enum Choice { case home, area, anywhere }
-    @State private var choice: Choice?
-    /// 입력칸에 적은 글자
+    /// 찾는 칸에 적은 글자. 고르고 나면 비운다. 고른 동네는 지도 위의 큰 이름이 말한다.
     @State private var text = ""
-    @State private var areaSpot: CLLocationCoordinate2D?
     /// 내 동네의 자리. 가입할 때 지도에서 찾아 둔 것이 없으면 이 화면에서 이름으로 찾는다.
     @State private var homeSpot: CLLocationCoordinate2D?
-    @State private var camera: MapCameraPosition = .region(PlanPlaceView.seoul)
+    @State private var window = CGRect.zero
     @State private var hint: String?
     @State private var finder = AreaFinder()
     /// 고른 추천이 어느 구인지 지도에 묻는 중
     @State private var isAsking = false
-    /// 고른 추천의 자리를 찾는 일. 다른 보기를 고르거나 다시 적거나 화면을 떠나면 그만둔다.
+    /// 고른 추천의 자리를 찾는 일. 다른 곳을 고르거나 다시 적거나 화면을 떠나면 그만둔다.
     @State private var asking: Task<Void, Never>?
-    /// 지도의 추천에서 고른 이름. 새로 생긴 구라서 목록(Districts)에 없어도 그대로 받는다.
-    @State private var suggested = ""
     @FocusState private var isFocused: Bool
-    @Environment(\.vibe) private var vibe
-    private var tone: Tone { vibe ?? .teal }
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private static let seoul = MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 37.5535, longitude: 126.9810),
-        span: MKCoordinateSpan(latitudeDelta: 0.3, longitudeDelta: 0.3)
-    )
     private static let textLimit = 20
-    /// "다른 동네에서" 줄의 이름. 자판이 올라오면 이 줄부터 보이게 굴린다.
-    private static let areaRow = "area"
+    private static let anywhere = "anywhere"
 
     init(place: Binding<MeetingPlace?>, home: String, homeCoordinate: CLLocationCoordinate2D?, action: String, onNext: @escaping () -> Void) {
         _place = place
@@ -393,208 +639,151 @@ struct PlanPlaceView: View {
         self.homeCoordinate = homeCoordinate
         self.action = action
         self.onNext = onNext
-        // 돌아왔을 때 골라 둔 것을 다시 보여 준다. 처음이면 사는 곳을 골라 둔다.
-        switch place.wrappedValue {
-        case .area(let name, let latitude, let longitude) where name != self.home:
-            _choice = State(initialValue: .area)
-            _text = State(initialValue: Districts.shown(name))
-            _suggested = State(initialValue: name)
-            if let latitude, let longitude { _areaSpot = State(initialValue: CLLocationCoordinate2D(latitude: latitude, longitude: longitude)) }
-        case .anywhere: _choice = State(initialValue: .anywhere)
-        default: _choice = State(initialValue: self.home.isEmpty ? nil : .home)
-        }
+        _homeSpot = State(initialValue: homeCoordinate ?? (self.home.isEmpty ? nil : Districts.spot(self.home)))
     }
 
+    /// 고른 구. 어디든이거나 아직 안 골랐으면 nil이다.
+    private var chosen: String? { if case .area(let name, _, _) = place { name } else { nil } }
+    private var spot: CLLocationCoordinate2D? {
+        guard case .area(let name, let latitude, let longitude) = place else { return nil }
+        if let latitude, let longitude { return CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+        return name == home ? homeSpot : Districts.spot(name)
+    }
     /// 적은 이름. 로마자로 적은 구 이름("mapo-gu")은 한국어 이름으로 바꿔 둔다.
     private var typed: String { Districts.stored(text.trimmingCharacters(in: .whitespaces)) }
-    /// 적은 글자가 구·시·군 이름인지. 아니면 그곳이 어느 구인지 찾아서 추천한다.
-    private var isNamed: Bool { isDistrict(typed) }
-    private func isDistrict(_ name: String) -> Bool { !name.isEmpty && (Districts.all.contains(name) || name == suggested) }
-    /// 지도에 동그라미로 표시할 자리
-    private var spot: CLLocationCoordinate2D? {
-        switch choice {
-        case .home: homeSpot
-        case .area: areaSpot
-        case .anywhere, nil: nil
-        }
+    private var isReady: Bool { place != nil && typed.isEmpty }
+
+    private static var guide: String { tr("동네를 누르거나 이름을 적어 주세요.\n정확한 장소는 만남이 정해진 뒤에 골라요.") }
+
+    /// 지도에 우리가 적어 둔 이름은 서울의 구뿐이다. 내 동네나 고른 동네가 서울 밖이면 그 이름도 적는다.
+    private var others: [String: CLLocationCoordinate2D] {
+        var all: [String: CLLocationCoordinate2D] = [:]
+        for (name, found) in [(home, homeSpot), (chosen ?? "", spot)] where !name.isEmpty && Districts.spot(name) == nil { all[name] = found }
+        return all
+    }
+    /// 지도의 가운데. 이름을 아는 동네는 그 이름이 적힌 자리다.
+    private var middle: CLLocationCoordinate2D {
+        chosen.flatMap(Districts.spot) ?? spot ?? AreaMap.seoul
     }
 
-    private static var guide: String { tr("상대 팀에게는 구 이름만 보여요.\n정확한 장소는 만남이 정해진 뒤에 골라요.") }
-
     var body: some View {
-        // 동네를 적는 중이면 까닭을 입력칸 바로 아래에 적는다. 화면 아래의 안내 글은 자판과 단추 뒤에 있다.
-        TeamPage(title: tr("어디서 만날까요?"), subtitle: choice == .area ? Self.guide : hint ?? Self.guide, keeps: Self.areaRow) {
-            VStack(spacing: VibePageMetrics.gap) {
-                // 지도가 화면 끝까지 보이는 자리
-                Color.clear.frame(minHeight: isFocused ? 0 : 150, maxHeight: .infinity).allowsHitTesting(false)
-                if !home.isEmpty { row(.home, title: tr("사는 곳 근처에서"), detail: Districts.shown(home)) }
-                row(.area, title: tr("다른 동네에서"), detail: tr("동네나 역 이름으로 찾아요.")).id(Self.areaRow)
-                if choice == .area {
-                    field.transition(.opacity)
-                    if let hint {
-                        Text(hint)
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(tone.deep)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 10)
-                            .background(.white, in: Capsule())
-                            .transition(.opacity)
-                    }
-                    if !guesses.isEmpty { chips.transition(.opacity) }
+        TeamPage(title: tr("어디서 만날까요?"), subtitle: Self.guide, warning: hint, isMap: true) {
+            VStack(spacing: 0) {
+                AreaGap(window: $window)
+                AreaBar(chips: chips, prompt: tr("동네나 역 이름, 예: 성수"), text: $text, isFocused: $isFocused, onPick: pick, onSubmit: submit) {
+                    if !typeSize.isAccessibilitySize { anywhereButton }
                 }
-                row(.anywhere, title: tr("어디든 좋아요"), detail: tr("지역을 가리지 않아요."))
+                    .disabled(isAsking)
+                    .rise(0.5)
             }
-            .animation(.smooth(duration: 0.45), value: choice)
-            .animation(.smooth(duration: 0.35), value: hint)
         } footer: {
-            OnboardingPrimaryButton(title: action, showsArrow: action == tr("다음"), isBusy: isAsking, isReady: place != nil, onNotReady: explain) {
+            OnboardingPrimaryButton(title: action, showsArrow: action == tr("다음"), isBusy: isAsking, isReady: isReady, onNotReady: explain) {
                 isFocused = false
                 onNext()
             }
         }
         // 지도는 화면 끝까지 채운다 (2026-12-31 사용자: "지도 전체화면 꽉채워야지 전처럼").
-        .background { map.overlay(alignment: .top) { MapWash() }.ignoresSafeArea() }
-        .onAppear { if place == nil, choice == .home { save() } }
+        .background {
+            AreaMap(
+                chosen: chosen, isAll: place == .anywhere, others: others, spot: middle, meters: spot == nil ? AreaMap.far : AreaMap.near, window: window,
+                onPick: { name in
+                    Haptic.select()
+                    stopAsking()
+                    choose(name)
+                },
+                onTouch: { isFocused = false }
+            )
+        }
+        .animation(.smooth(duration: 0.35), value: hint)
+        .onAppear { if place == nil, !home.isEmpty { choose(home) } }
         .task {
-            homeSpot = homeCoordinate
-            moveMap(animated: false)
             // 찾는 사이에 다음 화면으로 넘어갔으면, 늦게 온 결과로 새로 고른 값을 덮지 않는다.
             guard homeSpot == nil, !home.isEmpty, let found = await Self.locate(home, near: nil), !Task.isCancelled else { return }
             homeSpot = found
-            if choice == .home { save() }
-            if choice != .area { moveMap() }
+            if chosen == home { choose(home) }
         }
-        // 다른 보기를 골랐다가 돌아와도 다시 찾도록, 적은 이름과 고른 보기를 함께 본다.
-        .task(id: "\(choice == .area)|\(typed)") { await findArea() }
+        .onChange(of: text) { _, new in
+            if new.count > Self.textLimit { text = String(new.prefix(Self.textLimit)); return }
+            hint = nil
+            stopAsking()
+            finder.look(for: Districts.all.contains(typed) ? "" : typed, near: homeSpot ?? Districts.seoulCenter)
+        }
         .onDisappear(perform: stopAsking)
     }
 
-    private var map: some View {
-        Map(position: $camera, interactionModes: []) {
-            if let spot {
-                MapCircle(center: spot, radius: 2_600)
-                    .foregroundStyle(tone.ground.opacity(0.16))
-                    .stroke(tone.ground, lineWidth: 3)
-                if let name = place?.title {
-                    Annotation("", coordinate: spot) {
-                        Text(name)
-                            .font(.title3.weight(.heavy))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 12)
-                            .background(tone.ground, in: Capsule())
-                    }
-                    .annotationTitles(.hidden)
-                }
-            }
+    // MARK: 칩
+
+    private var anywhereButton: some View {
+        Button { pick(AreaChip(id: Self.anywhere, title: "")) } label: {
+            Text(tr("어디든"))
+                .font(.body.weight(.semibold))
+                .fixedSize()
+                .padding(.horizontal, 18)
+                .frame(minHeight: 50)
+                .contentShape(Capsule())
+                .modifier(AreaGlass(isOn: place == .anywhere))
         }
-        .mapStyle(.standard(pointsOfInterest: .excludingAll))
-        .mapControlVisibility(.hidden)
-        .environment(\.colorScheme, .light)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        .buttonStyle(TapStyle(hasHaptic: false, bounce: 0))
+        .animation(.smooth(duration: 0.3), value: place)
+        .accessibilityLabel(tr("어디든 좋아요"))
+        .accessibilityAddTraits(place == .anywhere ? .isSelected : [])
     }
 
-    private func row(_ target: Choice, title: String, detail: String) -> some View {
-        let isOn = choice == target
-        return Button {
-            Haptic.select()
-            select(target)
-        } label: {
-            TextTile(title: title, detail: detail, symbol: isOn ? "checkmark" : "", isLit: isOn)
+    /// 적는 동안 찾은 곳. 글씨를 아주 크게 쓰면 "어디든 좋아요"도 찾는 칸 옆이 아니라 여기에 선다.
+    private var chips: [AreaChip] {
+        guard typed.isEmpty else {
+            if Districts.all.contains(typed) { return [AreaChip(id: typed, title: Districts.shown(typed))] }
+            return guesses.map { AreaChip(id: $0.id, title: $0.name, detail: $0.detail) }
         }
-        .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-        .rise(target == .home ? 0.5 : target == .area ? 0.65 : 0.8)
+        return typeSize.isAccessibilitySize ? [AreaChip(id: Self.anywhere, title: tr("어디든 좋아요"), isOn: place == .anywhere)] : []
     }
 
-    private var field: some View {
-        TextField("", text: $text, prompt: Text(tr("동네나 역 이름, 예: 성수")).foregroundStyle(tone.deep.opacity(0.7)))
-            .accessibilityLabel(tr("동네나 역 이름, 예: 성수"))
-            .autocorrectionDisabled()
-            .submitLabel(.done)
-            .focused($isFocused)
-            .onSubmit { if place == nil { explain() } }
-            .font(.headline)
-            .foregroundStyle(tone.deep)
-            .tint(tone.deep)
-            .padding(.horizontal, 20)
-            .frame(minHeight: 56)
-            .background(.white, in: Capsule())
-            .onChange(of: text) { _, new in
-                if new.count > Self.textLimit { text = String(new.prefix(Self.textLimit)) }
-                hint = nil
-                let name = Districts.stored(String(new.prefix(Self.textLimit)).trimmingCharacters(in: .whitespaces))
-                // 추천을 눌러 들어온 이름이면 찾아 둔 자리를 그대로 둔다.
-                if case .area(let saved, _, _) = place, saved == name { return }
-                stopAsking()
-                finder.look(for: isDistrict(name) ? "" : name, near: homeSpot ?? Self.seoul.center)
-                areaSpot = nil
-                if choice == .area { save() }
-            }
-    }
-
-    /// 적는 동안 뜨는 추천. 구 이름을 다 적었으면 나오지 않는다. 서울의 구는 지도에 묻지 않고 바로 보여 준다.
+    /// 적는 동안 뜨는 추천. 서울의 구는 지도에 묻지 않고 바로 보여 준다.
     private var guesses: [AreaFinder.Guess] {
-        guard choice == .area, !typed.isEmpty, !isNamed else { return [] }
         let known = Districts.seoul(startingWith: typed).map { AreaFinder.Guess(district: $0) }
         return Array((known + finder.guesses.filter { guess in !known.contains { $0.name == guess.name } }).prefix(AreaFinder.limit))
     }
 
-    private var chips: some View {
-        ChipFlowLayout(spacing: 8) {
-            ForEach(guesses) { guess in
-                Button { pick(guess) } label: {
-                    VStack(spacing: 1) {
-                        Text(guess.name).font(.subheadline.weight(.bold))
-                        if !guess.detail.isEmpty {
-                            Text(guess.detail).font(.caption2.weight(.medium)).lineLimit(1).frame(maxWidth: 220)
-                        }
-                    }
-                    .foregroundStyle(tone.deep)
-                    .fixedSize()
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 46)
-                    .contentShape(Capsule())
-                    .background(tone.ink, in: Capsule())
-                }
-                .buttonStyle(TapStyle(hasHaptic: false))
-                .accessibilityLabel(guess.detail.isEmpty ? guess.name : guess.name + ", " + guess.detail)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .disabled(isAsking)
-        .animation(.rState, value: guesses)
-    }
-
     // MARK: 동작
 
-    private func select(_ target: Choice) {
+    private func pick(_ chip: AreaChip) {
+        Haptic.select()
+        if let guess = guesses.first(where: { !typed.isEmpty && $0.id == chip.id }) { ask(guess); return }
         stopAsking()
-        hint = nil
-        choice = target
-        isFocused = target == .area && typed.isEmpty
-        save()
-        moveMap()
+        chip.id == Self.anywhere ? settle(.anywhere) : choose(chip.id)
     }
 
-    /// 고른 보기와 적은 이름을 약속에 적는다. 아직 구 이름이 아니면 비워 둬서 다음으로 넘어가지 못한다.
-    private func save() {
-        switch choice {
-        case .home: place = .area(name: home, latitude: homeSpot?.latitude, longitude: homeSpot?.longitude)
-        case .area: place = isNamed ? .area(name: typed, latitude: areaSpot?.latitude, longitude: areaSpot?.longitude) : nil
-        case .anywhere: place = .anywhere
-        case nil: place = nil
+    /// 자판의 완료. 구 이름을 다 적었거나 찾은 곳이 하나뿐이면 그곳을 고른다.
+    private func submit() {
+        guard !typed.isEmpty else { return }
+        if Districts.all.contains(typed) { choose(typed) } else if guesses.count == 1 { ask(guesses[0]) } else { explain() }
+    }
+
+    private func settle(_ new: MeetingPlace) {
+        hint = nil
+        isFocused = false
+        place = new
+        text = ""
+    }
+
+    private func choose(_ district: String, at found: CLLocationCoordinate2D? = nil) {
+        let spot = found ?? (district == home ? homeSpot : Districts.spot(district))
+        settle(.area(name: district, latitude: spot?.latitude, longitude: spot?.longitude))
+        guard spot == nil, district != home else { return }
+        // 서울 밖의 구는 자리를 찾아 지도를 옮긴다. 못 찾아도 이름만으로 올릴 수 있다.
+        asking = Task {
+            guard let found = await Self.locate(district, near: homeSpot), !Task.isCancelled, chosen == district else { return }
+            place = .area(name: district, latitude: found.latitude, longitude: found.longitude)
         }
     }
 
-    private func pick(_ guess: AreaFinder.Guess) {
-        Haptic.select()
+    private func ask(_ guess: AreaFinder.Guess) {
+        stopAsking()
+        // 서울의 구는 자리를 이미 안다.
+        if let district = guess.district, district != home, Districts.spot(district) != nil { choose(district); return }
         hint = nil
         isFocused = false
-        if let district = guess.district { write(district, at: nil) }
-        isAsking = guess.district == nil
+        isAsking = true
         let before = text
         asking = Task {
             defer { if !Task.isCancelled { isAsking = false } }
@@ -602,10 +791,10 @@ struct PlanPlaceView: View {
             let found = await finder.locate(guess)
             var district = guess.district
             if district == nil, let found { district = try? await RegionLocator.district(at: CLLocation(latitude: found.latitude, longitude: found.longitude)) }
-            // 찾는 사이에 다시 적었거나 다른 보기를 골랐으면 버린다.
-            guard !Task.isCancelled, choice == .area, text == before else { return }
+            // 찾는 사이에 다시 적었거나 화면을 떠났으면 버린다.
+            guard !Task.isCancelled, text == before else { return }
             guard let district else { Haptic.warning(); hint = Self.format; return }
-            write(district, at: found)
+            choose(district, at: found)
         }
     }
 
@@ -614,61 +803,21 @@ struct PlanPlaceView: View {
         isAsking = false
     }
 
-    private func write(_ district: String, at found: CLLocationCoordinate2D?) {
-        suggested = district
-        areaSpot = found
-        place = .area(name: district, latitude: found?.latitude, longitude: found?.longitude)
-        text = Districts.shown(district)
-        if found != nil { moveMap() }
-    }
-
     private static var format: String { tr("구·시·군까지 한 단어로 적어 주세요. 예: 마포구") }
 
     /// 아직 넘어갈 수 없는 까닭
     private func explain() {
-        guard choice == .area else { hint = tr("만날 곳을 골라 주세요."); return }
-        hint = typed.isEmpty ? tr("동네 이름을 적어 주세요.")
-            : OnboardingModel.isBroadRegion(typed) ? tr("조금 넓어요! 구 이름으로 적어 주세요. 예: 마포구")
-            : guesses.isEmpty ? Self.format : tr("입력칸 아래에서 골라 주세요.")
-        if guesses.isEmpty { isFocused = true }
-    }
-
-    private func moveMap(animated: Bool = true) {
-        let region: MKCoordinateRegion
-        if let spot {
-            // 아래의 칸들에 가리지 않게 동그라미를 화면 가운데보다 조금 위에 둔다. 이름을 적는 칸이 더 있으면 그만큼 더 올린다.
-            let lift = (choice == .area ? 3_000.0 : 1_400.0) / 111_000
-            region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: spot.latitude - lift, longitude: spot.longitude), latitudinalMeters: 11_000, longitudinalMeters: 11_000)
-        } else if choice == .anywhere, let homeSpot {
-            region = MKCoordinateRegion(center: homeSpot, latitudinalMeters: 42_000, longitudinalMeters: 42_000)
-        } else {
-            region = homeSpot.map { MKCoordinateRegion(center: $0, latitudinalMeters: 30_000, longitudinalMeters: 30_000) } ?? Self.seoul
-        }
-        if animated {
-            withAnimation(.smooth(duration: 0.9)) { camera = .region(region) }
-        } else {
-            camera = .region(region)
-        }
-    }
-
-    /// 적은 구를 지도에서 찾는다. 못 찾아도 이름만으로 올릴 수 있다.
-    private func findArea() async {
-        let name = typed
-        guard choice == .area, isNamed, areaSpot == nil else { return }
-        try? await Task.sleep(for: .milliseconds(500))
-        guard !Task.isCancelled, let found = await Self.locate(name, near: homeSpot) else { return }
-        // 찾는 사이에 이름이 바뀌었거나 다른 보기를 골랐으면 늦게 온 결과는 버린다.
-        guard !Task.isCancelled, typed == name, choice == .area, areaSpot == nil else { return }
-        areaSpot = found
-        save()
-        moveMap()
+        guard !typed.isEmpty else { hint = tr("만날 곳을 골라 주세요."); return }
+        hint = OnboardingModel.isBroadRegion(typed) ? tr("조금 넓어요! 구 이름으로 적어 주세요. 예: 마포구")
+            : chips.isEmpty ? Self.format : tr("찾은 동네를 눌러 골라 주세요.")
+        if chips.isEmpty { isFocused = true }
     }
 
     /// 구 이름으로 지도에서 자리를 찾는다. 다른 도시에도 있는 이름(중구, 강서구)은 서울부터 찾는다.
     private static func locate(_ name: String, near: CLLocationCoordinate2D?) async -> CLLocationCoordinate2D? {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = RegionStepView.seoulDistricts.contains(name) ? "서울특별시 " + name : name
-        request.region = MKCoordinateRegion(center: near ?? seoul.center, latitudinalMeters: 80_000, longitudinalMeters: 80_000)
+        request.region = MKCoordinateRegion(center: near ?? Districts.seoulCenter, latitudinalMeters: 80_000, longitudinalMeters: 80_000)
         request.resultTypes = .address
         guard let item = try? await MKLocalSearch(request: request).start().mapItems.first else { return nil }
         if #available(iOS 26.0, *) { return item.location.coordinate }
@@ -839,7 +988,13 @@ extension Optional where Wrapped == TeamMix {
 extension MeetActivity {
     /// 칸을 채우는 큰 낱말. 우리말 이름은 짧아서 그대로 쓴다.
     var poster: String {
-        self == .exercise && Locale.current.language.languageCode?.identifier == "ko" ? title : title.replacingOccurrences(of: " ", with: title.count < 6 ? "" : " ")
+        self == .exercise && AppLanguage.shared.isKorean ? title : title.replacingOccurrences(of: " ", with: title.count < 6 ? "" : " ")
+    }
+
+    /// 포스터에 크게 세우는 낱말. 우리말은 붙여 써도 읽혀서 한 덩어리로 세운다.
+    var bigWord: String {
+        let joined = title.replacingOccurrences(of: " ", with: "")
+        return BlockWord.isSquare(joined) && joined.count <= 9 ? joined : title
     }
 }
 
@@ -941,7 +1096,7 @@ struct PlanReviewView: View {
 
     private func word(_ question: PlanQuestion) -> String {
         switch question {
-        case .day: plan.day == nil ? poster("언제") : plan.bigWhen
+        case .day: plan.hasWhen ? plan.bigWhen : poster("언제")
         case .activity: plan.activities.first?.poster ?? ""
         case .place: if case .area(let name, _, _) = plan.place { Districts.short(name) } else { poster("어디든") }
         case .people: plan.mixes.count > 1 ? plan.mixText : plan.mixes.first.poster
@@ -960,7 +1115,7 @@ struct PlanReviewView: View {
 
     private func text(_ question: PlanQuestion) -> String {
         switch question {
-        case .day: plan.dayText ?? tr("날을 골라 주세요")
+        case .day: plan.asksDay ? plan.whenText ?? "" : plan.dayText ?? tr("날을 골라 주세요")
         case .activity: plan.activities.map(\.title).dotted()
         case .place: plan.place?.title ?? tr("어디든 좋아요")
         case .people: plan.mixText

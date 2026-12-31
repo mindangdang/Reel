@@ -4,15 +4,17 @@ import SwiftUI
 // 상대 팀 두 사람의 사진은 카드 바탕에 크게 깔린다(2026-12-20 밤 사용자). 서버가 사진을 주지 않으면 그 자리에 사람 그림이 놓인다.
 // 앱이 후보 세 팀을 찾아 주고 두 사람이 투표하던 화면들은 2026-12-25 새 기획(직접 둘러보고 신청)에서 없앴다.
 
-/// 옆으로 넘긴 정도를 읽는다 (iOS 18부터). 카드 한 장 너비(`step`)를 1로 센다.
+/// 넘긴 정도를 읽는다 (iOS 18부터). 카드 한 장의 너비나 높이(`step`)를 1로 센다.
 struct PageReader: ViewModifier {
     @Binding var page: CGFloat
     let step: CGFloat
+    var axis = Axis.horizontal
 
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: CGFloat.self) { geometry in
-                ((geometry.contentOffset.x + geometry.contentInsets.leading) / max(step, 1) * 100).rounded() / 100
+                let moved = axis == .horizontal ? geometry.contentOffset.x + geometry.contentInsets.leading : geometry.contentOffset.y + geometry.contentInsets.top
+                return (moved / max(step, 1) * 100).rounded() / 100
             } action: { _, value in
                 page = value
             }
@@ -101,12 +103,12 @@ enum CandidateArt {
 func dayList(_ days: [Date]) -> String {
     let days = days.sorted(), calendar = Calendar.current
     guard let first = days.first else { return "" }
-    if days.count == 1 { return first.formatted(.dateTime.month().day().weekday(.wide)) }
+    if days.count == 1 { return first.formatted(.inApp.month().day().weekday(.wide)) }
     let texts = days.enumerated().map { index, day in
-        let short = day.formatted(.dateTime.day().weekday(.abbreviated))
+        let short = day.formatted(.inApp.day().weekday(.abbreviated))
         // 앞 날과 같은 달은 다시 적지 않는다. "29일"처럼 날만 적어도 날짜인 줄 아는 말에서만 그렇게 한다.
         let skipsMonth = index > 0 && calendar.isDate(day, equalTo: days[index - 1], toGranularity: .month) && (short.contains("일 ") || short.contains("日"))
-        return skipsMonth ? short : day.formatted(.dateTime.month().day().weekday(.abbreviated))
+        return skipsMonth ? short : day.formatted(.inApp.month().day().weekday(.abbreviated))
     }
     // 하루 한가운데에서 줄이 바뀌지 않게("29일"과 "(화)"가 떨어지지 않게) 날짜 안의 빈칸은 줄바꿈 없는 빈칸으로 둔다.
         .map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
@@ -299,7 +301,7 @@ struct MatchedView: View {
         }
         .background { Ground(tone: tone).ignoresSafeArea() }
         .environment(\.vibe, tone)
-        .animation(.smooth(duration: 0.95), value: tone)
+        .animation(Ground.turn, value: tone)
         .task {
             guard (try? await Task.sleep(for: .seconds(0.75))) != nil else { return }
             Haptic.success()
@@ -362,7 +364,7 @@ struct MeetMembersView: View {
         .onChange(of: shown, initial: true) { _, id in if let id { seen.insert(id) } }
         .background { Ground(tone: tone).ignoresSafeArea() }
         .environment(\.vibe, tone)
-        .animation(.smooth(duration: 0.95), value: tone)
+        .animation(Ground.turn, value: tone)
     }
 }
 

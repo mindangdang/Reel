@@ -187,7 +187,7 @@ private struct NoticeRow: View {
                         .font(.subheadline.weight(notice.isRead ? .regular : .semibold))
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: [team, notice.date.formatted(.relative(presentation: .named))].filter { !$0.isEmpty }.dotted())
+                    Text(verbatim: [team, notice.date.formatted(.relative(presentation: .named).locale(AppLanguage.shared.locale))].filter { !$0.isEmpty }.dotted())
                         .font(.footnote)
                         .foregroundStyle(.white.opacity(0.85))
                 }

@@ -10,7 +10,7 @@ struct OnboardingFlowView: View {
     var body: some View {
         let step = model.path.last
         // 화면을 밀어 넣지 않고, 이어진 바탕 위에서 큰 글자와 칸만 바꾼다. 색은 단계마다 색상각 줄을 따라 흐른다.
-        VibeStage(id: step.map { "\($0)" } ?? "consent", tone: step?.tone ?? .violet, depth: model.path.count, onBack: { if !model.path.isEmpty { model.path.removeLast() } }) {
+        VibeStage(id: step.map { "\($0)" } ?? "consent", tone: step?.tone ?? .navy, depth: model.path.count, onBack: { if !model.path.isEmpty { model.path.removeLast() } }) {
             switch step {
             case nil: ConsentStepView()
             case .phone: PhoneStepView()
@@ -35,22 +35,22 @@ struct OnboardingFlowView: View {
 }
 
 extension OnboardingStep {
-    /// 단계마다의 바탕색과 글자색. 첫 화면(동의)은 보라다.
+    /// 단계마다의 바탕색과 글자색. 첫 화면(동의)은 남색이다. 푸른 쪽에서 시작해 붉은 쪽으로 흐르고, 건너가는 곳은 색이 옅은 숲과 갈색 사이 하나뿐이다.
+    /// 일이 끝났다고 색을 바꾸지 않는다. 끝난 것은 그림과 글로 알린다.
     var tone: Tone {
         switch self {
-        case .phone: .teal
-        case .code: Tone(272, 90)
-        case .birth: .violet
-        case .identity: .blue
-        case .face: .rose
-        case .region: .teal
-        case .nickname: .blue
-        case .gender: .green
-        case .bio: .violet
-        case .interests: .green
-        case .extras: Tone(232, 355)
-        case .done: .blue
-        case .friend: .rose
+        case .phone: .sky
+        case .code: .blue
+        case .birth, .identity: .blue
+        case .face: .sky
+        case .region: .teal.pale
+        case .nickname: .green
+        case .gender: .forest
+        case .bio: .cocoa
+        case .interests: .orange
+        case .extras: .wine
+        case .done: .pink
+        case .friend: .red
         }
     }
 }
@@ -89,7 +89,6 @@ private struct IdentityStepView: View {
                 }
             },
             progress: model.progress(.identity),
-            tone: phase == .verified ? .green : nil,
             back: VibeBack(isHidden: phase == .checking)
         ) {
             VStack(spacing: VibePageMetrics.gap) {
@@ -548,7 +547,7 @@ struct BioStepView: View {
 
     private var writing: some View {
         @Bindable var model = model
-        let tone = vibe ?? .violet
+        let tone = vibe ?? .blue
         return VStack(alignment: .leading, spacing: 0) {
             TextField("", text: $model.bio, axis: .vertical)
                 .font(.system(size: size, weight: .bold))
@@ -586,7 +585,7 @@ struct BioStepView: View {
         .padding(.vertical, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipped()
-        .background((vibe ?? .violet).well, in: RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
+        .background((vibe ?? .blue).well, in: RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture { isFocused = true }
         .animation(.smooth(duration: 0.45), value: size)

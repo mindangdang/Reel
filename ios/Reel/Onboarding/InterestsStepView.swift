@@ -54,14 +54,17 @@ struct InterestsStepView: View {
 
     private var isReady: Bool { model.interests.count >= Self.minimum }
 
-    /// 화면 맨 위에 있는 분야. 여기에 따라 바탕색이 초록에서 장미까지 흐른다.
+    /// 화면 맨 위에 있는 분야. 분야마다 바탕색이 다르다.
     @State private var top: String?
     @FocusState private var isSearching: Bool
+    /// 목록을 아래로 내리는 중인지
+    @State private var isSlim = false
 
+    /// 분야마다의 색. 첫 색은 이 단계의 색과 같고, 이웃한 분야끼리는 가까운 색이라 목록을 내리는 동안 바탕이 튀지 않는다.
+    private static let tones: [Tone] = [.orange, .red, .pink, .wine, .cocoa, .forest, .green, .teal, .sky, .blue]
     private var tone: Tone {
-        guard word.isEmpty, let index = sections.firstIndex(where: { $0.id == top }) else { return .green }
-        let steps = Double(max(sections.count - 1, 1))
-        return Tone(160 + 210 * Double(index) / steps, 355 + 95 * Double(index) / steps)
+        guard word.isEmpty, let index = sections.firstIndex(where: { $0.id == top }) else { return .orange }
+        return Self.tones[index % Self.tones.count]
     }
 
     var body: some View {
@@ -70,37 +73,40 @@ struct InterestsStepView: View {
             title: tr("좋아하는 걸 골라요"),
             caption: isReady ? tr("\(model.interests.count)개 골랐어요") : tr("3개 이상 골라 주세요 (\(model.interests.count)/3)"),
             scrolls: true,
+            isSlim: isSlim,
             primary: VibeButton(title: tr("다음"), isReady: isReady) { isSearching = false; model.advance(from: .interests) },
             progress: model.progress(.interests),
             tone: tone
         ) {
-            VStack(spacing: 0) {
-                search.padding(.horizontal, VibePageMetrics.edge).rise(0.15, distance: 36)
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 30) {
-                        if word.isEmpty {
-                            ForEach(sections) { section in
-                                VibeSection(word: Self.bigWord(section.id), label: section.category.label) { chips(section.items) }
-                            }
-                            if !model.serverDriven {
-                                Text(tr("숫자는 같은 걸 좋아하는 사람 수예요.")).font(.footnote.weight(.medium)).frame(maxWidth: .infinity)
-                            }
-                        } else {
-                            if !suggestions.found.isEmpty { found(tr("찾는 게 이건가요?"), suggestions.found) }
-                            if !suggestions.related.isEmpty { found(tr("이런 것도 좋아할 것 같아요"), suggestions.related) }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 30) {
+                    if word.isEmpty {
+                        ForEach(sections) { section in
+                            VibeSection(word: Self.bigWord(section.id), label: section.category.label) { chips(section.items) }
                         }
+                        if !model.serverDriven {
+                            Text(tr("숫자는 같은 걸 좋아하는 사람 수예요.")).font(.footnote.weight(.medium)).frame(maxWidth: .infinity)
+                        }
+                    } else {
+                        if !suggestions.found.isEmpty { found(tr("찾는 게 이건가요?"), suggestions.found) }
+                        if !suggestions.related.isEmpty { found(tr("이런 것도 좋아할 것 같아요"), suggestions.related) }
                     }
-                    .scrollTargetLayout()
-                    .padding(.horizontal, VibePageMetrics.edge)
-                    .padding(.top, 18)
-                    .padding(.bottom, 26)
                 }
-                .scrollPosition(id: $top, anchor: .top)
-                .scrollDismissesKeyboard(.immediately)
-                .scrollIndicators(.hidden)
-                .modifier(SoftEnds())
-                .overlay { if !word.isEmpty, suggestions.found.isEmpty, suggestions.related.isEmpty { ContentUnavailableView.search(text: word) } }
+                .scrollTargetLayout()
+                .padding(.horizontal, VibePageMetrics.edge)
+                .padding(.top, 18)
+                .padding(.bottom, 26)
+                .modifier(SlimsBars(isSlim: $isSlim))
             }
+            .scrollPosition(id: $top, anchor: .top)
+            .scrollDismissesKeyboard(.immediately)
+            .modifier(LongScroll())
+            .overlay { if !word.isEmpty, suggestions.found.isEmpty, suggestions.related.isEmpty { ContentUnavailableView.search(text: word) } }
+            .modifier(FloatingBar(edge: .top) {
+                SearchPill(prompt: tr("관심사 검색"), text: $query, isFocused: $isSearching, isSlim: isSlim)
+                    .padding(.horizontal, VibePageMetrics.edge)
+                    .rise(0.15, distance: 36)
+            })
         }
     }
 
@@ -120,29 +126,6 @@ struct InterestsStepView: View {
         case "mind": poster("마음돌봄")
         default: poster("일상수다")
         }
-    }
-
-    private var search: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.body.weight(.semibold)).accessibilityHidden(true)
-            TextField("", text: $query, prompt: Text(tr("관심사 검색")).foregroundStyle(.white.opacity(0.75)))
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .focused($isSearching)
-                .accessibilityLabel(tr("관심사 검색"))
-            if !query.isEmpty {
-                Button(tr("지우기"), systemImage: "xmark.circle.fill") { query = "" }
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(.white.opacity(0.85))
-                    .frame(width: 44, height: 44)
-            }
-        }
-        .padding(.leading, 18)
-        .padding(.trailing, 4)
-        .frame(minHeight: 50)
-        .contentShape(Capsule())
-        .onTapGesture { isSearching = true }
-        .onboardingGlass(in: Capsule())
     }
 
     private func found(_ title: String, _ items: [Entry]) -> some View {
@@ -199,7 +182,7 @@ struct InterestChipLabel: View {
             PickMark(isOn: isSelected, plus: vibe?.ink ?? ReelBrand.accent, check: lit)
             Text(label).font(.body.weight(.medium))
             if let people {
-                Text(people.formatted(.number.notation(.compactName)))
+                Text(people.formatted(.number.notation(.compactName).locale(AppLanguage.shared.locale)))
                     .font(.footnote)
                     .monospacedDigit()
                     .foregroundStyle(isSelected ? AnyShapeStyle(lit.opacity(0.8)) : vibe == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white.opacity(0.85)))

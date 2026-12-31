@@ -9,6 +9,8 @@ final class AppStore {
     enum Phase { case welcome, signup, main }
 
     var phase: Phase = .welcome
+    /// 가입을 막 마쳤다. 메인에 들어가기 전에 사용법 안내(GuideView)를 한 번 보여 준다.
+    var showsGuide = false
     var me = User(id: "me", name: "", age: 0, gender: .other, colorIndex: 0)
     var phone = ""
     var tagline = ""
@@ -141,7 +143,7 @@ final class AppStore {
     func open(team id: UUID) {
         guard let found = slots.firstIndex(where: { $0.id == id }) else { return }
         active = found
-        tab = .team
+        isExploring = false
     }
 
     /// 탐색에서 "약속 올리기"나 "약속 수정하기"를 눌렀다. 그 팀의 화면을 열되, 쉬는 화면을 거치지 않고 바로 첫 질문이나 고치는 화면부터 보여 준다(TeamFlowView.beginIfAsked).
@@ -191,9 +193,9 @@ final class AppStore {
 
     // MARK: 가입 뒤 화면
 
-    /// 아래 탭. 지금 팀의 진행 화면이 곧 메인이다. 홈 화면은 따로 없다 (2026-12-22 사용자 결정).
-    enum Tab { case team, explore }
-    var tab = Tab.team
+    /// 둘러보는 중인지. 지금 팀의 진행 화면이 곧 메인이고, 둘러보기는 공개한 약속에서 "맞는 팀 둘러보기"를 눌러 그 위로 들어간다.
+    /// 아래 탭은 없다 (2026-12-31 사용자: "솔직히 저 아래 탐색 탭이 왜 있는지 모르겠음").
+    var isExploring = false
     /// 열리자마자 약속 올리기를 시작할 팀(startPost)
     var posting: UUID?
     /// 내 정보("나")와 알림함 시트가 떠 있는지
@@ -341,9 +343,12 @@ final class AppStore {
     }
 
     /// 두 사람이 모두 확인해서 공개됐다. seen은 확인한 약속이다: 그 사이 고쳤으면 앞의 약속에 한 확인이라 받지 않는다.
+    /// 날짜를 맡긴 약속이었으면 seen에 팀원이 고른 날이 담겨 온다.
     func publish(_ seen: TeamPlan, of id: UUID) {
         edit(slot: id) { slot in
-            guard slot.plan == seen else { return }
+            guard slot.plan?.matches(seen) == true else { return }
+            slot.plan = seen
+            slot.plan?.openDays = []
             slot.approval = .published
             slot.hadApplications = false
         }
@@ -353,7 +358,9 @@ final class AppStore {
     func endPlan(of id: UUID, because reason: TeamIdle) {
         edit(slot: id) { slot in
             guard var draft = slot.plan, slot.match.room == nil else { return }
-            if draft.hasStarted { draft.day = nil }
+            if draft.hasStarted { (draft.day, draft.openDays) = (nil, []) }
+            // 날짜를 맡기는 것은 방장의 일이라, 팀원이 새로 올릴 때는 날부터 고른다.
+            if !slot.isHost || draft.day != nil { draft.openDays = [] }
             slot.plan = nil
             slot.planDraft = draft
             slot.idle = reason
@@ -515,7 +522,7 @@ final class AppStore {
         /// 그 팀과 주고받는 신청 하나
         func application(_ index: Int, _ direction: TeamApplication.Direction, _ edit: (inout TeamApplication) -> Void = { _ in }) -> TeamApplication {
             let other = open[index]
-            var one = TeamApplication(id: "demo-\(index)", direction: direction, other: other, terms: other.plan.flatMap(Self.demoPlan.overlap) ?? Self.demoPlan,
+            var one = TeamApplication(id: "demo-\(index)", direction: direction, other: other, terms: other.plan.flatMap { Self.demoPlan.overlap(with: $0) } ?? Self.demoPlan,
                                       sentAt: .now.addingTimeInterval(-600 * Double(index)), deadline: .now + 80_000)
             if direction == .sent { one.mine = true } else { one.theirs = true }
             edit(&one)
@@ -605,7 +612,7 @@ final class AppStore {
         tagline = ""
         slots = [TeamSlot()]
         active = 0
-        tab = .team
+        isExploring = false
         showsMe = false
         showsNotices = false
         didSeeCurtain = false
@@ -676,6 +683,8 @@ struct TeamSlot: Identifiable {
     /// 올린 약속이 저절로 끝나는 때: 공개됐으면 약속이 끝나는 시각, 아직 확인을 기다리면 시작하는 시각이다(그 뒤로는 공개할 수 없다).
     var planEnd: Date? {
         guard ending == nil, match.room == nil, let plan else { return nil }
+        // 날짜를 맡긴 약속은 팀원이 고를 수 있는 마지막 날까지 기다린다.
+        if plan.asksDay { return plan.openDays.max().map { TeamPlan.date(plan.start, after: $0) } }
         return approval == .published ? plan.endsAt : plan.startsAt
     }
     /// 다 끝난 자리. 팀이 끝났어도 이미 열린 방이 남아 있으면(민준님 R2 Q3) 방이 닫힐 때까지는 진행 중으로 본다.

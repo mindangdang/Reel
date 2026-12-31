@@ -38,7 +38,7 @@ extension TeamSlot {
         if plan != nil, approval == .needsMe { return TeamHeadline(text: reviewText, needsMe: true) }
         if let agreed { return TeamHeadline(text: tr("\(agreed.other.name) 팀과 네 명이 모두 동의했어요"), needsMe: true) }
         if let news = applicationNews { return TeamHeadline(text: news.text, needsMe: news.needsMe) }
-        if plan != nil { return TeamHeadline(text: approval == .published ? tr("약속이 공개 중이에요") : tr("\(mate.name) 님의 확인을 기다려요")) }
+        if plan != nil { return TeamHeadline(text: approval == .published ? tr("약속이 공개 중이에요") : plan?.asksDay == true ? tr("\(mate.name) 님이 날짜를 고르고 있어요") : tr("\(mate.name) 님의 확인을 기다려요")) }
         if idle != nil { return TeamHeadline(text: tr("새 약속을 올려 주세요"), needsMe: true) }
         // 첫 약속은 초대한 사람이 올린다. 초대받은 팀원은 기다렸다가 확인한다.
         if !isHost, sawTeamMade { return TeamHeadline(text: tr("\(mate.name) 님이 약속을 정하고 있어요")) }
@@ -48,6 +48,7 @@ extension TeamSlot {
     /// 팀원이 올리거나 고친 약속을 내가 확인할 차례일 때의 말. 확인하는 화면의 제목이기도 하다.
     var reviewText: String {
         let name = inviter?.name ?? ""
+        if plan?.asksDay == true { return tr("\(name) 님이 날짜를 맡겼어요") }
         return isRevised ? tr("\(name) 님이 약속을 고쳤어요") : tr("\(name) 님이 약속을 올렸어요")
     }
 

@@ -405,6 +405,7 @@ final class OnboardingModel {
         }
         mergeInvited(into: store)
         store.createTeam(tagline: user.bio)
+        store.showsGuide = true
         store.phase = .main
         invitesFromMain = false
         // 가입이 끝났으니 이어하기용으로 남겨 둔 것은 지운다.
@@ -422,7 +423,7 @@ final class OnboardingModel {
         mergeInvited(into: store)
         store.edit(slot: store.activeID) { $0.invitesSentAt = .now }
         // 이제 그 팀의 "답장을 기다려요" 화면으로 간다. invitesFromMain은 끄지 않는다(FriendStepView.leave와 같은 까닭).
-        store.tab = .team
+        store.isExploring = false
         store.phase = .main
     }
 

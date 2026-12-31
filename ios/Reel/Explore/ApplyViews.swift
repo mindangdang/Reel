@@ -44,7 +44,7 @@ struct ApplySheet: View {
 
     private var guide: String {
         let mate = store.slot(slot)?.inviter?.name ?? tr("팀원")
-        return tr("\(mate) 님과 상대 팀도 동의해야 해요. 네 명이 모두 동의하면 한 사람에 1만 원을 맡기고, 만나면 전액 돌려받아요.")
+        return tr("\(mate) 님과 상대 팀도 동의해야 해요. 네 명이 모두 동의하면 한 사람에 10,000원을 맡기고, 만나면 전액 돌려받아요.")
     }
 
     private func send() {
@@ -138,6 +138,8 @@ struct TermsCard: View {
 // MARK: - 신청 현황
 
 /// 보내고 받은 신청들. 카드를 옆으로 넘겨 보고, 내가 답할 것이면 동의하거나 거절한다. 창을 그냥 내리면 나중에 답할 수 있다.
+/// 카드에는 누구와 언제만 크게 보인다: 번갈아 한마디 하는 두 사람과 만나는 때, 그 아래 날짜·동네·할 것 한 줄.
+/// (2026-12-31 사용자: "이 화면에 전체적으로 너무 정보가 많고 보기 복잡함 그리고 재미가 없음 디자인적으로 감각도 떨어짐")
 /// 우리 팀에서는 누가 동의했는지 보이고, 상대 팀은 두 사람을 묶어서만 보인다(서버 규칙). 끝난 까닭도 말하지 않는다.
 struct ApplicationsView: View {
     let slot: UUID
@@ -147,6 +149,7 @@ struct ApplicationsView: View {
     var onAgreed: () -> Void = {}
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.vibe) private var vibe
     /// 옆으로 넘겨 지금 보고 있는 신청
     @State private var current: String?
     /// 창을 열었을 때의 차례. 답할 때마다 카드가 자리를 바꾸지 않게 하고, 새로 온 신청은 뒤에 붙인다.
@@ -183,7 +186,9 @@ struct ApplicationsView: View {
     var body: some View {
         CardPager(items: pages, gone: Binding { gone } set: { _ in }, current: $current, page: $page, isLocked: isBusy) { one in
             TeamCardContent(title: title(of: one), team: one.other, caption: caption(of: one), status: status(of: one), warning: one.id == shown?.id ? warning : nil, isOver: one.state == .ended,
-                            consent: one.state == .ended ? nil : ConsentLine(mateName: mateName, mine: one.mine, mate: one.mate, theirs: one.theirs), allowsTurning: pages.count == 1)
+                            consent: one.state == .ended ? nil : ConsentLine(mateName: mateName, mine: one.mine, mate: one.mate, theirs: one.theirs,
+                                                                             myPhoto: store.me.photo, matePhoto: mine?.inviter?.photo, theirPhotos: one.other.members.map(\.photo)),
+                            asking: one.state == .ended ? nil : .init(terms: one.terms, guide: guide(of: one)), allowsTurning: pages.count == 1)
         }
         .onboardingTopFade()
         .onboardingBottomBar { if let shown { footer(for: shown).animation(.smooth(duration: 0.3), value: shown.needsMe) } }
@@ -226,7 +231,7 @@ struct ApplicationsView: View {
         case .consenting:
             if one.needsMe {
                 if one.needsAgain { return tr("약속이 바뀌었어요\n다시 확인해 주세요") }
-                return one.direction == .received ? tr("\(name) 팀이\n같이 나가자고 했어요") : tr("\(mateName) 님이\n\(name) 팀에 신청했어요")
+                return one.direction == .received ? tr("\(name) 팀이\n같이 놀자고 했어요") : tr("\(mateName) 님이\n\(name) 팀에 신청했어요")
             }
             return one.theirs ? tr("\(mateName) 님의 동의를\n기다리고 있어요") : tr("\(name) 팀의\n답을 기다리고 있어요")
         }
@@ -235,6 +240,13 @@ struct ApplicationsView: View {
     /// 만남 조건 두 줄. 끝난 신청이면 우리 약속은 그대로라는 말만 한다.
     private func caption(of one: TeamApplication) -> String {
         one.state == .ended ? tr("우리 약속은 그대로 공개돼 있어요.") : [one.terms.whenText ?? "", one.terms.whereAndWhat].joined(separator: "\n")
+    }
+
+    /// 제목 아래 한마디. 답할 차례이면 기한은 단추 위에 있어서 비워 두고, 약속이 바뀌었으면 제목에 없는 팀 이름을 적는다.
+    private func guide(of one: TeamApplication) -> String {
+        guard one.state == .consenting else { return "" }
+        guard one.needsMe else { return status(of: one) ?? "" }
+        return one.needsAgain ? one.other.name : ""
     }
 
     /// 답하는 기한
@@ -255,6 +267,10 @@ struct ApplicationsView: View {
             OnboardingPrimaryButton(title: tr("확인"), showsArrow: false) { leave(one) { store.drop(one, of: slot) } }
         case .consenting:
             if one.needsMe {
+                // 언제까지 답하는지는 답하는 단추 바로 위에 둔다.
+                if vibe != nil, let status = status(of: one) {
+                    Text(status).font(.footnote.weight(.semibold)).multilineTextAlignment(.center).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                }
                 OnboardingButtonPair {
                     Button { asked = one; asksDecline = true } label: { OnboardingSecondaryLabel(title: tr("거절하기"), isBusy: busy == .refuse) }
                         .onboardingSecondaryButton()
@@ -270,8 +286,9 @@ struct ApplicationsView: View {
                         .confirmationDialog(tr("\((asked ?? one).other.name) 팀과의 약속에 동의할까요?"), isPresented: $asksAgree, titleVisibility: .visible, presenting: asked) { asked in
                             Button(tr("동의하기")) { agree(asked) }
                             Button(tr("취소"), role: .cancel) {}
-                        } message: { _ in
-                            Text(tr("네 명이 모두 동의하면 한 사람에 1만 원을 맡겨요. 만나면 전액 돌려받아요."))
+                        } message: { asked in
+                            // 카드의 큰 글자에는 끝나는 시각이 없다. 동의하기 바로 앞에서 정확한 때를 한 번 보여 준다.
+                            Text((asked.terms.whenText ?? "") + "\n" + tr("네 명이 모두 동의하면 한 사람에 10,000원을 맡겨요. 만나면 전액 돌려받아요."))
                         }
                 }
             } else {
@@ -335,12 +352,16 @@ struct ApplicationsView: View {
     }
 }
 
-/// 누가 동의했는지 한 줄로: 나, 팀원, 상대 팀(두 사람을 묶어서). 동의하면 빈 동그라미가 파란 체크로 채워진다.
+/// 누가 동의했는지: 상대 팀(두 사람을 묶어서), 나, 팀원. 새 느낌의 화면에서는 누가 남았는지를 말로 적고 얼굴을 늘어놓는다.
+/// 칸으로 그리면 누르는 단추로 보인다 (2026-12-31 사용자: "이 버튼들 뭔지 잘 모르겠음").
 struct ConsentLine: View {
     let mateName: String
     let mine: Bool
     let mate: Bool
     let theirs: Bool
+    var myPhoto: UIImage?
+    var matePhoto: UIImage?
+    var theirPhotos: [UIImage?] = [nil, nil]
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -348,27 +369,59 @@ struct ConsentLine: View {
 
     var body: some View {
         if let vibe {
-            // 네 칸이 아니라 세 칸이다: 상대 팀은 두 사람을 묶어서만 보인다. 동의하면 칸이 밝게 찬다.
-            HStack(spacing: VibePageMetrics.gap) {
-                seal(tr("나 (사람)"), mine, vibe)
-                seal(mateName, mate, vibe)
-                seal(tr("상대 팀"), theirs, vibe)
+            VStack(spacing: 13) {
+                Text(sentence).font(.headline).multilineTextAlignment(.center).contentTransition(.opacity)
+                HStack(alignment: .top, spacing: 0) {
+                    person(tr("상대 팀"), theirPhotos, theirs, vibe)
+                    person(tr("나 (사람)"), [myPhoto], mine, vibe)
+                    person(mateName, [matePhoto], mate, vibe)
+                }
             }
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .frame(maxWidth: .infinity)
             .animation(.smooth(duration: 0.7), value: [mine, mate, theirs])
         } else { plain }
     }
 
-    private func seal(_ name: String, _ isOn: Bool, _ tone: Tone) -> some View {
-        HStack(spacing: 6) {
-            if isOn { Image(systemName: "checkmark").font(.footnote.weight(.black)).transition(.opacity) }
-            Text(name).lineLimit(1).minimumScaleFactor(0.7)
+    /// 누가 남았는지 한 문장으로
+    private var sentence: String {
+        switch (theirs, mine, mate) {
+        case (true, true, true): tr("네 명이 모두 동의했어요")
+        case (true, false, false): tr("상대 팀은 동의했어요. 우리 둘만 남았어요.")
+        case (true, false, true): tr("이제 나만 동의하면 돼요.")
+        case (true, true, false): tr("이제 \(mateName) 님만 동의하면 돼요.")
+        case (false, true, true): tr("우리 둘은 동의했어요. 상대 팀만 남았어요.")
+        case (false, true, false): tr("\(mateName) 님과 상대 팀이 남았어요.")
+        case (false, false, true): tr("나와 상대 팀이 남았어요.")
+        case (false, false, false): tr("네 명이 모두 동의하면 만날 수 있어요.")
         }
-        .font(.subheadline.weight(.bold))
-        .foregroundStyle(isOn ? tone.deep : .white)
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: 52)
-        .background(isOn ? tone.ink : tone.well, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    /// 얼굴과 이름, 그 아래 답했는지. 아직이면 옅고, 동의하면 또렷해지며 체크가 붙는다.
+    private func person(_ name: String, _ photos: [UIImage?], _ isOn: Bool, _ tone: Tone) -> some View {
+        VStack(spacing: 5) {
+            HStack(spacing: -14) {
+                ForEach(photos.indices, id: \.self) { i in
+                    TeamFace(photo: photos[i], size: 46).overlay { Circle().stroke(tone.ground, lineWidth: 2.5) }
+                }
+            }
+            .opacity(isOn ? 1 : 0.5)
+            .overlay(alignment: .bottomTrailing) {
+                if isOn {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .black))
+                        .foregroundStyle(tone.deep)
+                        .frame(width: 21, height: 21)
+                        .background(tone.ink, in: Circle())
+                        .overlay { Circle().stroke(tone.ground, lineWidth: 2.5) }
+                        .offset(x: 5, y: 3)
+                        .transition(.opacity)
+                }
+            }
+            Text(name).font(.subheadline.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(isOn ? tr("동의했어요") : tr("아직이에요")).font(.caption.weight(.semibold)).foregroundStyle(isOn ? tone.ink : .white.opacity(0.82))
+        }
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isOn ? tr("\(name), 동의했어요") : tr("\(name), 아직 답하지 않았어요"))
     }
@@ -412,6 +465,7 @@ extension Date {
     /// 가까운 때를 말로: "오늘 오후 9:00", "내일 오후 3:00"
     var nearText: String {
         let formatter = DateFormatter()
+        formatter.locale = AppLanguage.shared.locale
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
         formatter.doesRelativeDateFormatting = true
@@ -432,8 +486,8 @@ struct AgreedView: View {
     var body: some View {
         TeamCardPage(title: tr("네 명이 모두\n동의했어요!"), team: application.other,
                      caption: [application.terms.whenText ?? "", application.terms.whereAndWhat].joined(separator: "\n"),
-                     status: tr("\(application.deadline.nearText)까지 네 명이 1만 원씩 맡기면 확정돼요"), warning: warning) {
-            OnboardingPrimaryButton(title: tr("1만 원 맡기기"), showsArrow: false, isBusy: isBusy, action: onPay)
+                     status: tr("\(application.deadline.nearText)까지 네 명이 10,000원씩 맡기면 확정돼요"), warning: warning) {
+            OnboardingPrimaryButton(title: tr("10,000원 맡기기"), showsArrow: false, isBusy: isBusy, action: onPay)
             Text(Self.note)
                 .font(.footnote.weight(.medium))
                 .multilineTextAlignment(.center)
@@ -478,6 +532,9 @@ struct TeamCardContent: View {
     var isOver = false
     /// 누가 동의했는지. 신청 현황 창에서만 안내 글 아래에 보인다.
     var consent: ConsentLine?
+    /// 새 느낌의 화면에서 신청을 물을 때: 두 사람의 사진 아래에 만나는 때를 큰 글자로 세운다. guide는 제목 아래 한 줄이다.
+    struct Asking { let terms: TeamPlan, guide: String }
+    var asking: Asking?
     /// 손가락으로 끌어 돌릴 수 있는지. 옆으로 넘겨 보는 동안에는 끈다: 끄는 손짓이 겹친다.
     var allowsTurning = true
     var bake: @MainActor (CandidateTeam) -> ProfileCardInfo = { CandidateArt.info(for: $0) }
@@ -497,15 +554,35 @@ struct TeamCardContent: View {
         if vibe == nil { plain } else { vivid }
     }
 
-    /// 새 느낌: 제목, 두 사람의 사진과 팀 이름, 누가 동의했는지, 언제 어디서. 한 화면을 꽉 채운다.
+    /// 새 느낌: 제목, 두 사람의 사진, 만나는 때. 한 화면을 꽉 채운다.
     private var vivid: some View {
         GeometryReader { proxy in
             let lines = caption.split(separator: "\n", maxSplits: 1).map(String.init)
             ScrollView {
                 VStack(spacing: 14) {
-                    VibeHeader(title: title.replacingOccurrences(of: "\n", with: " "), caption: warning ?? status ?? "", isWarning: warning != nil,
+                    VibeHeader(title: title.replacingOccurrences(of: "\n", with: " "), caption: warning ?? asking?.guide ?? status ?? "", isWarning: warning != nil,
                                minHeight: topRow > 0 ? 58 : 28, side: topRow > 0 ? 58 : 0)
                         .padding(.top, 6)
+                    if let asking, !team.members.isEmpty {
+                        VStack(spacing: 12) {
+                            TalkingPair(members: team.members).frame(minHeight: 200, maxHeight: .infinity).rise(0.25, distance: 84)
+                            VStack(spacing: 8) {
+                                // 시간이 바뀌면 바뀐 글자만 새로 들어온다.
+                                Letters(word: asking.terms.bigWhen, axis: .horizontal, isLive: true).frame(height: 96)
+                                // 같은 요일이 두 번 있을 수 있어서 날짜를 함께 적는다.
+                                Text([asking.terms.day?.formatted(.inApp.month().day()) ?? "", asking.terms.whereAndWhat].filter { !$0.isEmpty }.dotted())
+                                    .font(.headline)
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(2)
+                                    .minimumScaleFactor(0.8)
+                                    .frame(maxWidth: .infinity)
+                                    .rise(0.7)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel([asking.terms.whenText ?? "", asking.terms.whereAndWhat].joined(separator: ", "))
+                        }
+                        .animation(.smooth(duration: 0.6), value: asking.terms)
+                    } else {
                     VStack(spacing: VibePageMetrics.gap) {
                         if isLoading || team.members.isEmpty {
                             VibeTile { if isLoading { ProgressView().accessibilityLabel(tr("불러오는 중")) } else { Image("ReelLogoWhite").resizable().scaledToFit().frame(width: 120) } }
@@ -516,13 +593,15 @@ struct TeamCardContent: View {
                         if let consent { consent.rise(0.7) }
                         if let first = lines.first { TextTile(title: first, detail: lines.count > 1 ? lines[1] : "", symbol: "").rise(0.85) }
                     }
+                    }
                 }
                 .padding(.horizontal, VibePageMetrics.edge)
-                .padding(.bottom, 14)
+                .padding(.bottom, 18)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollBounceBehavior(onRefresh == nil ? .basedOnSize : .always)
             .scrollIndicators(.hidden)
+            .modifier(SoftEnds(top: 6, bottom: 18))
             .modifier(Refreshes(action: onRefresh))
         }
     }

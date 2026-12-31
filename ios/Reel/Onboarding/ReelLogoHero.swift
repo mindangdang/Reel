@@ -75,6 +75,8 @@ struct ReelMonoLogo: View {
 struct ReelLogoStroke: View, Animatable {
     var width: CGFloat
     var drawn: CGFloat
+    /// 있으면 흰 로고의 그늘을 회색 대신 이 바탕색으로 물들인다(첫 화면의 큰 로고).
+    var tone: Tone?
     @Environment(\.colorScheme) private var scheme
 
     var animatableData: CGFloat {
@@ -192,7 +194,7 @@ struct ReelLogoStroke: View, Animatable {
                 let shade = isWhole ? made.shade[index] : line.trimmedPath(from: from, to: to)
                 context.blendMode = .sourceAtop
                 for (thick, alpha) in Self.shadows {
-                    let color = GraphicsContext.Shading.color(.black.opacity(alpha))
+                    let color = GraphicsContext.Shading.color(tone?.glow.opacity(alpha * 5) ?? .black.opacity(alpha))
                     context.stroke(shade, with: color, style: StrokeStyle(lineWidth: thick * scale, lineCap: .butt, lineJoin: .round))
                     if let tipHead {
                         let radius = thick * scale / 2
@@ -205,7 +207,8 @@ struct ReelLogoStroke: View, Animatable {
                 // 명암을 굵은 것부터 한 겹씩, **몸통과 머리를 같은 겹에서 함께** 칠한다.
                 // 따로 칠하면 심하게 굽은 자리에서 한쪽의 어두운 가장자리가 다른 쪽의 밝은 가운데를 가로질러 실금이 보인다.
                 for (layer, (thick, white)) in shades.enumerated() {
-                    let color = GraphicsContext.Shading.color(Color(white: white))
+                    // 물들일 때는 로고 그림의 그늘(`ReelLogoShade`)과 같은 곡선을 쓴다.
+                    let color = GraphicsContext.Shading.color(tone?.lit(StartPoster.shade * pow(min(1, max(0, (247 - white * 255) / 40)), 1.7)) ?? Color(white: white))
                     // 가는 겹은 빛 쪽으로 민다.
                     let push = pushes[layer]
                     let piece = isWhole ? made.body[layer][index] : line.trimmedPath(from: max(from - Self.overlap(push: push), 0), to: to)

@@ -175,12 +175,12 @@ final class DemoOnboardingService: OnboardingService {
         try await wait(0.8)
     }
 
-    /// 시연: 호스트가 몇 초 뒤에 약속을 올린 것으로 본다. 사흘 뒤 저녁, 성동구.
+    /// 시연: 호스트가 몇 초 뒤에 약속을 올린 것으로 본다. 저녁, 성동구이고 날짜는 나에게 맡긴다. 월요일부터 수요일까지는 안 된다고 뺐다.
     func waitForHostPlan() async throws -> HostPlan {
         try await wait(5)
         try Task.checkCancellation()
-        let plan = TeamPlan(day: Calendar.current.date(byAdding: .day, value: 3, to: Calendar.current.startOfDay(for: .now)),
-                            activities: [.meal, .coffee], place: .area(name: "성동구", latitude: 37.5446, longitude: 127.0559))
+        var plan = TeamPlan(activities: [.meal, .coffee], place: .area(name: "성동구", latitude: 37.5446, longitude: 127.0559))
+        plan.openDays = plan.openable.filter { !(2...4).contains(Calendar.current.component(.weekday, from: $0)) }
         return HostPlan(team: TeamProfile(name: demo("지우네"), intro: demo("맛있는 거 먹으러 가요")), plan: plan)
     }
 

@@ -5,7 +5,7 @@ import Foundation
 /// 진짜 사람이 쓴 글이 아니라 앱이 넣어 둔 견본이라, 화면 언어와 맞지 않으면 어색하다. 출시 앱에는 들어가지 않는다.
 /// 이름은 큰 글자 칸에 다 들어가게 여섯 글자를 넘기지 않는다.
 func demo(_ text: String) -> String {
-    Locale.current.language.languageCode?.identifier == "ko" ? text : demoEnglish[text] ?? text
+    AppLanguage.shared.isKorean ? text : demoEnglish[text] ?? text
 }
 
 private let demoEnglish: [String: String] = [

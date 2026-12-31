@@ -28,7 +28,6 @@ struct FaceStepView: View {
             primary: primary,
             secondary: secondary,
             progress: model.progress(.face),
-            tone: phase == .verified ? .green : nil,
             back: VibeBack(isHidden: phase == .checking)
         ) {
             VStack(spacing: VibePageMetrics.gap) {
@@ -102,7 +101,7 @@ struct FaceStepView: View {
                 VibePhoto(image: candidate)
                     .overlay {
                         // 확인하는 동안 사진이 바탕색에 아주 옅게 잠겼다 떠오른다.
-                        RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous).fill((vibe ?? .rose).ground).opacity(phase == .checking ? (breath ? 0.42 : 0.12) : 0)
+                        RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous).fill((vibe ?? .red).ground).opacity(phase == .checking ? (breath ? 0.42 : 0.12) : 0)
                     }
                     .id(ObjectIdentifier(candidate))
                     .transition(.opacity)

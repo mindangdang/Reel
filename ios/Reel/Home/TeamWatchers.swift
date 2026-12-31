@@ -18,7 +18,7 @@ struct TeamWatchers: View {
         return store.slots
     }
     /// 보고 있지 않은 팀들
-    private var slots: [TeamSlot] { all.filter { $0.id != store.activeID || store.tab != .team } }
+    private var slots: [TeamSlot] { all.filter { $0.id != store.activeID || store.isExploring } }
 
     var body: some View {
         ZStack {

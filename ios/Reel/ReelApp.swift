@@ -70,10 +70,12 @@ private struct StandardReelRoot: View {
             // `-homestates YES`: 팀 자리가 가질 수 있는 상태를 모두 늘어놓는다. `-homepage N`: N번째 자리(0부터)를 보던 것으로 연다.
             if UserDefaults.standard.bool(forKey: "homestates") { store.loadDemoStates() }
             if UserDefaults.standard.object(forKey: "homepage") == nil { store.openFirstTeam() } else { store.active = UserDefaults.standard.integer(forKey: "homepage") }
-            // `-me YES`: 내 정보를 연 채로, `-explore YES`: 탐색 탭으로 연다.
+            // `-me YES`: 내 정보를 연 채로, `-explore YES`: 둘러보기를 연 채로 시작한다.
             store.showsMe = UserDefaults.standard.bool(forKey: "me")
-            if UserDefaults.standard.bool(forKey: "explore") { store.tab = .explore }
+            if UserDefaults.standard.bool(forKey: "explore") { store.isExploring = true }
         }
+        // 확인용: `-tutorial YES`는 가입 뒤의 사용법 안내부터 보인다. `-tutorialpage 4`면 다섯째 장부터다.
+        if UserDefaults.standard.bool(forKey: "tutorial") { (store.phase, store.showsGuide) = (.main, true) }
         #endif
         let onboarding = OnboardingModel()
         // Demo draft can contain synthetic verification results. Release
@@ -85,19 +87,34 @@ private struct StandardReelRoot: View {
         _onboarding = State(initialValue: onboarding)
     }
 
+    private var firstGuide: GuideView.Step {
+        #if DEBUG
+        return GuideView.Step(rawValue: UserDefaults.standard.integer(forKey: "tutorialpage")) ?? .team
+        #else
+        return .team
+        #endif
+    }
+
     var body: some View {
         ZStack {
             switch store.phase {
             case .welcome: OnboardingStartView().transition(.opacity)
             case .signup: OnboardingFlowView().transition(.opacity)
-            case .main: MainView(showsCurtain: !store.didSeeCurtain).transition(.opacity)
+            case .main:
+                if store.showsGuide {
+                    GuideView(first: firstGuide) { store.showsGuide = false }.transition(.opacity)
+                } else {
+                    MainView(showsCurtain: !store.didSeeCurtain).transition(.opacity)
+                }
             }
         }
         .animation(.easeInOut(duration: 0.34), value: store.phase)
+        .animation(.easeInOut(duration: 0.34), value: store.showsGuide)
         // 친구가 보낸 초대 링크로 앱이 열렸을 때 (가입 전일 때만)
         .onOpenURL { if store.phase == .welcome { onboarding.openInvite($0) } }
         .environment(onboarding)
         .environment(store)
+        .environment(\.locale, AppLanguage.shared.locale)
         .tint(.primary)
         #if DEBUG
         .task { await ScreenSnapshot.saveIfAsked() }

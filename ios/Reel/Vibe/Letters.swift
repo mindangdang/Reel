@@ -25,6 +25,14 @@ struct Glyph {
         made[text] = .some(glyph)
         return glyph
     }
+    /// 곧 보여 줄 말의 글자를 뒤에서 미리 만들어 둔다. 넘기는 도중에 만들면 화면이 멈칫한다.
+    @MainActor static func prepare(_ words: [String]) async {
+        for letter in Set(words.joined().map(String.init)) where letter != " " && made[letter] == nil {
+            let glyph = await Task.detached(priority: .userInitiated) { Glyph(letter) }.value
+            if Task.isCancelled { return }
+            made[letter] = .some(glyph)
+        }
+    }
 
     init?(_ s: String) {
         let isDigit = s.allSatisfy(\.isNumber)
@@ -97,6 +105,10 @@ struct Glyph {
         }
         return Path(bold)
     }
+
+    /// 늘이지 않는 보통 크기의 글자(`SoftLine`)를 같은 방법으로 둥글린다. 모양은 `shape` 칸 안에 놓아서 준다.
+    /// 굵기는 SF Pro Rounded의 Heavy에 맞춰 조금만 더한다. 한글 글꼴은 Bold가 가장 굵다.
+    static func softened(_ path: CGPath) -> Path { soft(path, fat: 1.2) }
 
     /// 그림 한 점이 글자 칸의 1/4이다. 둘레에 빈 점을 둬서 테두리가 늘 이어진다.
     private static let fine = 4, pad = 2
@@ -297,6 +309,8 @@ struct Letters: View {
     var isLive = false
     /// 들어오는 움직임 없이 처음부터 제자리에 있다(앞 화면의 같은 글자를 이어받을 때).
     var isStill = false
+    /// 가로로 선 글자가 들어오기 시작하는 때(Rise.at). 여러 줄이 이어서 들어올 때 뒤의 줄을 늦춘다.
+    var from = 0.2
     @Environment(\.vibe) private var vibe
 
     var body: some View {
@@ -310,7 +324,7 @@ struct Letters: View {
                     BigLetter(text: cells[i], fills: isNatural)
                         .foregroundStyle((i < isClear.count && !isClear[i] ? vibe?.mist : vibe?.ink) ?? .primary)
                         .frame(width: frames[i].width, height: frames[i].height)
-                        .modifier(Rise(at: isLive ? 0 : axis == .vertical ? Double(frames[i].midY / max(proxy.size.height, 1)) : 0.2 + 0.3 * Double(i), distance: isLive ? 26 : 72, isQuick: isLive, isStill: isStill))
+                        .modifier(Rise(at: isLive ? 0 : axis == .vertical ? Double(frames[i].midY / max(proxy.size.height, 1)) : from + 0.3 * Double(i), distance: isLive ? 26 : 72, isQuick: isLive, isStill: isStill))
                         .offset(x: frames[i].minX, y: frames[i].minY)
                         .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.16))))
                 }
@@ -338,7 +352,13 @@ struct Letters: View {
 // MARK: 등장
 
 private struct RiseWayKey: EnvironmentKey { static let defaultValue: CGFloat = 1 }
+private struct SkipsRiseKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
+    /// 미끄러져 들어오는 움직임 없이 처음부터 제자리에 그린다.
+    var skipsRise: Bool {
+        get { self[SkipsRiseKey.self] }
+        set { self[SkipsRiseKey.self] = newValue }
+    }
     /// 앞으로 갈 때는 아래에서 올라오고(1), 뒤로 갈 때는 위에서 내려온다(-1).
     var riseWay: CGFloat {
         get { self[RiseWayKey.self] }
@@ -355,10 +375,11 @@ struct Rise: ViewModifier {
     var isStill = false
     @Environment(\.accessibilityReduceMotion) private var calm
     @Environment(\.riseWay) private var way
+    @Environment(\.skipsRise) private var skips
     @State private var didArrive = false
 
     func body(content: Content) -> some View {
-        let isIn = didArrive || isStill
+        let isIn = didArrive || isStill || skips
         // 뒤로 갈 때는 아래에 있는 것이 먼저 내려온다.
         let wait = isQuick ? 0 : 0.06 + 0.26 * (way > 0 ? at : 1 - at)
         content

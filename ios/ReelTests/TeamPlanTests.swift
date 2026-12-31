@@ -20,6 +20,91 @@ final class TeamPlanTests: XCTestCase {
         XCTAssertEqual(TeamPlan.starts(on: days[1]), TeamPlan.times)
     }
 
+    // MARK: 날짜 넘기기 (의견 물어보기)
+
+    /// 방장이 날짜를 넘기면 날은 비고, 시간대만 우리가 정한다.
+    func testAskedDaysReplaceTheDay() {
+        let days = TeamPlan.choices()
+        var plan = TeamPlan(day: days[3], start: 18 * 60, length: 180)
+        XCTAssertFalse(plan.asksDay)
+        (plan.day, plan.openDays) = (nil, [days[2], days[5]])
+        XCTAssertTrue(plan.asksDay && plan.hasWhen)
+        XCTAssertFalse(plan.hasStarted, "고를 날이 남아 있으면 지난 약속이 아니다")
+        XCTAssertEqual(plan.daysLeft, [days[2], days[5]], "이른 날부터 보여 준다")
+        XCTAssertNotNil(plan.timeText, "날짜를 넘겨도 시간대는 보인다")
+        let picked = plan.on(days[5])
+        XCTAssertEqual(picked.day, days[5])
+        XCTAssertFalse(picked.asksDay, "날을 고르면 여느 약속과 같다")
+        XCTAssertEqual(picked.start, 18 * 60)
+    }
+
+    /// 지난 날은 고를 수 없고, 고를 날이 남지 않으면 지난 약속이다.
+    func testAskedDaysDropThePast() throws {
+        let days = TeamPlan.choices(), past = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: days[0]))
+        var plan = TeamPlan(start: 18 * 60, length: 180)
+        plan.openDays = [past]
+        XCTAssertTrue(plan.hasStarted)
+        plan.openDays = [past, days[4]]
+        plan.settle()
+        XCTAssertEqual(plan.openDays, [days[4]])
+        XCTAssertFalse(plan.hasStarted)
+    }
+
+    /// 날짜를 맡은 팀원은 맡긴 날 가운데 하루로만 정할 수 있고, 다른 것은 바꿀 수 없다.
+    func testMatePicksOneOfTheOpenDays() {
+        let days = TeamPlan.choices()
+        let place = MeetingPlace.area(name: "성동구", latitude: nil, longitude: nil)
+        var plan = TeamPlan(start: 18 * 60, length: 180, activities: [.meal], place: place)
+        plan.openDays = [days[2], days[5]]
+        XCTAssertTrue(plan.matches(plan.on(days[5])))
+        XCTAssertFalse(plan.matches(plan.on(days[4])), "방장이 뺀 날은 고를 수 없다")
+        XCTAssertFalse(plan.matches(plan), "고르지 않으면 정해진 것이 아니다")
+        var later = plan.on(days[5])
+        later.start = 19 * 60
+        XCTAssertFalse(plan.matches(later), "시간은 방장이 정한 그대로다")
+
+        // 고른 뒤에도 공개하기 전까지는 다시 고를 수 있게 맡긴 날들이 남아 있다.
+        plan.day = days[2]
+        XCTAssertFalse(plan.asksDay)
+        XCTAssertTrue(plan.matches(plan.on(days[2])))
+        XCTAssertFalse(plan.matches(plan.on(days[5])))
+    }
+
+    /// 날짜를 맡긴 약속은 다른 팀의 약속과 견줄 수 없다. 팀원이 고른 뒤에 공개된다.
+    func testAskedPlanWaitsForTheMate() throws {
+        let days = TeamPlan.choices()
+        let place = MeetingPlace.area(name: "성동구", latitude: nil, longitude: nil)
+        let other = TeamPlan(day: days[5], start: 18 * 60, length: 180, activities: [.meal], place: place)
+        var plan = TeamPlan(start: 18 * 60, length: 180, activities: [.meal], place: place)
+        plan.openDays = [days[2], days[5]]
+        XCTAssertNil(plan.overlap(with: other))
+
+        let store = AppStore(), id = store.activeID
+        store.edit(slot: id) { slot in
+            slot.inviter = User(id: "friend", name: "지우", age: 24, gender: .other, colorIndex: 6)
+            slot.team = TeamProfile(name: "하늘지우")
+        }
+        store.post(plan, of: id)
+        store.publish(plan.on(days[4]), of: id)
+        XCTAssertEqual(store.slot(id)?.approval, .waitsForMate, "맡기지 않은 날로는 공개되지 않는다")
+        store.publish(plan.on(days[5]), of: id)
+        let posted = try XCTUnwrap(store.slot(id))
+        XCTAssertEqual(posted.approval, .published)
+        XCTAssertEqual(posted.plan, plan.on(days[5]))
+        XCTAssertNotNil(posted.plan?.overlap(with: other))
+    }
+
+    /// 날짜를 맡은 팀원은 날부터 고르고, 고르면 약속을 확인하는 화면으로 간다.
+    func testMateSeesTheDayQuestionFirst() {
+        let days = TeamPlan.choices()
+        var plan = TeamPlan(start: 18 * 60, length: 180, activities: [.meal], place: .anywhere)
+        plan.openDays = [days[2], days[5]]
+        var slot = TeamSlot(inviter: User(id: "friend", name: "지우", age: 24, gender: .other, colorIndex: 6), isHost: false, plan: plan, approval: .needsMe)
+        XCTAssertEqual(slot.stage, .picks)
+        slot.plan?.day = days[5]
+        XCTAssertEqual(slot.stage, .review)
+    }
+
     func testPlanEndsAfterItsLength() throws {
         let day = TeamPlan.choices()[3]
         let plan = TeamPlan(day: day, start: 23 * 60, length: 120)

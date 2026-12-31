@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 
 /// 우리나라의 구·시·군 이름. 끝 글자만 보면 "홍대입구"와 "동탄신도시"도 구·시로 보여서, 약속에 적은 이름은 이 목록과 맞춰 본다.
@@ -26,7 +27,7 @@ enum Districts {
 
 /// 저장하는 값, 서버에 보내는 값, 지도에서 찾는 이름은 늘 한국어다("마포구"). 다른 나라 말 화면에서 보여 줄 때만 로마자로 적는다("Mapo-gu").
 extension Districts {
-    static var usesKorean: Bool { Locale.current.language.languageCode?.identifier == "ko" }
+    static var usesKorean: Bool { AppLanguage.shared.isKorean }
 
     /// 화면에 보이는 이름. 표에 없는 곳은 한국어 이름 그대로 둔다.
     static func shown(_ name: String) -> String { usesKorean ? name : roman(name) ?? name }
@@ -97,5 +98,26 @@ extension Districts {
         "함안군": "Haman-gun", "창녕군": "Changnyeong-gun", "남해군": "Namhae-gun", "하동군": "Hadong-gun", "산청군": "Sancheong-gun", "함양군": "Hamyang-gun",
         "거창군": "Geochang-gun", "합천군": "Hapcheon-gun", "의창구": "Uichang-gu", "성산구": "Seongsan-gu", "마산합포구": "Masanhappo-gu", "마산회원구": "Masanhoewon-gu",
         "진해구": "Jinhae-gu", "제주시": "Jeju-si", "서귀포시": "Seogwipo-si"
+    ]
+}
+
+// MARK: - 서울의 구가 있는 자리
+
+/// 지도에 묻지 않고도 바로 보여 줄 수 있게, 구의 한가운데쯤 되는 자리를 적어 둔다. 지도에 이름을 적고 보여 주는 데만 쓴다.
+extension Districts {
+    static let seoulCenter = CLLocationCoordinate2D(latitude: 37.5535, longitude: 126.9810)
+
+    static func spot(_ name: String) -> CLLocationCoordinate2D? {
+        spots[name].map { CLLocationCoordinate2D(latitude: $0.0, longitude: $0.1) }
+    }
+
+    private static let spots: [String: (Double, Double)] = [
+        "종로구": (37.5950, 126.9770), "중구": (37.5600, 126.9960), "용산구": (37.5310, 126.9800), "성동구": (37.5510, 127.0410),
+        "광진구": (37.5460, 127.0860), "동대문구": (37.5820, 127.0550), "중랑구": (37.5980, 127.0930), "성북구": (37.6060, 127.0180),
+        "강북구": (37.6440, 127.0110), "도봉구": (37.6690, 127.0320), "노원구": (37.6520, 127.0750), "은평구": (37.6190, 126.9270),
+        "서대문구": (37.5780, 126.9390), "마포구": (37.5600, 126.9080), "양천구": (37.5250, 126.8550), "강서구": (37.5610, 126.8230),
+        "구로구": (37.4940, 126.8560), "금천구": (37.4600, 126.9010), "영등포구": (37.5220, 126.9100), "동작구": (37.4990, 126.9510),
+        "관악구": (37.4670, 126.9450), "서초구": (37.4730, 127.0310), "강남구": (37.4970, 127.0630), "송파구": (37.5050, 127.1150),
+        "강동구": (37.5500, 127.1470)
     ]
 }
