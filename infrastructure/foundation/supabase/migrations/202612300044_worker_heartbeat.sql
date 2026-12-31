@@ -49,8 +49,8 @@ alter table reel_private.worker_heartbeat enable row level security;
 -- a status enum, and bounded integer counts. Anything else (ids,
 -- payloads, free text) is rejected so heartbeat storage can never
 -- become a side channel for personal or financial data.
--- account_restriction_expiry is the reserved B3 (OD-S4-07) stage
--- name; no stage runs under it until B3 merges and B4 wires it.
+-- account_restriction_expiry is the B3 (OD-S4-07) timed-restriction
+-- expiry stage wired into the lifecycle driver.
 create function reel_private.worker_stages_valid(p_stages jsonb)
 returns boolean language plpgsql immutable set search_path = '' as $$
 declare

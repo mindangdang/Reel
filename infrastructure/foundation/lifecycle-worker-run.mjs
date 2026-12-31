@@ -62,10 +62,10 @@ async function tick() {
     }
   }
   // Stage registry, executed sequentially with per-stage failure
-  // isolation. B3 seam (OD-S4-07): the timed account-restriction
-  // expiry stage slots in here as 'account_restriction_expiry' once
-  // B3's domain contract merges; until then no stage runs under
-  // that name and nothing is reported for it.
+  // isolation. The account-restriction expiry stage (OD-S4-07)
+  // runs before backlog so the reported areas reflect this tick's
+  // lifts; the RPC is idempotent and exactly-once under concurrent
+  // ticks, and indefinite restrictions are never due.
   const registry = [
     ['reservation', async () => {
       const run = await runReservationWorkerOnce(reservation, {
@@ -103,6 +103,14 @@ async function tick() {
         },
       };
       return runRefundWorkerOnce(port, provider, {limit, leaseSeconds, workerId, deadlineMs});
+    }],
+    ['account_restriction_expiry', async () => {
+      const {expired} = await rpc('account_restriction_expire_due',
+        {p_limit: limit});
+      if (!Number.isInteger(expired) || expired < 0 || expired > limit) {
+        throw new Error('INVALID_EXPIRY_RESULT');
+      }
+      return {expired};
     }],
     ['backlog', async () => {
       const {reservations, meetings, groups, reunionMeetings, refunds,

@@ -16,10 +16,12 @@
 -- (created_at, consent_complete_at, acquired_at, received_at or
 -- updated_at as noted per area in the foundation README).
 --
--- accountRestrictionExpiry is the B3 (OD-S4-07) seam: B3 owns the
--- timed-restriction domain contract, so until it merges this area
--- reports available=false with null counts instead of assuming a
--- schema or fabricating zeros. B4 wires the real query after merge.
+-- accountRestrictionExpiry (OD-S4-07): waiting counts active
+-- fixed-term restrictions not yet due, overdue counts active
+-- restrictions whose expiry has passed and which the lifecycle
+-- stage has not lifted yet. Indefinite restrictions are never due
+-- and are excluded. Overdue age is measured from expires_at;
+-- waiting age from restricted_at.
 create function reel_private.worker_backlog_areas()
 returns jsonb language plpgsql stable security definer
 set search_path = '' as $$
@@ -266,12 +268,19 @@ begin
           v_now - min(received_at)))::bigint
         from reel_private.provider_event_inbox where status = 'received'),
       'oldestOverdueAgeSeconds', null),
-    'accountRestrictionExpiry', jsonb_build_object(
-      'available', false,
-      'waiting', null,
-      'overdue', null,
-      'oldestWaitingAgeSeconds', null,
-      'oldestOverdueAgeSeconds', null)
+    'accountRestrictionExpiry', (
+      select jsonb_build_object(
+        'available', true,
+        'waiting', count(*) filter (where expires_at > v_now),
+        'overdue', count(*) filter (where expires_at <= v_now),
+        'oldestWaitingAgeSeconds', floor(extract(epoch from
+          v_now - min(restricted_at) filter (
+            where expires_at > v_now)))::bigint,
+        'oldestOverdueAgeSeconds', floor(extract(epoch from
+          v_now - min(expires_at) filter (
+            where expires_at <= v_now)))::bigint)
+      from reel_private.account_restriction
+      where state = 'active' and expires_at is not null)
   ) into v_areas;
   return v_areas;
 end $$;

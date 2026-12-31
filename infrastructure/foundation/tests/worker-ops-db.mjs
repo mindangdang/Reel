@@ -3,7 +3,7 @@
 // disposable Foundation DB after operations-db; shared queues are
 // asserted by delta, heartbeat instances use unique ids.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFile, execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {pgDiagnostic} from './pg-diagnostic.mjs';
 
@@ -141,8 +141,9 @@ for (const area of ['reservation', 'payment', 'meeting', 'groupRetention',
     'reportReview', 'providerEvents', 'accountRestrictionExpiry']) {
   assert.ok(area in before.areas, area);
 }
-assert.equal(before.areas.accountRestrictionExpiry.available, false);
-assert.equal(before.areas.accountRestrictionExpiry.waiting, null);
+assert.equal(before.areas.accountRestrictionExpiry.available, true);
+assert.equal(typeof before.areas.accountRestrictionExpiry.waiting, 'number');
+assert.equal(typeof before.areas.accountRestrictionExpiry.overdue, 'number');
 assert.equal(before.areas.reportReview.overdue, null);
 assert.equal(before.areas.reconciliation.overdue, null);
 
@@ -226,7 +227,7 @@ try {
   assert.equal(mine.lastOutcome, 'partial_failure');
   assert.deepEqual(mine.failures, ['meeting']);
   assert.ok(mine.successAgeSeconds >= 0);
-  assert.equal(dto.backlog.areas.accountRestrictionExpiry.available, false);
+  assert.equal(dto.backlog.areas.accountRestrictionExpiry.available, true);
   // A second instance that began but never finished (hung or killed
   // mid-tick) shows as running beside the finished instance, and
   // the kind state reflects it.
@@ -263,3 +264,91 @@ try {
     where role_name='ops_readonly' and action='worker.backlog'`);
 }
 console.log('PASS S4-B4 ops status: proof, ops_readonly gate, DTO, no audit');
+
+// B3-B4 integration (OD-S4-07): the lifecycle expiry stage calls
+// account_restriction_expire_due as service_role. Drain any due
+// restrictions left by earlier suites so counts below are exact.
+json(asService('select public.account_restriction_expire_due(500)'));
+const expiryBefore = backlog().areas.accountRestrictionExpiry;
+const dueAccount = id(), futureAccount = id(), indefiniteAccount = id();
+const dueRestriction = id(), futureRestriction = id(),
+  indefiniteRestriction = id();
+sql(`insert into reel_private.account_guard(principal_id)
+       values ('${dueAccount}'), ('${futureAccount}'),
+              ('${indefiniteAccount}');
+  insert into reel_private.user_account(id, registration_complete,
+      account_state)
+    values ('${dueAccount}', true, 'restricted'),
+           ('${futureAccount}', true, 'restricted'),
+           ('${indefiniteAccount}', true, 'restricted');
+  insert into reel_private.account_restriction(id, account_id,
+      reason_code, restricted_by_operator_id, restricted_at, expires_at)
+    values ('${dueRestriction}', '${dueAccount}', 'spam',
+            '${reader.actor}', now() - interval '2 hours',
+            now() - interval '1 hour'),
+           ('${futureRestriction}', '${futureAccount}', 'spam',
+            '${reader.actor}', now() - interval '2 hours',
+            now() + interval '1 day'),
+           ('${indefiniteRestriction}', '${indefiniteAccount}', 'spam',
+            '${reader.actor}', now() - interval '2 hours', null)`);
+const expirySeeded = backlog().areas.accountRestrictionExpiry;
+assert.equal(expirySeeded.waiting, expiryBefore.waiting + 1);
+assert.equal(expirySeeded.overdue, expiryBefore.overdue + 1);
+assert.ok(expirySeeded.oldestOverdueAgeSeconds >= 3600);
+// Batch limit contract and machine-only ACL.
+code(asService('select public.account_restriction_expire_due(0)'), 'PT422');
+code(asService('select public.account_restriction_expire_due(501)'), 'PT422');
+assert.equal(sql(`select has_function_privilege('service_role',
+    'public.account_restriction_expire_due(integer)', 'execute')
+  and not has_function_privilege('authenticated',
+    'public.account_restriction_expire_due(integer)', 'execute')
+  and not has_function_privilege('anon',
+    'public.account_restriction_expire_due(integer)', 'execute')`), 't');
+// Concurrent ticks lift the due restriction exactly once in total.
+const expireOnce = () => new Promise((resolve, reject) => {
+  const child = execFile('psql', args, options,
+    (error, stdout) => error
+      ? reject(new Error(pgDiagnostic('transaction', error.stderr, error.code)))
+      : resolve(JSON.parse(stdout.trim()).data.expired));
+  child.stdin.end(
+    asService('select public.account_restriction_expire_due(20)') + ';');
+});
+const concurrent = await Promise.all([expireOnce(), expireOnce()]);
+assert.equal(concurrent[0] + concurrent[1], 1);
+assert.equal(sql(`select state || '|' || lift_kind || '|' ||
+    lift_reason_code || '|' || (lifted_by_operator_id is null)
+  from reel_private.account_restriction where id='${dueRestriction}'`),
+  'lifted|expiry|restriction_expired|true');
+assert.equal(sql(`select account_state from reel_private.user_account
+  where id='${dueAccount}'`), 'normal');
+assert.equal(sql(`select count(*) from reel_private.audit_log
+  where action='account.lift' and target_id='${dueAccount}'
+    and reason_code='restriction_expired'
+    and role_at_action='system_worker'`), '1');
+// Future fixed-term and indefinite restrictions stay restricted.
+assert.equal(sql(`select count(*) from reel_private.account_restriction
+  where id in ('${futureRestriction}', '${indefiniteRestriction}')
+    and state='active'`), '2');
+assert.equal(sql(`select count(*) from reel_private.user_account
+  where id in ('${futureAccount}', '${indefiniteAccount}')
+    and account_state='restricted'`), '2');
+// Idempotent replay: nothing left due, no second audit row.
+assert.equal(json(asService(
+  'select public.account_restriction_expire_due(20)')).data.expired, 0);
+assert.equal(sql(`select count(*) from reel_private.audit_log
+  where action='account.lift' and target_id='${dueAccount}'
+    and reason_code='restriction_expired'`), '1');
+const expiryAfter = backlog().areas.accountRestrictionExpiry;
+assert.equal(expiryAfter.overdue, expiryBefore.overdue);
+assert.equal(expiryAfter.waiting, expiryBefore.waiting + 1);
+// Heartbeat accepts the wired stage name with aggregate counts only.
+const expiryInstance = 'lifecycle-expiry-' + id().slice(0, 8);
+const expiryRun = id();
+json(asService(`select public.worker_heartbeat_begin(
+  'lifecycle','${expiryInstance}','${expiryRun}')`));
+assert.equal(json(asService(
+  `select public.worker_heartbeat_finish('lifecycle',
+     '${expiryInstance}', '${expiryRun}', 'succeeded',
+     '{"account_restriction_expiry":{"status":"succeeded","counts":{"expired":1}}}'::jsonb,
+     1200)`)).data.recorded, true);
+console.log('PASS S4-B4 B3 integration: expiry exactly-once, backlog, heartbeat stage');
