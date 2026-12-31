@@ -226,6 +226,20 @@ upgrade-sprint4-b3`는 .040의 기존 신고 행 보존과 기본 비활성 권�
 검사하고, `local.sh test`의 `safety-ops-db.mjs`가 심사·제한·만료·
 동시성·감사 원자성을 검증한다.
 
+## S4-B4 Worker 운영 관찰 (.044~.046) — 콘솔 연동 계약
+
+기존 lifecycle/reservation Worker의 도메인 처리, cadence(30초/최대 60초), lease, timeout, 멱등 계약은 바꾸지 않는다. stdout 구조화 로그도 유지하고 `instanceId`·`heartbeatRecorded`만 추가한다.
+
+**Heartbeat (.044)** — 드라이버가 tick마다 service-role 전용 `worker_heartbeat_begin(kind, instance_id, run_id)` → 단계 실행 → `worker_heartbeat_finish(...)`를 호출한다. `(worker_kind, instance_id)`당 최신 상태 1행: 마지막 시작·종료, 마지막 성공, 단계별 `{status, counts}`(status는 `succeeded|failed|timed_out|busy|deferred`), 실패 단계 목록, 소요시간. begin이 이전 실행을 supersede하고 finish는 현재 `run_id`일 때만 반영되므로 늦게 도착한 옛 실행 결과는 `recorded=false`로 fence된다. 같은 finish 재전송은 멱등하다. 단계 payload는 알려진 단계명·상태·상한 있는 정수 count만 허용해 개인정보·금융 payload가 들어갈 수 없다. 기록은 fail-open이다: heartbeat 실패가 예약·Meeting·Group·환불 결과나 exit code를 바꾸지 않고, 자체 2초 deadline으로 단계 예산을 잠식하지 않는다. 호스팅 프로세스는 `REEL_WORKER_INSTANCE_ID`(lifecycle) 또는 `--worker-id`(reservation)로 재시작에도 같은 instance id를 유지해야 한다. 실행 이력 테이블은 두지 않았다 — 보존 기간은 Owner Decision이며, 그 전까지 ephemeral instance 행은 누적된다.
+
+**Backlog (.045)** — `lifecycle_worker_backlog()`의 기존 .033 키와 의미는 그대로이고 `areas`·`generatedAt`가 추가된다. 영역별 `waiting`/`overdue` 건수와 `oldestWaitingAgeSeconds`/`oldestOverdueAgeSeconds`를 제공한다. overdue는 기존 계약에 이미 있는 기한(동의·대기 상한, 결제 기한, Meeting 종료, 유지 투표·재만남 기한, 환불 lease 만료, 정산 심사 기한)이 지난 경우만 센다. 승인된 기한이 없는 큐(신고 심사, 금융 대사, 환불 미확정·영구 실패, 미처리 provider 이벤트)는 `overdue=null`이고 oldest age가 신호다 — SLA 수치를 임의로 만들지 않는다. 대기 age 기준은 영역별 진입 시각(생성, 동의 완료, 예약 획득, 수신, 상태 변경)이고 overdue age 기준은 놓친 기한이다. Group 합성 due 집합(`group_work_due`)은 단일 기한이 없어 `dueTotal`로 병기한다. 집계만 반환하며 계정·결제·provider 식별자와 payload는 포함하지 않는다.
+
+**운영자 조회 (.046)** — 서버 전용 `workerStatus(config, token)`가 B1과 같은 proof 흐름으로 `ops_worker_status`를 호출한다. 요청은 `{action:"worker.backlog", operation:"status"}`뿐이다. 응답은 `{generatedAt, workers[], backlog:{areas}}`이며 workers는 kind별 `state`(`never_run|running|finished`), 기존 cadence 계약값, 최신 시작·종료·성공 시각과 age, instance별 최신 상태(최대 20개)를 담는다. 신선도 임계값은 넣지 않았다 — age와 cadence를 보고 콘솔·경보가 판단한다. 마스킹된 목록 조회라 감사 행을 쓰지 않는다(제안 §2.6). 오류는 `FORBIDDEN`(403, proof·역할·권한), `VALIDATION_FAILED`(422, 요청 형식), `OPERATOR_TRANSPORT_FAILED`, `OPERATOR_QUERY_FAILED`다. `ops_readonly`의 `worker.backlog` 권한 행은 시드하지 않으므로 활성화는 Owner Decision이다. Worker 실행·claim RPC는 운영자에게 전달하지 않는다.
+
+**B3 연결 (OD-S4-07)** — lifecycle Worker가 tick마다 backlog 단계 전에 service role로 `account_restriction_expire_due(p_limit=20)`를 `account_restriction_expiry` 단계로 호출한다. 멱등하고 동시 tick에도 만료 제한은 정확히 한 번만 해제되며, 이력·감사(`system_worker`)는 B3 계약대로 같은 트랜잭션에 남고 inbox 재앵커링·capability 복원은 B3 내부 동작이다. 무기한 제한은 만료 대상이 아니다. 단계 결과는 heartbeat에 `{expired}` 집계만 기록한다. backlog `accountRestrictionExpiry` 영역은 `available:true`와 실제 값을 제공한다: `waiting`은 아직 기한이 오지 않은 활성 기간제 제한, `overdue`는 기한이 지났으나 아직 해제되지 않은 활성 제한이며, 무기한 제한은 제외한다. waiting age 기준은 `restricted_at`, overdue age 기준은 `expires_at`이다.
+
+**Owner Decision으로 남긴 것** — 실제 Worker 호스팅·스케줄러 등록, 키 보관·교체, 장애 경보 임계값·수신자, heartbeat/이력 보존 기간, 장기 장애 대응 절차, `worker.backlog` 권한 활성화. `local.sh upgrade-sprint4-b4`는 .043에서 .044~.046 전진 업그레이드를 확인하고, `upgrade-sprint4-b3`는 .040에서 최신까지의 전진 업그레이드를 확인한다.
+
 ## Reservation worker
 
 Sprint 1 expiry/promotion materialization is driven by
