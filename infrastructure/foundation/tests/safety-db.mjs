@@ -434,7 +434,7 @@ const insertBlockRow = (a, b) => sql(
 const reportExpr = (target, reason, context, statement, k) =>
   `public.safety_report_submit(${uuidLiteral(target.id ?? target)},` +
   `${lit(reason)},${jsonLit(context)},${lit(statement)},${uuidLiteral(k)})`;
-const report = (actor, target, reason = 'harassment', context = null,
+const report = (actor, target, reason = 'rude', context = null,
   statement = null, k = key()) =>
   attemptData(actor, reportExpr(target, reason, context, statement, k)).report;
 const reportError = (actor, target, reason, context, statement,
@@ -646,7 +646,7 @@ await check('self, null, nonexistent and capability boundaries', () => {
     assert.deepEqual(safetyTargets(R), [{
       teamId: team.teamId, partnerUserRef: B.id,
       partnerNickname: B.nickname}]);
-    assert.equal(report(R, B, 'harassment', {team_id: team.teamId}).state,
+    assert.equal(report(R, B, 'rude', {team_id: team.teamId}).state,
       'submitted');
     assert.equal(block(R, B).state, 'blocked');
     assert.equal(teamRow(team.teamId).state, 'disbanded');
@@ -663,7 +663,7 @@ await check('self, null, nonexistent and capability boundaries', () => {
   setAccountState(D, 'deletion_pending');
   blockError(D, B, 'PT403', 'ACCOUNT_RESTRICTED');
   unblockError(D, B, 'PT403', 'ACCOUNT_RESTRICTED');
-  reportError(D, B, 'harassment', null, null,
+  reportError(D, B, 'rude', null, null,
     'PT403', 'ACCOUNT_RESTRICTED');
   attemptError(D, 'public.safety_blocks_reports()',
     'PT403', 'ACCOUNT_RESTRICTED');
@@ -696,7 +696,7 @@ await check('self, null, nonexistent and capability boundaries', () => {
   sql(`update reel_private.user_account set registration_complete=true
     where id=$1::uuid`, [incompleteMember.id]);
   leave(incompleteMember, incompleteTeam.teamId);
-  reportError(incomplete, B, 'harassment', null, null,
+  reportError(incomplete, B, 'rude', null, null,
     'PT403', 'REGISTRATION_INCOMPLETE');
   attemptError(incomplete, 'public.safety_blocks_reports()',
     'PT403', 'REGISTRATION_INCOMPLETE');
@@ -708,7 +708,7 @@ await check('self, null, nonexistent and capability boundaries', () => {
   setAccountState(revoked, 'normal', true);
   blockError(revoked, B, 'PT404', 'RESOURCE_NOT_FOUND');
   unblockError(revoked, B, 'PT404', 'RESOURCE_NOT_FOUND');
-  reportError(revoked, B, 'harassment', null, null,
+  reportError(revoked, B, 'rude', null, null,
     'PT404', 'RESOURCE_NOT_FOUND');
   attemptError(revoked, 'public.safety_blocks_reports()',
     'PT404', 'RESOURCE_NOT_FOUND');
@@ -1059,15 +1059,15 @@ await check('send to blocked member is uniform and never revives', () => {
 await check('report independence, privacy and validation', () => {
   const {A, B, teamId, batch, acceptance} = freshTeam('Report');
   const reportKey = key();
-  const first = report(A, B, 'harassment', {team_id: teamId},
+  const first = report(A, B, 'rude', {team_id: teamId},
     'synthetic statement', reportKey);
   assert.equal(first.state, 'submitted');
   assert.ok(first.reportId);
   // Same-key replay returns the same report; a new key is a new
   // submission; same key with a different payload conflicts.
-  assert.equal(report(A, B, 'harassment', {team_id: teamId},
+  assert.equal(report(A, B, 'rude', {team_id: teamId},
     'synthetic statement', reportKey).reportId, first.reportId);
-  assert.notEqual(report(A, B, 'harassment', {team_id: teamId},
+  assert.notEqual(report(A, B, 'rude', {team_id: teamId},
     'synthetic statement').reportId, first.reportId);
   reportError(A, B, 'spam', null, null,
     'PT422', 'IDEMPOTENCY_KEY_CONFLICT', reportKey);
@@ -1087,28 +1087,28 @@ await check('report independence, privacy and validation', () => {
   assert.equal('statement' in listA.reports[0], false);
   // Validation: self, nonexistent, reason shape, statement bounds,
   // unknown context keys and non-shared team context.
-  reportError(A, A, 'harassment', null, null,
+  reportError(A, A, 'rude', null, null,
     'PT422', 'VALIDATION_FAILED');
-  reportError(A, id(), 'harassment', null, null,
+  reportError(A, id(), 'rude', null, null,
     'PT404', 'RESOURCE_NOT_FOUND');
   reportError(A, B, 'Harassment!', null, null,
     'PT422', 'VALIDATION_FAILED');
   reportError(A, B, '', null, null, 'PT422', 'VALIDATION_FAILED');
   reportError(A, B, 'spam\n', null, null, 'PT422', 'VALIDATION_FAILED');
-  reportError(A, B, 'harassment', null, 'line\rbreak',
+  reportError(A, B, 'rude', null, 'line\rbreak',
     'PT422', 'VALIDATION_FAILED');
-  reportError(A, B, 'harassment', null, 'x'.repeat(2001),
+  reportError(A, B, 'rude', null, 'x'.repeat(2001),
     'PT422', 'VALIDATION_FAILED');
-  reportError(A, B, 'harassment', null, '',
+  reportError(A, B, 'rude', null, '',
     'PT422', 'VALIDATION_FAILED');
-  reportError(A, B, 'harassment', {group_id: id()}, null,
+  reportError(A, B, 'rude', {group_id: id()}, null,
     'PT422', 'VALIDATION_FAILED');
-  reportError(A, B, 'harassment', {team_id: 'not-a-uuid'}, null,
+  reportError(A, B, 'rude', {team_id: 'not-a-uuid'}, null,
     'PT422', 'VALIDATION_FAILED');
   const C = makeAccount('ReportC', {photo: true});
-  reportError(A, C, 'harassment', {team_id: teamId}, null,
+  reportError(A, C, 'rude', {team_id: teamId}, null,
     'PT404', 'RESOURCE_NOT_FOUND');
-  reportError(C, B, 'harassment', {team_id: teamId}, null,
+  reportError(C, B, 'rude', {team_id: teamId}, null,
     'PT404', 'RESOURCE_NOT_FOUND');
   // Statement is stored only as private evidence.
   assert.equal(scalar(`select statement from reel_private.safety_report
@@ -1121,7 +1121,7 @@ await check('report independence, privacy and validation', () => {
   leave(A, teamId);
   // Reporting after dissolution with the shared-team context still
   // works as evidence; block and report remain independent both ways.
-  assert.equal(report(B, A, 'harassment', {team_id: teamId}).state,
+  assert.equal(report(B, A, 'rude', {team_id: teamId}).state,
     'submitted');
   // Report history alone is not a block-authorized relation (Q5).
   blockError(A, B, 'PT404', 'RESOURCE_NOT_FOUND');
@@ -1379,7 +1379,7 @@ await check('restricted safety surface, projection privacy, general denial', () 
     .message, 'ACCOUNT_RESTRICTED');
   assert.equal(photoAccess(R, B.photoId).ok, false);
   // Safety actions and leave still work and stay atomic.
-  assert.equal(report(R, B, 'harassment', {team_id: teamB.teamId}).state,
+  assert.equal(report(R, B, 'rude', {team_id: teamB.teamId}).state,
     'submitted');
   assert.equal(block(R, B).state, 'blocked');
   assert.deepEqual(safetyTargets(R).map(t => t.teamId), [teamC.teamId]);
@@ -1919,7 +1919,7 @@ await check('race: block vs revoke and report independence', async () => {
   const three = freshTeam('RaceReportBlockOne');
   const reportFirst = await stagedRace('reel-safety-report-first',
     {account: three.A,
-     expression: reportExpr(three.B, 'harassment',
+     expression: reportExpr(three.B, 'rude',
        {team_id: three.teamId}, null, key())},
     {account: three.A, expression: blockExpr(three.B, key())});
   assert.equal(reportFirst.secondError, null);
@@ -1930,7 +1930,7 @@ await check('race: block vs revoke and report independence', async () => {
   const blockFirstReport = await stagedRace('reel-safety-block-first-report',
     {account: four.A, expression: blockExpr(four.B, key())},
     {account: four.A,
-     expression: reportExpr(four.B, 'harassment',
+     expression: reportExpr(four.B, 'rude',
        {team_id: four.teamId}, null, key())});
   assert.equal(blockFirstReport.secondError, null);
   assert.equal(blockFirstReport.secondResult.data.report.state, 'submitted');

@@ -266,7 +266,7 @@ assert.ok((await request(A,
 
 // Report alone changes nothing and stays private.
 const reported = await ok(await rpc(A, 'safety_report_submit', {
-  p_target_user_ref: B.id, p_reason_code: 'harassment',
+  p_target_user_ref: B.id, p_reason_code: 'rude',
   p_context: {team_id: teamId}, p_statement: 'synthetic http statement',
   p_idempotency_key: key(),
 }), 'report submit');
@@ -300,7 +300,7 @@ await no(await rpc(A, 'safety_unblock',
   {p_target_user_ref: C.id, p_idempotency_key: key()}),
   404, 'RESOURCE_NOT_FOUND');
 await no(await rpc(A, 'safety_report_submit', {
-  p_target_user_ref: C.id, p_reason_code: 'harassment',
+  p_target_user_ref: C.id, p_reason_code: 'rude',
   p_context: {team_id: teamId}, p_statement: null,
   p_idempotency_key: key(),
 }), 404, 'RESOURCE_NOT_FOUND');
@@ -384,7 +384,7 @@ await no(await rpc(B, 'my_teams', {}), 403, 'ACCOUNT_RESTRICTED');
 await no(await rpc(B, 'team_detail', {p_team_id: chosen2.team.teamId}),
   403, 'ACCOUNT_RESTRICTED');
 const restrictedReport = await ok(await rpc(B, 'safety_report_submit', {
-  p_target_user_ref: A.id, p_reason_code: 'harassment',
+  p_target_user_ref: A.id, p_reason_code: 'rude',
   p_context: {team_id: chosen2.team.teamId}, p_statement: null,
   p_idempotency_key: key(),
 }), 'restricted report');

@@ -1,4 +1,6 @@
-// S4-B3 report review + account restriction DB contract.
+// S4-B3 report review + account restriction DB contract, adapted to
+// the P7 W2 operating policy (.048): sanction levels/reasons,
+// two-person indefinite restriction and manual lift.
 // Disposable Foundation DB only; synthetic operators/accounts, each call
 // on a new connection including both sides of the races. Permissions are
 // synthetic test rows, removed in finally; production stays unseeded.
@@ -72,6 +74,18 @@ const runAs = (endpoint, user, body, proof = issue(body, user)) =>
 const call = (endpoint, user, body) => JSON.parse(sql(runAs(endpoint, user, body)));
 const safety = (user, body) => call('ops_safety', user, body);
 const accountOp = (user, body) => call('ops_account', user, body);
+// P7 W2 two-person contract: indefinite restriction and manual lift
+// propose first; a different account_admin confirms the exact terms.
+const restrictIndefinite = (proposer, confirmer, body) => {
+  const proposed = accountOp(proposer, body);
+  assert.equal(proposed.result, 'proposed');
+  return accountOp(confirmer, {...body, idempotencyKey: id()});
+};
+const liftTwoPerson = (proposer, confirmer, body) => {
+  const proposed = accountOp(proposer, body);
+  assert.equal(proposed.result, 'proposed');
+  return accountOp(confirmer, {...body, idempotencyKey: id()});
+};
 
 // ACL: new tables/functions stay off every API role except the
 // service-role RPC surface, and no permission is seeded by migration.
@@ -79,7 +93,8 @@ for (const role of ['anon', 'authenticated', 'service_role']) {
   assert.equal(sql(`select not exists (
       select from pg_class c join pg_namespace n on n.oid=c.relnamespace
       where n.nspname='reel_private'
-        and c.relname in ('safety_report_assignment','account_restriction')
+        and c.relname in ('safety_report_assignment','account_restriction',
+          'account_action_proposal','account_restriction_appeal')
         and (not c.relrowsecurity
           or has_table_privilege('${role}', c.oid,
                'select,insert,update,delete,truncate')))
@@ -102,7 +117,7 @@ for (const role of ['anon', 'authenticated', 'service_role']) {
 }
 assert.equal(sql(`select count(*) from reel_private.operator_permission
   where action in ('report.view','report.review',
-                   'account.restrict','account.lift')`), '0');
+                   'account.restrict','account.lift','account.appeal')`), '0');
 console.log('PASS S4-B3 DB: ACL and unseeded permissions');
 
 const manager = operator(true);
@@ -134,7 +149,7 @@ try {
   sql(`insert into reel_private.safety_report(
       id, reporter, target, reason_code, statement)
     values ('${report}','${reporter.acct}','${target.acct}',
-      'harassment','synthetic statement')`);
+      'rude','synthetic statement')`);
   const report2 = id();
   sql(`insert into reel_private.safety_report(
       id, reporter, target, reason_code, statement)
@@ -147,8 +162,9 @@ try {
     admin), /SQLSTATE=PT403/);
   assert.throws(() => issue(
     {action: 'account.restrict', operation: 'restrict',
-     targetId: target.acct, relatedReportId: null, expiresAt: null,
-     idempotencyKey: id(), reasonCode: 'policy_violation'}, reviewer),
+     targetId: target.acct, relatedReportId: null, level: 'indefinite',
+     idempotencyKey: id(), reasonCode: 'service_abuse',
+     reasonDetail: null}, reviewer),
     /SQLSTATE=PT403/);
 
   // Masked list: no statement, no party IDs; pagination cursor works.
@@ -170,7 +186,7 @@ try {
   for (const item of mine) {
     assert.equal(item.state, 'submitted');
     assert.equal(item.revision, 1);
-    assert.deepEqual(item.actions, ['assign']);
+    assert.deepEqual(item.actions, ['assign', 'triage']);
     assert.ok(!('statement' in item) && !('reporterId' in item) &&
               !('targetAccountId' in item));
   }
@@ -269,15 +285,15 @@ try {
   // OD-S4-04: the decider/assignee cannot enforce for the same case,
   // even after a role change; a separate account_admin can.
   const restrictBody = {action: 'account.restrict', operation: 'restrict',
-    targetId: target.acct, relatedReportId: report, expiresAt: null,
-    idempotencyKey: id(), reasonCode: 'policy_violation'};
-  const restricted = accountOp(admin, restrictBody);
+    targetId: target.acct, relatedReportId: report, level: 'indefinite',
+    idempotencyKey: id(), reasonCode: 'service_abuse', reasonDetail: null};
+  const restricted = restrictIndefinite(admin, admin2, restrictBody);
   assert.equal(restricted.result, 'applied');
   assert.equal(restricted.restriction.state, 'active');
   assert.equal(restricted.restriction.expiresAt, null); // indefinite
   const restrictionId = restricted.restriction.restrictionId;
   assert.deepEqual(accountOp(admin, restrictBody),
-    {result: 'applied', revision: 1}); // replay receipt
+    {result: 'proposed', revision: 0}); // proposer replay receipt
   assert.equal(sql(`select account_state from reel_private.user_account
     where id='${target.acct}'`), 'restricted');
   // Existing restricted capability contract: matching/formation off,
@@ -310,12 +326,13 @@ try {
   // Lift restores normal; replay returns the receipt; second lift fails.
   const liftBody = {action: 'account.lift', operation: 'lift',
     targetId: target.acct, restrictionId, expectedRevision: 1,
-    idempotencyKey: id(), reasonCode: 'appeal_accepted'};
-  const lifted = accountOp(admin2, liftBody);
+    idempotencyKey: id(), reasonCode: 'appeal_accepted',
+    reasonDetail: null};
+  const lifted = liftTwoPerson(admin2, admin, liftBody);
   assert.equal(lifted.restriction.state, 'lifted');
   assert.equal(lifted.restriction.liftKind, 'operator');
   assert.deepEqual(accountOp(admin2, liftBody),
-    {result: 'applied', revision: 2});
+    {result: 'proposed', revision: 1}); // proposer replay receipt
   code(runAs('ops_account', admin2,
     {...liftBody, idempotencyKey: id(), expectedRevision: 2}), 'PT409');
   assert.equal(sql(`select account_state from reel_private.user_account
@@ -325,16 +342,17 @@ try {
   // Fixed-term restriction + expiry auto-release (B4 machine contract).
   const timed = accountOp(admin, {action: 'account.restrict',
     operation: 'restrict', targetId: bystander.acct,
-    relatedReportId: null,
-    expiresAt: new Date(Date.now() + 3600_000).toISOString(),
-    idempotencyKey: id(), reasonCode: 'policy_violation'});
+    relatedReportId: null, level: 'hours_24',
+    idempotencyKey: id(), reasonCode: 'spam_abuse', reasonDetail: null});
   assert.ok(timed.restriction.expiresAt);
   assert.equal(JSON.parse(sql(
     `select public.account_restriction_expire_due(10)`)).data.expired, 0);
-  sql(`update reel_private.account_restriction
-    set expires_at = clock_timestamp() - interval '1 second',
-        restricted_at = clock_timestamp() - interval '1 hour'
-    where id='${timed.restriction.restrictionId}'`);
+  sql(`update reel_private.account_restriction x
+    set restricted_at = t.at, notified_at = t.at,
+        expires_at = t.at + interval '24 hours'
+    from (select clock_timestamp() - interval '24 hours 1 second'
+            as at) t
+    where x.id='${timed.restriction.restrictionId}'`);
   const races = await Promise.all([
     concurrent(`begin; set local role service_role;
       select public.account_restriction_expire_due(10); commit`),
@@ -406,8 +424,9 @@ try {
   // FORBIDDEN (separation), not merely STATE_CONFLICT.
   code(runAs('ops_account', reviewer2,
     {action: 'account.restrict', operation: 'restrict',
-     targetId: target.acct, relatedReportId: report, expiresAt: null,
-     idempotencyKey: id(), reasonCode: 'policy_violation'}), 'PT403');
+     targetId: target.acct, relatedReportId: report, level: 'indefinite',
+     idempotencyKey: id(), reasonCode: 'service_abuse',
+     reasonDetail: null}), 'PT403');
   console.log('PASS S4-B3 DB: OD-S4-04 separation survives role change');
   // Former assignee and unlinked restriction stay separated (OD-S4-04
   // at account level), and a restrictor cannot take the review.
@@ -417,7 +436,7 @@ try {
   const target2 = account();
   const report3 = id();
   sql(`insert into reel_private.safety_report(id,reporter,target,reason_code,statement)
-    values ('${report3}','${reporter.acct}','${target2.acct}','harassment','third')`);
+    values ('${report3}','${reporter.acct}','${target2.acct}','rude','third')`);
   safety(revA, {action: 'report.review', operation: 'assign',
     targetId: report3, expectedRevision: 1, idempotencyKey: id(),
     assigneeId: revA.actor, reasonCode: 'report_assignment'});
@@ -434,13 +453,15 @@ try {
   for (const relatedReportId of [report3, null]) {
     code(runAs('ops_account', revA, {action: 'account.restrict',
       operation: 'restrict', targetId: target2.acct, relatedReportId,
-      expiresAt: null, idempotencyKey: id(), reasonCode: 'policy_violation'}),
+      level: 'indefinite', idempotencyKey: id(), reasonCode: 'service_abuse', reasonDetail: null}),
       'PT403');
   }
   const target3 = account();
-  accountOp(admB, {action: 'account.restrict', operation: 'restrict',
-    targetId: target3.acct, relatedReportId: null, expiresAt: null,
-    idempotencyKey: id(), reasonCode: 'policy_violation'});
+  restrictIndefinite(admB, admin, {action: 'account.restrict',
+    operation: 'restrict', targetId: target3.acct,
+    relatedReportId: null, level: 'indefinite',
+    idempotencyKey: id(), reasonCode: 'service_abuse',
+    reasonDetail: null});
   call('ops_operator_change', manager, {action: 'registry.revoke',
     role: 'account_admin', expectedRevision: 1, targetId: admB.actor,
     idempotencyKey: id(), reasonCode: 'access_revoked'});
@@ -467,28 +488,31 @@ try {
     decision: 'rejected', reasonCode: 'insufficient_evidence'});
   code(runAs('ops_account', admin, {action: 'account.restrict',
     operation: 'restrict', targetId: target4.acct,
-    relatedReportId: report5, expiresAt: null, idempotencyKey: id(),
-    reasonCode: 'policy_violation'}), 'PT409');
+    relatedReportId: report5, level: 'indefinite',
+    idempotencyKey: id(), reasonCode: 'service_abuse',
+    reasonDetail: null}), 'PT409');
   sql(`update reel_private.user_account set account_state='underage'
     where id='${target4.acct}'`);
   code(runAs('ops_account', admin, {action: 'account.restrict',
     operation: 'restrict', targetId: target4.acct, relatedReportId: null,
-    expiresAt: null, idempotencyKey: id(), reasonCode: 'policy_violation'}),
+    level: 'indefinite', idempotencyKey: id(), reasonCode: 'service_abuse', reasonDetail: null}),
     'PT409');
   sql(`update reel_private.user_account set account_state='normal'
     where id='${target4.acct}'`);
-  const superseded = accountOp(admin, {action: 'account.restrict',
-    operation: 'restrict', targetId: target4.acct, relatedReportId: null,
-    expiresAt: null, idempotencyKey: id(), reasonCode: 'policy_violation'});
+  const superseded = restrictIndefinite(admin, admin2,
+    {action: 'account.restrict', operation: 'restrict',
+     targetId: target4.acct, relatedReportId: null,
+     level: 'indefinite', idempotencyKey: id(),
+     reasonCode: 'service_abuse', reasonDetail: null});
   sql(`update reel_private.account_guard set access_revoked=true
       where principal_id='${target4.acct}';
     update reel_private.user_account set account_state='deletion_pending'
       where id='${target4.acct}'`);
-  accountOp(admin2, {action: 'account.lift', operation: 'lift',
-    targetId: target4.acct,
+  liftTwoPerson(admin2, admin, {action: 'account.lift',
+    operation: 'lift', targetId: target4.acct,
     restrictionId: superseded.restriction.restrictionId,
     expectedRevision: 1, idempotencyKey: id(),
-    reasonCode: 'appeal_accepted'});
+    reasonCode: 'appeal_accepted', reasonDetail: null});
   assert.equal(sql(`select account_state from reel_private.user_account
     where id='${target4.acct}'`), 'deletion_pending');
 
@@ -496,11 +520,10 @@ try {
   // the expiry instant; assignment requires the review permission.
   const target5 = account();
   const timedBody = {action: 'account.restrict', operation: 'restrict',
-    targetId: target5.acct, relatedReportId: null,
-    expiresAt: new Date(Date.now() + 1500).toISOString(),
-    idempotencyKey: id(), reasonCode: 'policy_violation'};
+    targetId: target5.acct, relatedReportId: null, level: 'hours_24',
+    idempotencyKey: id(), reasonCode: 'spam_abuse', reasonDetail: null};
   accountOp(admin, timedBody);
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1700);
+  // Server-derived expiry (Q12): replay returns the original receipt.
   assert.deepEqual(accountOp(admin, timedBody),
     {result: 'applied', revision: 1});
   sql(`delete from reel_private.operator_permission
@@ -533,7 +556,7 @@ try {
     sql(`insert into reel_private.safety_report(
         id,reporter,target,reason_code,statement)
       values ('${rid}','${reporterAcct}','${targetAcct}',
-        'harassment','counterexample')`);
+        'rude','counterexample')`);
     return rid;
   }
   function switchRole(user, from, to) {
@@ -561,15 +584,15 @@ try {
   switchRole(viewerOp, 'safety_reviewer', 'account_admin');
   code(runAs('ops_account', viewerOp, {action: 'account.restrict',
     operation: 'restrict', targetId: viewedTarget.acct,
-    relatedReportId: null, expiresAt: null, idempotencyKey: id(),
-    reasonCode: 'policy_violation'}), 'PT403');
+    relatedReportId: null, level: 'indefinite', idempotencyKey: id(),
+    reasonCode: 'service_abuse', reasonDetail: null}), 'PT403');
 
   const enforcerOp = operator(); grant(enforcerOp, 'account_admin');
   const enforcedTarget = account();
-  accountOp(enforcerOp, {action: 'account.restrict',
+  restrictIndefinite(enforcerOp, admin, {action: 'account.restrict',
     operation: 'restrict', targetId: enforcedTarget.acct,
-    relatedReportId: null, expiresAt: null, idempotencyKey: id(),
-    reasonCode: 'policy_violation'});
+    relatedReportId: null, level: 'indefinite', idempotencyKey: id(),
+    reasonCode: 'service_abuse', reasonDetail: null});
   switchRole(enforcerOp, 'account_admin', 'safety_reviewer');
   const enforcedReport = reportAgainst(reporter.acct, enforcedTarget.acct);
   code(runAs('ops_safety', enforcerOp, {action: 'report.view',
@@ -589,10 +612,11 @@ try {
   safety(deciderOp, {action: 'report.review', operation: 'decide',
     targetId: decidedReport, expectedRevision: 2, idempotencyKey: id(),
     decision: 'resolved', reasonCode: 'evidence_confirmed'});
-  const decidedRestriction = accountOp(admin, {action: 'account.restrict',
-    operation: 'restrict', targetId: decidedTarget.acct,
-    relatedReportId: decidedReport, expiresAt: null,
-    idempotencyKey: id(), reasonCode: 'policy_violation'});
+  const decidedRestriction = restrictIndefinite(admin, admin2,
+    {action: 'account.restrict', operation: 'restrict',
+     targetId: decidedTarget.acct, relatedReportId: decidedReport,
+     level: 'indefinite', idempotencyKey: id(),
+     reasonCode: 'service_abuse', reasonDetail: null});
   switchRole(deciderOp, 'safety_reviewer', 'account_admin');
   code(runAs('ops_account', deciderOp, {action: 'account.lift',
     operation: 'status', targetId: decidedTarget.acct,
@@ -601,20 +625,23 @@ try {
     operation: 'lift', targetId: decidedTarget.acct,
     restrictionId: decidedRestriction.restriction.restrictionId,
     expectedRevision: 1, idempotencyKey: id(),
-    reasonCode: 'appeal_accepted'}), 'PT403');
+    reasonCode: 'appeal_accepted', reasonDetail: null}), 'PT403');
 
   const reporterOp = linkedOperator(); grant(reporterOp, 'account_admin');
   const reportedTarget = account();
   reportAgainst(reporterOp.acct, reportedTarget.acct);
   code(runAs('ops_account', reporterOp, {action: 'account.restrict',
     operation: 'restrict', targetId: reportedTarget.acct,
-    relatedReportId: null, expiresAt: null, idempotencyKey: id(),
-    reasonCode: 'policy_violation'}), 'PT403');
+    relatedReportId: null, level: 'indefinite', idempotencyKey: id(),
+    reasonCode: 'service_abuse', reasonDetail: null}), 'PT403');
   const infinityTarget = account();
+  // Client-supplied expiry is no longer part of the contract (Q12:
+  // the server derives expires_at from the level).
   code(runAs('ops_account', admin, {action: 'account.restrict',
     operation: 'restrict', targetId: infinityTarget.acct,
-    relatedReportId: null, expiresAt: 'infinity',
-    idempotencyKey: id(), reasonCode: 'policy_violation'}), 'PT422');
+    relatedReportId: null, level: 'indefinite', expiresAt: 'infinity',
+    idempotencyKey: id(), reasonCode: 'service_abuse',
+    reasonDetail: null}), 'PT422');
   console.log('PASS S4-B3 DB: OD-S4-04 party/view/enforcer/decider/reporter counterexamples');
 
   // OD-S4-06 inbox: restrict/lift re-anchor existing-appointment
@@ -637,10 +664,11 @@ try {
       'meeting','${destination}'),
       ('${inviteEvent}','${inboxUser.acct}',${epoch0},
       'invitation','${destination}')`);
-  const inboxRestriction = accountOp(admin, {action: 'account.restrict',
-    operation: 'restrict', targetId: inboxUser.acct,
-    relatedReportId: null, expiresAt: null,
-    idempotencyKey: id(), reasonCode: 'policy_violation'});
+  const inboxRestriction = restrictIndefinite(admin, admin2,
+    {action: 'account.restrict', operation: 'restrict',
+     targetId: inboxUser.acct, relatedReportId: null,
+     level: 'indefinite', idempotencyKey: id(),
+     reasonCode: 'service_abuse', reasonDetail: null});
   const epoch1 = sql(`select epoch from reel_private.account_guard
     where principal_id='${inboxUser.acct}'`);
   assert.notEqual(epoch1, epoch0);
@@ -671,11 +699,11 @@ try {
   assert.equal(sql(`select reel_private.inbox_project(
     '${planEvent}','${inboxUser.acct}','plan','${destination}')`), 'f');
   // Lift re-anchors again; nothing is auto-restored beyond notices.
-  accountOp(admin2, {action: 'account.lift', operation: 'lift',
-    targetId: inboxUser.acct,
+  liftTwoPerson(admin2, admin, {action: 'account.lift',
+    operation: 'lift', targetId: inboxUser.acct,
     restrictionId: inboxRestriction.restriction.restrictionId,
     expectedRevision: 1, idempotencyKey: id(),
-    reasonCode: 'appeal_accepted'});
+    reasonCode: 'appeal_accepted', reasonDetail: null});
   const epoch2 = sql(`select epoch from reel_private.account_guard
     where principal_id='${inboxUser.acct}'`);
   assert.equal(sql(`select recipient_epoch from reel_private.local_inbox
