@@ -1425,8 +1425,6 @@ private actor FakeRelationshipService: RelationshipService {
         id: friendshipId, counterpartNickname: "지민",
         counterpartSlot: "a", status: .active,
         sourceApplicationId: nil, createdAt: Date(), endedAt: nil,
-        contactExchange: ContactExchangeState(
-            myConsent: false, mutualConsent: false),
         lastMessage: nil)
     private var interestsFailure: FormationFailure?
     private var friendshipFailure: FormationFailure?
@@ -1483,9 +1481,7 @@ private actor FakeRelationshipService: RelationshipService {
             messages: [DirectChatMessage(
                 id: UUID(), isMine: false, body: "안녕",
                 status: "sent", createdAt: Date())],
-            status: .active,
-            contactExchange: ContactExchangeState(
-                myConsent: false, mutualConsent: false))
+            status: .active)
     }
     private func fail<T>() throws -> T {
         throw FormationFailure.generic
@@ -1506,9 +1502,6 @@ private actor FakeRelationshipService: RelationshipService {
     func sendDirectChat(friendshipId: UUID, body: String,
                         idempotencyKey: UUID) async throws
         -> DirectChatMessage { try fail() }
-    func consentContactExchange(friendshipId: UUID,
-                                idempotencyKey: UUID) async throws
-        -> ContactExchangeState { try fail() }
     func endFriendship(friendshipId: UUID,
                        idempotencyKey: UUID) async throws
         -> FriendshipStatus { try fail() }

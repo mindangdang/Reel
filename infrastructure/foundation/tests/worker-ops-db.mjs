@@ -7,7 +7,8 @@ import {execFile, execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {pgDiagnostic} from './pg-diagnostic.mjs';
 
-const args = ['-X', '-h', '127.0.0.1', '-p', '55322', '-U', 'postgres',
+const port = process.env.REEL_TEST_PGPORT || '55322';
+const args = ['-X', '-h', '127.0.0.1', '-p', port, '-U', 'postgres',
   '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-qAt'];
 const options = {
   env: {PATH: process.env.PATH, PGPASSWORD: 'postgres', PGSSLMODE: 'disable',
@@ -138,12 +139,17 @@ for (const key of ['groups', 'reunionMeetings', 'reservations', 'meetings',
 }
 for (const area of ['reservation', 'payment', 'meeting', 'groupRetention',
     'reunion', 'refund', 'reconciliation', 'settlementReview',
-    'reportReview', 'providerEvents', 'accountRestrictionExpiry']) {
+    'reportReview', 'providerEvents', 'accountRestrictionExpiry',
+    // Q31 (.047): friendship inactivity expiry area.
+    'friendshipExpiry']) {
   assert.ok(area in before.areas, area);
 }
 assert.equal(before.areas.accountRestrictionExpiry.available, true);
 assert.equal(typeof before.areas.accountRestrictionExpiry.waiting, 'number');
 assert.equal(typeof before.areas.accountRestrictionExpiry.overdue, 'number');
+assert.equal(before.areas.friendshipExpiry.available, true);
+assert.equal(typeof before.areas.friendshipExpiry.waiting, 'number');
+assert.equal(typeof before.areas.friendshipExpiry.overdue, 'number');
 assert.equal(before.areas.reportReview.overdue, null);
 assert.equal(before.areas.reconciliation.overdue, null);
 
@@ -228,6 +234,7 @@ try {
   assert.deepEqual(mine.failures, ['meeting']);
   assert.ok(mine.successAgeSeconds >= 0);
   assert.equal(dto.backlog.areas.accountRestrictionExpiry.available, true);
+  assert.equal(dto.backlog.areas.friendshipExpiry.available, true);
   // A second instance that began but never finished (hung or killed
   // mid-tick) shows as running beside the finished instance, and
   // the kind state reflects it.
@@ -352,3 +359,26 @@ assert.equal(json(asService(
      '{"account_restriction_expiry":{"status":"succeeded","counts":{"expired":1}}}'::jsonb,
      1200)`)).data.recorded, true);
 console.log('PASS S4-B4 B3 integration: expiry exactly-once, backlog, heartbeat stage');
+
+// P7 W1 Q31 (.047): friendship_expire_due is service-role only
+// with the same 1..500 limit contract, and the heartbeat
+// allowlist accepts the friendship_expiry stage. Due-row
+// expiry itself is relationship-db's fixture contract.
+code(asService('select public.friendship_expire_due(0)'), 'PT422');
+code(asService('select public.friendship_expire_due(501)'), 'PT422');
+assert.equal(sql(`select has_function_privilege('service_role',
+    'public.friendship_expire_due(integer)', 'execute')
+  and not has_function_privilege('authenticated',
+    'public.friendship_expire_due(integer)', 'execute')
+  and not has_function_privilege('anon',
+    'public.friendship_expire_due(integer)', 'execute')`), 't');
+const friendshipExpiryInstance = 'lifecycle-friendship-' + id().slice(0, 8);
+const friendshipExpiryRun = id();
+json(asService(`select public.worker_heartbeat_begin(
+  'lifecycle','${friendshipExpiryInstance}','${friendshipExpiryRun}')`));
+assert.equal(json(asService(
+  `select public.worker_heartbeat_finish('lifecycle',
+     '${friendshipExpiryInstance}', '${friendshipExpiryRun}', 'succeeded',
+     '{"friendship_expiry":{"status":"succeeded","counts":{"expired":2}}}'::jsonb,
+     900)`)).data.recorded, true);
+console.log('PASS P7 W1 Q31: friendship expire ACL/limit, heartbeat stage');

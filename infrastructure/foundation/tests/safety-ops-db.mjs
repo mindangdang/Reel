@@ -8,7 +8,8 @@ import {randomUUID} from 'node:crypto';
 import {promisify} from 'node:util';
 import {pgDiagnostic} from './pg-diagnostic.mjs';
 
-const args = ['-X', '-h', '127.0.0.1', '-p', '55322', '-U', 'postgres',
+const port = process.env.REEL_TEST_PGPORT || '55322';
+const args = ['-X', '-h', '127.0.0.1', '-p', port, '-U', 'postgres',
   '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-qAt'];
 const options = {
   env: {PATH: process.env.PATH, PGPASSWORD: 'postgres', PGSSLMODE: 'disable',

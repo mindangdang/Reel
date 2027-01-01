@@ -612,23 +612,29 @@ check('journey: interest window enforced, mutual, after, friendship', () => {
       && e.destinationKind === 'after'));
 });
 
-check('journey: direct chat and contact consent, values hidden', () => {
+check('journey: direct chat; contact consent disabled (Q27 C)', () => {
   mCall(M.home.a, 'friendship_chat_send',
     `${uuid(friendshipId)}, '오늘 즐거웠어요', ${uuid(randomUUID())}`);
   const chat = mCall(M.away.b, 'friendship_chat_list',
     `${uuid(friendshipId)}, 10`);
   assert.equal(chat.messages.length, 1);
-  assert.equal(chat.contactExchange.mutualConsent, false);
-  const c1 = mCall(M.home.a, 'friendship_contact_consent',
-    `${uuid(friendshipId)}, ${uuid(randomUUID())}`);
-  assert.equal(c1.mutualConsent, false);
-  const c2 = mCall(M.away.b, 'friendship_contact_consent',
-    `${uuid(friendshipId)}, ${uuid(randomUUID())}`);
-  assert.equal(c2.mutualConsent, true);
-  // Consent state only: no contact value anywhere in DTOs.
+  assert.deepEqual(chat.contactExchange,
+    {myConsent: false, mutualConsent: false});
+  // Q27 C (.047): consent creation is refused for both
+  // parties; the projection stays constant false/false.
+  // (Was: two consents flipped mutualConsent to true.)
+  assert.match(callError(M.home.a,
+    `public.friendship_contact_consent(${uuid(friendshipId)}, ${uuid(randomUUID())})`),
+    /PT409:INVALID_STATE/);
+  assert.match(callError(M.away.b,
+    `public.friendship_contact_consent(${uuid(friendshipId)}, ${uuid(randomUUID())})`),
+    /PT409:INVALID_STATE/);
+  // No contact value anywhere in DTOs.
   const detail = mCall(M.home.a, 'friendship_detail',
     uuid(friendshipId));
-  const blob = JSON.stringify([chat, c1, c2, detail]);
+  assert.deepEqual(detail.friendship.contactExchange,
+    {myConsent: false, mutualConsent: false});
+  const blob = JSON.stringify([chat, detail]);
   assert.ok(!/phone|kakao|instagram|email|contactValue/i.test(blob),
     'contact values must stay hidden');
   assert.ok(!blob.includes(M.away.b.id));
