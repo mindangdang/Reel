@@ -6,7 +6,7 @@
 > mock·CI 결과를 공급자·스테이징·실기기 검증으로 승격하지 않는다.
 > 상태 분리 `LOCAL_COMPLETE / PROVIDER_INTEGRATED / OFFICIAL_GATE_PASS`를 유지한다.
 
-## 0. 현재 검증 상태 (2027-01-01, main `96afe96`)
+## 0. 현재 검증 상태 (2027-01-01, main `ddd4701`)
 
 로컬 도메인 구현은 Sprint 1~4까지 병합됐고, DB/HTTP 스위트와
 upgrade 체인이 `infrastructure/foundation/local.sh`에 등록돼
@@ -25,7 +25,7 @@ CI에서 실행된다. 아래 표는 기능별 상태이며, 스위트 존재는
 | 신청·동의·예약 | 로컬 구현 | 서버 연결 | 등록됨 | 해당 없음 |
 | 결제·환불 | 로컬 구현(fake) | 서버 연결 | 등록됨 | 실 PG 미연동, 지급 fail-closed |
 | Meeting·질문·채팅·출석 | 로컬 구현 | 서버 연결 | 등록됨 | 해당 없음 |
-| 호감·애프터·Friendship | 로컬 구현 | 서버 연결 | 등록됨 | 연락처 값 fail-closed |
+| 호감·애프터·Friendship | 로컬 구현, Q29~Q31/Q40은 PR #158 미병합 | 서버 연결 | 등록됨 | 연락처 교환 제외(Q27 C) |
 | Group·재만남·면제·재만남 결제 | 로컬 구현 | 서버 연결 | 등록됨 | 결제는 fake |
 | 답변 미디어·Inbox | 로컬 구현 | 서버 연결 | 등록됨 | Push 발송 없음 |
 | 정산·금융 운영 | 로컬 API | 콘솔 없음 | 등록됨 | 실 PG 대사 대상 없음 |
@@ -36,11 +36,24 @@ CI에서 실행된다. 아래 표는 기능별 상태이며, 스위트 존재는
 
 공급자는 전 항목 `CONFIGURED_VERIFIED` 0건이다(Supabase
 호스팅, SMS, PASS, 얼굴, APNs, PG, AI, 소셜 로그인).
+Q1~Q40 단계 구분은 [04 §0.6](../04-owner-technical-decisions.md)이
+정본이고, 출처·복구 등급은
+[복구 레지스트리](../owner-decision-q1-q40-recovery.md)가 정본이다.
+선택은 40/40 확정이나 질문·선택지 원문은 0/40 회수이며,
+Q1~Q4는 묶음 추인, Q34·Q35·Q38·Q39는 번호 충돌 상태다.
+정책 승인·구현 완료를 검증 완료나 운영 활성화로 읽지 않는다. Q10/Q27 C/Q29/Q30/Q31 B/Q40은 PR #158(미병합,
+migration `.047`)에 구현됐고 로컬 DB 스위트는 통과했으나,
+head `69579f3` CI는 17개 중 foundation 1개가 실패해 검증
+완료가 아니다. Q6~Q9는 #155 병합으로 구현·검증됐으나 운영
+활성화는 아니다. 로컬·CI 통과를 운영 검증으로 승격하지 않으며,
+Production 인수 조건은 [06 §4.10.4](../../06_EXECUTION_ROADMAP.md)
+체크리스트가 정본이다.
+
 남은 fail-closed 갭: 운영자 콘솔 부재, 업무 권한 미시딩,
-일반 차단 시 Friendship 상태 유지 정책, orphaned media
-reservation cleanup 계약 부재, 피해자 지급·연락처 값
-fail-closed, SAFE-R2D-08·INV-R2A-01/02, Release 빌드 차단,
-채팅 이력 상한. 재만남 venue/question/chat 도달성과
+피해자 지급 fail-closed, SAFE-R2D-08·INV-R2A-01/02,
+Release 빌드 차단. orphaned media reservation cleanup과
+채팅 이력 cursor는 실제 결함·운영 필요성이 확인되지 않아
+독립 작업으로 배정하지 않으며, 확인되면 기존 작업에 통합한다. 재만남 venue/question/chat 도달성과
 payment/settlement inbox producer는 각각 `.034`, `.035`로
 해소됐다. 4인 화면 여정은 하네스 구현 완료·라이브 실행
 NOT_RUN이며, 라이브 실행 전에는 SCREEN_PASS가 아니다.
