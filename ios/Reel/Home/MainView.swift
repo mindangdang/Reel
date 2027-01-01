@@ -164,6 +164,8 @@ struct FaceButton: View {
         let teams = store.slots.inOrder
         if teams.count > 1 {
             Menu {
+                // 팀과 끝난 초대가 많으면 메뉴가 화면을 넘겨 아래 줄이 가려진다. 내 정보는 늘 보이게 맨 위에 둔다.
+                Button(tr("내 정보"), systemImage: "person.crop.circle") { store.showsMe = true }
                 Section {
                     ForEach(teams) { slot in
                         Toggle(isOn: Binding { slot.id == store.activeID && !store.isExploring } set: { _ in store.open(team: slot.id) }) {
@@ -174,7 +176,6 @@ struct FaceButton: View {
                         .accessibilityIdentifier("foundation-home-team-row")
                     }
                 }
-                Button(tr("내 정보"), systemImage: "person.crop.circle") { store.showsMe = true }
             } label: { face }
                 .accessibilityLabel(tr("팀 바꾸기와 내 정보"))
         } else {
