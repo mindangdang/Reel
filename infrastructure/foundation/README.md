@@ -73,9 +73,9 @@ Foundation의 `reel_private`에만 적용한다. [운영 제안 §2.6~2.7](../..
 
 **후속 경계와 Owner Decision**
 
-- B2는 `finance_reconciler`의 검증된 대사 해소와 `settlement_reviewer`의 판정을 분리한다. 환불 집행은 Worker 전용이다.
-- B3는 `safety_reviewer`의 신고 심사와 `account_admin`의 제한·해제를 분리한다. 동일 사건의 심사자와 집행자를 대조하고, 증거 열람을 감사해야 한다.
-- B4는 `ops_readonly`의 마스킹된 backlog 조회와 기계 전용 Worker 실행·claim을 분리한다. 기존 `lifecycle_worker_backlog`는 Worker 드라이버용이다. 운영자 도구에는 Worker 실행 RPC를 전달하지 않는다.
+- B2(`.039`~`.040`, 병합 완료)는 `finance_reconciler`의 검증된 대사 해소와 `settlement_reviewer`의 판정을 분리한다. 환불 집행은 Worker 전용이다.
+- B3(`.041`~`.043`, 병합 완료)는 `safety_reviewer`의 신고 심사와 `account_admin`의 제한·해제를 분리한다. 동일 사건의 심사자와 집행자를 대조하고, 증거 열람을 감사해야 한다.
+- B4(`.044`~`.046`, 병합 완료)는 `ops_readonly`의 마스킹된 backlog 조회와 기계 전용 Worker 실행·claim을 분리한다. 기존 `lifecycle_worker_backlog`는 Worker 드라이버용이다. 운영자 도구에는 Worker 실행 RPC를 전달하지 않는다.
 - 실제 권한 활성화와 부여 대상, 관리자 위임, 신고·제재 정책, 감사 파기, Worker 키 분리·호스팅·경보 기준은 별도 Owner Decision으로 남긴다.
 
 ## S4-B2 금융 대사와 출석·정산 심사 (.039~.040) — Muse 연동 계약
@@ -396,4 +396,7 @@ verification, profile/photo storage split, action RLS and disclosure rules,
 onboarding service wiring and actual iPhone test; no live provider without approval.
 DEFERRED: APNs/provider queue, matching Q11–Q13 unresolved branches,
 credit ledger, physical deletion and remote environment shutdown; no policy
-numbers chosen. Gate 2/3 not GO; B3 DRAFT, B4 FREEZE_PENDING, B5 PARTIAL remain.
+numbers chosen. Gate 2/3 not GO; the legacy Phase 2B packages B3 DRAFT,
+B4 FREEZE_PENDING, B5 PARTIAL remain (not Sprint 4 S4-B3/S4-B4, which are
+merged). Current status: docs/migration/06_EXECUTION_ROADMAP.md §2.2
+(main `96afe96`, migrations `.001`~`.046`).

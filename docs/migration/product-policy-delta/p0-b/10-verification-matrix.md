@@ -1,9 +1,49 @@
 # P0-B 10. Verification Architecture
 
-> 이 단계에서 실행한 테스트는 없다. 아래 전부 `NOT_RUN`이며,
-> 구현 단계(P1~P7)에서 실행해 증거를 남긴다.
+> P0-B 작성 시점에는 실행한 테스트가 없어 아래 T-PP가 전부
+> `NOT_RUN`이었다. 현재 상태는 §0(2027-01-01)을 따르며,
+> §1 이하의 T-PP 정의는 추적 기준으로 보존한다.
 > mock·CI 결과를 공급자·스테이징·실기기 검증으로 승격하지 않는다.
 > 상태 분리 `LOCAL_COMPLETE / PROVIDER_INTEGRATED / OFFICIAL_GATE_PASS`를 유지한다.
+
+## 0. 현재 검증 상태 (2027-01-01, main `96afe96`)
+
+로컬 도메인 구현은 Sprint 1~4까지 병합됐고, DB/HTTP 스위트와
+upgrade 체인이 `infrastructure/foundation/local.sh`에 등록돼
+CI에서 실행된다. 아래 표는 기능별 상태이며, 스위트 존재는
+이 문서 작성 시점의 PASS 선언이 아니다. 최신 PASS 근거는 각
+병합 PR의 check runs와 [06 §2.2](../../06_EXECUTION_ROADMAP.md)를
+따른다.
+
+| 기능 | Backend | SwiftUI | 통합 테스트 | 공급자 |
+|---|---|---|---|---|
+| 가입·세션·프로필 | 로컬 구현 | 로컬 연결, Release 차단 | 등록됨 | SMS·소셜 로그인 미연동 |
+| PASS·얼굴 게이트 | 상태·자격 합성만 | 시연만 | 상태 전이만 | 미연동 |
+| 초대·팀·조건 | 로컬 구현 | 서버 연결 | 등록됨 | 초대 SMS/Push fake |
+| 차단·신고 | 로컬 구현 | 서버 연결 | 등록됨 | 해당 없음 |
+| Plan·Discovery·사진 | 로컬 구현 | 서버 연결 | 등록됨 | 로컬 Storage만 |
+| 신청·동의·예약 | 로컬 구현 | 서버 연결 | 등록됨 | 해당 없음 |
+| 결제·환불 | 로컬 구현(fake) | 서버 연결 | 등록됨 | 실 PG 미연동, 지급 fail-closed |
+| Meeting·질문·채팅·출석 | 로컬 구현 | 서버 연결 | 등록됨 | 해당 없음 |
+| 호감·애프터·Friendship | 로컬 구현 | 서버 연결 | 등록됨 | 연락처 값 fail-closed |
+| Group·재만남·면제·재만남 결제 | 로컬 구현 | 서버 연결 | 등록됨 | 결제는 fake |
+| 답변 미디어·Inbox | 로컬 구현 | 서버 연결 | 등록됨 | Push 발송 없음 |
+| 정산·금융 운영 | 로컬 API | 콘솔 없음 | 등록됨 | 실 PG 대사 대상 없음 |
+| 신고 심사·계정 제한 | 로컬 API | 제한 계정 Home만 | 등록됨 | 해당 없음 |
+| Worker 운영 관찰 | 로컬 API | 콘솔 없음 | 등록됨 | 호스팅·스케줄러 미등록 |
+| 운영자 인가·감사 | 로컬 API | 콘솔 없음 | 등록됨 | 권한 미시딩 |
+| 웹 표면·AI | foundation 구현 없음 | 시연만 | 없음 | UNKNOWN |
+
+공급자는 전 항목 `CONFIGURED_VERIFIED` 0건이다(Supabase
+호스팅, SMS, PASS, 얼굴, APNs, PG, AI, 소셜 로그인).
+남은 fail-closed 갭: 운영자 콘솔 부재, 업무 권한 미시딩,
+일반 차단 시 Friendship 상태 유지 정책, orphaned media
+reservation cleanup 계약 부재, 피해자 지급·연락처 값
+fail-closed, SAFE-R2D-08·INV-R2A-01/02, Release 빌드 차단,
+채팅 이력 상한. 재만남 venue/question/chat 도달성과
+payment/settlement inbox producer는 각각 `.034`, `.035`로
+해소됐다. 4인 화면 여정은 하네스 구현 완료·라이브 실행
+NOT_RUN이며, 라이브 실행 전에는 SCREEN_PASS가 아니다.
 
 ## 1. 테스트 계층
 

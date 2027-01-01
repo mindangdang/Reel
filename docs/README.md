@@ -3,11 +3,14 @@
 처음 읽을 문서는 아래 순서다. 버전 번호가 붙은 보고서는 해당 시점의 역사 기록이며,
 현재 기준과 다르면 이 인덱스의 현행 문서를 따른다.
 
-## 정본 체계 (2026-12-20 확정)
+## 정본 체계 (2026-12-20 확정, 2027-01-01 현재 상태 반영)
 
 | 영역 | 정본 |
 |---|---|
-| 제품 요구사항·정책 | [migration/01_PRODUCT_SPEC.md](migration/01_PRODUCT_SPEC.md) (확정 결정 D-01~D-13은 §5.1, 미결정은 §5.2 OD 표) |
+| 제품 요구사항·정책 | [migration/01_PRODUCT_SPEC.md](migration/01_PRODUCT_SPEC.md) §0 (승인 50개 + Sprint 결정, 레지스트리는 [migration/product-policy-delta/04-owner-technical-decisions.md](migration/product-policy-delta/04-owner-technical-decisions.md)) |
+| 실행 단계·진행 상태 | [migration/06_EXECUTION_ROADMAP.md](migration/06_EXECUTION_ROADMAP.md) §2.2 (현재 상태, main `96afe96` 기준) · §4.10 (P0~P8 정의) |
+| 미결정 Owner Decision | [migration/product-policy-delta/p0-b/11-open-decisions.md](migration/product-policy-delta/p0-b/11-open-decisions.md) §6 (결정 순서 목록) |
+| Foundation·운영자 계약 | [../infrastructure/foundation/README.md](../infrastructure/foundation/README.md) (migration `.001`~`.046`, Sprint 4 운영자 API) |
 | 기술 아키텍처·계약 | [migration/03_TARGET_ARCHITECTURE.md](migration/03_TARGET_ARCHITECTURE.md) |
 | UI/UX 디자인 | `../ios/` 내부 SwiftUI 디자인 체계 ([../ios/README.md](../ios/README.md)와 `../ios/Reel/` 구현). 그 외 기존 디자인 지침은 폐기되었으며 신규 구현의 참조 기준으로 사용하지 않는다 |
 | 마이그레이션 계획·제거 | [migration/05_MIGRATION_PLAN.md](migration/05_MIGRATION_PLAN.md) · [migration/04_REMOVAL_MANIFEST.md](migration/04_REMOVAL_MANIFEST.md) · [migration/02_CODEBASE_AUDIT.md](migration/02_CODEBASE_AUDIT.md) (감사 기록) |
