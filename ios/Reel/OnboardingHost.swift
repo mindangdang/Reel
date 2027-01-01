@@ -84,7 +84,8 @@ final class AppStore {
     }
 
     /// 실제로 생긴 팀 수. 팀 네 개 상한은 이것만 센다: 초대·수락·선택 대기와 끝난 자리는 세지 않는다(민준님 R2, 2026-12-21).
-    var formedTeams: Int { slots.filter { $0.inviter != nil && $0.ending == nil }.count }
+    /// 같은 팀이 약속을 여러 개 잡았으면 자리는 여럿이어도 한 팀이다.
+    var formedTeams: Int { Set(slots.filter { $0.inviter != nil && $0.ending == nil }.map(\.crew)).count }
     var canAddTeam: Bool { formedTeams < Self.teamLimit }
 
     /// 새 팀 자리를 만들고 그 팀으로 옮긴다. 이미 네 팀이면 만들지 않는다.
@@ -95,6 +96,55 @@ final class AppStore {
         slots.append(TeamSlot())
         active = slots.count - 1
         return true
+    }
+
+    // MARK: 같은 팀의 다른 약속 (2027-01-01 사용자: "다른 팀한테도 약속 이미 걸려있는 상황에서 저 시간대가 아니면 가능하고")
+
+    /// 한 팀이 함께 둘 수 있는 약속의 수(노션 2026-12-25: 동시에 세 개까지)
+    static let planLimit = 3
+
+    /// 이 자리와 같은 팀의 다른 자리들
+    func siblings(of id: UUID) -> [TeamSlot] {
+        guard let crew = slot(id)?.crew else { return [] }
+        return slots.filter { $0.crew == crew && $0.id != id }
+    }
+
+    /// 이 팀이 약속을 하나 더 잡을 수 있는지
+    func canAddPlan(beside id: UUID) -> Bool {
+        guard let one = slot(id), one.inviter != nil, one.team != nil, one.ending == nil else { return false }
+        return siblings(of: id).count + 1 < Self.planLimit
+    }
+
+    /// 같은 팀으로 약속을 하나 더 잡는다. 앞 약속은 그대로 두고 새 자리에서 날짜부터 고른다. 할 것과 동네는 앞의 답에서 시작한다.
+    func addPlan(beside id: UUID) {
+        guard canAddPlan(beside: id), let old = slot(id) else { return }
+        var fresh = TeamSlot()
+        fresh.crew = old.crew
+        (fresh.inviter, fresh.isHost, fresh.team, fresh.sawTeamMade) = (old.inviter, old.isHost, old.team, true)
+        fresh.idle = .met
+        if var draft = old.plan {
+            (draft.day, draft.openDays) = (nil, [])
+            fresh.planDraft = draft
+        }
+        slots.append(fresh)
+        startPost(team: fresh.id)
+    }
+
+    /// 이 자리에서 약속을 잡을 때 피해야 하는 시간들: 내가 만나기로 한 모든 약속과, 같은 팀이 이미 올려 둔 약속.
+    func taken(besides id: UUID) -> [DateInterval] {
+        let crew = slot(id)?.crew
+        return slots.compactMap { one in
+            guard one.id != id else { return nil }
+            if let room = one.match.room {
+                guard room.closed == nil, !room.isMeetingDone else { return nil }
+                // 끝나는 때는 우리가 올린 약속에서 안다. 모르면 두 시간으로 본다.
+                let start = room.plan.date
+                let end = one.plan?.endsAt.flatMap { $0 > start && $0 < start + 43_200 ? $0 : nil } ?? start + 7_200
+                return DateInterval(start: start, end: end)
+            }
+            guard one.crew == crew, let start = one.plan?.startsAt, let end = one.plan?.endsAt, start < end else { return nil }
+            return DateInterval(start: start, end: end)
+        }
     }
 
     /// 새 자리를 만들기 전에 보던 팀. 초대를 보내지 않고 나와서 새 자리가 지워지면 이 팀으로 돌아간다.
@@ -120,7 +170,8 @@ final class AppStore {
             return
         }
         let current = activeID
-        let back = slots[gone].isBlank ? cameFrom : nil
+        // 같은 팀의 다른 약속이 있으면 그리로, 초대를 보내지 않고 나온 빈 자리면 보던 팀으로 돌아간다.
+        let back = siblings(of: id).first?.id ?? (slots[gone].isBlank ? cameFrom : nil)
         slots.remove(at: gone)
         if let kept = slots.firstIndex(where: { $0.id == current }) ?? slots.firstIndex(where: { $0.id == back }) { active = kept } else { openFirstTeam() }
     }
@@ -163,20 +214,27 @@ final class AppStore {
             slot.acceptedInvite = nil
             slot.ending = ending
         }
+        // 팀이 끝나면 같은 팀의 다른 약속도 함께 끝난다. 이미 만나기로 한 약속은 남는다.
+        for other in siblings(of: id) where other.ending == nil {
+            if other.match.room == nil { removeTeam(id: other.id) } else { edit(slot: other.id) { $0.ending = ending } }
+        }
     }
 
     /// 내가 팀을 그만뒀다. 이미 열린 방이 있으면 방과 약속은 남으니(민준님 R2 Q3) 방이 닫힐 때까지 자리를 남기고, 없으면 지운다.
     func leftTeam(id: UUID) {
-        guard let found = slots.firstIndex(where: { $0.id == id }) else { return }
-        guard slots[found].match.room != nil else { return removeTeam(id: id) }
-        let mate = slots[found].inviter
-        slots[found].ending = TeamEnding(reason: .selfLeft, name: mate?.name ?? "", photo: mate?.photo)
+        guard let left = slot(id) else { return }
+        let ending = TeamEnding(reason: .selfLeft, name: left.inviter?.name ?? "", photo: left.inviter?.photo)
+        for one in [left] + siblings(of: id) {
+            if one.match.room == nil { removeTeam(id: one.id) } else { edit(slot: one.id) { $0.ending = ending } }
+        }
     }
 
     /// 이 id의 팀 사진과 이름을 바꾼다. 서버 답을 기다리는 사이 다른 팀을 열 수 있어서 id로 찾는다.
     func updateTeam(id: UUID, _ edit: TeamEdit) {
-        guard let found = slots.firstIndex(where: { $0.id == id }), let team = slots[found].team else { return }
-        slots[found].team = edit.applied(to: team)
+        guard let crew = slot(id)?.crew else { return }
+        for index in slots.indices where slots[index].crew == crew {
+            if let team = slots[index].team { slots[index].team = edit.applied(to: team) }
+        }
     }
 
     /// 서버 답을 기다리는 자리들. 그동안 "나" 화면에서 그 팀을 다시 그만두지 못하게 막는다. 닫았다 열어도 이어지도록 여기에 둔다.
@@ -322,6 +380,8 @@ final class AppStore {
 
     /// 이 팀의 약속이 끝났다(내렸거나 시간이 지났다). 답은 남겨 두어, 다시 올릴 때 처음부터 고르지 않게 한다.
     func endPlan(of id: UUID, because reason: TeamIdle) {
+        // 같은 팀의 다른 약속이 있으면 이 자리는 더 필요 없다.
+        if let one = slot(id), one.plan != nil, one.match.room == nil, !siblings(of: id).isEmpty { return removeTeam(id: id) }
         edit(slot: id) { slot in
             guard var draft = slot.plan, slot.match.room == nil else { return }
             if draft.hasStarted { (draft.day, draft.openDays) = (nil, []) }
@@ -424,7 +484,7 @@ final class AppStore {
         var made: [TeamSlot] = []
         made.append(TeamSlot(inviter: mate(demo("지우"), 6), team: TeamProfile(name: demo("하늘지우")), plan: Self.demoPlan, approval: .published))
         // 팀 사진이 있는 팀. 나머지는 두 사람의 사진이 보인다.
-        var second = TeamSlot(inviter: mate(demo("민서"), 2), team: TeamProfile(name: demo("주말 러닝"), photo: DemoFace.day), plan: Self.demoPlan, approval: .published)
+        var second = TeamSlot(inviter: mate(demo("민서"), 11), team: TeamProfile(name: demo("주말 러닝"), photo: DemoFace.day), plan: Self.demoPlan, approval: .published)
         var room = DemoMeetService.room(with: others[1])
         let choice = room.plan.options[0]
         for id in room.everyone { room.plan.picks[id] = [choice] }
@@ -433,7 +493,7 @@ final class AppStore {
         second.match = MatchProgress(room: room)
         made.append(second)
         made.append(TeamSlot(invited: [InvitedFriend(id: "demo-9", name: demo("서연"), photo: DemoFace.image(2), isMember: true)]))
-        made.append(TeamSlot(inviter: mate(demo("도윤"), 4), team: TeamProfile(name: demo("맛집 탐험대")), plan: Self.demoPlan, approval: .published))
+        made.append(TeamSlot(inviter: mate(demo("도윤"), 10), team: TeamProfile(name: demo("맛집 탐험대")), plan: Self.demoPlan, approval: .published))
         slots = Array(made.prefix(min(count, Self.teamLimit)))
         active = 0
         for slot in slots { DemoMeetService.posted[slot.id.uuidString] = slot.plan }
@@ -448,7 +508,7 @@ final class AppStore {
             ReelNotice(id: "n-plan", kind: .activityChosen, date: .now.addingTimeInterval(-3 * hour), slot: at(1)),
             ReelNotice(id: "n-match", kind: .matched, date: .now.addingTimeInterval(-30 * hour), isRead: true, slot: at(1)),
             ReelNotice(id: "n-team", kind: .teamMade, name: demo("도윤"), date: .now.addingTimeInterval(-50 * hour), isRead: true, slot: at(3),
-                       photo: mate(demo("도윤"), 4).photo),
+                       photo: mate(demo("도윤"), 10).photo),
             ReelNotice(id: "n-accept", kind: .accepted, name: demo("지우"), date: .now.addingTimeInterval(-12 * 24 * hour), isRead: true, slot: at(0),
                        photo: mate(demo("지우"), 6).photo)
         ].filter { $0.slot != nil }
@@ -525,13 +585,13 @@ final class AppStore {
         slots = [
             TeamSlot(),
             TeamSlot(invited: [friend(demo("서연"), 2)]),
-            TeamSlot(invited: [friend(demo("서연"), 2), friend(demo("민서"), 4)]),
-            TeamSlot(invited: [friend(demo("서연"), 2, accepted: true), friend(demo("민서"), 4)]),
-            TeamSlot(invited: [friend(demo("서연"), 2, accepted: true), friend(demo("민서"), 4, accepted: true)]),
+            TeamSlot(invited: [friend(demo("서연"), 2), friend(demo("민서"), 11)]),
+            TeamSlot(invited: [friend(demo("서연"), 2, accepted: true), friend(demo("민서"), 11)]),
+            TeamSlot(invited: [friend(demo("서연"), 2, accepted: true), friend(demo("민서"), 11, accepted: true)]),
             TeamSlot(invited: [friend(demo("서연"), 2, declined: true)]),
             TeamSlot(invited: [InvitedFriend(id: "demo-kate", name: "Kate Bell", photo: nil, isMember: false)]),
             TeamSlot(invited: [InvitedFriend(id: "demo-mom", name: demo("동네친구"), photo: nil, isMember: false, hasAccepted: true)]),
-            TeamSlot(pendingInvite: OnboardingInviter(token: "demo-ask", name: demo("준호"), colorIndex: 1, photo: DemoFace.image(3))),
+            TeamSlot(pendingInvite: OnboardingInviter(token: "demo-ask", name: demo("준호"), colorIndex: 1, photo: DemoFace.image(1))),
             TeamSlot(acceptedInvite: OnboardingInviter(token: "demo-wait", name: demo("다은"), colorIndex: 2, photo: DemoFace.image(2))),
             team(nil),
             team(nil) { $0.isHost = false },
@@ -607,6 +667,8 @@ final class AppStore {
 /// 내가 속한 팀 하나의 상태
 struct TeamSlot: Identifiable {
     let id = UUID()
+    /// 어느 팀인지. 같은 팀이 겹치지 않는 시간에 약속을 더 잡으면 자리가 늘고, 그 자리들은 이 값이 같다.
+    var crew = UUID()
     var inviter: User?
     /// 초대를 보낸 쪽이 호스트다(2026-12-20 사용자 결정). 첫 약속(팀 이름·할 것·장소)은 호스트가 정한다.
     var isHost = true

@@ -6,7 +6,8 @@ import SwiftUI
 
 /// 초대를 보내고 친구의 답을 기다리는 화면 (2026-12-19 사용자 요청으로 다시 짬).
 /// 가장 먼저 수락한 친구와 바로 팀이 되지 않는다. 수락한 친구는 얼굴이 켜지고, 그중 한 명을 골라 "이 친구랑 팀 할까요?"에 답한다.
-/// 초대한 친구가 없으면 Reel이 어떻게 진행되는지 세 단계로 알려 준다.
+/// 초대한 친구가 없으면 "아직 없다"고 알려 주는 대신 바로 친구를 고른다. 단추를 누르면 그 자리에서 주소록이 열린다
+/// (2027-01-01 사용자: "이 화면 필요없다 하면 지워", "뭘 해야하는지도 모르겠고").
 struct TeamWaitingView: View {
     let me: UIImage?
     let friends: [InvitedFriend]
@@ -18,6 +19,8 @@ struct TeamWaitingView: View {
     let isBusy: Bool
     let onChoose: (String) -> Void
     let onConfirm: () -> Void
+    /// 초대한 친구가 없을 때 주소록에서 고른 친구들을 보내기 화면으로 넘긴다.
+    var onPick: ([OnboardingFriend]) -> Void = { _ in }
     /// 친구 고르기로 돌아가는 길. 없으면 버튼을 보이지 않는다.
     var onInvite: (() -> Void)?
     /// 초대를 다시 보낼 수 있게 되는 때. 지났으면 바로 보낼 수 있다.
@@ -28,6 +31,8 @@ struct TeamWaitingView: View {
     /// 아직 수락하지 않은 친구들에게 초대를 다시 보낸다. 없으면 버튼을 보이지 않는다.
     var onResend: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var calm
+    @Environment(\.vibe) private var vibe
+    @State private var picker = ContactPicker()
     /// 답을 기다리는 칸들이 번갈아 숨 쉬듯 옅어졌다 또렷해진다.
     @State private var breath: Int?
 
@@ -39,7 +44,7 @@ struct TeamWaitingView: View {
     private var pick: InvitedFriend? { accepted.first { $0.id == chosen } }
 
     private var title: String {
-        guard let first = friends.first else { return tr("아직 팀원이 없어요") }
+        guard let first = friends.first else { return tr("같이 나갈 친구를 골라요") }
         if let pick { return tr("\(pick.name) 님이랑 팀 할까요?") }
         if !accepted.isEmpty { return tr("누구랑 팀 할까요?") }
         if allDeclined { return tr("다른 친구를 초대해 볼까요?") }
@@ -47,55 +52,48 @@ struct TeamWaitingView: View {
         return friends.count > 1 ? tr("친구들 답장을 기다려요!") : tr("\(first.name) 님 답장을 기다려요!")
     }
 
-    /// 친구가 수락하면 무슨 일이 생기는지
-    private var next: String {
-        return AlertsPermission.isOff ? tr("수락하면 이 화면에 나와요.") : tr("수락하면 알림으로 알려 드릴게요.")
-    }
-
     private var subtitle: String {
         let first = friends.first
-        guard !friends.isEmpty else { return tr("친구를 초대하면 둘이 한 팀이 돼요.") }
+        guard !friends.isEmpty else { return tr("Reel은 친구와 둘이 한 팀이에요.\n5명까지 물어보고 한 명을 고르면 돼요.") }
         // 기다리는 동안 앱을 켜 둘 필요가 없다는 것을 알려 준다 (2026-12-19 사용자 요청).
         if allDeclined { return friends.count > 1 ? tr("초대한 친구들이 이번엔 함께하기 어렵대요.") : tr("\(first?.name ?? "") 님이 이번엔 함께하기 어렵대요.") }
         guard !accepted.isEmpty else {
-            // 초대는 7일 동안 열려 있다(2026-12-21 민준님 R2 Q1-A). 그 뒤에는 "초대 기간이 끝났어요" 화면이 된다.
-            return (didResend ? tr("초대를 다시 보냈어요.") : next) + "\n"
-                + tr("초대는 \(TeamEnding.inviteDays)일 동안 열려 있어요. 앱을 나가도 괜찮아요.")
+            // 기다리는 동안 앱을 켜 둘 필요가 없다는 것까지 한 줄로 말한다. 며칠 동안 열려 있는지는 끝났을 때 알려 준다.
+            return didResend ? tr("초대를 다시 보냈어요.") : AlertsPermission.isOff ? tr("답이 오면 이 화면에 나와요.") : tr("앱을 나가도 답이 오면 알려 드릴게요.")
         }
-        let rest: String
-        if accepted.count > 1 {
-            rest = tr("수락한 친구 중에서 한 명을 골라 주세요.")
-        } else if !pending.isEmpty {
-            rest = tr("다른 친구 답장을 더 기다려도 돼요.")
-        } else {
-            rest = tr("이제 팀을 만들 수 있어요.")
-        }
-        // 한 명만 불렀으면 얼굴 바로 아래에 "수락했어요"가 있으니 같은 말을 두 번 하지 않는다.
-        guard let news, friends.count > 1 else { return rest }
-        return tr("\(news) 님이 수락했어요!") + "\n" + rest
+        // 한 줄만: 고를 사람이 여럿이면 할 일을, 한 명이면 그 소식을 말한다.
+        if accepted.count > 1 { return tr("수락한 친구 중에서 한 명을 골라 주세요.") }
+        if pending.isEmpty { return tr("이제 팀을 만들 수 있어요.") }
+        return news.map { tr("\($0) 님이 수락했어요!") } ?? tr("다른 친구 답장을 더 기다려도 돼요.")
     }
 
     var body: some View {
         TeamPage(title: title, subtitle: subtitle, warning: warning) {
             if friends.isEmpty {
-                TeamHowItWorks()
+                AskTalk(action: pickFriends).frame(minHeight: 300, maxHeight: .infinity).padding(.top, 6)
             } else {
                 VStack(spacing: VibePageMetrics.gap) {
                     seats.frame(minHeight: CGFloat(friends.count) * (friends.count > 3 ? 54 : 74), maxHeight: .infinity)
-                    // 아무도 수락하지 않은 동안에는 할 일이 없어 화면이 비어 보인다 (2026-12-19 사용자 지적).
-                    // 그동안 볼 것과 할 것을 둔다. 누가 수락하면 팀원을 고르는 데 집중하도록 물러난다.
-                    if accepted.isEmpty, !allDeclined { meanwhile.transition(.opacity) }
+                    if !pending.isEmpty, pick == nil { facts.transition(.opacity) }
+                    // 알림이 꺼져 있을 때만 켜는 길을 둔다.
+                    if accepted.isEmpty, !allDeclined { AlertsButton().transition(.opacity) }
                 }
             }
         } footer: {
             if let pick {
                 OnboardingPrimaryButton(title: tr("\(pick.name) 님이랑 팀 하기"), showsArrow: false, isBusy: isBusy, action: onConfirm)
                     .transition(.opacity)
-            } else if friends.isEmpty || allDeclined, let onInvite {
+            } else if friends.isEmpty {
+                OnboardingPrimaryButton(title: tr("주소록 열기"), action: pickFriends)
+                    .accessibilityIdentifier("foundation-home-new-team")
+            } else if allDeclined, let onInvite {
                 OnboardingPrimaryButton(title: tr("친구 초대하기"), action: onInvite)
                     .accessibilityIdentifier("foundation-home-new-team")
-            } else if !pending.isEmpty, let onResend {
-                ResendButton(availableAt: resendAt, isBusy: isResending, action: onResend)
+            } else if !pending.isEmpty {
+                if let onResend { ResendButton(availableAt: resendAt, isBusy: isResending, action: onResend) }
+                if let onInvite {
+                    Button(action: onInvite) { OnboardingSecondaryLabel(title: tr("친구 더 초대하기"), isWide: true) }.onboardingSecondaryButton()
+                }
             }
         }
         .task(id: pending.count) {
@@ -106,7 +104,23 @@ struct TeamWaitingView: View {
         }
     }
 
-    /// 초대한 친구마다 한 칸. 수락하면 칸이 밝게 차고 커진다. 여럿이 수락했으면 눌러서 한 명을 고른다.
+    private func pickFriends() { picker.present(onPick: onPick) }
+
+    /// 기다리는 동안 궁금한 것 두 가지: 몇 명이 답해야 하는지, 언제까지인지 (2027-01-01 사용자: "정보가 조금 더 있으면 좋을듯").
+    private var facts: some View {
+        // 따로따로 초대했으면 가장 먼저 끝나는 날을 적는다.
+        let first = pending.map(\.invitedAt).min() ?? .now, last = Calendar.current.date(byAdding: .day, value: 7, to: first) ?? first
+        return VStack(spacing: 2) {
+            if friends.count > 1, accepted.isEmpty { Text(tr("한 명만 수락해도 팀을 만들 수 있어요.")) }
+            Text(tr("초대는 \(last.formatted(.inApp.month().day().weekday(.abbreviated)))까지 열려 있어요."))
+        }
+        .font(.subheadline.weight(.medium))
+        .multilineTextAlignment(.center)
+        .padding(.top, 8)
+        .rise(0.9, distance: 30)
+    }
+
+    /// 초대한 친구마다 한 칸. 어떻게 언제 보냈는지가 이름과 한 칸에 적혀 있고, 수락하면 칸이 밝게 차고 커진다. 여럿이 수락했으면 눌러서 한 명을 고른다.
     private var seats: some View {
         GeometryReader { proxy in
             let frames = Letters.frames(count: friends.count, weights: friends.map(weight), axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
@@ -114,12 +128,12 @@ struct TeamWaitingView: View {
                 ForEach(Array(friends.enumerated()), id: \.element.id) { index, friend in
                     let isChosen = friend.id == chosen
                     Button { onChoose(friend.id) } label: {
-                        PersonTile(name: friend.name, photo: friend.photo, note: status(of: friend), isLit: isChosen || friend.hasAccepted && accepted.count == 1)
+                        PersonTile(name: friend.name, photo: friend.photo, note: note(of: friend), isLit: isChosen || friend.hasAccepted && accepted.count == 1)
                             .saturation(friend.hasDeclined ? 0.3 : 1)
                     }
                     .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
                     .disabled(isBusy || !friend.hasAccepted)
-                    .opacity(friend.hasDeclined ? 0.4 : friend.hasAccepted || breath == nil ? 1 : index % 2 == breath ? 1 : 0.66)
+                    .opacity(friend.hasDeclined ? 0.4 : friend.hasAccepted || breath == nil ? 1 : index % 2 == breath ? 1 : 0.8)
                     .accessibilityLabel(friend.name + ", " + status(of: friend))
                     .accessibilityAddTraits(isChosen ? .isSelected : [])
                     .frame(width: frames[index].width, height: frames[index].height)
@@ -137,14 +151,11 @@ struct TeamWaitingView: View {
         return breath.map { (friends.firstIndex(of: friend) ?? 0) % 2 == $0 && friends.count > 1 ? 1.12 : 1 } ?? 1
     }
 
-    /// 기다리는 동안 할 수 있는 일. 앞으로의 순서를 적은 세 칸은 뺐다 (2026-12-31 사용자: "뭔지 잘 모르겠어 그리고 복잡해보이고").
-    /// 순서와 규칙은 가입 뒤의 안내(GuideView)가 알려 준다.
-    private var meanwhile: some View {
-        ChipFlowLayout(spacing: 2) {
-            if let onInvite { WaitAction(symbol: "", title: tr("친구 더 초대하기"), action: onInvite) }
-            AlertsButton()
-        }
-        .rise(0.9)
+    /// 이름 곁에 적는 말. 아직 답하지 않은 친구는 언제 보냈는지까지 적는다.
+    private func note(of friend: InvitedFriend) -> String {
+        guard !friend.hasAccepted, !friend.hasDeclined else { return status(of: friend) }
+        let when = Calendar.current.isDateInToday(friend.sentAt) ? friend.sentAt.clockText : friend.sentAt.formatted(.inApp.month().day())
+        return status(of: friend) + "\n" + when
     }
 
     private func status(of friend: InvitedFriend) -> String {
@@ -152,35 +163,22 @@ struct TeamWaitingView: View {
     }
 }
 
-/// "초대 다시 보내기". 한 번 보내면 정해진 시간 동안은 남은 시간을 보여 주고 누를 수 없다(친구에게 연달아 가지 않게).
+/// "초대 다시 보내기". 한 번 보내면 정해진 시간 동안은 보이지 않는다(친구에게 연달아 가지 않게). 남은 시간을 세어 주지도 않는다.
 private struct ResendButton: View {
     let availableAt: Date
     let isBusy: Bool
     let action: () -> Void
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let left = Int(availableAt.timeIntervalSince(context.date).rounded(.up))
-            if left > 0 {
-                OnboardingSecondaryLabel(title: tr("\(Self.clock(left)) 뒤에 다시 보낼 수 있어요"), isWide: true)
-                    .monospacedDigit()
-                    .opacity(0.72)
-                    .accessibilityAddTraits(.updatesFrequently)
-            } else {
-                Button(action: action) {
-                    OnboardingSecondaryLabel(title: tr("초대 다시 보내기"), isWide: true)
-                        .opacity(isBusy ? 0 : 1)
-                        .overlay { if isBusy { ProgressView() } }
-                }
-                .onboardingSecondaryButton()
-                .disabled(isBusy)
-            }
+        TimelineView(.explicit([availableAt])) { context in
+            let isOpen = max(context.date, .now) >= availableAt
+            QuietButton(title: tr("초대 다시 보내기"), action: action)
+                .opacity(isBusy || !isOpen ? 0 : 1)
+                .overlay { if isBusy { ProgressView() } }
+                .disabled(isBusy || !isOpen)
+                .accessibilityHidden(!isOpen)
+                .animation(.smooth(duration: 0.5), value: isOpen)
         }
-    }
-
-    /// 남은 시간을 "2:05"처럼 적는다.
-    private static func clock(_ seconds: Int) -> String {
-        "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60)"
     }
 }
 
@@ -230,81 +228,6 @@ struct MyCardSheet: View {
     }
 }
 
-/// 앞으로의 순서 세 가지
-private enum TeamStep: Int, CaseIterable {
-    case invite, post, meet
-    var word: String {
-        switch self {
-        case .invite: poster("친구")
-        case .post: poster("약속")
-        case .meet: poster("만남")
-        }
-    }
-    var title: String {
-        switch self {
-        case .invite: tr("친구 초대")
-        case .post: tr("약속 올리기")
-        case .meet: tr("상대 팀 만나기")
-        }
-    }
-    var detail: String {
-        switch self {
-        case .invite: tr("친구 한 명과 둘이서 한 팀이 돼요.")
-        case .post: tr("친구와 잡은 약속에서 같이 놀 시간을 올려요.")
-        case .meet: tr("맞는 팀을 둘러보고 신청해요.")
-        }
-    }
-}
-
-/// 초대한 친구가 없을 때 보여 주는 진행 순서 (2026-12-19 사용자 요청: "아무것도 없으니까 뭐가 어떻게 진행되는 건지 모르겠어").
-/// 지금 할 차례인 첫 칸만 밝게 찬다.
-private struct TeamHowItWorks: View {
-    @Environment(\.vibe) private var vibe
-
-    var body: some View {
-        let tone = vibe ?? .red
-        VStack(spacing: VibePageMetrics.gap) {
-            ForEach(TeamStep.allCases, id: \.self) { step in
-                let isNow = step == .invite
-                VibeTile(fill: isNow ? tone.ink : nil) {
-                    VStack(alignment: .leading, spacing: 9) {
-                        FitWord(word: step.word, limit: 6).environment(\.vibe, isNow ? tone.flipped : tone)
-                        Text(step.detail)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(isNow ? tone.deep : .white)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(minHeight: 112, maxHeight: 220)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(step.title + ", " + step.detail)
-                .accessibilityAddTraits(.isStaticText)
-                .rise(0.2 + 0.3 * Double(step.rawValue), distance: 84)
-            }
-        }
-    }
-}
-
-/// 큰 낱말 한 줄과 친구 한 명의 칸. 친구의 초대를 받았거나 친구를 기다리는 화면들의 모양이다.
-struct WordAndPerson: View {
-    let word: String
-    let name: String
-    let photo: UIImage?
-    var isWaiting = true
-
-    var body: some View {
-        VStack(spacing: VibePageMetrics.gap) {
-            WordBanner(word: word, height: 128, isWaiting: isWaiting)
-            PersonTile(name: name, photo: photo).rise(0.5, distance: 92)
-        }
-        .frame(minHeight: 330, maxHeight: .infinity)
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - 받은 초대
 
 /// 이미 가입한 사람이 앱 알림으로 초대를 받았을 때 (2026-12-18 밤 사용자 요청: "이미 앱이 있는 사람이면 푸시 알림으로 물어봐주고").
@@ -317,8 +240,8 @@ struct InviteAskView: View {
 
     var body: some View {
         let name = inviter?.name ?? ""
-        TeamPage(title: tr("\(name) 님이 팀원으로 초대했어요"), subtitle: tr("수락하면 \(name) 님에게 바로 알려요."), warning: warning) {
-            WordAndPerson(word: poster("초대"), name: name, photo: inviter?.photo, isWaiting: false)
+        TeamPage(title: tr("\(name) 님이 팀에 초대했어요"), subtitle: tr("수락하면 \(name) 님에게 바로 알려요."), warning: warning) {
+            SoloName(name: name, photo: inviter?.photo)
         } footer: {
             OnboardingButtonPair {
                 // 거절은 되돌릴 수 없다(다시 함께하려면 새 초대가 필요하다, 민준님 R2 Q2-B). 그래서 "다음에"가 아니라 "거절하기"로 쓰고 한 번 묻는다.
@@ -352,9 +275,9 @@ struct TeamPendingView: View {
     var body: some View {
         let name = inviter?.name ?? ""
         TeamPage(title: tr("\(name) 님에게 수락을 알렸어요"),
-                 subtitle: (AlertsPermission.isOff ? tr("\(name) 님이 팀을 정하면 이 화면에 나와요.") : tr("\(name) 님이 팀을 정하면 알림으로 알려 드릴게요.")) + "\n" + tr("\(TeamEnding.inviteDays)일 안에 정해지지 않으면 초대가 끝나요."),
+                 subtitle: AlertsPermission.isOff ? tr("팀이 정해지면 이 화면에 나와요.") : tr("팀이 정해지면 알림으로 알려 드릴게요."),
                  warning: warning) {
-            WordAndPerson(word: poster("수락"), name: name, photo: inviter?.photo)
+            SoloName(name: name, photo: inviter?.photo, isWaiting: true)
         } footer: {
             // 눈에 띄는 단추는 두지 않는다: 기다리는 화면이라 할 일은 없고, 마음이 바뀐 사람만 찾아 누르면 된다.
             ChipFlowLayout(spacing: 6) {
@@ -388,9 +311,9 @@ struct HostPlanningView: View {
 
     var body: some View {
         let name = mate?.name ?? ""
-        TeamPage(title: tr("\(name) 님이 약속을 정하고 있어요"),
-                 subtitle: tr("올라오면 여기서 확인해요.\n둘 다 확인해야 다른 팀에게 보여요."), warning: warning) {
-            WordAndPerson(word: poster("약속"), name: name, photo: mate?.photo)
+        TeamPage(title: tr("\(name) 님이 약속을 잡고 있어요"),
+                 subtitle: tr("올라오면 여기서 확인해요."), warning: warning) {
+            SoloName(name: name, photo: mate?.photo, isWaiting: true)
         } footer: {
             EmptyView()
         }
@@ -399,77 +322,26 @@ struct HostPlanningView: View {
 
 // MARK: - 우리 팀이 생겼어요
 
-/// "우리 팀이 생겼어요!" 화면. 큰 "우리팀" 글자가 화면을 채우고 있다가 고무판처럼 줄어들며, 새로 한 팀이 된 친구에게 자리를 내준다.
-/// 내 얼굴은 두지 않는다 (2026-12-31 사용자: "여기에 이게 왜 있는지 모르겠음"). 이 화면의 소식은 친구다.
-/// 누를 것이 없다. 글을 읽을 만큼 머문 뒤 저절로 다음 화면(호스트는 팀 프로필 만들기)으로 간다. 화면을 톡 누르면 바로 간다
-/// (2026-12-31 사용자: "버튼 눌러서 팀프로필만든는게 아니라 그냥 저 화면 나오고 바로 팀 프로필 만들기 화면으로 자동으로 이동").
+/// 초대받은 팀원의 "우리 팀이 생겼어요!" 화면. 두 이름이 만나는 장면(TeamBirth)이 나오고, 글을 읽을 만큼 머문 뒤 저절로 다음 화면으로 간다.
+/// 누를 것이 없다. 호스트는 이 화면 대신, 같은 장면이 팀 이름으로 이어지는 TeamNameView를 본다.
+/// (2026-12-31 사용자: "버튼 눌러서 팀프로필만든는게 아니라 그냥 저 화면 나오고 바로 팀 프로필 만들기 화면으로 자동으로 이동")
 struct TeamCreatedView: View {
+    let me: User
     let mate: User?
-    /// 내가 호스트(초대를 보낸 쪽)인지. 첫 약속을 누가 정하는지 이 화면에서 한 번 알려 준다.
-    var isHost = true
     let onNext: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var calm
-    @Environment(\.accessibilityVoiceOverEnabled) private var isRead
-    @Environment(\.dynamicTypeSize) private var typeSize
-    /// 친구의 칸이 다 자랐는지
-    @State private var isTogether = false
     @State private var showsText = false
     @State private var didLeave = false
 
     var body: some View {
-        let name = mate?.name ?? ""
-        TeamPage(title: tr("우리 팀이 생겼어요!"),
-                 subtitle: isHost ? tr("\(name) 님과 한 팀이 됐어요.\n첫 약속은 초대한 내가 정해요.")
-                                  : tr("\(name) 님과 한 팀이 됐어요.\n첫 약속은 초대한 \(name) 님이 정해요."),
-                 showsText: showsText) {
-            GeometryReader { proxy in
-                let frames = Letters.frames(count: 2, weights: isTogether ? [0.62, 1.5] : [2.1, 0.75], axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
-                ZStack(alignment: .topLeading) {
-                    Letters(word: poster("우리팀"), axis: .horizontal)
-                        .frame(width: frames[0].width, height: frames[0].height)
-                    PersonTile(name: name, photo: mate?.photo)
-                        .frame(width: frames[1].width, height: frames[1].height)
-                        .rise(0.7, distance: 92)
-                        .offset(y: frames[1].minY)
-                }
-            }
-            .frame(minHeight: 360, maxHeight: .infinity)
-            .accessibilityHidden(true)
-        } footer: {
-            // 화면을 읽어 주는 동안에는 저절로 넘어가면 말이 끊긴다. 그때만 단추를 둔다.
-            if isRead { OnboardingPrimaryButton(title: isHost ? tr("팀 프로필 만들기") : tr("확인"), showsArrow: isHost, action: leave) }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { if showsText { leave() } }
-        .task {
-            await play()
-            // 큰 글씨로 읽는 사람에게는 시간을 더 준다.
-            guard !Task.isCancelled, !isRead, (try? await Task.sleep(for: .seconds(typeSize.isAccessibilitySize ? 4.5 : 2.6))) != nil else { return }
-            leave()
-        }
-    }
-
-    private func leave() {
-        guard !didLeave else { return }
-        didLeave = true
-        onNext()
-    }
-
-    @MainActor
-    private func play() async {
-        // 이미 시작했다가 끊긴 뒤 다시 들어왔으면, 끝난 모습으로 바로 맞춘다(버튼이 숨은 채로 남지 않게).
-        guard !isTogether else { showsText = true; return }
-        guard !calm else {
-            isTogether = true
-            showsText = true
-            Haptic.success()
-            return
-        }
-        guard (try? await Task.sleep(for: .milliseconds(1_050))) != nil else { return }
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.6)
-        withAnimation(.timingCurve(0.5, 0, 0.15, 1, duration: 1.5)) { isTogether = true }
-        guard (try? await Task.sleep(for: .milliseconds(820))) != nil else { return }
-        Haptic.success()
-        withAnimation(.easeInOut(duration: 0.7)) { showsText = true }
+        TeamPage(title: tr("우리 팀이 생겼어요!"), subtitle: tr("첫 약속은 \(mate?.name ?? "") 님이 정해요."), showsText: showsText) {
+            TeamBirth(mine: me.name.isEmpty ? bigLabel("나") : me.name.posterName, mate: (mate?.name ?? "").posterName, photo: mate?.photo,
+                      onTogether: { showsText = true },
+                      onLeave: {
+                          guard !didLeave else { return }
+                          didLeave = true
+                          onNext()
+                      })
+                .frame(minHeight: 300, maxHeight: .infinity)
+        } footer: {}
     }
 }

@@ -6,8 +6,9 @@ func poster(_ key: String.LocalizationValue) -> String { String(localized: key, 
 /// 읽어야 뜻이 통하는 큰 글자: 동네, 할 것, 만날 팀, 고르는 칸의 이름. 늘 화면의 말로 쓴다.
 func bigLabel(_ key: String.LocalizationValue) -> String { String(localized: key, table: "Poster", bundle: AppLanguage.shared.bundle, locale: AppLanguage.shared.locale) }
 
-/// 분위기를 내는 큰 글자(`poster`)를 어느 말로 쓸지. 바로 옆의 작은 글이 같은 뜻을 우리말로 적어 주는 낱말과 만나는 때만 우리말 화면에서도 영어로 쓴다
+/// 분위기를 내는 큰 글자(`poster`)를 어느 말로 쓸지. 바로 옆의 작은 글이 같은 뜻을 우리말로 적어 주는 낱말만 우리말 화면에서도 영어로 쓴다
 /// (2027-01-01 사용자: "영어로 쓸 수 있는 부분은 영어로 써주면 좋겠는데", 다 바꾼 것을 보고 "이걸 다 영어로 하면 어케 알아먹어").
+/// 만나는 요일과 시각, 날짜는 늘 화면의 말로 쓴다 (같은 날 사용자: "요일 저거 한국어버전에선 한국어로 하는게 나을듯 좀 어려워").
 /// 다른 나라 말 화면의 큰 글자는 그 나라 말로 쓴다.
 enum BigWords {
     static var isEnglish: Bool { ["ko", "en"].contains(AppLanguage.shared.locale.language.languageCode?.identifier) }

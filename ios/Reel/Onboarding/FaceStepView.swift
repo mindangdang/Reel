@@ -12,8 +12,6 @@ struct FaceStepView: View {
     @State private var phase: Phase = .ready
     @State private var candidate: UIImage?
     @State private var showsAlbum = false
-    /// 확인하는 동안 천천히 번갈아 바뀐다.
-    @State private var breath = false
     @State private var pickerItem: PhotosPickerItem?
     @State private var showsCamera = false
     @State private var loadFailed = false
@@ -34,7 +32,6 @@ struct FaceStepView: View {
                 viewfinder.frame(minHeight: 260, maxHeight: .infinity).rise(0.25, distance: 92)
             }
         }
-        .modifier(Breathing(isOn: phase == .checking, phase: $breath))
         .photosPicker(isPresented: $showsAlbum, selection: $pickerItem, matching: .images)
         // 본인 확인을 통과한 사진으로만 만든다. 고른 결과가 프로필 사진이 되고, 원본은 확인용으로 남는다.
         .sheet(isPresented: $showsAI) {
@@ -98,11 +95,7 @@ struct FaceStepView: View {
     private var viewfinder: some View {
         ZStack {
             if let candidate {
-                VibePhoto(image: candidate)
-                    .overlay {
-                        // 확인하는 동안 사진이 바탕색에 아주 옅게 잠겼다 떠오른다.
-                        RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous).fill((vibe ?? .red).ground).opacity(phase == .checking ? (breath ? 0.42 : 0.12) : 0)
-                    }
+                CheckedPhoto(image: candidate, isChecking: phase == .checking)
                     .id(ObjectIdentifier(candidate))
                     .transition(.opacity)
             } else {
@@ -112,9 +105,6 @@ struct FaceStepView: View {
                 }
                 .transition(.opacity)
             }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if phase == .verified { GlassCheck(size: 56).padding(14).transition(.opacity) }
         }
         .contentShape(RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
         .onTapGesture { if candidate == nil { takePhoto() } }
@@ -143,8 +133,8 @@ struct FaceStepView: View {
     // MARK: 동작
 
     private func takePhoto() {
-        #if targetEnvironment(simulator)
-        review(Self.simulatorSample)  // 시뮬레이터의 카메라는 회색 빈 화면이다.
+        #if targetEnvironment(simulator) && (DEBUG || REEL_DEMO)
+        review(DemoFace.image(4))  // 시뮬레이터의 카메라는 회색 빈 화면이라 견본 사진을 쓴다.
         #else
         if UIImagePickerController.isSourceTypeAvailable(.camera) { showsCamera = true } else { cameraMissing = true }
         #endif
@@ -179,6 +169,7 @@ struct FaceStepView: View {
         guard phase != .checking, let sent = candidate else { return }
         Task {
             withAnimation(.rState) { phase = .checking }
+            let began = ContinuousClock.now
             let passes: Bool
             do {
                 try await model.service.checkFace(sent)
@@ -188,6 +179,8 @@ struct FaceStepView: View {
                 failure = error.onboardingFailure
             }
             if passes {
+                // 답이 금방 와도 색 칸이 사진을 한 번은 다 훑는다.
+                try? await Task.sleep(until: began + .seconds(2.6), clock: .continuous)
                 // 확인에 보낸 그 사진만 쓴다.
                 candidate = sent
                 model.photo = sent
@@ -213,30 +206,60 @@ struct FaceStepView: View {
             loadFailed = true
         }
     }
+}
 
-    /// 시뮬레이터용 예시 그림
-    private static let simulatorSample: UIImage = {
-        let size = CGSize(width: 600, height: 600)
-        return UIGraphicsImageRenderer(size: size).image { context in
-            UIColor(red: 0.98, green: 0.78, blue: 0.36, alpha: 1).setFill()
-            context.fill(CGRect(origin: .zero, size: size))
-            UIColor(red: 0.20, green: 0.31, blue: 0.96, alpha: 1).setFill()
-            context.cgContext.fillEllipse(in: CGRect(x: 90, y: 400, width: 420, height: 420))
-            UIColor(red: 1, green: 0.88, blue: 0.78, alpha: 1).setFill()
-            context.cgContext.fillEllipse(in: CGRect(x: 185, y: 150, width: 230, height: 270))
-            UIColor(red: 0.16, green: 0.11, blue: 0.10, alpha: 1).setFill()
-            let hair = UIBezierPath(arcCenter: CGPoint(x: 300, y: 262), radius: 128, startAngle: .pi, endAngle: 0, clockwise: true)
-            hair.addQuadCurve(to: CGPoint(x: 172, y: 262), controlPoint: CGPoint(x: 330, y: 190))
-            hair.fill()
-            context.cgContext.fillEllipse(in: CGRect(x: 242, y: 280, width: 18, height: 22))
-            context.cgContext.fillEllipse(in: CGRect(x: 340, y: 280, width: 18, height: 22))
-            let smile = UIBezierPath(arcCenter: CGPoint(x: 300, y: 330), radius: 36, startAngle: 0.35, endAngle: .pi - 0.35, clockwise: true)
-            smile.lineWidth = 9
-            smile.lineCapStyle = .round
-            UIColor(red: 0.16, green: 0.11, blue: 0.10, alpha: 1).setStroke()
-            smile.stroke()
+/// 고른 사진. 확인하는 동안 사진이 색이 다른 세 칸으로 나뉘고, 칸의 경계가 고무처럼 늘었다 줄며 위에서 아래로 훑는다.
+/// 다 보면 본래 색의 사진이 위에서부터 칸들을 밀어내고 한 장으로 돌아온다. 확인 표시는 따로 얹지 않는다: 돌아온 사진이 그 표시다
+/// (2027-01-01 사용자: 사진이 바탕색에 잠겼다 떠오르고 동그란 체크가 붙던 앞의 모습에 "이미지 검사하는 저 과정이 별로임 감각적이지 않아").
+private struct CheckedPhoto: View {
+    let image: UIImage
+    let isChecking: Bool
+    /// 지금까지 경계가 움직인 수. 0이면 사진 한 장이다.
+    @State private var beat = 0
+    @Environment(\.accessibilityReduceMotion) private var calm
+
+    private static let tints: [Tone] = [.pink, .orange, .navy]
+    /// 칸 높이의 비율. 맨 앞은 본래 색의 사진이다.
+    private var weights: [CGFloat] { beat == 0 ? [1, 0, 0, 0] : [[0, 2.6, 1, 1], [0, 1, 2.6, 1], [0, 1, 1, 2.6]][(beat - 1) % 3] }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let gap = beat == 0 ? 0 : VibePageMetrics.gap, sum = weights.reduce(0, +)
+            let heights = weights.map { (proxy.size.height + gap) * $0 / sum }
+            ZStack {
+                ForEach(0..<4, id: \.self) { index in
+                    let height = max(0, heights[index] - gap)
+                    photo(index)
+                        .mask(alignment: .top) {
+                            RoundedRectangle(cornerRadius: min(VibePageMetrics.corner, height / 2), style: .continuous)
+                                .frame(height: height)
+                                .offset(y: heights.prefix(index).reduce(0, +))
+                        }
+                }
+            }
         }
-    }()
+        .task(id: isChecking) {
+            while isChecking, !calm, !Task.isCancelled {
+                withAnimation(Self.move) { beat += 1 }
+                try? await Task.sleep(for: .seconds(0.85))
+            }
+            if beat > 0, !isChecking { withAnimation(Self.move) { beat = 0 } }
+        }
+    }
+
+    private static let move = Animation.timingCurve(0.45, 0, 0.15, 1, duration: 0.95)
+
+    /// 세 칸은 사진의 밝기만 남기고 한 가지 색으로 물들인다.
+    @ViewBuilder private func photo(_ index: Int) -> some View {
+        if index == 0 { VibePhoto(image: image) } else {
+            let dye = Self.tints[index - 1].dye
+            VibePhoto(image: image)
+                .grayscale(1)
+                .colorMultiply(dye.span)
+                .overlay { dye.dark.blendMode(.plusLighter) }
+                .compositingGroup()
+        }
+    }
 }
 
 private struct FrontCamera: UIViewControllerRepresentable {

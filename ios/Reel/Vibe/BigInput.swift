@@ -9,6 +9,8 @@ struct VibePhoto: View {
     /// 칸 너비보다 사진을 얼마나 크게 둘지. 1보다 크면 옆으로 옮길 자리가 생긴다.
     var zoom: CGFloat = 1
     var corner = VibePageMetrics.corner
+    /// 아래쪽에서 단추 같은 것에 덮이는 높이. 얼굴을 덮이지 않는 쪽에 맞춘다.
+    var covered: CGFloat = 0
     @Environment(\.vibe) private var vibe
     @State private var found: CGPoint?
 
@@ -24,7 +26,7 @@ struct VibePhoto: View {
                     Image(uiImage: image)
                         .resizable()
                         .frame(width: width, height: height)
-                        .offset(x: min(0, max(room.width - width, room.width / 2 - width * at.x)), y: min(0, max(room.height - height, room.height * 0.45 - height * at.y)))
+                        .offset(x: min(0, max(room.width - width, room.width / 2 - width * at.x)), y: min(0, max(room.height - height, (room.height - covered) * 0.45 - height * at.y)))
                 }
                 .allowsHitTesting(false)
             } else {
@@ -100,15 +102,34 @@ struct BigInput: View {
     @Environment(\.accessibilityReduceMotion) private var calm
 
     private var cells: [String] { (text.isEmpty ? placeholder : text).map(String.init) }
-    /// 한 줄에 네 글자까지. 길어지면 줄을 나누고, 아주 길면 한 줄에 여섯 글자다. 끝 글자 하나만 다음 줄에 남지 않게 줄마다 고르게 나눈다.
-    private var rows: [[String]] {
-        let cells = cells, count = max(1, Int((Double(cells.count) / (cells.count > 8 ? 6 : 4)).rounded(.up)))
+    /// 다섯 글자까지는 한 줄이고, 더 길면 한 줄에 네 글자, 아주 길면 여섯 글자다. 띄어 쓴 말은 낱말에서 줄을 나누고,
+    /// 그러지 못하면 끝 글자 하나만 다음 줄에 남지 않게 줄마다 고르게 나눈다.
+    private var rows: [[String]] { Self.split(cells) }
+
+    private static func split(_ cells: [String]) -> [[String]] {
+        guard cells.count > 5 else { return [cells] }
+        let most = cells.count > 8 ? 6 : 4
+        if let words = pack(cells, most: most) { return words }
+        let count = max(1, Int((Double(cells.count) / Double(most)).rounded(.up)))
         var at = 0
         return (0..<count).map { row in
             let size = cells.count / count + (row < cells.count % count ? 1 : 0)
             defer { at += size }
             return Array(cells[at..<at + size])
         }
+    }
+
+    /// 낱말을 쪼개지 않고 담은 줄들. 띄어쓰기가 없거나, 한 줄에 못 들어가는 낱말이나 혼자 남는 글자가 있으면 nil이다.
+    private static func pack(_ cells: [String], most: Int) -> [[String]]? {
+        var words = cells.split(separator: " ").map(Array.init)
+        guard words.count > 1, words.allSatisfy({ $0.count <= most }) else { return nil }
+        // 낱말을 치기 전에 띄어 둔 자리도 커서가 움직여 보이게 남긴다.
+        if cells.last == " " { words[words.count - 1].append(" ") }
+        var rows: [[String]] = []
+        for word in words {
+            if let last = rows.last, last.count + 1 + word.count <= most { rows[rows.count - 1] = last + [" "] + word } else { rows.append(word) }
+        }
+        return rows.contains { $0.count == 1 } ? cells.count <= 7 ? [cells] : nil : rows
     }
 
     var body: some View {
@@ -119,9 +140,7 @@ struct BigInput: View {
                 .modifier(Unseen())
                 .onChange(of: text) { _, new in if new.count > limit { text = String(new.prefix(limit)) } }
             GeometryReader { proxy in
-                // 글자는 너비의 1.8배까지만 늘어난다. 그보다 길면 이름이 한눈에 읽히지 않는다.
-                let gap = VibePageMetrics.gap, cell = proxy.size.width / CGFloat(rows.map(\.count).max() ?? 1)
-                let height = min((proxy.size.height + gap) / CGFloat(rows.count) - gap, cell * 1.8, 330)
+                let gap = VibePageMetrics.gap, height = Self.lineHeight(rows, in: proxy.size)
                 VStack(spacing: gap) {
                     ForEach(rows.indices, id: \.self) { row in
                         HStack(spacing: gap) {
@@ -144,9 +163,28 @@ struct BigInput: View {
         .rise(0.4)
     }
 
+    /// 적은 글자 하나하나가 놓이는 자리(띄어쓰기는 뺀다). 다른 데서 온 글자가 이 칸으로 이어질 때 쓴다(TeamBirth). 아래 body의 배치와 같아야 한다.
+    static func frames(of text: String, in size: CGSize) -> [CGRect] {
+        let rows = split(text.map(String.init)), gap = VibePageMetrics.gap, height = max(20, lineHeight(rows, in: size))
+        var y = (size.height - height * CGFloat(rows.count) - gap * CGFloat(rows.count - 1)) / 2
+        return rows.enumerated().flatMap { index, row in
+            defer { y += height + gap }
+            let room = CGSize(width: size.width - (index == rows.count - 1 ? caretWidth + gap : 0), height: height)
+            return Letters.frames(count: row.count, weights: row.map { Glyph.width($0) }, axis: .horizontal, size: room, gap: 7)
+                .enumerated().filter { row[$0.offset] != " " }.map { $0.element.offsetBy(dx: 0, dy: y) }
+        }
+    }
+
+    /// 글자는 너비의 1.8배까지만 늘어난다. 그보다 길면 이름이 한눈에 읽히지 않는다.
+    private static func lineHeight(_ rows: [[String]], in size: CGSize) -> CGFloat {
+        let gap = VibePageMetrics.gap, cell = size.width / CGFloat(rows.map(\.count).max() ?? 1)
+        return min((size.height + gap) / CGFloat(rows.count) - gap, cell * 1.8, 330)
+    }
+    private static let caretWidth: CGFloat = 5
+
     private var caret: some View {
         PhaseAnimator([1.0, 0.0]) { on in
-            Capsule().fill(vibe?.ink ?? .white).frame(width: 5).padding(.vertical, 6).opacity(calm ? 1 : on)
+            Capsule().fill(vibe?.ink ?? .white).frame(width: Self.caretWidth).padding(.vertical, 6).opacity(calm ? 1 : on)
         } animation: { _ in .easeInOut(duration: 0.55) }
         .opacity(isFocused.wrappedValue ? 1 : 0)
     }

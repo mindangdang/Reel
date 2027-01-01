@@ -5,42 +5,54 @@ import SwiftUI
 //   TeamPoster: 사진 둘과 팀 이름. 톡 누르면 돌아서며 두 사람의 소개가 나온다.
 //   FourPoster: 네 사람이 다 모인 화면(통과된 확정 화면의 모습)
 
-// MARK: - 사진 위의 이름표
+// MARK: - 사진 위의 이름
 
+/// 사진 아래쪽에 큰 글자로 바로 적는 이름과 나이. 알약이나 유리판에 담지 않고, 화면 색이 사진 아래쪽에 스며 글자가 읽힌다.
+/// (2027-01-01 사용자: 사진마다 붙은 유리 이름표를 두고 "이런식의 뭔가 표시가 많은데 이거 우리 ui랑 잘 안어울려")
+/// 사진 칸의 너비를 다 쓰므로, 모서리가 둥근 사진에서는 얹은 다음에 모서리를 자른다.
 struct PhotoLabel: View {
+    /// 비우면 아래의 한마디만 적는다.
     let name: String
     var age = 0
     var isAI = false
     var hasOtherAI = false
     /// 이름 아래에 붙는 한마디
     var line = ""
+    /// 이름의 높이
+    var height: CGFloat = 46
+    var inset: CGFloat = 16
+    @Environment(\.vibe) private var vibe
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            if isAI || hasOtherAI {
-                Text(isAI ? tr("AI로 생성된 프로필") : tr("AI 포함"))
-                    .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 24)
-                    .modifier(ClearGlass(shape: Capsule(), isInteractive: false, shade: 0.34))
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(name).fontWeight(.semibold)
-                    if age > 0 { Text(verbatim: "\(age)").fontWeight(.medium) }
-                }
-                if !line.isEmpty { Text(line).fontWeight(.medium).lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).transition(.opacity) }
-            }
-            .font(.subheadline)
-            .padding(.horizontal, 13)
-            .padding(.vertical, line.isEmpty ? 0 : 8)
-            .frame(minHeight: 32)
-            .modifier(ClearGlass(shape: RoundedRectangle(cornerRadius: 16, style: .continuous), isInteractive: false, shade: 0.34))
+        let tone = vibe ?? .blue
+        VStack(alignment: .leading, spacing: 7) {
+            if isAI || hasOtherAI { Text(isAI ? tr("AI로 생성된 프로필") : tr("AI 포함")).font(.footnote.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7) }
+            if !name.isEmpty { NameWord(text: age > 0 ? "\(name) \(age)" : name, height: height) }
+            if !line.isEmpty { Text(line).font(.subheadline.weight(.bold)).lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).transition(.opacity) }
         }
-        .foregroundStyle(.white)
-        .lineLimit(line.isEmpty ? 1 : nil)
-        .minimumScaleFactor(0.7)
+        .foregroundStyle(tone.ink)
+        .padding(.horizontal, inset)
+        .padding(.bottom, inset)
+        .padding(.top, height)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(LinearGradient(stops: [.init(color: tone.ground.opacity(0), location: 0), .init(color: tone.ground.opacity(0.5), location: 0.5), .init(color: tone.ground.opacity(0.82), location: 1)], startPoint: .top, endPoint: .bottom))
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
+/// 제 너비만큼만 자리를 차지하는 큰 글자 이름. 너무 길면 굵은 보통 글자로 쓴다.
+struct NameWord: View {
+    let text: String
+    var height: CGFloat = 46
+    @Environment(\.vibe) private var vibe
+
+    var body: some View {
+        let units = text.reduce(CGFloat(0)) { $0 + Glyph.width(String($1)) }
+        if units < 9 {
+            Letters(word: text, axis: .horizontal, gap: 3, isStill: true).frame(maxWidth: units * height * 0.66).frame(height: height)
+        } else {
+            Text(text).font(.system(size: height * 0.66, weight: .heavy)).foregroundStyle((vibe ?? .blue).ink).lineLimit(2).minimumScaleFactor(0.5)
+        }
     }
 }
 
@@ -71,49 +83,14 @@ struct PairPhotos: View {
     @ViewBuilder private func face(_ person: MatchPerson, speaks: Bool) -> some View {
         if let photo = person.photo {
             VibePhoto(image: photo)
-                .overlay(alignment: .bottomLeading) {
-                    if showsNames { PhotoLabel(name: person.name, age: person.age, isAI: person.isAIPhoto, hasOtherAI: person.hasOtherAIPhoto, line: speaks ? person.bio : "").padding(9) }
+                .overlay(alignment: .bottom) {
+                    if showsNames { PhotoLabel(name: person.name, age: person.age, isAI: person.isAIPhoto, hasOtherAI: person.hasOtherAIPhoto, line: speaks ? person.bio : "", height: 38) }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
         } else {
             PersonTile(name: person.name, photo: nil, note: speaks && !person.bio.isEmpty ? person.bio : person.age > 0 ? tr("만 \(person.age)세") : "")
         }
     }
-}
-
-/// 두 사람이 번갈아 앞으로 나와 한마디씩 하는 사진. 누르면 그 사람이 말하고, 다시 누르면 나란히 선다.
-struct TalkingPair: View {
-    let members: [MatchPerson]
-    @Environment(\.accessibilityReduceMotion) private var calm
-    @State private var speaker: Int?
-    /// 손으로 한 번 고르면 더는 저절로 넘어가지 않는다.
-    @State private var isHeld = false
-
-    var body: some View {
-        GeometryReader { proxy in
-            PairPhotos(members: members, lean: speaker.map { $0 == 0 ? 0.8 : -0.8 } ?? 0, speaker: speaker)
-                .contentShape(Rectangle())
-                .onTapGesture { point in
-                    // 가만히 있을 때의 반반으로 정한다. 늘어난 칸을 기준으로 하면 좁아진 사람을 누르기 어렵다.
-                    let index = point.x < proxy.size.width / 2 ? 0 : min(1, members.count - 1)
-                    isHeld = true
-                    Haptic.select()
-                    show(speaker == index ? nil : index)
-                }
-        }
-        .task(id: members.map(\.id)) {
-            speaker = nil
-            guard !calm, !isHeld, members.count == 2, members.contains(where: { !$0.bio.isEmpty }) else { return }
-            var next: Int? = 0
-            while (try? await Task.sleep(for: .seconds(speaker == nil ? 1.8 : 3.4))) != nil, !isHeld {
-                show(next)
-                next = next == 0 ? 1 : next == 1 ? nil : 0
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(members.map { [$0.name, $0.age > 0 ? tr("만 \($0.age)세") : "", $0.bio, $0.aiNote].filter { !$0.isEmpty }.joined(separator: ", ") }.joined(separator: ". "))
-    }
-
-    private func show(_ index: Int?) { withAnimation(calm ? .easeOut(duration: 0.25) : .smooth(duration: 0.95)) { speaker = index } }
 }
 
 /// 팀 이름을 큰 글자로. 두 낱말이면 두 줄로 나누고, 길면 굵은 보통 글자로 쓴다.
@@ -154,6 +131,8 @@ struct TeamPoster: View {
     var terms: (title: String, detail: String)?
     /// 끝난 일이면 색을 뺀다.
     var isOver = false
+    /// 사진 아래에 팀 이름을 크게 세울지. 사진만으로 충분한 화면에서는 뺀다(뒷면과 읽어 주기에는 그대로 있다).
+    var showsName = true
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var isTurned = false
 
@@ -176,7 +155,7 @@ struct TeamPoster: View {
     private var face: some View {
         VStack(spacing: VibePageMetrics.gap) {
             PairPhotos(members: team.members, lean: lean).frame(minHeight: 150, maxHeight: .infinity)
-            TeamNameWord(name: team.name)
+            if showsName { TeamNameWord(name: team.name) }
             if let terms { TextTile(title: terms.title, detail: terms.detail, symbol: "info") }
         }
     }
@@ -333,23 +312,10 @@ struct FourPoster: View {
     @ViewBuilder private func tile(_ person: Person, isOpen: Bool) -> some View {
         if let photo = person.photo {
             VibePhoto(image: photo)
-                .overlay(alignment: .bottomLeading) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 5) {
-                            Text(person.name).fontWeight(.semibold)
-                            if isOpen, person.age > 0 { Text(verbatim: "\(person.age)").fontWeight(.medium).transition(.opacity) }
-                        }
-                        if isOpen, !person.line.isEmpty { Text(person.line).fontWeight(.medium).lineLimit(3).fixedSize(horizontal: false, vertical: true).transition(.opacity) }
-                        if person.isAI { Text(isOpen ? tr("AI로 생성된 프로필") : tr("AI 사진")).font(.caption2.weight(.semibold)) }
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .modifier(ClearGlass(shape: RoundedRectangle(cornerRadius: 17, style: .continuous), isInteractive: false, shade: 0.34))
-                    .padding(8)
-                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .overlay(alignment: .bottom) {
+                    PhotoLabel(name: person.name, isAI: person.isAI, line: isOpen ? [person.age > 0 ? tr("만 \(person.age)세") : "", person.line].filter { !$0.isEmpty }.joined(separator: "\n") : "", height: 34, inset: 13)
                 }
+                .clipShape(RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
         } else {
             PersonTile(name: person.name, photo: nil, note: isOpen ? person.line : "")
         }
@@ -381,22 +347,51 @@ struct FourPoster: View {
 /// 상대 팀 한 사람의 포스터: 사진이 가득하고, 이름이 큰 글자로, 그 아래에 한마디와 관심사가 있다.
 struct MemberPoster: View {
     let person: MatchPerson
+    /// 아래쪽에서 떠 있는 단추에 덮이는 높이. 있으면 사진이 칸을 꽉 채우고 이름과 소개가 단추 바로 위, 사진 위에 앉는다.
+    var under: CGFloat = 0
+    @Environment(\.vibe) private var vibe
 
     var body: some View {
+        Group {
+            if under > 0, let photo = person.photo { full(photo) } else { stacked.padding(.bottom, under) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([person.name, tr("만 \(person.age)세"), person.bio, person.tags.dotted(), person.aiNote].filter { !$0.isEmpty }.joined(separator: ", "))
+    }
+
+    private func full(_ photo: UIImage) -> some View {
+        let tone = vibe ?? .blue, about = ((person.age == 0 ? [] : [tr("만 \(person.age)세")]) + person.tags.prefix(4)).dotted()
+        // 단추와 카드의 모서리가 같은 중심을 돈다: 단추의 반지름 28에 여백 12를 더한다.
+        return VibePhoto(image: photo, corner: 40, covered: under + 150)
+            .overlay(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if !person.aiNote.isEmpty { Text(person.aiNote).font(.footnote.weight(.bold)) }
+                    NameWord(text: person.name, height: 84)
+                    VStack(alignment: .leading, spacing: 3) {
+                        if !person.bio.isEmpty { Text(person.bio).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true) }
+                        Text(about).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundStyle(.white)
+                }
+                .foregroundStyle(tone.ink)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .padding(.horizontal, 24)
+                .padding(.top, 90)
+                .padding(.bottom, under)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(LinearGradient(stops: [.init(color: tone.ground.opacity(0), location: 0), .init(color: tone.ground.opacity(0.62), location: 0.42), .init(color: tone.ground.opacity(0.62), location: 0.74), .init(color: tone.ground.opacity(0.3), location: 1)], startPoint: .top, endPoint: .bottom))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
+    }
+
+    private var stacked: some View {
         VStack(alignment: .leading, spacing: VibePageMetrics.gap) {
             if let photo = person.photo {
                 VibePhoto(image: photo)
                     .overlay(alignment: .bottomLeading) {
-                        if !person.aiNote.isEmpty {
-                            Text(person.aiNote)
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 13)
-                                .frame(minHeight: 32)
-                                .modifier(ClearGlass(shape: Capsule(), isInteractive: false, shade: 0.34))
-                                .padding(10)
-                        }
+                        if !person.aiNote.isEmpty { PhotoLabel(name: "", line: person.aiNote) }
                     }
+                    .clipShape(RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
                     .frame(minHeight: 170, maxHeight: .infinity)
             }
             TeamNameWord(name: person.name, height: person.photo == nil ? 200 : 100)
@@ -404,19 +399,20 @@ struct MemberPoster: View {
             TextTile(title: person.bio.isEmpty ? tr("만 \(person.age)세") : person.bio,
                      detail: ((person.bio.isEmpty || person.age == 0 ? [] : [tr("만 \(person.age)세")]) + person.tags.prefix(4)).dotted(), symbol: "")
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([person.name, tr("만 \(person.age)세"), person.bio, person.tags.dotted(), person.aiNote].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 }
 
-/// 만남 조건을 큰 글자와 한 칸으로: 언제, 어디서, 뭐 하는지.
-struct TermsPoster: View {
-    let terms: TeamPlan
+/// 아래에서 올라오는 신청 창 안의 만남 한 장: 둘러보기에서 본 그 팀의 두 사람과 언제, 어디서, 뭐 하는지.
+struct MeetPoster: View {
+    let team: CandidateTeam
+    /// 겹치는 시간이 없어졌으면 없다.
+    let terms: TeamPlan?
+    var height: CGFloat = 340
 
     var body: some View {
-        VStack(spacing: VibePageMetrics.gap) {
-            Letters(word: terms.bigWhen, axis: .horizontal).frame(height: 92)
-            TextTile(title: terms.whenText ?? "", detail: terms.whereAndWhat, symbol: "")
-        }
+        CrossedPair(members: team.members, facts: terms.map { CollageFacts(meeting: $0) } ?? CollageFacts(team))
+        .frame(height: height)
+        // 사진이 창의 양 끝에 닿는다.
+        .padding(.horizontal, -FittedMetrics.side)
     }
 }

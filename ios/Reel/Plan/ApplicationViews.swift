@@ -57,6 +57,8 @@ private struct ApplicationCards: View {
     /// 옆으로 넘겨 지금 보고 있는 신청과, 넘긴 정도
     @State private var current: String?
     @State private var page: CGFloat = 0
+    /// 지금 보는 신청을 아래로 내리는 중인지. 그동안 아래 단추가 작아진다.
+    @State private var isLow = false
     /// 화면을 열었을 때의 차례. 답할 때마다 카드가 자리를 바꾸지 않게 하고, 새로 온 신청은 뒤에 붙인다.
     @State private var order: [UUID] = []
     /// 내가 끝냈거나, 끝난 것을 확인한 신청. 카드에서 뺀다.
@@ -162,14 +164,16 @@ private struct ApplicationCards: View {
                 }
             } else if let now = one.one {
                 TeamCardContent(title: title(of: now), team: team(of: one), caption: caption(of: now), status: status(of: now), warning: one.id == shown?.id ? warning ?? problem(with: one) : nil,
-                                isOver: now.status.isEnded, consent: consent(of: one.detail), asking: checked.contains(one.key) ? asking(one) : nil, allowsTurning: pages.count == 1,
-                                bake: { CandidateArt.info(for: $0, isKept: false) }, isLoading: !checked.contains(one.key), onRefresh: { await load() })
+                                isOver: now.status.isEnded, consent: consent(of: one.detail), asking: checked.contains(one.key) ? asking(one) : nil, facts: one.detail?.summary.snapshot.map { CollageFacts(meeting: TeamPlan($0)) }, allowsTurning: pages.count == 1,
+                                bake: { CandidateArt.info(for: $0, isKept: false) }, isLoading: !checked.contains(one.key), onRefresh: { await load() },
+                                isLow: one.id == shown?.id ? $isLow : .constant(false))
             } else {
                 ProgressView().tint(.white).accessibilityLabel(tr("신청 상태를 불러오고 있어요")).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .onboardingTopFade()
-        .onboardingBottomBar { if let shown { footer(for: shown).animation(.smooth(duration: 0.3), value: shown.needsMe) } }
+        .onboardingBottomBar { if let shown { footer(for: shown).animation(.smooth(duration: 0.3), value: shown.needsMe).environment(\.isSlim, isLow) } }
+        .onChange(of: shown?.id) { isLow = false }
     }
 
     private var nothing: some View {

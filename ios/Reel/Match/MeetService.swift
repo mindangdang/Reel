@@ -114,7 +114,7 @@ struct MeetPlan: Equatable {
     var options: [String]
     /// 사람 id → 고른 것들. 한 사람이 여러 개를 골라도 된다.
     var picks: [String: Set<String>] = [:]
-    /// 뭐 할지 정해진 것. 서버가 정한다: 네 명이 다 고르면 가장 많이 고른 것으로, 만나기 하루 전까지 다 고르지 않으면 그때까지 가장 많이 고른 것으로.
+    /// 뭐 할지 정해진 것. 서버가 정한다: 네 명이 다 고르면 가장 많이 고른 것으로, 만나는 시각까지 다 고르지 않으면 그때까지 가장 많이 고른 것으로.
     var activity: String?
     /// 만나서 체크인한 사람
     var checkedIn: Set<String> = []
@@ -127,7 +127,7 @@ struct MeetPlan: Equatable {
     var daysLeft: Int { Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: day).day ?? 0 }
 }
 
-/// 두 팀 네 명의 방. 매칭되면 약속이 잡힌 채로 열리고, 만날 때까지 닫히지 않는다.
+/// 두 팀 네 명의 방. 매칭되면 약속이 잡힌 채로 생기고, 대화는 만나기 6시간 전부터 한다(opensAt).
 struct MeetRoom: Identifiable, Equatable {
     let id: String
     /// 상대 팀. 방이 열렸으므로 사진이 들어 있다.
@@ -151,6 +151,10 @@ struct MeetRoom: Identifiable, Equatable {
 
     /// 방의 네 사람 id (나, 팀원, 상대 두 명)
     var everyone: [String] { [Self.me, Self.mate] + other.members.map(\.id) }
+    /// 채팅방이 열리는 때: 만나는 시각 6시간 전 (2027-01-01 사용자: "채팅방은 약속 시간 임박 6시간 전에 열리는거임").
+    /// 그 전에는 만남 화면(MeetingView)에서 언제 열리는지를 보여 준다.
+    var opensAt: Date { plan.date.addingTimeInterval(-6 * 3_600) }
+    func isOpen(at now: Date = .now) -> Bool { now >= opensAt }
     var isMeetingDone: Bool { Set(everyone).isSubset(of: plan.checkedIn) }
 }
 

@@ -260,7 +260,8 @@ struct Glyph {
     func path(in r: CGRect, fills: Bool = false) -> Path {
         guard r.width > 1, r.height > 1 else { return Path() }
         let rest = r.width * Glyph.shape.height / Glyph.shape.width, total = give.last!
-        let pull = max(-0.7, (r.height / rest - 1) / total), even = r.height / (rest * (1 + pull * total))
+        // 넓적한 칸에서 세로획만 줄이면 동그라미의 옆이 뾰족해져 눈처럼 보인다. 조금만 그렇게 줄이고 나머지는 글자 전체를 고르게 눌러 둥글게 남긴다.
+        let pull = max(-0.3, (r.height / rest - 1) / total), even = r.height / (rest * (1 + pull * total))
         func at(_ p: CGPoint) -> CGPoint {
             let y = min(1, max(0, Double(p.y))) * Double(give.count - 1), k = min(give.count - 2, Int(y))
             let g = give[k] + (give[k + 1] - give[k]) * (y - Double(k))
@@ -316,6 +317,8 @@ struct Letters: View {
     var isStill = false
     /// 가로로 선 글자가 들어오기 시작하는 때(Rise.at). 여러 줄이 이어서 들어올 때 뒤의 줄을 늦춘다.
     var from = 0.2
+    /// 가로로 선 글자가 한 자씩 들어오는 사이(Rise.at)
+    var step = 0.3
     @Environment(\.vibe) private var vibe
 
     var body: some View {
@@ -329,7 +332,7 @@ struct Letters: View {
                     BigLetter(text: cells[i], fills: isNatural)
                         .foregroundStyle((i < isClear.count && !isClear[i] ? vibe?.mist : vibe?.ink) ?? .primary)
                         .frame(width: frames[i].width, height: frames[i].height)
-                        .modifier(Rise(at: isLive ? 0 : axis == .vertical ? Double(frames[i].midY / max(proxy.size.height, 1)) : from + 0.3 * Double(i), distance: isLive ? 26 : 72, isQuick: isLive, isStill: isStill))
+                        .modifier(Rise(at: isLive ? 0 : axis == .vertical ? Double(frames[i].midY / max(proxy.size.height, 1)) : from + step * Double(i), distance: isLive ? 26 : 72, isQuick: isLive, isStill: isStill))
                         .offset(x: frames[i].minX, y: frames[i].minY)
                         .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.16))))
                 }
@@ -386,7 +389,7 @@ struct Rise: ViewModifier {
     func body(content: Content) -> some View {
         let isIn = didArrive || isStill || skips
         // 뒤로 갈 때는 아래에 있는 것이 먼저 내려온다.
-        let wait = isQuick ? 0 : 0.06 + 0.26 * (way > 0 ? at : 1 - at)
+        let wait = isQuick ? 0 : 0.06 + 0.26 * (way > 0 ? at : max(0, 1 - at))
         content
             .opacity(isIn ? 1 : 0)
             .animation(.easeInOut(duration: isQuick ? 0.26 : 0.7).delay(wait), value: isIn)

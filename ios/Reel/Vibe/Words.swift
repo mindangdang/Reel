@@ -58,6 +58,10 @@ struct WordChoice: View {
     var label: String?
     let isOn: Bool
     var inset: CGFloat = 16
+    /// 글자 하나가 차지할 수 있는 가장 넓은 자리
+    var widest: CGFloat = 130
+    /// 고르지 않은 칸은 바탕 없이 글자만 둘지
+    var isBare = false
     /// 큰 글자로 쓸 수 있는 가장 긴 글자 수. 한 묶음의 칸들이 같은 모양이 되게 부르는 쪽이 정한다.
     var limit = 5
     var at = 0.4
@@ -67,8 +71,8 @@ struct WordChoice: View {
     var body: some View {
         let tone = vibe ?? .blue
         Button(action: action) {
-            VibeTile(fill: isOn ? tone.ink : tone.well) {
-                FitWord(word: word, limit: limit)
+            VibeTile(fill: isOn ? tone.ink : isBare ? .clear : tone.well) {
+                FitWord(word: word, limit: limit, widest: widest)
                     .environment(\.vibe, isOn ? tone.flipped : tone)
                     .padding(inset)
             }
@@ -89,6 +93,8 @@ struct PersonTile: View {
     var isLit = false
     /// 폭이 좁고 긴 칸인지. 짧은 이름을 위아래로 쌓아서 글자가 가늘게 늘어나지 않게 한다.
     var isTall = false
+    /// 칸 없이 이름만 바탕 위에 둘지. 밝게 차면 그때 칸이 생긴다.
+    var isBare = false
     @Environment(\.vibe) private var vibe
 
     private var stacks: Bool { isTall && name.posterName.count <= 3 && BlockWord.isSquare(name.posterName) }
@@ -97,19 +103,11 @@ struct PersonTile: View {
         let tone = vibe ?? .blue
         if let photo {
             VibePhoto(image: photo)
-                .overlay(alignment: .bottomLeading) {
-                    if !note.isEmpty {
-                        Text(note)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(isLit ? tone.deep : .white)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 34)
-                            .modifier(NoteGlass(isLit: isLit))
-                            .padding(9)
-                    }
-                }
+                .overlay(alignment: .bottom) { PhotoLabel(name: name, line: note, height: 36) }
+                .clipShape(RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous).strokeBorder(tone.ink, lineWidth: isLit ? 5 : 0) }
         } else {
-            VibeTile(fill: isLit ? tone.ink : nil) {
+            VibeTile(fill: isLit ? tone.ink : isBare ? .clear : nil) {
                 GeometryReader { proxy in
                     // 사람이 많아 칸이 낮으면 이름 옆에 짧은 말을 둔다. 아래에 두면 이름이 납작하게 눌린다.
                     let isLow = proxy.size.height < 150
@@ -123,16 +121,16 @@ struct PersonTile: View {
                             }
                         }
                         .environment(\.vibe, isLit ? tone.flipped : tone)
-                        if isLow { Spacer(minLength: 0) }
+                        if isLow, !note.isEmpty { Spacer(minLength: 0) }
                         if !note.isEmpty {
-                            Text(note).font(.subheadline.weight(.semibold)).foregroundStyle(isLit ? tone.deep : .white).lineLimit(isLow ? 2 : 1).minimumScaleFactor(0.7)
+                            Text(isLow ? note : note.replacingOccurrences(of: "\n", with: " · ")).font(.subheadline.weight(.semibold)).foregroundStyle(isLit ? tone.deep : .white).lineLimit(isLow ? 2 : 1).minimumScaleFactor(0.7)
                                 .multilineTextAlignment(isLow ? .trailing : .leading)
                                 .frame(maxWidth: isLow ? proxy.size.width * 0.36 : nil, alignment: .trailing)
                         }
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, isLow ? 13 : 16)
-                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: note.isEmpty ? .center : .leading)
                 }
             }
         }
@@ -149,14 +147,6 @@ struct PersonTile: View {
 
         func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
             subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
-        }
-    }
-
-    private struct NoteGlass: ViewModifier {
-        let isLit: Bool
-        @Environment(\.vibe) private var vibe
-        func body(content: Content) -> some View {
-            if isLit { content.background((vibe ?? .blue).ink, in: Capsule()) } else { content.modifier(ClearGlass(shape: Capsule(), isInteractive: false, shade: 0.3)) }
         }
     }
 }
@@ -190,6 +180,83 @@ struct WordBanner: View {
                 withAnimation(.timingCurve(0.45, 0, 0.35, 1, duration: 2.6)) { front = front == 0 ? 1 : 0 }
             }
         }
+    }
+}
+
+/// 화면 한가운데의 이름 하나. 칸도 다른 낱말도 없이 이름만 크게 둔다. 사진이 있으면 사진이다.
+/// (2027-01-01 사용자: "화면들 다 너무 복잡하고" → 한 화면에 큰 것은 하나만)
+struct SoloName: View {
+    let name: String
+    let photo: UIImage?
+    /// 답을 기다리는 동안 글자들이 번갈아 천천히 넓어진다.
+    var isWaiting = false
+
+    var body: some View {
+        let word = name.posterName, isSquare = BlockWord.isSquare(word)
+        Group {
+            if let photo {
+                VibePhoto(image: photo).rise(0.3, distance: 84)
+            } else {
+                WordBanner(word: word, height: min(270, (isSquare ? 560 : 760) / CGFloat(max(1, word.count))), isWaiting: isWaiting)
+            }
+        }
+        .frame(minHeight: 300, maxHeight: .infinity)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 아직 친구를 고르지 않은 화면. 초대를 보내면 벌어질 일을 먼저 보여 준다: 내가 "같이놀래?" 하고 물으면 친구들이 하나씩 답한다.
+/// 말풍선이 하나씩 올라온 다음에는 한 번에 하나만 천천히 커졌다가 돌아온다. 눌러도 아래 단추와 같은 일을 한다.
+/// (2027-01-01 사용자: "나/친구" 두 칸에 "뭘 해야하는지도 모르겠고", 큰 글자로만 물은 "누구랑 같이 놀까"에 "재미가 없고 왜 이게 있는지 모르겠음")
+struct AskTalk: View {
+    let action: () -> Void
+    @Environment(\.vibe) private var vibe
+    @Environment(\.accessibilityReduceMotion) private var calm
+    @State private var front: Int?
+
+    private struct Line {
+        let word: String
+        let isMine: Bool
+        /// 화면에서 차지하는 너비와, 다른 말풍선과 견준 높이
+        let wide: CGFloat, tall: CGFloat
+    }
+    private var lines: [Line] {
+        [Line(word: bigLabel("같이놀래?"), isMine: true, wide: 0.9, tall: 1.35), Line(word: bigLabel("좋아!"), isMine: false, wide: 0.6, tall: 1),
+         Line(word: bigLabel("언제볼까?"), isMine: false, wide: 0.8, tall: 1), Line(word: bigLabel("콜!"), isMine: false, wide: 0.46, tall: 1)]
+    }
+
+    var body: some View {
+        let lines = lines, tone = vibe ?? .red
+        GeometryReader { proxy in
+            let frames = Letters.frames(count: lines.count, weights: lines.indices.map { lines[$0].tall * ($0 == front ? 1.32 : 1) }, axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
+            ZStack(alignment: .topLeading) {
+                ForEach(lines.indices, id: \.self) { index in
+                    let line = lines[index], width = proxy.size.width * (line.wide + (index == front ? 0.1 : 0))
+                    Letters(word: line.word, axis: .horizontal, gap: 6, isStill: true)
+                        .environment(\.vibe, line.isMine ? tone.flipped : tone)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 18)
+                        .frame(width: width, height: frames[index].height)
+                        .background(line.isMine ? tone.ink : tone.well, in: Self.bubble(line.isMine))
+                        .rise(0.2 + 2.5 * Double(index), distance: 56)
+                        .offset(x: line.isMine ? proxy.size.width - width : 0, y: frames[index].minY)
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { Haptic.light(); action() }
+        .accessibilityHidden(true)
+        .task {
+            guard !calm else { return }
+            while (try? await Task.sleep(for: .seconds(front == nil ? 3.4 : 3))) != nil {
+                withAnimation(.timingCurve(0.45, 0, 0.35, 1, duration: 2.6)) { front = ((front ?? -1) + 1) % lines.count }
+            }
+        }
+    }
+
+    /// 말한 사람 쪽의 아래 모서리만 뾰족하다.
+    private static func bubble(_ isMine: Bool) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: 30, bottomLeadingRadius: isMine ? 30 : 8, bottomTrailingRadius: isMine ? 8 : 30, topTrailingRadius: 30, style: .continuous)
     }
 }
 

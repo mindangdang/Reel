@@ -91,9 +91,9 @@ extension AppStore {
         explore.next = page.next
     }
 
-    /// 두 번 온 팀과 차단한 사람이 있는 팀은 뺀다.
+    /// 두 번 온 팀, 차단한 사람이 있는 팀, 이미 만나기로 한 팀은 뺀다.
     private func joined(_ old: [CandidateTeam], _ new: [CandidateTeam]) -> [CandidateTeam] {
-        let known = Set(old.map(\.id)), gone = Set(blocked.map(\.id))
+        let known = Set(old.map(\.id) + slots.compactMap { $0.match.room?.other.id }), gone = Set(blocked.map(\.id))
         return old + new.filter { team in !known.contains(team.id) && !team.members.contains { gone.contains($0.id) } }
     }
 }
@@ -200,6 +200,7 @@ struct ExploreView: View {
     // MARK: 위쪽
 
     /// 돌아가면 우리 팀에 할 일이 있는지(확인할 약속, 수락한 친구, 들어온 신청, 새로 열린 방). 다음 약속을 고르는 팀은 세지 않는다.
+    /// 화면을 읽어 주는 사람에게만 알린다. 뒤로 단추에 점을 찍으면 까닭을 알 수 없다 (2027-01-01 사용자: "저 점이 왜 있는지 모르겠음").
     private var hasNews: Bool { store.slots.contains { $0.headline.needsMe && !$0.isBlank && $0.idle == nil } }
 
     private var top: some View {
@@ -210,21 +211,17 @@ struct ExploreView: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
                     .onboardingGlass(in: Circle())
-                    .overlay(alignment: .topTrailing) {
-                        if hasNews { Circle().fill(tone.ink).frame(width: 9, height: 9).offset(x: -3, y: 3).transition(.opacity) }
-                    }
             }
             .buttonStyle(TapStyle())
             .accessibilityLabel(tr("뒤로"))
             .accessibilityValue(hasNews ? tr("새 알림이 있어요") : "")
-            .animation(.smooth(duration: 0.4), value: hasNews)
             Spacer(minLength: 0)
             if store.browsing != nil {
                 ActivityFilter().transition(.opacity)
             }
         }
         .overlay {
-            // 팀을 보는 동안에는 날짜가 팀마다의 시각 위에 있다.
+            // 팀을 보는 동안에는 사진과 큰 글자만 둔다. 약속은 오른쪽 위 단추에서 바꾼다.
             if let mine = store.browsing, teams?.isEmpty != false { BaseMenu(mine: mine) { Text(Self.title(of: mine)).font(.headline) }.padding(.horizontal, 52).transition(.opacity) }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -263,6 +260,17 @@ private struct ActivityFilter: View {
 
     var body: some View {
         Menu {
+            // 공개한 약속이 둘 이상이면 어느 약속에 맞는 팀을 볼지도 여기서 고른다.
+            if store.browsable.count > 1 {
+                Section(tr("둘러볼 약속")) {
+                    ForEach(store.browsable) { slot in
+                        Toggle(isOn: Binding { slot.id == store.browsing?.id } set: { _ in store.explore.base = slot.id }) {
+                            Text(slot.title)
+                            Text(slot.plan?.whenText ?? "")
+                        }
+                    }
+                }
+            }
             Section(tr("같이 하고 싶은 것")) {
                 ForEach(MeetActivity.allCases) { activity in
                     Toggle(isOn: Binding { store.explore.activities.contains(activity) } set: { on in
@@ -332,27 +340,23 @@ private struct MatchWall: View {
     let onApply: (CandidateTeam) -> Void
     let onCheck: (TeamApplication) -> Void
     @Environment(AppStore.self) private var store
-    /// 넘기는 법을 이미 아는지. 한 번 넘기고 나면 그 자리에 팀의 한마디가 온다.
-    @AppStorage("reel.explore.knowsHow") private var knowsHow = false
+    /// 사진을 눌러 봤는지. 그 전에는 단추 위에 안내가 있다.
+    @AppStorage("reel.explore.knowsPhotos") private var knowsHow = false
 
     var body: some View {
         @Bindable var state = store
         GeometryReader { proxy in
-            TeamWall(teams: teams, shown: $state.explore.shown, cuts: store.explore.cuts, page: $page, onNearEnd: { await store.loadMoreMatches() }) { team, away in
+            TeamWall(teams: teams, shown: $state.explore.shown, cuts: store.explore.cuts, page: $page, insets: proxy.safeAreaInsets, onNearEnd: { await store.loadMoreMatches() }) { team, away, insets in
                 // 이미 신청이 오간 팀이면 어디까지 왔는지 보러 간다. 날짜도 신청할 때의 날이다.
                 let one = mine.application(with: team.id)
                 let terms = one?.terms ?? team.plan.flatMap { mine.plan?.overlap(with: $0) }
-                TeamSpread(team: team, terms: terms, insets: proxy.safeAreaInsets, away: away,
-                           line: knowsHow || teams.count < 2 ? team.reason ?? team.intro : tr("위로 넘기면 다음 팀,\n사진을 누르면 소개가 나와요")) {
-                    BaseMenu(mine: mine) { Text((terms ?? team.plan)?.dayText ?? tr("탐색")).font(.footnote.weight(.bold)) }
-                } action: {
-                    VibePill(button: VibeButton(title: one == nil ? tr("신청하기") : tr("신청 현황 보기")) { if let one { onCheck(one) } else { onApply(team) } }, isStrong: one == nil)
+                TeamSpread(team: team, terms: terms, insets: insets, away: away, hint: knowsHow ? "" : tr("사진을 누르면 소개가 나와요")) {
+                    VibePill(button: VibeButton(title: one == nil ? tr("신청하기") : tr("신청 현황 보기")) { if let one { onCheck(one) } else { onApply(team) } }, isTall: true, symbol: one == nil ? "arrow.up.right" : nil)
                         .animation(.smooth(duration: 0.35), value: one != nil)
                 }
             }
             .ignoresSafeArea()
         }
-        .onChange(of: page > 0.9) { _, didTurn in if didTurn { withAnimation(.smooth(duration: 0.5)) { knowsHow = true } } }
     }
 }
 

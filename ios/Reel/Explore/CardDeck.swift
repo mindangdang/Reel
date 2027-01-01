@@ -56,6 +56,8 @@ struct CardPager<Item: Identifiable, Page: View>: View where Item.ID == String {
 
 // MARK: - 내용만큼 올라오는 창
 
+enum FittedMetrics { static let side: CGFloat = 24 }
+
 struct FittedSheet<Content: View>: View {
     /// 보내는 중에는 창을 내릴 수 없다.
     var isBusy = false
@@ -65,7 +67,7 @@ struct FittedSheet<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 22) { content }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, FittedMetrics.side)
                 .padding(.top, 38)
                 .padding(.bottom, 12)
                 .frame(maxWidth: .infinity)

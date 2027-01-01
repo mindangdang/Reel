@@ -97,7 +97,10 @@ private struct ReadableTabs: ViewModifier {
         UITabBar.appearance().scrollEdgeAppearance = look
     }
 
-    func body(content: Content) -> some View { content }
+    /// 목록을 내리면 막대가 작아지고, 올리면 돌아온다.
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) { content.tabBarMinimizeBehavior(.onScrollDown) } else { content }
+    }
 }
 
 // MARK: - 제한 계정 기존 약속 탭 (OD-S4-06)

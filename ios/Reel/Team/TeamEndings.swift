@@ -49,11 +49,11 @@ struct TeamEnding: Equatable {
     /// 무슨 일이 있었는지와 다음에 할 일. 차분하게, 탓하지 않는 말로 쓴다.
     var detail: String {
         switch reason {
-        case .inviteClosed: tr("\(name) 님이 팀원 고르기를 마쳤어요.") + "\n" + tr("다른 친구와 팀을 만들어 볼까요?")
-        case .inviteCancelled: tr("\(name) 님이 초대를 취소했어요.") + "\n" + tr("다른 친구와 팀을 만들어 볼까요?")
-        case .inviteExpired: tr("\(Self.inviteDays)일 동안 팀이 정해지지 않아 초대가 끝났어요.") + "\n" + tr("다른 친구와 팀을 만들어 볼까요?")
-        case .sentExpired: tr("\(Self.inviteDays)일 동안 팀이 정해지지 않았어요.") + "\n" + tr("다시 초대하면 새 초대가 가요.")
-        case .teamLeft: tr("\(name) 님이 팀을 나갔어요.") + "\n" + tr("새 친구와 다시 팀을 만들 수 있어요.")
+        case .inviteClosed: tr("\(name) 님이 팀원 고르기를 마쳤어요.")
+        case .inviteCancelled: tr("\(name) 님이 초대를 취소했어요.")
+        case .inviteExpired: tr("\(Self.inviteDays)일 동안 팀이 정해지지 않아 초대가 끝났어요.")
+        case .sentExpired: tr("\(Self.inviteDays)일 동안 팀이 정해지지 않았어요.")
+        case .teamLeft: tr("\(name) 님이 팀을 나갔어요.")
         case .selfLeft: tr("새 친구와 다시 팀을 만들 수 있어요.")
         }
     }
@@ -83,7 +83,7 @@ extension InviteEnd {
     }
 }
 
-/// 초대나 팀이 끝났을 때 보는 화면. 큰 낱말 아래에 친구의 칸이 있고, 천천히 색이 빠지며 물러난다.
+/// 초대나 팀이 끝났을 때 보는 화면. 친구의 이름 하나만 있고, 천천히 색이 빠지며 물러난다.
 /// 반짝이·고리 같은 장식은 쓰지 않는다. 동작 줄이기를 켜면 처음부터 물러난 모습이다.
 struct TeamEndedView: View {
     let ending: TeamEnding
@@ -97,24 +97,13 @@ struct TeamEndedView: View {
 
     var body: some View {
         TeamPage(title: ending.title, subtitle: ending.detail) {
-            GeometryReader { proxy in
-                let hasFriend = ending.reason != .sentExpired && !ending.name.isEmpty
-                let frames = Letters.frames(count: 2, weights: hasFriend ? isApart ? [1, 1.25] : [0.7, 1.7] : [1, 0.001], axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
-                ZStack(alignment: .topLeading) {
-                    Letters(word: poster("다음에"), axis: .horizontal)
-                        .frame(width: frames[0].width, height: min(frames[0].height, 360))
-                    if hasFriend {
-                        PersonTile(name: ending.name, photo: ending.photo)
-                            .saturation(isApart ? 0 : 1)
-                            .opacity(isApart ? 0.45 : 1)
-                            .frame(width: frames[1].width, height: frames[1].height)
-                            .rise(0.6, distance: 92)
-                            .offset(y: frames[1].minY)
-                    }
-                }
+            if ending.reason != .sentExpired, !ending.name.isEmpty {
+                SoloName(name: ending.name, photo: nil)
+                    .saturation(isApart ? 0 : 1)
+                    .opacity(isApart ? 0.45 : 1)
+            } else {
+                WordBanner(word: poster("다음에"), height: 220).frame(minHeight: 300, maxHeight: .infinity).accessibilityHidden(true)
             }
-            .frame(minHeight: 300, maxHeight: .infinity)
-            .accessibilityHidden(true)
         } footer: {
             OnboardingButtonPair {
                 Button(action: onClose) { OnboardingSecondaryLabel(title: tr("확인")) }

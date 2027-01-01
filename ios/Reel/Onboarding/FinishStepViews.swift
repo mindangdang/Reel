@@ -52,6 +52,14 @@ struct ExtrasStepView: View {
     @State private var draft = ""
     /// 목록을 아래로 내리는 중인지
     @State private var isSlim = false
+    /// 많이 비워 둔 채 "다음"을 눌러서, 이대로 괜찮은지 묻는 중인지
+    @State private var asksBlank = false
+    /// 더 채우겠다고 해서 데려다줄 칸
+    @State private var goal: Int?
+
+    private func next() {
+        if model.extrasFilled.filter(\.self).count * 2 < model.extrasFilled.count { asksBlank = true } else { model.advance(from: .extras) }
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -61,7 +69,7 @@ struct ExtrasStepView: View {
             caption: tr("채울수록 상대가 나를 더 잘 알 수 있어요.\n잘 맞는 팀도 더 쉽게 만나요."),
             scrolls: true,
             isSlim: isSlim,
-            primary: VibeButton(title: tr("다음"), demo: model.demoChoices([("카드 만들기 실패", .failed)]) { model.advance(from: .extras) }) { model.advance(from: .extras) },
+            primary: VibeButton(title: tr("다음"), demo: model.demoChoices([("카드 만들기 실패", .failed)]) { model.advance(from: .extras) }, action: next),
             secondary: VibeButton(title: tr("건너뛰기")) {
                 // 건너뛰면 적던 것도 남기지 않는다.
                 model.clearExtras()
@@ -69,10 +77,11 @@ struct ExtrasStepView: View {
             },
             progress: model.progress(.extras)
         ) {
+            ScrollViewReader { scroller in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 30) {
-                    VibeSection(word: bigLabel("키"), label: tr("키")) { heightPicker }
-                    VibeSection(word: "MBTI", label: "MBTI") { mbtiPicker }
+                VStack(alignment: .leading, spacing: 30) {
+                    VibeSection(word: bigLabel("키"), label: tr("키")) { heightPicker }.id(0)
+                    VibeSection(word: "MBTI", label: "MBTI") { mbtiPicker }.id(1)
                     VibeSection(word: bigLabel("학교"), label: tr("학교와 하는 일")) {
                         VStack(spacing: 8) {
                             input(tr("학교"), $model.school)
@@ -80,15 +89,16 @@ struct ExtrasStepView: View {
                             input(tr("하는 일"), $model.job)
                         }
                     }
-                    VibeSection(word: bigLabel("성격"), label: tr("성격"), hint: tr("3개까지")) { traitPicker }
-                    VibeSection(word: bigLabel("친구"), label: tr("친구들이 말하는 나"), hint: tr("친구들이 말하는 나")) { input(tr("예: 리액션이 큰 사람"), $model.friendsSay, limit: 30) }
-                    VibeSection(word: bigLabel("소셜"), label: tr("소셜 미디어")) { socialPicker }
-                    VibeSection(word: bigLabel("술"), label: tr("술")) { habit(\.drinking, [tr("안 마셔요"), tr("가끔 마셔요"), tr("즐겨 마셔요")]) }
-                    VibeSection(word: bigLabel("담배"), label: tr("담배")) { habit(\.smoking, [tr("안 피워요"), tr("가끔 피워요"), tr("피워요")]) }
-                    VibeSection(word: bigLabel("운동"), label: tr("운동")) { habit(\.exercise, [tr("안 해요"), tr("가끔 해요"), tr("자주 해요")]) }
-                    VibeSection(word: bigLabel("동물"), label: tr("반려동물")) { habit(\.pets, [tr("없어요"), tr("좋아해요"), tr("키워요")]) }
-                    VibeSection(word: bigLabel("연락"), label: tr("연락")) { habit(\.texting, [tr("필요할 때만"), tr("적당히"), tr("자주 해요")]) }
-                    VibeSection(word: bigLabel("주말"), label: tr("주말")) { habit(\.weekend, [tr("집에서 쉬어요"), tr("반반이에요"), tr("밖에 나가요")]) }
+                    .id(2)
+                    VibeSection(word: bigLabel("성격"), label: tr("성격"), hint: tr("3개까지")) { traitPicker }.id(3)
+                    VibeSection(word: bigLabel("친구"), label: tr("친구들이 말하는 나"), hint: tr("친구들이 말하는 나")) { input(tr("예: 리액션이 큰 사람"), $model.friendsSay, limit: 30) }.id(4)
+                    VibeSection(word: bigLabel("소셜"), label: tr("소셜 미디어")) { socialPicker }.id(5)
+                    VibeSection(word: bigLabel("술"), label: tr("술")) { habit(\.drinking, [tr("안 마셔요"), tr("가끔 마셔요"), tr("즐겨 마셔요")]) }.id(6)
+                    VibeSection(word: bigLabel("담배"), label: tr("담배")) { habit(\.smoking, [tr("안 피워요"), tr("가끔 피워요"), tr("피워요")]) }.id(7)
+                    VibeSection(word: bigLabel("운동"), label: tr("운동")) { habit(\.exercise, [tr("안 해요"), tr("가끔 해요"), tr("자주 해요")]) }.id(8)
+                    VibeSection(word: bigLabel("동물"), label: tr("반려동물")) { habit(\.pets, [tr("없어요"), tr("좋아해요"), tr("키워요")]) }.id(9)
+                    VibeSection(word: bigLabel("연락"), label: tr("연락")) { habit(\.texting, [tr("필요할 때만"), tr("적당히"), tr("자주 해요")]) }.id(10)
+                    VibeSection(word: bigLabel("주말"), label: tr("주말")) { habit(\.weekend, [tr("집에서 쉬어요"), tr("반반이에요"), tr("밖에 나가요")]) }.id(11)
                     Text(tr("건너뛰어도 괜찮아요.\n프로필에서 언제든 바꿀 수 있어요."))
                         .font(.footnote.weight(.medium)).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 }
@@ -99,6 +109,20 @@ struct ExtrasStepView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .modifier(LongScroll())
+            .onChange(of: goal) { _, place in
+                guard let place else { return }
+                withAnimation(.smooth(duration: 0.8)) { scroller.scrollTo(place, anchor: UnitPoint(x: 0.5, y: 0.25)) }
+                goal = nil
+            }
+            }
+        }
+        .sheet(isPresented: $asksBlank) {
+            BlankExtrasSheet(filled: model.extrasFilled.filter(\.self).count, count: model.extrasFilled.count) {
+                // 비어 있는 첫 칸으로 데려다준다.
+                goal = model.extrasFilled.firstIndex(of: false)
+            } onSkip: {
+                model.advance(from: .extras)
+            }
         }
     }
 
@@ -544,6 +568,35 @@ extension OnboardingModel {
     }
 }
 
+// MARK: - 비워 둔 칸 알리기
+
+/// 절반도 채우지 않고 "다음"을 누르면 한 번만 묻는다
+/// (2027-01-01 사용자: "이거 다음 눌렀을 때 여기 입력 안하면 내 정보나 뭐 그런게 좀 부족할 수 있다 이런거 괜찮냐 하는 안내 팝업").
+struct BlankExtrasSheet: View {
+    let filled: Int
+    let count: Int
+    let onFill: () -> Void
+    let onSkip: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    /// 무엇을 골랐는지. 창이 다 닫힌 다음에 움직인다.
+    @State private var choice: (() -> Void)?
+
+    var body: some View {
+        OnboardingSheet(word: bigLabel("괜찮아요?"), title: filled == 0 ? tr("아직 아무것도 안 채웠어요") : tr("\(count)개 중 \(filled)개만 채웠어요"),
+                        message: tr("정보가 적으면 상대 팀이 나를 잘 알기 어려워요.\n나중에 프로필에서 채워도 돼요.")) {
+            OnboardingPrimaryButton(title: tr("더 채울게요"), isWide: true, showsArrow: false) { close(onFill) }
+            Button { close(onSkip) } label: { OnboardingSecondaryLabel(title: tr("이대로 갈게요"), isWide: true) }
+                .onboardingSecondaryButton()
+        }
+        .onDisappear { choice?() }
+    }
+
+    private func close(_ next: @escaping () -> Void) {
+        choice = next
+        dismiss()
+    }
+}
+
 // MARK: - 알림 묻기
 
 /// 초대를 보낸 직후에만 묻는다. "알림 받기"를 눌러야 시스템 창이 뜬다.
@@ -551,7 +604,7 @@ struct NotificationAskSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        OnboardingSheet(word: poster("알림"), title: tr("친구가 수락하면 알려 드릴까요?"), message: tr("알림을 켜 두면 답이 오는 순간 바로 알 수 있어요.")) {
+        OnboardingSheet(word: bigLabel("알림"), title: tr("친구가 수락하면 알려 드릴까요?"), message: tr("알림을 켜 두면 답이 오는 순간 바로 알 수 있어요.")) {
             OnboardingPrimaryButton(title: tr("알림 받기"), isWide: true, showsArrow: false) {
                 Task {
                     _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])

@@ -226,34 +226,21 @@ struct RoomView: View {
         .accessibilityShowsLargeContentViewer { Text(room.other.name) }
     }
 
-    /// 오른쪽: 약속 단추(인스타그램의 전화·태그 자리). 할 일이 있으면 점이 켜진다.
+    /// 오른쪽: 약속 단추(인스타그램의 전화·태그 자리). 만나는 날이 적힌 달력이고, 할 일이 있으면 밝은 색이 된다.
     private func actions(_ room: MeetRoom, theme: ChatTheme) -> some View {
         // 상대 팀이 나간 방에는 약속도 없다.
-        iconButton(.calendar, symbol: "calendar", title: tr("약속"), dot: room.awaitsMe, note: tr("할 일이 있어요"), theme: theme, isEnabled: room.closed == nil) {
-            present(.plan)
-        }
-        .modifier(ChatGlass(shape: Capsule()))
-    }
-
-    /// symbol은 큰 글씨 미리보기(길게 누르면 크게 보이는 것)에 쓰는 애플 기본 그림이다.
-    private func iconButton(_ glyph: ChatGlyph, symbol: String, title: String, dot: Bool, note: String, theme: ChatTheme, isEnabled: Bool = true, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            ChatIcon(glyph)
-                .foregroundStyle(Color.chatInk.opacity(isEnabled ? 1 : 0.3))
+        Button { present(.plan) } label: {
+            DayIcon(day: room.plan.day, theme: theme, isCalling: room.awaitsMe)
+                .opacity(room.closed == nil ? 1 : 0.3)
                 .frame(width: 44, height: 44)
-                .overlay(alignment: .topTrailing) {
-                    if dot {
-                        // 그림의 선에도, 캡슐의 둥근 끝에도 닿지 않는 자리다.
-                        Circle().fill(theme.accent).frame(width: 7, height: 7).offset(x: -7.5, y: 6)
-                    }
-                }
-                .contentShape(Rectangle())
+                .contentShape(Circle())
+                .modifier(ChatGlass(shape: Circle()))
         }
         .buttonStyle(TapStyle())
-        .disabled(!isEnabled)
-        .accessibilityLabel(title)
-        .accessibilityValue(dot ? note : "")
-        .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
+        .disabled(room.closed != nil)
+        .accessibilityLabel(tr("약속"))
+        .accessibilityValue(room.awaitsMe ? tr("할 일이 있어요") : "")
+        .accessibilityShowsLargeContentViewer { Label(tr("약속"), systemImage: "calendar") }
     }
 
     /// 방 상태를 다 쓴 한 줄(읽어 주기와 닫힌 방의 안내): 닫혔으면 까닭, 아니면 언제 어디서 만나는지.
@@ -1078,8 +1065,8 @@ private struct ChatTime: View {
 /// 테마 시트. 입력창의 더하기에서 연다. 시트 뒤로 보이는 방의 색이 함께 바뀐다.
 private struct RoomThemeSheet: View {
     @Binding var theme: ChatTheme
-    /// 여섯 테마와 안내 글이 다 보이는 높이. 반 높이(.medium)에서는 둘째 줄 이름이 잘렸다(2026-12-22 확인). 처음 값은 보통 글자 크기에서 잰 높이다.
-    @State private var height: CGFloat = 550
+    /// 여섯 테마와 안내 글이 다 보이는 높이. 처음 값은 보통 글자 크기에서 잰 높이다.
+    @State private var height: CGFloat = 480
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

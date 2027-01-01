@@ -59,7 +59,6 @@ struct RoomInfoSheet: View {
                             Label(tr("테마"), systemImage: "paintpalette")
                             Spacer(minLength: 8)
                             Text(theme.name).opacity(0.85)
-                            Circle().fill(theme.tone.ground).overlay { Circle().fill(theme.tone.ink).padding(6) }.overlay { Circle().strokeBorder(.white.opacity(0.5)) }.frame(width: 24, height: 24).accessibilityHidden(true)
                         }
                     }
                 }

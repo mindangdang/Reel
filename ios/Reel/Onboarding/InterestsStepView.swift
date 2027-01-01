@@ -172,6 +172,8 @@ struct InterestChipLabel: View {
     let label: String
     let people: Int?
     let isSelected: Bool
+    /// 더하기·체크 표시 없이 글자만 둘지. 고른 것은 밝게 찬 칩으로 안다.
+    var isPlain = false
     @Environment(\.vibe) private var vibe
 
     /// 고른 칩 위의 글자색. 새 느낌에서는 칩이 밝은 색으로 차므로 글자가 짙다.
@@ -179,7 +181,7 @@ struct InterestChipLabel: View {
 
     var body: some View {
         HStack(spacing: vibe == nil ? 7 : 5) {
-            PickMark(isOn: isSelected, plus: vibe?.ink ?? ReelBrand.accent, check: lit)
+            if !isPlain { PickMark(isOn: isSelected, plus: vibe?.ink ?? ReelBrand.accent, check: lit) }
             Text(label).font(.body.weight(.medium))
             if let people {
                 Text(people.formatted(.number.notation(.compactName).locale(AppLanguage.shared.locale)))
@@ -190,7 +192,7 @@ struct InterestChipLabel: View {
         }
         .lineLimit(1)
         .foregroundStyle(isSelected ? lit : .primary)
-        .padding(.horizontal, vibe == nil ? 15 : 12)
+        .padding(.horizontal, isPlain ? 17 : vibe == nil ? 15 : 12)
         .frame(minHeight: 44)
         .contentShape(Capsule())
         .onboardingGlass(in: Capsule(), selected: isSelected)

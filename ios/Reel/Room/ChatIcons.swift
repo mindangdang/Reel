@@ -4,15 +4,12 @@ import SwiftUI
 enum ChatGlyph: CaseIterable {
     /// 뒤로
     case back
-    /// 약속
-    case calendar
     /// 음성 메시지
     case voice
 }
 
 /// 굵기가 같은 둥근 선으로 그린 그림 하나. 글자 크기 설정을 따라 커진다.
-/// 애플 기본 그림(SF Symbols)은 달력의 일부가 까맣게 채워져 있어 무거워 보인다. 사용자가 보낸 인스타그램 DM 화면처럼
-/// 가볍게 보이도록 같은 굵기(2pt)로 직접 그렸다(2026-12-22 사용자: "제발 그냥 똑같이 만들라고"). 인스타그램의 그림을 옮긴 것은 아니다.
+/// 사용자가 보낸 인스타그램 DM 화면처럼 가볍게 보이도록 같은 굵기(2pt)로 직접 그렸다(2026-12-22 사용자: "제발 그냥 똑같이 만들라고"). 인스타그램의 그림을 옮긴 것은 아니다.
 struct ChatIcon: View {
     let glyph: ChatGlyph
     @ScaledMetric(relativeTo: .title3) private var side: CGFloat = 24
@@ -36,14 +33,6 @@ struct ChatGlyphShape: Shape {
         case .back:
             let lines = Path { path in path.addLines([CGPoint(x: 16.35, y: 3.1), CGPoint(x: 7.65, y: 12), CGPoint(x: 16.35, y: 20.9)]) }
             return Self.line(lines)
-        case .calendar:
-            let lines = Path { path in
-                path.addPath(Self.box(x: 2, y: 3.4, width: 20, height: 18.6, radius: 5.4))
-                path.move(to: CGPoint(x: 2, y: 9.4)); path.addLine(to: CGPoint(x: 22, y: 9.4))
-                path.move(to: CGPoint(x: 7.4, y: 1.4)); path.addLine(to: CGPoint(x: 7.4, y: 5.2))
-                path.move(to: CGPoint(x: 16.6, y: 1.4)); path.addLine(to: CGPoint(x: 16.6, y: 5.2))
-            }
-            return Self.line(lines).union(Self.dot(16.4, 16, radius: 1.8))
         case .voice:
             // 가운데가 가장 긴 다섯 막대
             let bars: [(x: CGFloat, height: CGFloat)] = [(4.2, 4), (8.1, 8), (12, 16), (15.9, 8), (19.8, 4)]
@@ -57,11 +46,38 @@ struct ChatGlyphShape: Shape {
         RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: CGRect(x: x, y: y, width: width, height: height))
     }
 
-    private static func dot(_ x: CGFloat, _ y: CGFloat, radius: CGFloat) -> Path {
-        Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius))
-    }
-
     private static func line(_ path: Path) -> Path {
         path.strokedPath(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+    }
+}
+
+/// 만나는 날이 적힌 달력 한 장. 선으로 그린 달력과 그 옆의 점을 대신한다 (2027-01-01 사용자: "아이콘이 못생김").
+/// 무슨 날인지 그림만 보고 알 수 있고, 내가 할 일이 남았으면 종이가 테마의 밝은 색으로 바뀐다.
+struct DayIcon: View {
+    let day: Date
+    let theme: ChatTheme
+    var isCalling = false
+    @ScaledMetric(relativeTo: .title3) private var side: CGFloat = 26
+
+    var body: some View {
+        let round = side * 0.29, paper = isCalling ? theme.accent : Color.chatInk
+        VStack(spacing: side * 0.065) {
+            UnevenRoundedRectangle(topLeadingRadius: round, topTrailingRadius: round, style: .continuous)
+                .fill(paper)
+                .frame(height: side * 0.2)
+            UnevenRoundedRectangle(bottomLeadingRadius: round, bottomTrailingRadius: round, style: .continuous)
+                .fill(paper)
+                .overlay {
+                    Text(verbatim: "\(Calendar.current.component(.day, from: day))")
+                        .font(.system(size: side * 0.6, weight: .heavy))
+                        .monospacedDigit()
+                        .kerning(-0.4)
+                        .foregroundStyle(theme.onColor)
+                        .fixedSize()
+                        .offset(y: -side * 0.02)
+                }
+        }
+        .frame(width: side, height: side)
+        .animation(.smooth(duration: 0.5), value: isCalling)
     }
 }

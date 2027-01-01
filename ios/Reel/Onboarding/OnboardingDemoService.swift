@@ -63,7 +63,7 @@ final class DemoOnboardingService: OnboardingService {
         ReelMember(nickname: demo("도토리"), age: 25, region: "마포구", bio: demo("맛집 지도 채우는 게 취미예요"), interests: ["food", "coffee", "walk"], colorIndex: 3),
         ReelMember(nickname: demo("여름"), age: 24, region: "성동구", bio: demo("주말엔 한강에서 러닝해요"), interests: ["run", "music", "photo"], colorIndex: 1),
         ReelMember(nickname: demo("보리"), age: 26, region: "송파구", bio: demo("영화 보고 수다 떠는 걸 좋아해요"), interests: ["movie", "book", "show"], colorIndex: 7),
-        ReelMember(nickname: demo("하루"), age: 23, region: "강남구", bio: demo("게임은 져도 재밌게 해요"), interests: ["game", "music", "food"], colorIndex: 4)
+        ReelMember(nickname: demo("하루"), age: 23, region: "강남구", bio: demo("게임은 져도 재밌게 해요"), interests: ["game", "music", "food"], colorIndex: 8)
     ]
 
     func sendInvites(to phones: [String]) async throws {

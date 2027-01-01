@@ -67,7 +67,15 @@ struct FriendStepView: View {
             // 가입을 마친 뒤 들어왔으면 가입 화면이 아니라 팀 화면이나 탐색으로 돌아간다.
             back: model.invitesFromMain ? VibeBack(action: leave, isHidden: isSending, swipes: false) : VibeBack(isHidden: isSending)
         ) {
-            tiles.frame(minHeight: 330, maxHeight: .infinity)
+            ZStack {
+                if faces.isEmpty { AskTalk { choose() }.padding(.top, 6).transition(.opacity) } else { tiles.transition(.opacity) }
+            }
+            .frame(minHeight: 330, maxHeight: .infinity)
+        }
+        .onAppear {
+            guard !model.picked.isEmpty else { return }
+            add(model.picked, replacing: true)
+            model.picked = []
         }
         .sheet(item: $profile) { MemberProfileSheet(friend: $0) }
         .sheet(isPresented: $asksNotification) { NotificationAskSheet() }
@@ -122,7 +130,7 @@ struct FriendStepView: View {
                 : tr("Reel에 있는 친구에겐 알림으로,\n아직 없는 친구에겐 문자로 보냈어요.")
             return way + "\n" + (model.invited.count > 1 ? tr("수락한 친구 중에서 팀원을 골라요.") : tr("친구가 수락하면 팀을 만들 수 있어요."))
         }
-        guard let first = model.friends.first else { return tr("Reel은 친구와 둘이 한 팀이에요.\n주소록에서 5명까지 고를 수 있어요.") }
+        guard let first = model.friends.first else { return tr("Reel은 친구와 둘이 한 팀이에요.\n5명까지 물어보고 한 명을 고르면 돼요.") }
         return model.friends.count > 1 ? tr("수락한 친구 중에서 팀원을 골라요.") + "\n" + tr("번호는 초대를 보낼 때만 써요.") : tr("\(shown(first.phone))\n번호는 초대를 보낼 때만 써요.")
     }
 
@@ -145,65 +153,22 @@ struct FriendStepView: View {
 
     // MARK: 칸
 
-    /// 다섯 자리. 고른 친구의 칸은 넓어져서 이름이 크게 들어차고, 남은 자리는 얇게 비어 있다.
+    /// 고른 친구의 이름이 화면을 나눠 채운다. 남은 자리는 따로 그리지 않는다: 더 고르는 일은 아래 단추가 한다.
     /// 내 사진은 두지 않는다 (2026-12-31 사용자: "여기에 꼭 내가 있어야 하나? 내 프사가").
     private var tiles: some View {
         GeometryReader { proxy in
-            let rows = faces.isEmpty ? 1 : faces.count
-            let weights = (0..<limit).map { index -> CGFloat in
-                guard index < rows else { return 1 }
-                return faces.indices.contains(index) && swollen == faces[index].id ? 3.2 : 2.2
-            }
-            let frames = Letters.frames(count: limit, weights: weights, axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
+            let weights = faces.map { swollen == $0.id ? 3.2 : 2.2 as CGFloat }
+            let frames = Letters.frames(count: faces.count, weights: weights, axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
             ZStack(alignment: .topLeading) {
-                ForEach(rows..<limit, id: \.self) { index in
-                    emptySeat(isNext: index == faces.count)
-                        // 아래로 갈수록 옅어져서 화면에 스며든다.
-                        .opacity(1 - 0.2 * Double(index - rows))
+                ForEach(Array(faces.enumerated()), id: \.element.id) { index, friend in
+                    bubble(friend)
                         .frame(width: frames[index].width, height: frames[index].height)
-                        .rise(0.4 + 0.12 * Double(index), distance: 92)
+                        .rise(0.2 + 0.12 * Double(index), distance: 92)
                         .offset(y: frames[index].minY)
                         .transition(.opacity)
                 }
-                if faces.isEmpty {
-                    // 이름이 들어올 곳에 "친구"가 크게 적혀 있다.
-                    Button { choose() } label: {
-                        VibeTile(fill: vibe?.ink) {
-                            Letters(word: poster("친구"), axis: .horizontal)
-                                .environment(\.vibe, vibe?.flipped)
-                                .padding(.leading, 20)
-                                .padding(.trailing, 66)
-                                .padding(.vertical, 20)
-                        }
-                        .overlay(alignment: .trailing) { TileMark(symbol: "plus", isLit: true).padding(.trailing, 14) }
-                    }
-                    .buttonStyle(TapStyle(scale: 0.97, bounce: 0))
-                    .accessibilityLabel(tr("주소록 열기"))
-                    .frame(width: frames[0].width, height: frames[0].height)
-                    .rise(0.2, distance: 92)
-                    .transition(.opacity)
-                } else {
-                    ForEach(Array(faces.enumerated()), id: \.element.id) { index, friend in
-                        bubble(friend)
-                            .frame(width: frames[index].width, height: frames[index].height)
-                            .rise(0.2 + 0.12 * Double(index), distance: 92)
-                            .offset(y: frames[index].minY)
-                            .transition(.opacity)
-                    }
-                }
             }
         }
-    }
-
-    /// 아직 비어 있는 자리. 눌러도 주소록이 열린다. 화면 읽기에는 아래 단추가 같은 일을 해서 숨긴다.
-    private func emptySeat(isNext: Bool) -> some View {
-        Button { choose() } label: {
-            VibeTile { Image(systemName: "plus").font(.system(size: 20, weight: .heavy)).foregroundStyle(vibe?.ink ?? .white).opacity(isNext ? 1 : 0) }
-                .opacity(0.55)
-        }
-        .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
-        .disabled(isSending)
-        .accessibilityHidden(true)
     }
 
     private func isSent(_ friend: OnboardingFriend) -> Bool { landed.contains(friend.id) || model.invited.contains { $0.id == friend.id } }
@@ -226,33 +191,16 @@ struct FriendStepView: View {
         profile = friend
     }
 
-    /// 친구 한 칸: 사진(없으면 이름 첫 글자), 왼쪽 아래 유리 이름표, 오른쪽 아래 표시(빼기, 번호 고르기, 보냄)
+    /// 친구 한 칸: 이름(사진이 있으면 사진 위에), 오른쪽의 표시(빼기, 번호 고르기, 보냄)
     private func face(_ friend: OnboardingFriend) -> some View {
         let isSent = isSent(friend)
         return FriendTile(friend: friend, isLit: isSent)
             // 초대장이 닿기 전에는 흐리고, 닿으면 또렷해진다.
             .opacity(isSending && !isSent ? 0.45 : 1)
-            .overlay(alignment: .bottomLeading) {
-                // 가입한 친구는 Reel 닉네임 앞에 로고가 붙는다.
-                let isNamed = FriendTile.saysName(friend)
-                HStack(spacing: 5) {
-                    if friend.member != nil { ReelMonoLogo(width: 25) }
-                    if !isNamed { Text(friend.shownName).lineLimit(1) }
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .modifier(ClearGlass(shape: Capsule(), isInteractive: false, shade: 0.34))
-                .padding(8)
-                .padding(.trailing, 36)
-                .opacity(isNamed ? 0 : 1)
-            }
             // 사진이면 얼굴을 가리지 않게 구석에 둔다.
             .overlay(alignment: FriendTile.saysName(friend) ? .trailing : .bottomTrailing) {
                 if isSent || !isSending {
-                    TileMark(symbol: isSent ? "checkmark" : friend.phones.count > 1 || friend.member != nil ? "chevron.down" : "xmark", isLit: isSent, isOnPhoto: !FriendTile.saysName(friend))
+                    TileMark(symbol: isSent ? "checkmark" : friend.phones.count > 1 || friend.member != nil ? "chevron.down" : "xmark", isLit: isSent, isOnPhoto: !FriendTile.saysName(friend), isMember: friend.member != nil)
                         .padding(.trailing, FriendTile.saysName(friend) ? 14 : 9)
                         .padding(.bottom, FriendTile.saysName(friend) ? 0 : 9)
                         .transition(.opacity)
@@ -412,7 +360,8 @@ struct FriendStepView: View {
     }
 }
 
-/// 친구의 칸. 사진이 없으면 이름의 첫 글자가 칸을 채운다.
+/// 친구의 칸. 사진이 없으면 이름이 칸을 채운다. 이미 가입한 친구는 오른쪽 표시에 작은 Reel 로고가 함께 있다(TileMark)
+/// (2027-01-01 사용자: 이름 뒤에 크게 깐 로고에 "배경에 릴 있는거 못생김 다른 형식으로 바꿔").
 private struct FriendTile: View {
     let friend: OnboardingFriend
     /// 초대가 닿았다. 칸이 밝은 색으로 차고 이름이 짙어진다.
@@ -423,19 +372,18 @@ private struct FriendTile: View {
         // 가입한 친구는 주소록 사진이 아니라 Reel 프로필로 보인다.
         if let photo = friend.member.map(\.photo) ?? friend.photo {
             VibePhoto(image: photo)
+                .overlay(alignment: .bottom) { PhotoLabel(name: friend.shownName, height: 36) }
+                .clipShape(RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous))
         } else {
+            let word = friend.shownName.posterName
             VibeTile(fill: isLit ? vibe?.ink : nil) {
-                HStack(spacing: 12) {
-                    if friend.member != nil { ReelMonoLogo(width: 46).environment(\.colorScheme, isLit ? .light : .dark) }
-                    let word = friend.shownName.posterName
-                    Letters(word: word, axis: .horizontal, gap: 5, isLive: true)
-                        .environment(\.vibe, isLit ? vibe?.flipped : vibe)
-                        .frame(maxWidth: CGFloat(word.count) * 130, maxHeight: 190)
-                }
-                .padding(.leading, 18)
-                .padding(.trailing, 66)
-                .padding(.vertical, 16)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Letters(word: word, axis: .horizontal, gap: 5, isLive: true)
+                    .environment(\.vibe, isLit ? vibe?.flipped : vibe)
+                    .frame(maxWidth: CGFloat(word.count) * 130, maxHeight: .infinity)
+                    .padding(.leading, 18)
+                    .padding(.trailing, friend.member == nil ? 66 : 120)
+                    .padding(.vertical, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

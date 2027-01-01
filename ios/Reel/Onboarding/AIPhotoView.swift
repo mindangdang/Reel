@@ -28,6 +28,7 @@ struct AIPhotoView: View {
     @State private var selected: Int?
     @State private var isComparing = false
     @State private var pulse = false
+    @State private var isLow = false
 
     var body: some View {
         NavigationStack {
@@ -48,10 +49,11 @@ struct AIPhotoView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 24)
                 .frame(maxWidth: .infinity)
+                .modifier(SlimsBars(isSlim: $isLow))
             }
             .scrollBounceBehavior(.basedOnSize)
             .background { Ground(tone: vibe ?? .blue).ignoresSafeArea() }
-            .onboardingBottomBar { footer }
+            .onboardingBottomBar { footer.environment(\.isSlim, isLow) }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -36,7 +36,7 @@ struct DayGrid: View {
             }
             .padding(.horizontal, 2)
             .foregroundStyle(isOn ? tone.deep : .white)
-            .frame(maxWidth: .infinity, minHeight: 66)
+            .frame(maxWidth: .infinity, minHeight: 78)
             .background(isOn ? tone.ink : tone.well, in: shape)
             .contentShape(shape)
         }

@@ -21,6 +21,18 @@ enum ChatTheme: String, CaseIterable, Identifiable {
         }
     }
 
+    /// 테마 창의 칸을 채우는 큰 글자
+    var word: String {
+        switch self {
+        case .reel: bigLabel("기본")
+        case .dusk: bigLabel("노을")
+        case .ocean: bigLabel("바다")
+        case .forest: bigLabel("숲")
+        case .berry: bigLabel("베리")
+        case .mono: bigLabel("흑백")
+        }
+    }
+
     /// 방 전체가 물드는 색 한 벌 (2026-12-31 새 느낌). 바탕·받은 말풍선·떠 있는 단추·보낸 말풍선이 모두 여기서 나온다.
     /// 바탕은 모두 흰 글씨가 읽히는 밝기라, 테마를 바꿔도 글이 그대로 읽힌다.
     var tone: Tone {
@@ -175,33 +187,34 @@ private struct ScreenGradient: View {
 
 // MARK: - 테마 고르기
 
-/// 채팅 테마 고르기 (방 정보 → 테마). 누르는 즉시 바뀌고, 위의 미리보기와 시트 뒤의 방이 함께 바뀐다.
+/// 채팅 테마 고르기. 색마다 칸 하나이고 이름이 칸을 채운다. 고른 칸은 밝아지면서 고무판처럼 넓어지고 나머지가 자리를 내준다.
+/// 누르는 즉시 시트 뒤의 방이 바뀌어서 미리보기는 따로 두지 않는다
+/// (2027-01-01 사용자: 말풍선 미리보기와 동그라미 여섯 개를 두고 "테마 고르는 창이 너무 못생김").
 struct ChatThemePicker: View {
     @Binding var theme: ChatTheme
     /// 스크롤하지 않고 다 보이는 데 필요한 높이(위의 제목 막대 포함). 시트가 높이를 맞추는 데 쓴다.
     var onHeight: (CGFloat) -> Void = { _ in }
+    @Environment(\.accessibilityReduceMotion) private var calm
     @State private var bar: CGFloat = 0
     @State private var content: CGFloat = 0
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 28) {
-                ChatThemePreview(theme: theme)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 20) {
-                    ForEach(ChatTheme.allCases) { item in swatch(item) }
-                }
+            VStack(spacing: 14) {
+                tiles.frame(height: 350)
                 Text(tr("테마는 이 휴대폰에서만 바뀌어요."))
                     .font(.footnote)
                     .foregroundStyle(Color.chatQuiet)
                     .multilineTextAlignment(.center)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
+            .padding(.horizontal, VibePageMetrics.edge)
+            .padding(.vertical, 10)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { new in
                 content = new
                 onHeight(bar + content)
             }
         }
+        .scrollBounceBehavior(.basedOnSize)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { new in
             bar = new
             onHeight(bar + content)
@@ -211,54 +224,42 @@ struct ChatThemePicker: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func swatch(_ item: ChatTheme) -> some View {
-        let isOn = item == theme
+    /// 두 칸씩 세 줄
+    private var tiles: some View {
+        GeometryReader { proxy in
+            let all = ChatTheme.allCases, chosen = all.firstIndex(of: theme) ?? 0, gap = VibePageMetrics.gap
+            let rows = Letters.frames(count: (all.count + 1) / 2, weights: (0..<(all.count + 1) / 2).map { $0 == chosen / 2 ? 1.45 : 1 }, axis: .vertical, size: proxy.size, gap: gap)
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(all.enumerated()), id: \.element) { index, item in
+                    let row = rows[index / 2]
+                    let places = Letters.frames(count: 2, weights: (0..<2).map { index / 2 == chosen / 2 && $0 == chosen % 2 ? 1.6 : 1 }, axis: .horizontal, size: row.size, gap: gap)
+                    tile(item)
+                        .frame(width: places[index % 2].width, height: row.height)
+                        .offset(x: places[index % 2].minX, y: row.minY)
+                }
+            }
+        }
+    }
+
+    private func tile(_ item: ChatTheme) -> some View {
+        let isOn = item == theme, shape = RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous)
         return Button {
             guard !isOn else { return }
             Haptic.select()
-            withAnimation(.smooth(duration: 0.3)) { theme = item }
+            withAnimation(calm ? .easeOut(duration: 0.25) : .timingCurve(0.45, 0, 0.15, 1, duration: 0.75)) { theme = item }
         } label: {
-            VStack(spacing: 8) {
-                Circle()
-                    .fill(item.tone.ground)
-                    .overlay { Circle().fill(item.tone.ink).padding(17) }
-                    .frame(width: 58, height: 58)
-                    .padding(4)
-                    .overlay {
-                        Circle().strokeBorder(AnyShapeStyle(Color.white.opacity(isOn ? 1 : 0.22)), lineWidth: isOn ? 3 : 1)
-                    }
-                // 시트의 유리 뒤로 말풍선 색이 비쳐도 이름이 물들지 않게 고정된 색을 쓴다.
-                Text(item.name)
-                    .font(.footnote.weight(isOn ? .semibold : .regular))
-                    .foregroundStyle(isOn ? Color.chatInk : Color.chatQuiet)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
+            shape.fill(isOn ? item.tone.ink : item.tone.ground)
+                .overlay {
+                    FitWord(word: item.word, limit: 9, widest: 92)
+                        .environment(\.vibe, isOn ? item.tone.flipped : item.tone)
+                        .frame(maxHeight: 92)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 16)
+                }
+                .contentShape(shape)
         }
-        .buttonStyle(TapStyle(hasHaptic: false))
+        .buttonStyle(TapStyle(scale: 0.98, hasHaptic: false, bounce: 0))
         .accessibilityLabel(item.name)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
-/// 테마 미리보기: 받은 말 하나와 보낸 말 둘을 테마 바탕 위에 보여 준다.
-private struct ChatThemePreview: View {
-    let theme: ChatTheme
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        VStack(spacing: 3) {
-            ChatBubble(text: tr("이번 주 토요일 어때요?"), isMine: false, theme: theme)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 9)
-            ChatBubble(text: tr("좋아요!"), isMine: true, joinsBelow: true, theme: theme)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            ChatBubble(text: tr("저녁에 만나요"), isMine: true, joinsAbove: true, theme: theme)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .padding(18)
-        .background(theme.background, in: shape)
-        .overlay { shape.strokeBorder(Color.primary.opacity(0.08)) }
-        .accessibilityHidden(true)
     }
 }

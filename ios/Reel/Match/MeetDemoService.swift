@@ -506,7 +506,7 @@ final class DemoMeetService: MeetService {
                           reason: Districts.usesKorean ? "되는 날이 \(first.count)일 겹치고, 둘 다 카페를 좋아해요" : "\(first.count) days in common, and you both love cafés"),
             CandidateTeam(id: "team-b", name: demo("보드게임 원정대"), intro: demo("져도 웃는 팀"),
                           members: [MatchPerson(id: "c3", name: demo("보리"), age: 26, bio: demo("영화 보고 수다 떠는 걸 좋아해요"), tags: [demo("영화"), demo("책"), demo("전시")], colorIndex: 7),
-                                    MatchPerson(id: "c4", name: demo("하루"), age: 23, bio: demo("게임은 져도 재밌게 해요"), tags: [demo("게임"), demo("음악"), demo("맛집")], colorIndex: 4)],
+                                    MatchPerson(id: "c4", name: demo("하루"), age: 23, bio: demo("게임은 져도 재밌게 해요"), tags: [demo("게임"), demo("음악"), demo("맛집")], colorIndex: 8)],
                           days: days([2, 8]), activities: [demo("보드게임 카페"), demo("방탈출")], area: Districts.shown("마포구"),
                           reason: demo("하고 싶은 것이 비슷해요")),
             CandidateTeam(id: "team-c", name: demo("주말 산책"), intro: demo("천천히 걷고 오래 얘기해요"),
@@ -517,19 +517,7 @@ final class DemoMeetService: MeetService {
         return plain.map(withFaces)
     }
 
-    /// 시연에서는 카드에 사진이 깔린 모습을 볼 수 있게, 그림으로 그린 얼굴을 사진 자리에 넣는다. 진짜 사진은 서버가 준다.
-    /// 둘러보기에 나오는 팀마다의 견본 사진 두 장. 넷뿐이라 이웃한 팀끼리 겹치지 않게 돌려 쓴다.
-    private static let samplePairs = [[3, 1], [2, 0], [1, 3], [0, 2], [3, 0], [1, 2]]
-    /// 견본 사진(저장소와 출시본에는 없다). 없으면 그린 얼굴을 쓴다.
-    private static let samples = ["haneul", "hangyeol", "jiwoo", "sodam"].map { UIImage(named: "sample-\($0).jpg") }
-
-    private static func withFaces(_ team: CandidateTeam, pair: [Int]) -> CandidateTeam {
-        var team = withFaces(team)
-        guard word("faces") == nil else { return team }
-        for index in team.members.indices where index < pair.count { if let photo = samples[pair[index]] { team.members[index].photo = photo } }
-        return team
-    }
-
+    /// 시연에서는 카드에 사진이 깔린 모습을 볼 수 있게 견본 얼굴을 사진 자리에 넣는다. 진짜 사진은 서버가 준다.
     private static func withFaces(_ team: CandidateTeam) -> CandidateTeam {
         var team = team
         team.members = team.members.map { person in
@@ -568,29 +556,29 @@ final class DemoMeetService: MeetService {
         return [
             team("open-a", demo("퇴근 후 한잔"), demo("가볍게 마시고 일찍 헤어져요"),
                  [MatchPerson(id: "o1", name: demo("모카"), age: 27, bio: demo("노포 찾아다니는 게 취미예요"), tags: [demo("맛집"), demo("음악"), demo("산책")], colorIndex: 1),
-                  MatchPerson(id: "o2", name: demo("우주"), age: 26, bio: demo("조용한 술집을 많이 알아요"), tags: [demo("커피"), demo("영화"), demo("여행")], colorIndex: 2)],
+                  MatchPerson(id: "o2", name: demo("우주"), age: 26, bio: demo("조용한 술집을 많이 알아요"), tags: [demo("커피"), demo("영화"), demo("여행")], colorIndex: 9)],
                  plan(-gap, gap, [.drinks, .meal], "중구")),
             team("open-b", demo("놀이공원 오픈런"), demo("문 열기 전에 줄 서 있는 팀"),
-                 [MatchPerson(id: "o3", name: demo("레몬"), age: 23, bio: demo("무서운 건 다 타요"), tags: [demo("여행"), demo("사진"), demo("디저트")], colorIndex: 3),
+                 [MatchPerson(id: "o3", name: demo("레몬"), age: 23, bio: demo("무서운 건 다 타요"), tags: [demo("여행"), demo("사진"), demo("디저트")], colorIndex: 8),
                   MatchPerson(id: "o4", name: demo("파도"), age: 24, bio: demo("간식 담당이에요"), tags: [demo("맛집"), demo("게임"), demo("음악")], colorIndex: 5)],
                  plan(gap, 0, [.culture, .photo, .meal], nil)),
             team("open-c", demo("책갈피"), demo("책 얘기하다 해 지는 팀"),
-                 [MatchPerson(id: "o5", name: demo("소담"), age: 28, bio: demo("한 달에 네 권쯤 읽어요"), tags: [demo("책"), demo("커피"), demo("전시")], colorIndex: 6),
+                 [MatchPerson(id: "o5", name: demo("소담"), age: 28, bio: demo("한 달에 네 권쯤 읽어요"), tags: [demo("책"), demo("커피"), demo("전시")], colorIndex: 2),
                   MatchPerson(id: "o6", name: demo("단풍"), age: 27, bio: demo("독립서점 도장 모으는 중"), tags: [demo("책"), demo("산책"), demo("사진")], colorIndex: 7)],
                  plan(0, 0, [.coffee, .exhibition], "종로구")),
             team("open-d", demo("볼링 초보단"), demo("둘 다 진짜 못 쳐요"),
-                 [MatchPerson(id: "o7", name: demo("마루"), age: 25, bio: demo("점수는 두 자리가 목표예요"), tags: [demo("게임"), demo("맛집"), demo("러닝")], colorIndex: 2),
-                  MatchPerson(id: "o8", name: demo("자두"), age: 25, bio: demo("떡볶이는 매운맛만 먹어요"), tags: [demo("맛집"), demo("음악"), demo("영화")], colorIndex: 1)],
+                 [MatchPerson(id: "o7", name: demo("마루"), age: 25, bio: demo("점수는 두 자리가 목표예요"), tags: [demo("게임"), demo("맛집"), demo("러닝")], colorIndex: 3),
+                  MatchPerson(id: "o8", name: demo("자두"), age: 25, bio: demo("떡볶이는 매운맛만 먹어요"), tags: [demo("맛집"), demo("음악"), demo("영화")], colorIndex: 0)],
                  plan(gap, gap, [.exercise, .meal], "관악구")),
             team("open-e", demo("필름 두 롤"), demo("사진 찍어 주는 거 좋아해요"),
-                 [MatchPerson(id: "o9", name: demo("봄"), age: 24, bio: demo("필름 카메라 세 대 있어요"), tags: [demo("사진"), demo("전시"), demo("산책")], isAIPhoto: true, colorIndex: 5),
-                  MatchPerson(id: "o10", name: demo("구름"), age: 26, bio: demo("하늘 사진만 천 장"), tags: [demo("사진"), demo("여행"), demo("커피")], colorIndex: 3)],
+                 [MatchPerson(id: "o9", name: demo("봄"), age: 24, bio: demo("필름 카메라 세 대 있어요"), tags: [demo("사진"), demo("전시"), demo("산책")], isAIPhoto: true, colorIndex: 11),
+                  MatchPerson(id: "o10", name: demo("구름"), age: 26, bio: demo("하늘 사진만 천 장"), tags: [demo("사진"), demo("여행"), demo("커피")], colorIndex: 10)],
                  plan(-gap, 0, [.photo, .walk, .coffee], "성동구")),
             team("open-f", demo("러닝 말고 치킨"), demo("뛰다가 결국 치킨 먹어요"),
-                 [MatchPerson(id: "o11", name: demo("라온"), age: 26, bio: demo("한강에서 3km만 뛰어요"), tags: [demo("러닝"), demo("맛집"), demo("음악")], colorIndex: 7),
-                  MatchPerson(id: "o12", name: demo("밤톨"), age: 23, bio: demo("치킨은 무조건 반반"), tags: [demo("맛집"), demo("게임"), demo("영화")], colorIndex: 6)],
+                 [MatchPerson(id: "o11", name: demo("라온"), age: 26, bio: demo("한강에서 3km만 뛰어요"), tags: [demo("러닝"), demo("맛집"), demo("음악")], colorIndex: 12),
+                  MatchPerson(id: "o12", name: demo("밤톨"), age: 23, bio: demo("치킨은 무조건 반반"), tags: [demo("맛집"), demo("게임"), demo("영화")], colorIndex: 13)],
                  plan(0, gap, [.running, .meal, .drinks], "영등포구"))
-        ].enumerated().map { withFaces($1, pair: samplePairs[$0]) }
+        ].map(withFaces)
     }
 
     /// 네 명이 모두 1만 원을 맡겨 확정된 방. 동의한 조건 그대로 만나고, 뭐 할지 보기는 두 팀이 올린 것을 모은다.
@@ -641,7 +629,8 @@ enum DemoVoice {
     }
 }
 
-/// 시연용 얼굴 그림. 사진이 없는 시연 자료에서 사진 자리를 채운다 (출시 빌드에는 없다).
+/// 시연용 얼굴. 번호마다 한 사람이고, 견본 사진(`Vibe/Samples`)이 있으면 사진을, 없으면 그린 얼굴을 쓴다.
+/// 견본 사진은 내 컴퓨터의 앱에만 있다: 저장소와 출시 빌드에는 넣지 않는다. 4번은 나, 6번은 내 친구 지우다.
 @MainActor
 enum DemoFace {
     private static var made: [Int: UIImage] = [:]
@@ -685,6 +674,10 @@ enum DemoFace {
         // 확인용: `-faces 폴더`면 그 폴더의 1~4.jpg를 얼굴로 쓴다(실제 사진이 들어갔을 때의 느낌을 본다). 폰에서는 앱의 문서 폴더 안 이름만 적는다.
         let folder = DemoMeetService.word("faces").map { $0.hasPrefix("/") ? $0 : URL.documentsDirectory.appending(path: $0).path }
         if let folder, let photo = UIImage(contentsOfFile: "\(folder)/\(abs(index) % 4 + 1).jpg") {
+            made[index] = photo
+            return photo
+        }
+        if let photo = UIImage(named: String(format: "sample-%02d.jpg", abs(index) % 14)) {
             made[index] = photo
             return photo
         }

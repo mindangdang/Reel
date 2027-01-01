@@ -63,7 +63,7 @@ private struct StandardReelRoot: View {
             store.phase = .main
             // `-teamcurtain YES`를 함께 쓰면 시작 로고부터 나온다.
             store.didSeeCurtain = !UserDefaults.standard.bool(forKey: "teamcurtain")
-            if store.me.name.isEmpty { store.me.name = demo("하늘"); store.me.age = 24 }
+            if store.me.name.isEmpty { store.me.name = UserDefaults.standard.string(forKey: "nickname") ?? demo("하늘"); store.me.age = 24 }
             store.loadDemoTeams(count: UserDefaults.standard.integer(forKey: "teams"))
             // `-endings YES`: 끝난 초대·팀과 기다리는 자리, 그 알림들을 더한다.
             if UserDefaults.standard.bool(forKey: "endings") { store.loadDemoEndings() }
@@ -74,7 +74,7 @@ private struct StandardReelRoot: View {
             store.showsMe = UserDefaults.standard.bool(forKey: "me")
             if UserDefaults.standard.bool(forKey: "explore") { store.isExploring = true }
         }
-        // 확인용: `-tutorial YES`는 가입 뒤의 사용법 안내부터 보인다. `-tutorialpage 4`면 다섯째 장부터다.
+        // 확인용: `-tutorial YES`는 가입 뒤의 사용법 안내부터 보인다. `-tutorialpage 2`면 마지막 장부터다.
         if UserDefaults.standard.bool(forKey: "tutorial") { (store.phase, store.showsGuide) = (.main, true) }
         #endif
         let onboarding = OnboardingModel()

@@ -8,67 +8,106 @@ import SwiftUI
 // MARK: - 팀 이름
 
 /// 팀 이름을 짓고, 원하면 팀 사진도 넣는다(2026-12-22 사용자: "팀 생성과정에서 프로필 추가할 수 있게"). 둘 다 나중에 TeamEditSheet에서 고친다.
+/// 팀이 막 생겼으면 두 이름이 만나는 장면(TeamBirth)으로 시작하고, 그 글자들이 모여 미리 넣어 둔 팀 이름이 된다.
 struct TeamNameView: View {
     @Binding var team: TeamProfile
     let me: User
     let mate: User?
     let warning: String?
     let isBusy: Bool
+    /// 방금 팀이 생겼는지. 장면이 팀 이름으로 넘어갈 때 onBorn을 부른다.
+    var isBorn = false
+    var onBorn: () -> Void = {}
     let onNext: () -> Void
     @FocusState private var isFocused: Bool
     @State private var hint: String?
+    /// 두 이름이 하나가 되어 "우리 팀이 생겼어요!"가 나왔는지, 그 글자들이 팀 이름 자리로 가고 있는지, 다 와서 입력 칸에 자리를 넘겼는지
+    @State private var isTogether = false
+    @State private var isNaming = false
+    @State private var didLand = false
+    private var isIntro: Bool { (isBorn || isNaming) && !didLand }
     private var isReady: Bool { !team.name.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    /// 두 사람 이름으로 만든 예시. 누르면 그대로 들어간다. "와/과"는 이름의 받침에 따라 달라져서 쓰지 않는다.
-    private var ideas: [String] {
-        guard let mate, !me.name.isEmpty, !mate.name.isEmpty else { return [] }
-        // "하늘지우"는 붙여 쓰지만, 로마자 이름은 띄어야 읽힌다("하늘 Kate").
-        let gap = (me.name + mate.name).contains { $0.isASCII } ? " " : ""
-        return [me.name + gap + mate.name, tr("\(me.name) & \(mate.name)"), mate.name + gap + me.name]
-            // 길어서 다 들어가지 않는 예시는 빼고 보여 준다. 잘린 이름을 권하지 않는다.
-            .filter { $0.count <= TeamProfile.nameLimit }
-            .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+    /// 두 사람 이름을 붙인 이름. 미리 넣어 두어서, 마음에 들면 "다음"만 누르면 된다.
+    private var idea: String? {
+        guard let mate, !me.name.isEmpty, !mate.name.isEmpty else { return nil }
+        // "하늘지우"는 붙여 쓰지만, 로마자 이름은 띄어야 읽힌다("하늘 Kate"). 성까지 있는 이름은 이름만 쓴다.
+        let words = (Self.short(me.name), Self.short(mate.name))
+        let both = words.0 + ((words.0 + words.1).contains { $0.isASCII } ? " " : "") + words.1
+        return both.count <= TeamProfile.nameLimit ? both : nil
+    }
+    private static func short(_ name: String) -> String { name.contains(" ") ? name.posterName : name }
+
+    private var title: String {
+        if isIntro, !isNaming { return tr("우리 팀이 생겼어요!") }
+        return isReady && !isFocused ? tr("팀 이름, 이대로 갈까요?") : tr("팀 이름을 지어 주세요")
+    }
+    private var caption: String {
+        if isIntro, !isNaming { return tr("첫 약속은 초대한 내가 정해요.") }
+        return hint ?? (isReady && !isFocused ? tr("누르면 바꿀 수 있어요.") : tr("나중에도 바꿀 수 있어요."))
+    }
+
+    /// 두 이름의 글자들이 모일 자리. 한 줄이거나 이름마다 한 줄씩일 때만 모인다. 이름 중간에서 줄이 나뉘면 글자끼리 지나치며 덮이므로, 물러나고 새로 나온다.
+    private func landing(in size: CGSize) -> [CGRect] {
+        guard let idea, let mate, team.name == idea else { return [] }
+        let spots = BigInput.frames(of: idea, in: size), mine = Self.short(me.name).count
+        guard spots.count == mine + Self.short(mate.name).count else { return [] }
+        let rows = (Set(spots[..<mine].map(\.minY)), Set(spots[mine...].map(\.minY)))
+        return rows.0.count == 1 && rows.1.count == 1 ? spots : []
+    }
+
+    private var birth: some View {
+        // 미리 넣은 팀 이름이 있으면 그 글자들로 만난다. 너무 길어서 넣지 못했으면 이름만 만나고 물러난다.
+        let isIdea = idea != nil && team.name == idea
+        return TeamBirth(mine: isIdea ? Self.short(me.name) : me.name.isEmpty ? bigLabel("나") : me.name.posterName,
+                         mate: isIdea ? Self.short(mate?.name ?? "") : (mate?.name ?? "").posterName, photo: mate?.photo, spare: 148,
+                         target: landing,
+                         onTogether: { isTogether = true },
+                         onLeave: {
+                             withAnimation(.smooth(duration: 0.6)) { isNaming = true }
+                             onBorn()
+                         },
+                         onLand: {
+                             // 같은 자리의 같은 글자라서 바꿔치기가 보이지 않는다. 모이지 못했으면 이름이 천천히 나온다.
+                             withAnimation(landing(in: CGSize(width: 340, height: 420)).isEmpty ? .easeInOut(duration: 0.5) : nil) { didLand = true }
+                             if team.name.isEmpty { isFocused = true }
+                         })
     }
 
     var body: some View {
-        TeamPage(title: tr("팀 이름을 지어 주세요"), subtitle: hint ?? tr("상대 팀에게 보여요. 나중에도 바꿀 수 있어요."), warning: warning) {
+        TeamPage(title: title, subtitle: caption, warning: warning, showsText: !isIntro || isTogether) {
             VStack(spacing: 14) {
                 BigInput(text: $team.name, placeholder: tr("팀 이름").replacingOccurrences(of: " ", with: ""), label: tr("팀 이름"), limit: TeamProfile.nameLimit, isFocused: $isFocused)
                     .frame(minHeight: 116, maxHeight: .infinity)
                     .onChange(of: team.name) { hint = nil }
-                if !ideas.isEmpty, team.name.isEmpty {
-                    ChipFlowLayout(spacing: 8) {
-                        ForEach(ideas, id: \.self) { idea in
-                            Button {
-                                Haptic.select()
-                                team.name = idea
-                            } label: {
-                                Text(idea).font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 16)
-                                    .frame(minHeight: 44)
-                                    .contentShape(Capsule())
-                                    .onboardingGlass(in: Capsule())
-                            }
-                            .buttonStyle(TapStyle(bounce: 0))
-                        }
-                    }
-                    .rise(0.8)
-                    .transition(.opacity)
-                }
+                    .opacity(isIntro ? 0 : 1)
+                    .overlay { if isIntro { birth } }
                 TeamPhotoField(photo: $team.photo, faces: [me.photo, mate?.photo], size: 34).rise(0.9)
+                    .opacity(isIntro ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.5), value: isIntro)
             }
-            .animation(.smooth(duration: 0.4), value: team.name.isEmpty)
-            .disabled(isBusy)
+            .disabled(isBusy || isIntro && isNaming)
+            .accessibilityHidden(isIntro)
         } footer: {
             OnboardingPrimaryButton(title: tr("다음"), isBusy: isBusy, isReady: isReady, onNotReady: { hint = tr("팀 이름을 적어 주세요.") }, action: onNext)
+                .opacity(isIntro ? 0 : 1)
+                .allowsHitTesting(!isIntro)
+                .accessibilityHidden(isIntro)
+                .animation(.easeInOut(duration: 0.5), value: isIntro)
         }
-        .onboardingFocus($isFocused)
+        .onAppear { if team.name.isEmpty, let idea { team.name = idea } }
+        .task {
+            // 미리 넣을 이름이 없을 때만 자판을 바로 올린다.
+            guard !isBorn, team.name.isEmpty, (try? await Task.sleep(for: .milliseconds(450))) != nil else { return }
+            isFocused = true
+        }
     }
 }
 
 // MARK: - 언제
 
 /// 친구와 잡은 약속에서 다른 팀과 같이 놀 시간을 고른다. 하루만 고르고, 시작과 끝은 바퀴로 맞춘다. 바퀴는 처음부터 있어서 날을 눌러도 화면이 움직이지 않는다.
+/// (2027-01-01 사용자: 바퀴를 접고 아래를 비운 판을 보고 "여기 기존처럼 그냥 변경할것")
 /// "의견 물어보기"를 누르면 날짜 고르는 일이 팀원에게 넘어간다: 두 주가 모두 켜지고, 방장은 안 되는 날만 눌러서 뺀다. 만나는 시간대는 그대로 방장이 정한다.
 /// 팀원은 받은 약속을 확인하기 전에 그 날들 가운데 하루를 고른다(MateDayView).
 struct PlanDayView: View {
@@ -76,6 +115,8 @@ struct PlanDayView: View {
     let mateName: String
     /// 시간은 방장(초대를 보낸 사람)이 정한다. 의견을 물어보는 것도 방장의 일이다.
     var isHost = true
+    /// 이미 약속이 있는 시간들. 겹치면 넘어갈 수 없다.
+    var taken: [DateInterval] = []
     /// 아래 단추의 글. 처음 올릴 때는 "다음", 올린 약속을 고칠 때는 "완료"다.
     let action: String
     let onNext: () -> Void
@@ -87,22 +128,28 @@ struct PlanDayView: View {
     /// 안 된다고 뺀 날들. 시각을 바꿔 오늘이 빠졌다 돌아와도 뺀 날은 그대로 빠져 있다.
     @State private var off: Set<Date> = []
 
+    private var title: String {
+        plan.asksDay ? tr("날짜는 \(mateName.isEmpty ? tr("팀원") : mateName) 님이 골라요") : tr("언제 만날까요?")
+    }
+
+    /// 다른 약속과 겹친다.
+    private var isTaken: Bool { plan.clashes(with: taken) }
+    /// 팀원에게 맡길 수 있는 날들. 이미 약속이 있는 날은 뺀다.
+    private var openable: Set<Date> { plan.openable.filter { !plan.on($0).clashes(with: taken) } }
+    private var clash: String { tr("이 시간에는 이미 약속이 있어요.") }
+
     private var guide: String {
-        if plan.asksDay {
-            let name = mateName.isEmpty ? tr("팀원") : mateName
-            return tr("날짜는 \(name) 님이 골라요.\n안 되는 날은 눌러서 빼 주세요.")
-        }
-        return mateName.isEmpty ? tr("친구와 잡은 약속에서\n같이 놀 시간만 골라 주세요.") : tr("\(mateName) 님과 잡은 약속에서\n같이 놀 시간만 골라 주세요.")
+        plan.asksDay ? tr("안 되는 날만 눌러서 빼 주세요.") : tr("같이 놀 시간만 골라 주세요.")
     }
 
     var body: some View {
-        TeamPage(title: tr("언제 만날까요?"), subtitle: guide, warning: hint) {
+        TeamPage(title: title, subtitle: guide, warning: hint ?? (isTaken ? clash : nil)) {
             VStack(spacing: VibePageMetrics.gap) {
                 // 고르는 대로 만나는 때가 화면 너비를 채운다. 올린 뒤의 화면(PostedPlanView)에 보이는 글자와 같다.
                 Letters(word: plan.hasWhen ? plan.bigWhen : poster("언제"), axis: .horizontal, isClear: plan.hasWhen ? [] : Array(repeating: false, count: 20), isLive: true)
                     .frame(minHeight: 84, maxHeight: 210)
                     .padding(.bottom, 5)
-                DayGrid(open: plan.asksDay ? plan.openable : Set(TeamPlan.choices().filter { !TeamPlan.starts(on: $0).isEmpty }),
+                DayGrid(open: plan.asksDay ? openable : Set(TeamPlan.choices().filter { !TeamPlan.starts(on: $0).isEmpty }),
                         picked: plan.asksDay ? plan.openDays : Set([plan.day].compactMap(\.self)), onPick: pick)
                 VibeTile {
                     TimeRangeWheel(plan: $plan, day: plan.day ?? TeamPlan.choices()[1])
@@ -125,7 +172,7 @@ struct PlanDayView: View {
                     VibePill(button: VibeButton(title: plan.asksDay ? tr("내가 정하기") : tr("의견 물어보기"), action: turn), isStrong: false)
                         .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
                 }
-                OnboardingPrimaryButton(title: action, showsArrow: action == tr("다음"), isReady: plan.hasWhen, onNotReady: { hint = tr("만나는 날을 골라 주세요.") }) {
+                OnboardingPrimaryButton(title: action, showsArrow: action == tr("다음"), isReady: plan.hasWhen && !isTaken, onNotReady: { if !isTaken { hint = tr("만나는 날을 골라 주세요.") } }) {
                     // 이 화면을 켜 둔 사이에 시작 시각이 지났으면 넘어가지 않고, 바퀴를 고를 수 있는 시각으로 옮겨 보여 준다.
                     guard plan.hasStarted else { return onNext() }
                     Haptic.warning()
@@ -140,13 +187,14 @@ struct PlanDayView: View {
         }
         .animation(.smooth(duration: 0.4), value: hint)
         .onChange(of: plan.start) {
-            if plan.asksDay { plan.openDays = plan.openable.subtracting(off) } else { plan.settle() }
+            if plan.asksDay { plan.openDays = openable.subtracting(off) } else { plan.settle() }
         }
+        .onChange(of: plan.length) { if plan.asksDay { plan.openDays = openable.subtracting(off) } }
         .onAppear {
             // 지난 약속을 고치러 왔으면 날부터 다시 고른다.
             if let day = plan.day, !TeamPlan.choices().contains(day) { plan.day = nil }
             plan.settle()
-            if plan.asksDay { off = plan.openable.subtracting(plan.openDays) }
+            if plan.asksDay { off = openable.subtracting(plan.openDays) }
         }
     }
 
@@ -160,8 +208,8 @@ struct PlanDayView: View {
         } else {
             kept = plan.day
             off = []
-            (plan.day, plan.openDays) = (nil, plan.openable)
-            AccessibilityNotification.Announcement(guide).post()
+            (plan.day, plan.openDays) = (nil, openable)
+            AccessibilityNotification.Announcement(title + ", " + guide).post()
         }
     }
 
@@ -189,24 +237,28 @@ struct PlanDayView: View {
 struct MateDayView: View {
     let plan: TeamPlan
     let mateName: String
+    /// 이미 약속이 있는 시간들. 그날은 고를 수 없다.
+    let taken: [DateInterval]
     /// 고치는 중이면 "완료", 처음이면 "다음"이다.
     let action: String
     let onDone: (Date) -> Void
     @State private var picked: Date?
     @State private var hint: String?
 
-    init(plan: TeamPlan, mateName: String, action: String, onDone: @escaping (Date) -> Void) {
-        (self.plan, self.mateName, self.action, self.onDone) = (plan, mateName, action, onDone)
+    private var days: [Date] { plan.daysLeft.filter { !plan.on($0).clashes(with: taken) } }
+
+    init(plan: TeamPlan, mateName: String, taken: [DateInterval], action: String, onDone: @escaping (Date) -> Void) {
+        (self.plan, self.mateName, self.taken, self.action, self.onDone) = (plan, mateName, taken, action, onDone)
         _picked = State(initialValue: plan.day)
     }
 
     var body: some View {
-        TeamPage(title: tr("\(mateName) 님이 날짜를 맡겼어요"), subtitle: tr("시간과 장소는 정해져 있어요.\n만나고 싶은 날만 골라 주세요."), warning: hint) {
+        TeamPage(title: tr("\(mateName) 님이 날짜를 맡겼어요"), subtitle: tr("만나고 싶은 날만 골라 주세요."), warning: hint) {
             VStack(spacing: VibePageMetrics.gap) {
                 Letters(word: picked.map { plan.on($0).bigWhen } ?? poster("언제"), axis: .horizontal, isClear: picked != nil ? [] : Array(repeating: false, count: 20), isLive: true)
                     .frame(minHeight: 84, maxHeight: 240)
                     .padding(.bottom, 5)
-                DayGrid(open: Set(plan.daysLeft), picked: Set([picked].compactMap(\.self))) { day in
+                DayGrid(open: Set(days), picked: Set([picked].compactMap(\.self))) { day in
                     Haptic.select()
                     hint = nil
                     picked = day
@@ -217,13 +269,13 @@ struct MateDayView: View {
         } footer: {
             OnboardingPrimaryButton(title: action, showsArrow: action == tr("다음"), isReady: picked != nil, onNotReady: ask) {
                 // 이 화면을 켜 둔 사이에 그날의 시작 시각이 지났으면 다시 고른다.
-                guard let picked, plan.daysLeft.contains(picked) else { return ask() }
+                guard let picked, days.contains(picked) else { return ask() }
                 onDone(picked)
             }
         }
         .animation(.smooth(duration: 0.4), value: hint)
         // 고르는 사이에 방장이 약속을 고쳐서 그날이 빠졌으면 다시 고른다.
-        .onChange(of: plan) { if let day = picked, !plan.daysLeft.contains(day) { picked = nil } }
+        .onChange(of: plan) { if let day = picked, !days.contains(day) { picked = nil } }
     }
 
     private func ask() {
@@ -354,6 +406,7 @@ private struct TimeRangeWheel: UIViewRepresentable {
 // MARK: - 뭐 하고
 
 /// 넷이서 할 것을 고른다. 맨 위 한 칸에서 직접 적거나 찾고, 그 아래에 분야별로 놀거리가 늘어서 있다(PlayCatalog). 5개까지다.
+/// (2027-01-01 사용자: 분야를 한 줄로 줄이고 하나씩만 보이던 판을 보고 "기존으로 되돌리기")
 /// (2026-12-31 사용자: "기본적으로 직접 적을 수 있어야하고 이런 항목은 진짜 많이 만들어서 최대한 다양하게 나오게 그리고 검색도 할 수 있게")
 struct PlanActivityView: View {
     @Binding var picked: [MeetActivity]
@@ -514,7 +567,7 @@ struct PlanActivityView: View {
 
     /// 최근에 팀들이 많이 고른 것. 칩의 숫자는 고른 팀의 수다. (2026-12-31 사용자: "여기 상단에 최근 인기 있는거 뭐 이런식으로 적어둘것")
     private var trending: some View {
-        VibeSection(word: poster("요즘인기"), label: tr("요즘 인기"), hint: tr("최근 가장 많이 골랐어요")) {
+        VibeSection(word: bigLabel("요즘인기"), label: tr("요즘 인기"), hint: tr("최근 가장 많이 골랐어요")) {
             GlassGroup(spacing: 2) {
                 ChipFlowLayout(spacing: 8, alignment: .leading) {
                     ForEach(popular) { one in
@@ -653,7 +706,7 @@ struct PlanPlaceView: View {
     private var typed: String { Districts.stored(text.trimmingCharacters(in: .whitespaces)) }
     private var isReady: Bool { place != nil && typed.isEmpty }
 
-    private static var guide: String { tr("동네를 누르거나 이름을 적어 주세요.\n정확한 장소는 만남이 정해진 뒤에 골라요.") }
+    private static var guide: String { tr("동네만 골라 주세요.") }
 
     /// 지도에 우리가 적어 둔 이름은 서울의 구뿐이다. 내 동네나 고른 동네가 서울 밖이면 그 이름도 적는다.
     private var others: [String: CLLocationCoordinate2D] {
@@ -942,14 +995,14 @@ struct PlanMixView: View {
     let onNext: () -> Void
 
     var body: some View {
-        TeamPage(title: tr("어떤 팀을 만날까요?"), subtitle: tr("서로의 조건이 맞는 팀끼리만 보여요."), warning: warning) {
+        TeamPage(title: tr("어떤 팀을 만날까요?"), subtitle: tr("서로 조건이 맞는 팀만 보여요."), warning: warning) {
             GeometryReader { proxy in
                 let choices: [TeamMix?] = [nil] + TeamMix.allCases
-                let frames = Letters.frames(count: choices.count, weights: choices.map { isOn($0) ? 1.4 : 1 }, axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
+                let frames = Letters.frames(count: choices.count, weights: choices.map { isOn($0) ? 1.7 : 1 }, axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
                 ZStack(alignment: .topLeading) {
                     ForEach(Array(choices.enumerated()), id: \.offset) { index, mix in
                         let label = mix?.title ?? tr("상관없어요")
-                        WordChoice(word: mix.poster, label: label, isOn: isOn(mix), inset: 20, limit: 8, at: Double(index) * 0.25) { pick(mix) }
+                        WordChoice(word: mix.poster, label: label, isOn: isOn(mix), inset: 20, isBare: true, limit: 8, at: Double(index) * 0.25) { pick(mix) }
                             .frame(width: frames[index].width, height: frames[index].height)
                             .offset(y: frames[index].minY)
                     }
@@ -990,7 +1043,9 @@ extension MeetActivity {
     /// 포스터에 크게 세우는 낱말. 우리말은 붙여 써도 읽혀서 한 덩어리로 세운다.
     var bigWord: String {
         let joined = title.replacingOccurrences(of: " ", with: "")
-        return BlockWord.isSquare(joined) && joined.count <= 9 ? joined : title
+        if BlockWord.isSquare(joined) && joined.count <= 9 { return joined }
+        // 영어의 "Café"는 크게 세우면 e만 눌려 보여서 점 없이 적는다.
+        return AppLanguage.shared.locale.identifier.hasPrefix("en") ? title.folding(options: .diacriticInsensitive, locale: nil) : title
     }
 }
 
@@ -1002,20 +1057,20 @@ enum PlanQuestion: CaseIterable, Identifiable {
     var id: Self { self }
 }
 
-/// 올린 약속을 한눈에 보는 화면. 줄을 누르면 그 질문으로 가서 고친다. 두 곳에서 쓴다:
+/// 올린 약속을 한눈에 보는 화면. 큰 글자만 줄지어 서고, 누르면 그 질문으로 가서 고친다. 두 곳에서 쓴다:
 /// 팀원이 올린 약속을 내가 확인할 때("공개하기")와, 우리 약속을 고칠 때("다시 올리기", "약속 내리기").
 struct PlanReviewView: View {
     let plan: TeamPlan
     let title: String
     let guide: String
-    /// 약속을 올린 팀원. 내가 확인할 차례일 때만 얼굴을 보여 준다.
-    var mate: User?
     let action: String
     /// 고친 것이 있는지. 고치지 않았으면 다시 올릴 것이 없다.
     var isReady = true
     let warning: String?
     let isBusy: Bool
     let onPick: (PlanQuestion) -> Void
+    /// 고치러 간다. 내가 확인할 차례일 때만 있다.
+    var onEdit: (() -> Void)?
     /// 약속을 내린다. 없으면 그 단추를 보이지 않는다.
     var onClose: (() -> Void)?
     let onDone: () -> Void
@@ -1025,30 +1080,21 @@ struct PlanReviewView: View {
     @State private var isClosing = false
     var body: some View {
         TeamPage(title: title, subtitle: hint ?? guide, warning: warning) {
-            // 네 가지 답이 화면을 채운다. 칸을 누르면 그 질문으로 가서 고친다.
-            GeometryReader { proxy in
-                let questions = PlanQuestion.allCases
-                let frames = Letters.frames(count: questions.count, weights: [1.35, 1, 1, 1], axis: .vertical, size: proxy.size, gap: VibePageMetrics.gap)
-                ZStack(alignment: .topLeading) {
-                    ForEach(Array(questions.enumerated()), id: \.element) { index, question in
-                        Button {
-                            Haptic.select()
-                            onPick(question)
-                        } label: { tile(question) }
-                            .buttonStyle(TapStyle(scale: 0.98, hasHaptic: false, bounce: 0))
-                            .accessibilityLabel([name(question), text(question), question == .day ? plan.timeText : nil].compactMap(\.self).joined(separator: ", "))
-                            .accessibilityHint(tr("눌러서 바꿔요"))
-                            .frame(width: frames[index].width, height: frames[index].height)
-                            .rise(Double(index) * 0.27, distance: 84)
-                            .offset(y: frames[index].minY)
-                    }
-                }
+            VStack(spacing: 11) {
+                Button { pick(.day) } label: { Letters(word: plan.hasWhen ? plan.bigWhen : bigLabel("언제"), axis: .horizontal) }
+                    .buttonStyle(TapStyle(scale: 0.97, hasHaptic: false, bounce: 0))
+                    .frame(minHeight: 72, maxHeight: 132)
+                    .accessibilityLabel(tr("언제") + ", " + (plan.whenText ?? tr("날을 골라 주세요")))
+                    .accessibilityHint(tr("눌러서 바꿔요"))
+                let words = plan.whenWords(pick: pick) + plan.words(showsAll: true, pick: pick)
+                PlanWords(items: words).modifier(PlanWords.Fit(items: words))
+                Spacer(minLength: 0)
             }
-            .frame(minHeight: 410, maxHeight: 640)
             .disabled(isBusy)
         } footer: {
-            OnboardingPrimaryButton(title: action, showsArrow: false, isBusy: isBusy && !isClosing, isReady: isReady, onNotReady: { hint = tr("바꾸고 싶은 칸을 눌러 주세요.") }, action: onDone)
+            OnboardingPrimaryButton(title: action, showsArrow: false, isBusy: isBusy && !isClosing, isReady: isReady, onNotReady: { hint = tr("바꾸고 싶은 글자를 눌러 주세요.") }, action: onDone)
                 .disabled(isClosing)
+            if let onEdit { QuietButton(title: tr("약속 수정하기"), action: onEdit).disabled(isBusy) }
             if let onClose {
                 QuietButton(title: tr("약속 내리기")) { asksClose = true }
                     .opacity(isClosing ? 0 : 1)
@@ -1069,52 +1115,8 @@ struct PlanReviewView: View {
         .onChange(of: isBusy) { if !isBusy { isClosing = false } }
     }
 
-    /// 답 하나의 칸. 작은 글이 정확한 답이고, 그 아래 큰 낱말이 한눈에 읽힌다.
-    private func tile(_ question: PlanQuestion) -> some View {
-        VibeTile {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 9) {
-                    Text(question == .day ? plan.whenText ?? text(question) : text(question))
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    FitWord(word: word(question), limit: question == .day ? 8 : BlockWord.isSquare(word(question)) ? 5 : 12, widest: 104)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                TileMark(symbol: "chevron.right")
-            }
-            .padding(.leading, 20)
-            .padding(.trailing, 14)
-            .padding(.vertical, 15)
-        }
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    }
-
-    private func word(_ question: PlanQuestion) -> String {
-        switch question {
-        case .day: plan.hasWhen ? plan.bigWhen : poster("언제")
-        case .activity: plan.activities.first?.bigWord ?? ""
-        case .place: if case .area(let name, _, _) = plan.place { Districts.short(name) } else { bigLabel("어디든") }
-        case .people: plan.mixes.count > 1 ? plan.mixText : plan.mixes.first.poster
-        }
-    }
-
-    /// 읽어 주기에서 먼저 들리는 칸의 이름
-    private func name(_ question: PlanQuestion) -> String {
-        switch question {
-        case .day: tr("언제")
-        case .activity: tr("할 것")
-        case .place: tr("어디서")
-        case .people: tr("만날 팀")
-        }
-    }
-
-    private func text(_ question: PlanQuestion) -> String {
-        switch question {
-        case .day: plan.asksDay ? plan.whenText ?? "" : plan.dayText ?? tr("날을 골라 주세요")
-        case .activity: plan.activities.map(\.title).dotted()
-        case .place: plan.place?.title ?? tr("어디든 좋아요")
-        case .people: plan.mixText
-        }
+    private func pick(_ question: PlanQuestion) {
+        Haptic.select()
+        onPick(question)
     }
 }

@@ -193,7 +193,7 @@ private actor FakeServer {
         if name == "profile-photo" {
             guard let ref = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "photoId" })?.value.flatMap({ Int($0.suffix(4)) }), fail != "nophoto" else { return reply(404, Data()) }
             if fail == "slow" { try await Task.sleep(for: .seconds(3)) }
-            let data = await MainActor.run { DemoFace.image(ref % 10).pngData() ?? Data() }
+            let data = await MainActor.run { DemoFace.image(ref % 14).jpegData(compressionQuality: 0.85) ?? Data() }
             return reply(200, data, ["Content-Type": "image/png", "x-photo-kind": "REAL"])
         }
         do {

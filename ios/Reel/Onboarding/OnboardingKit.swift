@@ -549,20 +549,24 @@ struct OnboardingSecondaryLabel: View {
     var isBusy = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.vibe) private var vibe
+    @Environment(\.isSlim) private var slims
     var body: some View {
+        // 나란히 선 큰 단추(VibePill)와 함께 작아졌다 커진다.
+        let isSlim = slims && !isBusy && !typeSize.isAccessibilitySize
         Text(title)
-            .font(.headline)
+            .font(isSlim ? .subheadline.weight(.semibold) : .headline)
             .lineLimit(1)
             // 글자를 아주 크게 쓰는 사람에게는 조금 줄여서라도 끝까지 보여 준다("0:15 뒤에 다시 보낼 수…"로 잘렸다).
             .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.5 : 0.8)
             .foregroundStyle(.primary)
             .opacity(isBusy ? 0 : 1)
             .overlay { if isBusy { ProgressView() } }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 10)
-            .frame(maxWidth: isWide ? .infinity : nil, minHeight: vibe == nil ? 50 : 56)
+            .padding(.horizontal, isSlim ? 18 : 22)
+            .padding(.vertical, isSlim ? 6 : 10)
+            .frame(maxWidth: isWide && !isSlim ? .infinity : nil, minHeight: isSlim ? 40 : vibe == nil ? 50 : 56)
             .contentShape(Capsule())
             .onboardingGlass(in: Capsule())
+            .frame(minHeight: isSlim ? 56 : nil, alignment: .bottom)
             .accessibilityLabel(isBusy ? tr("\(title), 진행 중") : title)
     }
 }

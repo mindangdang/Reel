@@ -20,8 +20,9 @@ extension MeetRoom {
         return plan.activity == nil ? .choosing : .chosen
     }
 
-    /// 뭐 할지 고를 수 있는지: 만나는 날 전까지. 만나는 날인데도 정해지지 않았으면 그날도 고른다.
-    var canChoose: Bool { closed == nil && ([.choosing, .chosen].contains(planStep) || (planStep == .today && plan.activity == nil)) }
+    /// 뭐 할지 고를 수 있는지: 만나는 시각까지. 그때까지도 정해지지 않았으면 그날은 계속 고른다.
+    /// 채팅방이 만나기 6시간 전에 열려서, 거의 언제나 만나는 날에 고른다.
+    var canChoose: Bool { closed == nil && ([.choosing, .chosen].contains(planStep) || (planStep == .today && (plan.activity == nil || plan.date > .now))) }
 
     /// 뭐 할지 고른 사람 수
     var pickers: Int { everyone.filter { plan.picks[$0]?.isEmpty == false }.count }
@@ -53,8 +54,10 @@ extension MeetPlan {
     /// "12월 24일 목요일 오후 7시". 분이 있으면 "오후 7:30".
     var whenText: String { text(.inApp.month().day().weekday(.wide).hour()) }
     var timeText: String { text(.inApp.hour()) }
+    var dayText: String { text(.inApp.month().day().weekday(.abbreviated), hasTime: false) }
 
-    private func text(_ style: Date.FormatStyle) -> String {
+    private func text(_ style: Date.FormatStyle, hasTime: Bool = true) -> String {
+        guard hasTime else { return date.formatted(style) }
         // 시만 적으면 숫자 하나("19")만 나오는 말(영국 영어·스페인어·태국어)에서는 "19:00"으로 적는다.
         let isBare = date.formatted(.inApp.hour()).allSatisfy(\.isNumber)
         return date.formatted(minute == 0 && !isBare ? style : style.minute())
@@ -246,7 +249,7 @@ struct RoomPlanSheet: View {
     private func chooserNote(_ room: MeetRoom) -> String {
         if choice.hasFailed { return tr("저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.") }
         return room.plan.activity == nil ? tr("여러 개 골라도 돼요. 가장 많이 고른 것으로 정해져요.")
-            : tr("가장 많이 고른 것으로 정했어요. 전날까지 바꿀 수 있어요.")
+            : tr("가장 많이 고른 것으로 정했어요. 만나기 전까지 바꿀 수 있어요.")
     }
 
     /// 보기 하나: 왼쪽에 내가 골랐는지, 오른쪽에 고른 사람들의 얼굴. 정해진 것은 굵게 보인다.

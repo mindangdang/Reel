@@ -24,8 +24,8 @@ struct ServerDiscoveryView: View {
     @State private var cuts = 0
     /// 넘긴 정도. 화면 색이 이만큼 물든다.
     @State private var page: CGFloat = 0
-    /// 넘기는 법을 이미 아는지. 한 번 넘기고 나면 그 자리에 팀의 한마디가 온다.
-    @AppStorage("reel.explore.knowsHow") private var knowsHow = false
+    /// 사진을 눌러 봤는지. 그 전에는 단추 위에 안내가 있다.
+    @AppStorage("reel.explore.knowsPhotos") private var knowsHow = false
     @State private var photos = PhotoBook()
     /// 다시 허락받아야 하는 사진들. 앱에 돌아왔을 때 이미 받아 둔 것이 모두 여기에 들어간다.
     @State private var stale: Set<UUID> = []
@@ -79,27 +79,24 @@ struct ServerDiscoveryView: View {
             guard !teams.isEmpty, !hasPhotos, (try? await Task.sleep(for: .seconds(2.5))) != nil else { return }
             hasPhotos = true
         }
-        .onChange(of: page > 0.9) { _, didTurn in if didTurn { withAnimation(.smooth(duration: 0.5)) { knowsHow = true } } }
     }
 
     // MARK: 한 팀씩
 
     private var wall: some View {
         GeometryReader { proxy in
-            TeamWall(teams: teams, shown: $shown, cuts: cuts, page: $page, onNearEnd: { await flow.loadMoreDiscovery() }) { team, away in
+            TeamWall(teams: teams, shown: $shown, cuts: cuts, page: $page, insets: proxy.safeAreaInsets, onNearEnd: { await flow.loadMoreDiscovery() }) { team, away, insets in
                 let card = card(of: team), one = card.flatMap(application(with:)), terms = card.map { TeamPlan($0.termsPreview) }
-                TeamSpread(team: team, terms: terms, insets: proxy.safeAreaInsets, bar: 6, away: away, line: line(for: team)) {
-                    Text(terms?.dayText ?? "").font(.footnote.weight(.bold))
-                } action: {
+                TeamSpread(team: team, terms: terms, insets: insets, bar: 18, away: away, hint: hint(for: team)) {
                     // 이미 신청이 오간 팀이면 어디까지 왔는지 보러 간다.
                     // 식별자는 저장소의 검사가 글자 그대로 찾으므로 두 단추를 따로 적는다.
                     ZStack {
                         if let one {
-                            VibePill(button: VibeButton(title: tr("신청 현황 보기")) { checked = one.id }, isStrong: false)
+                            VibePill(button: VibeButton(title: tr("신청 현황 보기")) { checked = one.id }, isTall: true)
                                 .accessibilityIdentifier("foundation-discovery-status")
                                 .transition(.opacity)
                         } else {
-                            VibePill(button: VibeButton(title: tr("신청하기")) { asked = card })
+                            VibePill(button: VibeButton(title: tr("신청하기")) { asked = card }, isTall: true, symbol: "arrow.up.right")
                                 .accessibilityIdentifier("foundation-discovery-card")
                                 .transition(.opacity)
                         }
@@ -120,10 +117,9 @@ struct ServerDiscoveryView: View {
         }
     }
 
-    private func line(for team: CandidateTeam) -> String {
-        guard teams.count > 1 else { return team.intro }
-        if !knowsHow { return tr("위로 넘기면 다음 팀,\n사진을 누르면 소개가 나와요") }
-        return team.id == teams.last?.id && !discovery.hasMore ? tr("여기까지예요. 새 팀이 오면 알려 드릴게요.") : team.intro
+    private func hint(for team: CandidateTeam) -> String {
+        if !knowsHow { return tr("사진을 누르면 소개가 나와요") }
+        return teams.count > 1 && team.id == teams.last?.id && !discovery.hasMore ? tr("여기까지예요. 새 팀이 오면 알려 드릴게요.") : ""
     }
 
     private func card(of team: CandidateTeam) -> DiscoveryCard? { cards.first { $0.id.uuidString == team.id } }
@@ -316,11 +312,11 @@ struct ServerApplySheet: View {
             // 사라진 팀이면 이름과 사진을 더 보여 주지 않는다.
             OnboardingTitle(text: isGone ? tr("더 이상 이용할 수 없어요") : tr("\(current.teamName) 팀에\n신청할까요?").replacingOccurrences(of: "\n", with: " "))
             if !isOver {
-                if current.members.contains(where: { $0.photos.count > 1 }) { morePhotos } else { PairPhotos(members: team.members).frame(height: 168) }
-                VStack(spacing: VibePageMetrics.gap) {
-                    TermsPoster(terms: TeamPlan(current.termsPreview))
-                    TextTile(title: tr("한 사람에 \(current.termsPreview.depositAmountKRW.formatted())원"), detail: tr("네 명이 모두 동의하면 맡겨요. 참석하면 만난 뒤에 환불 절차가 진행돼요."), symbol: "")
-                }
+                // 사진이 더 있으면 그 줄이 들어갈 만큼 낮춘다: 신청 단추가 화면 밖으로 밀리지 않게.
+                let hasMore = current.members.contains { $0.photos.count > 1 }
+                MeetPoster(team: team, terms: TeamPlan(current.termsPreview), height: hasMore ? 276 : 340)
+                if hasMore { morePhotos }
+                TextTile(title: tr("한 사람에 \(current.termsPreview.depositAmountKRW.formatted())원"), detail: tr("네 명이 모두 동의하면 맡겨요. 참석하면 만난 뒤에 환불 절차가 진행돼요."), symbol: "")
             }
             OnboardingCaption(text: note.text, isWarning: note.isWarning)
             if isOver {
@@ -362,8 +358,8 @@ struct ServerApplySheet: View {
                                 Image(uiImage: image).resizable().scaledToFill().allowsHitTesting(false)
                             }
                         }
-                        .frame(width: 104, height: 132)
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .frame(width: 76, height: 92)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         Text(isAI ? [member.nickname, tr("AI 사진")].dotted() : member.nickname)
                             .font(.footnote.weight(isAI ? .semibold : .regular))
                             .foregroundStyle(isAI ? .primary : .secondary)

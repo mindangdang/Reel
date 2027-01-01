@@ -119,6 +119,8 @@ final class OnboardingModel {
     var interests: Set<String> = []
     /// 골라 뒀지만 아직 초대를 안 보낸 친구들. 한 번에 다섯 명까지 (2026-12-18 사용자 결정).
     var friends: [OnboardingFriend] = []
+    /// 메인에서 주소록으로 막 고른 친구들. 친구 고르기 화면이 뜨면서 담는다.
+    @ObservationIgnored var picked: [OnboardingFriend] = []
     static let inviteLimit = 5
     /// 초대를 보낸 친구들. 한 팀은 둘이라 가장 먼저 수락한 친구와 팀이 된다.
     var invited: [OnboardingFriend] = []
@@ -283,6 +285,13 @@ final class OnboardingModel {
         clearDraft()
     }
 
+    /// 선택 정보의 묶음마다 하나라도 채웠는지. 화면에 놓인 차례다.
+    var extrasFilled: [Bool] {
+        func has(_ text: String) -> Bool { !text.trimmingCharacters(in: .whitespaces).isEmpty }
+        return [height != nil, !mbti.contains(nil), has(school) || has(major) || has(job), !traits.isEmpty, has(friendsSay), !socials.isEmpty,
+                drinking != nil, smoking != nil, exercise != nil, pets != nil, texting != nil, weekend != nil]
+    }
+
     /// 선택 정보를 모두 비운다 (건너뛰기).
     func clearExtras() {
         height = nil
@@ -429,7 +438,9 @@ final class OnboardingModel {
 
     /// 가입을 마친 사람이 팀 화면에서 친구 고르기로 간다. 초대 링크로 가입해서 그 화면을 건너뛴 사람에게는 길 끝에 붙여 준다.
     /// 초대를 보내면 finishInvites로, 보내지 않고 나오면 보던 화면으로 돌아온다(FriendStepView.leave).
-    func pickFriends(for store: AppStore) {
+    /// 주소록에서 이미 골랐으면(picked) 그 친구들을 담은 채로 열린다.
+    func pickFriends(for store: AppStore, picked: [OnboardingFriend] = []) {
+        self.picked = picked
         // 다른 팀을 만들면서 남은 목록이 이 팀에 섞이지 않게 비우고 시작한다. 이미 초대한 친구는 끝낼 때 그대로 합쳐진다.
         friends = []
         invited = []

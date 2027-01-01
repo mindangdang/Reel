@@ -62,6 +62,10 @@ struct InvitedFriend: Identifiable, Equatable {
     var hasAccepted = false
     /// 이번에는 함께하기 어렵다고 답했다(거절). 더 기다리지 않는다.
     var hasDeclined = false
+    /// 처음 초대한 때. 초대는 이때부터 7일 동안 열려 있고, 다시 보내도 늘어나지 않는다(서버의 expires_at과 같다).
+    var invitedAt = Date.now
+    /// 마지막으로 보낸 때
+    var sentAt = Date.now
 }
 
 struct TeamFlowView: View {
@@ -81,8 +85,8 @@ struct TeamFlowView: View {
     private static let resting: Set<Stage> = [.waiting, .asked, .pending, .hosted, .picks, .review, .ready, .agreed, .meeting, .open, .ended]
     /// 약속을 이루는 네 가지 질문
     private static let questions: Set<Stage> = [.days, .activity, .place, .people]
-    /// 머무는 화면에서 위쪽 단추 줄이 차지하는 높이. 화면의 제목이 단추에 닿지 않게 비워 둔다.
-    private static let topRow: CGFloat = 52
+    /// 위쪽 단추 줄이 차지하는 높이. 화면의 제목이 이 줄의 가운데에 선다.
+    private static let topRow: CGFloat = 56
 
     /// 시작 로고 장면과 위쪽 단추. 그리는 일은 메인(MainView)이 하고, 이 화면은 언제 보일지 정한다.
     let scene: MainScene
@@ -112,10 +116,11 @@ struct TeamFlowView: View {
     @State private var launch: PlanLaunchView.Phase?
     /// 다음 화면에서 만나는 때의 큰 글자가 놓이는 자리(화면 전체 좌표). 약속을 올리며 화면을 채웠던 글자가 이 자리로 줄어든다.
     @State private var whenSpot: CGRect?
+    /// 그 아래 낱말(날짜, 동네, 할 것)마다의 자리
+    @State private var lineSpots: [String: CGRect] = [:]
     /// 새 화면이 들어오는 쪽. 앞으로 갈 때는 아래에서(1), 뒤로 갈 때는 위에서(-1) 온다.
     @State private var way: CGFloat = 1
     @State private var showsHostOnly = false
-    @State private var showsMate = false
     @State private var isResending = false
     @State private var didResend = false
     /// 올린 약속을 고치는 중인지. 고치는 동안에는 "취소"로 보던 화면에 돌아갈 수 있다.
@@ -160,13 +165,14 @@ struct TeamFlowView: View {
             Group {
                 if didSetUp {
                     page
-                        .safeAreaPadding(.top, isResting ? Self.topRow : 0)
-                        // 하나씩 정하는 화면은 화면 한가운데에 놓이게 자리를 미리 비워 두지 않는다. 내용이 길어 위로 올라올 때만 단추 줄 아래에서 멈춘다.
-                        .environment(\.topRow, isResting ? 0 : Self.topRow + 4)
+                        // 제목은 어느 화면에서나 위쪽 단추와 같은 줄에 선다. 줄을 통째로 비우면 가운데가 허전하다 (2027-01-01 사용자: "여기가 좀 비지 않나?").
+                        .environment(\.topRow, Self.topRow)
+                        .environment(\.topSide, isResting && store.showsInbox && store.showsNewTeam ? 90 : 58)
                         .modifier(EdgeBack(action: previous.map { step in { goBack(to: step) } }))
                         // 약속을 올리는 동안에는 큰 글자만 남는다. 앞 화면이 뒤에 비치면 글자가 겹쳐 읽을 수 없다.
                         .opacity(launch != nil && stage != .ready ? 0 : 1)
-                        .id(stage)
+                        // 팀이 생긴 순간과 팀 이름은 한 화면이다. 두 이름의 글자가 그대로 팀 이름이 된다.
+                        .id(stage == .profile ? .created : stage)
                         // 앞 화면은 짧게 물러나고, 새 화면은 칸마다 한 줄기로 들어온다(Rise).
                         .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.18))))
                 }
@@ -210,7 +216,7 @@ struct TeamFlowView: View {
                 .transition(.opacity)
             }
             if let launch {
-                PlanLaunchView(phase: launch, word: plan.bigWhen, spot: whenSpot)
+                PlanLaunchView(phase: launch, word: plan.bigWhen, spot: whenSpot, lines: PlanWords.lines(of: plan.allWords), spots: lineSpots, onLanded: finishLaunch)
                     .transition(.opacity)
                     .zIndex(1)
             }
@@ -285,7 +291,6 @@ struct TeamFlowView: View {
         } message: {
             Text(tr("바꾸고 싶으면 \(mateName) 님에게 말해 주세요."))
         }
-        .sheet(isPresented: $showsMate) { TeammateProfileSheet(mate: store.inviter, service: onboarding.service) }
         .sheet(isPresented: $showsApplications) { ApplicationsView(slot: store.activeID) }
         .task(id: watchesMate) { if watchesMate { await store.watchMate(of: store.activeID, isShown: true) } }
         // 답장을 기다리는 동안에는 거절한 친구도 함께 지켜본다.
@@ -314,7 +319,7 @@ struct TeamFlowView: View {
         case .waiting:
             // 팀원이 없는 사람은 친구 고르기로 갈 수 있다. 초대를 건너뛴 사람도, 초대한 친구가 다른 팀이 된 사람도 마찬가지다.
             TeamWaitingView(me: store.me.photo, friends: store.invited, chosen: chosen, news: news, warning: warning, isBusy: isBusy,
-                            onChoose: choose, onConfirm: confirmTeammate, onInvite: inviteFriends,
+                            onChoose: choose, onConfirm: confirmTeammate, onPick: { onboarding.pickFriends(for: store, picked: $0) }, onInvite: inviteFriends,
                             resendAt: store.activeSlot.invitesSentAt.addingTimeInterval(Self.resendGap), isResending: isResending, didResend: didResend, onResend: resend)
         case .asked:
             InviteAskView(inviter: store.pendingInvite, warning: warning, isBusy: isBusy, onAnswer: answer)
@@ -324,17 +329,16 @@ struct TeamFlowView: View {
             if let ending = store.ending {
                 TeamEndedView(ending: ending, me: store.me.photo, onClose: closeEnded, onInvite: inviteFriends)
             }
-        case .created:
+        case .created where !store.isHost:
             // 첫 약속은 호스트(초대한 사람)가 올린다. 초대받은 팀원은 기다렸다가 확인한다.
-            TeamCreatedView(mate: store.inviter, isHost: store.isHost) {
-                if store.isHost { return go(.profile) }
+            TeamCreatedView(me: store.me, mate: store.inviter) {
                 store.edit(slot: store.activeID) { $0.sawTeamMade = true }
                 go(startStage)
             }
-        case .profile:
-            TeamNameView(team: $team, me: store.me, mate: store.inviter, warning: warning, isBusy: isBusy) { saveTeam() }
+        case .created, .profile:
+            TeamNameView(team: $team, me: store.me, mate: store.inviter, warning: warning, isBusy: isBusy, isBorn: stage == .created, onBorn: born) { saveTeam() }
         case .days:
-            PlanDayView(plan: $plan, mateName: mateName, isHost: store.isHost, action: nextTitle) { answered(.activity) }
+            PlanDayView(plan: $plan, mateName: mateName, isHost: store.isHost, taken: store.taken(besides: store.activeID), action: nextTitle) { answered(.activity) }
         case .hosted:
             HostPlanningView(me: store.me.photo, mate: store.inviter, warning: warning)
         case .activity:
@@ -350,14 +354,14 @@ struct TeamFlowView: View {
                            action: tr("다시 올리기"), isReady: plan != store.plan, warning: warning, isBusy: isBusy,
                            onPick: change, onClose: store.plan == nil ? nil : closePlan) { savePlan() }
         case .picks:
-            MateDayView(plan: isEditing ? plan : store.plan ?? plan, mateName: mateName, action: nextTitle, onDone: pickDay)
+            MateDayView(plan: isEditing ? plan : store.plan ?? plan, mateName: mateName, taken: store.taken(besides: store.activeID), action: nextTitle, onDone: pickDay)
         case .review:
-            PlanReviewView(plan: store.plan ?? plan, title: store.activeSlot.reviewText, guide: tr("공개하면 조건이 맞는 팀에게 보여요.\n바꿀 것이 있으면 칸을 눌러 고쳐 주세요."),
-                           mate: store.inviter, action: tr("공개하기"), warning: warning, isBusy: isBusy, onPick: change) { approvePlan() }
+            PlanReviewView(plan: store.plan ?? plan, title: store.activeSlot.reviewText, guide: "",
+                           action: tr("공개하기"), warning: warning, isBusy: isBusy, onPick: change, onEdit: editPlan) { approvePlan() }
         case .ready:
-            PostedPlanView(team: store.team ?? team, plan: store.plan ?? plan, me: store.me, mate: store.inviter,
+            PostedPlanView(plan: store.plan ?? plan, mate: store.inviter,
                            approval: store.activeSlot.approval,
-                           onPick: changeNow, onEdit: editPlan, onMate: { showsMate = true }, onExplore: explore, isArriving: launch != nil, onSpot: { whenSpot = $0 },
+                           onPick: changeNow, onEdit: editPlan, onExplore: explore, isArriving: launch == .gathering || launch == .lifting, isCarried: launch != nil, onSpot: { whenSpot = $0 }, onLineSpot: { lineSpots[$0] = $1 },
                            news: store.activeSlot.applicationNews, onNews: { showsApplications = true })
         case .agreed:
             if let agreed = store.activeSlot.agreed {
@@ -365,12 +369,16 @@ struct TeamFlowView: View {
             }
         case .matched:
             if let room = store.match.room {
-                MatchedView(me: store.me, mate: store.inviter, other: room.other, plan: room.plan) { enterRoom() }
+                MatchedView(me: store.me, mate: store.inviter, other: room.other, plan: room.plan, isOpen: room.isOpen()) { enterRoom() }
             }
         case .open:
             OpenTeamView(idle: store.idle, me: store.me, mate: store.inviter, onPost: startPosting)
         case .meeting:
-            if let room = store.match.room { MeetingView(room: room, isLast: store.ending != nil, onEnter: { go(.room) }, onClose: closeDeadRoom) }
+            if let room = store.match.room {
+                MeetingView(room: room, isLast: store.ending != nil, onEnter: { go(.room) }, onClose: closeDeadRoom,
+                            onMore: store.canAddPlan(beside: store.activeID) ? { store.addPlan(beside: store.activeID) } : nil,
+                            onNewTeam: store.canAddTeam ? { onboarding.startNewTeam(in: store) } : nil, onSkip: skipToOpen)
+            }
         case .room:
             RoomView(onBack: { go(.meeting) }, onClosed: closeRoom)
         }
@@ -481,6 +489,8 @@ struct TeamFlowView: View {
     /// 고치던 것을 버리고 올려 둔 약속 그대로 보던 화면에 돌아간다. 올린 약속이 없던 팀은 쉬는 화면으로 간다.
     private func cancelEdit() {
         if let posted = store.plan { plan = posted }
+        // 약속을 더 잡다가 그만두면 그 자리를 지우고 앞의 약속으로 돌아간다.
+        if store.plan == nil, !store.siblings(of: store.activeID).isEmpty { return store.removeActiveTeam() }
         stopEditing()
     }
 
@@ -536,7 +546,10 @@ struct TeamFlowView: View {
         Task {
             do {
                 try await onboarding.service.sendInvites(to: phones)
-                store.edit(slot: slot) { $0.invitesSentAt = .now }
+                store.edit(slot: slot) { mine in
+                    mine.invitesSentAt = .now
+                    for index in mine.invited.indices where phones.contains(mine.invited[index].id) { mine.invited[index].sentAt = .now }
+                }
                 Haptic.success()
                 withAnimation(.rState) { didResend = true }
                 isResending = false
@@ -556,10 +569,34 @@ struct TeamFlowView: View {
         stage = next
     }
 
+    /// 시연 빌드에서만: 만나는 때를 다섯 시간 뒤로 당겨, 채팅방이 열린 모습을 바로 본다.
+    private var skipToOpen: (() -> Void)? {
+        #if DEBUG || REEL_DEMO
+        guard UserDefaults.standard.object(forKey: "reel.showDemoButtons") as? Bool ?? true else { return nil }
+        return {
+            let calendar = Calendar.current, soon = Date.now + 5 * 3_600
+            withAnimation(.smooth(duration: 0.6)) {
+                store.match.room?.plan.day = calendar.startOfDay(for: soon)
+                store.match.room?.plan.hour = calendar.component(.hour, from: soon)
+                store.match.room?.plan.minute = 0
+            }
+            if let room = store.match.room { (store.meet as? DemoMeetService)?.adopt(room) }
+        }
+        #else
+        return nil
+        #endif
+    }
+
+    /// 매칭된 상대 팀을 다 만나 봤다. 채팅방이 이미 열렸으면 방으로, 아니면 언제 열리는지 보이는 약속 화면으로 간다.
     /// 채팅방에 들어갈 때도 시작 로고 애니메이션을 튼다 (2026-12-22 사용자 요청).
     /// 로고 장면이 지금 화면 위로 스르륵 덮이고, 그 뒤에서 방으로 바꿔 둔다. 로고를 지나쳐 들어가면 방이 멀리서 다가온다.
     private func enterRoom() {
-        guard !isStarting else { return }
+        guard !isStarting, let room = store.match.room else { return }
+        guard room.isOpen() else {
+            go(.meeting)
+            store.match.isNew = false
+            return
+        }
         withAnimation(.easeInOut(duration: 0.3)) { scene.isPlaying = true }
         Task {
             // 로고 장면이 다 덮은 뒤에 바꾼다. 덮이기 전에 바꾸면 방이 먼저 비쳐 보인다.
@@ -590,13 +627,14 @@ struct TeamFlowView: View {
             if wanted != .waiting, UserDefaults.standard.bool(forKey: "fast") {
                 (onboarding.service as? DemoOnboardingService)?.pace = 0.05
             }
-            if store.me.name.isEmpty { store.me.name = demo("하늘"); store.me.age = 24 }
+            if store.me.name.isEmpty { store.me.name = UserDefaults.standard.string(forKey: "nickname") ?? demo("하늘"); store.me.age = 24 }
             // 사진 파일을 주지 않았어도 `-faces`가 있으면 그린 얼굴을 넣는다. 파일을 둘 수 없는 폰에서 눌러 볼 때 쓴다.
             let isDrawn = UserDefaults.standard.string(forKey: "faces") != nil
             if store.me.photo == nil { store.me.photo = UserDefaults.standard.string(forKey: "photo").flatMap(UIImage.init(contentsOfFile:)) ?? (isDrawn ? DemoFace.image(4) : nil) }
             // `-teamfriends 0…5`로 초대한 친구 수를 바꿔 볼 수 있다.
             if store.invited.isEmpty {
-                let names = [demo("지우"), demo("민서"), demo("서연"), demo("도윤"), demo("하준")]
+                // `-nickname 이름`, `-friendname 이름`: 짧거나 긴 이름으로 본다.
+                let names = [UserDefaults.standard.string(forKey: "friendname") ?? demo("지우"), demo("민서"), demo("서연"), demo("도윤"), demo("하준")]
                 let wantedCount = UserDefaults.standard.object(forKey: "teamfriends") == nil ? 2 : UserDefaults.standard.integer(forKey: "teamfriends")
                 store.invited = names.prefix(max(0, min(wantedCount, 5))).enumerated().map {
                     InvitedFriend(id: "demo-\($0.offset)", name: $0.element, isMember: $0.offset % 2 == 1)
@@ -617,7 +655,7 @@ struct TeamFlowView: View {
                 store.ending = TeamEnding(reason: reason, name: reason == .sentExpired ? "" : demo("지우"), photo: DemoFace.image(6))
             }
             if ![.waiting, .asked, .pending, .ended].contains(wanted), store.inviter == nil {
-                store.inviter = User(id: "friend", name: demo("지우"), age: 24, gender: store.me.gender, colorIndex: 6, photo: matePhoto)
+                store.inviter = User(id: "friend", name: UserDefaults.standard.string(forKey: "friendname") ?? demo("지우"), age: 24, gender: store.me.gender, colorIndex: 6, photo: matePhoto)
             }
             // `-teamphoto mine|other|both`: 우리 팀·상대 팀에 팀 사진이 있는 모습을 본다(없으면 두 얼굴이 겹쳐 보인다).
             let teamPhoto = UserDefaults.standard.string(forKey: "teamphoto") ?? ""
@@ -826,6 +864,8 @@ struct TeamFlowView: View {
             mine.planDraft = nil
             mine.approval = .waitsForMate
         }
+        // 같은 팀의 다른 약속이 남아 있으면 이 자리는 지우고 그리로 간다.
+        if !store.siblings(of: store.activeID).isEmpty { return store.removeActiveTeam() }
         plan = TeamPlan()
         isEditing = false
         firstStep = .days
@@ -1088,6 +1128,13 @@ struct TeamFlowView: View {
         }
     }
 
+    /// 두 이름이 만나는 장면이 끝나 팀 이름으로 넘어간다. 앱을 껐다 켜도 장면을 다시 보지 않고 이름부터 이어 적게, 미리 넣은 이름을 적어 둔다.
+    private func born() {
+        guard stage == .created else { return }
+        store.teamDraft = team
+        go(.profile)
+    }
+
     private func saveTeam() {
         guard !isBusy else { return }
         team.name = team.name.trimmingCharacters(in: .whitespaces)
@@ -1114,6 +1161,19 @@ struct TeamFlowView: View {
         }
     }
 
+    /// 큰 글자들이 모두 제자리에 놓였다. 제목과 단추가 나타나고, 덮개는 움직임 없이 걷는다.
+    private func finishLaunch() {
+        guard launch == .lifting else { return }
+        launch = .landing
+        Task {
+            try? await Task.sleep(for: .seconds(0.45))
+            var plain = Transaction()
+            plain.disablesAnimations = true
+            withTransaction(plain) { launch = nil }
+            isBusy = false
+        }
+    }
+
     /// 약속을 올린다(고쳐서 다시 올릴 때도 같다). 올리는 동안 약속 내용이 우리 팀으로 모였다가 위로 날아오르는 애니메이션이 화면을 덮는다
     /// (2026-12-19 사용자 요청). 저장에 실패하면 애니메이션을 걷고 안내한다. 올린 나는 확인한 것이고, 팀원까지 확인하면 공개된다.
     private func savePlan() {
@@ -1124,40 +1184,43 @@ struct TeamFlowView: View {
             warning = tr("시작하는 시각이 지났어요. 시간을 다시 골라 주세요.")
             return
         }
+        // 고르는 사이에 같은 시간의 다른 약속이 잡혔으면 날부터 다시 고른다.
+        guard !plan.clashes(with: store.taken(besides: store.activeID)) else {
+            Haptic.warning()
+            return go(.days, isBack: true)
+        }
         // 날이 정해졌으면 맡겼던 날들은 더 쓸 일이 없다.
         if plan.day != nil { plan.openDays = [] }
         isBusy = true
         warning = nil
         whenSpot = nil
+        lineSpots = [:]
         if !reduceMotion { launch = .gathering }
         let slot = store.activeID, posted = plan
+        // 다음 화면의 큰 글자를 미리 만들어 둔다. 그때 만들면 화면이 멈칫해서, 만나는 때 하나만 남아 있는 시간이 길어진다.
+        let letters = Task { await Glyph.prepare(posted.allWords.map(\.word)) }
         Task {
-            let started = Date.now
             do {
                 try await store.meet.postPlan(posted, team: slot.uuidString)
                 store.post(posted, of: slot)
                 if !reduceMotion {
-                    // 모이는 애니메이션이 끝날 때까지는 기다린다.
-                    let left = PlanLaunchView.gatherTime - Date.now.timeIntervalSince(started)
-                    if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+                    await letters.value
                     // 다음 화면을 먼저 아래에 깔고, 큰 글자가 그 화면의 제자리로 줄어든다. 다 가면 덮개를 움직임 없이 걷는다(같은 자리의 같은 글자라 티가 나지 않는다).
                     isEditing = false
                     firstStep = .days
                     stage = .ready
-                    try? await Task.sleep(for: .milliseconds(50))
-                    launch = .lifting
+                    // 글자마다의 자리를 알 때까지 잠깐 기다린다. 큰 글자를 쓰지 않는 글씨 크기에서는 알 자리가 없다.
+                    for _ in 0..<12 where lineSpots.isEmpty { try? await Task.sleep(for: .milliseconds(25)) }
                     Haptic.success()
-                    try? await Task.sleep(for: .seconds(PlanLaunchView.liftTime))
-                    var plain = Transaction()
-                    plain.disablesAnimations = true
-                    withTransaction(plain) { launch = nil }
+                    // 나머지는 그 화면이 이끌고, 마지막 줄까지 올라가면 finishLaunch가 끝낸다.
+                    launch = .lifting
                 } else {
                     Haptic.success()
                     isEditing = false
                     firstStep = .days
                     stage = .ready
+                    isBusy = false
                 }
-                isBusy = false
             } catch {
                 launch = nil
                 isBusy = false
@@ -1216,10 +1279,11 @@ struct TeamFlowView: View {
 
 extension TeamSlot {
     /// 이 팀이 어디까지 왔는지에 맞는 화면. 값만 보고 정한다. 왼쪽 위 얼굴의 메뉴에서 팀을 바꿀 때도, 다른 탭에서 돌아올 때도 이것으로 정한다.
-    /// 방이 열린 팀은 채팅방부터 보인다 (2026-12-22 사용자: "매칭되었으면 앱 들어오자마자 채팅이랑 저런거 나왔으면 좋겠고").
+    /// 채팅방이 열린 팀은 채팅방부터 보인다 (2026-12-22 사용자: "매칭되었으면 앱 들어오자마자 채팅이랑 저런거 나왔으면 좋겠고").
+    /// 열리는 것은 만나기 6시간 전이고, 그 전에는 만남 화면이다 (2027-01-01 사용자).
     var stage: TeamFlowView.Stage {
         // 팀이 끝나도 이미 열린 방과 정한 약속은 남는다(민준님 R2 Q3). 방이 있으면 방부터, 막 열린 방이면 "매칭됐어요"부터 보여 준다.
-        if match.room != nil { return match.isNew ? .matched : .room }
+        if let room = match.room { return match.isNew ? .matched : room.isOpen() && room.closed == nil ? .room : .meeting }
         if ending != nil { return .ended }
         if pendingInvite != nil { return .asked }
         guard inviter != nil else { return acceptedInvite != nil ? .pending : .waiting }
@@ -1275,10 +1339,13 @@ struct TeamPage<Content: View, Footer: View>: View {
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
     @Environment(\.topRow) private var topRow
+    @Environment(\.topSide) private var topSide
+    /// 한 화면에 다 들어오지 않는 화면을 아래로 내리는 중인지
+    @State private var isLow = false
 
     /// 뒤로·취소 단추와 나란히 서는 화면에서는 단추만큼 양옆을 비운다.
     private var header: some View {
-        VibeHeader(title: title, caption: warning ?? subtitle, isWarning: warning != nil, minHeight: topRow > 0 ? 58 : 28, side: topRow > 0 ? 58 : 0)
+        VibeHeader(title: title, caption: warning ?? subtitle, isWarning: warning != nil, minHeight: topRow > 0 ? 58 : 28, side: topRow > 0 ? topSide : 0)
             .opacity(showsText ? 1 : 0)
             .accessibilityHidden(!showsText)
             .padding(.top, topRow > 0 ? 8 : 6)
@@ -1289,7 +1356,7 @@ struct TeamPage<Content: View, Footer: View>: View {
             if scrolls {
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .modifier(FloatingBar(edge: .top) { header.padding(.bottom, 10) })
+                    .modifier(FloatingBar(edge: .top) { header.environment(\.isSlim, isSlim).padding(.bottom, 10) })
                     .padding(.horizontal, VibePageMetrics.edge)
                     .frame(maxWidth: 480)
                     .frame(maxWidth: .infinity)
@@ -1313,6 +1380,7 @@ struct TeamPage<Content: View, Footer: View>: View {
                     .padding(.bottom, 14)
                     .frame(maxWidth: 480, minHeight: proxy.size.height)
                     .frame(maxWidth: .infinity)
+                    .modifier(SlimsBars(isSlim: $isLow))
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(.interactively)
@@ -1322,7 +1390,7 @@ struct TeamPage<Content: View, Footer: View>: View {
         }
         .modifier(FloatingBar(edge: .bottom, isPlain: isMap) {
             VStack(spacing: 8) { footer }
-                .environment(\.isSlim, isSlim)
+                .environment(\.isSlim, isSlim || isLow)
                 // 새 색의 단추가 바탕보다 먼저 나타나면 색이 튀어 보인다. 바탕이 물드는 동안 함께 떠오른다.
                 .rise(0.15, distance: 0)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility3)
@@ -1335,12 +1403,18 @@ struct TeamPage<Content: View, Footer: View>: View {
 }
 
 private struct TopRowKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+private struct TopSideKey: EnvironmentKey { static let defaultValue: CGFloat = 58 }
 
 extension EnvironmentValues {
     /// 화면 왼쪽 위에 단추(내 얼굴, 뒤로, 취소)가 떠 있는 화면에서, 내용이 올라가면 안 되는 높이. 없으면 0이다.
     var topRow: CGFloat {
         get { self[TopRowKey.self] }
         set { self[TopRowKey.self] = newValue }
+    }
+    /// 그 줄에서 제목의 양옆으로 비우는 자리. 오른쪽 단추가 둘(알림, 새 팀)이면 넓어진다.
+    var topSide: CGFloat {
+        get { self[TopSideKey.self] }
+        set { self[TopSideKey.self] = newValue }
     }
 }
 

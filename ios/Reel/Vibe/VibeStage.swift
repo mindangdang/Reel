@@ -126,22 +126,10 @@ struct VibeStage<Page: View>: View {
 
     @ViewBuilder private var backButton: some View {
         if canGoBack, let back = report?.back {
-            Button {
+            VibeBackButton(back: back) {
                 Haptic.light()
                 goBack()
-            } label: {
-                Image(systemName: back.symbol)
-                    .font(.system(size: 17, weight: .semibold))
-                    .contentTransition(.symbolEffect(.replace))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-                    .modifier(ClearGlass(shape: Circle()))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(back.label ?? tr("뒤로"))
-            .padding(.leading, VibePageMetrics.edge)
-            .padding(.top, 4)
             .transition(.opacity)
         }
     }
@@ -164,6 +152,28 @@ struct VibeStage<Page: View>: View {
                 .padding(.top, 60)
                 .accessibilityHidden(true)
         }
+    }
+}
+
+/// 화면 왼쪽 위의 동그란 유리 단추
+struct VibeBackButton: View {
+    let back: VibeBack
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: back.symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .modifier(ClearGlass(shape: Circle()))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(back.label ?? tr("뒤로"))
+        .padding(.leading, VibePageMetrics.edge)
+        .padding(.top, 4)
     }
 }
 
@@ -195,13 +205,15 @@ struct VibePage<Content: View>: View {
     var back = VibeBack()
     @ViewBuilder var content: Content
     @Environment(\.vibePage) private var id
+    /// 한 화면에 다 들어오지 않는 화면을 아래로 내리는 중인지
+    @State private var isLow = false
 
     var body: some View {
         GeometryReader { proxy in
             if scrolls {
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .modifier(FloatingBar(edge: .top) { header.padding(.bottom, 10) })
+                    .modifier(FloatingBar(edge: .top) { header.environment(\.isSlim, isSlim).padding(.bottom, 10) })
             } else if isMap {
                 VStack(spacing: 14) {
                     header.allowsHitTesting(false)
@@ -221,6 +233,7 @@ struct VibePage<Content: View>: View {
                     }
                     .padding(.bottom, 14)
                     .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                    .modifier(SlimsBars(isSlim: $isLow))
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(.interactively)
@@ -228,7 +241,7 @@ struct VibePage<Content: View>: View {
                 .modifier(PlainEdges())
             }
         }
-        .preference(key: VibeReportKey.self, value: [VibeReport(id: id, primary: primary, secondary: secondary, progress: progress, tone: tone, back: back, isSlim: isSlim)])
+        .preference(key: VibeReportKey.self, value: [VibeReport(id: id, primary: primary, secondary: secondary, progress: progress, tone: tone, back: back, isSlim: isSlim || isLow)])
     }
 
     private var header: some View {
@@ -246,7 +259,11 @@ struct VibeHeader: View {
     var minHeight: CGFloat = 58
     /// 양옆에 비워 두는 자리. 단추가 옆에 없으면 줄인다.
     var side: CGFloat = 62
+    /// 제목 줄의 오른쪽에 글자 단추가 있으면, 제목만 그만큼 더 좁힌다.
+    var titleInset: CGFloat = 0
     @Environment(\.vibe) private var vibe
+    @Environment(\.isSlim) private var slims
+    @Environment(\.accessibilityVoiceOverEnabled) private var isReading
 
     /// 두 문장이면 문장마다 줄을 나눈다. 한 줄로 길게 늘어서면 뒤로 단추에 닿는다.
     private var lines: String {
@@ -255,9 +272,14 @@ struct VibeHeader: View {
     }
 
     var body: some View {
+        // 목록을 내리는 동안에는 안내 글이 물러난다. 자리는 그대로여서 목록이 흔들리지 않는다.
+        let isSlim = slims && !isWarning && !isReading
         VStack(spacing: 3) {
             Text(title)
                 .font(.title3.weight(.bold))
+                .scaleEffect(isSlim ? 0.88 : 1)
+                .offset(y: isSlim ? 8 : 0)
+                .padding(.horizontal, titleInset)
                 .accessibilityAddTraits(.isHeader)
                 .id(title)
                 .transition(.blurReplace)
@@ -268,6 +290,7 @@ struct VibeHeader: View {
                     .accessibilityLabel(caption)
                     .id(caption)
                     .transition(.blurReplace)
+                    .opacity(isSlim ? 0 : 1)
             }
         }
         .multilineTextAlignment(.center)
@@ -317,7 +340,7 @@ private struct VibeFooter: View {
 }
 
 /// 얇은 진행 막대. 단계가 바뀌면 한 칸 자란다.
-private struct VibeProgress: View {
+struct VibeProgress: View {
     let progress: CGFloat
     @Environment(\.vibe) private var vibe
 
@@ -341,6 +364,14 @@ private struct VibeProgress: View {
 struct VibePill: View {
     let button: VibeButton
     var isStrong = true
+    /// 사진 위에 뜨는 투명한 유리 단추. 뒤의 사진이 비치고 글자는 희다.
+    var isGlass = false
+    /// 화면에서 가장 중요한 단추(둘러보기의 "신청하기")는 더 높고 글자도 크다
+    /// (2027-01-01 사용자: "신청하기 저 버튼 h를 좀 더 주고 … 오른쪽 대각선 위로 올라가는 화살표 붙여주").
+    var isTall = false
+    static let tall: CGFloat = 70
+    /// 글자 뒤에 붙는 기호
+    var symbol: String?
     @Environment(\.vibe) private var vibe
     @AppStorage("reel.showDemoButtons") private var showDemoButtons = true
     @State private var shake: CGFloat = 0
@@ -349,7 +380,7 @@ struct VibePill: View {
 
     var body: some View {
         let tone = vibe ?? .blue
-        let isFilled = isStrong && button.isReady
+        let isFilled = isStrong && button.isReady && !isGlass
         // 긴 목록을 내리는 동안에는 작고 옅은 단추로 물러난다. 기다리는 중이거나 글씨가 아주 크면 그대로 둔다.
         let isSlim = slims && !button.isBusy && !typeSize.isAccessibilitySize
         Button {
@@ -359,22 +390,25 @@ struct VibePill: View {
             button.onNotReady()
         } label: {
             ZStack {
-                Text(button.title)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .id(button.title)
-                    .transition(.blurReplace)
-                    .opacity(button.isBusy ? 0 : 1)
+                HStack(spacing: 7) {
+                    Text(button.title)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    if let symbol { Image(systemName: symbol).fontWeight(.heavy).imageScale(.medium) }
+                }
+                .id(button.title)
+                .transition(.blurReplace)
+                .opacity(button.isBusy ? 0 : 1)
                 if button.isBusy { ProgressView().tint(tone.deep) }
             }
-            .font(isSlim ? .subheadline.weight(.semibold) : .headline)
+            .font(isSlim ? .subheadline.weight(.semibold) : isTall ? .title3.weight(.bold) : .headline)
             .foregroundStyle(isFilled ? tone.deep : .white)
             .padding(.horizontal, isSlim ? 18 : 22)
-            .frame(maxWidth: isStrong ? (isSlim ? 132 : .infinity) : nil, minHeight: isSlim ? 40 : 56)
+            .frame(minWidth: isStrong && isSlim ? 132 : nil, maxWidth: isStrong && !isSlim ? .infinity : nil, minHeight: isSlim ? 40 : isTall ? Self.tall : 56)
             .contentShape(Capsule())
-            .modifier(PillGlass(fill: (isFilled ? tone.ink : tone.plate).opacity(isSlim ? 0.6 : 1)))
+            .modifier(PillGlass(fill: isGlass ? nil : (isFilled ? tone.ink : tone.plate).opacity(isSlim ? 0.6 : 1)))
             // 작아져도 자리는 그대로여서 목록이 흔들리지 않는다.
-            .frame(minHeight: 56, alignment: .bottom)
+            .frame(minHeight: isTall ? Self.tall : 56, alignment: .bottom)
         }
         .buttonStyle(TapStyle(bounce: 0))
         .modifier(ProfileSetupNextButtonShakeEffect(animatableData: shake))
@@ -462,19 +496,25 @@ struct TileMark: View {
     /// 밝게 찬 칸 위에 있을 때
     var isLit = false
     var isOnPhoto = false
+    /// 이미 Reel에 있는 친구. 작은 로고가 앞에 붙어 동그라미가 알약이 된다.
+    var isMember = false
     @Environment(\.vibe) private var vibe
 
     var body: some View {
         let tone = vibe ?? .blue, color = isOnPhoto ? .white : isLit ? tone.deep : tone.ink
-        let mark = SwapSymbol(name: symbol)
-            .font(.system(size: 14, weight: .bold))
+        let mark = HStack(spacing: 7) {
+            if isMember { Image("ReelLogoBlack").renderingMode(.template).resizable().scaledToFit().frame(height: 17) }
+            SwapSymbol(name: symbol).font(.system(size: 14, weight: .bold))
+        }
             .foregroundStyle(color)
-            .frame(width: 36, height: 36)
+            .padding(.leading, isMember ? 13 : 0)
+            .padding(.trailing, isMember ? 11 : 0)
+            .frame(minWidth: 36, minHeight: 36)
         Group {
             if isOnPhoto {
-                mark.modifier(ClearGlass(shape: Circle(), isInteractive: false, shade: 0.3))
+                mark.modifier(ClearGlass(shape: Capsule(), isInteractive: false, shade: 0.3))
             } else {
-                mark.background(color.opacity(isLit ? 0.13 : 0.16), in: Circle())
+                mark.background(color.opacity(isLit ? 0.13 : 0.16), in: Capsule())
             }
         }
         .accessibilityHidden(true)
@@ -503,25 +543,6 @@ struct VibePoster<Center: View>: View {
 
 private func wave(_ word: String, _ shift: Int, _ breath: Bool) -> [CGFloat] {
     word.indices.enumerated().map { ($0.offset + shift) % 2 == 0 && breath ? 1.7 : 1 }
-}
-
-/// 기다리는 동안 큰 글자가 숨 쉬듯 번갈아 늘어난다. 동작 줄이기에서는 가만히 있는다.
-struct Breathing: ViewModifier {
-    let isOn: Bool
-    @Binding var phase: Bool
-    @Environment(\.accessibilityReduceMotion) private var calm
-    func body(content: Content) -> some View {
-        content.task(id: isOn) {
-            guard isOn, !calm else {
-                withAnimation(.smooth(duration: 0.8)) { phase = false }
-                return
-            }
-            while !Task.isCancelled {
-                withAnimation(.smooth(duration: 1.0)) { phase.toggle() }
-                try? await Task.sleep(for: .seconds(0.85))
-            }
-        }
-    }
 }
 
 /// 큰 글자처럼 굵은 획으로 그린 얼굴. 사진이 들어올 자리를 알린다. smile이 1이면 웃고, 0이면 무표정이다.
@@ -649,8 +670,9 @@ struct LongScroll: ViewModifier {
     }
 }
 
-/// 긴 목록의 내용에 붙인다. 아래로 내리는 동안 `isSlim`이 켜지고, 멈추거나 위로 올리면 꺼진다.
-/// (2026-12-31 사용자: 찾는 칸과 단추를 두고 "화면 아래로 스크롤 중에는 이것들 좀 흐려지거나 작아지게")
+/// 아래로 길게 내려가는 화면의 내용에 붙인다. 화면 틀(`VibePage`, `TeamPage`)에는 이미 들어 있다. 아래로 내리면 `isSlim`이 켜지고, 위로 올려야 꺼진다. 그냥 멈추면 그대로 작게 있는다.
+/// (2026-12-31 사용자: 찾는 칸과 단추를 두고 "화면 아래로 스크롤 중에는 이것들 좀 흐려지거나 작아지게",
+///  2027-01-01: "내가 다시 위로 스크롤하면 커지게 해줘 그냥 스크롤 멈추면 다시 커지기게 하지 말고")
 struct SlimsBars: ViewModifier {
     @Binding var isSlim: Bool
     /// 화면을 다시 그리지 않고 적어 두는 값들
@@ -659,32 +681,35 @@ struct SlimsBars: ViewModifier {
         var turn: CGFloat = 0
         var start = CGFloat.infinity
         var isDown = false
-        var rest: Task<Void, Never>?
     }
+    /// 목록이 올라간 거리, 맨 끝을 지나 더 당겨진 거리, 화면 밖으로 넘치는 길이
+    private struct Spot: Equatable { var y: CGFloat, past: CGFloat, over: CGFloat }
     @State private var track = Track()
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .scrollView).minY } action: { moved(to: $0) }
-            .onDisappear { track.rest?.cancel() }
+            .onGeometryChange(for: Spot.self) { proxy in
+                let seen = proxy.bounds(of: .scrollView) ?? .zero
+                return Spot(y: -proxy.frame(in: .scrollView).minY, past: max(0, seen.maxY - proxy.size.height), over: proxy.size.height - seen.height)
+            } action: { moved(to: $0) }
+            // 목록이 통째로 바뀌면(분야를 누름) 맨 위부터 다시 시작하니 단추도 제 크기로 돌아온다.
+            .onAppear { set(false) }
     }
 
-    private func moved(to y: CGFloat) {
+    private func moved(to spot: Spot) {
+        // 맨 끝에서 더 당겼다가 튕겨 돌아오는 것은 위로 올린 것이 아니다.
+        let y = spot.y - spot.past
         defer { track.last = y }
         track.start = min(track.start, y)
         guard let last = track.last, y != last else { return }
         if (y > last) != track.isDown { (track.isDown, track.turn) = (y > last, last) }
-        if y - track.start < 24 {
+        // 조금만 넘치는 화면에서는 단추가 작아졌다 커지는 것이 오히려 어수선하다.
+        if y - track.start < 24 || spot.over < 60 {
             set(false)
         } else if track.isDown, y - track.turn > 22 {
             set(true)
         } else if !track.isDown, track.turn - y > 10 {
             set(false)
-        }
-        track.rest?.cancel()
-        track.rest = Task {
-            try? await Task.sleep(for: .seconds(0.55))
-            if !Task.isCancelled { set(false) }
         }
     }
 

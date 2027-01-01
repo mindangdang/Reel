@@ -59,7 +59,8 @@ struct MeView: View {
                 }
 
                 // 팀 이름과 사진을 고치거나 팀을 그만두는 곳. 아직 아무 일도 없는 빈 자리는 적지 않는다.
-                let teams = store.slots.inOrder.filter { !$0.isBlank }
+                // 한 팀이 약속을 여러 개 잡았어도 팀은 한 줄이다.
+                let all = store.slots.inOrder.filter { !$0.isBlank }, teams = all.enumerated().filter { index, one in !all[..<index].contains { $0.crew == one.crew } }.map(\.element)
                 if !teams.isEmpty {
                     Section(tr("내 팀")) {
                         ForEach(teams) { slot in
@@ -170,6 +171,7 @@ private struct TeamManageView: View {
     @Environment(OnboardingModel.self) private var onboarding
     @Environment(\.dismiss) private var dismiss
     @State private var showsEdit = false
+    @State private var showsMate = false
     @State private var asks = false
     @State private var warning: String?
 
@@ -194,7 +196,13 @@ private struct TeamManageView: View {
                     .accessibilityElement(children: .combine)
                 }
                 if slot.editableTeam != nil {
-                    Section { Button(tr("팀 프로필 수정")) { showsEdit = true }.foregroundStyle(.primary) }
+                    Section {
+                        Button(tr("팀 프로필 수정")) { showsEdit = true }.foregroundStyle(.primary)
+                        // 서비스는 지금 보고 있는 팀의 팀원만 알려 준다.
+                        if id == store.activeID, let mate = slot.inviter {
+                            Button(tr("\(mate.name) 님 프로필 보기")) { showsMate = true }.foregroundStyle(.primary)
+                        }
+                    }
                 }
                 if let action = slot.rowAction {
                     Section {
@@ -229,6 +237,7 @@ private struct TeamManageView: View {
             .modifier(VibeList())
             .announcesWarning(warning)
             .sheet(isPresented: $showsEdit) { TeamEditSheet(slot: slot) }
+            .sheet(isPresented: $showsMate) { TeammateProfileSheet(mate: slot.inviter, service: onboarding.service) }
         }
     }
 

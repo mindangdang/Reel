@@ -273,6 +273,8 @@ struct MatchedView: View {
     let other: CandidateTeam
     /// 언제 어디서 만나는지. 매칭되면 약속이 이미 정해져 있다.
     let plan: MeetPlan
+    /// 채팅방이 벌써 열렸는지. 만나기 6시간 안쪽에 매칭되면 처음부터 열려 있다.
+    let isOpen: Bool
     let onEnter: () -> Void
     @State private var chosen: Int?
     /// 상대 팀의 두 사람을 만나 보는 중. 두 사람의 카드를 모두 봐야 방으로 갈 수 있다 (2026-12-20 밤 사용자 결정).
@@ -287,14 +289,14 @@ struct MatchedView: View {
 
     var body: some View {
         if isMeeting {
-            MeetMembersView(team: other, onDone: onEnter)
+            MeetMembersView(team: other, isOpen: isOpen, onDone: onEnter)
         } else {
             celebration.transition(.opacity)
         }
     }
 
     private var celebration: some View {
-        TeamPage(title: tr("매칭됐어요!"), subtitle: tr("두 사람의 프로필을 다 보면 채팅이 열려요.")) {
+        TeamPage(title: tr("매칭됐어요!"), subtitle: isOpen ? tr("두 사람의 프로필을 다 보면 채팅이 열려요.") : tr("채팅방은 만나기 6시간 전에 열려요.")) {
             FourPoster(people: people, left: plan.date.bigDay, right: plan.date.bigWhen, chosen: $chosen).frame(minHeight: 380, maxHeight: .infinity)
         } footer: {
             OnboardingPrimaryButton(title: tr("\(other.name) 팀 알아보기")) { withAnimation(.smooth(duration: 0.4)) { isMeeting = true } }
@@ -317,6 +319,8 @@ struct MatchedView: View {
 /// 같은 날: "스와이프로 그냥 자유롭게 두 프로필 왔다 갔다 하면서 볼 수 있게").
 struct MeetMembersView: View {
     let team: CandidateTeam
+    /// 다 보면 채팅방으로 가는지. 아직 열리지 않았으면 약속 화면으로 간다.
+    let isOpen: Bool
     let onDone: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 지금 가운데 있는 사람
@@ -335,36 +339,44 @@ struct MeetMembersView: View {
     var body: some View {
         GeometryReader { proxy in
             VStack(spacing: 14) {
-                VibeHeader(title: tr("\(current?.name ?? "") 님이에요"), caption: team.members.count > 1 ? tr("옆으로 넘겨 두 사람을 모두 보면\n채팅이 열려요.") : "", minHeight: 58, side: 16)
+                VibeHeader(title: tr("\(current?.name ?? "") 님이에요"), caption: team.members.count < 2 ? "" : isOpen ? tr("옆으로 넘겨 두 사람을 모두 보면\n채팅이 열려요.") : tr("옆으로 넘겨 두 사람을 모두 만나 보세요."), minHeight: 58, side: 16)
                     .padding(.top, 8)
                 GeometryReader { room in
-                    MemberCards(team: team, width: room.size.width, cardHeight: max(250, room.size.height - 22), shown: $shown)
+                    MemberCards(team: team, width: room.size.width, cardHeight: max(250, room.size.height), under: Self.under, shown: $shown)
                 }
+                // 단추는 사진 위에 뜬 투명한 유리다. 넘기는 동안 두 사람의 사진이 유리 뒤로 비쳐 지나간다
+                // (2027-01-01 사용자: 밝게 꽉 찬 단추를 두고 "이것도 별로야 버튼 좀 더 리퀴드 글래스 느낌으로").
+                .overlay(alignment: .bottom) { button.padding(.horizontal, MemberCards.side + 12).padding(.bottom, 12) }
+                .padding(.bottom, VibePageMetrics.edge)
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-        }
-        .onboardingBottomBar {
-            OnboardingPrimaryButton(title: unseen == nil ? tr("채팅 시작하기") : tr("다음 사람 보기")) {
-                guard !isMoving else { return }
-                if let unseen {
-                    Haptic.light()
-                    isMoving = true
-                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { shown = unseen.id }
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .seconds(0.5))
-                        isMoving = false
-                    }
-                } else {
-                    onDone()
-                }
-            }
-            .animation(.smooth(duration: 0.3), value: unseen == nil)
+            .frame(width: proxy.size.width, height: proxy.size.height + proxy.safeAreaInsets.bottom, alignment: .top)
         }
         .onAppear { if shown == nil { shown = team.members.first?.id } }
         .onChange(of: shown, initial: true) { _, id in if let id { seen.insert(id) } }
         .background { Ground(tone: tone).ignoresSafeArea() }
         .environment(\.vibe, tone)
         .animation(Ground.turn, value: tone)
+    }
+
+    /// 카드의 아래에서 단추에 덮이는 높이
+    private static let under: CGFloat = 56 + 12 + 14
+
+    private var button: some View {
+        VibePill(button: VibeButton(title: unseen != nil ? tr("다음 사람 보기") : isOpen ? tr("채팅 시작하기") : tr("우리 약속 보기"), action: next), isGlass: true)
+            .animation(.smooth(duration: 0.3), value: unseen == nil)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    private func next() {
+        guard !isMoving else { return }
+        guard let unseen else { return onDone() }
+        Haptic.light()
+        isMoving = true
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { shown = unseen.id }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.5))
+            isMoving = false
+        }
     }
 }
 
@@ -375,6 +387,11 @@ struct MemberCards: View {
     /// 카드가 놓이는 자리의 너비
     let width: CGFloat
     let cardHeight: CGFloat
+    /// 카드 아래쪽에서 떠 있는 단추에 덮이는 높이. 있으면 사진이 카드를 꽉 채우고 이름과 소개가 그 위에 앉는다.
+    var under: CGFloat = 0
+    /// 옆 사람의 카드가 살짝 보이게 비우는 폭. 사람이 더 있다는 것은 이것으로 안다
+    /// (2027-01-01 사용자: 카드 아래의 점을 두고 "저 인디케이터 별로").
+    static let side: CGFloat = 27
     /// 돌면서 나타나는 카드. 처음에 가운데 서는 사람이고, 없으면 첫 사람이다.
     var first: String?
     /// 지금 가운데 있는 사람
@@ -386,7 +403,7 @@ struct MemberCards: View {
     @Environment(\.vibe) private var vibe
     /// 카드끼리 겹치는 폭 (후보 카드와 같다). 새 느낌의 포스터는 겹치지 않고 조금 떨어져 선다.
     private var overlap: CGFloat { vibe == nil ? 46 : -9 }
-    private var cardWidth: CGFloat { vibe == nil ? (cardHeight * 320 / 430).rounded() : width - 2 * (team.members.count > 1 ? 27 : VibePageMetrics.edge) }
+    private var cardWidth: CGFloat { vibe == nil ? (cardHeight * 320 / 430).rounded() : width - 2 * (team.members.count > 1 ? Self.side : VibePageMetrics.edge) }
 
     var body: some View {
         VStack(spacing: vibe == nil ? 0 : 14) {
@@ -395,7 +412,7 @@ struct MemberCards: View {
                     ForEach(Array(team.members.enumerated()), id: \.element.id) { index, person in
                         Group {
                             if vibe == nil { card(person, away: CGFloat(index) - page) } else {
-                                MemberPoster(person: person).opacity(Double(1 - min(1, abs(CGFloat(index) - page)) * 0.35)).rise(0.3, distance: 84)
+                                MemberPoster(person: person, under: under).opacity(Double(1 - min(1, abs(CGFloat(index) - page)) * 0.35)).rise(0.3, distance: 84)
                             }
                         }
                         .frame(width: cardWidth, height: cardHeight)
@@ -413,9 +430,9 @@ struct MemberCards: View {
             .scrollClipDisabled()
             .modifier(PageReader(page: $page, step: cardWidth - overlap))
 
-            VStack(spacing: 12) {
-                if team.members.count > 1 { dots }
-                if vibe == nil {
+            if vibe == nil {
+                VStack(spacing: 12) {
+                    if team.members.count > 1 { dots }
                     Text(tr("톡 누르면 뒷면"))
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.secondary)
@@ -448,7 +465,7 @@ struct MemberCards: View {
         HStack(spacing: 7) {
             ForEach(team.members) { person in
                 Capsule()
-                    .fill(Color.primary.opacity(person.id == shown ? vibe == nil ? 0.55 : 0.9 : vibe == nil ? 0.18 : 0.32))
+                    .fill(Color.primary.opacity(person.id == shown ? 0.55 : 0.18))
                     .frame(width: person.id == shown ? 18 : 7, height: 7)
             }
         }
@@ -462,6 +479,7 @@ struct MemberCardsSheet: View {
     let team: CandidateTeam
     let first: String
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.vibe) private var vibe
     @State private var shown: String?
     /// 카드 아래의 점과 "톡 누르면 뒷면"이 차지하는 높이. 글씨를 키우면 함께 커진다.
     @ScaledMetric(relativeTo: .footnote) private var caption: CGFloat = 38
@@ -475,7 +493,7 @@ struct MemberCardsSheet: View {
     var body: some View {
         VStack(spacing: 14) {
             GeometryReader { proxy in
-                MemberCards(team: team, width: proxy.size.width, cardHeight: min(430, max(250, proxy.size.height - caption)), first: first, shown: $shown)
+                MemberCards(team: team, width: proxy.size.width, cardHeight: min(430, max(250, proxy.size.height - (vibe == nil ? caption : 0))), first: first, shown: $shown)
             }
             Button { dismiss() } label: { OnboardingSecondaryLabel(title: tr("닫기"), isWide: true) }
                 .onboardingSecondaryButton()

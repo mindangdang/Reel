@@ -177,6 +177,12 @@ struct TeamPlan: Equatable {
     /// 시작 시각이 지났다. 이런 약속은 새로 공개할 수 없다. 날짜를 맡긴 약속이면 고를 수 있는 날이 남지 않은 것이다.
     var hasStarted: Bool { asksDay ? daysLeft.isEmpty : startsAt.map { $0 <= .now } ?? false }
 
+    /// 이 시간에 이미 다른 약속이 있는지
+    func clashes(with taken: [DateInterval]) -> Bool {
+        guard let startsAt, let endsAt else { return false }
+        return taken.contains { $0.start < endsAt && startsAt < $0.end }
+    }
+
     /// 고른 날에 없는 시각이면(오늘로 바꿨는데 이미 지났으면) 그 뒤로 고를 수 있는 가장 이른 시각으로 옮긴다.
     mutating func settle() {
         openDays.formIntersection(openable)
@@ -227,10 +233,11 @@ struct TeamPlan: Equatable {
         return tr("\(startsAt.formatted(from))~다음 날 \(endsAt.clockText)")
     }
 
-    /// "6PM", "6:30PM". 다른 나라 말은 시각을 쓰는 법이 저마다 달라서 보통 글자로 쓴다.
+    /// "6시", "6시반", 영어로는 "6PM", "6:30PM". 다른 나라 말은 시각을 쓰는 법이 저마다 달라서 보통 글자로 쓴다.
     var bigHour: String? {
-        guard BigWords.isEnglish else { return nil }
         let hour = start % 1_440 / 60, minute = start % 60
+        if AppLanguage.shared.isKorean { return Date.koreanHour(hour, minute) }
+        guard BigWords.isEnglish else { return nil }
         return "\((hour + 11) % 12 + 1)" + (minute == 0 ? "" : String(format: ":%02d", minute)) + (hour < 12 ? "AM" : "PM")
     }
 

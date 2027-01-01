@@ -211,7 +211,14 @@ private enum TeamIcon {
     }
 }
 
-/// 메인 오른쪽 위의 단추들: 알림함과 새 팀 만들기. 한 유리 안에 나란히 있다.
+extension AppStore {
+    /// 온 소식이 하나도 없으면 열어도 빈 화면이라, 첫 소식이 온 뒤부터 알림 단추가 보인다.
+    var showsInbox: Bool { !notices.isEmpty }
+    /// 아직 함께할 친구를 기다리는 자리에서는 그 화면의 "친구 초대하기"가 같은 일을 한다.
+    var showsNewTeam: Bool { canAddTeam && !activeSlot.isBlank && ![.waiting, .asked, .pending].contains(activeSlot.stage) }
+}
+
+/// 메인 오른쪽 위의 단추들: 알림함과 새 팀 만들기. 테두리 없이 그림만 둔다 (2027-01-01 사용자: "저거 동그란 테두리 제거하고 플러스 버튼만 지금보다 조금 더 크게").
 struct MainActions: View {
     @Environment(AppStore.self) private var store
     @Environment(OnboardingModel.self) private var onboarding
@@ -220,36 +227,39 @@ struct MainActions: View {
     var body: some View {
         let hasNews = store.unreadNotices > 0
         HStack(spacing: 0) {
-            Button { store.showsNotices = true } label: {
-                icon("bell")
-                    .overlay(alignment: .topTrailing) {
-                        if hasNews {
-                            Circle()
-                                .fill(vibe?.ink ?? ReelBrand.accent)
-                                .frame(width: 8, height: 8)
-                                .offset(x: -10, y: 10)
-                                .transition(.scale.combined(with: .opacity))
+            if store.showsInbox {
+                Button { store.showsNotices = true } label: {
+                    icon("bell", size: 21)
+                        .overlay(alignment: .topTrailing) {
+                            if hasNews {
+                                Circle()
+                                    .fill(vibe?.ink ?? ReelBrand.accent)
+                                    .frame(width: 8, height: 8)
+                                    .offset(x: -10, y: 10)
+                                    .transition(.scale.combined(with: .opacity))
+                            }
                         }
-                    }
-                    .animation(.rState, value: hasNews)
+                        .animation(.rState, value: hasNews)
+                }
+                .accessibilityLabel(tr("알림"))
+                .accessibilityValue(hasNews ? tr("새 알림 \(store.unreadNotices)개") : "")
+                .accessibilityIdentifier("foundation-home-inbox")
+                .transition(.opacity)
             }
-            .accessibilityLabel(tr("알림"))
-            .accessibilityValue(hasNews ? tr("새 알림 \(store.unreadNotices)개") : "")
-            .accessibilityIdentifier("foundation-home-inbox")
-            // 빈 자리를 보고 있으면 그 화면의 "친구 초대하기"가 같은 일을 한다.
-            if store.canAddTeam, !store.activeSlot.isBlank {
-                Button { onboarding.startNewTeam(in: store) } label: { icon("plus") }
+            if store.showsNewTeam {
+                Button { onboarding.startNewTeam(in: store) } label: { icon("plus", size: 27) }
                     .accessibilityLabel(tr("새 팀 만들기"))
                     .accessibilityIdentifier("foundation-home-new-team")
             }
         }
         .buttonStyle(TapStyle())
-        .onboardingGlass(in: Capsule())
+        // 그림의 끝이 아래 칸들의 오른쪽 끝과 맞게 선다.
+        .padding(.trailing, store.showsNewTeam ? -9 : -11)
     }
 
-    private func icon(_ symbol: String) -> some View {
+    private func icon(_ symbol: String, size: CGFloat) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: 18, weight: .medium))
+            .font(.system(size: size, weight: .semibold))
             .foregroundStyle(.primary)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())

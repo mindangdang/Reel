@@ -28,8 +28,7 @@ struct ApplySheet: View {
     var body: some View {
         FittedSheet(isBusy: isBusy) {
             OnboardingTitle(text: tr("\(team.name) 팀에\n신청할까요?").replacingOccurrences(of: "\n", with: " "))
-            PairPhotos(members: team.members).frame(height: 168)
-            if let terms { TermsPoster(terms: terms) }
+            MeetPoster(team: team, terms: terms)
             OnboardingCaption(text: warning ?? guide, isWarning: warning != nil)
             if isOver {
                 OnboardingPrimaryButton(title: tr("확인"), showsArrow: false) { dismiss() }
@@ -120,6 +119,8 @@ struct ApplicationsView: View {
     @State private var asksAgree = false
     @State private var asksDecline = false
     @State private var asksWithdraw = false
+    /// 지금 보는 신청을 아래로 내리는 중인지. 그동안 아래 단추가 작아진다.
+    @State private var isLow = false
 
     private var mine: TeamSlot? { store.slot(slot) }
     private var mateName: String { mine?.inviter?.name ?? tr("팀원") }
@@ -141,10 +142,12 @@ struct ApplicationsView: View {
             TeamCardContent(title: title(of: one), team: one.other, caption: caption(of: one), status: status(of: one), warning: one.id == shown?.id ? warning : nil, isOver: one.state == .ended,
                             consent: one.state == .ended ? nil : ConsentLine(mateName: mateName, mine: one.mine, mate: one.mate, theirs: one.theirs,
                                                                              myPhoto: store.me.photo, matePhoto: mine?.inviter?.photo, theirPhotos: one.other.members.map(\.photo)),
-                            asking: one.state == .ended ? nil : .init(terms: one.terms, guide: guide(of: one)), allowsTurning: pages.count == 1)
+                            asking: one.state == .ended ? nil : .init(terms: one.terms, guide: guide(of: one)), facts: CollageFacts(meeting: one.terms), allowsTurning: pages.count == 1,
+                            isLow: one.id == shown?.id ? $isLow : .constant(false))
         }
         .onboardingTopFade()
-        .onboardingBottomBar { if let shown { footer(for: shown).animation(.smooth(duration: 0.3), value: shown.needsMe) } }
+        .onboardingBottomBar { if let shown { footer(for: shown).animation(.smooth(duration: 0.3), value: shown.needsMe).environment(\.isSlim, isLow) } }
+        .onChange(of: shown?.id) { isLow = false }
         .padding(.top, 24)
         .modifier(VibeSheet())
         .interactiveDismissDisabled(isBusy)
@@ -439,7 +442,7 @@ struct AgreedView: View {
     var body: some View {
         TeamCardPage(title: tr("네 명이 모두\n동의했어요!"), team: application.other,
                      caption: [application.terms.whenText ?? "", application.terms.whereAndWhat].joined(separator: "\n"),
-                     status: tr("\(application.deadline.nearText)까지 네 명이 10,000원씩 맡기면 확정돼요"), warning: warning) {
+                     status: tr("\(application.deadline.nearText)까지 네 명이 10,000원씩 맡기면 확정돼요"), warning: warning, facts: CollageFacts(meeting: application.terms)) {
             OnboardingPrimaryButton(title: tr("10,000원 맡기기"), showsArrow: false, isBusy: isBusy, action: onPay)
             Text(Self.note)
                 .font(.footnote.weight(.medium))
@@ -465,12 +468,14 @@ struct TeamCardPage<Footer: View>: View {
     var warning: String?
     /// 끝난 일이면 카드를 흑백으로 보여 준다.
     var isOver = false
+    var facts: CollageFacts?
     @ViewBuilder var footer: Footer
+    @State private var isLow = false
 
     var body: some View {
-        TeamCardContent(title: title, team: team, caption: caption, status: status, warning: warning, isOver: isOver)
+        TeamCardContent(title: title, team: team, caption: caption, status: status, warning: warning, isOver: isOver, facts: facts, isLow: $isLow)
             .onboardingTopFade()
-            .onboardingBottomBar { footer }
+            .onboardingBottomBar { footer.environment(\.isSlim, isLow) }
     }
 }
 
@@ -488,6 +493,8 @@ struct TeamCardContent: View {
     /// 새 느낌의 화면에서 신청을 물을 때: 두 사람의 사진 아래에 만나는 때를 큰 글자로 세운다. guide는 제목 아래 한 줄이다.
     struct Asking { let terms: TeamPlan, guide: String }
     var asking: Asking?
+    /// 새 느낌의 화면에서 사진 사이에 크게 세우는 만나는 때와 곳. 신청을 묻는 중이면 asking의 것을 쓴다.
+    var facts: CollageFacts?
     /// 손가락으로 끌어 돌릴 수 있는지. 옆으로 넘겨 보는 동안에는 끈다: 끄는 손짓이 겹친다.
     var allowsTurning = true
     var bake: @MainActor (CandidateTeam) -> ProfileCardInfo = { CandidateArt.info(for: $0) }
@@ -495,6 +502,8 @@ struct TeamCardContent: View {
     var isLoading = false
     /// 있으면 화면을 끌어 내려 새로 고칠 수 있다.
     var onRefresh: (@MainActor () async -> Void)?
+    /// 아래로 내리는 중인지를 아래 단추가 있는 바깥 화면에 알린다.
+    var isLow: Binding<Bool> = .constant(false)
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var info: ProfileCardInfo?
     /// 잰 제목과 안내 글의 높이. 그만큼을 뺀 나머지에 카드를 크게 놓는다.
@@ -502,6 +511,7 @@ struct TeamCardContent: View {
     @State private var noteHeight: CGFloat = 40
     @Environment(\.vibe) private var vibe
     @Environment(\.topRow) private var topRow
+    @Environment(\.topSide) private var topSide
 
     var body: some View {
         if vibe == nil { plain } else { vivid }
@@ -510,47 +520,37 @@ struct TeamCardContent: View {
     /// 새 느낌: 제목, 두 사람의 사진, 만나는 때. 한 화면을 꽉 채운다.
     private var vivid: some View {
         GeometryReader { proxy in
-            let lines = caption.split(separator: "\n", maxSplits: 1).map(String.init)
             ScrollView {
                 VStack(spacing: 14) {
                     VibeHeader(title: title.replacingOccurrences(of: "\n", with: " "), caption: warning ?? asking?.guide ?? status ?? "", isWarning: warning != nil,
-                               minHeight: topRow > 0 ? 58 : 28, side: topRow > 0 ? 58 : 0)
-                        .padding(.top, 6)
-                    if let asking, !team.members.isEmpty {
-                        VStack(spacing: 12) {
-                            TalkingPair(members: team.members).frame(minHeight: 200, maxHeight: .infinity).rise(0.25, distance: 84)
-                            VStack(spacing: 8) {
-                                // 시간이 바뀌면 바뀐 글자만 새로 들어온다.
-                                Letters(word: asking.terms.bigWhen, axis: .horizontal, isLive: true).frame(height: 96)
-                                // 같은 요일이 두 번 있을 수 있어서 날짜를 함께 적는다.
-                                Text([asking.terms.day?.formatted(.inApp.month().day()) ?? "", asking.terms.whereAndWhat].filter { !$0.isEmpty }.dotted())
-                                    .font(.headline)
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(2)
-                                    .minimumScaleFactor(0.8)
-                                    .frame(maxWidth: .infinity)
-                                    .rise(0.7)
-                            }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel([asking.terms.whenText ?? "", asking.terms.whereAndWhat].joined(separator: ", "))
-                        }
-                        .animation(.smooth(duration: 0.6), value: asking.terms)
+                               minHeight: topRow > 0 ? 58 : 28, side: topRow > 0 ? topSide : 0)
+                        .padding(.top, topRow > 0 ? 8 : 6)
+                    if let facts = asking.map({ CollageFacts(meeting: $0.terms) }) ?? facts, !isLoading, !team.members.isEmpty {
+                        // 둘러보기에서 본 그 팀의 모습 그대로다: 엇갈린 두 사진, 남은 자리에 언제와 어디서 뭘 하는지.
+                        CrossedPair(members: team.members, facts: facts)
+                            .frame(minHeight: 340, maxHeight: 620)
+                            .frame(maxHeight: .infinity)
+                            .padding(.horizontal, -VibePageMetrics.edge)
+                            .saturation(isOver ? 0.15 : 1)
+                            .animation(.smooth(duration: 0.6), value: facts)
+                        if isOver, !caption.isEmpty { Text(caption).font(.headline).multilineTextAlignment(.center).rise(0.85) }
                     } else {
-                    VStack(spacing: VibePageMetrics.gap) {
-                        if isLoading || team.members.isEmpty {
-                            VibeTile { if isLoading { ProgressView().accessibilityLabel(tr("불러오는 중")) } else { Image("ReelLogoWhite").resizable().scaledToFit().frame(width: 120) } }
-                                .frame(minHeight: 260, maxHeight: .infinity)
-                        } else {
-                            TeamPoster(team: team, isOver: isOver).frame(minHeight: 270, maxHeight: .infinity).rise(0.25, distance: 84)
+                        VStack(spacing: VibePageMetrics.gap) {
+                            if isLoading || team.members.isEmpty {
+                                VibeTile { if isLoading { ProgressView().accessibilityLabel(tr("불러오는 중")) } else { Image("ReelLogoWhite").resizable().scaledToFit().frame(width: 120) } }
+                                    .frame(minHeight: 260, maxHeight: .infinity)
+                            } else {
+                                TeamPoster(team: team, isOver: isOver, showsName: false).frame(minHeight: 270, maxHeight: .infinity).rise(0.25, distance: 84)
+                            }
+                            if let consent { consent.rise(0.7) }
+                            if !caption.isEmpty { Text(caption).font(.headline).multilineTextAlignment(.center).padding(.top, 12).rise(0.85) }
                         }
-                        if let consent { consent.rise(0.7) }
-                        if let first = lines.first { TextTile(title: first, detail: lines.count > 1 ? lines[1] : "", symbol: "").rise(0.85) }
-                    }
                     }
                 }
                 .padding(.horizontal, VibePageMetrics.edge)
                 .padding(.bottom, 18)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                .modifier(SlimsBars(isSlim: isLow))
             }
             .scrollBounceBehavior(onRefresh == nil ? .basedOnSize : .always)
             .scrollIndicators(.hidden)
@@ -663,29 +663,21 @@ struct OpenTeamView: View {
         case .closed(let mate?): tr("\(mate) 님이\n약속을 내렸어요")
         case .closed: tr("약속을 내렸어요")
         case .expired: tr("약속한 시간이 지났어요")
-        default: tr("다음엔 어떤 팀을\n만나 볼까요?")
+        default: tr("다음 약속을 올려 볼까요?")
         }
     }
 
     private var caption: String {
         switch idle {
-        case .closed: tr("친구와의 약속은 그대로예요.\n다시 올리면 맞는 팀을 둘러볼 수 있어요.")
-        case .expired, .met, nil: tr("친구와 잡은 약속을 올리면\n맞는 팀을 둘러볼 수 있어요.")
+        case .closed: tr("친구와의 약속은 그대로예요.")
+        case .expired, .met, nil: tr("올리면 맞는 팀을 둘러볼 수 있어요.")
         }
     }
 
     var body: some View {
         TeamPage(title: title, subtitle: caption) {
-            // 만나는 때가 비어 있는 화면이다. 약속을 올리면 이 자리에 날짜가 들어온다(PostedPlanView와 같은 뼈대).
-            VStack(spacing: VibePageMetrics.gap) {
-                Letters(word: poster("새약속"), axis: .horizontal, isClear: [false, false, false]).frame(height: 128)
-                HStack(spacing: VibePageMetrics.gap) {
-                    PersonTile(name: me.name, photo: me.photo).rise(0.4, distance: 92)
-                    PersonTile(name: mate?.name ?? tr("팀원"), photo: mate?.photo).rise(0.55, distance: 92)
-                }
-                .frame(minHeight: 220, maxHeight: .infinity)
-            }
-            .accessibilityHidden(true)
+            // 같이 갈 친구의 이름 하나만 둔다.
+            SoloName(name: mate?.name ?? tr("팀원"), photo: mate?.photo, isWaiting: true)
         } footer: {
             OnboardingPrimaryButton(title: tr("약속 올리기"), action: onPost)
         }
