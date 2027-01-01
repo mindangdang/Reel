@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'infrastructure/foundation/**'
+      - '!infrastructure/foundation/**/*.md'
+      - '!infrastructure/foundation/**/*.markdown'
       - '.github/workflows/backend-foundation.yml'
 permissions:
   contents: read

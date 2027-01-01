@@ -799,6 +799,17 @@ test('Formation upgrade chain covers every direct upgrade command', () => {
     [...individual, ...chain].sort());
   const workflow = readFileSync(
     join(import.meta.dirname, '..', '.github/workflows/backend-foundation.yml'), 'utf8');
+  // Documentation under foundation/ must not trigger the full suite,
+  // while any non-Markdown foundation file (or the workflow itself)
+  // still does. Negations must follow the positive pattern.
+  const trigger = workflow.match(/^on:\n([\s\S]*?)^permissions:/m)?.[1] ?? '';
+  const patterns = [...trigger.matchAll(/^\s+- '([^']+)'$/gm)].map((m) => m[1]);
+  assert.deepEqual(patterns, [
+    'infrastructure/foundation/**',
+    '!infrastructure/foundation/**/*.md',
+    '!infrastructure/foundation/**/*.markdown',
+    '.github/workflows/backend-foundation.yml',
+  ]);
   for (const name of [...individual, 'upgrade-formation-all']) {
     assert.ok(workflow.includes(`local.sh ${name}`), `workflow runs ${name}`);
   }
