@@ -34,22 +34,18 @@ final class ScreenOperationTests: XCTestCase {
 
     // MARK: - Demo (CI)
 
-    func testDemoEmptyHomeInboxEmptyBackAndInviteEntry() {
+    func testDemoEmptyHomeAsksForAFriendAndHidesTheEmptyInbox() {
         app.launchArguments += ["-home", "YES"]
         app.launch()
-        ui.see("아직 팀원이 없어요")
-        ui.waitExists(id: "foundation-home-new-team")
-        ui.shot("20-demo-home-empty", in: self)
-
-        ui.tap(id: "foundation-home-inbox")
-        ui.see("아직 알림이 없어요")
-        ui.shot("21-demo-inbox-empty", in: self)
-        ui.tap(label: "완료")
-        ui.waitExists(id: "foundation-home-new-team")
-
-        // New-team entry reaches the friend picker (demo invite).
-        ui.tap(id: "foundation-home-new-team")
+        // The empty home is the friend picker itself: one button
+        // opens the system contacts (not tapped here).
         ui.see("같이 나갈 친구를 골라요")
+        let pick = ui.waitExists(id: "foundation-home-new-team")
+        XCTAssertEqual(pick.label, "주소록 열기")
+        // No news yet, so there is no bell leading to an empty list.
+        XCTAssertFalse(ui.element(id: "foundation-home-inbox").exists,
+                       "소식이 없으면 알림 단추가 없어야 한다")
+        ui.shot("20-demo-home-empty", in: self)
     }
 
     func testDemoInboxErrorAndRetryStaysOnError() {
@@ -74,8 +70,11 @@ final class ScreenOperationTests: XCTestCase {
         app.launchArguments += ["-home", "YES", "-teams", "4",
                                 "-endings", "YES"]
         app.launch()
-        // The matched team opens in its room; back leads home.
-        ui.tap(label: "뒤로")
+        // The chat opens 6 hours before the meeting, so the matched
+        // team opens on its meeting screen, not inside the room.
+        ui.see("채팅방은 만나기 6시간 전")
+        XCTAssertFalse(app.buttons["채팅방 열기"].exists,
+                       "만나기 6시간 전까지는 채팅방을 열 수 없다")
         // With two or more teams the avatar is a menu that
         // switches teams and leads to my profile.
         ui.tap(label: "팀 바꾸기와 내 정보")
@@ -116,7 +115,7 @@ final class ScreenOperationTests: XCTestCase {
         // Relaunch with the same demo seed recovers the same team.
         app.terminate()
         app.launch()
-        ui.tap(label: "뒤로")
+        ui.see("채팅방은 만나기 6시간 전")
         ui.waitExists(id: "foundation-home-inbox")
     }
 

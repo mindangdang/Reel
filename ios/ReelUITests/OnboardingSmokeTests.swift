@@ -159,14 +159,12 @@ final class OnboardingSmokeTests: XCTestCase {
         app.launchArguments.removeLast(3)
         app.launchArguments += ["-teamstage", "waiting", "-teamfriends", "0"]
         app.launch()
-        see("아직 팀원이 없어요")
-        see("친구를 초대하면 둘이 한 팀이 돼요.")
-        // 무엇이 어떻게 진행되는지 세 단계로 알려 준다.
-        see("상대 팀 만나기")
-        shot("10-team-empty")
-        // 친구 고르기로 돌아갈 수 있다.
-        tap("친구 초대하기")
         see("같이 나갈 친구를 골라요")
+        // 무엇을 하면 되는지 바로 말해 준다.
+        see("5명까지 물어보고 한 명을 고르면 돼요.")
+        // 이 화면에서 바로 주소록을 연다. 주소록은 시스템 화면이라 누르지는 않는다.
+        XCTAssertTrue(app.buttons["주소록 열기"].waitForExistence(timeout: Self.patience), "친구를 고르는 단추가 있어야 한다")
+        shot("10-team-empty")
     }
 
     /// 가입 뒤 팀 흐름: 우리 팀이 생겼어요(잠시 뒤 저절로 넘어간다) → 팀 이름 → 날짜 → 활동 → 장소 → 상대 → 약속 올리기 → 친구의 확인 → 공개 → 약속 고치기.
@@ -175,9 +173,10 @@ final class OnboardingSmokeTests: XCTestCase {
         app.launchArguments += ["-teamstage", "created"]
         app.launch()
         // 팀이 생겼다는 화면은 몇 초 보였다가 저절로 이름 화면으로 넘어간다. 느린 CI에서는 놓칠 수 있어 다음 화면으로 확인한다.
-        see("팀 이름을 지어 주세요")
+        // 이름 칸에는 두 사람 이름으로 만든 예시가 미리 들어 있다.
+        see("팀 이름, 이대로 갈까요?")
+        XCTAssertEqual(app.textFields["팀 이름"].value as? String, "하늘지우")
         shot("11-team-name")
-        tap("하늘지우")  // 두 사람 이름으로 만든 예시
         tap("다음")
         // 친구와 이미 잡은 약속에서 같이 놀 시간만 고른다.
         see("언제 만날까요?")
@@ -225,7 +224,9 @@ final class OnboardingSmokeTests: XCTestCase {
         app.launchArguments += ["-teamstage", "waiting", "-teamfriends", "2", "-noaccept", "YES"]
         app.launch()
         see("친구들 답장을 기다려요!")
-        see("앱을 나가도 괜찮아요.")
+        // 알림을 꺼 두었으면 말이 다르다.
+        let promise = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "앱을 나가도 답이 오면", "답이 오면 이 화면에")).firstMatch
+        XCTAssertTrue(promise.waitForExistence(timeout: Self.patience), "앱을 켜 두지 않아도 된다는 것을 알려야 한다")
         shot("15-team-waiting")
         app.terminate()
         app.launchArguments.removeLast(2)
@@ -233,8 +234,8 @@ final class OnboardingSmokeTests: XCTestCase {
         // 시연 서비스에서는 잠시 뒤 친구가 차례로 수락한다.
         tap("지우 님이랑 팀 하기")
         // 팀이 생겼다는 화면은 저절로 넘어가므로, 고른 친구의 이름이 든 다음 화면으로 확인한다.
-        see("팀 이름을 지어 주세요")
-        XCTAssertTrue(app.buttons["하늘지우"].waitForExistence(timeout: Self.patience), "고른 친구와 팀이 돼야 한다")
+        see("팀 이름, 이대로 갈까요?")
+        XCTAssertEqual(app.textFields["팀 이름"].value as? String, "하늘지우", "고른 친구와 팀이 돼야 한다")
     }
 
     /// 매칭 뒤의 방: 말 보내기 → 뭐 할지 고르기 → 방 정보에서 우리 팀 이름 고치기 → 방 나가기.
@@ -277,7 +278,7 @@ final class OnboardingSmokeTests: XCTestCase {
         app.swipeUp()
         tap("방 나가기")
         tap("나가기")
-        see("만나 볼까요?")
+        see("다음 약속을 올려 볼까요?")
         tap("약속 올리기")
         see("언제 만날까요?")
     }

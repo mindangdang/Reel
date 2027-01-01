@@ -41,7 +41,9 @@ struct MeetingView: View {
                     if let onNewTeam { Button(action: onNewTeam) { OnboardingSecondaryLabel(title: tr("새 팀 만들기")) }.onboardingSecondaryButton() }
                     if let onMore { OnboardingPrimaryButton(title: tr("약속 더 잡기"), showsArrow: false, action: onMore) }
                 }
+                #if DEBUG || REEL_DEMO
                 if let onSkip { QuietButton(title: "시연: 채팅방 열리는 때로 넘기기", action: onSkip) }
+                #endif
             }
         }
         // 방 밖에 있는 동안에도 뭐 할지 정해진 것과 도착한 사람을 받아 온다. 방 화면과 함께 떠 있지 않으니 두 번 붙지 않는다.

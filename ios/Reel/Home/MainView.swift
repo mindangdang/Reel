@@ -213,7 +213,8 @@ private enum TeamIcon {
 
 extension AppStore {
     /// 온 소식이 하나도 없으면 열어도 빈 화면이라, 첫 소식이 온 뒤부터 알림 단추가 보인다.
-    var showsInbox: Bool { !notices.isEmpty }
+    /// 불러오지 못했을 때도 보인다: 소식이 없는 것과 못 받은 것은 다르고, 알림함에서 다시 시도할 수 있다.
+    var showsInbox: Bool { !notices.isEmpty || missedNotices }
     /// 아직 함께할 친구를 기다리는 자리에서는 그 화면의 "친구 초대하기"가 같은 일을 한다.
     var showsNewTeam: Bool { canAddTeam && !activeSlot.isBlank && ![.waiting, .asked, .pending].contains(activeSlot.stage) }
 }

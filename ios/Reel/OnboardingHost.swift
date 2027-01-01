@@ -288,11 +288,14 @@ final class AppStore {
 
     /// 받은 알림, 새것부터 (2026-12-22). 서버가 정본이고 여기 값은 화면용이다.
     var notices: [ReelNotice] = []
+    /// 마지막으로 불러올 때 실패했는지
+    var missedNotices = false
     var unreadNotices: Int { notices.filter { !$0.isRead }.count }
 
     /// 서버에서 받은 알림을 합친다. 이미 읽은 알림은 읽은 채로 둔다.
     /// 서버가 어느 자리의 일인지(target) 알려 주면 그 자리와 잇고, 서버 값에 없는 것(이어 둔 자리, 얼굴)은 그대로 둔다.
     func mergeNotices(_ fresh: [ReelNotice]) {
+        missedNotices = false
         var merged = notices
         for var notice in fresh {
             if notice.slot == nil { notice.slot = slotID(for: notice.target) }
@@ -331,7 +334,10 @@ final class AppStore {
 
     /// 메인이 뜰 때와 앱으로 돌아올 때 알림을 새로 받는다. 종 단추의 점이 알림함을 열지 않아도 맞게 된다. 실패하면 그대로 둔다.
     func refreshNotices() async {
-        guard let fresh = try? await meet.notices() else { return }
+        guard let fresh = try? await meet.notices() else {
+            if !Task.isCancelled { missedNotices = true }
+            return
+        }
         mergeNotices(fresh)
     }
 
@@ -644,6 +650,7 @@ final class AppStore {
         blocked = []
         explore = ExploreState()
         notices = []
+        missedNotices = false
         unsentReads = []
         busyTeams = []
         busyRooms = []

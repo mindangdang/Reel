@@ -25,6 +25,8 @@ struct TeamWall<Page: View>: View {
     @Environment(\.accessibilityReduceMotion) private var calm
     /// 첫 팀이 자리를 잡았다. 그 뒤로 넘겨서 만나는 팀은 처음부터 다 그려져 있다.
     @State private var isSettled = false
+    /// "다음팀"을 누른 뒤 보는 팀을 바꿔 적는 일
+    @State private var turning: Task<Void, Never>?
     /// 한 번이라도 넘겨 봤는지. 그 전에는 처음 들어왔을 때 줄이 한 번 스르르 들렸다 내려온다.
     @AppStorage("reel.explore.hasTurned") private var hasTurned = false
     @State private var lift: CGFloat = 0
@@ -111,9 +113,10 @@ struct TeamWall<Page: View>: View {
         let id = teams[next].id
         withAnimation(calm ? nil : .timingCurve(0.45, 0, 0.2, 1, duration: 0.8)) { scroller.scrollTo(id, anchor: .top) }
         // 단추로 넘기면 보는 팀(shown)이 저절로 바뀌지 않는다. 그대로 두면 다음 묶음을 부르지 않아서 몇 팀 뒤에 줄이 끝난다.
-        Task {
-            try? await Task.sleep(for: .seconds(0.9))
-            guard teams.indices.contains(next), teams[next].id == id else { return }
+        // 이어서 또 누르면 앞 누름의 일은 그만둔다. 늦게 적히면 방금 넘긴 팀에서 앞 팀으로 되돌아간다.
+        turning?.cancel()
+        turning = Task {
+            guard (try? await Task.sleep(for: .seconds(0.9))) != nil, teams.indices.contains(next), teams[next].id == id else { return }
             if #available(iOS 18.0, *), Int(page.rounded()) != next { return }
             if shown != id { shown = id }
         }

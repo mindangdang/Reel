@@ -22,15 +22,15 @@ final class PlayCatalogTests: XCTestCase {
     func testBigWordsThatInformStayInTheScreenLanguage() throws {
         try XCTSkipUnless(BigWords.isEnglish)
         let isKorean = AppLanguage.shared.isKorean
-        XCTAssertEqual(MeetActivity.coffee.bigWord, isKorean ? "카페" : MeetActivity.coffee.title)
+        XCTAssertEqual(MeetActivity.coffee.bigWord, isKorean ? "카페" : MeetActivity.coffee.title.folding(options: .diacriticInsensitive, locale: nil))
         XCTAssertEqual(MeetActivity(typed: "연날리기").bigWord, "연날리기", "직접 적은 것은 적힌 그대로 선다")
         XCTAssertEqual(bigLabel("누구나"), isKorean ? "누구나" : "ANYONE")
         XCTAssertEqual("지우".withFriend, isKorean ? "지우랑" : "WITH 지우")
         XCTAssertEqual("소담".withFriend, isKorean ? "소담이랑" : "WITH 소담")
         XCTAssertEqual(poster("골라줘요"), "PICK")
-        XCTAssertEqual(TeamPlan(start: 18 * 60).bigHour, "6PM")
-        XCTAssertEqual(TeamPlan(start: 11 * 60 + 30).bigHour, "11:30AM")
-        XCTAssertEqual(TeamPlan(start: 24 * 60).bigHour, "12AM")
+        XCTAssertEqual(TeamPlan(start: 18 * 60).bigHour, isKorean ? "6시" : "6PM")
+        XCTAssertEqual(TeamPlan(start: 11 * 60 + 30).bigHour, isKorean ? "11시반" : "11:30AM")
+        XCTAssertEqual(TeamPlan(start: 24 * 60).bigHour, isKorean ? "12시" : "12AM")
     }
 
     func testServerCodesAreAllReachable() {

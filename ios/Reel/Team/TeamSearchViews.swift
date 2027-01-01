@@ -343,6 +343,9 @@ struct PostedPlanView: View {
                 OnboardingPrimaryButton(title: tr("알림 받기"), showsArrow: false) { Task { _ = await AlertsPermission.change(from: alerts, openURL: openURL) } }
             }
         }
+        // 하나이던 단추가 둘이 되면 읽어 주기가 보는 "약속 수정하기"의 자리가 옛 너비로 남아 옆 단추와 겹친다. 묶음째 새로 만든다.
+        .id(isPublished)
+        .transition(.opacity)
     }
 }
 
