@@ -414,18 +414,23 @@ try {
       account_id, reason_code, restricted_by_operator_id)
     values ('${reasonTarget.acct}','other','${admin.actor}')`, 'PT422');
   // The 30-day cap binds direct writes too; exactly 30 days is legal.
+  // statement_timestamp: restricted_at and expires_at must derive
+  // from one instant, or separate clock_timestamp() calls can put
+  // expires_at microseconds past the exact cap and flake the insert.
   code(`insert into reel_private.account_restriction(
       account_id, reason_code, restricted_by_operator_id,
       restricted_at, expires_at)
     values ('${reasonTarget.acct}','service_abuse','${admin.actor}',
-      clock_timestamp(), clock_timestamp() + interval '30 days 1 second')`,
+      statement_timestamp(),
+      statement_timestamp() + interval '30 days 1 second')`,
     'PT422');
   assert.equal(sql(`begin;
     insert into reel_private.account_restriction(
       account_id, reason_code, restricted_by_operator_id,
       restricted_at, expires_at)
     values ('${reasonTarget.acct}','service_abuse','${admin.actor}',
-      clock_timestamp(), clock_timestamp() + interval '30 days');
+      statement_timestamp(),
+      statement_timestamp() + interval '30 days');
     select 'inserted'; rollback`), 'inserted');
   console.log('PASS W2 DB: 3 warning recorded, fixed-term derivation, reason taxonomy, 30d cap');
 
@@ -1221,23 +1226,25 @@ try {
   const groupId = sql(`select id from reel_private.meeting_group
     where origin_meeting_id='${fin.meetingId}'`);
   assert.ok(groupId);
+  // One JS instant for the whole fixture (payNowMs above):
+  // payment_deadline = acquired_at + 1h is an exact CHECK boundary
+  // (application_reservation_check2), and separate clock_timestamp()
+  // calls can exceed it by microseconds and flake the insert.
   sql(`update reel_private.meeting_group set status='retained'
         where id='${groupId}';
     insert into reel_private.reunion_proposal(
         id, group_id, proposer_id, starts_at, ends_at, region_code,
         activity_codes, status, consent_deadline, terms_digest)
       values ('${proposalId}','${groupId}','${payer.acct}',
-        clock_timestamp() + interval '3 days',
-        clock_timestamp() + interval '3 days' + interval '2 hours',
+        ${payIso(payStartsMs)}, ${payIso(payStartsMs + 2 * payHourMs)},
         '마포구', array['coffee'], 'payment_pending',
-        clock_timestamp() + interval '1 day', repeat('b',64));
+        ${payIso(payNowMs + payDayMs)}, repeat('b',64));
     insert into reel_private.application_reservation(
         id, reunion_proposal_id, status, starts_at, ends_at,
         acquired_at, payment_deadline)
       values ('${reunionReservationId}','${proposalId}','tentative',
-        clock_timestamp() + interval '3 days',
-        clock_timestamp() + interval '3 days' + interval '2 hours',
-        clock_timestamp(), clock_timestamp() + interval '1 hour');
+        ${payIso(payStartsMs)}, ${payIso(payStartsMs + 2 * payHourMs)},
+        ${payIso(payNowMs)}, ${payIso(payNowMs + payHourMs)});
     update reel_private.reunion_proposal
       set reservation_id='${reunionReservationId}' where id='${proposalId}';
     insert into reel_private.payment_obligation(
@@ -1245,13 +1252,13 @@ try {
         account_id, status, payment_deadline)
       values ('${reunionObligationId}','${proposalId}',
         '${reunionReservationId}','${payer.acct}','due',
-        clock_timestamp() + interval '1 hour');
+        ${payIso(payNowMs + payHourMs)});
     insert into reel_private.payment_intent(
         id, obligation_id, account_id, provider, idempotency_key,
         status, failure_code, expires_at)
       values ('${reunionIntentId}','${reunionObligationId}',
         '${payer.acct}','fake','${id()}','failed','insufficient_funds',
-        clock_timestamp() + interval '1 hour')`);
+        ${payIso(payNowMs + payHourMs)})`);
   const reunionDto = () => JSON.parse(sql(
     `select reel_private.reunion_payment_dto(p, '${payer.acct}')
        from reel_private.reunion_proposal p where p.id='${proposalId}'`));
