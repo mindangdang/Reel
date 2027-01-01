@@ -559,8 +559,11 @@ case "${1:-}" in
       and (public.lifecycle_worker_backlog()->'data'->'areas'->'friendshipExpiry'->>'overdue')::int = 0
       and reel_private.worker_stages_valid(
             '{"friendship_expiry":{"status":"succeeded","counts":{"expired":0}}}'::jsonb)
+      and exists (select 1 from pg_trigger
+             where tgname = 'formation_block_relationship_cascade'
+               and not tgisinternal)
       and not exists (select from reel_private.operator_permission)")" == t ]]
-    echo "PASS P7 W1 .046 upgrade, friendship expiry surface, disabled permissions"
+    echo "PASS P7 W1 .046 upgrade, friendship expiry surface, OD-A12 block cascade, disabled permissions"
     "${cli[@]}" db reset --local --version 202612300046
     "${cli[@]}" migration up --local
     ;;

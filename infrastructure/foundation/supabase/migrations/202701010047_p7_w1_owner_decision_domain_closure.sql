@@ -1,5 +1,6 @@
 -- P7 W1 Owner Decision domain closure (Q10, Q27 C, Q29/Q30,
--- Q31 B/Q40 A). Forward migration only; .001-.046 are unchanged.
+-- Q31 B/Q40 A, OD-A12). Forward migration only; .001-.046 are
+-- unchanged.
 --
 -- Q10: a restricted account may pause/close its own existing Plan
 -- (exit only). Create/update/publish/approve/reactivate keep the
@@ -31,6 +32,20 @@
 -- once; chat send also refuses past the deadline so a stalled
 -- Worker cannot extend a relationship. Physical deletion stays
 -- with W3 retention.
+-- OD-A12: every general user-block entry point applies the same
+-- Friendship termination policy. friendship_block and
+-- meeting_block_counterpart already ran relationship_block_cascade
+-- (.027), but safety_block (the teammate/profile entry point) only
+-- ran safety_terminate_pair, so a blocked pair's Friendship stayed
+-- active behind the pair-block read/write gates and revived on
+-- unblock. The cascade now hangs off the formation_block insert
+-- itself (same shared-core shape as group_block_cascade, .032),
+-- so no present or future entry point can skip it, and pairs
+-- blocked before .047 are ended by backfill below. Chat access
+-- stays pair-block gated while blocked and the ended Friendship
+-- never auto-restores on unblock. Confirmed Meetings and
+-- payment/refund obligations are not cascade targets and stay
+-- independent of the block.
 
 -- ----------------------------------------------------------------
 -- Q31/Q40 schema: current period start + end reason.
@@ -651,6 +666,54 @@ begin
     and f.account_low = least(p_actor, p_target)
     and f.account_high = greatest(p_actor, p_target);
 end $$;
+
+-- OD-A12 shared core: inserting a block row ends the pair's
+-- Friendship and deletes its contact-consent rows, whichever
+-- entry point created the block (safety_block, friendship_block,
+-- meeting_block_counterpart, or a future surface). Callers hold
+-- the pair guards before inserting, so the Friendship row lock
+-- taken here keeps the guards -> Friendship order chat send uses.
+-- The explicit cascade calls in relationship_block_apply and the
+-- replay heals stay as idempotent no-ops on top of this.
+create function reel_private.formation_block_relationship_cascade()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  perform reel_private.relationship_block_cascade(
+    new.blocker, new.blocked);
+  return new;
+end $$;
+
+drop trigger if exists formation_block_relationship_cascade
+  on reel_private.formation_block;
+create trigger formation_block_relationship_cascade
+after insert on reel_private.formation_block
+for each row execute function
+  reel_private.formation_block_relationship_cascade();
+
+-- OD-A12 backfill: pairs blocked before .047 through safety_block
+-- can still hold an active Friendship (and consent rows) behind
+-- the pair-block gates. End them now so unblocking later cannot
+-- revive the relationship or its chat.
+update reel_private.friendship f
+set status = 'ended', ended_at = clock_timestamp(),
+    ended_by = (
+      select b.blocker from reel_private.formation_block b
+      where least(b.blocker, b.blocked) = f.account_low
+        and greatest(b.blocker, b.blocked) = f.account_high
+      order by b.blocker limit 1),
+    ended_reason = 'blocked'
+where f.status = 'active'
+  and exists (
+    select 1 from reel_private.formation_block b
+    where least(b.blocker, b.blocked) = f.account_low
+      and greatest(b.blocker, b.blocked) = f.account_high);
+delete from reel_private.contact_exchange_consent c
+using reel_private.friendship f
+where c.friendship_id = f.id
+  and exists (
+    select 1 from reel_private.formation_block b
+    where least(b.blocker, b.blocked) = f.account_low
+      and greatest(b.blocker, b.blocked) = f.account_high);
 
 -- Q31/Q40 expiry RPC. Same contract shape as
 -- account_restriction_expire_due (.042): service role only,

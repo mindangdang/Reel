@@ -242,12 +242,13 @@ upgrade-sprint4-b3`는 .040의 기존 신고 행 보존과 기본 비활성 권�
 
 ## P7 W1 Owner Decision 도메인 종결 (.047)
 
-2027-01-01 Owner 확정 Q10/Q27/Q29/Q30/Q31/Q40을 forward migration `.047`로 구현한다. 기존 병합 migration은 수정하지 않는다.
+2027-01-01 Owner 확정 Q10/Q27/Q29/Q30/Q31/Q40과 OD-A12를 forward migration `.047`로 구현한다. 기존 병합 migration은 수정하지 않는다.
 
 - **Q10 제한 계정 Plan 출구** — 제한 계정은 본인 기존 Plan의 `plan_pause`/`plan_close`만 허용된다(기존 신청 cascade·확정 Meeting/재만남 취소·환불·정산 권리 보존). create/update/publish/approve와 재공개(reactivate 경로 없음)는 신규 형성 차단이 유지되고, underage/deletion_pending 등 다른 계정 상태의 거부 계약은 바뀌지 않는다. Q6~Q9 현행 계약은 회귀 테스트로 추인한다.
 - **Q27 C 연락처 교환 제외** — 가입 인증 전화번호·외부 연락처는 자동 공개되지 않고 회원 검색 서버 표면은 없다. `friendship_contact_consent`는 존재 은닉·sender gate 뒤 항상 `PT409 INVALID_STATE`로 거부한다. `friendship_dto`/`friendship_chat_list`의 `contactExchange`는 구 클라이언트 디코딩 호환을 위해 상수 `{myConsent:false, mutualConsent:false}`로 유지하고, 클라이언트 제거 후 별도 변경에서 키와 EXECUTE 권한을 제거한다. 기존 `contact_exchange_consent` 행과 mutation receipt는 삭제·활성화하지 않고 비활성 상태로 보존한다(관계 종료 시 기존 삭제 계약 유지). 실제 개인정보 파기는 W3 보존 처리 승인 후 별도로 활성화한다. Friendship 채팅·신고·차단·관계 종료는 정상 유지된다.
 - **Q29/Q30 호감 철회·애프터** — 호감 철회는 상호 호감을 해제하고 같은 Meeting·같은 쌍의 미확정 애프터를 `withdrawn`으로 종료한다. 기한 내 재표시는 허용되나 `invalidated`(부재 확정) 호감은 부활하지 않는다. 애프터 수락은 잠금 후 현재 자격(취소되지 않은 Meeting, 상호 호감 유지, 기한)을 재검증하고, 이미 accepted된 Friendship은 철회로 자동 종료되지 않는다. 동일 Meeting·동일 쌍 재신청 금지와 종료 후 7일 기한은 유지된다.
 - **Q31 B/Q40 A Friendship 비활성 만료** — 마지막 정상 개인 채팅 메시지 발송 시각, 메시지가 없으면 현재 관계 성립 시각(`current_period_started_at`)부터 90일 경과 시 종료한다. 화면 방문·단순 조회는 활동이 아니다. 재연결 시 성립 시각이 갱신되어 과거 관계 메시지가 새 관계 수명에 반영되지 않는다. lifecycle Worker가 backlog 단계 전에 service role로 `friendship_expire_due(p_limit=20)`를 `friendship_expiry` 단계로 호출한다(단계 실패 격리, heartbeat `{expired}` 집계만 기록). 종료 시 채팅 전송이 차단되고 연락처 동의 행이 제거되며 `ended_reason='inactivity'`가 기록된다. 물리 삭제는 W3 retention과 분리해 구현하지 않는다. backlog `friendshipExpiry` 영역은 `available:true`와 실제 waiting/overdue 값을 제공한다.
+- **OD-A12 차단 시 Friendship 종료 (모든 진입점)** — `safety_block`(팀원/프로필 진입점), `friendship_block`, `meeting_block_counterpart` 모두 동일한 정책을 적용한다. 차단 행 삽입 자체에 `formation_block_relationship_cascade` 트리거로 cascade를 걸어 진입점이 늘어도 누락되지 않으며, .047 이전에 `safety_block`으로 차단됐으나 Friendship이 살아 있던 쌍은 migration backfill로 종료한다. 종료 시 개인 채팅 접근·송수신이 차단되고 연락처 동의 행이 제거되며 `ended_reason='blocked'`가 기록된다. 차단 해제 후 Friendship·채팅·동의는 자동 복원되지 않는다. 기존 확정 Meeting과 결제·환불 의무는 차단과 독립적으로 유지된다.
 
 **PR #156 반영 계약** — 연락처 교환 카드·동의 버튼·관련 카피 제거, 회원 검색/소셜 ID 입력 UI 제거(서버 표면 없음), 호감 철회/재표시를 애프터 상태와 독립적으로 노출(철회 시 미확정 애프터 종료·accepted Friendship 유지 안내), 제한 계정 탭에 내 계획 pause/close 출구 제공. DTO `contactExchange` 키 제거는 클라이언트 제거 이후 순서로 진행한다.
 

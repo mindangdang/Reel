@@ -10,7 +10,8 @@
 // P7 W1 (.047): Q27 C contact consent disabled (constant
 // false/false projection, legacy rows inert), Q29/Q30
 // interest-withdraw terminates pending after / accept
-// revalidates, Q31/Q40 90-day inactivity expiry. Red Team
+// revalidates, Q31/Q40 90-day inactivity expiry, OD-A12
+// every block entry point ends the Friendship. Red Team
 // P1 regressions: expire_due limit starvation, restricted/
 // revoked requester accept revalidation, active re-accept
 // period reset.
@@ -629,6 +630,107 @@ check('meeting_block_counterpart by slot, no friendship yet', () => {
   assert.match(callError(B.home.a,
     `public.meeting_block_counterpart(${uuid(B.appId)}, 'c', ${uuid(randomUUID())})`),
     /PT422:VALIDATION_FAILED/);
+});
+
+// --- OD-A12 (.047): every block entry point ends Friendship ---
+// friendship_block is covered above; safety_block (teammate
+// entry) and meeting_block_counterpart with an existing
+// Friendship must apply the identical policy: Friendship
+// ended, chat access/send blocked, consent rows deleted, no
+// auto-restore on unblock, confirmed Meeting and paid
+// obligations untouched.
+const friendshipRow = fid => scalar(
+  `select status || '|' || coalesce(ended_reason, '-')
+   from reel_private.friendship where id = ${uuid(fid)}`);
+const consentRows = fid => scalar(
+  `select count(*) from reel_private.contact_exchange_consent
+   where friendship_id = ${uuid(fid)}`);
+const seedConsent = (fid, x, y) => sql(
+  `insert into reel_private.contact_exchange_consent(
+     friendship_id, account_id)
+   values (${uuid(fid)}, ${uuid(x.id)}),
+          (${uuid(fid)}, ${uuid(y.id)})`);
+
+check('OD-A12 safety_block ends friendship, unblock never revives', () => {
+  const S = confirmedMeeting();
+  attended(S.appId, S.home.a, S.away.b);
+  const fid = makeFriendship(S.appId, S.home.a, 'b', S.away.b, 'a');
+  mCall(S.home.a, 'friendship_chat_send',
+    `${uuid(fid)}, '차단 전 메시지', ${uuid(randomUUID())}`);
+  seedConsent(fid, S.home.a, S.away.b);
+  // safety_block is relation-authorized for an active Team
+  // pair; the Friendship pair later forming a Team is the
+  // reachable shape (fixture team, as makeTeam seeds).
+  makeTeam(S.home.a, S.away.b);
+  const blocked = mCall(S.home.a, 'safety_block',
+    `${uuid(S.away.b.id)}, ${uuid(randomUUID())}`);
+  assert.equal(blocked.block.state, 'blocked');
+  assert.equal(friendshipRow(fid), 'ended|blocked');
+  assert.equal(consentRows(fid), '0');
+  // Chat access/send blocked both ways while blocked.
+  assert.equal(mCall(S.away.b, 'friendship_chat_list',
+    `${uuid(fid)}, 10`).messages.length, 0);
+  assert.match(callError(S.away.b,
+    `public.friendship_chat_send(${uuid(fid)}, '보이나요?', ${uuid(randomUUID())})`),
+    /PT409:CHAT_NOT_OPEN/);
+  assert.match(callError(S.home.a,
+    `public.friendship_detail(${uuid(fid)})`),
+    /PT404:RESOURCE_NOT_FOUND/);
+  // Confirmed appointment and payment duties are independent.
+  assert.equal(internalStatus(S.appId), 'confirmed');
+  assert.equal(obligationState(S.appId, S.home.a.id), 'paid');
+  assert.equal(refundCount(S.appId), '0');
+  // Unblock never auto-restores Friendship, chat or consent.
+  mCall(S.home.a, 'safety_unblock',
+    `${uuid(S.away.b.id)}, ${uuid(randomUUID())}`);
+  assert.equal(friendshipRow(fid), 'ended|blocked');
+  assert.equal(consentRows(fid), '0');
+  const after = mCall(S.home.a, 'friendship_list', '50');
+  assert.equal(after.friendships.length, 1);
+  assert.equal(after.friendships[0].status, 'ended');
+  assert.match(callError(S.home.a,
+    `public.friendship_chat_send(${uuid(fid)}, '다시 시작해요', ${uuid(randomUUID())})`),
+    /PT409:CHAT_NOT_OPEN/);
+  assert.equal(internalStatus(S.appId), 'confirmed');
+});
+
+check('OD-A12 meeting_block_counterpart ends existing friendship', () => {
+  const T = confirmedMeeting();
+  attended(T.appId, T.home.a, T.away.b);
+  const fid = makeFriendship(T.appId, T.home.a, 'b', T.away.b, 'a');
+  seedConsent(fid, T.home.a, T.away.b);
+  const blocked = mCall(T.home.a, 'meeting_block_counterpart',
+    `${uuid(T.appId)}, 'b', ${uuid(randomUUID())}`);
+  assert.equal(blocked.blocked, true);
+  assert.equal(friendshipRow(fid), 'ended|blocked');
+  assert.equal(consentRows(fid), '0');
+  assert.match(callError(T.away.b,
+    `public.friendship_chat_send(${uuid(fid)}, '보이나요?', ${uuid(randomUUID())})`),
+    /PT409:CHAT_NOT_OPEN/);
+  assert.equal(internalStatus(T.appId), 'confirmed');
+  assert.equal(obligationState(T.appId, T.away.b.id), 'paid');
+  assert.equal(refundCount(T.appId), '0');
+  mCall(T.home.a, 'safety_unblock',
+    `${uuid(T.away.b.id)}, ${uuid(randomUUID())}`);
+  assert.equal(friendshipRow(fid), 'ended|blocked');
+  assert.match(callError(T.home.a,
+    `public.friendship_chat_send(${uuid(fid)}, '다시 시작해요', ${uuid(randomUUID())})`),
+    /PT409:CHAT_NOT_OPEN/);
+});
+
+check('OD-A12 formation_block insert cascades (shared core)', () => {
+  // The cascade hangs off the block row itself, so an entry
+  // point that only inserts the row cannot skip Friendship
+  // termination (direct-insert fixture boundary).
+  const U = confirmedMeeting();
+  attended(U.appId, U.home.a, U.away.b);
+  const fid = makeFriendship(U.appId, U.home.a, 'b', U.away.b, 'a');
+  seedConsent(fid, U.home.a, U.away.b);
+  sql(`insert into reel_private.formation_block(blocker, blocked)
+       values (${uuid(U.away.b.id)}, ${uuid(U.home.a.id)})`);
+  assert.equal(friendshipRow(fid), 'ended|blocked');
+  assert.equal(consentRows(fid), '0');
+  assert.equal(internalStatus(U.appId), 'confirmed');
 });
 
 // --- .030 receipt-replay reauthorization --------------------
