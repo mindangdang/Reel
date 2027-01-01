@@ -1371,7 +1371,11 @@ alter table reel_private.fault_proposal
 create or replace function reel_private.prevent_duplicate_review()
 returns trigger language plpgsql set search_path = '' as $$
 begin
-  -- Initial operator verdict plus at most one re-determination (Q25).
+  -- Common cap for every writer: the initial operator verdict
+  -- plus at most one re-determination (Q25). Which of the two a
+  -- call may write is each entry point's own contract:
+  -- meeting_settlement_review allows only the first,
+  -- meeting_settlement_redetermine only the second.
   if (select count(*) from reel_private.attendance_adjudication
        where meeting_id = new.meeting_id
          and account_id = new.account_id
@@ -1381,6 +1385,163 @@ begin
   return new;
 end;
 $$;
+
+-- The initial-verdict writer (.034 body, moved to reel_private in
+-- .038) gains the once-only guard the relaxed trigger no longer
+-- provides on its own: a fault verdict leaves the obligation and
+-- case held, so without this check a duplicate initial call would
+-- write the second operator verdict that Q25 reserves for the
+-- two-person re-determination path. Everything else is unchanged.
+create or replace function reel_private.meeting_settlement_review(
+  p_application_id uuid, p_account_id uuid, p_verdict text
+) returns jsonb language plpgsql volatile security definer
+set search_path = '' as $$
+declare v_meeting reel_private.meeting%rowtype;
+declare v_case reel_private.settlement_case%rowtype;
+declare v_latest reel_private.attendance_adjudication%rowtype;
+declare v_obligation reel_private.payment_obligation%rowtype;
+declare v_case_found boolean;
+declare v_now timestamptz;
+begin
+  if p_application_id is null or p_account_id is null
+     or p_verdict is null
+     or p_verdict not in ('attended', 'absent_excused',
+                          'absent_fault') then
+    raise sqlstate 'PT422' using message = 'VALIDATION_FAILED';
+  end if;
+  v_meeting := reel_private.meeting_anchor_lock(p_application_id);
+  if not exists (select 1
+      from reel_private.meeting_participant mp
+      where mp.meeting_id = v_meeting.id
+        and mp.account_id = p_account_id) then
+    raise sqlstate 'PT404' using message = 'RESOURCE_NOT_FOUND';
+  end if;
+  -- The initial operator verdict is once per participant. Q25
+  -- re-determination has its own two-person path
+  -- (review_redetermination_case); this entry point must never
+  -- act as a second verdict. The anchor lock above serializes
+  -- both paths per meeting, and the prevent_duplicate_review
+  -- trigger remains the common cap on total operator verdicts.
+  if exists (select from reel_private.attendance_adjudication
+      where meeting_id = v_meeting.id
+        and account_id = p_account_id
+        and basis = 'operator_review') then
+    raise sqlstate 'PT409' using message = 'STATE_CONFLICT';
+  end if;
+  -- Only a held obligation in an open case can receive an operator verdict.
+  -- A paid attendee must never acquire a forfeit record after refund.
+  if not exists (
+    select 1 from reel_private.settlement_case c
+    join reel_private.payment_obligation o
+      on o.application_reservation_id = c.application_reservation_id
+    where c.application_reservation_id = v_meeting.application_reservation_id
+      and c.status = 'held_external_review' and o.account_id = p_account_id
+      and o.status = 'held'
+  ) then
+    raise sqlstate 'PT409' using message = 'INVALID_STATE';
+  end if;
+  v_now := clock_timestamp();
+  select * into v_latest
+  from reel_private.attendance_adjudication
+  where meeting_id = v_meeting.id and account_id = p_account_id
+  order by version desc limit 1 for update;
+  insert into reel_private.attendance_adjudication(
+      meeting_id, account_id, version, status, basis,
+      provisional, notified_at)
+    values (v_meeting.id, p_account_id,
+            coalesce(v_latest.version, 0) + 1, p_verdict,
+            'operator_review', false, v_now)
+    returning * into v_latest;
+  if p_verdict = 'attended' then
+    update reel_private.meeting_participant
+      set attended_at = coalesce(attended_at, v_now)
+    where meeting_id = v_meeting.id
+      and account_id = p_account_id;
+  end if;
+  select * into v_obligation
+  from reel_private.payment_obligation
+  where application_reservation_id
+          = v_meeting.application_reservation_id
+    and account_id = p_account_id
+  for update;
+  if v_obligation.id is not null
+     and v_obligation.status in ('paid', 'held') then
+    if p_verdict in ('attended', 'absent_excused') then
+      perform reel_private.payment_create_refund(
+        v_obligation, 'attendance_refund');
+    else
+      update reel_private.payment_obligation
+        set status = 'held',
+            held_reason = 'attendance_adjudication',
+            revision = revision + 1, updated_at = v_now
+      where id = v_obligation.id;
+    end if;
+  end if;
+  select * into v_case from reel_private.settlement_case
+    where application_reservation_id
+            = v_meeting.application_reservation_id
+    for update;
+  v_case_found := found;
+  if p_verdict = 'absent_fault' then
+    -- Interest from/to a finally-absent person is void
+    -- (P0-B 06 section 3.3); friendships are not auto-deleted.
+    update reel_private.meeting_interest
+      set status = 'invalidated'
+    where meeting_id = v_meeting.id and status = 'sent'
+      and (sender_id = p_account_id
+           or recipient_id = p_account_id);
+  end if;
+  if v_case_found then
+    update reel_private.settlement_case set
+      status = case
+        when exists (select 1
+            from reel_private.payment_obligation o
+            where o.application_reservation_id
+                    = v_meeting.application_reservation_id
+              and o.status = 'held')
+          then 'held_external_review'
+        else 'closed' end,
+      fault_account_id = case
+        when p_verdict = 'absent_fault' then p_account_id
+        else fault_account_id end,
+      victim_distribution = case
+        when p_verdict = 'absent_fault'
+          then 'equal_split_victim_team'
+        else victim_distribution end,
+      victim_team_id = case
+        when p_verdict = 'absent_fault' then (
+          select distinct mp.team_id
+          from reel_private.meeting_participant mp
+          where mp.meeting_id = v_meeting.id
+            and mp.team_id <> (
+              select team_id
+              from reel_private.meeting_participant
+              where meeting_id = v_meeting.id
+                and account_id = p_account_id))
+        else victim_team_id end,
+      updated_at = v_now
+    where id = v_case.id
+    returning * into v_case;
+    perform reel_private.record_settlement_refunds(v_case.id);
+    if p_verdict = 'absent_fault' then
+      insert into reel_private.settlement_line(
+          settlement_case_id, account_id, obligation_id,
+          kind, adjudication_version)
+        select v_case.id, p_account_id, v_obligation.id,
+               'forfeit_record', v_latest.version
+        where v_obligation.id is not null
+        on conflict (settlement_case_id, account_id, kind,
+                     adjudication_version) do nothing;
+    end if;
+  end if;
+  return jsonb_build_object('data', jsonb_build_object(
+    'applicationId', v_meeting.application_id,
+    'reunionProposalId', v_meeting.reunion_proposal_id,
+    'verdict', p_verdict,
+    'adjudicationVersion', v_latest.version,
+    'settlementStatus', v_case.status,
+    'victimDistribution', v_case.victim_distribution));
+end $$;
 
 create function reel_private.reject_adjudication_change()
 returns trigger language plpgsql set search_path = '' as $$
@@ -1571,7 +1732,8 @@ $$;
 
 -- Two-person re-determination review: every direction proposes
 -- first; a different settlement reviewer confirms the exact verdict
--- and grounds. The initial-verdict path above is unchanged.
+-- and grounds. The initial-verdict path keeps its own
+-- once-only guard above and cannot write this second verdict.
 create function reel_private.review_redetermination_case(
   s reel_private.settlement_case, actor reel_private.operator_role,
   participant uuid, p_verdict text, p_grounds text
