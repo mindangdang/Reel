@@ -112,6 +112,17 @@ async function tick() {
       }
       return {expired};
     }],
+    // Friendship inactivity expiry (Q31/Q40, .047): same shape as
+    // the restriction expiry stage; runs before backlog so the
+    // reported areas reflect this tick's expirations.
+    ['friendship_expiry', async () => {
+      const {expired} = await rpc('friendship_expire_due',
+        {p_limit: limit});
+      if (!Number.isInteger(expired) || expired < 0 || expired > limit) {
+        throw new Error('INVALID_EXPIRY_RESULT');
+      }
+      return {expired};
+    }],
     ['backlog', async () => {
       const {reservations, meetings, groups, reunionMeetings, refunds,
         unknownRefunds, failedRefunds, overdueReviews}

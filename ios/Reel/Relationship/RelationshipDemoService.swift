@@ -9,7 +9,7 @@ import Foundation
 // there. Fixture transitions decide no policy: they only
 // make every screen state reachable (received interest with
 // the sender shown, mutual interest, After request/accept,
-// Friendship, direct chat, contact consent, end, block).
+// Friendship, direct chat, end, block).
 
 actor DemoRelationshipService: RelationshipService {
     private var interestRows: [UUID: [MeetingInterest]] = [:]
@@ -101,6 +101,16 @@ actor DemoRelationshipService: RelationshipService {
         }
         interestRows[applicationId] = rows
         recomputeMutual(applicationId)
+        // Q29 mirror: withdrawal ends a pending after request
+        // for the same counterpart; accepted rows stay.
+        if var afters = afterRows[applicationId] {
+            for index in afters.indices
+            where afters[index].status.isPending
+                && afters[index].counterpartSlot == recipientSlot {
+                afters[index].status = .withdrawn
+            }
+            afterRows[applicationId] = afters
+        }
         return InterestResult(
             interestId: nil,
             recipientRef: "opponent_\(recipientSlot)",
@@ -158,8 +168,6 @@ actor DemoRelationshipService: RelationshipService {
                 status: .active,
                 sourceApplicationId: applicationId,
                 createdAt: Date(), endedAt: nil,
-                contactExchange: ContactExchangeState(
-                    myConsent: false, mutualConsent: false),
                 lastMessage: nil)
             friendshipRows.append(summary)
             friendshipId = summary.id
@@ -184,8 +192,7 @@ actor DemoRelationshipService: RelationshipService {
         let row = try await friendship(id: friendshipId)
         return FriendshipChat(
             messages: chatRows[friendshipId] ?? [],
-            status: row.status,
-            contactExchange: row.contactExchange)
+            status: row.status)
     }
 
     func sendDirectChat(friendshipId: UUID, body: String,
@@ -206,22 +213,6 @@ actor DemoRelationshipService: RelationshipService {
         return message
     }
 
-    func consentContactExchange(
-        friendshipId: UUID,
-        idempotencyKey: UUID
-    ) async throws -> ContactExchangeState {
-        guard let index = friendshipRows.firstIndex(where: {
-            $0.id == friendshipId
-        }), friendshipRows[index].isActive else {
-            throw FormationFailure.invalidState
-        }
-        // Fixture: the counterpart already consented, so my
-        // consent completes mutual consent (state only; no
-        // contact value is ever shown).
-        friendshipRows[index].contactExchange = ContactExchangeState(
-            myConsent: true, mutualConsent: true)
-        return friendshipRows[index].contactExchange
-    }
 
     func endFriendship(friendshipId: UUID,
                        idempotencyKey: UUID) async throws -> FriendshipStatus {
@@ -230,8 +221,6 @@ actor DemoRelationshipService: RelationshipService {
         }) else { throw FormationFailure.unavailable }
         friendshipRows[index].status = .ended
         friendshipRows[index].endedAt = Date()
-        friendshipRows[index].contactExchange = ContactExchangeState(
-            myConsent: false, mutualConsent: false)
         return .ended
     }
 

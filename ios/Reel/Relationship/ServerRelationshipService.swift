@@ -5,7 +5,7 @@ import Foundation
 //
 // - meeting_interest_send/withdraw/list,
 //   meeting_after_request/decide/list,
-//   friendship_chat_send/list, friendship_contact_consent,
+//   friendship_chat_send/list,
 //   friendship_end, meeting_report are .025 (PR #131).
 //   People are addressed by opponent slot ("a"/"b") and
 //   projected back as refs (opponent_a/opponent_b); the
@@ -83,10 +83,6 @@ struct ServerRelationshipService: RelationshipService {
         let friendshipId: UUID?
     }
 
-    private struct ContactExchangeDTO: Decodable {
-        let myConsent: Bool
-        let mutualConsent: Bool
-    }
     private struct DirectMessageDTO: Decodable {
         let messageId: UUID
         let senderRef: String
@@ -102,7 +98,6 @@ struct ServerRelationshipService: RelationshipService {
         let sourceApplicationId: UUID?
         let createdAt: Date
         let endedAt: Date?
-        let contactExchange: ContactExchangeDTO
         let lastMessage: DirectMessageDTO?
     }
     private struct FriendshipListDTO: Decodable {
@@ -114,17 +109,9 @@ struct ServerRelationshipService: RelationshipService {
     private struct DirectChatListDTO: Decodable {
         let messages: [DirectMessageDTO]
         let status: String
-        // Absent on the blocked-pair empty projection (.025
-        // returns only messages + status there).
-        let contactExchange: ContactExchangeDTO?
     }
     private struct DirectChatSendDTO: Decodable {
         let message: DirectMessageDTO
-    }
-    private struct ContactConsentDTO: Decodable {
-        let friendshipId: UUID
-        let myConsent: Bool
-        let mutualConsent: Bool
     }
     private struct FriendshipEndDTO: Decodable {
         let friendshipId: UUID
@@ -226,9 +213,6 @@ struct ServerRelationshipService: RelationshipService {
             sourceApplicationId: dto.sourceApplicationId,
             createdAt: dto.createdAt,
             endedAt: dto.endedAt,
-            contactExchange: ContactExchangeState(
-                myConsent: dto.contactExchange.myConsent,
-                mutualConsent: dto.contactExchange.mutualConsent),
             lastMessage: dto.lastMessage.map { message($0) })
     }
 
@@ -361,11 +345,7 @@ struct ServerRelationshipService: RelationshipService {
             DirectChatListDTO.self)
         return FriendshipChat(
             messages: dto.messages.map { message($0) },
-            status: FriendshipStatus(rawValue: dto.status),
-            contactExchange: ContactExchangeState(
-                myConsent: dto.contactExchange?.myConsent ?? false,
-                mutualConsent: dto.contactExchange?.mutualConsent
-                    ?? false))
+            status: FriendshipStatus(rawValue: dto.status))
     }
 
     func sendDirectChat(friendshipId: UUID, body: String,
@@ -378,18 +358,6 @@ struct ServerRelationshipService: RelationshipService {
         return message(dto.message)
     }
 
-    func consentContactExchange(
-        friendshipId: UUID,
-        idempotencyKey: UUID
-    ) async throws -> ContactExchangeState {
-        let dto = try await api.meetingMutate(
-            "friendship_contact_consent",
-            FriendshipIdBody(p_friendship_id: id(friendshipId)),
-            key: idempotencyKey, ContactConsentDTO.self)
-        return ContactExchangeState(
-            myConsent: dto.myConsent,
-            mutualConsent: dto.mutualConsent)
-    }
 
     func endFriendship(friendshipId: UUID,
                        idempotencyKey: UUID) async throws -> FriendshipStatus {

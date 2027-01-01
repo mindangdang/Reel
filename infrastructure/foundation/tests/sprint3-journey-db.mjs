@@ -2,7 +2,8 @@
 // + .029 on one stack): confirmed meeting -> venue ->
 // question/daily-share media -> attendance -> Interest
 // (window enforced) -> mutual -> After -> Friendship ->
-// direct chat -> contact consent (values hidden) -> Group
+// direct chat -> contact consent (values hidden; disabled
+// by Q27 C in .047, still live in the .031 upgrade seed) -> Group
 // retention all-consent -> reunion waiver confirmed with
 // zero fake payment rows; plus Friendship/Group
 // independence and block/restriction safety cascades.
@@ -612,23 +613,47 @@ check('journey: interest window enforced, mutual, after, friendship', () => {
       && e.destinationKind === 'after'));
 });
 
-check('journey: direct chat and contact consent, values hidden', () => {
+check(historical
+  ? 'journey: direct chat and contact consent, values hidden (.031 seed)'
+  : 'journey: direct chat; contact consent disabled (Q27 C)', () => {
   mCall(M.home.a, 'friendship_chat_send',
     `${uuid(friendshipId)}, '오늘 즐거웠어요', ${uuid(randomUUID())}`);
   const chat = mCall(M.away.b, 'friendship_chat_list',
     `${uuid(friendshipId)}, 10`);
   assert.equal(chat.messages.length, 1);
-  assert.equal(chat.contactExchange.mutualConsent, false);
-  const c1 = mCall(M.home.a, 'friendship_contact_consent',
-    `${uuid(friendshipId)}, ${uuid(randomUUID())}`);
-  assert.equal(c1.mutualConsent, false);
-  const c2 = mCall(M.away.b, 'friendship_contact_consent',
-    `${uuid(friendshipId)}, ${uuid(randomUUID())}`);
-  assert.equal(c2.mutualConsent, true);
-  // Consent state only: no contact value anywhere in DTOs.
+  assert.deepEqual(chat.contactExchange,
+    {myConsent: false, mutualConsent: false});
+  if (historical) {
+    // The upgrade-sprint35 seed runs this journey on the .031
+    // schema before migrating up, where contact consent is
+    // still the live contract: two consents flip mutualConsent
+    // to true and the rows carry across the upgrade as legacy
+    // inert rows. Asserting the .047 refusal here would test
+    // a schema that does not exist yet.
+    const c1 = mCall(M.home.a, 'friendship_contact_consent',
+      `${uuid(friendshipId)}, ${uuid(randomUUID())}`);
+    assert.equal(c1.mutualConsent, false);
+    const c2 = mCall(M.away.b, 'friendship_contact_consent',
+      `${uuid(friendshipId)}, ${uuid(randomUUID())}`);
+    assert.equal(c2.mutualConsent, true);
+  } else {
+    // Q27 C (.047): consent creation is refused for both
+    // parties; the projection stays constant false/false.
+    // (Was: two consents flipped mutualConsent to true.)
+    assert.match(callError(M.home.a,
+      `public.friendship_contact_consent(${uuid(friendshipId)}, ${uuid(randomUUID())})`),
+      /PT409:INVALID_STATE/);
+    assert.match(callError(M.away.b,
+      `public.friendship_contact_consent(${uuid(friendshipId)}, ${uuid(randomUUID())})`),
+      /PT409:INVALID_STATE/);
+  }
+  // No contact value anywhere in DTOs.
   const detail = mCall(M.home.a, 'friendship_detail',
     uuid(friendshipId));
-  const blob = JSON.stringify([chat, c1, c2, detail]);
+  assert.deepEqual(detail.friendship.contactExchange, historical
+    ? {myConsent: true, mutualConsent: true}
+    : {myConsent: false, mutualConsent: false});
+  const blob = JSON.stringify([chat, detail]);
   assert.ok(!/phone|kakao|instagram|email|contactValue/i.test(blob),
     'contact values must stay hidden');
   assert.ok(!blob.includes(M.away.b.id));

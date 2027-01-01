@@ -6,7 +6,7 @@ import Observation
 //
 // Same discipline as MeetingFlowStore/PlanFlowStore:
 // - server projection is authoritative; no optimistic
-//   interest/after/friendship/chat/consent success, and
+//   interest/after/friendship/chat success, and
 //   mutual interest is never presented as an accepted
 //   After or a Friendship
 // - every mutation goes through the shared journal runner
@@ -51,9 +51,6 @@ final class RelationshipFlowStore {
         }
         static func sendDirectChat(_ friendshipId: UUID) -> String {
             "friendship_chat_send:\(friendshipId.uuidString)"
-        }
-        static func consentContact(_ friendshipId: UUID) -> String {
-            "friendship_contact_consent:\(friendshipId.uuidString)"
         }
         static func endFriendship(_ friendshipId: UUID) -> String {
             "friendship_end:\(friendshipId.uuidString)"
@@ -519,24 +516,6 @@ final class RelationshipFlowStore {
         return message
     }
 
-    /// Consent state only: even mutual consent reveals no
-    /// contact value until that policy is approved.
-    @discardableResult
-    func consentContactExchange(
-        friendshipId: UUID
-    ) async throws -> ContactExchangeState {
-        let result = try await run(
-            slot: Slot.consentContact(friendshipId),
-            payload: IdPayload(
-                friendshipId: friendshipId.uuidString)
-        ) { service, key in
-            try await service.consentContactExchange(
-                friendshipId: friendshipId, idempotencyKey: key)
-        }
-        await refreshFriendship(id: friendshipId)
-        await refreshDirectChat(id: friendshipId)
-        return result
-    }
 
     @discardableResult
     func endFriendship(

@@ -3,14 +3,13 @@ import Foundation
 // Sprint 3 S3-B client boundary: individual relationship
 // formation after a Meeting -- Interest (호감), After
 // request/accept, Friendship list/detail, personal (direct)
-// chat, contact-exchange mutual consent, Friendship
-// termination, and block/report linkage.
+// chat, Friendship termination, and block/report linkage.
 //
 // Contract status (main af3a2505, .025 PR #131 + .027):
 // - meeting_interest_send/withdraw/list,
 //   meeting_after_request/decide/list,
-//   friendship_chat_send/list, friendship_contact_consent,
-//   friendship_end and meeting_report are the landed .025
+//   friendship_chat_send/list, friendship_end and
+//   meeting_report are the landed .025
 //   contract. Interest opens at
 //   max(sender_attended_at, recipient_attended_at) + 30m and
 //   closes at meeting end + 7d (OD-B5); the recipient sees
@@ -21,10 +20,10 @@ import Foundation
 //   meeting_block_counterpart are .027 (this package): .025
 //   had no Friendship query surface and no block path that
 //   avoids exposing the counterpart accountId.
-// - Contact exchange is consent state only. Real contact
-//   values are never stored or projected and stay
-//   fail-closed until the contact-value policy is approved;
-//   mutual consent therefore reveals nothing in this UI yet.
+// - Contact exchange is excluded (Q27 C, .047): no contact
+//   value is stored or projected and the consent RPC refuses
+//   new consent server-side. The constant contactExchange DTO
+//   key is ignored by this client.
 // - People are addressed only by opaque opponent slot
 //   ("a"/"b") / ref (opponent_a/opponent_b/me/friend) plus
 //   nickname. accountId never reaches this layer.
@@ -172,12 +171,6 @@ enum FriendshipStatus: FormationStateEnum {
     }
 }
 
-/// Consent state only; no contact value exists in any DTO.
-struct ContactExchangeState: Equatable, Sendable {
-    var myConsent: Bool
-    var mutualConsent: Bool
-}
-
 struct DirectChatMessage: Identifiable, Equatable, Sendable {
     let id: UUID
     var isMine: Bool
@@ -199,7 +192,6 @@ struct FriendshipSummary: Identifiable, Equatable, Sendable {
     var sourceApplicationId: UUID?
     var createdAt: Date
     var endedAt: Date?
-    var contactExchange: ContactExchangeState
     var lastMessage: DirectChatMessage?
     var displayName: String { counterpartNickname ?? "친구" }
     var isActive: Bool { status == .active }
@@ -208,7 +200,6 @@ struct FriendshipSummary: Identifiable, Equatable, Sendable {
 struct FriendshipChat: Equatable, Sendable {
     var messages: [DirectChatMessage]
     var status: FriendshipStatus
-    var contactExchange: ContactExchangeState
     var canSend: Bool { status == .active }
 }
 
@@ -242,8 +233,6 @@ protocol RelationshipService: Sendable {
     func directChat(friendshipId: UUID) async throws -> FriendshipChat
     func sendDirectChat(friendshipId: UUID, body: String,
                         idempotencyKey: UUID) async throws -> DirectChatMessage
-    func consentContactExchange(friendshipId: UUID,
-                                idempotencyKey: UUID) async throws -> ContactExchangeState
     func endFriendship(friendshipId: UUID,
                        idempotencyKey: UUID) async throws -> FriendshipStatus
 
@@ -261,7 +250,7 @@ protocol RelationshipService: Sendable {
 
 /// Fail-closed implementation for contexts without a server
 /// session. Never fabricates interest, friendship, chat or
-/// consent state.
+/// state.
 struct UnconnectedRelationshipService: RelationshipService {
     private func fail<T>() throws -> T { throw FormationFailure.generic }
     func interests(applicationId: UUID) async throws -> [MeetingInterest] { try fail() }
@@ -274,7 +263,6 @@ struct UnconnectedRelationshipService: RelationshipService {
     func friendship(id: UUID) async throws -> FriendshipSummary { try fail() }
     func directChat(friendshipId: UUID) async throws -> FriendshipChat { try fail() }
     func sendDirectChat(friendshipId: UUID, body: String, idempotencyKey: UUID) async throws -> DirectChatMessage { try fail() }
-    func consentContactExchange(friendshipId: UUID, idempotencyKey: UUID) async throws -> ContactExchangeState { try fail() }
     func endFriendship(friendshipId: UUID, idempotencyKey: UUID) async throws -> FriendshipStatus { try fail() }
     func blockFriendship(friendshipId: UUID, idempotencyKey: UUID) async throws -> RelationshipBlockResult { try fail() }
     func blockMeetingCounterpart(applicationId: UUID, targetSlot: String, idempotencyKey: UUID) async throws -> RelationshipBlockResult { try fail() }

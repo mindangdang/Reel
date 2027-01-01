@@ -317,6 +317,19 @@ check('restricted account cannot write; list_mine is member-only', () => {
   const restrictedTeam = makeTeam(restricted, peer);
   assert.match(callError(restricted,
     createArgs(restrictedTeam, randomUUID())), /PT403/);
+  // Q10 (.047): exit-only pause/close of an existing Plan stay
+  // available to the restricted member. Cascade/refund and
+  // confirmed-Meeting behavior are meeting-db's contract.
+  const exitDraft = call(peer,
+    createArgs(restrictedTeam, randomUUID())).data;
+  call(peer, `public.plan_publish(${uuid(exitDraft.planId)},
+    ${uuid(exitDraft.version.versionId)}, ${uuid(randomUUID())})`);
+  assert.equal(call(restricted,
+    `public.plan_pause(${uuid(exitDraft.planId)}, ${uuid(randomUUID())})`)
+    .data.publishRequestedBy, null);
+  assert.equal(call(restricted,
+    `public.plan_close(${uuid(exitDraft.planId)}, ${uuid(randomUUID())})`)
+    .data.status, 'closed');
   const list = call(a, `public.plan_list_mine(${uuid(teamId)})`).data;
   assert.ok(list.plans.length >= 4);
   assert.ok(list.plans.every(entry => entry.teamId === teamId));
