@@ -82,11 +82,14 @@ struct ServerGroupService: GroupService {
         let paidAt: Date?
         let refundedAt: Date?
     }
-    /// No failureCode is projected for reunion intents (.034);
-    /// failure copy stays generic.
+    /// .048 projects the normalized failureCode and fixed
+    /// failureGuidance for reunion intents too; both null
+    /// unless the intent is a confirmed failure.
     private struct PaymentIntentSummaryDTO: Decodable {
         let intentId: UUID
         let status: String
+        let failureCode: String?
+        let failureGuidance: String?
     }
     private struct PaymentStatusDTO: Decodable {
         let proposalId: UUID
@@ -241,7 +244,9 @@ struct ServerGroupService: GroupService {
             myIntent: dto.myIntent.map {
                 ReunionPaymentIntent(
                     intentId: $0.intentId,
-                    status: PaymentIntentStatus(rawValue: $0.status))
+                    status: PaymentIntentStatus(rawValue: $0.status),
+                    failureCode: $0.failureCode,
+                    failureGuidance: $0.failureGuidance)
             })
     }
 

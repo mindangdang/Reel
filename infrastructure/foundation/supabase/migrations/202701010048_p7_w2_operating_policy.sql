@@ -888,7 +888,7 @@ begin
          and v_expected is not null and v_expected >= 1
          and v_decision in ('upheld', 'shortened', 'lifted')
          and ((v_decision = 'shortened')
-              = (v_new_level in ('hours_24', 'days_7', 'days_30')))
+              = coalesce(v_new_level in ('hours_24', 'days_7', 'days_30'), false))
          and v_reason is not null
          and char_length(v_reason) between 1 and 64
          and v_reason ~ '^[a-z]' and v_reason !~ '[^a-z0-9_]'

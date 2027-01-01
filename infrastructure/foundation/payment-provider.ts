@@ -30,6 +30,33 @@ export type ProviderPaymentStatus =
 export type ProviderRefundStatus =
   | 'succeeded' | 'failed' | 'unknown';
 
+// Q26/OD-A11 (.048): a confirmed payment failure carries only
+// one of these six meanings; the raw provider error never
+// reaches ingest or the user. Anything unrecognized or missing
+// on a confirmed failure becomes 'unknown_failure'. The
+// 'unknown' outcome status stays separate (failureCode null,
+// no re-payment prompt). Refund failures keep their separate
+// internal vocabulary (account_closed / permanent_failure /
+// provider_refund_failed) and are not folded into this union.
+export type PaymentFailureCode =
+  | 'provider_declined' | 'insufficient_funds'
+  | 'payment_expired' | 'authentication_failed'
+  | 'provider_unavailable' | 'unknown_failure';
+
+const PAYMENT_FAILURE_CODES: ReadonlySet<string> = new Set([
+  'provider_declined', 'insufficient_funds', 'payment_expired',
+  'authentication_failed', 'provider_unavailable',
+  'unknown_failure',
+]);
+
+export function normalizePaymentFailureCode(
+  code: string | null | undefined,
+): PaymentFailureCode {
+  return code != null && PAYMENT_FAILURE_CODES.has(code)
+    ? code as PaymentFailureCode
+    : 'unknown_failure';
+}
+
 export interface ProviderIntentResult {
   providerRef: string;
   status: 'created';
@@ -40,7 +67,7 @@ export interface ProviderPaymentResult {
   amountKrw: number;
   currency: string;
   approvedAt: string | null;
-  failureCode: string | null;
+  failureCode: PaymentFailureCode | null;
 }
 export interface ProviderRefundResult {
   providerRefundRef: string;
@@ -115,7 +142,8 @@ export async function lookupPaymentEvent(
       confirmed.failureCode !== charge.failureCode) return unknown;
   if (charge.status === 'failed') {
     return {...event, eventId: event.eventId + ':failed', eventType: 'payment.failed',
-      payload: {intentId, failureCode: charge.failureCode ?? 'provider_declined'}};
+      payload: {intentId,
+        failureCode: normalizePaymentFailureCode(charge.failureCode)}};
   }
   if (charge.status !== 'approved' || !charge.approvedAt ||
       !Number.isFinite(Date.parse(charge.approvedAt))) return unknown;
@@ -128,6 +156,8 @@ export async function lookupPaymentEvent(
 export type FakePaymentOutcome =
   | {kind: 'approve'; approvedAt?: string; amountKrw?: number;
      currency?: string}
+  // failureCode is the raw provider code as injected; every
+  // emitted result/event carries it normalized (Q26/OD-A11).
   | {kind: 'decline'; failureCode?: string}
   | {kind: 'unknown'};
 export type FakeRefundOutcome =
@@ -269,8 +299,8 @@ export class FakePaymentProvider implements PaymentProviderPort {
         amountKrw: charge.amountKrw,
         currency: charge.currency,
         approvedAt: null,
-        failureCode: charge.outcome.failureCode
-          ?? 'provider_declined',
+        failureCode: normalizePaymentFailureCode(
+          charge.outcome.failureCode),
       };
     }
     return {
@@ -434,8 +464,8 @@ export class FakePaymentProvider implements PaymentProviderPort {
         eventType: 'payment.failed',
         payload: {
           intentId: charge.intentId,
-          failureCode: charge.outcome.failureCode
-            ?? 'provider_declined',
+          failureCode: normalizePaymentFailureCode(
+            charge.outcome.failureCode),
         },
       };
     }

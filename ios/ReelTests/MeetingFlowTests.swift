@@ -408,6 +408,51 @@ final class ServerMeetingServiceTests: XCTestCase {
         XCTAssertNil(body["p_amount_krw"])
     }
 
+    func testPaymentFailureGuidanceDecoding() async throws {
+        // .048: a confirmed failure carries the normalized
+        // code plus fixed guidance; the unknown outcome
+        // carries neither and offers no new payment.
+        let cases: [(intent: String, guidance: String?,
+                     canPay: Bool)] = [
+            (#"{"status":"failed","failureCode":"insufficient_funds","failureGuidance":"결제 수단의 잔액을 확인해 주세요."}"#,
+             "결제 수단의 잔액을 확인해 주세요.", true),
+            (#"{"status":"unknown","failureCode":null,"failureGuidance":null}"#,
+             nil, false),
+            (#"{"status":"failed","failureCode":null,"failureGuidance":null}"#,
+             nil, true),
+        ]
+        for testCase in cases {
+            let recorder = MeetingRecordingTransport()
+            let applicationId = self.applicationId
+            let obligationId = self.obligationId
+            let intent = testCase.intent
+            recorder.handler = { _, _ in
+                (200, """
+                {"data":{"applicationId":"\(applicationId)",
+                "applicationStatus":"payment_pending",
+                "reservationState":"tentative",
+                "amountKrw":10000,"currency":"KRW",
+                "myObligation":{"obligationId":"\(obligationId)",
+                "status":"due","paidAt":null,"refundedAt":null},
+                "myIntent":\(intent),
+                "paidCount":2,"totalCount":4,
+                "paymentDeadline":"2026-12-27T18:00:00+09:00",
+                "confirmedAt":null,"graceUntil":null,
+                "fullRefundUntil":"2026-12-29T12:00:00+09:00",
+                "meetingStartsAt":"2026-12-29T18:00:00+09:00",
+                "meetingEndsAt":"2026-12-29T21:00:00+09:00"}}
+                """)
+            }
+            let service = try makeService(recorder)
+            let status = try await service.paymentStatus(
+                applicationId: XCTUnwrap(
+                    UUID(uuidString: applicationId)))
+            XCTAssertEqual(status.paymentFailureGuidance,
+                           testCase.guidance)
+            XCTAssertEqual(status.canPay, testCase.canPay)
+        }
+    }
+
     func testCompletedRefundedPaymentStatusMapping() async throws {
         // Real server state after the meeting window: application
         // `completed`, my obligation `refunded`. It must decode

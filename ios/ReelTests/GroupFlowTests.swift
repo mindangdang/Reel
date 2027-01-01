@@ -998,7 +998,8 @@ final class ServerGroupServiceTests: XCTestCase {
         "myObligation":{"obligationId":"dddddddd-dddd-4ddd-8ddd-dddddddddddd",
         "status":"due","paidAt":null,"refundedAt":null},
         "myIntent":{"intentId":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-        "status":"failed"}}}
+        "status":"failed","failureCode":"provider_declined",
+        "failureGuidance":"결제 수단을 확인해 주세요."}}}
         """
     }
 
@@ -1023,9 +1024,15 @@ final class ServerGroupServiceTests: XCTestCase {
         let id = try XCTUnwrap(UUID(uuidString: proposalId))
         let status = try await service.reunionPaymentStatus(
             proposalId: id)
-        // Failed intent without a failureCode: retry offered.
+        // Failed intent (.048): retry offered, server
+        // guidance decoded for display instead of generic
+        // copy.
         XCTAssertTrue(status.canPay)
         XCTAssertTrue(status.paymentFailed)
+        XCTAssertEqual(status.myIntent?.failureCode,
+                       "provider_declined")
+        XCTAssertEqual(status.paymentFailureGuidance,
+                       "결제 수단을 확인해 주세요.")
         XCTAssertTrue(status.showsPaidProgress)
         XCTAssertEqual(status.paidCount, 2)
         XCTAssertEqual(status.reservationState, .tentative)

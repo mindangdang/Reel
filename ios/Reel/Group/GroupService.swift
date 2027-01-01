@@ -250,12 +250,16 @@ struct ReunionProposal: Identifiable, Equatable, Sendable {
 // MARK: - Reunion payment (.034, handoff 19)
 
 /// My latest reunion payment intent as projected by
-/// reunion_payment_status. Unlike the Meeting projection
-/// there is no failureCode here, so failure copy stays
-/// generic; the reason is never guessed.
+/// reunion_payment_status. Since .048 it carries the same
+/// failure contract as the Meeting projection: the
+/// server-normalized failureCode and its fixed Korean
+/// failureGuidance, both set only on a confirmed failure
+/// and null otherwise (unknown carries neither).
 struct ReunionPaymentIntent: Equatable, Sendable {
     let intentId: UUID
     var status: PaymentIntentStatus
+    var failureCode: String? = nil
+    var failureGuidance: String? = nil
 }
 
 /// reunion_payment_status projection. Participant progress is
@@ -304,6 +308,16 @@ struct ReunionPaymentStatus: Equatable, Sendable {
     var paymentFailed: Bool { myIntent?.status == .failed }
     /// Unknown intent: duplicate-payment block, refresh only.
     var paymentUnknown: Bool { myIntent?.status == .unknownOutcome }
+    /// Server failure guidance, shown instead of the generic
+    /// failure copy. Nil (generic fallback) unless the intent
+    /// is a confirmed failure carrying non-empty guidance;
+    /// the unknown outcome never surfaces guidance.
+    var paymentFailureGuidance: String? {
+        guard paymentFailed,
+              let guidance = myIntent?.failureGuidance,
+              !guidance.isEmpty else { return nil }
+        return guidance
+    }
     var intentInProgress: Bool {
         myIntent?.status == .created || myIntent?.status == .processing
     }

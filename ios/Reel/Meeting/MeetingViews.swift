@@ -228,7 +228,8 @@ struct ServerMeetingView: View {
         } else if payment.canPay {
             if payment.paymentFailed {
                 OnboardingCaption(
-                    text: tr("결제가 실패했어요. 기한 안에 다시 시도할 수 있어요."),
+                    text: payment.paymentFailureGuidance
+                        ?? tr("결제가 실패했어요. 기한 안에 다시 시도할 수 있어요."),
                     isWarning: true)
             }
             if flow.hasUnknownOutcome(slot) {
