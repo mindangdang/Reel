@@ -140,6 +140,15 @@ private struct ServerRestrictedTab: View {
                     .accessibilityIdentifier("foundation-restricted-safety")
                 }
                 NavigationLink {
+                    ServerRestrictedPlansView(store: store,
+                                              safetyStore: safetyStore)
+                } label: {
+                    TextTile(title: tr("내 계획"))
+                }
+                .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
+                .padding(.horizontal, VibePageMetrics.edge)
+                .accessibilityIdentifier("foundation-restricted-plans")
+                NavigationLink {
                     ServerRestrictedApplicationsView(store: store)
                 } label: {
                     TextTile(title: tr("내 약속 목록"))
@@ -230,6 +239,141 @@ private struct ServerRestrictedApplicationsView: View {
                 Task { await store.planFlow.refreshMyApplications() }
             }
         }
+    }
+}
+
+
+/// Q10 exit surface: a restricted account may pause/close its
+/// own existing Plans. Team ids come from the safety projection
+/// (my_teams stays formation-gated); plan reads use the
+/// existing-appointment gate and mutations reuse the normal
+/// journal slots. Create/update/publish/approve entry points do
+/// not exist here.
+private struct ServerRestrictedPlansView: View {
+    @Bindable var store: FormationHomeStore
+    let safetyStore: RestrictedSafetyStore?
+    @State private var notice: String?
+    @State private var closing: PlanSummary?
+
+    private var teamIds: [UUID] {
+        (safetyStore?.targets ?? []).map(\.teamId)
+    }
+
+    var body: some View {
+        FormationScreen(tone: .calm) {
+            if let notice {
+                OnboardingCaption(text: notice, isWarning: true)
+            }
+            Text(tr("공개 중인 내 계획을 멈추거나 종료할 수 있어요. 새 계획은 만들 수 없어요."))
+                .font(.footnote).foregroundStyle(.vibeSoft)
+            ForEach(teamIds, id: \.self) { teamId in
+                planSection(teamId: teamId)
+            }
+            if teamIds.isEmpty {
+                ServerNotice {
+                    Label(tr("내 계획이 없어요"),
+                          systemImage: "calendar.badge.minus")
+                }
+            }
+        }
+        .navigationTitle(tr("내 계획"))
+        .task { await refresh() }
+        .refreshable { await refresh() }
+        .confirmationDialog(
+            tr("계획을 종료할까요?"),
+            isPresented: Binding(
+                get: { closing != nil },
+                set: { if !$0 { closing = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button(tr("계획 종료하기"), role: .destructive) {
+                if let plan = closing {
+                    Task { await close(plan) }
+                }
+                closing = nil
+            }
+            Button(tr("취소"), role: .cancel) { closing = nil }
+        } message: {
+            Text(tr("종료하면 진행 중인 신청도 함께 종료돼요. 이미 낸 방지금은 환불돼요."))
+        }
+    }
+
+    @ViewBuilder
+    private func planSection(teamId: UUID) -> some View {
+        let section = store.planFlow.planLists[teamId]
+        if let plans = section?.value?.plans {
+            ForEach(plans.filter { $0.status != .closed }) { plan in
+                formationCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(plan.activityTitles
+                                .joined(separator: " · "))
+                                .font(.headline)
+                            Spacer()
+                            PlanStatusPill(
+                                text: plan.status.label,
+                                emphasized: plan.status == .published)
+                        }
+                        Text(verbatim: PlanFormat.range(
+                            plan.startsAt, plan.endsAt))
+                            .font(.subheadline)
+                            .foregroundStyle(.vibeSoft)
+                        HStack(spacing: 16) {
+                            if plan.status == .published
+                                || plan.publishRequested {
+                                ServerAction(title: tr("공개 멈추기"), kind: .small) {
+                                    Task { await pause(plan) }
+                                }
+                                .disabled(store.planFlow.isBusy(
+                                    PlanFlowStore.Slot
+                                        .pausePlan(plan.id)))
+                                .accessibilityIdentifier(
+                                    "foundation-restricted-plan-pause")
+                            }
+                            ServerAction(title: tr("계획 종료하기"), kind: .small) {
+                                closing = plan
+                            }
+                            .disabled(store.planFlow.isBusy(
+                                PlanFlowStore.Slot.closePlan(plan.id)))
+                            .accessibilityIdentifier(
+                                "foundation-restricted-plan-close")
+                        }
+                    }
+                }
+            }
+        } else if section?.failure != nil {
+            failureRow { Task { await refresh() } }
+        } else {
+            ProgressView().tint(.white).frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+        }
+    }
+
+    private func refresh() async {
+        await safetyStore?.refresh()
+        for teamId in teamIds {
+            await store.planFlow.refreshPlans(teamId: teamId)
+        }
+    }
+
+    private func pause(_ plan: PlanSummary) async {
+        notice = nil
+        do {
+            _ = try await store.planFlow.pausePlan(plan)
+            await refresh()
+        } catch let failure as FormationFailure {
+            notice = failure.userMessage
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+
+    private func close(_ plan: PlanSummary) async {
+        notice = nil
+        do {
+            _ = try await store.planFlow.closePlan(plan)
+            await refresh()
+        } catch let failure as FormationFailure {
+            notice = failure.userMessage
+        } catch { notice = FormationFailure.generic.userMessage }
     }
 }
 

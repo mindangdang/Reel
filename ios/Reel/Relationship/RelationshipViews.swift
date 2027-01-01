@@ -516,41 +516,65 @@ struct RelationshipInterestView: View {
                 .disabled(flow.isBusy(slot))
                 .accessibilityIdentifier("foundation-after-request")
             }
-            if sent?.isActive == true {
-                let withdrawSlot = RelationshipFlowStore.Slot
-                    .withdrawInterest(applicationId, slot: opponent.slot)
-                if flow.hasUnknownOutcome(withdrawSlot) {
-                    OnboardingCaption(
-                        text: tr("이전 철회 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),
-                        isWarning: true)
-                }
-                ServerAction(title: flow.hasUnknownOutcome(withdrawSlot)
-                        ? tr("같은 요청으로 다시 확인")
-                        : tr("호감 철회하기")) {
-                    Task { await withdrawInterest(opponent) }
-                }
-                .disabled(flow.isBusy(withdrawSlot))
-                Text(tr("철회해도 상대가 이미 확인한 사실은 되돌릴 수 없어요."))
+        }
+        interestActions(opponent, sent: sent, after: after)
+    }
+
+    /// Q29: interest withdrawal/re-send stays reachable in every
+    /// after state. Withdrawing ends a pending after request;
+    /// an accepted Friendship is unaffected (Q30).
+    @ViewBuilder
+    private func interestActions(_ opponent: RelationshipOpponent,
+                                 sent: MeetingInterest?,
+                                 after: AfterRequest?) -> some View {
+        if sent?.isActive == true {
+            let withdrawSlot = RelationshipFlowStore.Slot
+                .withdrawInterest(applicationId, slot: opponent.slot)
+            if flow.hasUnknownOutcome(withdrawSlot) {
+                OnboardingCaption(
+                    text: tr("이전 철회 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),
+                    isWarning: true)
+            }
+            ServerAction(title: flow.hasUnknownOutcome(withdrawSlot)
+                    ? tr("같은 요청으로 다시 확인")
+                    : tr("호감 철회하기")) {
+                Task { await withdrawInterest(opponent) }
+            }
+            .disabled(flow.isBusy(withdrawSlot))
+            .accessibilityIdentifier("foundation-interest-withdraw")
+            if after?.status.isPending == true {
+                Text(tr("호감을 철회하면 신청 중인 애프터도 함께 종료돼요."))
+                    .font(.footnote).foregroundStyle(.vibeSoft)
+            } else if after?.status == .accepted {
+                Text(tr("호감을 철회해도 친구 관계는 유지돼요."))
                     .font(.footnote).foregroundStyle(.vibeSoft)
             } else {
-                let slot = RelationshipFlowStore.Slot.sendInterest(
-                    applicationId, slot: opponent.slot)
-                OnboardingPrimaryButton(
-                    title: flow.hasUnknownOutcome(slot)
-                        ? tr("같은 요청으로 다시 확인")
-                        : tr("호감 보내기"),
-                    isWide: true, showsArrow: false,
-                    isBusy: flow.isBusy(slot)
-                ) {
-                    Task { await sendInterest(opponent) }
-                }
-                .disabled(flow.isBusy(slot)
-                          || flow.hasUnknownOutcome(
-                            RelationshipFlowStore.Slot
-                                .withdrawInterest(
-                                    applicationId,
-                                    slot: opponent.slot)))
-                .accessibilityIdentifier("foundation-interest-send")
+                Text(tr("철회해도 상대가 이미 확인한 사실은 되돌릴 수 없어요."))
+                    .font(.footnote).foregroundStyle(.vibeSoft)
+            }
+        } else {
+            let slot = RelationshipFlowStore.Slot.sendInterest(
+                applicationId, slot: opponent.slot)
+            OnboardingPrimaryButton(
+                title: flow.hasUnknownOutcome(slot)
+                    ? tr("같은 요청으로 다시 확인")
+                    : tr("호감 보내기"),
+                isWide: true, showsArrow: false,
+                isBusy: flow.isBusy(slot)
+            ) {
+                Task { await sendInterest(opponent) }
+            }
+            .disabled(flow.isBusy(slot)
+                      || flow.hasUnknownOutcome(
+                        RelationshipFlowStore.Slot
+                            .withdrawInterest(
+                                applicationId,
+                                slot: opponent.slot)))
+            .accessibilityIdentifier("foundation-interest-send")
+            if let after, !after.status.isPending,
+               after.status != .accepted {
+                Text(tr("이 만남에서 애프터 재신청은 할 수 없어요."))
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }

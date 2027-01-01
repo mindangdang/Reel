@@ -1,13 +1,9 @@
 import SwiftUI
 
 // S3-B Friendship detail: personal (direct) chat,
-// contact-exchange mutual consent, Friendship termination,
-// block/report linkage (.025 chat/consent/end/report, .027
-// detail/block).
-//
-// Contact exchange is consent state only: even after mutual
-// consent no contact value is stored or shown until that
-// policy is approved (fail-closed). Ending or blocking
+// Friendship termination, block/report linkage (.025
+// chat/end/report, .027 detail/block). Contact exchange is
+// excluded (Q27 C, .047). Ending or blocking
 // closes sending immediately; a block also existence-hides
 // the pair server-side, so the view dismisses instead of
 // refreshing into a not-found state.
@@ -62,7 +58,6 @@ struct FriendshipDetailView: View {
                 }
                 ServerHead(word: summary.displayName.posterName)
                 headerCard(summary)
-                contactCard(summary)
                 messagesSection(summary)
                 if summary.isActive {
                     composeCard
@@ -108,7 +103,7 @@ struct FriendshipDetailView: View {
             }
             Button(tr("취소"), role: .cancel) {}
         } message: {
-            Text(tr("종료하면 개인 채팅을 더 보낼 수 없고, 연락처 교환 동의도 철회돼요."))
+            Text(tr("종료하면 개인 채팅을 더 보낼 수 없어요."))
         }
         .confirmationDialog(
             tr("차단할까요?"),
@@ -164,45 +159,6 @@ struct FriendshipDetailView: View {
         }
     }
 
-    private func contactCard(
-        _ summary: FriendshipSummary
-    ) -> some View {
-        let state = chat.value?.contactExchange
-            ?? summary.contactExchange
-        let slot = RelationshipFlowStore.Slot.consentContact(
-            friendshipId)
-        return formationCard {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(tr("연락처 교환"))
-                    .font(.headline)
-                if state.mutualConsent {
-                    Label(tr("양쪽 모두 동의했어요"),
-                          systemImage: "checkmark.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                    Text(tr("연락처 공개 방식이 확정되기 전에는 실제 연락처가 표시되지 않아요."))
-                        .font(.footnote).foregroundStyle(.vibeSoft)
-                } else if state.myConsent {
-                    Text(tr("내 동의가 접수됐어요. 상대도 동의하면 양쪽 동의가 완료돼요. 한쪽 동의만으로는 연락처가 공개되지 않아요."))
-                        .font(.footnote).foregroundStyle(.vibeSoft)
-                } else {
-                    Text(tr("양쪽이 모두 명시적으로 동의해야 연락처 교환이 성립돼요. 한쪽 동의만으로는 상대 연락처가 공개되지 않아요."))
-                        .font(.footnote).foregroundStyle(.vibeSoft)
-                    if summary.isActive {
-                        OnboardingPrimaryButton(
-                            title: flow.hasUnknownOutcome(slot)
-                                ? tr("같은 요청으로 다시 확인")
-                                : tr("연락처 교환에 동의하기"),
-                            isWide: true, showsArrow: false,
-                            isBusy: flow.isBusy(slot)
-                        ) {
-                            Task { await consent() }
-                        }
-                        .disabled(flow.isBusy(slot))
-                    }
-                }
-            }
-        }
-    }
 
     @ViewBuilder
     private func messagesSection(
@@ -351,7 +307,7 @@ struct FriendshipDetailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(tr("종료된 친구 관계예요"))
                     .font(.headline)
-                Text(tr("개인 채팅을 더 보낼 수 없고, 연락처 교환 동의는 철회됐어요. 지난 메시지는 볼 수 있어요."))
+                Text(tr("개인 채팅을 더 보낼 수 없어요. 지난 메시지는 볼 수 있어요."))
                     .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
@@ -374,19 +330,6 @@ struct FriendshipDetailView: View {
         } catch { notice = FormationFailure.generic.userMessage }
     }
 
-    private func consent() async {
-        notice = nil
-        do {
-            _ = try await flow.consentContactExchange(
-                friendshipId: friendshipId)
-        } catch let failure as FormationFailure {
-            notice = flow.hasUnknownOutcome(
-                RelationshipFlowStore.Slot.consentContact(
-                    friendshipId))
-                ? nil : failure.userMessage
-            if failure.requiresRefresh { await refresh() }
-        } catch { notice = FormationFailure.generic.userMessage }
-    }
 
     private func end() async {
         notice = nil

@@ -9,6 +9,8 @@
 ## 0. 제품 정책 정본 (2026-12-24 전환, P0-C 통합)
 
 > P0-C 통합 (2026-12-25, 기준선 main `04eae9a`): 승인 선택 총 50개
+> (이후 Sprint 1 결정 11개·Sprint 2 결정 7개·Sprint 4 결정이
+> 레지스트리 §0.3~§0.5에 추가됐다. 총계 50은 P0-C 시점 기준이다)
 > (P0-A.1 36개 + P0-B 착수 8개 + P0-C 착수 OD-B1~B6 6개)가 이 절과
 > [product-policy-delta/04-owner-technical-decisions.md](product-policy-delta/04-owner-technical-decisions.md)
 > §0~§0.2의 정본이다. 기술 설계 정본은
@@ -57,8 +59,11 @@ Team → Plan → Discovery → Application → Explicit Consent → Payment
   전원 재동의, 안전 사유 취소는 별도 심사한다.
 - **Payment**: 개인당 현금 노쇼 방지금 10,000원, 파일럿 별도
   이용료 없음. 전원 동의 후 확정 전에 결제하며, 동의 완료 시
-  만남까지 최소 15분이 남아 있어야 결제 창을 열고 결제 기한은
-  `min(consent_completed_at + 1시간, starts_at)`이다. 전원 결제
+  예약 획득 시점에 만남까지 최소 15분이 남아 있어야 결제 창을 열고
+  결제 기한은 `min(reservation_acquired_at + 1시간, starts_at)`이다
+  (Sprint 1 결정 4로 기산점 확정). 지연 승인은 기한 내 승인만
+  유효하고, 기한을 넘긴 승인은 전액 환불하며 부활하지 않는다
+  (Sprint 2 결정 1). 전원 결제
   완료 후 Meeting이 확정된다. 일반 취소는 만남 6시간 전까지 전액
   환불, 이후 귀책 심사. 만남까지 6시간 미만인 상태에서 확정된
   약속은 `grace_until = min(confirmed_at + 30분, starts_at)`까지

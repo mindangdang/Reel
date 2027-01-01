@@ -629,13 +629,23 @@ check('interest window, mutual, after accept, friendship', () => {
     `${uuid(friendshipId)}, 10`);
   assert.equal(chat.messages.length, 1);
   assert.equal(chat.messages[0].senderRef, 'friend');
-  assert.equal(chat.contactExchange.mutualConsent, false);
-  const consent1 = mCall(A.home.a, 'friendship_contact_consent',
-    `${uuid(friendshipId)}, ${uuid(randomUUID())}`);
-  assert.equal(consent1.mutualConsent, false);
-  const consent2 = mCall(A.away.b, 'friendship_contact_consent',
-    `${uuid(friendshipId)}, ${uuid(randomUUID())}`);
-  assert.equal(consent2.mutualConsent, true);
+  assert.deepEqual(chat.contactExchange,
+    {myConsent: false, mutualConsent: false});
+  // Q27 C (.047): contact-exchange consent creation is
+  // refused for both parties and stores no row. (Was: two
+  // consents flipped mutualConsent to true.)
+  assert.match(callError(A.home.a,
+    `public.friendship_contact_consent(${uuid(friendshipId)}, ${uuid(randomUUID())})`),
+    /PT409:INVALID_STATE/);
+  assert.match(callError(A.away.b,
+    `public.friendship_contact_consent(${uuid(friendshipId)}, ${uuid(randomUUID())})`),
+    /PT409:INVALID_STATE/);
+  assert.equal(scalar(`select count(*) from
+    reel_private.contact_exchange_consent
+    where friendship_id = ${uuid(friendshipId)}`), '0');
+  assert.deepEqual(mCall(A.home.a, 'friendship_chat_list',
+    `${uuid(friendshipId)}, 10`).contactExchange,
+    {myConsent: false, mutualConsent: false});
   assert.match(callError(A.away.b,
     `public.meeting_after_request(${uuid(A.appId)}, 'a', ${uuid(randomUUID())})`),
     /PT409:AFTER_NOT_ELIGIBLE/);
@@ -849,11 +859,16 @@ check('OD-S4-06 restricted fulfills confirmed meeting, cannot form new', () => {
     `public.plan_get(${uuid(R.away.plan.planId)})`).data.planId);
   assert.ok(call(R.away.b,
     `public.plan_list_mine(${uuid(R.away.teamId)})`).data.plans.length);
-  // Plan pause/close cascade into unconfirmed applications, so
-  // they keep the formation gate pending a separate decision.
-  assert.match(callError(R.away.b,
-    `public.plan_pause(${uuid(R.away.plan.planId)}, ${uuid(randomUUID())})`),
-    /PT403:ACCOUNT_RESTRICTED/);
+  // Q10 (.047): pause/close are exit-only and now allowed for
+  // a restricted account (plan_lock_team_existing gate); the
+  // cascade invalidates unconfirmed applications but never a
+  // confirmed Meeting. (Was: PT403 pending a decision.)
+  const paused = call(R.away.b,
+    `public.plan_pause(${uuid(R.away.plan.planId)}, ${uuid(randomUUID())})`).data;
+  assert.equal(paused.status, 'paused');
+  assert.equal(internalStatus(R.appId), 'confirmed');
+  assert.equal(meetingStatus(R.away.b, R.appId).status,
+    'confirmed');
   // Opponent photo of the confirmed Meeting stays accessible to
   // the restricted participant (disclosure still governs).
   const photoId = scalar(`select id from reel_private.media_asset
@@ -910,6 +925,121 @@ check('OD-S4-06 restricted checkin and attendance confirm', () => {
   const status = mCall(R.away.b, 'meeting_attendance_status',
     uuid(R.appId));
   assert.ok(status.participants.length);
+});
+
+
+// --- P7 W1 (.047) Q10: restricted exit-only plan pause/close ---
+const setAccountState = (account, state) => sql(
+  `update reel_private.user_account set account_state = '${state}'
+   where id = ${uuid(account.id)}`);
+
+check('Q10 restricted pause/close cascade; confirmed meeting untouched', () => {
+  // Unconfirmed application: restricted applicant pauses its
+  // published Plan; the cascade invalidates the application.
+  const x = makePairPlan();
+  const y = makePairPlan();
+  const pending = createApp(x.a, x.plan.planId, y.plan.planId,
+    termsDigest(x.plan.planId, y.plan.planId));
+  setAccountState(x.a, 'restricted');
+  const paused = call(x.a,
+    `public.plan_pause(${uuid(x.plan.planId)}, ${uuid(randomUUID())})`).data;
+  assert.equal(paused.status, 'paused');
+  assert.equal(internalStatus(pending.applicationId), 'invalidated');
+
+  // Payment-pending application with one paid obligation:
+  // restricted target member closes its Plan; the application
+  // invalidates and the paid obligation gets a refund row.
+  const p = makePairPlan();
+  const q = makePairPlan();
+  const {app} = applyAndConsent(p, q, p.plan.planId, q.plan.planId);
+  approve(p.a, app.applicationId);
+  assert.equal(obligationState(app.applicationId, p.a.id), 'paid');
+  setAccountState(q.b, 'restricted');
+  const closed = call(q.b,
+    `public.plan_close(${uuid(q.plan.planId)}, ${uuid(randomUUID())})`).data;
+  assert.equal(closed.status, 'closed');
+  assert.equal(internalStatus(app.applicationId), 'invalidated');
+  assert.equal(refundCount(app.applicationId, 'requested'), '1');
+  assert.equal(obligationState(app.applicationId, p.a.id),
+    'refund_pending');
+
+  // Confirmed Meeting: pause then close leave it confirmed.
+  const R = confirmedMeeting();
+  setAccountState(R.away.b, 'restricted');
+  assert.equal(call(R.away.b,
+    `public.plan_pause(${uuid(R.away.plan.planId)}, ${uuid(randomUUID())})`)
+    .data.status, 'paused');
+  assert.equal(call(R.away.b,
+    `public.plan_close(${uuid(R.away.plan.planId)}, ${uuid(randomUUID())})`)
+    .data.status, 'closed');
+  assert.equal(internalStatus(R.appId), 'confirmed');
+  assert.equal(meetingStatus(R.away.b, R.appId).status, 'confirmed');
+  assert.equal(refundCount(R.appId), '0');
+});
+
+check('Q10 restricted create/update/publish/approve stay PT403', () => {
+  const a = makeAccount({gender: 'female'});
+  const b = makeAccount({gender: 'male'});
+  const teamId = makeTeam(a, b);
+  const draft = call(a, `public.plan_create(${uuid(teamId)},
+    array['coffee'], '${iso(4 * day)}'::timestamptz,
+    '${iso(4 * day + 3 * hour)}'::timestamptz, '마포구', false,
+    null::jsonb, ${uuid(randomUUID())})`).data;
+  call(a, `public.plan_publish(${uuid(draft.planId)},
+    ${uuid(draft.version.versionId)}, ${uuid(randomUUID())})`);
+  setAccountState(a, 'restricted');
+  setAccountState(b, 'restricted');
+  assert.match(callError(a,
+    `public.plan_create(${uuid(teamId)}, array['coffee'], ` +
+    `'${iso(5 * day)}'::timestamptz, ` +
+    `'${iso(5 * day + 3 * hour)}'::timestamptz, ` +
+    `'마포구', false, null::jsonb, ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(a,
+    `public.plan_update(${uuid(draft.planId)}, ${draft.revision}, ` +
+    `array['meal'], '${iso(5 * day)}'::timestamptz, ` +
+    `'${iso(5 * day + 3 * hour)}'::timestamptz, ` +
+    `'강남구', false, null::jsonb, ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(a,
+    `public.plan_publish(${uuid(draft.planId)}, ` +
+    `${uuid(draft.version.versionId)}, ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  assert.match(callError(b,
+    `public.plan_approve(${uuid(draft.planId)}, ` +
+    `${uuid(draft.version.versionId)}, ${uuid(randomUUID())})`),
+    /PT403:ACCOUNT_RESTRICTED/);
+  // ...while the same restricted members may still exit.
+  assert.equal(call(b,
+    `public.plan_pause(${uuid(draft.planId)}, ${uuid(randomUUID())})`)
+    .data.publishRequestedBy, null);
+  assert.equal(call(a,
+    `public.plan_close(${uuid(draft.planId)}, ${uuid(randomUUID())})`)
+    .data.status, 'closed');
+});
+
+check('Q10 underage/deletion_pending pause/close PT403; non-member PT404', () => {
+  const t = makePairPlan();
+  const outsider = makeAccount({gender: 'male'});
+  assert.match(callError(outsider,
+    `public.plan_pause(${uuid(t.plan.planId)}, ${uuid(randomUUID())})`),
+    /PT404:RESOURCE_NOT_FOUND/);
+  assert.match(callError(outsider,
+    `public.plan_close(${uuid(t.plan.planId)}, ${uuid(randomUUID())})`),
+    /PT404:RESOURCE_NOT_FOUND/);
+  for (const state of ['underage', 'deletion_pending']) {
+    setAccountState(t.a, state);
+    assert.match(callError(t.a,
+      `public.plan_pause(${uuid(t.plan.planId)}, ${uuid(randomUUID())})`),
+      /PT403:ACCOUNT_RESTRICTED/, state);
+    assert.match(callError(t.a,
+      `public.plan_close(${uuid(t.plan.planId)}, ${uuid(randomUUID())})`),
+      /PT403:ACCOUNT_RESTRICTED/, state);
+  }
+  setAccountState(t.a, 'normal');
+  assert.equal(call(t.a,
+    `public.plan_pause(${uuid(t.plan.planId)}, ${uuid(randomUUID())})`)
+    .data.status, 'paused');
 });
 
 // --- Concurrency ------------------------------------------------------

@@ -40,13 +40,15 @@
   레거시 제거 조건은 각 단계 handoff에 기록한다.
 - **검증**: clean 설치, upgrade chain, Release isolation 마커
   확장을 각 단계에서 수행한다. 기존 테스트 증거는 의미가 동일한
-  계약에 한해서만 승계한다. 현재 신규 도메인 검증은 전부
-  NOT_RUN이다.
+  계약에 한해서만 승계한다. Sprint 1~4 로컬 검증은 병합
+  PR의 CI·로컬 스위트 증거로 축적됐고(06 §2.2), 공급자·
+  staging·실기기 검증은 여전히 NOT_RUN이다.
 - **단계**: 실행 단계 P0~P8과 단계별 정의는
   [06 §4.10](06_EXECUTION_ROADMAP.md)이 정본이다. R3(Credit)와
   R4(자동 라운드) 구현은 보류·대체됐고 패턴만 흡수한다.
 - **blocker 유지**: SAFE-R2D-08, INV-R2A-01/02, RTD-02, R2
-  `LOCAL_COMPLETE` 미선언, PR #110 Draft 보존. Clean Baseline
+  `LOCAL_COMPLETE` 미선언(PR #110은 병합됐으나 판정 문서 없음).
+  Clean Baseline
   프로비저닝·구 환경 종료·삭제는 별도 승인 대상이다.
 
 ## 1. 원칙과 Phase 구성 (구정책 전제 포함)
@@ -118,7 +120,8 @@ OD-23이 기각되면 2B/2C task는 아래로 치환되며, task 수·Phase 3 �
 
 - 승인은 네 층으로 분리한다. ① Gate 2a: 격리 로컬 foundation과 실행 테스트. ② R Wave 로컬 구현: Owner의 2026-12-20 지시에 따라 R0-1/R1-A 병렬 착수와 R1~R7 내부 Slice를 공식 Phase/Gate 진입 의존성보다 먼저, 격리 로컬·비활성·미배포 범위에 한해 구현하는 유예. ③ R8: Gate 2(B10) 판정 후 신규 환경 프로비저닝과 공급자별 계약·자격·비용·개인정보 처리 승인. ④ R10 구 환경 종료·삭제와 R11 스토어 제출 승인. ②는 Gate 2/3 GO, 공식 Phase 진입·완료, 원격 프로비저닝, 공급자 호출, 제품 활성화 또는 배포 승인이 아니다.
 - R1-B~R7의 로컬 내부 구현은 각 Slice 계약·정책 blocker가 닫힌 범위에서 진행한다. 미결정 정책 분기는 비활성으로 남기고 임의 확정하지 않는다. OD-11은 R8 진입 전까지 결정해야 하며, 결정 전 AI는 기존 Swift 프로토콜·비활성 폴백 유지까지만 허용한다. 미결정 상태로 R8에 들어가면 3-9/5-6/6-10 AI 부분과 관련 Gate가 차단되며, F-17/F-51 폐기·연기는 별도 OD 변경 없이는 처리하지 않는다. C-69/OD-12 존폐는 공식 기준대로 Gate 2 전에 결정한다.
-- **진행 상태(2026-12-22, main `27bca14`):** R1-A(PR #81)·R1-B(PR #83)·R1-C(PR #86)·R1-D(PR #89)가 병합됐고 실제 E2E 3/3, iOS 회귀 76/76, Release 격리, Foundation clean·전진 업그레이드 증거가 확정됐다. 이 R1-E 정합화 PR 병합 시 R1은 `LOCAL_COMPLETE`다(인수 대조와 Owner 승인 잔여의 R2-E/R2-F 이관은 [06 §4.9.1](06_EXECUTION_ROADMAP.md)). R2-0(PR #88) B6 로컬 outbox·토큰 계약과 초대 토큰 운반 방식 A(URL fragment, 2026-12-22 Owner 확정)까지 갖춰, 이 PR 병합 후 R2-A 착수가 가능하다. 공식 Phase 3·4 완료, B6 공식 완료, Gate 2/3 GO가 아니며 실제 공급자는 R8, 3-12/4-12 공식 인수는 R9다.
+- **현재 진행 상태(2027-01-01, main `96afe96`):** Sprint 1~4 로컬 구현이 병합됐고(migration `.046`까지) 현재 단계는 P7 통합 검증·Gate 2 판정 준비다. 상태 정본은 [06 §2.2](06_EXECUTION_ROADMAP.md)이며 Gate 2/3은 미판정, 공급자 연결은 P8이다.
+- **진행 상태(2026-12-22, main `27bca14`, 역사 기록):** R1-A(PR #81)·R1-B(PR #83)·R1-C(PR #86)·R1-D(PR #89)가 병합됐고 실제 E2E 3/3, iOS 회귀 76/76, Release 격리, Foundation clean·전진 업그레이드 증거가 확정됐다. 이 R1-E 정합화 PR 병합 시 R1은 `LOCAL_COMPLETE`다(인수 대조와 Owner 승인 잔여의 R2-E/R2-F 이관은 [06 §4.9.1](06_EXECUTION_ROADMAP.md)). R2-0(PR #88) B6 로컬 outbox·토큰 계약과 초대 토큰 운반 방식 A(URL fragment, 2026-12-22 Owner 확정)까지 갖춰, 이 PR 병합 후 R2-A 착수가 가능하다. 공식 Phase 3·4 완료, B6 공식 완료, Gate 2/3 GO가 아니며 실제 공급자는 R8, 3-12/4-12 공식 인수는 R9다.
 
 ## 2. 기존 64개 Task disposition
 

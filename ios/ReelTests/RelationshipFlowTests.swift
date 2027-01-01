@@ -92,17 +92,9 @@ final class RelationshipFlowTests: XCTestCase {
             store.directChat(id: friendshipId).value?
                 .messages.count, 1)
 
-        let consent = try await store.consentContactExchange(
-            friendshipId: friendshipId)
-        XCTAssertTrue(consent.myConsent)
-        XCTAssertTrue(consent.mutualConsent)
-
         let ended = try await store.endFriendship(
             friendshipId: friendshipId)
         XCTAssertEqual(ended, .ended)
-        XCTAssertEqual(
-            store.friendshipDetail(id: friendshipId).value?
-                .contactExchange.myConsent, false)
         XCTAssertEqual(
             store.directChat(id: friendshipId).value?.canSend,
             false)
@@ -224,7 +216,6 @@ private struct FailingRelationshipService: RelationshipService {
     func friendship(id: UUID) async throws -> FriendshipSummary { try fail() }
     func directChat(friendshipId: UUID) async throws -> FriendshipChat { try fail() }
     func sendDirectChat(friendshipId: UUID, body: String, idempotencyKey: UUID) async throws -> DirectChatMessage { try fail() }
-    func consentContactExchange(friendshipId: UUID, idempotencyKey: UUID) async throws -> ContactExchangeState { try fail() }
     func endFriendship(friendshipId: UUID, idempotencyKey: UUID) async throws -> FriendshipStatus { try fail() }
     func blockFriendship(friendshipId: UUID, idempotencyKey: UUID) async throws -> RelationshipBlockResult { try fail() }
     func blockMeetingCounterpart(applicationId: UUID, targetSlot: String, idempotencyKey: UUID) async throws -> RelationshipBlockResult { try fail() }
@@ -268,7 +259,6 @@ private struct GatedRelationshipService: RelationshipService {
     func friendship(id: UUID) async throws -> FriendshipSummary { try fail() }
     func directChat(friendshipId: UUID) async throws -> FriendshipChat { try fail() }
     func sendDirectChat(friendshipId: UUID, body: String, idempotencyKey: UUID) async throws -> DirectChatMessage { try fail() }
-    func consentContactExchange(friendshipId: UUID, idempotencyKey: UUID) async throws -> ContactExchangeState { try fail() }
     func endFriendship(friendshipId: UUID, idempotencyKey: UUID) async throws -> FriendshipStatus { try fail() }
     func blockFriendship(friendshipId: UUID, idempotencyKey: UUID) async throws -> RelationshipBlockResult { try fail() }
     func blockMeetingCounterpart(applicationId: UUID, targetSlot: String, idempotencyKey: UUID) async throws -> RelationshipBlockResult { try fail() }
@@ -430,7 +420,7 @@ final class ServerRelationshipServiceTests: XCTestCase {
         XCTAssertEqual(decideBody["p_decision"] as? String, "accept")
     }
 
-    func testFriendshipQueryChatConsentBlockWireMapping()
+    func testFriendshipQueryChatBlockWireMapping()
         async throws {
         let recorder = RelationshipRecordingTransport()
         let applicationId = self.applicationId
@@ -512,17 +502,11 @@ final class ServerRelationshipServiceTests: XCTestCase {
 
         let detail = try await service.friendship(id: friendId)
         XCTAssertTrue(detail.isActive)
-        XCTAssertTrue(detail.contactExchange.myConsent)
-        XCTAssertFalse(detail.contactExchange.mutualConsent)
 
         let chat = try await service.directChat(
             friendshipId: friendId)
         XCTAssertTrue(chat.canSend)
         XCTAssertEqual(chat.messages.count, 1)
-
-        let consent = try await service.consentContactExchange(
-            friendshipId: friendId, idempotencyKey: UUID())
-        XCTAssertTrue(consent.mutualConsent)
 
         let report = try await service.reportMeetingCounterpart(
             applicationId: appId, targetSlot: "a",
@@ -553,8 +537,8 @@ final class ServerRelationshipServiceTests: XCTestCase {
     }
 
     func testBlockedDirectChatProjectionDecodes() async throws {
-        // .025 blocked-pair projection: messages + status
-        // only, no contactExchange key.
+        // Blocked-pair projection: messages + status only.
+        // Q27: the constant contactExchange key is ignored.
         let recorder = RelationshipRecordingTransport()
         recorder.handler = { _, _ in
             (200, #"{"data":{"messages":[],"status":"ended"}}"#)
@@ -565,7 +549,5 @@ final class ServerRelationshipServiceTests: XCTestCase {
                 UUID(uuidString: friendshipId)))
         XCTAssertEqual(chat.messages.count, 0)
         XCTAssertFalse(chat.canSend)
-        XCTAssertFalse(chat.contactExchange.myConsent)
-        XCTAssertFalse(chat.contactExchange.mutualConsent)
     }
 }
