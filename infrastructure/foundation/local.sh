@@ -558,7 +558,7 @@ case "${1:-}" in
       and (public.lifecycle_worker_backlog()->'data'->'areas'->'friendshipExpiry'->>'waiting')::int = 0
       and (public.lifecycle_worker_backlog()->'data'->'areas'->'friendshipExpiry'->>'overdue')::int = 0
       and reel_private.worker_stages_valid(
-            '{"friendship_expiry":{"status":"succeeded","counts":{"expired":0}}}'::jsonb)
+            '{\"friendship_expiry\":{\"status\":\"succeeded\",\"counts\":{\"expired\":0}}}'::jsonb)
       and exists (select 1 from pg_trigger
              where tgname = 'formation_block_relationship_cascade'
                and not tgisinternal)
