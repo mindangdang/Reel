@@ -96,6 +96,27 @@
   여전히 NOT_RUN이다. 정책→계약→불변식→테스트→단계
   추적은 같은 문서 §2를 따른다.
 
+### 0.3 OD-M01~M18 매칭 풀·일정 조율 아키텍처 (2027-01-02 동결)
+
+- **구조 유지**: 모듈러 모놀리스, PostgreSQL RPC(SECURITY
+  DEFINER) 도메인 쓰기 정본, Edge 사진 재인가, Worker 만료·
+  충원·조율 만료, Realtime invalidation 전용. 신규 브로커·
+  랭킹 서버·관리자 백엔드를 만들지 않는다.
+- **신규 도메인**: MatchingPool(entry·selection)과
+  ScheduleNegotiation(proposal version·consent). 매칭 TX가
+  기존 Application(`origin='matching_pool'`)과 조율을 원자
+  생성하고, 전원 동의 TX가 기존 임시 예약 hook을 호출한다.
+  결제·Meeting 이후 경로는 기존 계약을 재사용한다.
+- **동시성**: 풀 행 잠금으로 선택 판정을 직렬화하고 기존
+  canonical lock order를 확장한다. UNIQUE/EXCLUDE가 최종
+  방어선이다. 오류 taxonomy·receipt 멱등성·존재 비공개는
+  기존 계약을 재사용하며 신규 오류 코드를 만들지 않는다.
+- **migration**: main `.048`, #163 `.049`·`.050`, Codex A
+  `.051`(풀), Codex C `.052`(조율), 통합 `.053` 예약. 병합
+  순서는 07 계약 §8을 따른다.
+- 세부 계약 정본은
+  [product-policy-delta/07](product-policy-delta/07-od-m01-m18-matching-negotiation-contract.md)이다.
+
 ## 1. 목표 구조 (확정 결정 반영, 구정책 서술 포함)
 
 | 컴포넌트 | 역할 | 근거 |

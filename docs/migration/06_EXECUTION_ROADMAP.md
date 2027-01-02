@@ -563,6 +563,27 @@ Q24 B 보류에 따른 Gate 2 차단은 유지하며, 재개 여부는
 - [ ] 실기기 및 Release 빌드 검증
 - [ ] 운영 장애 대응 및 롤백 절차 검증
 
+#### 4.10.5 OD-M01~M18 실행 소유권 (2027-01-02 계약 동결)
+
+기준선 main `dbb057b`(PR #162 병합, migration `.048`). 계약
+정본은 [product-policy-delta/07](product-policy-delta/07-od-m01-m18-matching-negotiation-contract.md)이며
+목표는 2027-01-03 Fake Provider BE–iOS Core E2E다. 실제
+Provider·Production 활성화는 별도 Gate로 유지한다.
+
+| 담당 | 범위 | 의존성 |
+|---|---|---|
+| Muse | 정책 정본·기술 계약·추적표 | 없음 (문서 전용) |
+| PR #156 (head `9399094`) | 모든 iOS 구현·통합, 풀·조율 화면, #163 통지 iOS 연동 | DTO fixture로 병렬 착수, 실제 연동은 A·C 병합 후 |
+| PR #163 (draft head `a49574a`) | W3 운영 백엔드 완결·계약 동결 인계, 콘솔 현 범위 유지 | #156 병합 대기 없음, 풀·조율 포함 금지 |
+| Codex A | Rolling Matching Pool 백엔드 `.051` | main 기준 착수, 병합은 #163 `.049`·`.050` 이후 |
+| Codex C | 일정 조율 백엔드 `.052` | main 기준 착수, Application 생성 계약은 A 소비 |
+| Codex D | 외부 인증·결제 Provider | Fake E2E 선행 조건 아님 |
+| Codex F | 독립 통합 E2E 검증, Worker·테스트 등록 통합 `.053` 예약 | A·C·#156 통합 후 판정 |
+
+병합 순서: #163 → A(`.051`) → C(`.052`) → #156 통합 → F 판정.
+16인 Core E2E와 실패 경로 F-M01~F-M10 중 하나라도 NOT_RUN이면
+INTERNAL_E2E_GO를 선언하지 않는다(07 §9).
+
 ## 5. 의존성 DAG 및 병렬 실행 계획
 
 아래 DAG는 A/B/C 패키지의 공식 의존성이다. R0~R11 로컬 실행 순서와 Gate 2 판정 지점은 §4.9가 우선하며, DAG의 Gate 순서는 공식 완료 판정 순서로 유지한다.

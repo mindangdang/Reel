@@ -145,3 +145,17 @@ p0-b/08 §6의 요약 계약이며, 표 수준 계약 보완은 해당 구현 �
 - 유지 원칙: 인증·얼굴 원본 비공개·저장 분리, GPS 매칭 입력
   금지·원본 비영구 보존, 접근 차단과 물리 삭제 구분, 연락처
   해시 역조회 금지. 보존 기간 수치는 OD-B8 미결정이다.
+
+## 4. OD-M01~M18 대응 (2027-01-02)
+
+세부 매트릭스와 근거는 [07 계약 §2](07-od-m01-m18-matching-negotiation-contract.md)가
+정본이다. 요지는 다음과 같다.
+
+| 기존 | 처분 | 신규 |
+|---|---|---|
+| PP-OD-06 탐색·신청·수락 | SUPERSEDE (신규 매칭 진입) | 3×3 풀 대표자 선택·상호 즉시 매칭 (OD-M01~M04·M13) |
+| PP-OD-15 전원 명시 동의 | RETAIN | 최종 일정 4인 전원 명시 동의, 대리 금지 (OD-M08) |
+| 최초 Venue 단독 지정 | SUPERSEDE (풀 경로) | 최종 일정 Venue 포함 전원 동의 (OD-M07·M08) |
+| Discovery 점수·하드 필터·카드 | RETAIN (소비 방식 MODIFY) | 풀 구성·충원·후보 표시 |
+| Application/Consent/Reservation/Meeting | RETAIN (진입·digest MODIFY) | 매칭 시 Application 생성, 최종 일정 digest 동의 |
+| 결제·환불·정산·질문·채팅·출석·안전 | RETAIN | 변경 없음 |

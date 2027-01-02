@@ -423,3 +423,12 @@ B4 FREEZE_PENDING, B5 PARTIAL remain (not Sprint 4 S4-B3/S4-B4, which are
 merged). Current status: docs/migration/06_EXECUTION_ROADMAP.md §2.2
 (main `4588482`, migrations `.001`~`.047`; P7 W2 `.048` implemented
 on branch `p7/w2-operating-policy`, not yet merged).
+
+## OD-M01~M18 계약 동결 (문서 전용, 미구현)
+
+3×3 Rolling Matching Pool과 구조화된 일정 조율의 API·DB·Worker
+계약은 `docs/migration/product-policy-delta/07-od-m01-m18-matching-negotiation-contract.md`가
+정본이다. 이 절은 구현 완료를 뜻하지 않는다. migration 할당은
+#163 `.049`·`.050`, Codex A 풀 `.051`, Codex C 조율 `.052`,
+통합 `.053` 예약이며 병합 순서는 07 §8을 따른다. 신규 오류
+코드를 만들지 않고 기존 taxonomy·receipt·inbox 패턴을 재사용한다.
