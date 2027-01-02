@@ -112,6 +112,35 @@ D-02(기존 매칭 흐름)·Q11(6시간 묵시 동의)·Q13(ASSIGN 자동 성립
 [product-policy-delta/06-contract-supersession.md](product-policy-delta/06-contract-supersession.md)와
 [product-policy-delta/01-policy-delta-classification.md](product-policy-delta/01-policy-delta-classification.md)다.
 
+### 0.3.1 OD-M01~M18 매칭 풀·일정 조율 (2027-01-02 승인)
+
+신규 매칭 흐름은 Team → Plan → **3×3 매칭 풀(2인 Team 6개·
+12명)** → 대표자 복수 선택·순위 → **상호 선택 즉시 매칭** →
+**구조화된 부분 일정 조율** → **최종 일정 4인 전원 명시 동의** →
+임시 예약 → 개인별 현금 10,000원 방지금 결제 → Meeting 확정 →
+질문·채팅·출석·정산이다. 매칭 완료 팀의 빈 슬롯은 신규 호환
+팀으로 충원한다(Rolling Pool). 풀 대기 최대 24시간·선택 6시간·
+조율 24시간이며 전부 Plan 시작 시각 상한을 적용한다. 매칭·조율
+실패 시 기존 Plan은 유지되고 재참여는 사용자 명시 행위다.
+3×3 면은 성별 무관 3+3 구성이다(PD-M01 A). 풀 참여·선택은
+현재 대표자만 가능하고 이탈은 팀원 누구나 가능하며(PD-M03 B),
+대표자 자격 상실 시 남은 팀원에게 대표권이 자동 승계되되
+1인 팀 매칭은 허용하지 않는다(PD-M02 B). 최종 만남 장소명은
+필수이고 좌표는 추후 확정할 수 있으며, 좌표 부재만으로
+동의·예약·결제를 막지 않고 GPS 출석 성공이나 자동 노쇼로
+처리하지 않는다(PD-M04 B).
+PP-OD-06 탐색·신청·수락 경로는 신규 매칭에서 대체되고
+PP-OD-15 전원 명시 동의 원칙은 유지되며, 풀 경로의 최초 Venue
+단독 지정은 최종 일정 전원 동의로 대체된다. 성별 선호·상호
+호환, 추천 점수, 최소 60분 교집합, 예약 유일성, 방지금·결제
+기한, 인증·사진 인가·차단·제한·금융·질문·채팅·출석 불변식,
+AI 추천·연락처 교환 초기 제외, 실제 결제·피해자 지급 활성화
+제한은 그대로 유지한다. 완료 기준은 Fake Provider 기반 내부
+E2E이며 Production 활성화는 별도 Gate다. 레지스트리는
+[product-policy-delta/04 §0.7](product-policy-delta/04-owner-technical-decisions.md),
+기술 계약은 [product-policy-delta/07](product-policy-delta/07-od-m01-m18-matching-negotiation-contract.md)이
+정본이다.
+
 ## 0.4 2026-12-24 제품 정책 전환 (P0-A 정본화, 역사 기록)
 
 > Owner가 2026-12-24 확정한 신규 제품 정책이다. 아래 확정 정책은 이 문서의 기존 서술과

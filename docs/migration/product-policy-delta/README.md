@@ -32,7 +32,8 @@ P0-A.1(2026-12-25)에서 Owner가 36개 정책을 승인해 Team/Plan 분리, �
 | [05-roadmap-mapping.md](05-roadmap-mapping.md) | P0~P8 단계, R0~R11·공식 Phase/Task/Gate 매핑 |
 | [p0-b-handoff.md](p0-b-handoff.md) | P0-B 자족 handoff (착수 조건 포함, 역사 기록) |
 | [p0-b/00-design-overview.md](p0-b/00-design-overview.md) | P0-B 기술 설계 13개 문서 (도메인·동시성·결제·질문/채팅·호감/애프터·Group·API/보안·재사용·검증·미해결·설계 검토) |
-| [06-contract-supersession.md](06-contract-supersession.md) | 기존 C-01~C-71 ↔ PP-C-01~34 대응표 (P0-C) |
+| [06-contract-supersession.md](06-contract-supersession.md) | 기존 C-01~C-71 ↔ PP-C-01~34 대응표 (P0-C), §4 OD-M 대응 |
+| [07-od-m01-m18-matching-negotiation-contract.md](07-od-m01-m18-matching-negotiation-contract.md) | OD-M01~M18 3×3 Rolling Pool·일정 조율 정책/기술 계약 동결, API·DB·iOS·소유권·추적표·E2E 수용 계약 (2027-01-02) |
 | [p0-c-handoff.md](p0-c-handoff.md) | P0-C 정본 통합 handoff (소비 완료, 역사 기록) |
 | [p0-d-handoff.md](p0-d-handoff.md) | P0-D 독립 검증 handoff |
 

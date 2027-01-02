@@ -1,5 +1,7 @@
 # P0-B 02. Plan, Discovery, Application/Consent
 
+> **2027-01-02 OD-M01~M18**: 신규 매칭 진입은 탐색·신청이 아니라 3×3 풀 대표자 선택·상호 즉시 매칭이다. 이 문서의 하드 필터·랭킹·카드·Application 상태 계약은 재사용하되 진입 경로는 [07 계약](../07-od-m01-m18-matching-negotiation-contract.md) §2·§4~§6이 우선한다.
+
 > 정책 근거: PP-OD-25, 12, 12-S1, 15, 06, 07, 07-S1, 16, 08, 08-S1,
 > 13, 14, 14-S1, 14-S2, 17, 18.
 > 동시성·예약 불변식 상세는 [03-reservation-concurrency.md](03-reservation-concurrency.md).
