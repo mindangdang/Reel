@@ -5,8 +5,6 @@ import SwiftUI
 /// 다른 창(프로필 카드, 신고, 차단)과 나가기는 이 시트가 다 닫힌 뒤에 방 화면이 이어서 연다.
 struct RoomInfoSheet: View {
     let room: MeetRoom
-    /// 이 약속에 맡겨 둔 크레딧
-    let held: Int
     /// 우리 팀의 자리와 내 사진
     let mine: TeamSlot
     let me: UIImage?
@@ -17,6 +15,7 @@ struct RoomInfoSheet: View {
     let onBlock: () -> Void
     let onLeave: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.vibe) private var vibe
     @State private var asksLeave = false
 
     var body: some View {
@@ -25,7 +24,7 @@ struct RoomInfoSheet: View {
                 Section {
                     VStack(spacing: 10) {
                         TeamAvatar(room.other, size: 92)
-                        Text(room.other.name).font(.title3.weight(.bold))
+                        if vibe == nil { Text(room.other.name).font(.title3.weight(.bold)) } else { TeamNameWord(name: room.other.name, height: 84) }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
@@ -33,6 +32,7 @@ struct RoomInfoSheet: View {
                     .accessibilityElement(children: .combine)
                 }
 
+                Group {
                 Section(tr("멤버")) {
                     ForEach(room.other.members) { person in
                         Button { onProfile(person) } label: {
@@ -58,8 +58,7 @@ struct RoomInfoSheet: View {
                         HStack(spacing: 10) {
                             Label(tr("테마"), systemImage: "paintpalette")
                             Spacer(minLength: 8)
-                            Text(theme.name).foregroundStyle(.secondary)
-                            Circle().fill(theme.gradient).frame(width: 22, height: 22).accessibilityHidden(true)
+                            Text(theme.name).opacity(0.85)
                         }
                     }
                 }
@@ -74,19 +73,21 @@ struct RoomInfoSheet: View {
                         Button(tr("방 나가기"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { asksLeave = true }
                     }
                 }
+                }
+                .listRowBackground(vibe?.row)
             }
+            .modifier(VibeList())
             .navigationTitle(tr("방 정보"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(tr("완료")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { VibeBarButton(tr("완료")) { dismiss() } }
             }
             .alert(tr("방에서 나갈까요?"), isPresented: $asksLeave) {
                 Button(tr("나가기"), role: .destructive, action: onLeave)
                 Button(tr("취소"), role: .cancel) {}
             } message: {
-                // 나가면 약속이 취소되니, 맡긴 크레딧을 얼마나 돌려받는지 미리 알린다. 만남을 마쳐 이미 돌려받은 뒤에는 그 말을 뺀다.
-                Text(held > 0 ? tr("팀원도 함께 나가고 약속이 취소돼요.") + "\n" + room.plan.refundText(held: held)
-                     : tr("팀원도 함께 나가고 방이 닫혀요. 되돌릴 수 없어요."))
+                // 나가면 약속이 취소되니, 맡긴 1만 원이 어떻게 되는지 미리 알린다. 취소할 약속이 없으면(만남을 마쳤거나 때가 지났으면) 그 말을 뺀다.
+                Text(room.cancelNote.map { tr("팀원도 함께 나가고 약속이 취소돼요.") + "\n" + $0 } ?? tr("팀원도 함께 나가고 방이 닫혀요. 되돌릴 수 없어요."))
             }
         }
     }
@@ -97,7 +98,7 @@ struct RoomInfoSheet: View {
             face
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                Text(detail).font(.footnote).foregroundStyle(.secondary)
+                Text(detail).font(.footnote).foregroundStyle(vibe == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white.opacity(0.85)))
             }
             Spacer(minLength: 8)
             Image(systemName: "chevron.right")

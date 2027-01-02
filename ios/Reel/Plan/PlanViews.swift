@@ -10,7 +10,9 @@ enum PlanFormat {
     static func range(_ startsAt: Date, _ endsAt: Date) -> String {
         let day = startsAt.formatted(date: .abbreviated, time: .omitted)
         let start = startsAt.formatted(date: .omitted, time: .shortened)
-        let end = endsAt.formatted(date: .omitted, time: .shortened)
+        let end = endsAt.formatted(
+            date: Calendar.current.isDate(startsAt, inSameDayAs: endsAt) ? .omitted : .abbreviated,
+            time: .shortened)
         return "\(day) \(start)–\(end)"
     }
     static func deadline(_ date: Date) -> String {
@@ -32,6 +34,27 @@ extension PlanStatus {
 }
 
 extension ApplicationStatus {
+    /// 화면의 색. 결제를 기다리는 자리(청록)와 확정된 미팅(파랑)이 색부터 다르다.
+    var tone: Tone {
+        switch self {
+        case .applied, .consenting, .consentComplete, .reconsentRequired, .unknown: .forest
+        case .paymentPending: .teal
+        case .confirmed: .blue
+        default: .calm
+        }
+    }
+
+    /// 미팅 화면 맨 위의 큰 낱말. 돈과 약속이 걸린 상태라서 늘 화면의 말로 쓴다.
+    var bigWord: String {
+        switch self {
+        case .paymentPending: bigLabel("결제대기")
+        case .confirmed: bigLabel("확정")
+        case .cancelled: bigLabel("취소됨")
+        case .completed, .declined, .withdrawn, .expired, .invalidated, .paymentFailed, .ended: bigLabel("끝났어요")
+        case .applied, .consenting, .consentComplete, .reconsentRequired, .unknown: bigLabel("약속")
+        }
+    }
+
     var label: String {
         switch self {
         case .applied, .consenting: tr("동의 진행 중")
@@ -55,12 +78,12 @@ struct PlanStatusPill: View {
     var body: some View {
         Text(text)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(emphasized ? AnyShapeStyle(.white)
-                             : AnyShapeStyle(.secondary))
+            .foregroundStyle(emphasized ? AnyShapeStyle(.vibeDeep)
+                             : AnyShapeStyle(.primary))
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(emphasized ? AnyShapeStyle(ReelBrand.accent)
-                        : AnyShapeStyle(Color.primary.opacity(0.07)),
+            .background(emphasized ? AnyShapeStyle(.vibeInk)
+                        : AnyShapeStyle(.vibeFaint),
                         in: Capsule())
     }
 }
@@ -77,15 +100,15 @@ struct ServerPlanListView: View {
     private var section: PlanFlowStore.Section<TeamPlanList> { flow.planList(teamId: teamId) }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .navy) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
             if let list = section.value {
                 if section.failure != nil {
                     failureRow { Task { await flow.refreshPlans(teamId: teamId) } }
                 }
-                headerCard(list)
                 if list.plans.isEmpty {
-                    emptyCard
+                    ServerHead(word: poster("새약속"), title: tr("아직 올린 약속이 없어요"), detail: tr("활동·날짜·시간·지역을 골라 약속을 올려 보세요."), height: 150)
+                        .padding(.vertical, 12)
                 }
                 ForEach(list.plans) { plan in
                     NavigationLink {
@@ -96,45 +119,37 @@ struct ServerPlanListView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("foundation-plan-row")
                 }
-                NavigationLink {
-                    ServerPlanEditorView(store: store, teamId: teamId, plan: nil,
-                                         genderOptions: list.genderOptions,
-                                         suggestions: list.activitySuggestions)
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "plus")
-                            .font(.body.weight(.bold))
-                            .frame(width: 44, height: 44)
-                            .background(Color.primary.opacity(0.07), in: Circle())
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tr("새 약속 올리기")).font(.headline)
-                            Text(tr("친구와의 약속을 넓혀 상대 팀을 만나요."))
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
+                if !store.isRestrictedExisting {
+                    NavigationLink {
+                        ServerPlanEditorView(store: store, teamId: teamId, plan: nil,
+                                             genderOptions: list.genderOptions,
+                                             suggestions: list.activitySuggestions)
+                    } label: {
+                        TextTile(title: tr("새 약속 올리기"), detail: tr("친구와의 약속을 넓혀 상대 팀을 만나요."), symbol: "plus")
                     }
-                    .padding(16)
-                    .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.12),
-                                          style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
-                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("foundation-plan-create")
+                } else {
+                    OnboardingCaption(text: tr("이용이 제한되어 새 약속을 올릴 수 없어요."), isWarning: true)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.primary)
-                .accessibilityIdentifier("foundation-plan-create")
+                headerCard(list)
+            } else if section.failure?.isDefinitiveDenial == true {
+                ServerNotice {
+                    Label(tr("더 이상 이용할 수 없어요"), systemImage: "calendar.badge.exclamationmark")
+                } description: {
+                    Text(tr("이 팀의 약속을 볼 수 없어요."))
+                }
             } else if section.failure != nil {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("약속을 불러오지 못했어요"), systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(tr("연결을 확인하고 다시 시도해 주세요."))
                 } actions: {
                     Button(tr("다시 시도")) { Task { await flow.refreshPlans(teamId: teamId) } }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ServerPill())
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 40)
                 OnboardingCaption(text: tr("약속을 불러오고 있어요"))
             }
         }
@@ -162,17 +177,7 @@ struct ServerPlanListView: View {
                 Text(list.publishedCount >= list.publishedLimit
                      ? tr("공개 상한에 닿았어요. 다른 약속을 멈추면 새로 공개할 수 있어요.")
                      : tr("약속을 공개하면 조건이 맞는 상대 팀에게 보여요. 전체 일정이 아니라 고른 시간만 공유해요."))
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private var emptyCard: some View {
-        formationCard {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(tr("아직 올린 약속이 없어요")).font(.headline)
-                Text(tr("활동·날짜·시간·지역을 골라 약속을 올려 보세요."))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -181,32 +186,17 @@ struct ServerPlanListView: View {
 func failureRow(retry: @escaping () -> Void) -> some View {
     HStack(spacing: 8) {
         OnboardingCaption(text: tr("일부 정보를 불러오지 못했어요."), isWarning: true)
-        WaitAction(symbol: "", title: tr("다시 시도")) { retry() }
+        ServerAction(title: tr("다시 시도"), kind: .small) { retry() }
     }
 }
 
 private struct PlanRow: View {
     let plan: PlanSummary
     var body: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(plan.activityTitles.joined(separator: " · "))
-                    .font(.headline).lineLimit(1)
-                Text(verbatim: PlanFormat.range(plan.startsAt, plan.endsAt))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                Text(plan.regionLabel)
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            PlanStatusPill(text: plan.status.label,
-                           emphasized: plan.status == .published)
-        }
-        .padding(16)
-        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .foregroundStyle(.primary)
-        .background(Color.primary.opacity(0.05),
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .accessibilityElement(children: .combine)
+        ServerCard(word: plan.startsAt.bigWhen,
+                   title: (TermsSnapshot.titles(plan.activityTitles) + [TermsSnapshot.place(plan.regionLabel)]).dotted(),
+                   detail: PlanFormat.range(plan.startsAt, plan.endsAt),
+                   pill: plan.status.label, isLit: plan.status == .published)
     }
 }
 
@@ -249,38 +239,47 @@ struct ServerPlanDetailView: View {
         return nil
     }
 
+    private var tone: Tone { plan?.status == .published ? .blue : plan?.status.isEnded == true ? .calm : .navy }
+
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: tone) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
             if let plan {
+                ServerPoster(when: plan.startsAt, words: ServerPoster.words(activities: plan.activityTitles, region: plan.regionLabel))
                 summaryCard(plan)
-                if plan.publishApproval == .awaitingPartner, plan.status != .published {
+                if flow.planList(teamId: teamId).failure != nil {
+                    failureRow { Task { await flow.refreshPlans(teamId: teamId) } }
+                }
+                if plan.publishRequested, plan.publishApproval == .awaitingPartner,
+                   plan.myPublishApproval == .consented, !plan.status.isEnded, plan.status != .published {
                     formationCard {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(tr("팀원 확인을 기다리고 있어요")).font(.headline)
                             Text(tr("공개 전에 팀원이 약속 내용을 확인해요."))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(.vibeSoft)
                         }
                     }
                 }
-                actionCard(plan)
-            } else if flow.planList(teamId: teamId).hasLoaded {
-                ContentUnavailableView {
+                if flow.planList(teamId: teamId).failure == nil {
+                    actionCard(plan)
+                }
+            } else if flow.planList(teamId: teamId).hasLoaded || flow.planList(teamId: teamId).failure?.isDefinitiveDenial == true {
+                ServerNotice {
                     Label(tr("더 이상 이용할 수 없어요"), systemImage: "calendar.badge.exclamationmark")
                 } description: {
                     Text(tr("약속이 종료됐거나 볼 수 없는 상태예요."))
                 }
             } else if flow.planList(teamId: teamId).failure != nil {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("약속을 불러오지 못했어요"), systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(tr("연결을 확인하고 다시 시도해 주세요."))
                 } actions: {
                     Button(tr("다시 시도")) { Task { await flow.refreshPlans(teamId: teamId) } }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ServerPill())
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 40)
             }
         }
         .navigationTitle(tr("약속"))
@@ -315,12 +314,12 @@ struct ServerPlanDetailView: View {
                 Label(PlanFormat.range(plan.startsAt, plan.endsAt),
                       systemImage: "calendar")
                     .font(.subheadline)
-                Label(plan.regionLabel, systemImage: "mappin.and.ellipse")
+                Label(TermsSnapshot.place(plan.regionLabel), systemImage: "mappin.and.ellipse")
                     .font(.subheadline)
                 Label(plan.genderConditionLabel, systemImage: "person.2")
                     .font(.subheadline)
                 Text(tr("공유되는 건 이 활동·시간·지역뿐이에요. 나머지 일정은 보이지 않아요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -328,7 +327,7 @@ struct ServerPlanDetailView: View {
     @ViewBuilder private func actionCard(_ plan: PlanSummary) -> some View {
         formationCard {
             VStack(alignment: .leading, spacing: 4) {
-                if plan.status == .published {
+                if !store.isRestrictedExisting, plan.status == .published {
                     NavigationLink {
                         ServerDiscoveryView(store: store, basisPlan: plan)
                     } label: {
@@ -337,44 +336,37 @@ struct ServerPlanDetailView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("foundation-plan-discovery")
                 }
-                NavigationLink {
-                    ServerApplicationListView(store: store, teamId: teamId)
-                } label: {
-                    actionLabel(tr("받은·보낸 신청"), symbol: "tray.full")
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("foundation-plan-applications")
-                if !plan.status.isEnded, plan.status.isKnown {
-                    if plan.canEditInClient {
-                        NavigationLink {
-                            ServerPlanEditorView(
-                                store: store, teamId: teamId, plan: plan,
-                                genderOptions: list?.genderOptions ?? [],
-                                suggestions: list?.activitySuggestions ?? [])
-                        } label: {
-                            actionLabel(tr("약속 고치기"), symbol: "pencil")
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("foundation-plan-edit")
-                    } else {
-                        // Editing would silently convert an
-                        // anywhere Plan to a district Plan
-                        // (AUD-S1-06); block with guidance until
-                        // an anywhere editor exists.
-                        Text(tr("지역이 ‘어디서나’인 약속은 아직 앱에서 고칠 수 없어요."))
-                            .font(.footnote).foregroundStyle(.secondary)
+                if !store.isRestrictedExisting {
+                    NavigationLink {
+                        ServerApplicationListView(store: store, teamId: teamId)
+                    } label: {
+                        actionLabel(tr("받은·보낸 신청"), symbol: "tray.full")
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("foundation-plan-applications")
                 }
-                if plan.status == .draft || plan.status == .paused {
+                if !store.isRestrictedExisting, !plan.status.isEnded, plan.status.isKnown, let list {
+                    NavigationLink {
+                        ServerPlanEditorView(
+                            store: store, teamId: teamId, plan: plan,
+                            genderOptions: list.genderOptions,
+                            suggestions: list.activitySuggestions)
+                    } label: {
+                        actionLabel(tr("약속 고치기"), symbol: "slider.horizontal.3")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("foundation-plan-edit")
+                }
+                if !store.isRestrictedExisting, (plan.status == .draft || plan.status == .paused) {
                     unknownNotice(slot: publishSlot(plan)) {
                         Task { await publish(plan, replayPending: true) }
                     }
                     if hasSupersededPublishIntent(plan) {
                         Text(tr("이전 버전 요청의 결과를 확인하지 못했어요. 지금 보이는 최신 내용을 확인하고 승인하면 이전 요청은 정리돼요."))
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(.vibeSoft)
                     }
-                    WaitAction(symbol: "", title: plan.publishRequested
-                               ? tr("공개 승인하기") : tr("공개 요청하고 승인하기")) {
+                    ServerAction(title: plan.publishRequested
+                               ? tr("공개 승인하기") : tr("공개 요청하고 승인하기"), kind: .main) {
                         Task { await publish(plan, replayPending: false) }
                     }
                     .disabled(publishBlocked(plan)
@@ -383,21 +375,21 @@ struct ServerPlanDetailView: View {
                     .accessibilityIdentifier("foundation-plan-publish")
                     if plan.myPublishApproval == .consented {
                         Text(tr("내 승인은 끝났어요. 팀원이 승인하면 공개돼요."))
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(.vibeSoft)
                     } else {
                         Text(tr("두 팀원 모두 승인해야 공개돼요."))
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(.vibeSoft)
                     }
                     if let list, list.publishedCount >= list.publishedLimit {
                         Text(tr("공개 중인 약속이 \(list.publishedLimit)개라 더 공개할 수 없어요."))
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(.vibeSoft)
                     }
                 }
-                if plan.status == .published {
+                if plan.status == .published || (plan.publishRequested && !plan.status.isEnded && plan.status.isKnown) {
                     unknownNotice(slot: PlanFlowStore.Slot.pausePlan(plan.id)) {
                         Task { await pause(plan) }
                     }
-                    WaitAction(symbol: "", title: tr("공개 멈추기")) {
+                    ServerAction(title: plan.status == .published ? tr("공개 멈추기") : tr("공개 요청 취소하기")) {
                         Task { await pause(plan) }
                     }
                     .disabled(flow.isBusy(PlanFlowStore.Slot.pausePlan(plan.id))
@@ -408,7 +400,7 @@ struct ServerPlanDetailView: View {
                     unknownNotice(slot: PlanFlowStore.Slot.closePlan(plan.id)) {
                         Task { await close(plan) }
                     }
-                    WaitAction(symbol: "", title: tr("약속 종료하기")) { asksClose = true }
+                    ServerAction(title: tr("약속 종료하기")) { asksClose = true }
                         .disabled(flow.isBusy(PlanFlowStore.Slot.closePlan(plan.id))
                                   || flow.hasUnknownOutcome(PlanFlowStore.Slot.closePlan(plan.id)))
                     .accessibilityIdentifier("foundation-plan-close")
@@ -421,14 +413,14 @@ struct ServerPlanDetailView: View {
         HStack(spacing: 10) {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(ReelBrand.accent)
+                .foregroundStyle(.vibeInk)
                 .frame(width: 28)
                 .accessibilityHidden(true)
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
             Spacer(minLength: 0)
             Image(systemName: "chevron.right")
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.vibeSoft)
                 .accessibilityHidden(true)
         }
         .frame(minHeight: 44)
@@ -442,7 +434,7 @@ struct ServerPlanDetailView: View {
                 OnboardingCaption(
                     text: tr("이전 요청의 결과를 확인하지 못했어요. 같은 내용으로 다시 확인해 주세요."),
                     isWarning: true)
-                WaitAction(symbol: "", title: tr("같은 요청으로 다시 확인")) { retry() }
+                ServerAction(title: tr("같은 요청으로 다시 확인")) { retry() }
                     .disabled(flow.isBusy(slot))
             }
         }
@@ -602,6 +594,7 @@ struct ServerPlanEditorView: View {
     @State private var startsAt = ServerPlanEditorView.defaultStart
     @State private var endsAt = ServerPlanEditorView.defaultStart.addingTimeInterval(3 * 3600)
     @State private var region = ""
+    @State private var anywhere = false
     @State private var genderCompositions: [[String]] = []
     /// True only when this screen instance dispatched the mutation:
     /// then the fields are the journaled payload and stay locked.
@@ -609,7 +602,7 @@ struct ServerPlanEditorView: View {
     /// stay editable for identical re-entry (existing pattern).
     @State private var payloadKnown = false
 
-    private static var defaultStart: Date {
+    static var defaultStart: Date {
         let tomorrow = Date().addingTimeInterval(24 * 3600)
         return Date(timeIntervalSince1970:
             (tomorrow.timeIntervalSince1970 / 3600).rounded(.down) * 3600)
@@ -625,18 +618,13 @@ struct ServerPlanEditorView: View {
     }
     private var input: PlanInput {
         PlanInput(activityCodes: activityCodes, startsAt: startsAt, endsAt: endsAt,
-                  regionLabel: region, genderCompositions: genderCompositions)
+                  regionLabel: region, genderCompositions: genderCompositions, anywhere: anywhere)
     }
-    private var locked: Bool { payloadKnown && flow.hasUnknownOutcome(slot) }
+    private var locked: Bool { flow.isBusy(slot) || (payloadKnown && flow.hasUnknownOutcome(slot)) }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .forest) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
-            if plan?.canEditInClient == false {
-                OnboardingCaption(
-                    text: tr("지역이 ‘어디서나’인 약속은 아직 앱에서 고칠 수 없어요."),
-                    isWarning: true)
-            }
             if flow.hasUnknownOutcome(slot) {
                 OnboardingCaption(
                     text: locked
@@ -649,14 +637,14 @@ struct ServerPlanEditorView: View {
             regionCard
             genderCard
             OnboardingPrimaryButton(
-                title: plan == nil ? tr("약속 올리기") : tr("고친 내용 저장"),
+                title: flow.hasUnknownOutcome(slot) ? tr("다시 확인하기") : plan == nil ? tr("약속 올리기") : tr("고친 내용 저장"),
                 isWide: true, showsArrow: false,
                 isBusy: flow.isBusy(slot),
-                isReady: input.isSubmittable && plan?.canEditInClient != false
+                isReady: input.isSubmittable || flow.hasUnknownOutcome(slot)
             ) {
                 Task { await save() }
             }
-            .disabled(flow.isBusy(slot) || plan?.canEditInClient == false)
+            .disabled(flow.isBusy(slot) || store.isRestrictedExisting)
             .accessibilityIdentifier("foundation-plan-save")
             if plan?.status == .published {
                 OnboardingCaption(
@@ -671,9 +659,14 @@ struct ServerPlanEditorView: View {
                 activityCodes = plan.activityCodes
                 startsAt = plan.startsAt
                 endsAt = plan.endsAt
-                region = plan.regionLabel
+                anywhere = plan.anywhere
+                region = plan.anywhere ? "" : plan.regionLabel
                 genderCompositions = plan.genderCompositions
             }
+        }
+        .onChange(of: startsAt) { _, start in
+            guard !locked else { return }
+            endsAt = max(endsAt, start.addingTimeInterval(PlanInput.minimumDuration))
         }
         .announcesWarning(notice)
     }
@@ -683,16 +676,18 @@ struct ServerPlanEditorView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("뭐 하고 놀까요?")).font(.headline)
                 Text(tr("최대 5개까지 고를 수 있어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
                 ChipFlowLayout(spacing: 8, alignment: .leading) {
                     ForEach(suggestions) { option in
-                        chip(option.label, selected: activityCodes.contains(option.id)) {
+                        chip(MeetActivity(rawValue: option.id)?.title ?? option.label,
+                             selected: activityCodes.contains(option.id)) {
                             if activityCodes.contains(option.id) {
                                 activityCodes.removeAll { $0 == option.id }
                             } else {
                                 activityCodes.append(option.id)
                             }
                         }
+                        .disabled(activityCodes.count >= 5 && !activityCodes.contains(option.id))
                     }
                 }
             }
@@ -704,12 +699,12 @@ struct ServerPlanEditorView: View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(selected ? AnyShapeStyle(.white)
+                .foregroundStyle(selected ? AnyShapeStyle(.vibeDeep)
                                  : AnyShapeStyle(.primary))
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
-                .background(selected ? AnyShapeStyle(ReelBrand.accent)
-                            : AnyShapeStyle(Color.primary.opacity(0.07)),
+                .background(selected ? AnyShapeStyle(.vibeInk)
+                            : AnyShapeStyle(.vibeFaint),
                             in: Capsule())
         }
         .buttonStyle(TapStyle())
@@ -721,14 +716,12 @@ struct ServerPlanEditorView: View {
         formationCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("언제 만날까요?")).font(.headline)
-                DatePicker(tr("시작"), selection: $startsAt,
-                           in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                ServerWhen(title: tr("시작"), date: $startsAt, range: Date()...).disabled(locked)
+                ServerWhen(title: tr("끝"), date: $endsAt,
+                           range: startsAt.addingTimeInterval(PlanInput.minimumDuration)...)
                     .disabled(locked)
-                DatePicker(tr("끝"), selection: $endsAt,
-                           in: startsAt..., displayedComponents: [.date, .hourAndMinute])
-                    .disabled(locked)
-                Text(tr("이 시간만 상대 팀에게 공유돼요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                Text(tr("시작부터 끝까지 1시간 이상 골라 주세요. 이 시간만 상대 팀에게 공유돼요."))
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -737,18 +730,22 @@ struct ServerPlanEditorView: View {
         formationCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("어디서 만날까요?")).font(.headline)
-                TextField(tr("지역 (예: 마포구)"), text: $region)
-                    .accessibilityIdentifier("foundation-plan-region-input")
+                Toggle(MeetingPlace.anywhere.title, isOn: $anywhere)
+                    .serverTint()
                     .disabled(locked)
-                    .padding(12)
-                    .background(Color.primary.opacity(0.05),
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                if !region.isEmpty, !PlanInput.isValidRegionCode(region) {
-                    Text(tr("마포구처럼 구·시·군 단위로 적어 주세요."))
-                        .font(.footnote).foregroundStyle(ReelBrand.warning)
+                    .accessibilityIdentifier("foundation-plan-anywhere")
+                if !anywhere {
+                    ServerInput(tr("지역 (예: 마포구)"), text: $region)
+                        .accessibilityIdentifier("foundation-plan-region-input")
+                        .disabled(locked)
+                        .serverField()
+                    if !region.isEmpty, !PlanInput.isValidRegionCode(region) {
+                        Text(tr("마포구처럼 구·시·군 단위로 적어 주세요."))
+                            .font(.footnote).foregroundStyle(.vibeInk)
+                    }
                 }
                 Text(tr("정확한 장소는 미팅이 확정된 뒤 정해요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -772,12 +769,14 @@ struct ServerPlanEditorView: View {
                 Text(genderCompositions.isEmpty
                      ? tr("고르지 않으면 상대 팀 구성에 제한이 없어요.")
                      : tr("고른 구성 중 하나와 양쪽 모두 맞는 팀에게만 서로 보여요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
 
     private func save() async {
+        guard !store.isRestrictedExisting, !flow.isBusy(slot),
+              input.isSubmittable || flow.hasUnknownOutcome(slot) else { return }
         notice = nil
         payloadKnown = true
         do {
@@ -789,6 +788,7 @@ struct ServerPlanEditorView: View {
             Haptic.success()
             dismiss()
         } catch FormationFlowError.payloadMismatch {
+            payloadKnown = false
             notice = tr("이전 요청과 같은 내용으로 입력해 주세요.")
         } catch let failure as FormationFailure {
             notice = flow.hasUnknownOutcome(slot) ? nil : failure.userMessage
@@ -814,7 +814,7 @@ struct ServerPlanInboxView: View {
                 ServerPlanDetailView(store: store, teamId: plan.teamId,
                                      planId: plan.id, seedPlan: plan)
             } else if let failure {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(failure.isDefinitiveDenial
                           ? tr("더 이상 이용할 수 없어요")
                           : tr("약속을 불러오지 못했어요"),
@@ -825,10 +825,10 @@ struct ServerPlanInboxView: View {
                          : tr("연결을 확인하고 다시 시도해 주세요."))
                 } actions: {
                     Button(tr("다시 시도")) { Task { await resolve() } }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ServerPill())
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task { await resolve() }

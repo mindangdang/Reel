@@ -10,46 +10,33 @@ import UserNotifications
 struct InviteHero: View {
     let inviter: OnboardingInviter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.vibe) private var vibe
     @State private var isShown = false
 
     var body: some View {
-        VStack(spacing: 30) {
-            GlassGroup(spacing: 26) {
-                HStack(spacing: -14) {
-                    face.padding(8).onboardingGlass(in: Circle())
-                    Image(systemName: "plus")
-                        .font(.largeTitle.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 132, height: 132)
-                        .onboardingGlass(in: Circle())
-                        .offset(x: isShown ? 0 : 40)
+        VStack(spacing: 14) {
+            VibeHeader(title: tr("\(inviter.name) 님이\n같이 하자고 했어요").replacingOccurrences(of: "\n", with: " "), caption: tr("가입하면 바로 한 팀이 돼요."))
+            // 초대한 친구와, 그 옆에 비어 있다가 천천히 열리는 내 자리.
+            VStack(spacing: VibePageMetrics.gap) {
+                GeometryReader { proxy in
+                    let frames = Letters.frames(count: 2, weights: [1, isShown ? 1 : 0.4], axis: .horizontal, size: proxy.size, gap: VibePageMetrics.gap)
+                    ZStack(alignment: .topLeading) {
+                        PersonTile(name: inviter.name, photo: inviter.photo, isTall: true)
+                            .frame(width: frames[0].width, height: frames[0].height)
+                            .rise(0.25, distance: 92)
+                        VibeTile(fill: vibe?.ink) {
+                            Image(systemName: "plus").font(.system(size: 54, weight: .bold)).foregroundStyle(vibe?.deep ?? .black)
+                        }
+                        .frame(width: frames[1].width, height: frames[1].height)
+                        .rise(0.6, distance: 92)
+                        .offset(x: frames[1].minX)
+                    }
                 }
+                Letters(word: poster("같이놀자"), axis: .horizontal).frame(height: 112)
             }
             .accessibilityHidden(true)
-            VStack(spacing: 10) {
-                OnboardingTitle(text: tr("\(inviter.name) 님이\n같이 하자고 했어요"))
-                Text(tr("가입하면 바로 한 팀이 돼요."))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity)
-        .onAppear { withAnimation(reduceMotion ? nil : .spring(duration: 0.7, bounce: 0.3).delay(0.2)) { isShown = true } }
-    }
-
-    private var face: some View {
-        Group {
-            if let photo = inviter.photo {
-                Image(uiImage: photo).resizable().scaledToFill()
-            } else {
-                Image("DefaultProfile").resizable().scaledToFill()
-            }
-        }
-        .frame(width: 116, height: 116)
-        .clipShape(Circle())
+        .onAppear { withAnimation(reduceMotion ? nil : .smooth(duration: 1.0).delay(0.5)) { isShown = true } }
     }
 }
 
@@ -59,57 +46,90 @@ struct ExtrasStepView: View {
     @Environment(OnboardingModel.self) private var model
 
     private static let pairs: [[Character]] = [["E", "I"], ["S", "N"], ["T", "F"], ["J", "P"]]
+    @Environment(\.vibe) private var vibe
+    private var lit: Tone { vibe ?? .blue }
     @State private var linking: SocialKind?
     @State private var draft = ""
+    /// 목록을 아래로 내리는 중인지
+    @State private var isSlim = false
+    /// 많이 비워 둔 채 "다음"을 눌러서, 이대로 괜찮은지 묻는 중인지
+    @State private var asksBlank = false
+    /// 더 채우겠다고 해서 데려다줄 칸
+    @State private var goal: Int?
+
+    private func next() {
+        if model.extrasFilled.filter(\.self).count * 2 < model.extrasFilled.count { asksBlank = true } else { model.advance(from: .extras) }
+    }
 
     var body: some View {
         @Bindable var model = model
-        OnboardingPage(
+        VibePage(
             title: tr("조금 더 알려 주세요"),
             // 채우는 쪽이 훨씬 좋다는 것을 제목 바로 아래에서 알려 준다 (2026-12-19 사용자 요청).
-            lead: tr("채울수록 상대가 나를 더 잘 알 수 있어요.\n잘 맞는 팀도 더 쉽게 만나요."),
-            subtitle: tr("건너뛰어도 괜찮아요.\n프로필에서 언제든 바꿀 수 있어요."),
+            caption: tr("채울수록 상대가 나를 더 잘 알 수 있어요.\n잘 맞는 팀도 더 쉽게 만나요."),
+            scrolls: true,
+            isSlim: isSlim,
+            primary: VibeButton(title: tr("다음"), demo: model.demoChoices([("카드 만들기 실패", .failed)]) { model.advance(from: .extras) }, action: next),
+            secondary: VibeButton(title: tr("건너뛰기")) {
+                // 건너뛰면 적던 것도 남기지 않는다.
+                model.clearExtras()
+                model.advance(from: .extras)
+            },
             progress: model.progress(.extras)
         ) {
-            VStack(spacing: 24) {
-                field(tr("키")) { heightPicker }
-                field("MBTI") { mbtiPicker }
-                field(tr("학교와 하는 일")) {
-                    VStack(spacing: 8) {
-                        input(tr("학교"), $model.school)
-                        input(tr("전공"), $model.major)
-                        input(tr("하는 일"), $model.job)
+            ScrollViewReader { scroller in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 30) {
+                    VibeSection(word: bigLabel("키"), label: tr("키")) { heightPicker }.id(0)
+                    VibeSection(word: "MBTI", label: "MBTI") { mbtiPicker }.id(1)
+                    VibeSection(word: bigLabel("학교"), label: tr("학교와 하는 일")) {
+                        VStack(spacing: 8) {
+                            input(tr("학교"), $model.school)
+                            input(tr("전공"), $model.major)
+                            input(tr("하는 일"), $model.job)
+                        }
                     }
+                    .id(2)
+                    VibeSection(word: bigLabel("성격"), label: tr("성격"), hint: tr("3개까지")) { traitPicker }.id(3)
+                    VibeSection(word: bigLabel("친구"), label: tr("친구들이 말하는 나"), hint: tr("친구들이 말하는 나")) { input(tr("예: 리액션이 큰 사람"), $model.friendsSay, limit: 30) }.id(4)
+                    VibeSection(word: bigLabel("소셜"), label: tr("소셜 미디어")) { socialPicker }.id(5)
+                    VibeSection(word: bigLabel("술"), label: tr("술")) { habit(\.drinking, [tr("안 마셔요"), tr("가끔 마셔요"), tr("즐겨 마셔요")]) }.id(6)
+                    VibeSection(word: bigLabel("담배"), label: tr("담배")) { habit(\.smoking, [tr("안 피워요"), tr("가끔 피워요"), tr("피워요")]) }.id(7)
+                    VibeSection(word: bigLabel("운동"), label: tr("운동")) { habit(\.exercise, [tr("안 해요"), tr("가끔 해요"), tr("자주 해요")]) }.id(8)
+                    VibeSection(word: bigLabel("동물"), label: tr("반려동물")) { habit(\.pets, [tr("없어요"), tr("좋아해요"), tr("키워요")]) }.id(9)
+                    VibeSection(word: bigLabel("연락"), label: tr("연락")) { habit(\.texting, [tr("필요할 때만"), tr("적당히"), tr("자주 해요")]) }.id(10)
+                    VibeSection(word: bigLabel("주말"), label: tr("주말")) { habit(\.weekend, [tr("집에서 쉬어요"), tr("반반이에요"), tr("밖에 나가요")]) }.id(11)
+                    Text(tr("건너뛰어도 괜찮아요.\n프로필에서 언제든 바꿀 수 있어요."))
+                        .font(.footnote.weight(.medium)).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 }
-                field(tr("성격"), hint: tr("3개까지")) { traitPicker }
-                field(tr("친구들이 말하는 나")) { input(tr("예: 리액션이 큰 사람"), $model.friendsSay, limit: 30) }
-                field(tr("소셜 미디어")) { socialPicker }
-                field(tr("술")) { habit(\.drinking, [tr("안 마셔요"), tr("가끔 마셔요"), tr("즐겨 마셔요")]) }
-                field(tr("담배")) { habit(\.smoking, [tr("안 피워요"), tr("가끔 피워요"), tr("피워요")]) }
-                field(tr("운동")) { habit(\.exercise, [tr("안 해요"), tr("가끔 해요"), tr("자주 해요")]) }
-                field(tr("반려동물")) { habit(\.pets, [tr("없어요"), tr("좋아해요"), tr("키워요")]) }
-                field(tr("연락")) { habit(\.texting, [tr("필요할 때만"), tr("적당히"), tr("자주 해요")]) }
-                field(tr("주말")) { habit(\.weekend, [tr("집에서 쉬어요"), tr("반반이에요"), tr("밖에 나가요")]) }
+                .padding(.horizontal, VibePageMetrics.edge)
+                .padding(.top, 18)
+                .padding(.bottom, 26)
+                .modifier(SlimsBars(isSlim: $isSlim))
             }
-        } footer: {
-            OnboardingButtonPair {
-                Button {
-                    // 건너뛰면 적던 것도 남기지 않는다.
-                    model.clearExtras()
-                    model.advance(from: .extras)
-                } label: { OnboardingSecondaryLabel(title: tr("건너뛰기")) }
-                    .onboardingSecondaryButton()
-                OnboardingPrimaryButton(title: tr("다음"), demo: model.demoChoices([("카드 만들기 실패", .failed)]) { model.advance(from: .extras) }) {
-                    model.advance(from: .extras)
-                }
+            .scrollDismissesKeyboard(.interactively)
+            .modifier(LongScroll())
+            .onChange(of: goal) { _, place in
+                guard let place else { return }
+                withAnimation(.smooth(duration: 0.8)) { scroller.scrollTo(place, anchor: UnitPoint(x: 0.5, y: 0.25)) }
+                goal = nil
+            }
+            }
+        }
+        .sheet(isPresented: $asksBlank) {
+            BlankExtrasSheet(filled: model.extrasFilled.filter(\.self).count, count: model.extrasFilled.count) {
+                // 비어 있는 첫 칸으로 데려다준다.
+                goal = model.extrasFilled.firstIndex(of: false)
+            } onSkip: {
+                model.advance(from: .extras)
             }
         }
     }
 
     private func input(_ placeholder: String, _ text: Binding<String>, limit: Int = 20) -> some View {
-        TextField("", text: text, prompt: Text(placeholder).foregroundStyle(Color.primary.opacity(0.3)))
+        TextField("", text: text, prompt: Text(placeholder).foregroundStyle(.white.opacity(0.72)))
             .font(.headline)
-            .tint(ReelBrand.accent)
+            .tint(.white)
             .submitLabel(.done)
             .padding(.horizontal, 22)
             .frame(minHeight: 54)
@@ -135,11 +155,11 @@ struct ExtrasStepView: View {
                                 .lineLimit(1).fixedSize()  // 큰 글씨에서 이름이 글자 중간에 끊기지 않게
                             Spacer(minLength: 8)
                             if let handle {
-                                Text(verbatim: "@" + handle).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                                Text(verbatim: "@" + handle).font(.subheadline.weight(.medium))
                                     .lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.7)
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(ReelBrand.accent)
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(lit.ink)
                             } else {
-                                Text(tr("연결하기")).font(.subheadline.weight(.semibold)).foregroundStyle(ReelBrand.accent)
+                                Text(tr("연결하기")).font(.subheadline.weight(.semibold)).foregroundStyle(lit.ink)
                             }
                         }
                         .padding(.horizontal, 22)
@@ -188,7 +208,7 @@ struct ExtrasStepView: View {
                     } label: {
                         Text(tr(trait.name))
                             .font(.body.weight(.medium))
-                            .foregroundStyle(isSelected ? .white : .primary)
+                            .foregroundStyle(isSelected ? lit.deep : .white)
                             .padding(.horizontal, 18)
                             .frame(minHeight: 46)
                             .contentShape(Capsule())
@@ -199,20 +219,6 @@ struct ExtrasStepView: View {
                 }
             }
         }
-    }
-
-    private func field<Content: View>(_ title: String, hint: String? = nil, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                if let hint { Text(hint).font(.footnote).foregroundStyle(.tertiary) }
-            }
-            .padding(.leading, 6)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            content()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var heightPicker: some View {
@@ -226,9 +232,9 @@ struct ExtrasStepView: View {
             HStack {
                 Text(model.height.map { "\($0)cm" } ?? tr("선택 안 함"))
                     .font(.headline)
-                    .foregroundStyle(model.height == nil ? .secondary : .primary)
+                    .foregroundStyle(.white.opacity(model.height == nil ? 0.8 : 1))
                 Spacer()
-                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
             }
             .padding(.horizontal, 22)
             .frame(minHeight: 54)
@@ -241,26 +247,28 @@ struct ExtrasStepView: View {
 
     /// 글자를 한 쌍씩 고른다. 다시 누르면 지워진다. 네 글자가 다 차야 MBTI로 저장한다.
     private var mbtiPicker: some View {
-        GlassGroup {
-            HStack(spacing: 8) {
-                ForEach(Self.pairs.indices, id: \.self) { index in
-                    VStack(spacing: 8) {
-                        ForEach(Self.pairs[index], id: \.self) { letter in
-                            let isSelected = model.mbti[index] == letter
-                            Button {
-                                Haptic.select()
-                                withAnimation(.rState) { model.mbti[index] = isSelected ? nil : letter }
-                            } label: {
-                                Text(String(letter))
-                                    .font(.title3.weight(.bold))
-                                    .foregroundStyle(isSelected ? .white : .primary)
-                                    .frame(maxWidth: .infinity, minHeight: 50)
-                                    .contentShape(Capsule())
-                                    .onboardingGlass(in: Capsule(), selected: isSelected)
-                            }
-                            .buttonStyle(TapStyle(hasHaptic: false))
-                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+        // 글자 하나하나가 큰 칸이다. 고른 칸이 밝게 찬다.
+        HStack(spacing: VibePageMetrics.gap) {
+            ForEach(Self.pairs.indices, id: \.self) { index in
+                VStack(spacing: VibePageMetrics.gap) {
+                    ForEach(Self.pairs[index], id: \.self) { letter in
+                        let isSelected = model.mbti[index] == letter
+                        Button {
+                            Haptic.select()
+                            withAnimation(.smooth(duration: 0.35)) { model.mbti[index] = isSelected ? nil : letter }
+                        } label: {
+                            BigLetter(text: String(letter))
+                                .foregroundStyle(isSelected ? lit.deep : lit.ink)
+                                .padding(.horizontal, 15)
+                                .padding(.vertical, 17)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 92)
+                                .background(isSelected ? lit.ink : lit.well, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                         }
+                        .buttonStyle(TapStyle(hasHaptic: false, bounce: 0))
+                        .accessibilityLabel(String(letter))
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
             }
@@ -278,7 +286,7 @@ struct ExtrasStepView: View {
                     } label: {
                         Text(label)
                             .font(.body.weight(.medium))
-                            .foregroundStyle(isSelected ? .white : .primary)
+                            .foregroundStyle(isSelected ? lit.deep : .white)
                             .padding(.horizontal, 18)
                             .frame(minHeight: 46)
                             .contentShape(Capsule())
@@ -346,13 +354,7 @@ struct DoneStepView: View {
             try await model.service.saveProfile(model)
             guard model.path.last == .done else { return }
             if reduceMotion {
-                showsCard = true
-                phase = .ready
-                isReleased = true
-                logoGone = true
-                blooms = true
-                shows = true
-                pops = true
+                showMade()
                 landed()
                 return
             }
@@ -389,9 +391,22 @@ struct DoneStepView: View {
         }
     }
 
+    /// 움직임 없이 다 만든 카드를 보여 준다. 친구 초대에서 돌아왔을 때는 제목과 버튼도 처음부터 있다.
+    private func showMade() {
+        showsCard = true
+        phase = .ready
+        isReleased = true
+        logoGone = true
+        blooms = true
+        shows = true
+        pops = true
+        if model.isCardMade { hasLanded = true; showsButton = true }
+    }
+
     /// 카드가 앞면으로 섰다. 성공 진동과 함께 제목과 버튼이 나타난다.
     private func landed() {
         guard !hasLanded else { return }
+        model.isCardMade = true
         Haptic.success()
         AccessibilityNotification.Announcement(tr("프로필이 완성됐어요!")).post()
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.7)) { hasLanded = true }
@@ -438,18 +453,29 @@ struct DoneStepView: View {
     }
 
     var body: some View {
-        OnboardingPage(
+        VibePage(
             title: title,
             // 다 됐을 때도 한 줄 자리는 남긴다. 자리가 없어지면 카드가 덜컥 움직인다.
-            subtitle: warning ?? (phase == .building && !isTurning ? tr("잠시만 기다려 주세요.") : phase == .ready && hasLanded ? tr("카드를 눌러 뒷면도 볼 수 있어요.") : phase == .failed ? "" : "\u{00A0}"),
+            caption: warning ?? (phase == .building && !isTurning ? tr("잠시만 기다려 주세요.") : phase == .ready && hasLanded ? tr("카드를 눌러 뒷면도 볼 수 있어요.") : phase == .failed ? "" : "\u{00A0}"),
             isWarning: warning != nil,
-            progress: model.progress(.done)
+            // 만드는 동안에는 단추가 없다. 자리는 바깥 틀이 남겨 둔다.
+            primary: isWaiting ? nil : VibeButton(
+                title: phase == .failed ? tr("다시 시도") : model.invitesAfterCard ? tr("다음") : tr("시작하기"),
+                isBusy: isSaving,
+                demo: phase != .ready || model.invitesAfterCard ? [] : model.demoChoices([("저장 실패", .failed)]) { start() }
+            ) { start() },
+            progress: model.progress(.done),
+            back: VibeBack(isHidden: isSaving || isWaiting, swipes: false)
         ) {
+            VStack(spacing: 6) {
+            // 카드가 앞면으로 서면 그 위에 큰 글자가 한 줄기로 올라온다.
+            ZStack { if hasLanded { Letters(word: poster("프로필완성"), axis: .horizontal) } }
+                .frame(minHeight: isCompact ? 56 : 84, maxHeight: 132)
             ZStack {
                 // 완성되는 순간 카드 뒤에서 색 없는 빛이 번졌다가, 은은하게 남는다. 흐림 효과 없이 그러데이션만 써서 커지는 동안 끊기지 않는다.
                 Ellipse()
-                    .fill(RadialGradient(stops: [.init(color: ReelBrand.glow.opacity(0.3), location: 0), .init(color: ReelBrand.glow.opacity(0.17), location: 0.35),
-                                                 .init(color: ReelBrand.glow.opacity(0.06), location: 0.7), .init(color: .clear, location: 1)],
+                    .fill(RadialGradient(stops: [.init(color: .white.opacity(0.3), location: 0), .init(color: .white.opacity(0.17), location: 0.35),
+                                                 .init(color: .white.opacity(0.06), location: 0.7), .init(color: .clear, location: 1)],
                                          center: .center, startRadius: 0, endRadius: 210))
                     // 이 크기가 카드가 놓이는 자리의 크기도 정한다(가장 큰 것에 맞춰진다). 바꾸면 카드 크기가 같이 바뀐다.
                     .frame(width: 420, height: 520)
@@ -483,21 +509,11 @@ struct DoneStepView: View {
             }
             // 작은 화면(iPhone SE 등)에서는 카드를 줄여서 아래 설명과 버튼이 가려지지 않게 한다.
             .frame(width: isCompact ? 244 : 320, height: isCompact ? 328 : 430)
-        } footer: {
-            OnboardingPrimaryButton(
-                title: phase == .failed ? tr("다시 시도") : model.invitesAfterCard ? tr("다음") : tr("시작하기"),
-                showsArrow: phase != .failed,
-                isBusy: isSaving,
-                demo: phase != .ready || model.invitesAfterCard ? [] : model.demoChoices([("저장 실패", .failed)]) { start() }
-            ) { start() }
-            // 만드는 동안에는 자리만 남긴다 (없애면 화면이 출렁인다).
-            .opacity(isWaiting ? 0 : 1)
-            .disabled(isWaiting)
-            .accessibilityHidden(isWaiting)
+            Spacer(minLength: 0)
+            }
         }
-        .onboardingBackHidden(isSaving || isWaiting)
-        .onboardingSwipeBackDisabled()
-        .onGeometryChange(for: Bool.self) { $0.size.height < 620 } action: { isCompact = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.height < 560 } action: { isCompact = $0 }
+        .onAppear { if model.isCardMade { showMade() } }
         .task { if phase == .building { await build() } }
     }
 
@@ -513,7 +529,7 @@ extension OnboardingModel {
         ProfileCardInfo(
             photo: photo,
             name: nickname.trimmingCharacters(in: .whitespaces),
-            detail: tr("만 \(verifiedAge ?? 0)세") + " · " + region,
+            detail: tr("만 \(verifiedAge ?? 0)세") + " · " + Districts.shown(region),
             bio: bio.trimmingCharacters(in: .whitespacesAndNewlines),
             tags: InterestCategory.all.flatMap(\.items).filter { interests.contains($0) }.prefix(6).map { InterestCategory.label(for: $0) },
             facts: cardFacts,
@@ -552,6 +568,35 @@ extension OnboardingModel {
     }
 }
 
+// MARK: - 비워 둔 칸 알리기
+
+/// 절반도 채우지 않고 "다음"을 누르면 한 번만 묻는다
+/// (2027-01-01 사용자: "이거 다음 눌렀을 때 여기 입력 안하면 내 정보나 뭐 그런게 좀 부족할 수 있다 이런거 괜찮냐 하는 안내 팝업").
+struct BlankExtrasSheet: View {
+    let filled: Int
+    let count: Int
+    let onFill: () -> Void
+    let onSkip: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    /// 무엇을 골랐는지. 창이 다 닫힌 다음에 움직인다.
+    @State private var choice: (() -> Void)?
+
+    var body: some View {
+        OnboardingSheet(word: bigLabel("괜찮아요?"), title: filled == 0 ? tr("아직 아무것도 안 채웠어요") : tr("\(count)개 중 \(filled)개만 채웠어요"),
+                        message: tr("정보가 적으면 상대 팀이 나를 잘 알기 어려워요.\n나중에 프로필에서 채워도 돼요.")) {
+            OnboardingPrimaryButton(title: tr("더 채울게요"), isWide: true, showsArrow: false) { close(onFill) }
+            Button { close(onSkip) } label: { OnboardingSecondaryLabel(title: tr("이대로 갈게요"), isWide: true) }
+                .onboardingSecondaryButton()
+        }
+        .onDisappear { choice?() }
+    }
+
+    private func close(_ next: @escaping () -> Void) {
+        choice = next
+        dismiss()
+    }
+}
+
 // MARK: - 알림 묻기
 
 /// 초대를 보낸 직후에만 묻는다. "알림 받기"를 눌러야 시스템 창이 뜬다.
@@ -559,7 +604,7 @@ struct NotificationAskSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        OnboardingSheet(title: tr("친구가 수락하면 알려 드릴까요?"), message: tr("알림을 켜 두면 답이 오는 순간 바로 알 수 있어요.")) {
+        OnboardingSheet(word: bigLabel("알림"), title: tr("친구가 수락하면 알려 드릴까요?"), message: tr("알림을 켜 두면 답이 오는 순간 바로 알 수 있어요.")) {
             OnboardingPrimaryButton(title: tr("알림 받기"), isWide: true, showsArrow: false) {
                 Task {
                     _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])

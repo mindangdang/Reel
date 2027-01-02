@@ -2,17 +2,22 @@ import CoreLocation
 import MapKit
 import SwiftUI
 
-// A08 활동지역. 지도가 화면을 채우고 조작 부품만 유리로 떠 있다.
+// A08 활동지역. 지도가 화면을 채우고 조작 부품만 유리로 떠 있다. 지도와 찾는 칸은 약속의 만날 곳 화면과 같은 것이다(AreaMap.swift).
 // 규칙은 민준님 ActivityRegion.tsx와 같다: 구·시·군 한 단어, 위치를 거절해도 손으로 적어 저장할 수 있다.
 // 값은 셋으로 나뉘어 OnboardingModel에 있다: 화면에 보이는 지역 이름(region), 그 이름을 지도에 표시할 자리(regionCoordinate),
 // 실제 GPS 좌표(gpsCoordinate). 이름을 고쳐도 GPS 좌표는 지워지지 않고, 늦게 끝난 검색·위치 요청은 최신 선택을 덮지 않는다.
 
 struct RegionStepView: View {
     @Environment(OnboardingModel.self) private var model
-    @State private var camera: MapCameraPosition = .region(Self.seoul)
+    /// 지도가 보여 주는 자리와 가로로 보이는 거리
+    @State private var spot = AreaMap.seoul
+    @State private var meters = AreaMap.far
+    @State private var window = CGRect.zero
     @State private var locator = RegionLocator()
     @State private var isLocating = false
     @State private var notice: Notice?
+    /// 찾는 칸에 적은 글자. 동네가 정해지면 비운다. 고른 동네는 지도 위의 큰 이름이 말한다.
+    @State private var typed = ""
     /// 위치를 찾지 못하면 매번 다시 묻는 창 (2026-12-18 밤 사용자 요청, 12-19 "위치를 찾지 못하면 계속 띄워줘").
     /// 한 번 거절한 뒤에는 iOS 권한 창이 다시 뜨지 않아서, 우리 창에서 왜 필요한지 말하고 설정으로 보내거나 다시 찾게 한다.
     /// 뜨는 때: 이 화면에 들어올 때마다(위치를 아직 못 얻었으면), 위치 버튼을 누를 때마다, 설정에 다녀왔는데도 꺼져 있을 때, 다시 찾았는데 또 못 찾았을 때.
@@ -32,11 +37,7 @@ struct RegionStepView: View {
         var id: String { rawValue }
     }
 
-    private static let seoul = MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 37.5535, longitude: 126.9810),
-        span: MKCoordinateSpan(latitudeDelta: 0.24, longitudeDelta: 0.24)
-    )
-    private static let seoulDistricts = [
+    static let seoulDistricts = [
         "종로구", "중구", "용산구", "성동구", "광진구", "동대문구", "중랑구", "성북구", "강북구", "도봉구", "노원구", "은평구", "서대문구",
         "마포구", "양천구", "강서구", "구로구", "금천구", "영등포구", "동작구", "관악구", "서초구", "강남구", "송파구", "강동구"
     ]
@@ -45,70 +46,62 @@ struct RegionStepView: View {
     /// 서울시·부산광역시처럼 구까지 적어야 하는 이름. 광주시는 경기도에도 있어서 막지 않는다.
     private var isBroad: Bool { OnboardingModel.isBroadRegion(trimmed) }
     private var isValid: Bool { OnboardingModel.isValidRegion(trimmed) }
-    /// 지금 보이는 이름이 내 위치에서 온 것이면 지도를 더 가까이 보여 준다.
-    private var showsMe: Bool { model.regionIsFromGPS }
-    private var suggestions: [String] {
-        guard isFocused, !trimmed.isEmpty, !isValid else { return [] }
-        return Array(Self.seoulDistricts.filter { $0.hasPrefix(trimmed) }.prefix(3))
+    /// 적는 동안에만, 적은 글자로 시작하는 구가 찾는 칸 위에 뜬다.
+    private var chips: [AreaChip] {
+        let names = typed.isEmpty ? [] : isValid ? [trimmed] : trimmed.isEmpty ? [] : Districts.seoul(startingWith: trimmed)
+        return names.map { AreaChip(id: $0, title: Districts.shown($0), isOn: $0 == trimmed) }
+    }
+
+    /// 지도에 우리가 적어 둔 이름은 서울의 구뿐이다. 다른 동네를 고르면 그 이름도 적는다.
+    private var others: [String: CLLocationCoordinate2D] {
+        guard isValid, Districts.spot(trimmed) == nil, let found = model.regionCoordinate else { return [:] }
+        return [trimmed: found]
     }
 
     var body: some View {
-        Map(position: $camera) {
-            // 내 위치 점은 그리지 않는다 (2026-12-19 사용자 요청: 실제 아이폰에서 까만 점으로 보여 어색하다). 동네 원과 이름표만 보인다.
-            if let center = model.regionCoordinate, isValid {
-                MapCircle(center: center, radius: 2_200)
-                    .foregroundStyle(ReelBrand.accent.opacity(0.18))
-                    .stroke(ReelBrand.accent.opacity(0.8), lineWidth: 1.5)
-                Annotation("", coordinate: center, anchor: .center) {
-                    Text(trimmed)
-                        .font(.headline)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .modifier(MapLabelGlass())
-                }
+        VibePage(
+            title: isValid && !isFocused ? tr("이 동네가 맞나요?") : tr("주로 지내는 동네를 알려 주세요"),
+            caption: notice.map(text(for:)) ?? tr("동네를 누르거나 이름을 적어 주세요.\n상대에게는 구 이름만 보여요."),
+            isWarning: notice != nil && notice != .approximate,
+            isMap: true,
+            primary: VibeButton(title: tr("이 동네로 할게요"), isReady: isValid && !isLocating, onNotReady: { if !isLocating { notice = isBroad ? .broad : .format } }) {
+                isFocused = false
+                model.setRegionName(trimmed)
+                model.advance(from: .region)
+            },
+            progress: model.progress(.region)
+        ) {
+            VStack(spacing: 0) {
+                AreaGap(window: $window)
+                AreaBar(chips: chips, prompt: tr("동네 이름, 예: 마포구"), text: name, isFocused: $isFocused, onPick: { pick($0.id) }, onSubmit: {
+                    if !trimmed.isEmpty, !isValid { notice = isBroad ? .broad : .format }
+                }) { locationButton }
+                .rise(0.8)
             }
+            .padding(.bottom, 2)
         }
-        .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
-        .mapControlVisibility(.hidden)
-        .ignoresSafeArea()
-        .overlay(alignment: .top) {
-            VStack(spacing: 10) {
-                OnboardingTitle(text: isValid && !isFocused ? tr("\(trimmed), 맞나요?") : tr("주로 지내는 동네를 알려 주세요"))
-                OnboardingCaption(text: tr("가까운 팀부터 보여 줄게요!\n상대에게는 구 이름만 보여요."), isOnMap: true)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 24)
-            .padding(.top, 20)
-            .padding(.bottom, 76)
-            .background(alignment: .top) {
-                // 흐림과 바탕색을 함께 천천히 옅어지게 해서, 경계 없이 지도가 어두워진다(밝은 화면에서는 밝아진다).
-                ZStack {
-                    Rectangle().fill(.ultraThinMaterial)
-                    ReelBrand.background.opacity(0.45)
-                }
-                .mask {
-                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.92), location: 0.35),
-                                           .init(color: .black.opacity(0.62), location: 0.6), .init(color: .black.opacity(0.22), location: 0.82),
-                                           .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
-                }
-                .ignoresSafeArea(.container, edges: .top)
-                .allowsHitTesting(false)
-            }
+        // 지도는 화면 끝까지 채운다 (2026-12-31 사용자: "지도 전체화면 꽉채워야지 전처럼").
+        .background {
+            AreaMap(chosen: isValid ? trimmed : nil, others: others, spot: spot, meters: meters, window: window, onPick: pick, onTouch: { isFocused = false })
+                .rise(0, distance: 0)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { controls }
-        .background(ReelBrand.background.ignoresSafeArea())
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)  // 더 커지면 글이 지도와 동네 이름을 덮는다
-        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: isFocused) {
+            // 다 적었으면 칸을 비운다.
+            if !isFocused, isValid { typed = "" }
+        }
+        .animation(.smooth(duration: 0.35), value: notice)
         .task(id: model.region) { await showTypedRegion() }
         .task {
+            // 적다 만 이름으로 돌아왔으면 이어서 고칠 수 있게 칸에 되살린다.
+            if !trimmed.isEmpty, !isValid { typed = model.region }
             if let saved = model.regionCoordinate { focusMap(on: saved) }
             // 실제 위치를 아직 못 얻었으면 이 화면에 올 때마다 다시 찾는다. 화면이 다 밀려 들어온 다음에 시작한다.
             guard model.gpsCoordinate == nil else { return }
             try? await Task.sleep(for: .milliseconds(600))
             // 이 화면이 맨 앞에 있을 때만 찾는다. 뒤에 깔려 있을 때 찾으면 다른 화면 위에 위치 권한 창이 뜬다.
             guard !Task.isCancelled, model.path.last == .region else { return }
-            // 이미 적은 동네가 있으면 이름과 지도는 건드리지 않고 위치만 얻는다.
-            await useCurrentLocation(keepsName: !trimmed.isEmpty)
+            // 이미 적은 동네가 있거나 벌써 적기 시작했으면 이름과 지도는 건드리지 않고 위치만 얻는다.
+            await useCurrentLocation(keepsName: !trimmed.isEmpty || isFocused)
         }
         .onChange(of: scenePhase) {
             // 설정에서 위치를 켜고 돌아오면 이어서 찾는다. 켜지 않고 돌아왔으면 다시 묻는다.
@@ -153,79 +146,14 @@ struct RegionStepView: View {
 
     // MARK: 아래 조작 부품
 
-    private var controls: some View {
-        VStack(spacing: 12) {
-            if let notice {
-                Text(text(for: notice))
-                    .font(.footnote.weight(.medium))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 11)
-                    .modifier(MapLabelGlass())
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-
-            GlassGroup(spacing: 10) {
-                VStack(spacing: 12) {
-                    if !suggestions.isEmpty {
-                        HStack(spacing: 8) {
-                            ForEach(suggestions, id: \.self) { name in
-                                Button { pick(name) } label: {
-                                    Text(name)
-                                        .font(.subheadline.weight(.semibold))
-                                        .padding(.horizontal, 18)
-                                        .frame(minHeight: 44)
-                                        .contentShape(Capsule())
-                                        .onboardingGlass(in: Capsule())
-                                }
-                                .buttonStyle(TapStyle())
-                            }
-                        }
-                    }
-                    HStack(spacing: 10) {
-                        field
-                        locationButton
-                    }
-                }
-            }
-
-            OnboardingPrimaryButton(title: tr("이 동네로 할게요"), isReady: isValid && !isLocating, onNotReady: { if !isLocating { notice = isBroad ? .broad : .format } }) {
-                isFocused = false
-                model.setRegionName(trimmed)
-                model.advance(from: .region)
-            }
-            OnboardingProgressBar(progress: model.progress(.region))
-        }
-        .frame(maxWidth: 480)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 16)
-        .animation(.rState, value: notice)
-        .animation(.rState, value: suggestions)
-    }
-
-    private var field: some View {
-        // 이름을 고치면 모델이 지도 자리만 비우고 실제 GPS는 그대로 둔다.
-        let name = Binding(get: { model.region }, set: { model.setRegionName($0) })
-        return HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-            TextField(tr("동네 이름, 예: 마포구"), text: name)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .focused($isFocused)
-                .onSubmit { if !trimmed.isEmpty, !isValid { notice = isBroad ? .broad : .format } }
-            if !model.region.isEmpty {
-                Button(tr("지우기"), systemImage: "xmark.circle.fill") {
-                    model.setRegionName("")
-                }
-                .labelStyle(.iconOnly)
-                .foregroundStyle(.secondary)
-                .frame(width: 44, height: 44)
-            }
-        }
-        .padding(.leading, 18)
-        .padding(.trailing, 4)
-        .frame(minHeight: 54)
-        .onboardingGlass(in: Capsule())
+    /// 찾는 칸. 이름을 고치면 모델이 지도 자리만 비우고 실제 GPS는 그대로 둔다. 저장은 늘 한국어 이름으로 한다.
+    private var name: Binding<String> {
+        Binding(get: { typed }, set: { new in
+            // 자판이 내려갈 때 칸이 같은 글자를 한 번 더 보낸다. 그걸 받으면 방금 추천에서 고른 동네가 빈 이름으로 지워진다.
+            guard new != typed else { return }
+            typed = new
+            model.setRegionName(Districts.stored(new))
+        })
     }
 
     private var locationButton: some View {
@@ -234,15 +162,13 @@ struct RegionStepView: View {
             Task { await useCurrentLocation() }
         } label: {
             Group {
-                if isLocating { ProgressView() } else {
-                    Image(systemName: model.regionIsFromGPS ? "location.fill" : "location")
-                        .font(.title3)
-                        .foregroundStyle(ReelBrand.accent)
+                if isLocating { ProgressView().tint(.white) } else {
+                    Image(systemName: model.regionIsFromGPS ? "location.fill" : "location").font(.body.weight(.semibold))
                 }
             }
-            .frame(width: 54, height: 54)
+            .frame(width: 50, height: 50)
             .contentShape(Circle())
-            .onboardingGlass(in: Circle())
+            .modifier(AreaGlass())
         }
         .buttonStyle(TapStyle())
         .disabled(isLocating)
@@ -254,7 +180,7 @@ struct RegionStepView: View {
         case .denied: tr("위치가 꺼져 있어요. 화살표를 누르면 켤 수 있고,\n동네 이름을 직접 적어도 돼요.")
         case .failed: tr("위치를 찾지 못했어요. 동네 이름을 직접 적어 주세요.")
         case .unnamed: tr("여기 동네 이름은 못 찾았어요. 직접 적어 주세요.")
-        case .approximate: tr("동네가 다르면 직접 고쳐 주세요.")
+        case .approximate: tr("다르면 지도에서 다른 동네를 눌러 주세요.")
         case .broad: tr("조금 넓어요! 구 이름으로 적어 주세요. 예: 마포구")
         case .unknown: tr("지도에는 없는 이름이에요. 맞는지 한번 봐 주세요.")
         case .format: tr("구·시·군까지 한 단어로 적어 주세요. 예: 마포구")
@@ -265,15 +191,16 @@ struct RegionStepView: View {
 
     private func pick(_ name: String) {
         Haptic.select()
+        notice = nil
         model.setRegionName(name)  // 예전 지도 자리가 비워져서 고른 동네로 지도가 옮겨 간다
+        typed = ""
         isFocused = false
     }
 
-    private func focusMap(on coordinate: CLLocationCoordinate2D, isClose: Bool? = nil) {
-        let meters: CLLocationDistance = isClose ?? showsMe ? 7_000 : 11_000
-        withAnimation(.smooth(duration: 1.0)) {
-            camera = .region(MKCoordinateRegion(center: coordinate, latitudinalMeters: meters, longitudinalMeters: meters))
-        }
+    /// 이름을 아는 동네는 늘 그 이름이 적힌 자리를 가운데에 둔다. 내 위치 그대로를 가운데에 두면 어디 있는지가 드러난다.
+    private func focusMap(on coordinate: CLLocationCoordinate2D) {
+        meters = AreaMap.near
+        spot = Districts.spot(trimmed) ?? coordinate
     }
 
     /// keepsName이 참이면 실제 좌표만 얻고, 이미 적어 둔 동네 이름과 지도는 그대로 둔다.
@@ -294,11 +221,13 @@ struct RegionStepView: View {
             // 찾는 사이에 이름을 고르거나 적기 시작했으면 지도와 이름은 그 선택을 따른다.
             guard revision == model.regionRevision, !isFocused else { return }
             // 이름을 찾기 전에 지도부터 내 자리로 옮긴다.
-            focusMap(on: location.coordinate, isClose: true)
+            focusMap(on: location.coordinate)
             guard let region = try? await RegionLocator.district(at: location) else { notice = .unnamed; return }
             guard !Task.isCancelled, model.path.last == .region, !isFocused,
                   model.applyGPSRegion(region, at: location.coordinate, revision: revision) else { return }
             notice = .approximate
+            focusMap(on: location.coordinate)
+            typed = ""
             Haptic.select()
         } catch RegionLocator.Failure.denied {
             guard !Task.isCancelled, model.path.last == .region else { return }
@@ -317,12 +246,16 @@ struct RegionStepView: View {
         // 이름이 바뀌면 모델이 지도 자리를 비운다. 자리가 이미 있으면(GPS에서 온 이름 등) 다시 찾지 않는다.
         guard isValid, model.regionCoordinate == nil else { return }
         let revision = model.regionRevision
+        // 서울의 구는 자리를 이미 알아서 지도에 묻지 않는다.
+        if let known = Districts.spot(trimmed) {
+            if model.applySearch(known, revision: revision) { focusMap(on: known) }
+            return
+        }
         try? await Task.sleep(for: .milliseconds(350))
         guard !Task.isCancelled else { return }
-        let query = Self.seoulDistricts.contains(trimmed) ? "서울특별시 \(trimmed)" : trimmed
         let found: CLLocation
         do {
-            guard let place = try await CLGeocoder().geocodeAddressString(query, in: nil, preferredLocale: Locale(identifier: "ko_KR")).first?.location else { return }
+            guard let place = try await CLGeocoder().geocodeAddressString(trimmed, in: nil, preferredLocale: Locale(identifier: "ko_KR")).first?.location else { return }
             found = place
         } catch {
             // 연결이 끊긴 것과 없는 이름을 가린다. 없는 이름이어도 막지는 않는다.
@@ -332,16 +265,6 @@ struct RegionStepView: View {
         // 찾는 사이에 이름이 또 바뀌었으면 늦게 온 결과는 버린다.
         guard !Task.isCancelled, model.applySearch(found.coordinate, revision: revision) else { return }
         focusMap(on: found.coordinate)
-    }
-
-    private struct MapLabelGlass: ViewModifier {
-        func body(content: Content) -> some View {
-            if #available(iOS 26.0, *) {
-                content.glassEffect(.regular, in: .capsule)
-            } else {
-                content.background(.regularMaterial, in: Capsule())
-            }
-        }
     }
 }
 

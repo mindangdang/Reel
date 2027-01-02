@@ -1141,6 +1141,11 @@ final class FormationFlowStore {
             try await api.blockUser(targetUserRef: targetUserRef,
                                     idempotencyKey: key)
         }
+        guard result.block.state == .blocked else {
+            await refreshSafetyLists()
+            await home?.refresh()
+            return result.block
+        }
         // The pending-action retry reconstructs no teamId from the
         // journal slot; resolve the dissolved team from the live
         // projection by partner userRef so its eviction is not
@@ -1206,7 +1211,7 @@ final class FormationFlowStore {
             try await api.unblockUser(targetUserRef: targetUserRef,
                                       idempotencyKey: key)
         }
-        if let lists = safetyLists {
+        if result.block.state == .unblocked, let lists = safetyLists {
             safetyLists = FormationSafetyLists(
                 blocks: lists.blocks.filter { $0.targetUserRef != targetUserRef },
                 reports: lists.reports)

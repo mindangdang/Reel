@@ -1,13 +1,13 @@
-#if DEBUG
 import PhotosUI
 import SwiftUI
 
-// Explicit opt-in only. No demo flags or stored demo drafts are read here.
-// R2+ surfaces remain disconnected rather than falling through to demo teams.
-struct LocalOnboardingRoot: View {
-    @State var controller: LocalOnboardingController
+struct ServerOnboardingRoot: View {
+    @State var controller: ServerOnboardingController
+    #if DEBUG
     @State private var email = ""
     @State private var password = ""
+    #endif
+    @State private var tone = Tone.blue.pale
     @State private var age = ""
     @State private var gender: Gender?
     @State private var selection: PhotosPickerItem?
@@ -29,7 +29,11 @@ struct LocalOnboardingRoot: View {
                             ToolbarItem(placement: .topBarTrailing) {
                                 Button("로그아웃") { clearCredentials(); controller.signOut() }
                             }
-                            if controller.stage != .withdrawal && controller.stage != .restricted &&
+                            if canReturnToProfile && controller.stage != .withdrawal && controller.stage != .review {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button("수정 취소") { controller.refresh() }
+                                }
+                            } else if controller.stage != .withdrawal && controller.stage != .restricted &&
                                 controller.stage != .ready && controller.stage != .review {
                                 ToolbarItem(placement: .topBarLeading) {
                                     Button("탈퇴 요청") { confirmWithdrawal = true }
@@ -52,6 +56,7 @@ struct LocalOnboardingRoot: View {
                     .accessibilityIdentifier("foundation-error")
             }
         }
+        .announcesWarning(controller.message)
         .overlay(alignment: .top) {
             if controller.busy { ProgressView().padding(8).allowsHitTesting(false) }
         }
@@ -67,7 +72,12 @@ struct LocalOnboardingRoot: View {
         .onChange(of: controller.stage) { _, stage in
             if stage == .ready { controller.processPendingHomeSessionFailure() }
             if stage != .step(.face) { selection = nil }
-            if stage == .login { clearCredentials() }
+            if stage == .login {
+                clearCredentials()
+                age = ""
+                gender = nil
+                consentSelection = []
+            }
             if stage == .consent { resetConsents() }
         }
     }
@@ -75,24 +85,24 @@ struct LocalOnboardingRoot: View {
     @ViewBuilder private var content: some View {
         switch controller.stage {
         case .loading:
-            OnboardingPage(title: "계정 상태를 확인하고 있어요", subtitle: "격리 로컬 Supabase · 합성 계정 전용", progress: 0) {
+            OnboardingPage(title: "계정 상태를 확인하고 있어요", subtitle: "", progress: 0) {
                 ReelLogoHero(showsLogo: true, logoWidth: 180, isQuiet: true)
             } footer: {
                 OnboardingPrimaryButton(title: "다시 확인", isBusy: controller.busy) { controller.restore() }
                 Button("로그아웃") { controller.signOut() }
             }
         case .login:
-            credentialsPage(withdrawal: false)
+            authentication(withdrawal: false)
         case .consent:
             consents
         case .step(.region):
             region
         case .step(.nickname):
-            NicknameStepView()
+            VibeStage(id: "nickname", tone: .green) { NicknameStepView() }
         case .step(.bio):
-            BioStepView()
+            VibeStage(id: "bio", tone: .cocoa) { BioStepView() }
         case .step(.interests):
-            InterestsStepView()
+            VibeStage(id: "interests", tone: .orange) { InterestsStepView() }
         case .step(.face):
             photos
         case .demographics:
@@ -119,12 +129,41 @@ struct LocalOnboardingRoot: View {
         case .restricted:
             restricted
         case .withdrawal:
-            credentialsPage(withdrawal: true)
+            authentication(withdrawal: true)
         default:
             ContentUnavailableView("연결되지 않은 단계", systemImage: "lock")
         }
     }
 
+    @ViewBuilder private func authentication(withdrawal: Bool) -> some View {
+        #if DEBUG
+        if controller.authenticationAvailable {
+            credentialsPage(withdrawal: withdrawal)
+        } else {
+            authenticationUnavailable
+        }
+        #else
+        authenticationUnavailable
+        #endif
+    }
+
+    private var authenticationUnavailable: some View {
+        VStack(spacing: 18) {
+            StartPoster(tone: $tone)
+            Text("지금은 로그인과 회원가입을 이용할 수 없어요.")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
+                .accessibilityIdentifier("foundation-auth-unavailable")
+        }
+        .background { Ground(tone: tone).ignoresSafeArea() }
+        .environment(\.vibe, tone)
+        .foregroundStyle(.white)
+        .preferredColorScheme(.dark)
+    }
+
+    #if DEBUG
     private func credentialsPage(withdrawal: Bool) -> some View {
         OnboardingPage(title: withdrawal ? "탈퇴 요청을 확인해요" : "Reel 로컬 로그인",
                        subtitle: withdrawal ? "같은 합성 계정으로 새 세션을 열어야 요청할 수 있어요. 물리적 삭제는 아직 진행되지 않아요." :
@@ -150,7 +189,18 @@ struct LocalOnboardingRoot: View {
         }
     }
 
-    private func clearCredentials() { email = ""; password = "" }
+    #endif
+
+    private func clearCredentials() {
+        #if DEBUG
+        email = ""
+        password = ""
+        #endif
+    }
+
+    private var canReturnToProfile: Bool {
+        controller.intent?.missingItems.isEmpty == true
+    }
     private func resetConsents() { consentSelection = Set(controller.intent?.consents.filter(\.granted).map(\.id) ?? []) }
 
     private func policyTitle(_ id: String) -> String {
@@ -166,8 +216,16 @@ struct LocalOnboardingRoot: View {
 
     private var consents: some View {
         let policies = controller.intent?.consents ?? []
-        let ready = !policies.isEmpty && policies.filter(\.required).allSatisfy { consentSelection.contains($0.id) }
-        return OnboardingPage(title: "먼저 동의를 확인해요", subtitle: "로컬 합성 정책 버전이에요. 실제 법률 문서가 아니에요.", progress: 0.14) {
+        let pending = controller.unconfirmedConsentIDs
+        let ready = pending.isEmpty && !policies.isEmpty && policies.filter(\.required).allSatisfy { consentSelection.contains($0.id) }
+        let localOnly = policies.contains { $0.documentRef.hasPrefix("local-only:") }
+        return OnboardingPage(title: "먼저 동의를 확인해요",
+                              subtitle: localOnly ? "테스트용 동의 항목이에요. 실제 약관은 아직 연결되지 않았어요." : "",
+                              progress: 0.14) {
+            if policies.isEmpty {
+                Text("동의 항목을 불러오지 못했어요.")
+                Button("다시 확인") { controller.refresh() }
+            }
             VStack(spacing: 12) {
                 ForEach(policies) { policy in
                     Toggle(isOn: Binding(get: { consentSelection.contains(policy.id) }, set: { enabled in
@@ -176,12 +234,31 @@ struct LocalOnboardingRoot: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(policyTitle(policy.id)).font(.headline)
                             Text((policy.required ? "필수" : "선택") + " · " + policy.version).font(.caption).foregroundStyle(.secondary)
-                            Text("합성 테스트용: " + policy.documentRef).font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                     .tint(ReelBrand.accent)
                     .padding(12)
                     .accessibilityIdentifier("foundation-consent-" + policy.id)
+                    .disabled(pending.contains(policy.id))
+                    if let url = URL(string: policy.documentRef), url.scheme == "https",
+                       url.host != nil, url.user == nil, url.password == nil {
+                        Link(policyTitle(policy.id) + " 전문 보기", destination: url)
+                            .font(.subheadline)
+                    } else if !policy.documentRef.hasPrefix("local-only:") {
+                        Text("문서 전문을 열 수 없어요.").font(.footnote)
+                    }
+                    if pending.contains(policy.id) {
+                        if let granted = controller.unconfirmedConsentValue(policy) {
+                            let action = granted ? "동의" : "동의 철회"
+                            Button(policyTitle(policy.id) + " " + action + " 다시 확인") {
+                                controller.confirmUnconfirmedConsent(policy, granted: granted)
+                            }
+                            .font(.subheadline)
+                        } else {
+                            Text("이전 요청을 확인하지 못했어요.").font(.footnote)
+                            Button("다시 확인") { controller.refresh() }
+                        }
+                    }
                 }
             }
             .onboardingGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -205,9 +282,17 @@ struct LocalOnboardingRoot: View {
     }
 
     private var photos: some View {
-        OnboardingPage(title: "프로필 사진을 등록해요", subtitle: "일반 프로필 사진이에요. 얼굴 인증 사진과는 별개이며, 합성 이미지만 사용해 주세요.", progress: controller.form.progress(.face)) {
+        #if DEBUG
+        let subtitle = "프로필 사진은 얼굴 인증 사진과 별개예요. 합성 이미지만 사용해 주세요."
+        #else
+        let subtitle = "프로필 사진은 얼굴 인증 사진과 별개예요."
+        #endif
+        return OnboardingPage(title: "프로필 사진을 등록해요", subtitle: subtitle, progress: controller.form.progress(.face)) {
             OnboardingPhoto(size: 160)
-            if controller.hasUnconfirmedPhoto || controller.intent?.profile.pendingPhotoId != nil {
+            if !controller.canChangePhoto {
+                Text("사진을 변경하려면 재인증이 필요해요. 지금은 사진을 변경하거나 삭제할 수 없어요.")
+                    .font(.footnote)
+            } else if controller.hasUnconfirmedPhoto || controller.intent?.profile.pendingPhotoId != nil {
                 Text("중단된 업로드가 있어요. 다시 완료하거나 취소할 수 있어요.").font(.footnote)
                 Button("업로드 다시 완료") { controller.uploadPending() }
                 Button("중단된 사진 취소", role: .destructive) { controller.cancelUnconfirmedPhoto() }
@@ -218,10 +303,10 @@ struct LocalOnboardingRoot: View {
                 .onboardingSecondaryButton()
                 .accessibilityIdentifier("foundation-photo-picker")
             }
-            if let id = controller.intent?.profile.photoId {
+            if controller.canChangePhoto, let id = controller.intent?.profile.photoId {
                 Button("현재 사진 삭제", role: .destructive) { controller.deletePhoto(id) }
             }
-            if photoError { Text("사진을 불러오지 못했어요.").font(.footnote) }
+            if photoError { Text("사진을 불러오지 못했어요. 다시 선택해 주세요.").font(.footnote) }
         } footer: {
             if controller.intent?.profile.photoId != nil {
                 OnboardingPrimaryButton(title: "계속") { controller.refresh() }
@@ -245,7 +330,7 @@ struct LocalOnboardingRoot: View {
 
     private var demographics: some View {
         let validAge = age.isEmpty || Int(age).map { (0...999).contains($0) } == true
-        return OnboardingPage(title: "나이와 성별 (선택)", subtitle: "자기신고 값이며 인증된 정보가 아니에요. PASS 인증은 R8에서 연결돼요.", progress: 0.9) {
+        return OnboardingPage(title: "나이와 성별 (선택)", subtitle: "직접 입력한 정보는 본인인증을 대신할 수 없어요.", progress: 0.9) {
             VStack(spacing: 16) {
                 TextField("나이", text: $age).keyboardType(.numberPad).padding(16).onboardingGlass(in: Capsule())
                 Picker("성별", selection: $gender) {
@@ -269,7 +354,7 @@ struct LocalOnboardingRoot: View {
         let profile = controller.intent?.profile
         let capability = controller.intent?.capability
         return OnboardingPage(title: completed ? "가입을 완료했어요" : "프로필을 확인해 주세요",
-                              subtitle: completed ? "PASS · 얼굴 확인은 매칭 전에 필요해요." : "PASS · 얼굴 확인 · 초대 · 팀 매칭은 아직 연결되지 않았어요.", progress: 1) {
+                              subtitle: "", progress: 1) {
             VStack(spacing: 14) {
                 OnboardingPhoto(size: 116)
                 Text(profile?.nickname ?? "").font(.title2.bold())
@@ -289,7 +374,7 @@ struct LocalOnboardingRoot: View {
                     Button("이전 공개 설정 확인") { controller.confirmUnconfirmedDisclosure() }
                         .font(.subheadline)
                 }
-                Text(capability?.matchingEligible == true ? "서버 매칭 자격 충족 · 기능 미연동" : "서버 매칭 자격 미충족")
+                Text(capability?.matchingGuidance ?? tr("매칭 자격을 확인해 주세요."))
                     .font(.footnote).accessibilityIdentifier("foundation-matching")
                 if profile?.candidatePhotoDisclosure == false {
                     Text("꺼져 있으면 상대 팀 탐색과 미팅 신청을 할 수 없어요. 팀원과 초대 관계에서는 그대로 보여요.").font(.footnote)
@@ -370,4 +455,19 @@ struct LocalOnboardingRoot: View {
         }
     }
 }
-#endif
+
+extension IdentityCapability {
+    var matchingGuidance: String {
+        if matchingEligible { return tr("매칭할 수 있어요.") }
+        if missingItems.contains("PASS_REQUIRED") {
+            return tr("본인인증이 필요해요. 지금은 인증을 이용할 수 없어요.")
+        }
+        if missingItems.contains("FACE_VERIFICATION_REQUIRED") {
+            return tr("얼굴 확인이 필요해요. 지금은 얼굴 확인을 이용할 수 없어요.")
+        }
+        if missingItems.contains("CANDIDATE_PHOTO_DISCLOSURE_REQUIRED") {
+            return tr("매칭하려면 프로필 사진을 공개해 주세요.")
+        }
+        return tr("아직 매칭할 수 없어요.")
+    }
+}

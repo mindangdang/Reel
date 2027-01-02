@@ -13,9 +13,11 @@ struct ChatGlass<S: InsettableShape>: ViewModifier {
     /// 위아래 테두리의 진하기. 입력창은 위아래까지 옅은 선이 이어지고(0.09), 머리줄은 위아래에서 사라진다(두 화면에서 잰 값).
     var endLine: Double = 0
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.chatTheme) private var theme
+    private var fill: Color { theme.tone.plate }
 
     func body(content: Content) -> some View {
-        let plate = content.background((scheme == .dark ? Color(white: 0.12) : .white).opacity(0.94), in: shape)
+        let plate = content.background(fill.opacity(0.94), in: shape)
         if !isFloating {
             plate.overlay { rim(shape, end: endLine, side: 0.26, middle: 0.26) }
         } else if #available(iOS 27.0, *) {

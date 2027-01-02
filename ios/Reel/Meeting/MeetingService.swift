@@ -84,11 +84,18 @@ enum PaymentIntentStatus: FormationStateEnum {
         case .unknown(let value): value
         }
     }
+    var needsStatusRefresh: Bool {
+        switch self {
+        case .unknownOutcome, .unknown: true
+        default: false
+        }
+    }
+
     /// An active intent blocks a new one server-side
     /// (PAYMENT_INTENT_ACTIVE); unknown must resolve by
     /// provider lookup, never by starting a second charge.
     var isActive: Bool {
-        self == .created || self == .processing || self == .unknownOutcome
+        self == .created || self == .processing || needsStatusRefresh
     }
 }
 
@@ -195,7 +202,7 @@ struct PaymentStatus: Equatable, Sendable {
             && !(myIntent?.status.isActive ?? false)
     }
     var paymentFailed: Bool { myIntent?.status == .failed }
-    var paymentUnknown: Bool { myIntent?.status == .unknownOutcome }
+    var paymentUnknown: Bool { myIntent?.status.needsStatusRefresh == true }
     /// Server failure guidance, shown instead of the generic
     /// failure copy. Nil (generic fallback) unless the intent
     /// is a confirmed failure carrying non-empty guidance;
@@ -604,6 +611,23 @@ struct MeetingReportResult: Equatable, Sendable {
     /// the RPC itself succeeded.
     var state: String
     var createdAt: Date
+}
+
+struct VenueCoordinate: Equatable, Sendable {
+    let latitude: Double
+    let longitude: Double
+}
+
+extension MeetingDetail {
+    var chatSummary: String {
+        switch chatState {
+        case .scheduled: tr("\(PlanFormat.deadline(chatOpensAt))부터 채팅할 수 있어요.")
+        case .open: tr("지금 대화할 수 있어요.")
+        case .readOnly: tr("지난 대화만 볼 수 있어요.")
+        case .closed, .cancelled: tr("채팅이 종료됐어요.")
+        case .unknown: tr("채팅 상태를 다시 확인해 주세요.")
+        }
+    }
 }
 
 /// Transient coordinates for one check-in tap. Sent once,

@@ -1,119 +1,253 @@
 import SwiftUI
 
-// S1-C Discovery: scrollable opponent-team cards for one basis Plan.
-// Hard filters are server-enforced; activity/region chips are the
-// server `p_filter` narrowing (cursor restarts on change).
+// S1-C Discovery: 우리 약속 하나에 맞는 상대 팀들을 한 장씩 위로 넘겨 보고 신청한다.
+// 넘기는 화면(Vibe/TeamWall)과 확인 창은 우리 앱의 둘러보기(Explore)와 같은 것이고, 자료와 요청은 PlanFlowStore가 맡는다.
+// Hard filters are server-enforced; activity/region narrowing is the
+// server `p_filter` (cursor restarts on change).
 // AI-generated photos always carry a visible label (PP-OD-14-S2).
+
+extension DiscoveryFilter: Hashable {
+    func hash(into hasher: inout Hasher) { hasher.combine(activityCode); hasher.combine(regionLabel) }
+}
 
 struct ServerDiscoveryView: View {
     @Bindable var store: FormationHomeStore
     let basisPlan: PlanSummary
     @State private var filter = DiscoveryFilter.none
-    @State private var profileCard: DiscoveryCard?
-    @State private var notice: String?
+    /// 이 화면에서 한 번이라도 불러왔는지. 그 전에는 지난번에 받아 둔 목록을 보여 주지 않는다: 차단했거나 사진을 거둔 팀이 남아 있을 수 있다.
+    @State private var hasEntered = false
+    /// 넘기는 줄에 놓인 팀들과, 지금 보고 있는 팀
+    @State private var teams: [CandidateTeam] = []
+    @State private var shown: String?
+    /// 목록을 통째로 다시 받는 동안 기억해 두는, 보던 팀
+    @State private var kept: String?
+    @State private var cuts = 0
+    /// 넘긴 정도. 화면 색이 이만큼 물든다.
+    @State private var page: CGFloat = 0
+    /// 사진을 눌러 봤는지. 그 전에는 단추 위에 안내가 있다.
+    @AppStorage("reel.explore.knowsPhotos") private var knowsHow = false
+    @State private var photos = PhotoBook()
+    /// 다시 허락받아야 하는 사진들. 앱에 돌아왔을 때 이미 받아 둔 것이 모두 여기에 들어간다.
+    @State private var stale: Set<UUID> = []
+    /// 보고 있는 팀의 사진이 왔다. 그때까지는 불러오는 중으로 보인다: 빈 자리에 사진이 나중에 튀어나오지 않게.
+    @State private var hasPhotos = false
+    /// 신청 확인 창을 띄운 카드와, 신청 현황을 보러 간 신청
+    @State private var asked: DiscoveryCard?
+    @State private var checked: UUID?
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
     private var flow: PlanFlowStore { store.planFlow }
     private var discovery: PlanFlowStore.DiscoveryState { flow.discovery }
-    private var visibleCards: [DiscoveryCard] { discovery.cards }
+    private var isMine: Bool { hasEntered && discovery.basisPlanId == basisPlan.id }
+    private var cards: [DiscoveryCard] { isMine ? discovery.cards : [] }
+    private var found: [CandidateTeam] {
+        cards.map { card in CandidateTeam(card) { photos.image($0, from: flow.cachedPhoto(photoId: $0, basisPlanId: basisPlan.id, opponentPlanId: card.planId)) } }
+    }
+    private var isLoading: Bool { teams.isEmpty ? !isMine || discovery.isLoading || !discovery.hasLoaded : !hasPhotos }
+    /// 팀을 불러오는 동안에도 첫 팀의 색이라, 다 불러왔을 때 색이 튀지 않는다.
+    private var tone: Tone { Tone.at(page: page, count: teams.count) }
 
     var body: some View {
-        FormationScreen {
-            if let notice { OnboardingCaption(text: notice, isWarning: true) }
-            basisCard
-            filterChips
-            content
+        ZStack {
+            Group {
+                if isLoading { ProgressView().tint(tone.ink).accessibilityLabel(tr("불러오는 중")) } else if teams.isEmpty { nobody } else { wall }
+            }
+            .transition(.opacity)
         }
-        .navigationTitle(tr("상대 팀 둘러보기"))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.smooth(duration: 0.35), value: teams.isEmpty)
+        .animation(.smooth(duration: 0.35), value: isLoading)
+        // 팀을 보는 동안에는 날짜가 팀마다의 시각 위에 있다.
+        .navigationTitle(isLoading || teams.isEmpty ? tr("\(basisPlan.startsAt.formatted(.inApp.month().day())) 약속에 맞는 팀") : "")
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { narrowing } }
+        .navigationDestination(item: $checked) { ServerApplicationDetailView(store: store, teamId: basisPlan.teamId, applicationId: $0) }
+        .sheet(item: $asked) { ServerApplySheet(store: store, basisPlan: basisPlan, card: $0) }
+        .modifier(ServerGround(tone: tone, isLive: true))
+        // 차단했거나 계정이 바뀌어 받아 둔 것을 모두 버렸다. 그 전에 연 확인 창에 옛 팀이 남지 않게 닫는다.
+        .onChange(of: flow.photoCacheEpoch) { asked = nil }
+        // 들어올 때마다, 신청 현황을 보고 돌아왔을 때도 다시 읽는다. 돌아온 것이면 보던 카드는 그대로 둔다.
         .task {
-            // Always re-read on entry: blocked or photo-withdrawn
-            // teams must not linger from an earlier projection.
-            filter = .none
-            await flow.loadDiscovery(basisPlanId: basisPlan.id, filter: .none)
+            if isMine, !discovery.cards.isEmpty { await recheck() } else { hasEntered = true; await load() }
+            await findApplications()
         }
-        .refreshable {
-            await flow.loadDiscovery(basisPlanId: basisPlan.id, filter: filter)
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                Task {
-                    await flow.refreshDiscovery()
-                    await flow.revalidateDiscoveryPhotos()
-                }
-            }
-        }
-        .sheet(item: $profileCard) { card in
-            NavigationStack {
-                DiscoveryTeamProfileView(store: store, basisPlan: basisPlan, card: card)
-            }
-        }
-        .announcesWarning(notice)
-    }
-
-    private var basisCard: some View {
-        formationCard {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(tr("우리 약속과 맞는 팀")).font(.headline)
-                Text(verbatim: "\(basisPlan.activityTitles.joined(separator: " · ")) · "
-                     + PlanFormat.range(basisPlan.startsAt, basisPlan.endsAt)
-                     + " · \(basisPlan.regionLabel)")
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await recheck() } } }
+        .onChange(of: found, initial: true) { _, found in settle(found) }
+        .task(id: PhotoTurn(shown: shown, ids: cards.map(\.planId), stale: stale.isEmpty)) { await loadPhotos() }
+        // 사진이 오래 걸리면 기다리지 않고 팀부터 보여 준다.
+        .task(id: teams.isEmpty || hasPhotos) {
+            guard !teams.isEmpty, !hasPhotos, (try? await Task.sleep(for: .seconds(2.5))) != nil else { return }
+            hasPhotos = true
         }
     }
 
-    private var filterChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip(title: tr("전체"), selected: filter == .none) {
-                    applyFilter(.none)
-                }
-                ForEach(basisPlan.activityCodes.indices, id: \.self) { index in
-                    let code = basisPlan.activityCodes[index]
-                    let title = index < basisPlan.activityTitles.count
-                        ? basisPlan.activityTitles[index] : code
-                    chip(title: title, selected: filter.activityCode == code) {
-                        applyFilter(DiscoveryFilter(activityCode: code, regionLabel: nil))
+    // MARK: 한 팀씩
+
+    private var wall: some View {
+        GeometryReader { proxy in
+            TeamWall(teams: teams, shown: $shown, cuts: cuts, page: $page, insets: proxy.safeAreaInsets, onNearEnd: { await flow.loadMoreDiscovery() }) { team, away, insets in
+                let card = card(of: team), one = card.flatMap(application(with:)), terms = card.map { TeamPlan($0.termsPreview) }
+                TeamSpread(team: team, terms: terms, insets: insets, bar: 18, away: away, hint: hint(for: team)) {
+                    // 이미 신청이 오간 팀이면 어디까지 왔는지 보러 간다.
+                    // 식별자는 저장소의 검사가 글자 그대로 찾으므로 두 단추를 따로 적는다.
+                    ZStack {
+                        if let one {
+                            VibePill(button: VibeButton(title: tr("신청 현황 보기")) { checked = one.id }, isTall: true)
+                                .accessibilityIdentifier("foundation-discovery-status")
+                                .transition(.opacity)
+                        } else {
+                            VibePill(button: VibeButton(title: tr("신청하기")) { asked = card }, isTall: true, symbol: "arrow.up.right")
+                                .accessibilityIdentifier("foundation-discovery-card")
+                                .transition(.opacity)
+                        }
                     }
-                }
-                if !basisPlan.anywhere {
-                    chip(title: basisPlan.regionLabel,
-                         selected: filter.regionLabel == basisPlan.regionLabel) {
-                        applyFilter(DiscoveryFilter(activityCode: nil,
-                                                    regionLabel: basisPlan.regionLabel))
-                    }
+                    .animation(.smooth(duration: 0.35), value: one != nil)
                 }
             }
-            .padding(.horizontal, 2)
+            .ignoresSafeArea()
+        }
+        .overlay(alignment: .top) {
+            if discovery.failure != nil {
+                failureRow { Task { if discovery.hasMore { await flow.loadMoreDiscovery() } else { await flow.refreshDiscovery() } } }
+                    .padding(.horizontal, 18)
+                    .background(tone.plate, in: Capsule())
+                    .padding(.top, 6)
+                    .transition(.opacity)
+            }
         }
     }
 
-    private func applyFilter(_ newFilter: DiscoveryFilter) {
-        filter = newFilter
-        Task { await flow.loadDiscovery(basisPlanId: basisPlan.id, filter: newFilter) }
+    private func hint(for team: CandidateTeam) -> String {
+        if !knowsHow { return tr("사진을 누르면 소개가 나와요") }
+        return teams.count > 1 && team.id == teams.last?.id && !discovery.hasMore ? tr("여기까지예요. 새 팀이 오면 알려 드릴게요.") : ""
     }
 
-    private func chip(title: String, selected: Bool,
-                      action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(selected ? AnyShapeStyle(.white)
-                                 : AnyShapeStyle(.primary))
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .background(selected ? AnyShapeStyle(ReelBrand.accent)
-                            : AnyShapeStyle(Color.primary.opacity(0.07)),
-                            in: Capsule())
+    private func card(of team: CandidateTeam) -> DiscoveryCard? { cards.first { $0.id.uuidString == team.id } }
+
+    private func application(with card: DiscoveryCard) -> ApplicationDetail? {
+        flow.applicationDetails.values.first { $0.myPlanId == basisPlan.id && $0.opponentPlanId == card.planId && !$0.summary.status.isEnded }
+    }
+
+    /// 새로 받은 목록을 카드 줄에 놓는다. 보던 팀이 빠졌으면 그 자리에 오는 팀을 보여 준다.
+    private func settle(_ new: [CandidateTeam]) {
+        photos.keep(Set(cards.flatMap(\.members).flatMap(\.photos).map(\.id)))
+        let old = teams.map(\.id), ids = new.map(\.id)
+        guard old != ids else { teams = new; return }
+        if new.isEmpty {
+            kept = kept ?? shown
+            shown = nil
+        } else {
+            if let now = shown ?? kept, ids.contains(now) { shown = now } else {
+                let before = old.firstIndex { $0 == shown }.map { old[..<$0].filter(ids.contains).count } ?? 0
+                shown = ids[min(before, ids.count - 1)]
+            }
+            kept = nil
+            // 목록이 앞에서부터 달라졌으면 줄을 새로 만든다.
+            if old.isEmpty { hasPhotos = false }
+            if !ids.starts(with: old) || old.isEmpty { cuts += 1 }
         }
-        .buttonStyle(TapStyle())
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        teams = new
     }
 
-    private func eligibilityText(_ eligibility: DiscoveryEligibility) -> String {
-        var lines: [String] = []
-        for reason in eligibility.myReasons {
-            let line: String = switch reason {
+    // MARK: 불러오기
+
+    private func load() async { await flow.loadDiscovery(basisPlanId: basisPlan.id, filter: filter) }
+
+    /// 이 약속으로 이미 신청이 오간 팀을 알아 둔다. 둘러보기 목록에는 그런 팀도 그대로 나오고, 누구와의 신청인지는 신청을 하나씩 읽어야 안다.
+    private func findApplications() async {
+        await flow.refreshApplications(teamId: basisPlan.teamId)
+        for one in flow.applicationList(teamId: basisPlan.teamId).value ?? [] where !one.status.isEnded && one.status != .completed && flow.applicationDetails[one.id] == nil {
+            await flow.refreshApplication(id: one.id)
+            guard !Task.isCancelled else { return }
+        }
+    }
+
+    /// 목록과 사진을 다시 확인한다. 그사이 차단했거나 사진을 거둔 팀이 남지 않게, 받아 둔 사진도 다시 허락받을 때까지 감춘다.
+    private func recheck() async {
+        guard isMine else { return }
+        let held = cards.flatMap { card in card.members.flatMap(\.photos).map(\.id).filter { flow.cachedPhoto(photoId: $0, basisPlanId: basisPlan.id, opponentPlanId: card.planId) != nil } }
+        if !held.isEmpty { hasPhotos = false }
+        await flow.refreshDiscovery()
+        stale = Set(held)
+        if held.isEmpty { hasPhotos = true }
+    }
+
+    private struct PhotoTurn: Equatable { var shown: String?; var ids: [UUID]; var stale: Bool }
+
+    /// 가운데 카드부터 양옆 두 장까지의 사진을 받는다. 다시 허락받을 사진이 있으면 나머지 카드의 것도 이어서 확인한다.
+    private func loadPhotos() async {
+        guard !cards.isEmpty else { return }
+        let cards = cards, center = cards.firstIndex { $0.id.uuidString == shown } ?? 0
+        for index in cards.indices.sorted(by: { abs($0 - center) < abs($1 - center) }) {
+            for member in cards[index].members {
+                for photo in member.photos where stale.contains(photo.id) || abs(index - center) <= 2 && photo.id == member.photos.first?.id {
+                    await flow.loadPhoto(photoId: photo.id, basisPlanId: basisPlan.id, opponentPlanId: cards[index].planId, revalidate: stale.contains(photo.id))
+                    guard !Task.isCancelled else { return }
+                }
+            }
+            if index == center { hasPhotos = true }
+        }
+        stale = []
+    }
+
+    // MARK: 거르기
+
+    private var narrowing: some View {
+        Menu {
+            Picker(tr("같이 하고 싶은 것"), selection: Binding { filter } set: { choose($0) }) {
+                Text(tr("모두 보기")).tag(DiscoveryFilter.none)
+                ForEach(basisPlan.activityCodes, id: \.self) { code in
+                    let title = PlanCatalog.title(for: code)
+                    Label(MeetActivity(rawValue: code)?.title ?? title, systemImage: MeetActivity(rawValue: code)?.icon ?? "sparkles").tag(DiscoveryFilter(activityCode: code))
+                }
+                if !basisPlan.anywhere { Label(TermsSnapshot.place(basisPlan.regionLabel), systemImage: "mappin.and.ellipse").tag(DiscoveryFilter(regionLabel: basisPlan.regionLabel)) }
+            }
+            Button(tr("새로 고침"), systemImage: "arrow.clockwise") { Task { await load() } }
+        } label: {
+            Image(systemName: "line.3.horizontal.decrease").foregroundStyle(filter == .none ? AnyShapeStyle(.primary) : AnyShapeStyle(.vibeInk))
+        }
+        .accessibilityLabel(tr("골라 보기"))
+        .accessibilityValue(filter.activityCode.map { MeetActivity(rawValue: $0)?.title ?? $0 } ?? filter.regionLabel.map(TermsSnapshot.place) ?? tr("모두 보기"))
+    }
+
+    private func choose(_ new: DiscoveryFilter) {
+        guard new != filter else { return }
+        filter = new
+        shown = nil
+        Task { await load() }
+    }
+
+    // MARK: 보여 줄 팀이 없을 때
+
+    @ViewBuilder private var nobody: some View {
+        if discovery.failure?.isDefinitiveDenial == true {
+            // 확정된 거절은 연결 문제가 아니다: 다시 시도하라고 하지 않는다.
+            BrowseNotice(title: tr("더 이상 이용할 수 없어요"), detail: tr("이 약속으로는 더 이상 상대 팀을 둘러볼 수 없어요."), word: poster("다음에")) { goBack }
+        } else if discovery.failure != nil {
+            BrowseNotice(title: tr("팀을 불러오지 못했어요"), detail: tr("연결을 확인하고 다시 시도해 주세요."), word: poster("다시한번")) {
+                Button { Task { await load() } } label: { OnboardingSecondaryLabel(title: tr("다시 시도")) }.onboardingSecondaryButton()
+            }
+        } else if let eligibility = discovery.eligibility, !eligibility.eligible {
+            BrowseNotice(title: tr("아직 둘러볼 수 없어요"), detail: eligibility.text, word: poster("아직은")) { goBack }
+        } else if filter != .none {
+            BrowseNotice(title: tr("이 조건의 팀이 아직 없어요"), detail: tr("모두 보면 맞는 팀이 있을 수 있어요."), word: poster("아직은")) {
+                OnboardingPrimaryButton(title: tr("모두 보기"), showsArrow: false) { choose(.none) }
+            }
+        } else {
+            BrowseNotice(title: tr("아직 맞는 팀이 없어요"), detail: tr("조건이 맞는 팀이 약속을 올리면 여기에 보여요."), word: poster("아직은")) { goBack }
+        }
+    }
+
+    private var goBack: some View {
+        Button { dismiss() } label: { OnboardingSecondaryLabel(title: tr("우리 약속 보기")) }.onboardingSecondaryButton()
+    }
+}
+
+extension DiscoveryEligibility {
+    /// 무엇을 마치면 둘러볼 수 있는지. 팀원이 무엇을 덜 마쳤는지는 서버가 말해 주지 않는다.
+    fileprivate var text: String {
+        var lines = myReasons.map { reason in
+            switch reason {
             case "PASS_REQUIRED": tr("본인인증을 마치면 탐색할 수 있어요.")
             case "FACE_VERIFICATION_REQUIRED": tr("얼굴 확인을 마치면 탐색할 수 있어요.")
             case "PHOTO_DISCLOSURE_OFF": tr("미팅 상대에게 프로필 사진 공개를 켜면 탐색할 수 있어요.")
@@ -122,421 +256,180 @@ struct ServerDiscoveryView: View {
             case "ACCOUNT_RESTRICTED": tr("계정 이용이 제한돼 탐색할 수 없어요.")
             default: tr("프로필을 마저 채우면 탐색할 수 있어요.")
             }
-            lines.append(line)
         }
-        if !eligibility.teammateEligible {
-            lines.append(tr("팀원도 탐색 준비를 마쳐야 해요."))
-        }
-        for reason in eligibility.basisReasons {
-            let line: String = switch reason {
+        if !teammateEligible { lines.append(tr("팀원도 탐색 준비를 마쳐야 해요.")) }
+        lines += basisReasons.map { reason in
+            switch reason {
             case "BASIS_PLAN_NOT_PUBLISHED": tr("약속이 공개되면 탐색할 수 있어요.")
             case "BASIS_PLAN_EXPIRED": tr("약속 시간이 지나 탐색할 수 없어요.")
             default: tr("팀 상태 때문에 탐색할 수 없어요.")
             }
-            lines.append(line)
         }
         return lines.joined(separator: "\n")
     }
-
-    @ViewBuilder private var content: some View {
-        if discovery.isLoading, discovery.cards.isEmpty {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
-            OnboardingCaption(text: tr("맞는 팀을 찾고 있어요"))
-        } else if visibleCards.isEmpty, discovery.hasLoaded,
-                  filter != .none, discovery.failure == nil {
-            // A failed load is never disguised as an empty
-            // filter result; the failure branch below wins.
-            ContentUnavailableView {
-                Label(tr("이 조건의 팀이 아직 없어요"), systemImage: "person.2")
-            } description: {
-                Text(tr("다른 조건으로 둘러보거나 전체를 보세요."))
-            }
-        } else if discovery.cards.isEmpty {
-            if discovery.failure?.isDefinitiveDenial == true {
-                // Definitive denial is not a connection error:
-                // no retry, and stale eligibility copy must not
-                // imply discovery is merely unprepared.
-                ContentUnavailableView {
-                    Label(tr("더 이상 이용할 수 없어요"),
-                          systemImage: "person.2.slash")
-                } description: {
-                    Text(tr("이 약속으로는 더 이상 상대 팀을 둘러볼 수 없어요."))
-                }
-            } else if discovery.failure != nil {
-                ContentUnavailableView {
-                    Label(tr("상대 팀을 불러오지 못했어요"),
-                          systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(tr("연결을 확인하고 다시 시도해 주세요."))
-                } actions: {
-                    Button(tr("다시 시도")) {
-                        Task {
-                            await flow.loadDiscovery(basisPlanId: basisPlan.id, filter: filter)
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                }
-            } else if let eligibility = discovery.eligibility, !eligibility.eligible {
-                ContentUnavailableView {
-                    Label(tr("탐색을 시작할 준비가 필요해요"), systemImage: "person.crop.circle.badge.checkmark")
-                } description: {
-                    Text(eligibilityText(eligibility))
-                }
-            } else {
-                ContentUnavailableView {
-                    Label(tr("아직 맞는 팀이 없어요"), systemImage: "person.2")
-                } description: {
-                    Text(tr("조건이 맞는 팀이 약속을 올리면 여기에 보여요."))
-                }
-            }
-        } else {
-            ForEach(visibleCards) { card in
-                DiscoveryCardView(store: store, basisPlanId: basisPlan.id,
-                                  card: card) { profileCard = card }
-            }
-            if discovery.failure != nil {
-                failureRow { Task { await flow.loadMoreDiscovery() } }
-            } else if discovery.hasMore {
-                if discovery.isLoading {
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
-                } else {
-                    WaitAction(symbol: "", title: tr("팀 더 보기")) {
-                        Task { await flow.loadMoreDiscovery() }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("foundation-discovery-more")
-                }
-            } else {
-                OnboardingCaption(text: tr("여기까지예요. 새 팀이 오면 알려 드릴게요."))
-            }
-        }
-    }
 }
 
-private struct DiscoveryCardView: View {
-    @Bindable var store: FormationHomeStore
-    let basisPlanId: UUID
-    let card: DiscoveryCard
-    let onOpen: () -> Void
+// MARK: - 신청하기
 
-    private func facePhoto(_ member: DiscoveryMember?) -> UIImage? {
-        guard let photoId = member?.photos.first?.id,
-              let data = store.planFlow.cachedPhoto(photoId: photoId,
-                                                     basisPlanId: basisPlanId,
-                                                     opponentPlanId: card.planId) else { return nil }
-        return UIImage(data: data)
-    }
-
-    var body: some View {
-        Button(action: onOpen) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 14) {
-                    FacePair(size: 60) {
-                        MemberFace(member: card.members.first, size: $0,
-                                   photo: facePhoto(card.members.first))
-                    } front: { size in
-                        MemberFace(member: card.members.dropFirst().first, size: size,
-                                   photo: facePhoto(card.members.dropFirst().first))
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(card.teamName).font(.headline).lineLimit(1)
-                        Text(card.members.map(\.nickname).joined(separator: " · "))
-                            .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                        if let intro = card.teamIntro, !intro.isEmpty {
-                            Text(intro).font(.footnote).foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                HStack(spacing: 6) {
-                    PlanStatusPill(text: card.activityTitles.joined(separator: " · "))
-                    PlanStatusPill(text: card.regionLabel)
-                }
-                Text(verbatim: PlanFormat.range(card.startsAt, card.endsAt))
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .background(Color.primary.opacity(0.05),
-                        in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(tr("팀 프로필 보기"))
-        .accessibilityIdentifier("foundation-discovery-card")
-        .task {
-            for member in card.members {
-                if let photoId = member.photos.first?.id {
-                    await store.planFlow.loadPhoto(
-                        photoId: photoId, basisPlanId: basisPlanId,
-                        opponentPlanId: card.planId)
-                }
-            }
-        }
-    }
-}
-
-/// Member avatar with the mandatory AI label when any projected
-/// photo is AI-generated. Bytes come through the re-authorizing
-/// Edge path; the placeholder renders until they arrive.
-struct MemberFace: View {
-    let member: DiscoveryMember?
-    let size: CGFloat
-    var photo: UIImage? = nil
-
-    var body: some View {
-        TeamFace(photo: photo, size: size)
-            .overlay(alignment: .bottom) {
-                if member?.photos.contains(where: { $0.kind.requiresAILabel }) == true {
-                    Text(tr("AI 포함"))
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.black.opacity(0.65), in: Capsule())
-                        .offset(y: 6)
-                        .accessibilityLabel(tr("AI로 생성된 사진이 포함돼 있어요"))
-                }
-            }
-    }
-}
-
-// MARK: - 팀·개인 프로필 + 신청
-
-struct DiscoveryTeamProfileView: View {
+/// 이 팀과 언제 어디서 뭐 하는지, 얼마를 맡기는지 보고 신청하는 창. 신청하면 여기 보이는 조건에 동의한 것이 된다(OD-2).
+struct ServerApplySheet: View {
     @Bindable var store: FormationHomeStore
     let basisPlan: PlanSummary
     let card: DiscoveryCard
-    @State private var notice: String?
-    @State private var applied: ApplicationDetail?
+    @State private var photos = PhotoBook()
+    @State private var warning: String?
+    /// 신청하는 중. 다 보내고 창이 내려갈 때까지 다시 누를 수 없다.
+    @State private var isSending = false
+    /// 신청해 보니 서버가 사라진 팀이라고 답했다.
+    @State private var isRefused = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
     private var flow: PlanFlowStore { store.planFlow }
-    /// The latest projection of this card; the sheet must
-    /// not keep showing (or applying to) a team that a
-    /// refresh removed (blocked, withdrawn, ended). After a
-    /// successful application the applied state stays.
-    private var latestCard: DiscoveryCard? {
-        flow.discovery.cards.first { $0.planId == card.planId }
+    /// 창이 떠 있는 동안 그 팀이 약속을 바꾸면 새로 받은 내용을 보여 준다.
+    private var latest: DiscoveryCard? { flow.discovery.cards.first { $0.planId == card.planId } }
+    private var current: DiscoveryCard { latest ?? card }
+    private var team: CandidateTeam {
+        CandidateTeam(current) { photos.image($0, from: flow.cachedPhoto(photoId: $0, basisPlanId: basisPlan.id, opponentPlanId: card.planId)) }
     }
+    private var slot: String { PlanFlowStore.Slot.apply(basisPlanId: basisPlan.id, targetPlanId: card.planId) }
+    private var isBusy: Bool { isSending || flow.isBusy(slot) }
+    /// 다시 읽어 보니 사라진 팀이다(내렸거나, 차단했거나, 사진을 거뒀다).
     private var isGone: Bool {
-        applied == nil && latestCard == nil
-            && flow.discovery.hasLoaded && !flow.discovery.isLoading
-            && flow.discovery.basisPlanId == basisPlan.id
+        if isRefused || store.isRestrictedExisting || flow.discovery.basisPlanId != basisPlan.id { return true }
+        return latest == nil && !isBusy && flow.discovery.hasLoaded && !flow.discovery.isLoading
     }
-    private var current: DiscoveryCard { latestCard ?? card }
-    private var applySlot: String {
-        PlanFlowStore.Slot.apply(basisPlanId: basisPlan.id, targetPlanId: current.planId)
+    private var canSend: Bool {
+        !isBusy && !isOver && latest != nil && !flow.discovery.isLoading && flow.discovery.failure == nil
     }
-    /// Server-derived terms preview; its digest is submitted with
-    /// the application as the applicant's consent (OD-2/OD-5).
-    private var overlapIsEnough: Bool {
-        current.termsPreview.endsAt.timeIntervalSince(current.termsPreview.startsAt) >= 3600
+    private var isOver: Bool { isGone || !current.termsPreview.isLongEnough }
+
+    /// 아래 글: 안 되는 까닭이 있으면 그것부터, 없으면 신청하면 어떻게 되는지
+    private var note: (text: String, isWarning: Bool) {
+        if isGone { return (tr("이 팀은 더 이상 둘러볼 수 없어요."), true) }
+        if flow.discovery.failure != nil { return (tr("약속 조건을 다시 확인해 주세요."), true) }
+        if isOver { return (tr("겹치는 시간이 1시간보다 짧아 신청할 수 없어요."), true) }
+        if flow.hasUnknownOutcome(slot) { return (tr("신청이 갔는지 확인하지 못했어요. 한 번 더 눌러 확인해 주세요."), true) }
+        if let warning { return (warning, true) }
+        return (tr("신청하면 이 조건에 동의한 것으로 기록되고, 우리 팀 프로필이 상대 팀에게 보여요."), false)
     }
 
     var body: some View {
-        FormationScreen {
-            if let notice { OnboardingCaption(text: notice, isWarning: true) }
-            if isGone {
-                ContentUnavailableView {
-                    Label(tr("더 이상 이용할 수 없어요"),
-                          systemImage: "person.2.slash")
-                } description: {
-                    Text(tr("이 팀은 더 이상 둘러볼 수 없어요."))
-                } actions: {
-                    Button(tr("닫기")) { dismiss() }
-                        .buttonStyle(.bordered)
-                }
-            } else {
-            formationCard {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(current.teamName).font(.title3.weight(.bold))
-                    if let intro = current.teamIntro, !intro.isEmpty {
-                        Text(intro).font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Label(current.activityTitles.joined(separator: " · "),
-                          systemImage: "sparkles").font(.subheadline)
-                    Label(PlanFormat.range(current.startsAt, current.endsAt),
-                          systemImage: "calendar").font(.subheadline)
-                    Label(current.regionLabel, systemImage: "mappin.and.ellipse")
-                        .font(.subheadline)
-                }
-            }
-            ForEach(current.members) { member in
-                memberCard(member)
-            }
-            if let applied {
-                formationCard {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(tr("신청했어요")).font(.headline)
-                        Text(tr("양 팀 네 명 모두 동의하면 임시 예약이 잡혀요. 아직 미팅이 확정된 건 아니에요."))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        NavigationLink {
-                            ServerApplicationDetailView(store: store,
-                                                        teamId: basisPlan.teamId,
-                                                        applicationId: applied.id)
-                        } label: {
-                            Text(tr("신청 상태 보기"))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                    }
-                }
-            } else {
-                termsPreview
-                if flow.hasUnknownOutcome(applySlot) {
-                    OnboardingCaption(
-                        text: tr("이전 요청의 결과를 확인하지 못했어요. 같은 내용으로 다시 확인해 주세요."),
-                        isWarning: true)
-                }
-                OnboardingPrimaryButton(
-                    title: flow.hasUnknownOutcome(applySlot)
-                        ? tr("같은 요청으로 다시 확인") : tr("이 팀에게 미팅 신청하기"),
-                    isWide: true, showsArrow: false,
-                    isBusy: flow.isBusy(applySlot)
-                ) {
-                    Task { await apply() }
-                }
-                .disabled(flow.isBusy(applySlot) || !overlapIsEnough)
-                .accessibilityIdentifier("foundation-discovery-apply")
-                OnboardingCaption(
-                    text: tr("신청하면 위 조건에 동의한 것으로 기록되고 상대 팀에게 우리 팀 프로필이 보여요. 조건이 바뀌면 다시 동의가 필요해요. 거절·철회 결과만 상대에게 알려지고, 누가 거절했는지는 공개되지 않아요."))
-            }
-            }
-        }
-        .navigationTitle(tr("팀 프로필"))
-        .task {
-            await flow.refreshDiscovery()
-            await flow.revalidateDiscoveryPhotos()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                Task {
-                    await flow.refreshDiscovery()
-                    await flow.revalidateDiscoveryPhotos()
-                }
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(tr("닫기")) { dismiss() }
-            }
-        }
-        .announcesWarning(notice)
-    }
-
-    private var termsPreview: some View {
-        formationCard {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(tr("신청하면 동의하게 되는 조건")).font(.headline)
-                if overlapIsEnough {
-                    Label(PlanFormat.range(current.termsPreview.startsAt,
-                                           current.termsPreview.endsAt),
-                          systemImage: "calendar").font(.subheadline)
-                } else {
-                    OnboardingCaption(
-                        text: tr("겹치는 시간이 1시간보다 짧아 신청할 수 없어요."),
-                        isWarning: true)
-                }
-                Label(current.termsPreview.regionLabel, systemImage: "mappin.and.ellipse")
+        FittedSheet(isBusy: isBusy) {
+            // 사라진 팀이면 이름과 사진을 더 보여 주지 않는다.
+            OnboardingTitle(text: isGone ? tr("더 이상 이용할 수 없어요") : tr("\(current.teamName) 팀에\n신청할까요?").replacingOccurrences(of: "\n", with: " "))
+            if !isOver {
+                // 사진이 더 있으면 그 줄이 들어갈 만큼 낮춘다: 신청 단추가 화면 밖으로 밀리지 않게.
+                let hasMore = current.members.contains { $0.photos.count > 1 }
+                MeetPoster(team: team, terms: TeamPlan(current.termsPreview), height: hasMore ? 276 : 340)
+                if hasMore { morePhotos }
+                Text([current.termsPreview.whenText, current.termsPreview.whereAndWhat].joined(separator: "\n"))
                     .font(.subheadline)
-                Label(tr("방지금 1인 \(current.termsPreview.depositAmountKRW)원 · 전원 동의 후 결제하면 확정"),
-                      systemImage: "won.circle").font(.subheadline)
+                    .multilineTextAlignment(.center)
+                TextTile(title: tr("한 사람에 \(current.termsPreview.depositAmountKRW.formatted())원"), detail: tr("네 명이 모두 동의하면 맡겨요. 참석하면 만난 뒤에 환불 절차가 진행돼요."), symbol: "")
+            }
+            OnboardingCaption(text: note.text, isWarning: note.isWarning)
+            if isOver {
+                OnboardingPrimaryButton(title: tr("확인"), showsArrow: false) { dismiss() }
+            } else if flow.discovery.failure != nil {
+                OnboardingPrimaryButton(title: tr("다시 시도"), showsArrow: false, isBusy: flow.discovery.isLoading) {
+                    Task { await refresh() }
+                }
+            } else {
+                OnboardingPrimaryButton(title: flow.hasUnknownOutcome(slot) ? tr("다시 확인하기") : tr("신청하기"), symbol: "paperplane.fill", isBusy: isBusy) { Task { await send() } }
+                    .disabled(!canSend)
+                    .accessibilityIdentifier("foundation-discovery-apply")
+            }
+        }
+        .announcesWarning(note.isWarning ? note.text : nil)
+        .animation(.rState, value: note.text)
+        .task { await refresh() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await refresh() } }
+        }
+        .onChange(of: current.termsPreview.digest) { if !isBusy { fail(tr("그 팀이 약속을 바꿨어요. 바뀐 내용을 보고 다시 신청해 주세요.")) } }
+    }
+
+    private func refresh() async {
+        guard !isBusy, flow.discovery.basisPlanId == basisPlan.id else { return }
+        await flow.refreshDiscovery()
+        guard !isGone, flow.discovery.failure == nil, let latest else { return }
+        // 뒤쪽 묶음의 사진도 다시 허락받는다.
+        for member in latest.members {
+            for photo in member.photos {
+                await flow.loadPhoto(photoId: photo.id, basisPlanId: basisPlan.id, opponentPlanId: card.planId, revalidate: true)
             }
         }
     }
 
-    private func memberCard(_ member: DiscoveryMember) -> some View {
-        formationCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 14) {
-                    MemberFace(member: member, size: 60,
-                               photo: member.photos.first.flatMap {
-                                   flow.cachedPhoto(photoId: $0.id,
-                                                    basisPlanId: basisPlan.id,
-                                                    opponentPlanId: current.planId)
-                                   .flatMap(UIImage.init(data:))
-                               })
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(member.nickname).font(.headline)
-                        Text(memberMeta(member))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                }
-                if let intro = member.intro, !intro.isEmpty {
-                    Text(intro).font(.subheadline)
-                }
-                if !member.interestLabels.isEmpty {
-                    Text(member.interestLabels.joined(separator: " · "))
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
+    /// 카드에는 한 사람에 한 장만 보인다. 사진이 더 있으면 신청하기 전에 여기서 모두 본다.
+    private var morePhotos: some View {
+        ViewThatFits(in: .horizontal) {
+            photoRow
+            ScrollView(.horizontal) { photoRow }.scrollIndicators(.hidden).scrollClipDisabled()
+        }
+    }
+
+    private var photoRow: some View {
+        HStack(spacing: 10) {
+            ForEach(current.members) { member in
                 ForEach(member.photos) { photo in
-                    HStack(spacing: 10) {
-                        if let data = flow.cachedPhoto(photoId: photo.id,
-                                               basisPlanId: basisPlan.id,
-                                               opponentPlanId: current.planId),
-                           let image = UIImage(data: data) {
-                            Image(uiImage: image)
-                                .resizable().scaledToFill()
-                                .frame(width: 56, height: 56)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .accessibilityHidden(true)
-                        } else {
-                            Image(systemName: photo.kind.requiresAILabel
-                                  ? "wand.and.stars" : "person.crop.rectangle")
-                                .foregroundStyle(.secondary)
-                                .frame(width: 56, height: 56)
-                                .accessibilityHidden(true)
+                    let isAI = photo.kind.requiresAILabel
+                    VStack(spacing: 6) {
+                        ZStack {
+                            Rectangle().fill(.vibeWell)
+                            if let image = photos.image(photo.id, from: flow.cachedPhoto(photoId: photo.id, basisPlanId: basisPlan.id, opponentPlanId: card.planId)) {
+                                Image(uiImage: image).resizable().scaledToFill().allowsHitTesting(false)
+                            }
                         }
-                        Text(photoLabel(photo.kind))
-                            .font(.footnote).foregroundStyle(.secondary)
+                        .frame(width: 76, height: 92)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        Text(isAI ? [member.nickname, tr("AI 사진")].dotted() : member.nickname)
+                            .font(.footnote.weight(isAI ? .semibold : .regular))
+                            .foregroundStyle(isAI ? .primary : .secondary)
+                            .lineLimit(1)
                     }
-                    .accessibilityElement(children: .combine)
-                    .task {
-                        await flow.loadPhoto(photoId: photo.id,
-                                             basisPlanId: basisPlan.id,
-                                             opponentPlanId: current.planId)
-                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel([member.nickname, isAI ? tr("AI로 생성된 사진") : photo.kind == .real ? tr("실제 사진") : tr("사진")].joined(separator: ", "))
                 }
             }
         }
     }
 
-    private func photoLabel(_ kind: DiscoveryPhotoKind) -> String {
-        switch kind {
-        case .real: tr("실제 사진")
-        case .aiGenerated: tr("AI로 생성된 사진")
-        case .unknown: tr("사진")
-        }
-    }
-
-    private func memberMeta(_ member: DiscoveryMember) -> String {
-        var parts: [String] = []
-        if let age = member.age { parts.append(tr("\(age)세")) }
-        if let gender = member.genderLabel { parts.append(gender) }
-        return parts.joined(separator: " · ")
-    }
-
-    private func apply() async {
-        notice = nil
+    private func send() async {
+        guard canSend else { return }
+        warning = nil
+        isSending = true
+        defer { isSending = false }
         do {
-            applied = try await flow.apply(basisPlan: basisPlan, target: current)
+            try await flow.apply(basisPlan: basisPlan, target: current)
             Haptic.success()
+            dismiss()
         } catch FormationFlowError.payloadMismatch {
-            notice = tr("이전 요청과 같은 내용으로 확인해 주세요.")
+            fail(tr("그 팀이 약속을 바꿨어요. 바뀐 내용을 보고 다시 신청해 주세요."))
         } catch let failure as FormationFailure {
-            notice = flow.hasUnknownOutcome(applySlot) ? nil : failure.userMessage
-            if failure == .duplicate || failure.requiresRefresh {
-                await flow.loadDiscovery(basisPlanId: basisPlan.id,
-                                         filter: flow.discovery.filter)
+            guard !flow.hasUnknownOutcome(slot) else { return Haptic.warning() }
+            let digest = current.termsPreview.digest
+            if failure == .unavailable {
+                isRefused = true
+                await flow.loadDiscovery(basisPlanId: basisPlan.id, filter: flow.discovery.filter)
+                return Haptic.warning()
             }
-        } catch { notice = FormationFailure.generic.userMessage }
+            if failure.requiresRefresh {
+                await flow.refreshDiscovery()
+                // 뒤쪽 묶음에 있던 팀은 첫 묶음만 다시 읽어서는 바뀌지 않는다. 그때는 처음부터, 그 팀이 나올 때까지 다시 받는다.
+                if failure == .versionConflict, latest?.termsPreview.digest == digest {
+                    await flow.loadDiscovery(basisPlanId: basisPlan.id, filter: flow.discovery.filter)
+                    var turns = 0
+                    while latest == nil, flow.discovery.hasMore, flow.discovery.failure == nil, turns < 10 { await flow.loadMoreDiscovery(); turns += 1 }
+                }
+            }
+            fail(failure == .versionConflict ? tr("그 팀이 약속을 바꿨어요. 바뀐 내용을 보고 다시 신청해 주세요.") : failure == .duplicate ? tr("이 팀과는 이미 신청이 오가고 있어요. 신청 현황에서 볼 수 있어요.") : failure.text)
+        } catch { fail(tr("신청을 보내지 못했어요. 다시 눌러 주세요.")) }
+    }
+
+    private func fail(_ message: String) {
+        Haptic.warning()
+        warning = message
     }
 }

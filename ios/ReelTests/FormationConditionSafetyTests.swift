@@ -624,6 +624,31 @@ final class FormationConditionSafetyTests: XCTestCase {
     // Scenario 12 (store half): the restricted store reads only the
     // minimal targets + own lists and runs block/report/leave/
     // unblock; no general Formation endpoint is touched.
+    func testRestrictionNoticeUsesAccountProjectionAndClearsOnPurge() async throws {
+        let api = try makeAPI { request in
+            XCTAssertEqual(request.url?.path, "/rest/v1/rpc/account_restriction_notice")
+            return try safetyHTTP(request, 200, """
+            {"data":{"accountState":"restricted","restrictions":[
+              {"restrictionId":"\(self.versionId.uuidString)","state":"active",
+               "level":"days_7","reasonCode":"other","restrictedAt":"2027-01-01T00:00:00Z",
+               "expiresAt":"2027-01-08T00:00:00Z","appealDeadlineAt":"2027-01-31T00:00:00Z"}],
+              "appeals":[{"restrictionId":"\(self.versionId.uuidString)","state":"received","decision":null}],
+              "appealMethod":"고객지원 채널로 접수해 주세요."}}
+            """)
+        }
+        let store = RestrictedSafetyStore(
+            api: api, accountId: accountId, defaults: freshDefaults())
+        await store.refreshRestrictionNotice()
+        let notice = try XCTUnwrap(store.restrictionNotice).get()
+        let active = try XCTUnwrap(notice.active)
+        XCTAssertEqual(active.reasonCode, "other")
+        XCTAssertEqual(active.expiresAt, active.restrictedAt.addingTimeInterval(7 * 86400))
+        XCTAssertEqual(notice.appeals.first?.restrictionId, active.restrictionId)
+        XCTAssertEqual(notice.appealMethod, "고객지원 채널로 접수해 주세요.")
+        store.purge()
+        XCTAssertNil(store.restrictionNotice)
+    }
+
     func testRestrictedSafetyStoreSurface() async throws {
         let box = SafetyRequestBox()
         let script = SafetyScript()

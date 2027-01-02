@@ -122,11 +122,6 @@ struct PlanSummary: Identifiable, Equatable, Sendable {
     var versionId: UUID? = nil
     /// Region is anywhere (contract `anywhere`, regionCode null).
     var anywhere: Bool = false
-    /// The editor only writes district regions (`p_anywhere`
-    /// false); editing an anywhere Plan would silently convert it
-    /// to a district Plan, so the client blocks editing until an
-    /// anywhere editor exists (AUD-S1-06, no product decision).
-    var canEditInClient: Bool { !anywhere }
 }
 
 /// Editor input. Only the shared slice of the plan is stored
@@ -140,14 +135,20 @@ struct PlanInput: Equatable, Sendable {
     /// Allowed opponent compositions; empty means no restriction.
     var genderCompositions: [[String]]
 
-    /// Client-side form completeness only (required fields present,
-    /// end after start, start in the future). Catalog membership
-    /// and length limits are server validation.
+    var anywhere = false
+
+    /// Validate the actual whole-minute interval sent to the RPC.
+    static let minimumDuration: TimeInterval = 60 * 60
+
     var isSubmittable: Bool {
-        !activityCodes.isEmpty && activityCodes.count <= 5
-            && Self.isValidRegionCode(regionLabel)
-            && endsAt > startsAt
-            && startsAt > Date()
+        let value = normalized()
+        return !value.activityCodes.isEmpty && value.activityCodes.count <= 5
+            && value.activityCodes.allSatisfy { code in
+                PlanCatalog.activities.contains { $0.id == code }
+            }
+            && (value.anywhere || Self.isValidRegionCode(value.regionLabel))
+            && value.endsAt.timeIntervalSince(value.startsAt) >= Self.minimumDuration
+            && value.startsAt > Date()
     }
 
     /// Region code shape (contract): Hangul district ending in
@@ -155,8 +156,7 @@ struct PlanInput: Equatable, Sendable {
     /// 서울시/서울특별시/부산광역시; the code itself is the display
     /// label. Delegates to the Formation rule so the client
     /// mirrors the server exactly (AUD-S1-06). `anywhere` is
-    /// mutually exclusive server-side and not offered in this
-    /// editor yet.
+    /// mutually exclusive with a district.
     static func isValidRegionCode(_ value: String) -> Bool {
         FormationConditionValidation.isValidRegionCode(value)
     }
@@ -182,8 +182,8 @@ struct PlanInput: Equatable, Sendable {
             .sorted { $0.joined(separator: "+") < $1.joined(separator: "+") }
         return PlanInput(activityCodes: canonical(activityCodes),
                          startsAt: minute(startsAt), endsAt: minute(endsAt),
-                         regionLabel: regionLabel.trimmingCharacters(in: .whitespaces),
-                         genderCompositions: compositions)
+                         regionLabel: anywhere ? "" : regionLabel.trimmingCharacters(in: .whitespaces),
+                         genderCompositions: compositions, anywhere: anywhere)
     }
 }
 
@@ -506,6 +506,26 @@ struct ApplicationDetail: Identifiable, Equatable, Sendable {
     var id: UUID { summary.id }
 }
 
+/// Only slots from the current application projection can identify an opponent.
+enum ApplicationOpponentSlot: String, CaseIterable, Sendable {
+    case a, b
+}
+
+extension ApplicationDetail {
+    var safetyOpponents: [ApplicationOpponentSlot: String] {
+        let status = summary.status
+        guard summary.snapshot != nil,
+              status.isActive || status == .confirmed || status == .completed else { return [:] }
+        var result: [ApplicationOpponentSlot: String] = [:]
+        for member in opponentMembers {
+            guard let raw = member.slot, let slot = ApplicationOpponentSlot(rawValue: raw) else { continue }
+            guard result[slot] == nil else { return [:] }
+            result[slot] = member.nickname
+        }
+        return result
+    }
+}
+
 // MARK: - Service boundary
 
 /// Every mutation takes the journal idempotency key from the store;
@@ -548,6 +568,12 @@ protocol PlanService: Sendable {
     func decline(applicationId: UUID, idempotencyKey: UUID) async throws -> ApplicationDetail
     func withdraw(applicationId: UUID, idempotencyKey: UUID) async throws -> ApplicationDetail
 
+    func blockOpponent(applicationId: UUID, slot: ApplicationOpponentSlot,
+                       idempotencyKey: UUID) async throws -> BlockState
+    func reportOpponent(applicationId: UUID, slot: ApplicationOpponentSlot,
+                        reason: FormationReportReason, statement: String?,
+                        idempotencyKey: UUID) async throws
+
     /// Photo bytes through the re-authorizing Edge path only.
     /// Exactly one relation: discovery (basis+opponent Plan) or
     /// application. Never a storage URL.
@@ -557,6 +583,17 @@ protocol PlanService: Sendable {
 }
 
 extension PlanService {
+    func blockOpponent(applicationId: UUID, slot: ApplicationOpponentSlot,
+                       idempotencyKey: UUID) async throws -> BlockState {
+        throw FormationFailure.unavailable
+    }
+
+    func reportOpponent(applicationId: UUID, slot: ApplicationOpponentSlot,
+                        reason: FormationReportReason, statement: String?,
+                        idempotencyKey: UUID) async throws {
+        throw FormationFailure.unavailable
+    }
+
     func photoData(photoId: UUID, basisPlanId: UUID?,
                    opponentPlanId: UUID?,
                    applicationId: UUID?) async throws -> Data {

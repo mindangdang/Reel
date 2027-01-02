@@ -40,16 +40,19 @@ final class ScreenJourneyTests: XCTestCase {
     func testDemoDynamicTypeKeepsHomeEntriesReachable() {
         app.launchArguments = ["-foundation-demo", "-fast", "YES",
                                "-clearUnderage", "YES", "-home", "YES",
-                               "-teams", "4", "-endings", "YES",
+                               // 팀이 넷이면 가득 차서 새 팀 단추가 나오지 않는다.
+                               "-teams", "3", "-endings", "YES",
                                "-UIPreferredContentSizeCategoryName",
                                "UICTContentSizeCategoryAccessibilityXXXL",
                                "-AppleLanguages", "(ko)",
                                "-AppleLocale", "ko_KR"]
         app.launch()
-        ui.see("내 팀")
+        // 매칭된 팀이 있으면 메인이 그 팀의 방부터 연다. 방에서 나와야 위쪽 단추들이 보인다.
+        let back = app.buttons["뒤로"]
+        if back.waitForExistence(timeout: 10) { back.tap() }
         ui.tap(id: "foundation-home-inbox")
-        ui.waitExists(id: "foundation-inbox-row")
-        ui.back()
+        ui.see("알림")
+        ui.tap(label: "완료")
         ui.waitExists(id: "foundation-home-new-team")
         ui.shot("40-demo-dynamic-type", in: self)
     }
@@ -93,16 +96,22 @@ final class ScreenJourneyTests: XCTestCase {
         sync("meeting-confirmed")
         setVenueIfProposer()
         sync("venue-set")
-        questionAndAnswer()
+        sendQuestion()
+        sync("question-sent")
+        answerQuestion()
         sync("question-answered")
         sync("chat-open")
         sendChat()
         sync("chat-sent")
         sync("attendance-window")
-        checkInAndConfirm()
+        checkIn()
+        sync("checked-in")
+        confirmAttendance()
         sync("attended")
         sync("interest-seeded")
-        afterRequestOrAccept()
+        requestAfter()
+        sync("after-requested")
+        acceptAfter()
         sync("after-accepted")
         sync("retention-open")
         voteRetain()
@@ -139,9 +148,7 @@ final class ScreenJourneyTests: XCTestCase {
         ui.tap(label: "로그인 / 가입")
         ui.see("먼저 동의를 확인해요")
         for policy in ["terms", "privacy", "location", "disclosure"] {
-            let row = app.switches["foundation-consent-" + policy]
-            XCTAssertTrue(row.waitForExistence(timeout: 10))
-            if row.value as? String == "0" { row.tap() }
+            ui.enableConsent(policy)
         }
         ui.tap(label: "다음")
         ui.see("주로 지내는 동네를 알려 주세요")
@@ -195,17 +202,18 @@ final class ScreenJourneyTests: XCTestCase {
             // by re-entering the sent-invite screen (state-based).
             let deadline = Date().addingTimeInterval(180)
             while Date() < deadline {
-                if ui.element(id: "foundation-home-batch-row").exists {
+                if ui.element(id: "foundation-home-batch-row").waitForExistence(timeout: 3) {
                     ui.tap(id: "foundation-home-batch-row")
                     if ui.element(id: "foundation-invite-choose-teammate")
                         .waitForExistence(timeout: 10) {
                         ui.tap(id: "foundation-invite-choose-teammate")
+                        XCTAssertTrue(ui.element(id: "foundation-invite-choose-teammate").waitForNonExistence(timeout: 30))
                         ui.back()
                         return
                     }
                     ui.back()
                 }
-                app.swipeDown()
+                ui.tap(id: "foundation-home-refresh")
             }
             XCTFail("수락한 팀원을 선택할 수 없다")
         } else {
@@ -216,12 +224,16 @@ final class ScreenJourneyTests: XCTestCase {
             ui.tap(id: "foundation-invite-accept")
             ui.see("수락했어요")
             ui.tap(label: "홈으로")
+            XCTAssertTrue(app.navigationBars["내 팀"].waitForExistence(timeout: 30))
         }
     }
 
     // MARK: - Plan publish
 
     private func openTeam() {
+        if !ui.element(id: "foundation-home-team-row").exists {
+            ui.tap(id: "foundation-home-refresh")
+        }
         ui.tap(id: "foundation-home-team-row")
     }
 
@@ -235,7 +247,10 @@ final class ScreenJourneyTests: XCTestCase {
             ui.tap(id: "foundation-plan-save")
             ui.tap(id: "foundation-plan-row")
             ui.tap(id: "foundation-plan-publish")
-            ui.see("팀원 확인을 기다리고 있어요")
+            let publishedOrWaiting = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@",
+                            "팀원 확인을 기다리고 있어요", "공개 중")).firstMatch
+            XCTAssertTrue(publishedOrWaiting.waitForExistence(timeout: UITestDriver.patience))
             ui.back(); ui.back()
         } else {
             // Teammate publish-approval: poll the plan list until the
@@ -246,16 +261,15 @@ final class ScreenJourneyTests: XCTestCase {
                 if ui.element(id: "foundation-plan-row")
                     .waitForExistence(timeout: 10) {
                     ui.tap(id: "foundation-plan-row")
-                    if ui.element(id: "foundation-plan-publish")
-                        .waitForExistence(timeout: 10) {
+                    if app.buttons["공개 승인하기"].firstMatch.waitForExistence(timeout: 10) {
                         ui.tap(id: "foundation-plan-publish")
                         ui.see("공개 중")
-                        ui.back(); ui.back()
+                        ui.back(); ui.back(); ui.back()
                         return
                     }
                     ui.back()
                 }
-                app.swipeDown()
+                ui.pullToRefresh()
             }
             XCTFail("공개 승인할 약속이 나타나지 않는다")
         }
@@ -272,24 +286,35 @@ final class ScreenJourneyTests: XCTestCase {
         ui.tap(id: "foundation-plan-discovery")
         ui.tap(id: "foundation-discovery-card")
         ui.tap(id: "foundation-discovery-apply")
-        ui.see("신청했어요")
+        // The sheet closes by itself; the same team's button then
+        // leads to the application instead of applying again.
+        ui.waitExists(id: "foundation-discovery-status")
         ui.shot("41-journey-applied", in: self)
+        ui.back(); ui.back(); ui.back(); ui.back()
     }
 
     private func consentIfNeeded() {
         guard role != "A" else { return }
         openTeam()
         ui.tap(id: "foundation-team-applications")
-        // Received (C/D) vs sent (B) segment: try the row directly,
-        // then the sent segment.
-        if !ui.element(id: "foundation-application-row")
-            .waitForExistence(timeout: 15) {
-            ui.tap(label: "보낸 신청")
-        }
-        ui.tap(id: "foundation-application-row")
+        // Sent and received applications share one card deck, and the
+        // one that needs my answer comes first, so the consent button
+        // is on this screen without opening a row.
         ui.tap(id: "foundation-application-consent")
+        // Consent is explicit: a dialog repeats the exact time and
+        // deposit, and only its own button records the consent.
+        let confirm = app.buttons.matching(NSPredicate(
+            format: "label == %@ AND identifier != %@", "동의하기",
+            "foundation-application-consent")).firstMatch
+        ui.tap(confirm, "확인 창의 동의하기")
+        let recorded = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: ui.element(id: "foundation-application-consent"))
+        XCTAssertEqual(XCTWaiter().wait(for: [recorded],
+                                       timeout: UITestDriver.patience),
+                       .completed, "동의가 기록되면 동의 단추가 사라져야 한다")
         ui.shot("42-journey-consented-\(role)", in: self)
-        ui.back(); ui.back(); ui.back()
+        ui.back(); ui.back()
     }
 
     // MARK: - Payment / meeting
@@ -324,28 +349,32 @@ final class ScreenJourneyTests: XCTestCase {
         if role == "A" {
             ui.type("홍대입구역 9번 출구 앞",
                     intoId: "foundation-meeting-venue-input")
+            ui.tap(id: "foundation-meeting-venue-map")
+            ui.tap(id: "foundation-meeting-venue-pin")
+            ui.tap(id: "foundation-meeting-venue-select")
             ui.tap(id: "foundation-meeting-venue-propose")
         }
-        ui.see("홍대입구역 9번 출구 앞")
+        if role == "A" { ui.see("홍대입구역 9번 출구 앞") }
     }
 
-    private func questionAndAnswer() {
-        ui.tap(id: "foundation-meeting-question")
+    private func sendQuestion() {
         if role == "A" {
+            ui.tap(id: "foundation-meeting-question")
             ui.type("어떤 커피 좋아해요?", intoId: "foundation-question-input")
             ui.tap(id: "foundation-question-send")
             ui.see("어떤 커피 좋아해요?")
+            ui.back()
         }
-        if role == "C" || role == "D" {
-            // Only the chosen recipient sees the answer form; the
-            // other opponent must not. Harness asserts one answer.
-            if ui.element(id: "foundation-question-answer-input")
-                .waitForExistence(timeout: 20) {
-                ui.type("라떼 좋아해요",
-                        intoId: "foundation-question-answer-input")
-                ui.tap(id: "foundation-question-answer-send")
-                ui.see("답변 완료")
-            }
+    }
+
+    private func answerQuestion() {
+        guard role == "C" || role == "D" else { return }
+        ui.tap(id: "foundation-meeting-question")
+        ui.see("어떤 커피 좋아해요?")
+        if ui.element(id: "foundation-question-answer-input").waitForExistence(timeout: 10) {
+            ui.type("라떼 좋아해요", intoId: "foundation-question-answer-input")
+            ui.tap(id: "foundation-question-answer-send")
+            ui.see("답변 완료")
         }
         ui.back()
     }
@@ -360,7 +389,7 @@ final class ScreenJourneyTests: XCTestCase {
         ui.back()
     }
 
-    private func checkInAndConfirm() {
+    private func checkIn() {
         ui.tap(id: "foundation-meeting-attendance")
         ui.tap(id: "foundation-attendance-checkin")
         // Location permission prompt on first use: allow it.
@@ -373,12 +402,20 @@ final class ScreenJourneyTests: XCTestCase {
             if allow.exists { allow.tap() }
         }
         ui.see("체크인했어요")
+    }
+
+    private func confirmAttendance() {
+        ui.pullToRefresh()
         // Confirm both opponents attended (one button per opponent).
         let confirms = app.descendants(matching: .any).matching(
             identifier: "foundation-attendance-confirm-attended")
-        for index in 0..<confirms.count {
+        for index in 0..<2 {
             let button = confirms.element(boundBy: index)
-            if button.isHittable { button.tap() }
+            if !button.isHittable { app.swipeUp() }
+            ui.tap(button, "상대 팀 출석 확인")
+            XCTAssertTrue(button.waitForExistence(timeout: 10))
+            XCTAssertTrue(XCTWaiter().wait(for: [XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "label CONTAINS %@", "✓"), object: button)], timeout: 20) == .completed)
         }
         ui.shot("44-journey-attendance-\(role)", in: self)
         ui.back()
@@ -386,17 +423,22 @@ final class ScreenJourneyTests: XCTestCase {
 
     // MARK: - Relationship / group
 
-    private func afterRequestOrAccept() {
-        ui.tap(id: "foundation-meeting-interest")
+    private func requestAfter() {
         if role == "A" {
+            ui.tap(id: "foundation-meeting-interest")
             ui.tap(id: "foundation-after-request")
             ui.see("수락을 기다리고 있어요")
+            ui.back()
         }
+    }
+
+    private func acceptAfter() {
         if role == "D" {
+            ui.tap(id: "foundation-meeting-interest")
             ui.tap(id: "foundation-after-accept")
             ui.see("애프터가 성립됐어요")
+            ui.back()
         }
-        ui.back()
     }
 
     private func openGroup() {
@@ -412,7 +454,7 @@ final class ScreenJourneyTests: XCTestCase {
         openGroup()
         ui.see("그룹을 유지할까요?")
         ui.tap(id: "foundation-group-keep")
-        ui.see("유지에 투표했어요")
+        XCTAssertTrue(ui.element(id: "foundation-group-keep").waitForNonExistence(timeout: 30))
     }
 
     // MARK: - Reunion
@@ -422,17 +464,22 @@ final class ScreenJourneyTests: XCTestCase {
     }
 
     private func waiverReunion() {
+        ui.pullToRefresh()
         openReunionList()
         if role == "A" {
             ui.tap(id: "foundation-reunion-propose")
+            ui.tap(label: "카페")
+            ui.type("마포구", intoId: "foundation-reunion-region-input")
             let toggle = ui.waitExists(id: "foundation-reunion-waiver-toggle")
             toggle.tap()
             ui.tap(id: "foundation-reunion-propose-send")
+            XCTAssertTrue(app.navigationBars["다시 만나기"].waitForExistence(timeout: 30))
         } else {
             pollReunionRow()
             let waiver = ui.waitExists(id: "foundation-reunion-waiver-consent")
             waiver.tap()
             ui.tap(id: "foundation-reunion-consent")
+            XCTAssertTrue(ui.element(id: "foundation-reunion-consent").waitForNonExistence(timeout: 30))
         }
         ui.shot("45-journey-waiver-\(role)", in: self)
     }
@@ -441,12 +488,17 @@ final class ScreenJourneyTests: XCTestCase {
         // A is already on the reunion list after proposing; consenters
         // return from the waiver proposal detail to the list.
         if role != "A" { ui.back() }
+        ui.pullToRefresh()
         if role == "A" {
             ui.tap(id: "foundation-reunion-propose")
+            ui.tap(label: "카페")
+            ui.type("마포구", intoId: "foundation-reunion-region-input")
             ui.tap(id: "foundation-reunion-propose-send")
+            XCTAssertTrue(app.navigationBars["다시 만나기"].waitForExistence(timeout: 30))
         } else {
             pollReunionRow()
             ui.tap(id: "foundation-reunion-consent")
+            XCTAssertTrue(ui.element(id: "foundation-reunion-consent").waitForNonExistence(timeout: 30))
         }
     }
 
@@ -457,12 +509,12 @@ final class ScreenJourneyTests: XCTestCase {
             let rows = app.descendants(matching: .any).matching(
                 identifier: "foundation-reunion-row")
             if rows.count > 0 {
-                rows.element(boundBy: rows.count - 1).tap()
+                rows.element(boundBy: 0).tap()
                 if ui.element(id: "foundation-reunion-consent")
                     .waitForExistence(timeout: 10) { return }
                 ui.back()
             }
-            app.swipeDown()
+            ui.pullToRefresh()
         }
         XCTFail("재만남 제안이 나타나지 않는다")
     }

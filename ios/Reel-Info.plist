@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>REEL_API_URL</key>
+	<string>$(REEL_API_URL)</string>
+	<key>REEL_PUBLIC_KEY</key>
+	<string>$(REEL_PUBLIC_KEY)</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>미팅 출석 체크인 때만 현재 위치를 확인해요. 원본 좌표는 저장하지 않아요.</string>
 	<key>UILaunchScreen</key>
@@ -20,5 +24,7 @@
 			</array>
 		</dict>
 	</array>
+	<key>UIPrefersShowingLanguageSettings</key>
+	<true/>
 </dict>
 </plist>

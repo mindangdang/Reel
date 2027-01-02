@@ -307,7 +307,7 @@ struct ReunionPaymentStatus: Equatable, Sendable {
     }
     var paymentFailed: Bool { myIntent?.status == .failed }
     /// Unknown intent: duplicate-payment block, refresh only.
-    var paymentUnknown: Bool { myIntent?.status == .unknownOutcome }
+    var paymentUnknown: Bool { myIntent?.status.needsStatusRefresh == true }
     /// Server failure guidance, shown instead of the generic
     /// failure copy. Nil (generic fallback) unless the intent
     /// is a confirmed failure carrying non-empty guidance;

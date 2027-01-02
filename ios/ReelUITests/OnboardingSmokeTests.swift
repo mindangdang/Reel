@@ -71,7 +71,8 @@ final class OnboardingSmokeTests: XCTestCase {
     }
 
     private func see(_ text: String, timeout: TimeInterval = OnboardingSmokeTests.patience, file: StaticString = #filePath, line: UInt = #line) {
-        let found = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        // 포스터와 목록 제목은 글자 대신 묶음의 접근성 레이블로 노출된다.
+        let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: timeout), "글이 보이지 않는다: \(text)", file: file, line: line)
     }
 
@@ -159,58 +160,70 @@ final class OnboardingSmokeTests: XCTestCase {
         app.launchArguments.removeLast(3)
         app.launchArguments += ["-teamstage", "waiting", "-teamfriends", "0"]
         app.launch()
-        see("아직 팀원이 없어요")
-        see("친구 한 명만 초대하면 바로 시작돼요.")
-        // 무엇이 어떻게 진행되는지 세 단계로 알려 준다.
-        see("상대 팀 만나기")
-        shot("10-team-empty")
-        // 친구 고르기로 돌아갈 수 있다.
-        tap("친구 초대하기")
         see("같이 나갈 친구를 골라요")
+        // 무엇을 하면 되는지 바로 말해 준다.
+        see("5명까지 물어보고 한 명을 고르면 돼요.")
+        // 이 화면에서 바로 주소록을 연다. 주소록은 시스템 화면이라 누르지는 않는다.
+        XCTAssertTrue(app.buttons["주소록 열기"].waitForExistence(timeout: Self.patience), "친구를 고르는 단추가 있어야 한다")
+        shot("10-team-empty")
     }
 
-    /// 가입 뒤 팀 흐름: 우리 팀이 생겼어요 → 팀 이름 → 되는 날 → 하고 싶은 것 → 장소 → 약속 올림 → 상대 팀 찾는 중 → 수정하기.
+    /// 가입 뒤 팀 흐름: 우리 팀이 생겼어요(잠시 뒤 저절로 넘어간다) → 팀 이름 → 날짜 → 활동 → 장소 → 상대 → 약속 올리기 → 친구의 확인 → 공개 → 약속 고치기.
     /// `-teamstage created`는 친구가 이미 수락한 상태에서 시작한다.
-    func testTeamFlowFromCreatedToSearching() {
-        // 찾는 화면에서 "수정하기"를 누르는 데까지 시간이 걸린다. 시연 후보가 4.5초 뒤에 오면 느린 CI에서는
-        // 그사이 후보 화면으로 넘어가 버려서, 이 시험에서는 후보가 오지 않게 한다(`-holdround`).
-        app.launchArguments += ["-teamstage", "created", "-holdround", "YES"]
+    func testTeamFlowFromCreatedToPublished() {
+        app.launchArguments += ["-teamstage", "created"]
         app.launch()
-        see("우리 팀이 생겼어요!")
-        shot("11-team-created")
-        tap("팀 프로필 만들기")
-        see("팀 이름을 지어 주세요")
-        tap("하늘지우")  // 두 사람 이름으로 만든 예시
+        // 팀이 생겼다는 화면은 몇 초 보였다가 저절로 이름 화면으로 넘어간다. 느린 CI에서는 놓칠 수 있어 다음 화면으로 확인한다.
+        // 이름 칸에는 두 사람 이름으로 만든 예시가 미리 들어 있다.
+        see("팀 이름, 이대로 갈까요?")
+        XCTAssertEqual(app.textFields["팀 이름"].value as? String, "하늘지우")
+        shot("11-team-name")
         tap("다음")
+        // 친구와 이미 잡은 약속에서 같이 놀 시간만 고른다.
         see("언제 만날까요?")
-        let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "요일")).firstMatch
+        let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "일요일")).firstMatch
         XCTAssertTrue(day.waitForExistence(timeout: 10), "고를 날이 보여야 한다")
         day.tap()
         tap("다음")
-        // 직접 적는 것이 먼저이고, 아래에 우리 팀에 맞춘 추천이 나온다.
         see("넷이서 뭐 하고 놀까요?")
-        XCTAssertTrue(app.textFields["하고 싶은 것"].waitForExistence(timeout: 10), "하고 싶은 것을 적는 칸이 있어야 한다")
-        see("우리 팀 추천")
-        tap("보드게임 카페")
+        // 맨 위 "요즘 인기" 칸의 단추는 고른 팀 수까지 함께 읽힌다("보드게임, 1,950팀이 골랐어요").
+        tap(containing: "보드게임")
         shot("12-team-activity")
         tap("다음")
         see("어디서 만날까요?")
-        // 장소 줄은 제목과 설명이 한 버튼으로 읽힌다("어디든 좋아요, 상대 팀과 가까운 곳으로 잡아요.").
-        let anywhere = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "어디든 좋아요")).firstMatch
-        XCTAssertTrue(anywhere.waitForExistence(timeout: 10), "장소 보기가 없다: 어디든 좋아요")
-        anywhere.tap()
+        tap("어디든 좋아요")
         shot("13-team-place")
+        tap("다음")
+        see("어떤 팀을 만날까요?")
+        // 조건을 직접 고르고, 새 화면의 선택 상태가 반영된 뒤에 올린다.
+        tap("여자 둘")
+        let choice = app.buttons["여자 둘"]
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: choice)
+        let selectionResult = XCTWaiter().wait(for: [selected], timeout: Self.patience)
+        shot("13-team-condition")
+        XCTAssertEqual(selectionResult, .completed)
         tap("약속 올리기")
-        // 올리는 애니메이션이 끝나면 상대 팀을 찾는 화면이 나온다.
-        see("찾고 있어요")
-        see("앱을 나가도 괜찮아요.")
-        XCTAssertTrue(app.buttons["수정하기"].waitForExistence(timeout: 10))
-        shot("14-team-searching")
-        // 수정하기를 누르면 올린 값이 그대로 든 채로 되는 날부터 다시 고칠 수 있고, 취소하면 돌아온다.
-        tap("수정하기")
-        see("언제 만날까요?")
+        // 친구가 확인해야 공개된다. 시연에서는 잠시 뒤 친구가 확인하므로, 기다리는 화면이 아니라 공개된 화면을 확인한다.
+        let published = app.buttons["맞는 팀 둘러보기"].waitForExistence(timeout: Self.patience)
+        shot("14-team-published")
+        XCTAssertTrue(published, "친구가 확인한 뒤에는 맞는 팀을 둘러볼 수 있어야 한다")
+        see("약속이 공개 중이에요")
+        // 올린 값이 그대로 든 화면이 열리고, 취소하면 돌아온다.
+        tap("약속 수정하기")
+        see("어떤 걸 바꿀까요?")
+        XCTAssertTrue(button(containing: "보드게임").exists, "올린 활동이 그대로 있어야 한다")
         tap("취소")
-        see("찾고 있어요")
+        see("약속이 공개 중이에요")
+    }
+
+    /// 네 명이 동의했어도 10,000원을 맡기기 전에는 매칭됐다고 하지 않는다.
+    func testAgreedTeamsAreNotConfirmedBeforeDeposit() {
+        app.launchArguments += ["-teamstage", "agreed"]
+        app.launch()
+        see("네 명이 모두 동의했어요!")
+        XCTAssertTrue(app.buttons["10,000원 맡기기"].waitForExistence(timeout: Self.patience), "맡기는 단추가 있어야 한다")
+        XCTAssertFalse(app.staticTexts["매칭됐어요!"].exists, "맡기기 전에는 매칭됐다고 하지 않는다")
+        shot("19-team-agreed")
     }
 
     /// 답장 기다리기: 수락한 친구가 켜지면 그중 한 명을 골라 팀을 만든다. 가장 먼저 수락한 친구와 자동으로 팀이 되지 않는다.
@@ -220,15 +233,18 @@ final class OnboardingSmokeTests: XCTestCase {
         app.launchArguments += ["-teamstage", "waiting", "-teamfriends", "2", "-noaccept", "YES"]
         app.launch()
         see("친구들 답장을 기다려요!")
-        see("앱을 나가도 괜찮아요.")
+        // 알림을 꺼 두었으면 말이 다르다.
+        let promise = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "앱을 나가도 답이 오면", "답이 오면 이 화면에")).firstMatch
+        XCTAssertTrue(promise.waitForExistence(timeout: Self.patience), "앱을 켜 두지 않아도 된다는 것을 알려야 한다")
         shot("15-team-waiting")
         app.terminate()
         app.launchArguments.removeLast(2)
         app.launch()
         // 시연 서비스에서는 잠시 뒤 친구가 차례로 수락한다.
         tap("지우 님이랑 팀 하기")
-        see("우리 팀이 생겼어요!")
-        see("지우 님과 한 팀이 됐어요.")
+        // 팀이 생겼다는 화면은 저절로 넘어가므로, 고른 친구의 이름이 든 다음 화면으로 확인한다.
+        see("팀 이름, 이대로 갈까요?")
+        XCTAssertEqual(app.textFields["팀 이름"].value as? String, "하늘지우", "고른 친구와 팀이 돼야 한다")
     }
 
     /// 매칭 뒤의 방: 말 보내기 → 뭐 할지 고르기 → 방 정보에서 우리 팀 이름 고치기 → 방 나가기.
@@ -246,11 +262,20 @@ final class OnboardingSmokeTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["나: 반가워요"].firstMatch.waitForExistence(timeout: Self.patience), "보낸 말이 대화에 있어야 한다")
 
         // 날짜와 동네는 이미 잡혀 있고 뭐 할지만 고른다. 네 명이 다 고르면 정해진다.
-        // 자판이 올라와 있으면 대화 맨 위의 "약속 보기"는 머리줄 뒤에 있으니, 늘 보이는 머리줄의 단추로 연다.
-        tap("약속")
+        // 자판이 올라와도 입력창 옆의 메뉴에서 약속을 열 수 있다. 머리줄에도 같은 이름의 단추가 있다.
+        tap("추가")
+        let menuPlan = app.buttons.matching(NSPredicate(format: "label == %@ AND value != %@", "약속", "할 일이 있어요")).firstMatch
+        shot("16-room-add-menu")
+        tap(menuPlan, "약속", file: #filePath, line: #line)
+        let opened = app.navigationBars["약속"].waitForExistence(timeout: Self.patience)
+        shot("17-room-plan-open")
+        XCTAssertTrue(opened, "약속 시트가 열려야 한다")
+        if !app.buttons["한강 치맥"].isHittable { app.swipeUp() }
         see("만나서 뭐 할까요?")
         tap("한강 치맥")
-        see("가장 많이 고른 것으로 정했어요")
+        // 네 명이 다 고르면 약속에 그 활동이 적힌다.
+        let decided = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "· 한강 치맥")).firstMatch
+        XCTAssertTrue(decided.waitForExistence(timeout: Self.patience), "가장 많이 고른 것으로 정해져야 한다")
         shot("17-room-plan")
         tap("완료")
 
@@ -265,10 +290,12 @@ final class OnboardingSmokeTests: XCTestCase {
         tap("성수동 단짝")
         XCTAssertTrue(button(containing: "새 이름").waitForExistence(timeout: Self.patience), "고친 팀 이름이 보여야 한다")
 
-        // 나가면 약속이 취소되고, 되는 날부터 다시 고른다. 방 정보는 반 높이로 열려서 위로 밀어야 끝의 "방 나가기"가 보인다.
+        // 나가면 약속이 취소되고, 새 약속을 올리는 화면으로 간다. 방 정보는 반 높이로 열려서 위로 밀어야 끝의 "방 나가기"가 보인다.
         app.swipeUp()
         tap("방 나가기")
         tap("나가기")
+        see("다음 약속을 올려 볼까요?")
+        tap("약속 올리기")
         see("언제 만날까요?")
     }
 
@@ -311,14 +338,12 @@ final class OnboardingSmokeTests: XCTestCase {
         }
         signIn(email, password)
         for policy in ["terms", "privacy", "location", "disclosure"] {
-            let row = app.switches["foundation-consent-" + policy]
-            XCTAssertTrue(row.waitForExistence(timeout: 10))
             if policy == "disclosure" {
                 tap("다음")
                 see("먼저 동의를 확인해요")
                 XCTAssertFalse(app.textFields["foundation-region"].exists)
             }
-            if row.value as? String == "0" { row.tap() }
+            UITestDriver(app: app).enableConsent(policy)
         }
         tap("다음")
         see("주로 지내는 동네를 알려 주세요", timeout: 30)

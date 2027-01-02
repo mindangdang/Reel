@@ -75,8 +75,12 @@ struct ProfileCard: View {
     var isMarked = false
     /// 카드를 꾹 눌러 끝까지 채웠을 때 부른다. 없으면 꾹 누르기를 받지 않는다.
     var onHold: (() -> Void)?
+    /// 카드가 처음 그려져 보이기 시작할 때 한 번 부른다.
+    var onDraw: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var flips = 0
+    /// 3D 장면의 첫 장이 그려졌는지. 그리기까지 잠깐 걸려서, 그전에 그림자만 덩그러니 보이지 않게 한다.
+    @State private var isDrawn = false
 
     /// 화면을 읽어 주는 기능에는 카드 앞뒤에 적힌 것을 한 번에 들려준다.
     private var spoken: String {
@@ -86,14 +90,19 @@ struct ProfileCard: View {
         parts += info.about
         parts += info.facts
         parts += info.socials
-        if let teammate = info.teammate { parts.append(teammate) }
+        if let line = info.backLine { parts.append(line) }
+        parts += info.notes.map { "\($0.label) \($0.text)" }
+        // 팀 카드는 앞면 아랫줄과 뒷면 머리줄이 같다. 같은 말은 한 번만 들려준다.
+        if let teammate = info.teammate, teammate != info.detail { parts.append(teammate) }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     var body: some View {
         ProfileCardScene(info: info, isStill: reduceMotion, startsFaceDown: startsFaceDown, isHeld: isHeld, flips: flips, onLand: onLand,
                          allowsTurning: allowsTurning, yaw: yaw, isPaused: isPaused, skipsEntrance: skipsEntrance,
-                         isMarked: isMarked, onHold: onHold)
+                         isMarked: isMarked, onHold: onHold, onDraw: { isDrawn = true })
+            // 등장 없이 서 있는 카드는 툭 튀어나오지 않고 그림자와 함께 서서히 드러난다. 아예 감추면(0) 그리기를 시작하지 않는다.
+            .opacity(isDrawn || !skipsEntrance ? 1 : 0.02)
             .background(alignment: .bottom) {
                 // 카드 아래에 깔리는 그림자
                 Ellipse()
@@ -101,6 +110,14 @@ struct ProfileCard: View {
                     .frame(width: 210, height: 22)
                     .blur(radius: 18)
                     .offset(y: -24)
+                    .opacity(isDrawn ? 1 : 0)
+            }
+            .animation(.easeOut(duration: 0.25), value: isDrawn)
+            .onChange(of: isDrawn) { onDraw?() }
+            // 그렸다는 소식을 놓쳐도 카드가 안 보인 채로 남지 않게 한다.
+            .task {
+                try? await Task.sleep(for: .seconds(1.5))
+                isDrawn = true
             }
             .accessibilityElement()
             .accessibilityLabel(spoken)
@@ -110,6 +127,21 @@ struct ProfileCard: View {
 }
 
 // MARK: - 3D 장면
+
+/// 3D 장면이 처음 그려진 순간을 한 번 알린다. 그리는 일은 다른 실에서 하므로 메인으로 넘겨 부른다.
+private final class FirstFrame: NSObject, SCNSceneRendererDelegate {
+    private let onDraw: @MainActor () -> Void
+    /// 그리는 실에서만 읽고 쓴다.
+    private var isDone = false
+
+    init(_ onDraw: @escaping @MainActor () -> Void) { self.onDraw = onDraw }
+
+    func renderer(_ renderer: any SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
+        guard !isDone else { return }
+        isDone = true
+        DispatchQueue.main.async { [onDraw] in MainActor.assumeIsolated { onDraw() } }
+    }
+}
 
 private struct ProfileCardScene: UIViewRepresentable {
     let info: ProfileCardInfo
@@ -124,6 +156,8 @@ private struct ProfileCardScene: UIViewRepresentable {
     var skipsEntrance = false
     var isMarked = false
     var onHold: (() -> Void)?
+    /// 첫 장을 그렸을 때 한 번 부른다.
+    var onDraw: (@MainActor () -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -140,6 +174,8 @@ private struct ProfileCardScene: UIViewRepresentable {
         context.coordinator.allowsTurning = allowsTurning
         context.coordinator.skipsEntrance = skipsEntrance
         context.coordinator.onHold = onHold
+        if let onDraw { context.coordinator.firstFrame = FirstFrame(onDraw) }
+        view.delegate = context.coordinator.firstFrame
         context.coordinator.start(in: view, isStill: isStill)
         context.coordinator.pose(yaw: yaw, isPaused: isPaused, in: view)
         context.coordinator.mark(isMarked, isInstant: true)
@@ -168,6 +204,8 @@ private struct ProfileCardScene: UIViewRepresentable {
         var onLand: (() -> Void)?
         var allowsTurning = true
         var skipsEntrance = false
+        /// SCNView는 이것을 붙들어 두지 않으므로 여기서 들고 있는다.
+        var firstFrame: FirstFrame?
         /// 밖에서 더 돌려 둔 각도. wantedYaw가 목표이고 shownYaw가 지금 보이는 값이다(부드럽게 따라간다).
         private var wantedYaw = 0.0
         private var shownYaw = 0.0
@@ -900,7 +938,8 @@ private struct CardPrint: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.25)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, -6)
+                // 긴 이름은 글자가 작아져 위쪽 빈 곳도 줄어든다. 그때는 소개 글과 붙지 않게 띄운다.
+                .padding(.top, info.name.count > 7 ? 3 : -6)
                 .padding(.bottom, -2)
                 .padding(.leading, -3)
             // 이름 아래에는 한 줄만 둔다 (나이·동네). 전에는 왼쪽 구석에 나이·동네, 오른쪽 구석에 관심사를 작게 나눠 적었는데,
@@ -973,10 +1012,10 @@ private struct CardBack: View {
     private var notes: [(String, String)] {
         if !info.notes.isEmpty { return info.notes.map { ($0.label, $0.text) } }
         var list: [(String, String)] = []
-        if !info.tags.isEmpty { list.append((tr("관심사"), info.tags.prefix(6).joined(separator: " · "))) }
-        if !info.about.isEmpty { list.append((tr("나"), info.about.joined(separator: " · "))) }
-        if !info.facts.isEmpty { list.append((tr("생활"), info.facts.joined(separator: " · "))) }
-        if !info.socials.isEmpty { list.append((tr("소셜"), info.socials.joined(separator: " · "))) }
+        if !info.tags.isEmpty { list.append((tr("관심사"), info.tags.prefix(6).dotted())) }
+        if !info.about.isEmpty { list.append((tr("나"), info.about.dotted())) }
+        if !info.facts.isEmpty { list.append((tr("생활"), info.facts.dotted())) }
+        if !info.socials.isEmpty { list.append((tr("소셜"), info.socials.dotted())) }
         return list
     }
 

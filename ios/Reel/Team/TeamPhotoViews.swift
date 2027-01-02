@@ -4,10 +4,10 @@ import SwiftUI
 
 // 팀 사진 (2026-12-22 사용자: "팀 생성과정에서 프로필 추가할 수 있게 만들고, 추후에도 추가할 수 있게 할것 그리고 팀 프로필 있으면 채팅방
 // 대화하는 팀 프로필로 해두고, 만약 팀 프로필이 없다 하면 상대 두명 프로필 겹쳐서 (대각선으로) 자연스럽게 올려놔 그냥 인스타그램 처럼").
-//   TeamAvatar: 팀을 나타내는 동그라미. 채팅방과 홈의 팀 목록이 함께 쓴다.
+//   TeamAvatar: 팀을 나타내는 동그라미. 채팅방과 내 팀 목록이 함께 쓴다.
 //   TeamPhotoField: 그 동그라미를 눌러 사진을 넣고 바꾸고 지우는 자리. 팀 이름 화면과 아래 시트가 함께 쓴다.
 //   TeamPhotoFlow: 앨범이나 카메라에서 고르고 동그라미에 맞추는 창.
-//   TeamEditSheet: 나중에 팀 사진과 이름을 고치는 시트. 홈의 팀 메뉴와 채팅방의 방 정보에서 연다.
+//   TeamEditSheet: 나중에 팀 사진과 이름을 고치는 시트. 팀 관리와 채팅방의 방 정보에서 연다.
 // 저장하고 상대 팀에게 전하는 일은 서버가 맡는다(OnboardingService.saveTeam, MeetService.updateTeam, CandidateTeam.photo).
 
 // MARK: - 팀 동그라미
@@ -70,7 +70,8 @@ extension TeamAvatar {
 struct TeamPhotoField: View {
     @Binding var photo: UIImage?
     let faces: [UIImage?]
-    var size: CGFloat = 92
+    var size: CGFloat = 40
+    @Environment(\.vibe) private var vibe
     @Environment(\.openURL) private var openURL
     @State private var source: TeamPhotoFlow.Source?
     @State private var asksSettings = false
@@ -86,13 +87,16 @@ struct TeamPhotoField: View {
                 Button(tr("사진 지우기"), systemImage: "trash", role: .destructive) { withAnimation(.rState) { photo = nil } }
             }
         } label: {
-            VStack(spacing: 8) {
+            HStack(spacing: 10) {
                 TeamAvatar(photo: photo, faces: faces, size: size)
-                Text(photo == nil ? tr("팀 사진 추가") : tr("팀 사진 바꾸기"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ReelBrand.accent)
+                Text(photo == nil ? tr("팀 사진 추가") : tr("팀 사진 바꾸기")).font(.subheadline.weight(.semibold))
             }
-            .contentShape(Rectangle())
+            .foregroundStyle(vibe == nil ? ReelBrand.accent : .white)
+            .padding(.leading, 7)
+            .padding(.trailing, 18)
+            .frame(minHeight: size + 14)
+            .contentShape(Capsule())
+            .onboardingGlass(in: Capsule())
         }
         .fullScreenCover(item: $source) { source in
             TeamPhotoFlow(source: source) { chosen in
@@ -305,18 +309,20 @@ private final class PhotoCropView: UIScrollView, UIScrollViewDelegate {
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { picture }
 
-    /// 동그라미를 둘러싼 네모를 640픽셀로 다시 그린다. 원본에 담긴 찍은 곳 같은 정보는 따라가지 않는다.
+    /// 동그라미를 둘러싼 네모를 1280픽셀로 다시 그린다. 원본에 담긴 찍은 곳 같은 정보는 따라가지 않는다.
+    /// 카드에서는 이 사진 한 장이 화면을 가득 채우니, 작은 동그라미에 맞춘 크기로는 흐리게 보인다.
     func cropped() -> UIImage {
+        let pixels: CGFloat = 1280
         // 두 손가락으로 오므리는 중에는 사진이 동그라미보다 작을 수 있다.
         if zoomScale < 1 { setZoomScale(1, animated: false) }
-        let zoom = 640 / side
+        let zoom = pixels / side
         // 튕기는 중에 눌러도 사진 바깥이 들어가지 않게 자리를 사진 안으로 맞춘다.
         let x = min(max(contentOffset.x + contentInset.left, 0), contentSize.width - side)
         let y = min(max(contentOffset.y + contentInset.top, 0), contentSize.height - side)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
-        return UIGraphicsImageRenderer(size: CGSize(width: 640, height: 640), format: format).image { _ in
+        return UIGraphicsImageRenderer(size: CGSize(width: pixels, height: pixels), format: format).image { _ in
             photo.draw(in: CGRect(x: -x * zoom, y: -y * zoom, width: contentSize.width * zoom, height: contentSize.height * zoom))
         }
     }
@@ -333,11 +339,14 @@ extension View {
     }
 }
 
-/// 나중에 팀 사진과 이름을 고치는 시트. 홈의 팀 메뉴와 방 정보에서 열고, 두 사람 누구나 고칠 수 있다.
+/// 나중에 팀 사진과 이름을 고치는 시트. 팀 관리와 방 정보에서 열고, 두 사람 누구나 고칠 수 있다.
 struct TeamEditSheet: View {
     let slot: TeamSlot
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.vibe) private var outer
+    /// 이 창은 색을 스스로 입으므로(VibeSheet), 줄과 글자도 앞 화면이 아니라 이 창의 색을 따른다.
+    private var vibe: Tone? { outer?.sheet }
     /// 시트를 열 때의 값. 이것과 견주어 고친 것만 보낸다.
     @State private var original: TeamProfile
     @State private var draft: TeamProfile
@@ -367,7 +376,7 @@ struct TeamEditSheet: View {
                             .limitsTeamName($draft.name)
                             .focused($isFocused)
                             .submitLabel(.done)
-                            .tint(ReelBrand.accent)
+                            .tint(vibe?.ink ?? ReelBrand.accent)
                         if !draft.name.isEmpty {
                             Button {
                                 draft.name = ""
@@ -385,27 +394,31 @@ struct TeamEditSheet: View {
                             .padding(.trailing, -12)
                         }
                     }
+                .listRowBackground(vibe?.row)
                 } footer: {
                     Text(warning ?? tr("상대 팀에게 이렇게 보여요."))
-                        .foregroundStyle(warning == nil ? Color.secondary : ReelBrand.warning)
+                        .foregroundStyle(warning == nil ? Color.white.opacity(0.85) : vibe?.ink ?? ReelBrand.warning)
                 }
             }
             .disabled(isBusy)
+            .modifier(VibeList())
             .navigationTitle(tr("팀 프로필"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("취소")) { dismiss() }.disabled(isBusy) }
+                ToolbarItem(placement: .cancellationAction) { VibeBarButton(tr("취소")) { dismiss() }.disabled(isBusy) }
                 ToolbarItem(placement: .confirmationAction) {
                     if isBusy {
                         ProgressView()
                     } else {
-                        Button(tr("저장"), action: save).disabled(!isChanged || draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        VibeBarButton(tr("저장"), action: save).disabled(!isChanged || draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
             }
         }
         .announcesWarning(warning)
-        .presentationDetents([.medium, .large])
+        .modifier(VibeSheet())
+        // 절반 높이(.medium)에서는 맨 아래 설명이 잘린다. 설명까지 다 보이는 높이로 연다.
+        .presentationDetents([.height(400), .large])
         // 고친 것이 있으면 쓸어내려서 잃지 않게 "취소"로만 닫는다.
         .interactiveDismissDisabled(isBusy || isChanged)
     }

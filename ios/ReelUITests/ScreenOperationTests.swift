@@ -34,22 +34,18 @@ final class ScreenOperationTests: XCTestCase {
 
     // MARK: - Demo (CI)
 
-    func testDemoEmptyHomeInboxEmptyBackAndInviteEntry() {
+    func testDemoEmptyHomeAsksForAFriendAndHidesTheEmptyInbox() {
         app.launchArguments += ["-home", "YES"]
         app.launch()
-        ui.see("내 팀")
-        ui.waitExists(id: "foundation-home-new-team")
-        ui.shot("20-demo-home-empty", in: self)
-
-        ui.tap(id: "foundation-home-inbox")
-        ui.see("아직 알림이 없어요")
-        ui.shot("21-demo-inbox-empty", in: self)
-        ui.back()
-        ui.waitExists(id: "foundation-home-new-team")
-
-        // New-team entry reaches the friend picker (demo invite).
-        ui.tap(id: "foundation-home-new-team")
+        // The empty home is the friend picker itself: one button
+        // opens the system contacts (not tapped here).
         ui.see("같이 나갈 친구를 골라요")
+        let pick = ui.waitExists(id: "foundation-home-new-team")
+        XCTAssertEqual(pick.label, "주소록 열기")
+        // No news yet, so there is no bell leading to an empty list.
+        XCTAssertFalse(ui.element(id: "foundation-home-inbox").exists,
+                       "소식이 없으면 알림 단추가 없어야 한다")
+        ui.shot("20-demo-home-empty", in: self)
     }
 
     func testDemoInboxErrorAndRetryStaysOnError() {
@@ -66,33 +62,65 @@ final class ScreenOperationTests: XCTestCase {
         ui.see("알림을 불러오지 못했어요")
         XCTAssertFalse(ui.element(id: "foundation-inbox-empty").exists,
                        "실패를 빈 목록으로 보여 주면 안 된다")
-        ui.back()
+        ui.tap(label: "완료")
         ui.waitExists(id: "foundation-home-new-team")
     }
 
-    func testDemoTeamsInboxRowsTabsAndRelaunchRecovery() {
+    func testDemoTeamsInboxRowsBrowseAndRelaunchRecovery() {
         app.launchArguments += ["-home", "YES", "-teams", "4",
                                 "-endings", "YES"]
         app.launch()
-        ui.see("내 팀")
-        ui.waitExists(id: "foundation-home-team-row")
+        // The chat opens 6 hours before the meeting, so the matched
+        // team opens on its meeting screen, not inside the room.
+        ui.see("채팅방은 만나기 6시간 전")
+        XCTAssertFalse(app.buttons["채팅방 열기"].exists,
+                       "만나기 6시간 전까지는 채팅방을 열 수 없다")
+        // With two or more teams the avatar is a menu that
+        // switches teams and leads to my profile.
+        ui.tap(label: "팀 바꾸기와 내 정보")
+        // UIKit exposes these SwiftUI menu toggles as buttons with their
+        // team name and status, without the row accessibility identifier.
+        let teams = app.buttons
+        let runners = teams.matching(NSPredicate(format: "label CONTAINS %@", "주말 러닝")).firstMatch
+        let listed = runners.waitForExistence(timeout: UITestDriver.patience)
         ui.shot("23-demo-home-teams", in: self)
+        XCTAssertTrue(listed, "팀이 메뉴에 보여야 한다")
+        ui.tap(runners, "주말 러닝")
 
         ui.tap(id: "foundation-home-inbox")
         ui.waitExists(id: "foundation-inbox-row")
         ui.shot("24-demo-inbox-rows", in: self)
-        ui.back()
+        ui.tap(label: "완료")
 
-        ui.tap(app.tabBars.buttons["나"], "나 탭")
-        ui.see("하늘")
-        ui.tap(app.tabBars.buttons["팀"], "팀 탭")
-        ui.waitExists(id: "foundation-home-team-row")
+        // The app has no tab bar: my profile opens from the same
+        // menu as the teams.
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        ui.tap(label: "팀 바꾸기와 내 정보")
+        ui.tap(label: "내 정보")
+        let myCard = app.buttons.matching(NSPredicate(
+            format: "label CONTAINS %@", "하늘, 내 프로필")).firstMatch
+        XCTAssertTrue(myCard.waitForExistence(timeout: UITestDriver.patience),
+                      "내 정보에 내 이름과 카드가 보여야 한다")
+        ui.tap(label: "완료")
 
-        // Relaunch with the same demo seed recovers the home list.
+        // Browsing opens from the team whose plan is public, and
+        // back leads to that team.
+        ui.tap(label: "팀 바꾸기와 내 정보")
+        ui.tap(teams.matching(NSPredicate(format: "label CONTAINS %@", "하늘지우")).firstMatch, "하늘지우")
+        ui.see("약속이 공개 중이에요")
+        ui.tap(label: "맞는 팀 둘러보기")
+        XCTAssertTrue(app.buttons["신청하기"].waitForExistence(
+            timeout: UITestDriver.patience), "둘러보기에 팀이 나와야 한다")
+        ui.shot("24-demo-browse", in: self)
+        ui.tap(label: "뒤로")
+        ui.see("약속이 공개 중이에요")
+        ui.waitExists(id: "foundation-home-inbox")
+
+        // Relaunch with the same demo seed recovers the same team.
         app.terminate()
         app.launch()
-        ui.see("내 팀")
-        ui.waitExists(id: "foundation-home-team-row")
+        ui.see("채팅방은 만나기 6시간 전")
+        ui.waitExists(id: "foundation-home-inbox")
     }
 
     func testDemoRoomSendOnceAndSendButtonDisappears() {
@@ -141,8 +169,14 @@ final class ScreenOperationTests: XCTestCase {
         // Settings without re-prompting (tapping would open the
         // Settings app, so do not tap in that state).
         app.terminate()
-        app.launchArguments += ["-home", "YES"]
+        // The published-plan screen says it will notify me, so it
+        // offers the switch right there while alerts are off.
+        // Without `-applicants none` a demo application arrives after
+        // a few seconds and its news replaces the switch.
+        app.launchArguments += ["-teamstage", "ready",
+                                "-applicants", "none"]
         app.launch()
+        ui.see("약속이 공개 중이에요")
         let enable = ui.element(id: "foundation-home-alerts-enable")
         guard enable.waitForExistence(timeout: UITestDriver.patience) else {
             throw XCTSkip("Notifications already authorized; denial path unreachable without a reset API")
@@ -152,7 +186,7 @@ final class ScreenOperationTests: XCTestCase {
             ui.denySystemPrompt()
         }
         // Denied state offers Settings instead of re-prompting.
-        // The nudge re-reads the status asynchronously, so wait
+        // The button re-reads the status asynchronously, so wait
         // for the button itself to switch to the Settings path.
         let settingsPath = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label CONTAINS %@",
@@ -197,9 +231,7 @@ final class ScreenOperationTests: XCTestCase {
         ui.tap(label: "로그인 / 가입")
         ui.see("먼저 동의를 확인해요")
         for policy in ["terms", "privacy", "location", "disclosure"] {
-            let row = app.switches["foundation-consent-" + policy]
-            XCTAssertTrue(row.waitForExistence(timeout: 10))
-            if row.value as? String == "0" { row.tap() }
+            ui.enableConsent(policy)
         }
         ui.tap(label: "다음")
         ui.see("주로 지내는 동네를 알려 주세요")

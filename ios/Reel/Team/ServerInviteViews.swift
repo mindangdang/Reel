@@ -29,32 +29,10 @@ struct FormationUnknownNotice: View {
                 OnboardingCaption(
                     text: tr("이전 요청의 결과를 확인하지 못했어요. 같은 내용으로 다시 확인해 주세요."),
                     isWarning: true)
-                WaitAction(symbol: "", title: retryTitle) { onRetry() }
+                ServerAction(title: retryTitle) { onRetry() }
                     .disabled(flow.isBusy(slot))
             }
         }
-    }
-}
-
-func formationCard<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-    content()
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Color.primary.opacity(0.05),
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-}
-
-struct FormationScreen<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 14) { content }
-                .frame(maxWidth: 520)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity)
-        }
-        .background(ReelBrand.background.ignoresSafeArea())
     }
 }
 
@@ -82,11 +60,14 @@ struct ServerInviteCreateView: View {
     private var flow: FormationFlowStore { store.flow }
     private var linkSlot: String { FormationFlowStore.Slot.createLink }
     private var phonesSlot: String { FormationFlowStore.Slot.sendPhones }
-    private var phonesLocked: Bool { flow.hasUnknownOutcome(phonesSlot) && phonesPayloadKnown }
+    private var phonesLocked: Bool {
+        flow.isBusy(phonesSlot) || (flow.hasUnknownOutcome(phonesSlot) && phonesPayloadKnown)
+    }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .red) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            ServerHead(word: poster("친구초대"))
             if let warning = createdLink?.limitWarning {
                 OnboardingCaption(
                     text: tr("팀이 \(warning.activeTeamCount)개예요. 팀은 \(warning.limit)개까지 만들 수 있어요."))
@@ -96,7 +77,7 @@ struct ServerInviteCreateView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(tr("초대 링크")).font(.headline)
                     Text(tr("링크를 받은 친구가 수락하면 팀원을 고를 수 있어요. 링크는 7일 동안 유효해요."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.vibeSoft)
                     if let link = createdLink {
                         if link.linkAvailable, let url = link.linkUrl {
                             ShareLink(item: url) {
@@ -104,7 +85,7 @@ struct ServerInviteCreateView: View {
                                     .font(.subheadline.weight(.semibold))
                             }
                             Text(verbatim: formationExpiryText(link.invitation.expiresAt))
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(.vibeSoft)
                         } else if link.reissueRequired {
                             // Lost-response replay: the token is never
                             // re-exposed; explicit reissue is the path.
@@ -118,7 +99,7 @@ struct ServerInviteCreateView: View {
                         Task { await createLink() }
                     }
                     if createdLink == nil {
-                        WaitAction(symbol: "", title: tr("초대 링크 만들기")) {
+                        ServerAction(title: tr("초대 링크 만들기"), kind: .main) {
                             Task { await createLink() }
                         }
                         .disabled(flow.isBusy(linkSlot))
@@ -131,25 +112,23 @@ struct ServerInviteCreateView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(tr("전화번호로 초대")).font(.headline)
                     Text(tr("최대 5명까지 초대할 수 있어요."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.vibeSoft)
                     ForEach(phones.indices, id: \.self) { index in
-                        TextField(tr("전화번호"), text: $phones[index])
+                        ServerInput(tr("전화번호"), text: $phones[index])
                             .accessibilityIdentifier("foundation-invite-phone-input-\(index)")
                             .keyboardType(.phonePad)
                             .textContentType(.telephoneNumber)
                             .disabled(phonesLocked)
-                            .padding(12)
-                            .background(Color.primary.opacity(0.05),
-                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .serverField()
                     }
                     if phones.count < 5, !phonesLocked {
-                        WaitAction(symbol: "", title: tr("번호 추가")) { phones.append("") }
+                        ServerAction(title: tr("번호 추가")) { phones.append("") }
                     }
                     FormationUnknownNotice(flow: flow, slot: phonesSlot,
                                            retryTitle: tr("같은 번호로 다시 확인")) {
                         Task { await sendPhones() }
                     }
-                    WaitAction(symbol: "", title: tr("초대 보내기")) {
+                    ServerAction(title: tr("초대 보내기")) {
                         Task { await sendPhones() }
                     }
                     .accessibilityIdentifier("foundation-invite-send")
@@ -161,14 +140,12 @@ struct ServerInviteCreateView: View {
             formationCard {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(tr("받은 초대 링크 열기")).font(.headline)
-                    TextField(tr("초대 링크 붙여넣기"), text: $pastedLink)
+                    ServerInput(tr("초대 링크 붙여넣기"), text: $pastedLink)
                         .accessibilityIdentifier("foundation-invite-link-input")
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .padding(12)
-                        .background(Color.primary.opacity(0.05),
-                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    WaitAction(symbol: "", title: tr("초대 확인하기")) {
+                        .serverField()
+                    ServerAction(title: tr("초대 확인하기")) {
                         if let url = URL(string: pastedLink.trimmingCharacters(in: .whitespaces)),
                            let token = InviteToken.extract(from: url) {
                             respondToken = InviteTokenRoute(token: token)
@@ -184,7 +161,7 @@ struct ServerInviteCreateView: View {
         }
         .navigationTitle(tr("새 팀 만들기"))
         .navigationDestination(item: $respondToken) { route in
-            ServerInviteRespondView(store: store, token: route.token)
+            ServerInviteRespondView(store: store, token: route.token, onHome: { dismiss() })
         }
         .announcesWarning(notice)
     }
@@ -224,6 +201,7 @@ struct ServerInviteRespondView: View {
     /// Fragment token (never persisted) or nil for a member invite.
     var token: String?
     var invitationId: UUID?
+    var onHome: (() -> Void)?
 
     @State private var preview: FormationInvitePreview?
     @State private var previewFailure: FormationFailure?
@@ -239,28 +217,31 @@ struct ServerInviteRespondView: View {
     private var locked: Bool { flow.hasUnknownOutcome(slot) }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .wine) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            ServerHead(word: result?.state == .waiting ? poster("아직은") : poster("초대"), isWaiting: result?.state == .waiting)
             if let result {
                 formationCard {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(resultTitle(result)).font(.headline)
                         if result.state == .waiting {
                             Text(tr("초대한 친구가 팀원을 정하면 알려 드려요."))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(.vibeSoft)
                             if let expires = result.waitExpiresAt {
                                 Text(verbatim: formationExpiryText(expires))
-                                    .font(.footnote).foregroundStyle(.secondary)
+                                    .font(.footnote).foregroundStyle(.vibeSoft)
                             }
                         }
                         if result.duplicateWaiting == true {
                             OnboardingCaption(text: tr("이미 선택을 기다리고 있는 초대가 있어요."))
                         }
-                        WaitAction(symbol: "", title: tr("홈으로")) { dismiss() }
+                        ServerAction(title: tr("홈으로")) {
+                            if let onHome { onHome() } else { dismiss() }
+                        }
                     }
                 }
             } else if let previewFailure {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("초대를 열 수 없어요"), systemImage: "envelope.open")
                 } description: {
                     Text(previewFailure.userMessage)
@@ -269,11 +250,11 @@ struct ServerInviteRespondView: View {
                         Button(tr("다시 시도")) {
                             Task { await loadPreview(force: true) }
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ServerPill())
                     }
                 }
             } else if token != nil, preview == nil {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 40)
             } else {
                 formationCard {
                     VStack(alignment: .leading, spacing: 10) {
@@ -281,7 +262,7 @@ struct ServerInviteRespondView: View {
                             Text(tr("\(preview.inviterNickname) 님이 팀원으로 초대했어요"))
                                 .font(.headline)
                             Text(verbatim: formationExpiryText(preview.expiresAt))
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(.vibeSoft)
                             if preview.state == .expired {
                                 OnboardingCaption(text: tr("초대가 만료됐어요"), isWarning: true)
                             }
@@ -289,18 +270,18 @@ struct ServerInviteRespondView: View {
                             Text(tr("팀원으로 초대받았어요")).font(.headline)
                         }
                         Text(tr("수락하면 초대한 친구가 팀원을 고를 때까지 기다려요."))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(.vibeSoft)
                         FormationUnknownNotice(flow: flow, slot: slot,
                                                retryTitle: tr("같은 응답으로 다시 확인")) {
                             Task { await retryUnknown() }
                         }
                         if preview?.state != .expired {
-                            WaitAction(symbol: "", title: tr("수락하기")) {
+                            ServerAction(title: tr("수락하기"), kind: .main) {
                                 Task { await respond(.accept) }
                             }
                             .disabled(flow.isBusy(slot) || locked)
                             .accessibilityIdentifier("foundation-invite-accept")
-                            WaitAction(symbol: "", title: tr("거절하기")) {
+                            ServerAction(title: tr("거절하기")) {
                                 Task { await respond(.decline) }
                             }
                             .disabled(flow.isBusy(slot) || locked)
@@ -395,8 +376,9 @@ struct ServerWaitingView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .wine) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            ServerHead(word: current == nil ? poster("끝났어요") : poster("아직은"), isWaiting: current != nil)
             formationCard {
                 VStack(alignment: .leading, spacing: 10) {
                     if let current {
@@ -407,18 +389,18 @@ struct ServerWaitingView: View {
                                 Text(title(current)).font(.headline)
                                 Text(tr("초대한 친구가 팀원을 정하면 알려 드려요"))
                                     .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.vibeSoft)
                             }
                         }
                         if let expires = current.waitExpiresAt {
                             Text(verbatim: formationExpiryText(expires))
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(.vibeSoft)
                         }
                         FormationUnknownNotice(flow: flow, slot: slot,
                                                retryTitle: tr("같은 철회로 다시 확인")) {
                             Task { await withdraw(current) }
                         }
-                        WaitAction(symbol: "", title: tr("수락 철회하기")) {
+                        ServerAction(title: tr("수락 철회하기")) {
                             asksWithdraw = true
                         }
                         .disabled(flow.isBusy(slot) || flow.hasUnknownOutcome(slot))
@@ -426,14 +408,14 @@ struct ServerWaitingView: View {
                         Text(tr("이번 초대는 마무리됐어요")).font(.headline)
                         Text(tr("팀이 됐거나 선택 대기가 끝났어요. 홈에서 확인해 주세요."))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.vibeSoft)
                     }
                     if flow.waitingFailure != nil {
                         HStack(spacing: 8) {
                             OnboardingCaption(
                                 text: tr("선택 대기 상태를 불러오지 못했어요."),
                                 isWarning: true)
-                            WaitAction(symbol: "", title: tr("다시 시도")) {
+                            ServerAction(title: tr("다시 시도")) {
                                 Task { await flow.refreshWaiting() }
                             }
                         }
@@ -508,20 +490,24 @@ struct ServerBatchView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .red) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
             if let batch {
+                let hasChoice = batch.waitingAcceptancesCount > 0
+                ServerHead(word: hasChoice ? poster("골라줘요") : poster("아직은"), isWaiting: !hasChoice)
+                // 고를 친구가 있으면 그 칸이 먼저 온다.
+                if hasChoice { acceptancesCard(batch) }
                 batchCard(batch)
-                acceptancesCard(batch)
+                if !hasChoice { acceptancesCard(batch) }
             } else if store.batches.hasLoaded {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("더 이상 이용할 수 없어요"), systemImage: "envelope")
                 } description: {
                     Text(tr("이 초대는 마무리됐어요."))
                 }
             } else if let failure = store.batches.failure {
                 // Load failure is never an endless spinner.
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("초대를 불러오지 못했어요"),
                           systemImage: "wifi.exclamationmark")
                 } description: {
@@ -535,10 +521,10 @@ struct ServerBatchView: View {
                             await flow.refreshAcceptances(batchId: batchId)
                         }
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(ServerPill())
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 40)
             }
         }
         .navigationTitle(tr("보낸 초대"))
@@ -580,10 +566,10 @@ struct ServerBatchView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(batch.kind == .phone ? tr("전화번호 초대") : tr("초대 링크"))
                     .font(.headline)
-                Text(batchStatus(batch)).font(.subheadline).foregroundStyle(.secondary)
+                Text(batchStatus(batch)).font(.subheadline).foregroundStyle(.vibeSoft)
                 if let expires = batch.expiresAt, batch.state == .open {
                     Text(verbatim: formationExpiryText(expires))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
                 if let sharedLink {
                     ShareLink(item: sharedLink) {
@@ -601,11 +587,11 @@ struct ServerBatchView: View {
                                            retryTitle: tr("같은 요청으로 다시 확인")) {
                         Task { await retryBatchManage(batch) }
                     }
-                    WaitAction(symbol: "", title: tr("선택 마감하기")) {
+                    ServerAction(title: tr("선택 마감하기")) {
                         asksCloseUnselected = true
                     }
                     .disabled(flow.isBusy(batchSlot) || flow.hasUnknownOutcome(batchSlot))
-                    WaitAction(symbol: "", title: tr("초대 취소하기")) {
+                    ServerAction(title: tr("초대 취소하기")) {
                         asksCancelBatch = true
                     }
                     .disabled(flow.isBusy(batchSlot) || flow.hasUnknownOutcome(batchSlot))
@@ -620,29 +606,19 @@ struct ServerBatchView: View {
         let slot = FormationFlowStore.Slot.manage(
             invitationId: invitation.invitationId, batchId: batchId)
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(invitationStatus(invitation)).font(.subheadline)
-                Spacer(minLength: 0)
+            // 단추 셋을 옆에 나란히 두면 좁은 화면에서 글자가 잘린다. 상태를 적고 그 아래에 둔다.
+            VStack(alignment: .leading, spacing: 8) {
+                Text(invitationStatus(invitation)).font(.subheadline.weight(.semibold))
                 if batch.state == .open, invitation.state == .open {
-                    WaitAction(symbol: "", title: tr("다시 보내기")) {
-                        Task {
-                            await manage(.resend, invitationId: invitation.invitationId,
-                                         revision: nil)
+                    HStack(spacing: VibePageMetrics.gap) {
+                        ServerAction(title: tr("다시 보내기"), kind: .small) {
+                            Task { await manage(.resend, invitationId: invitation.invitationId, revision: nil) }
                         }
-                    }
-                    .disabled(flow.isBusy(slot) || flow.hasUnknownOutcome(slot))
-                    WaitAction(symbol: "", title: tr("링크 다시 발급")) {
-                        Task {
-                            await manage(.reissue, invitationId: invitation.invitationId,
-                                         revision: nil)
+                        ServerAction(title: tr("링크 다시 발급"), kind: .small) {
+                            Task { await manage(.reissue, invitationId: invitation.invitationId, revision: nil) }
                         }
-                    }
-                    .disabled(flow.isBusy(slot) || flow.hasUnknownOutcome(slot))
-                    WaitAction(symbol: "", title: tr("취소")) {
-                        Task {
-                            await manage(.cancelInvitation,
-                                         invitationId: invitation.invitationId,
-                                         revision: nil)
+                        ServerAction(title: tr("취소"), kind: .small) {
+                            Task { await manage(.cancelInvitation, invitationId: invitation.invitationId, revision: nil) }
                         }
                     }
                     .disabled(flow.isBusy(slot) || flow.hasUnknownOutcome(slot))
@@ -662,7 +638,7 @@ struct ServerBatchView: View {
             formationCard {
                 VStack(alignment: .leading, spacing: 8) {
                     OnboardingCaption(text: tr("수락한 친구를 불러오지 못했어요."), isWarning: true)
-                    WaitAction(symbol: "", title: tr("다시 시도")) {
+                    ServerAction(title: tr("다시 시도")) {
                         Task { await flow.refreshAcceptances(batchId: batchId) }
                     }
                 }
@@ -691,11 +667,11 @@ struct ServerBatchView: View {
                     Text(acceptance.counterpartyProfileSummary.nickname ?? tr("친구"))
                         .font(.subheadline.weight(.semibold))
                     Text(acceptanceStatus(acceptance))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
                 Spacer(minLength: 0)
                 if batch.state == .open, acceptance.state == .waiting {
-                    WaitAction(symbol: "", title: tr("팀원으로 선택")) {
+                    ServerAction(title: tr("팀원으로 선택"), kind: .small) {
                         Task { await choose(acceptance) }
                     }
                     .disabled(flow.isBusy(slot) || flow.hasUnknownOutcome(slot)
@@ -706,7 +682,7 @@ struct ServerBatchView: View {
             if batch.state == .open, acceptance.state == .waiting,
                !store.canAddTeam, store.teams.hasLoaded {
                 Text(tr("팀은 \(store.teamLimit)개까지 만들 수 있어요. 팀을 나가면 선택할 수 있어요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
             FormationUnknownNotice(flow: flow, slot: slot,
                                    retryTitle: tr("같은 선택으로 다시 확인")) {

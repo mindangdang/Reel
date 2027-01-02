@@ -212,11 +212,9 @@ final class InboxStore {
                     destinationId: event.destinationId,
                     createdAt: event.createdAt, readAt: readAt)
             }
-            // A reload that shows a failed event read on the
-            // server clears its failure; one that still shows
-            // it unread keeps the banner truthful.
+            // Only events still present and unread can be retried.
             failedMarkReadIds = failedMarkReadIds.filter { id in
-                events.first { $0.eventId == id }?.isRead != true
+                events.first { $0.eventId == id }?.isRead == false
             }
             markReadFailed = !failedMarkReadIds.isEmpty
         } catch {
@@ -261,12 +259,12 @@ final class InboxStore {
     /// Banner retry for mark-read failures: re-send the
     /// unconfirmed reads, then reload so the list and the
     /// banner both reflect the server state.
-    func retryMarkRead() async {
+    func retryMarkRead(onConfirmed: @MainActor (InboxEvent) -> Void = { _ in }) async {
         for id in Array(failedMarkReadIds) {
             if let event = events.first(where: {
                 $0.eventId == id
             }), !event.isRead {
-                _ = await markRead(event)
+                if await markRead(event) { onConfirmed(event) }
             } else {
                 failedMarkReadIds.remove(id)
             }

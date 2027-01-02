@@ -23,7 +23,7 @@ struct SafetyUnknownNotice: View {
                 OnboardingCaption(
                     text: tr("이전 요청의 결과를 확인하지 못했어요. 같은 내용으로 다시 확인해 주세요."),
                     isWarning: true)
-                WaitAction(symbol: "", title: retryTitle) { onRetry() }
+                ServerAction(title: retryTitle) { onRetry() }
                     .disabled(isBusy)
             }
         }
@@ -48,14 +48,15 @@ struct FormationReportForm: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .wine) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            ServerHead(word: poster("신고"), height: 92)
             formationCard {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(nickname.map { tr("\($0) 님 신고하기") } ?? tr("신고하기"))
                         .font(.headline)
                     Text(tr("신고해도 상대에게 알려지지 않고, 차단과는 별개예요."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.vibeSoft)
                     ForEach(FormationReportReason.allCases, id: \.self) { candidate in
                         Button {
                             Haptic.select()
@@ -65,8 +66,8 @@ struct FormationReportForm: View {
                                 Image(systemName: reason == candidate
                                       ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(reason == candidate
-                                                     ? AnyShapeStyle(ReelBrand.accent)
-                                                     : AnyShapeStyle(.tertiary))
+                                                     ? AnyShapeStyle(.vibeInk)
+                                                     : AnyShapeStyle(.vibeSoft))
                                     .accessibilityHidden(true)
                                 Text(verbatim: candidate.label)
                                     .foregroundStyle(.primary)
@@ -90,25 +91,22 @@ struct FormationReportForm: View {
                     TextEditor(text: $statement)
                         .frame(minHeight: 96)
                         .disabled(isLocked)
-                        .padding(8)
-                        .background(Color.primary.opacity(0.05),
-                                    in: RoundedRectangle(cornerRadius: 14,
-                                                         style: .continuous))
+                        .serverField()
                         .accessibilityLabel(tr("상세 내용"))
                     Text(verbatim: "\(statement.trimmingCharacters(in: .whitespacesAndNewlines).count) / 2000")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                         .monospacedDigit()
                     if reason == .other,
                        statement.trimmingCharacters(
                            in: .whitespacesAndNewlines).isEmpty {
                         Text(tr("기타를 고르면 상세 내용을 적어 주세요."))
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(.vibeSoft)
                     }
                     SafetyUnknownNotice(
                         isBusy: isBusy, hasUnknownOutcome: hasUnknownOutcome,
                         retryTitle: tr("같은 내용으로 다시 확인"),
                         onRetry: onSubmit)
-                    WaitAction(symbol: "", title: tr("신고 제출")) { onSubmit() }
+                    ServerAction(title: tr("신고 제출"), kind: .main) { onSubmit() }
                         .disabled(isBusy || (!isSubmittable && !hasUnknownOutcome))
                 }
             }
@@ -241,9 +239,9 @@ struct PendingSafetyActionsCard: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(tr("확인 필요한 요청")).font(.headline)
                     Text(tr("이전 요청의 결과를 확인하지 못했어요. 같은 내용으로 다시 확인해 주세요."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.vibeSoft)
                     ForEach(actions) { action in
-                        WaitAction(symbol: "", title: title(action)) {
+                        ServerAction(title: title(action)) {
                             onRetry(action)
                         }
                         .disabled(isBusy(action.slot))
@@ -281,7 +279,7 @@ struct SafetyListsContent: View {
                     Text(tr("차단한 사람")).font(.headline)
                     if lists.blocks.isEmpty {
                         Text(tr("차단한 사람이 없어요."))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(.vibeSoft)
                     }
                     ForEach(lists.blocks) { blocked in
                         VStack(alignment: .leading, spacing: 4) {
@@ -291,13 +289,13 @@ struct SafetyListsContent: View {
                                         .font(.subheadline.weight(.semibold))
                                     Text(verbatim: blocked.blockedAt.formatted(
                                         date: .abbreviated, time: .shortened))
-                                        .font(.footnote).foregroundStyle(.secondary)
+                                        .font(.footnote).foregroundStyle(.vibeSoft)
                                 }
                                 Spacer(minLength: 0)
                                 if unblockBusy(blocked.targetUserRef) {
                                     ProgressView()
                                 } else {
-                                    WaitAction(symbol: "", title: tr("차단 풀기")) {
+                                    ServerAction(title: tr("차단 풀기"), kind: .small) {
                                         onUnblock(blocked)
                                     }
                                     .disabled(unblockUnknown(blocked.targetUserRef))
@@ -312,7 +310,7 @@ struct SafetyListsContent: View {
                         }
                     }
                     Text(tr("차단을 풀어도 끝난 팀·초대는 돌아오지 않아요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                 }
             }
             formationCard {
@@ -320,7 +318,7 @@ struct SafetyListsContent: View {
                     Text(tr("내 신고")).font(.headline)
                     if lists.reports.isEmpty {
                         Text(tr("신고한 내역이 없어요."))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(.vibeSoft)
                     }
                     ForEach(lists.reports) { report in
                         HStack(spacing: 12) {
@@ -329,28 +327,28 @@ struct SafetyListsContent: View {
                             Spacer(minLength: 0)
                             Text(verbatim: report.createdAt.formatted(
                                 date: .abbreviated, time: .shortened))
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(.vibeSoft)
                         }
                         .frame(minHeight: 44)
                     }
                 }
             }
         } else if failure != nil {
-            ContentUnavailableView {
+            ServerNotice {
                 Label(tr("목록을 불러오지 못했어요"), systemImage: "wifi.exclamationmark")
             } description: {
                 Text(tr("연결을 확인하고 다시 시도해 주세요."))
             } actions: {
-                Button(tr("다시 시도")) { onRetry() }.buttonStyle(.bordered)
+                Button(tr("다시 시도")) { onRetry() }.buttonStyle(ServerPill())
             }
         } else {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+            ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 40)
         }
         if let failure, lists != nil {
             OnboardingCaption(text: failure.userMessage, isWarning: true)
         }
         if isLoading, lists != nil {
-            ProgressView().frame(maxWidth: .infinity)
+            ProgressView().tint(.white).frame(maxWidth: .infinity)
         }
     }
 
@@ -374,8 +372,9 @@ struct ServerSafetyListsView: View {
     private var flow: FormationFlowStore { store.flow }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .navy) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            ServerHead(word: poster("안전"))
             // General leave included: after an applied-but-
             // unconfirmed leave the team row is gone, so this card
             // is the only same-key confirmation entry (the
@@ -410,10 +409,18 @@ struct ServerSafetyListsView: View {
         do {
             switch action.kind {
             case .block:
-                _ = try await flow.blockUser(targetUserRef: action.targetUserRef,
-                                             teamId: action.teamId)
+                let block = try await flow.blockUser(
+                    targetUserRef: action.targetUserRef, teamId: action.teamId)
+                guard block.state == .blocked else {
+                    notice = tr("현재 차단 상태가 아니에요.")
+                    return
+                }
             case .unblock:
-                _ = try await flow.unblockUser(targetUserRef: action.targetUserRef)
+                let block = try await flow.unblockUser(targetUserRef: action.targetUserRef)
+                guard block.state == .unblocked else {
+                    notice = tr("현재 차단 상태예요.")
+                    return
+                }
             case .report:
                 reporting = action
                 return
@@ -431,7 +438,11 @@ struct ServerSafetyListsView: View {
     private func unblock(_ blocked: FormationBlockedUser) async {
         notice = nil
         do {
-            _ = try await flow.unblockUser(targetUserRef: blocked.targetUserRef)
+            let block = try await flow.unblockUser(targetUserRef: blocked.targetUserRef)
+            guard block.state == .unblocked else {
+                notice = tr("현재 차단 상태예요.")
+                return
+            }
             Haptic.success()
         } catch let failure as FormationFailure {
             let slot = FormationFlowStore.Slot.unblock(blocked.targetUserRef)
@@ -460,17 +471,19 @@ struct RestrictedSafetyView: View {
     @State private var asksWithdraw = false
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .navy) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            ServerHead(word: poster("안전"))
             formationCard {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(tr("계정 이용이 제한됐어요")).font(.headline)
                     Text(accountState == "underage"
-                         ? tr("일반 서비스는 이용할 수 없어요. 팀원 차단·신고와 팀 나가기만 할 수 있어요.")
-                         : tr("일반 서비스는 이용할 수 없어요. 팀원 차단·신고와 팀 나가기만 할 수 있어요."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                         ? tr("팀원 차단·신고, 팀 나가기와 탈퇴 요청을 할 수 있어요.")
+                         : tr("새 미팅은 만들 수 없어요. 기존 약속과 환불·정산은 계속 이용할 수 있어요."))
+                        .font(.subheadline).foregroundStyle(.vibeSoft)
                 }
             }
+            if accountState == "restricted" { restrictionCard }
             targetsCard
             PendingSafetyActionsCard(
                 actions: store.pendingSafetyActions,
@@ -487,10 +500,10 @@ struct RestrictedSafetyView: View {
                 onRetry: { Task { await store.refresh() } })
             formationCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    WaitAction(symbol: "", title: tr("탈퇴 요청")) {
+                    ServerAction(title: tr("탈퇴 요청")) {
                         asksWithdraw = true
                     }
-                    WaitAction(symbol: "", title: tr("로그아웃")) {
+                    ServerAction(title: tr("로그아웃")) {
                         asksSignOut = true
                     }
                 }
@@ -498,8 +511,8 @@ struct RestrictedSafetyView: View {
         }
         .navigationTitle(tr("안전"))
         .navigationBarTitleDisplayMode(.inline)
-        .task { await store.refresh() }
-        .refreshable { await store.refresh() }
+        .task { await refreshSafety() }
+        .refreshable { await refreshSafety() }
         .sheet(item: $reporting) { target in
             RestrictedReportSheet(
                 store: store, targetUserRef: target.partnerUserRef,
@@ -553,30 +566,97 @@ struct RestrictedSafetyView: View {
         .announcesWarning(notice)
     }
 
+    private func refreshSafety() async {
+        async let safety: Void = store.refresh()
+        if accountState == "restricted" { await store.refreshRestrictionNotice() }
+        await safety
+    }
+
+    @ViewBuilder private var restrictionCard: some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tr("계정 제한 안내")).font(.headline)
+                switch store.restrictionNotice {
+                case nil:
+                    ProgressView()
+                case .failure:
+                    Text(tr("제한 안내를 불러오지 못했어요."))
+                    ServerAction(title: tr("다시 시도")) {
+                        Task { await store.refreshRestrictionNotice() }
+                    }
+                case .success(let notice):
+                    if let active = notice.active {
+                        Text(restrictionReason(active.reasonCode))
+                        Text(tr("제한 시작"))
+                        Text(active.restrictedAt, format: .dateTime.year().month().day().hour().minute())
+                        if let end = active.expiresAt {
+                            Text(tr("제한 종료"))
+                            Text(end, format: .dateTime.year().month().day().hour().minute())
+                        } else {
+                            Text(tr("종료일이 정해지지 않았어요."))
+                        }
+                        Text(verbatim: notice.appealMethod)
+                        Text(tr("이의제기 접수 기한"))
+                        Text(active.appealDeadlineAt, format: .dateTime.year().month().day().hour().minute())
+                        if let appeal = notice.appeals.first(where: { $0.restrictionId == active.restrictionId }) {
+                            Text(appealStatus(appeal))
+                        }
+                    } else {
+                        Text(tr("현재 적용 중인 제한 내역이 없어요."))
+                    }
+                }
+            }
+            .font(.subheadline)
+        }
+    }
+
+    private func restrictionReason(_ code: String) -> String {
+        switch code {
+        case "harassment": tr("괴롭힘")
+        case "impersonation": tr("사칭")
+        case "safety_violation": tr("안전 규칙 위반")
+        case "spam_abuse": tr("스팸")
+        case "meeting_abuse": tr("미팅 악용")
+        case "service_abuse": tr("서비스 악용")
+        case "other": tr("기타")
+        default: tr("제한 사유 확인 중")
+        }
+    }
+
+    private func appealStatus(_ appeal: AccountRestrictionNotice.Appeal) -> String {
+        if appeal.state == "received" { return tr("이의제기가 접수됐어요.") }
+        switch appeal.decision {
+        case "upheld": return tr("제한이 유지됐어요.")
+        case "shortened": return tr("제한 기간이 단축됐어요.")
+        case "lifted": return tr("제한이 해제됐어요.")
+        default: return tr("이의제기 상태 확인 중")
+        }
+    }
+
     @ViewBuilder private var targetsCard: some View {
         formationCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("내 팀원")).font(.headline)
                 if store.targets.isEmpty, store.hasLoadedOnce {
                     Text(tr("함께하는 팀원이 없어요."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.vibeSoft)
                 }
                 ForEach(store.targets) { target in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(target.partnerNickname ?? tr("이름 없음"))
                             .font(.subheadline.weight(.semibold))
-                        HStack(spacing: 4) {
-                            WaitAction(symbol: "", title: tr("신고하기")) {
+                        HStack(spacing: VibePageMetrics.gap) {
+                            ServerAction(title: tr("신고하기")) {
                                 reporting = target
                             }
-                            WaitAction(symbol: "", title: tr("차단하기")) {
+                            ServerAction(title: tr("차단하기")) {
                                 blocking = target
                             }
                             .disabled(store.isBusy(
                                 FormationFlowStore.Slot.block(target.partnerUserRef))
                                 || store.hasUnknownOutcome(
                                     FormationFlowStore.Slot.block(target.partnerUserRef)))
-                            WaitAction(symbol: "", title: tr("팀 나가기")) {
+                            ServerAction(title: tr("팀 나가기")) {
                                 leaving = target
                             }
                             .disabled(store.isBusy(
@@ -611,9 +691,17 @@ struct RestrictedSafetyView: View {
         do {
             switch action.kind {
             case .block:
-                _ = try await store.blockUser(targetUserRef: action.targetUserRef)
+                let block = try await store.blockUser(targetUserRef: action.targetUserRef)
+                guard block.state == .blocked else {
+                    notice = tr("현재 차단 상태가 아니에요.")
+                    return
+                }
             case .unblock:
-                _ = try await store.unblockUser(targetUserRef: action.targetUserRef)
+                let block = try await store.unblockUser(targetUserRef: action.targetUserRef)
+                guard block.state == .unblocked else {
+                    notice = tr("현재 차단 상태예요.")
+                    return
+                }
             case .report:
                 reportingPending = action
                 return
@@ -633,7 +721,11 @@ struct RestrictedSafetyView: View {
     private func block(_ target: FormationSafetyTeamTarget) async {
         notice = nil
         do {
-            _ = try await store.blockUser(targetUserRef: target.partnerUserRef)
+            let block = try await store.blockUser(targetUserRef: target.partnerUserRef)
+            guard block.state == .blocked else {
+                notice = tr("현재 차단 상태가 아니에요.")
+                return
+            }
             Haptic.success()
         } catch let failure as FormationFailure {
             let slot = FormationFlowStore.Slot.block(target.partnerUserRef)
@@ -645,7 +737,11 @@ struct RestrictedSafetyView: View {
     private func unblock(_ blocked: FormationBlockedUser) async {
         notice = nil
         do {
-            _ = try await store.unblockUser(targetUserRef: blocked.targetUserRef)
+            let block = try await store.unblockUser(targetUserRef: blocked.targetUserRef)
+            guard block.state == .unblocked else {
+                notice = tr("현재 차단 상태예요.")
+                return
+            }
             Haptic.success()
         } catch let failure as FormationFailure {
             let slot = FormationFlowStore.Slot.unblock(blocked.targetUserRef)

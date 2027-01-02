@@ -25,5 +25,7 @@
 			</array>
 		</dict>
 	</array>
+	<key>UIPrefersShowingLanguageSettings</key>
+	<true/>
 </dict>
 </plist>

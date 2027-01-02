@@ -9,7 +9,7 @@ struct InterestCategory: Identifiable {
     var label: String { Self.label(for: "cat." + id) }
 
     static func label(for id: String) -> String {
-        String(localized: String.LocalizationValue(id), table: "Interests")
+        String(localized: String.LocalizationValue(id), table: "Interests", bundle: AppLanguage.shared.bundle, locale: AppLanguage.shared.locale)
     }
 
     static let all = [

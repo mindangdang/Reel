@@ -19,6 +19,7 @@ struct ServerInboxService: InboxService {
     }
 
     func markRead(eventId: UUID) async throws {
-        _ = try await api.markInboxRead(eventId: eventId)
+        let result = try await api.markInboxRead(eventId: eventId)
+        guard result.read else { throw FoundationAPIError.invalidResponse }
     }
 }

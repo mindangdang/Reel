@@ -259,9 +259,11 @@ final class GroupFlowTests: XCTestCase {
         }
 
         // Unknown intent blocks a new attempt (refresh only).
-        state = payment(.paymentPending, intent: .unknownOutcome)
-        XCTAssertFalse(state.canPay)
-        XCTAssertTrue(state.paymentUnknown)
+        for intent in [PaymentIntentStatus.unknownOutcome, .unknown("future_status")] {
+            state = payment(.paymentPending, intent: intent)
+            XCTAssertFalse(state.canPay)
+            XCTAssertTrue(state.paymentUnknown)
+        }
 
         // I paid, still pending: waiting on the others.
         state = payment(.paymentPending, obligation: .paid,

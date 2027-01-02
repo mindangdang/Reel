@@ -6,8 +6,8 @@ export const ROLES = ['A', 'B', 'C', 'D'];
 export const STAGES = [
   'registered', 'invite-links', 'team-formed', 'plan-published',
   'applied', 'consented', 'pay-intents', 'meeting-confirmed',
-  'venue-set', 'question-answered', 'chat-open', 'chat-sent',
-  'attendance-window', 'attended', 'interest-seeded', 'after-accepted',
+  'venue-set', 'question-sent', 'question-answered', 'chat-open', 'chat-sent',
+  'attendance-window', 'checked-in', 'attended', 'interest-seeded', 'after-requested', 'after-accepted',
   'retention-open', 'group-retained', 'waiver-confirmed',
   'paid-consented', 'reunion-pay-intents', 'reunion-confirmed',
   'group-left', 'reentered',

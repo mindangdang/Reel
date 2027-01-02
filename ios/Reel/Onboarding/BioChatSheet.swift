@@ -11,6 +11,7 @@ struct BioChatSheet: View {
     let onUse: (String) -> Void
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.vibe) private var vibe
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var answers: [String] = []
     @State private var text = ""
@@ -40,7 +41,7 @@ struct BioChatSheet: View {
                         if isBusy {
                             HStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
-                                Text(tr("소개를 만들고 있어요")).font(.subheadline).foregroundStyle(.secondary)
+                                Text(tr("소개를 만들고 있어요")).font(.subheadline)
                             }
                             .padding(.top, 4)
                         }
@@ -51,7 +52,7 @@ struct BioChatSheet: View {
                                 .fixedSize(horizontal: false, vertical: true)
                                 .padding(18)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(ReelBrand.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                .background(vibe?.sheet.well ?? ReelBrand.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
                         }
                         if let warning { OnboardingCaption(text: warning, isWarning: true) }
@@ -68,10 +69,11 @@ struct BioChatSheet: View {
             .navigationTitle(tr("소개 만들기"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("닫기")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { VibeBarButton(tr("닫기")) { dismiss() } }
             }
-            .background(ReelBrand.background.ignoresSafeArea())
+            .background { Ground(tone: vibe?.sheet ?? .blue).ignoresSafeArea() }
         }
+        .modifier(VibeSheet())
         .task {
             try? await Task.sleep(for: .milliseconds(450))
             isFocused = true
@@ -81,9 +83,10 @@ struct BioChatSheet: View {
     @ViewBuilder private var bottom: some View {
         if isAsking {
             HStack(spacing: 8) {
-                TextField(tr("짧게 답해 주세요"), text: $text)
+                TextField("", text: $text, prompt: Text(tr("짧게 답해 주세요")).foregroundStyle(.white.opacity(0.78)))
+                    .accessibilityLabel(tr("짧게 답해 주세요"))
                     .focused($isFocused)
-                    .tint(ReelBrand.accent)
+                    .tint(.white)
                     .submitLabel(.send)
                     .onSubmit(answer)
                     .onChange(of: text) { _, new in if new.count > answerLimit { text = String(new.prefix(answerLimit)) } }
@@ -93,7 +96,7 @@ struct BioChatSheet: View {
                 Button(action: answer) {
                     Image(systemName: "arrow.up")
                         .font(.body.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(vibe?.sheet.deep ?? .white)
                         .frame(width: 44, height: 44)
                         .contentShape(Circle())
                         .onboardingGlass(in: Circle(), selected: true, isFaded: text.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -127,10 +130,10 @@ struct BioChatSheet: View {
     private func bubble(_ text: String, isMine: Bool) -> some View {
         Text(text)
             .font(.body)
-            .foregroundStyle(isMine ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            .foregroundStyle(isMine ? vibe?.sheet.deep ?? .white : .white)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background(isMine ? AnyShapeStyle(ReelBrand.accent) : AnyShapeStyle(Color.primary.opacity(0.07)), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(isMine ? vibe?.sheet.ink ?? ReelBrand.accent : vibe?.sheet.well ?? .gray, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
             .transition(reduceMotion ? AnyTransition.opacity : .opacity.combined(with: .offset(y: 8)))
     }

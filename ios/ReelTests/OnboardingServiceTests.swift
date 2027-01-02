@@ -37,10 +37,7 @@ final class OnboardingServiceTests: XCTestCase {
         await assertNotConnected({ try await service.answerInvite(token: "abc", accept: true) }, "받은 초대에 답하기")
         await assertNotConnected({ _ = try await service.waitForInviterChoice(token: "abc") }, "초대한 친구의 선택 기다리기")
         await assertNotConnected({ try await service.saveTeam(TeamProfile(name: "하늘지우")) }, "팀 저장")
-        await assertNotConnected({ _ = try await service.teammateDays() }, "팀원이 고른 날")
-        await assertNotConnected({ _ = try await service.activityIdeas() }, "활동 추천")
-        await assertNotConnected({ try await service.savePlan(TeamPlan(days: [.now], activities: [TeamActivity(ideaID: "meal", title: "밥")])) }, "약속 올리기")
-        await assertNotConnected({ _ = try await service.expectedMatchWait() }, "예상 대기 시간")
+        await assertNotConnected({ _ = try await service.waitForHostPlan() }, "호스트의 약속 기다리기")
         await assertNotConnected({ _ = try await service.teammateProfile() }, "팀원 프로필")
         XCTAssertNil(service.member(forPhoneKey: "821012345678"))
         XCTAssertNil(service.inviter(token: "abc", nameHint: "지우"))
@@ -164,31 +161,9 @@ final class OnboardingServiceTests: XCTestCase {
         XCTAssertTrue(mate.name.isEmpty, "이름이 비어 있으면 앱이 알고 있는 초대한 친구의 이름을 쓴다")
     }
 
-    func testActivityIdeasAreDistinct() async throws {
-        let ideas = try await makeDemo().activityIdeas()
-        XCTAssertFalse(ideas.isEmpty, "첫 번째 추천이 입력칸의 예시로 쓰인다")
-        XCTAssertEqual(Set(ideas.map(\.id)).count, ideas.count, "추천끼리 id가 겹치지 않는다")
-        XCTAssertTrue(ideas.allSatisfy { $0.ideaID != nil && !$0.title.isEmpty })
-        XCTAssertEqual(TeamActivity(ideaID: nil, title: "성수에서 저녁").id, "typed:성수에서 저녁", "직접 적은 활동은 글자로 구분한다")
-    }
-
-    func testExpectedWaitAndTeammateProfile() async throws {
-        let demo = makeDemo()
-        let wait = try await demo.expectedMatchWait()
-        XCTAssertGreaterThan(wait ?? 0, 0)
-        let profile = try await demo.teammateProfile()
+    func testTeammateProfileHasDetails() async throws {
+        let profile = try await makeDemo().teammateProfile()
         XCTAssertFalse(profile.detail.isEmpty)
-    }
-
-    func testTeammateDaysStayInsideTheNextTwoWeeks() async throws {
-        let days = try await makeDemo().teammateDays()
-        XCTAssertFalse(days.isEmpty)
-        let today = Calendar.current.startOfDay(for: .now)
-        let last = Calendar.current.date(byAdding: .day, value: TeamPlan.dayCount - 1, to: today)!
-        for day in days {
-            XCTAssertEqual(day, Calendar.current.startOfDay(for: day), "날은 하루의 시작으로 맞춘다")
-            XCTAssertTrue((today...last).contains(day), "고를 수 있는 \(TeamPlan.dayCount)일 안의 날이어야 한다: \(day)")
-        }
     }
 
     func testInviteLinks() {

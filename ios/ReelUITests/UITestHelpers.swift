@@ -16,6 +16,30 @@ import XCTest
 /// is a test failure.
 struct UITestDriver {
     let app: XCUIApplication
+
+    func pullToRefresh() {
+        let scroll = app.scrollViews.firstMatch
+        XCTAssertTrue(scroll.waitForExistence(timeout: Self.patience))
+        let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+        let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        start.press(forDuration: 0.1, thenDragTo: end)
+    }
+
+    func enableConsent(_ policy: String, file: StaticString = #filePath, line: UInt = #line) {
+        let row = app.switches["foundation-consent-" + policy]
+        guard row.waitForExistence(timeout: Self.patience) else {
+            XCTFail("동의 항목이 없다: \(policy)", file: file, line: line)
+            return
+        }
+        // SwiftUI exposes the label and the actual switch as nested elements.
+        let control = row.switches.firstMatch
+        if row.value as? String == "0" {
+            (control.exists ? control : row).tap()
+        }
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: row)
+        XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 10), .completed,
+                       "동의 상태가 바뀌지 않았다: \(policy)", file: file, line: line)
+    }
     /// Busy CI machines can take ~10s for one accessibility read;
     /// waits return as soon as the element is ready.
     static let patience: TimeInterval = 30
@@ -71,8 +95,8 @@ struct UITestDriver {
 
     func see(_ text: String, timeout: TimeInterval = UITestDriver.patience,
              file: StaticString = #filePath, line: UInt = #line) {
-        let found = app.staticTexts
-            .containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        let found = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: timeout),
                       "글이 보이지 않는다: \(text)", file: file, line: line)
     }

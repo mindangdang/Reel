@@ -55,7 +55,7 @@ struct ServerHomeView: View {
                 .tabItem { Label(tr("나"), systemImage: "person.crop.circle.fill") }
                 .tag(1)
         }
-        .tint(ReelBrand.accent)
+        .modifier(ReadableTabs())
         .task {
             await store.refresh()
             // OD-S4-06: waiting/invite formation stays closed while
@@ -84,6 +84,25 @@ struct ServerHomeView: View {
 
 
 
+/// 아래 막대의 유리는 뒤로 지나가는 칸이 밝으면 밝아지고 어두우면 어두워진다. 고른 탭도 막대의 밝기를 따라 까맣거나 희게 한다.
+private struct ReadableTabs: ViewModifier {
+    init() {
+        let look = UITabBarAppearance()
+        look.configureWithDefaultBackground()
+        for layout in [look.stackedLayoutAppearance, look.inlineLayoutAppearance, look.compactInlineLayoutAppearance] {
+            layout.selected.iconColor = .label
+            layout.selected.titleTextAttributes = [.foregroundColor: UIColor.label]
+        }
+        UITabBar.appearance().standardAppearance = look
+        UITabBar.appearance().scrollEdgeAppearance = look
+    }
+
+    /// 목록을 내리면 막대가 작아지고, 올리면 돌아온다.
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) { content.tabBarMinimizeBehavior(.onScrollDown) } else { content }
+    }
+}
+
 // MARK: - 제한 계정 기존 약속 탭 (OD-S4-06)
 
 /// Inbox-first surface for a restricted account: existing
@@ -99,7 +118,7 @@ private struct ServerRestrictedTab: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
+            VStack(spacing: VibePageMetrics.gap) {
                 OnboardingCaption(
                     text: tr("계정 이용이 제한돼 새 미팅은 만들 수 없어요. 기존 약속과 환불·정산은 그대로 이용할 수 있어요."),
                     isWarning: true)
@@ -114,55 +133,34 @@ private struct ServerRestrictedTab: View {
                             onWithdraw: onWithdraw,
                             onSignOut: onSignOut)
                     } label: {
-                        HStack {
-                            Image(systemName: "shield")
-                            Text(tr("안전 · 차단·신고")).foregroundStyle(.primary)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
+                        TextTile(title: tr("계정 제한 안내 · 차단·신고"))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
+                    .padding(.horizontal, VibePageMetrics.edge)
                     .accessibilityIdentifier("foundation-restricted-safety")
                 }
                 NavigationLink {
                     ServerRestrictedPlansView(store: store,
                                               safetyStore: safetyStore)
                 } label: {
-                    HStack {
-                        Image(systemName: "calendar.badge.minus")
-                        Text(tr("내 계획")).foregroundStyle(.primary)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    TextTile(title: tr("내 계획"))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
+                .padding(.horizontal, VibePageMetrics.edge)
                 .accessibilityIdentifier("foundation-restricted-plans")
                 NavigationLink {
                     ServerRestrictedApplicationsView(store: store)
                 } label: {
-                    HStack {
-                        Image(systemName: "calendar.badge.clock")
-                        Text(tr("내 약속 목록")).foregroundStyle(.primary)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    TextTile(title: tr("내 약속 목록"))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
+                .padding(.horizontal, VibePageMetrics.edge)
                 .accessibilityIdentifier("foundation-restricted-applications")
                 ServerInboxView(store: store, safetyStore: safetyStore,
                                 onWithdraw: onWithdraw,
                                 onSignOut: onSignOut)
             }
-            .background(ReelBrand.background.ignoresSafeArea())
+            .modifier(ServerGround(tone: .calm))
             .navigationTitle(tr("기존 약속"))
             .refreshable { await store.refresh() }
         }
@@ -186,7 +184,7 @@ private struct ServerRestrictedApplicationsView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .calm) {
             if let applications = section.value {
                 if section.failure != nil {
                     failureRow {
@@ -194,7 +192,7 @@ private struct ServerRestrictedApplicationsView: View {
                     }
                 }
                 if applications.isEmpty {
-                    ContentUnavailableView {
+                    ServerNotice {
                         Label(tr("기존 약속이 없어요"), systemImage: "tray")
                     }
                 }
@@ -203,43 +201,21 @@ private struct ServerRestrictedApplicationsView: View {
                         ServerApplicationInboxView(
                             store: store, applicationId: application.id)
                     } label: {
-                        HStack(spacing: 14) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                if !application.opponentTeamName.isEmpty {
-                                    Text(application.opponentTeamName)
-                                        .font(.headline).lineLimit(1)
-                                }
-                                if let snapshot = application.snapshot {
-                                    Text(verbatim: snapshot.activityTitles
-                                        .joined(separator: " · ") + " · "
-                                        + PlanFormat.range(snapshot.startsAt,
-                                                           snapshot.endsAt))
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                            }
-                            Spacer(minLength: 0)
-                            PlanStatusPill(
-                                text: application.status.label,
-                                emphasized: application.status == .confirmed
-                                    || application.status == .paymentPending)
-                        }
-                        .padding(16)
-                        .contentShape(RoundedRectangle(
-                            cornerRadius: 24, style: .continuous))
-                        .foregroundStyle(.primary)
-                        .background(Color.primary.opacity(0.05),
-                                    in: RoundedRectangle(
-                                        cornerRadius: 24,
-                                        style: .continuous))
+                        ServerCard(word: application.snapshot?.startsAt.bigWhen ?? (application.status.isEnded || application.status == .completed ? poster("끝났어요") : poster("약속")),
+                                   title: application.opponentTeamName,
+                                   detail: application.snapshot.map {
+                                       [PlanFormat.range($0.startsAt, $0.endsAt),
+                                        TermsSnapshot.titles($0.activityTitles).dotted()]
+                                           .joined(separator: "\n")
+                                   } ?? "",
+                                   pill: application.status.label)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
                     .accessibilityIdentifier(
                         "foundation-restricted-application-row")
                 }
             } else if section.failure != nil {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("약속을 불러오지 못했어요"),
                           systemImage: "wifi.exclamationmark")
                 } description: {
@@ -248,10 +224,10 @@ private struct ServerRestrictedApplicationsView: View {
                     Button(tr("다시 시도")) {
                         Task { await store.planFlow.refreshMyApplications() }
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(ServerPill())
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity)
+                ProgressView().tint(.white).frame(maxWidth: .infinity)
                     .padding(.vertical, 40)
             }
         }
@@ -284,17 +260,17 @@ private struct ServerRestrictedPlansView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .calm) {
             if let notice {
                 OnboardingCaption(text: notice, isWarning: true)
             }
             Text(tr("공개 중인 내 계획을 멈추거나 종료할 수 있어요. 새 계획은 만들 수 없어요."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.vibeSoft)
             ForEach(teamIds, id: \.self) { teamId in
                 planSection(teamId: teamId)
             }
             if teamIds.isEmpty {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("내 계획이 없어요"),
                           systemImage: "calendar.badge.minus")
                 }
@@ -341,13 +317,11 @@ private struct ServerRestrictedPlansView: View {
                         Text(verbatim: PlanFormat.range(
                             plan.startsAt, plan.endsAt))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.vibeSoft)
                         HStack(spacing: 16) {
                             if plan.status == .published
                                 || plan.publishRequested {
-                                WaitAction(
-                                    symbol: "",
-                                    title: tr("공개 멈추기")) {
+                                ServerAction(title: tr("공개 멈추기"), kind: .small) {
                                     Task { await pause(plan) }
                                 }
                                 .disabled(store.planFlow.isBusy(
@@ -356,9 +330,7 @@ private struct ServerRestrictedPlansView: View {
                                 .accessibilityIdentifier(
                                     "foundation-restricted-plan-pause")
                             }
-                            WaitAction(
-                                symbol: "",
-                                title: tr("계획 종료하기")) {
+                            ServerAction(title: tr("계획 종료하기"), kind: .small) {
                                 closing = plan
                             }
                             .disabled(store.planFlow.isBusy(
@@ -372,7 +344,7 @@ private struct ServerRestrictedPlansView: View {
         } else if section?.failure != nil {
             failureRow { Task { await refresh() } }
         } else {
-            ProgressView().frame(maxWidth: .infinity)
+            ProgressView().tint(.white).frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
         }
     }
@@ -415,26 +387,26 @@ private struct ServerTeamsTab: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
+            FormationScreen(tone: .blue) {
+                Group {
                     if let notice { OnboardingCaption(text: notice, isWarning: true) }
                     if store.hasPartialFailure, store.hasLoadedOnce {
                         failureBanner
                     }
                     if store.isInitialLoading {
-                        ProgressView()
+                        ProgressView().tint(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 40)
                             .accessibilityIdentifier("foundation-home-loading")
                         OnboardingCaption(text: tr("내 팀을 불러오고 있어요"))
                     } else if !store.hasLoadedOnce, store.hasPartialFailure {
-                        ContentUnavailableView {
+                        ServerNotice {
                             Label(tr("불러오지 못했어요"), systemImage: "wifi.exclamationmark")
                         } description: {
                             Text(tr("연결을 확인하고 다시 시도해 주세요."))
                         } actions: {
                             Button(tr("다시 시도")) { Task { await store.refresh() } }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(ServerPill())
                                 .accessibilityIdentifier("foundation-home-retry")
                         }
                     } else {
@@ -446,12 +418,15 @@ private struct ServerTeamsTab: View {
                                 ServerTeamDetailView(store: store, teamId: team.teamId,
                                                      myPhoto: myPhoto)
                             } label: {
-                                ServerTeamRow(team: team, me: myPhoto,
+                                ServerTeamRow(team: team, plans: store.planFlow.planList(teamId: team.teamId),
                                               partnerPhoto: store.photo(for: team.partnerSummary)
                                                   .flatMap(UIImage.init(data:)))
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("foundation-home-team-row")
+                            .task(id: team.teamId) {
+                                await store.planFlow.refreshPlans(teamId: team.teamId)
+                            }
                         }
                         ForEach(store.flow.waitingAcceptances) { acceptance in
                             NavigationLink {
@@ -470,7 +445,7 @@ private struct ServerTeamsTab: View {
                                 OnboardingCaption(
                                     text: tr("선택 대기 상태를 불러오지 못했어요."),
                                     isWarning: true)
-                                WaitAction(symbol: "", title: tr("다시 시도")) {
+                                ServerAction(title: tr("다시 시도")) {
                                     Task { await store.flow.refreshWaiting() }
                                 }
                             }
@@ -498,14 +473,16 @@ private struct ServerTeamsTab: View {
                         }
                     }
                 }
-                .frame(maxWidth: 520)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity)
             }
-            .background(ReelBrand.background.ignoresSafeArea())
             .navigationTitle(tr("내 팀"))
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { Task { await refresh() } } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .accessibilityLabel(tr("내 팀 새로고침"))
+                    .accessibilityIdentifier("foundation-home-refresh")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
                         ServerInboxView(store: store, myPhoto: myPhoto)
@@ -514,7 +491,7 @@ private struct ServerTeamsTab: View {
                             .overlay(alignment: .topTrailing) {
                                 if store.unreadCount > 0 {
                                     Circle()
-                                        .fill(ReelBrand.accent)
+                                        .fill(.vibeInk)
                                         .frame(width: 9, height: 9)
                                         .offset(x: 3, y: -1)
                                         .transition(.scale.combined(with: .opacity))
@@ -527,81 +504,39 @@ private struct ServerTeamsTab: View {
                     .accessibilityIdentifier("foundation-home-inbox")
                 }
             }
-            .refreshable {
-                await store.refresh()
-                await store.flow.refreshWaiting()
-            }
+            .refreshable { await refresh() }
         }
         .announcesWarning(notice)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                Task {
-                    await store.refresh()
-                    await store.flow.refreshWaiting()
-                }
+                Task { await refresh() }
             }
         }
+    }
+
+    private func refresh() async {
+        await store.refresh()
+        await store.flow.refreshWaiting()
     }
 
     private var failureBanner: some View {
-        HStack(spacing: 8) {
-            OnboardingCaption(text: tr("일부 정보를 불러오지 못했어요."), isWarning: true)
-            WaitAction(symbol: "", title: tr("다시 시도")) {
-                Task { await store.refresh() }
-            }
-        }
+        failureRow { Task { await store.refresh() } }
     }
 
     private var emptyState: some View {
-        VStack(spacing: 10) {
-            FacePair(size: 56) { TeamFace(photo: myPhoto, size: $0) } front: { size in
-                Image(systemName: "questionmark")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: size, height: size)
-                    .background(Color.primary.opacity(0.08), in: Circle())
-                    .accessibilityHidden(true)
-            }
-            Text(tr("아직 팀이 없어요")).font(.headline)
-            Text(tr("친구를 초대하면 여기에 팀이 보여요."))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("foundation-home-empty")
+        ServerHead(word: poster("친구초대"), title: tr("아직 팀이 없어요"), detail: tr("친구를 초대하면 여기에 팀이 보여요."), height: 150)
+            .padding(.vertical, 20)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("foundation-home-empty")
     }
 
     private var addTeamCard: some View {
         NavigationLink {
             ServerInviteCreateView(store: store)
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "plus")
-                    .font(.body.weight(.bold))
-                    .frame(width: 44, height: 44)
-                    .background(Color.primary.opacity(0.07), in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(tr("새 팀 만들기")).font(.headline)
-                    Text(tr("다른 친구와도 팀을 할 수 있어요. 팀은 \(store.teamLimit)개까지예요."))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12),
-                                  style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
-            }
+            TextTile(title: tr("새 팀 만들기"), detail: tr("다른 친구와도 팀을 할 수 있어요. 팀은 \(store.teamLimit)개까지예요."), symbol: "plus")
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
+        .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
         .accessibilityIdentifier("foundation-home-new-team")
     }
 }
@@ -611,101 +546,67 @@ extension ServerTeamsTab {
     /// list (S3-D). Interest/After entry lives on the
     /// Meeting screen; the inbox bell routes every kind.
     private var relationshipCard: some View {
-        VStack(spacing: 0) {
+        HStack(alignment: .top, spacing: VibePageMetrics.gap) {
             NavigationLink {
                 FriendshipListEntryView(home: store)
             } label: {
-                entryRow(symbol: "person.2",
-                         title: tr("친구"),
-                         subtitle: tr("애프터로 이어진 친구와 대화해요."))
+                entryTile(bigLabel("친구"), title: tr("친구"),
+                          subtitle: tr("애프터로 이어진 친구와 대화해요."))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
             .accessibilityIdentifier("foundation-home-friendship")
-            Divider()
             NavigationLink {
                 ServerGroupListView(flow: store.groupFlow, home: store)
             } label: {
-                entryRow(symbol: "person.3",
-                         title: tr("우리 그룹"),
-                         subtitle: tr("미팅 뒤 네 명의 그룹 유지와 다시 만나기를 정해요."))
+                entryTile(bigLabel("그룹"), title: tr("우리 그룹"),
+                          subtitle: tr("미팅 뒤 네 명의 그룹 유지와 다시 만나기를 정해요."))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
             .accessibilityIdentifier("foundation-home-group")
         }
-        .padding(.horizontal, 16)
-        .background(Color.primary.opacity(0.05),
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func entryRow(symbol: String, title: String,
-                          subtitle: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.body.weight(.semibold))
-                .frame(width: 44, height: 44)
-                .background(Color.primary.opacity(0.07), in: Circle())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                Text(subtitle)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-            }
+    private func entryTile(_ word: String, title: String,
+                           subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            FitWord(word: word, limit: 7).frame(height: 62)
+            Text(subtitle)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.vibeSoft)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
         }
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
-        .foregroundStyle(.primary)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .serverTile()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title + ", " + subtitle)
     }
 }
 
 private struct ServerTeamRow: View {
     let team: FormationMyTeam
-    let me: UIImage?
+    let plans: PlanFlowStore.Section<TeamPlanList>
     let partnerPhoto: UIImage?
 
-    private var title: String {
-        if let nickname = team.partnerSummary.nickname, !nickname.isEmpty {
-            return tr("\(nickname) 님과의 팀")
-        }
-        return tr("내 팀")
-    }
+    private var nickname: String { team.partnerSummary.nickname ?? "" }
+    private var title: String { nickname.isEmpty ? tr("내 팀") : tr("\(nickname) 님과의 팀") }
+
 
     private var status: (text: String, needsMe: Bool) {
-        switch team.conditionState {
-        case .none: (tr("약속 조건을 정해 주세요"), true)
-        case .awaitingPeer: (tr("조건 승인을 기다리고 있어요"), false)
-        case .approved: (tr("약속 조건이 정해졌어요"), false)
-        case .rejected: (tr("약속 조건을 다시 정해 주세요"), true)
-        case .unknown: (tr("팀이 이어졌어요"), false)
-        }
+        if plans.failure != nil { return (tr("약속을 불러오지 못했어요. 팀에서 다시 확인해 주세요."), false) }
+        guard let list = plans.value else { return (tr("약속을 확인하고 있어요."), false) }
+        let current = list.plans.filter { $0.status != .closed }
+        let published = current.filter { $0.status == .published }.count
+        if current.isEmpty { return (tr("새 약속을 만들어 보세요."), true) }
+        return (tr("약속 \(current.count)개 · 공개 중 \(published)개"), false)
     }
 
     var body: some View {
-            HStack(spacing: 14) {
-                FacePair(size: 56) { TeamFace(photo: me, size: $0) } front: { size in
-                    TeamFace(photo: partnerPhoto, size: size)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline).lineLimit(1)
-                    Text(status.text)
-                        .font(.subheadline.weight(status.needsMe ? .semibold : .regular))
-                        .foregroundStyle(status.needsMe ? AnyShapeStyle(ReelBrand.accent)
-                                         : AnyShapeStyle(.secondary))
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .foregroundStyle(.primary)
-        .background(Color.primary.opacity(0.05),
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .accessibilityElement(children: .combine)
+        ServerCard(word: nickname.isEmpty ? poster("우리팀") : nickname.withFriend, title: title, detail: status.text, isLit: status.needsMe) {
+            TeamFace(photo: partnerPhoto, size: 52)
+        }
     }
 }
 
@@ -714,23 +615,13 @@ private struct ServerWaitingRow: View {
     let acceptance: FormationWaitingAcceptance
 
     var body: some View {
-        HStack(spacing: 14) {
+        ServerCard(word: poster("초대"), title: title, detail: tr("선택을 기다리고 있어요"), isWaiting: true) {
             TeamFace(photo: store.flow.photo(for: acceptance.counterpartyProfileSummary)
-                .flatMap(UIImage.init(data:)), size: 56)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline).lineLimit(1)
-                Text(status).font(.subheadline).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
+                .flatMap(UIImage.init(data:)), size: 52)
         }
-        .padding(16)
-        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .foregroundStyle(.primary)
-        .background(Color.primary.opacity(0.05),
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 
+    // The server projection contains live waits only.
     private var title: String {
         if let nickname = acceptance.counterpartyProfileSummary.nickname,
            !nickname.isEmpty {
@@ -738,47 +629,16 @@ private struct ServerWaitingRow: View {
         }
         return tr("받은 초대")
     }
-
-    // The server projection contains live waits only.
-    private var status: String { tr("선택을 기다리고 있어요") }
 }
 
 private struct ServerBatchRow: View {
     let batch: FormationInviteBatch
 
-    private var status: String {
-        if batch.waitingAcceptancesCount > 0 {
-            return tr("수락한 친구가 있어요. 팀원을 골라 주세요")
-        }
-        return tr("친구 답장을 기다리고 있어요")
-    }
-
     var body: some View {
-            HStack(spacing: 14) {
-                FacePair(size: 56) { TeamFace(photo: nil, size: $0) } front: { size in
-                    Image(systemName: "questionmark")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.tertiary)
-                        .frame(width: size, height: size)
-                        .background(Color.primary.opacity(0.08), in: Circle())
-                        .accessibilityHidden(true)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(tr("보낸 초대")).font(.headline).lineLimit(1)
-                    Text(status)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .foregroundStyle(.primary)
-        .background(Color.primary.opacity(0.05),
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .accessibilityElement(children: .combine)
+        let hasAnswer = batch.waitingAcceptancesCount > 0
+        ServerCard(word: hasAnswer ? poster("골라줘요") : poster("아직은"), title: tr("보낸 초대"),
+                   detail: hasAnswer ? tr("수락한 친구가 있어요. 팀원을 골라 주세요") : tr("친구 답장을 기다리고 있어요"),
+                   isLit: hasAnswer, isWaiting: !hasAnswer)
     }
 }
 
@@ -792,6 +652,8 @@ struct ServerInboxView: View {
     @Bindable var store: FormationHomeStore
     let myPhoto: UIImage?
     let restrictedSafety: RestrictedSafetyView?
+    /// 제한 계정의 첫 탭 안에 놓였는지
+    private let isTab: Bool
     @State private var destination: InboxEvent?
     @State private var notice: String?
 
@@ -799,12 +661,14 @@ struct ServerInboxView: View {
         self.store = store
         self.myPhoto = myPhoto
         restrictedSafety = nil
+        isTab = false
     }
 
     init(store: FormationHomeStore, safetyStore: RestrictedSafetyStore?,
          onWithdraw: @escaping () -> Void, onSignOut: @escaping () -> Void) {
         self.store = store
         myPhoto = nil
+        isTab = true
         restrictedSafety = safetyStore.map {
             RestrictedSafetyView(store: $0, accountState: "restricted",
                                  onWithdraw: onWithdraw, onSignOut: onSignOut)
@@ -831,7 +695,7 @@ struct ServerInboxView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
             }
-            InboxView(service: store.inboxService, onSelect: { event in
+            InboxView(service: store.inboxService, title: isTab ? tr("기존 약속") : tr("알림"), note: isTab ? tr("기존 약속의 결제, 환불, 신고 소식이 여기에 모여요.") : nil, onSelect: { event in
                 if canNavigate(to: event.destinationKind) {
                     notice = nil
                     destination = event
@@ -844,6 +708,7 @@ struct ServerInboxView: View {
                 store.noteInboxRead(eventId: event.eventId)
             })
         }
+        .modifier(ServerGround(tone: store.isRestrictedExisting ? .calm : .navy))
         .navigationDestination(item: $destination) { event in
             switch event.destinationKind {
             case .team:
@@ -880,7 +745,7 @@ struct ServerInboxView: View {
                     ServerSafetyListsView(store: store)
                 }
             case .unknown:
-                ContentUnavailableView(tr("더 이상 이용할 수 없어요"),
+                ServerNotice(tr("더 이상 이용할 수 없어요"),
                                        systemImage: "bell.slash")
             }
         }
@@ -909,21 +774,26 @@ private struct ServerMeTab: View {
     var body: some View {
         NavigationStack {
             List {
+                Group {
                 Section {
-                    HStack(spacing: 14) {
-                        TeamFace(photo: myPhoto, size: 60)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(profile?.nickname ?? tr("나"))
-                                .font(.title3.weight(.bold))
-                                .foregroundStyle(.primary)
-                            if let region = profile?.region {
-                                Text(region).font(.subheadline).foregroundStyle(.secondary)
+                    HStack(spacing: VibePageMetrics.gap) {
+                        if myPhoto != nil { VibePhoto(image: myPhoto).frame(width: 112) }
+                        VibeTile {
+                            VStack(alignment: .leading, spacing: 9) {
+                                FitWord(word: (profile?.nickname ?? tr("나")).posterName, limit: 6)
+                                if let region = profile?.region {
+                                    Text(region).font(.subheadline.weight(.semibold))
+                                }
                             }
+                            .padding(18)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        Spacer(minLength: 0)
                     }
-                    .padding(.vertical, 4)
-                    .accessibilityElement(children: .combine)
+                    .frame(height: 140)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel([profile?.nickname ?? tr("나"), profile?.region].compactMap { $0 }.joined(separator: ", "))
                     if !store.isRestrictedExisting {
                         Button(tr("프로필 수정")) { onEditProfile() }
                             .foregroundStyle(.primary)
@@ -935,25 +805,29 @@ private struct ServerMeTab: View {
                     Toggle(tr("미팅 상대에게 프로필 사진 공개"),
                            isOn: Binding(get: { profile?.candidatePhotoDisclosure ?? false },
                                          set: onToggleDisclosure))
-                        .tint(ReelBrand.accent)
+                        .serverTint()
                         .accessibilityIdentifier("foundation-me-disclosure")
                     if hasUnconfirmedDisclosure {
                         Text(tr("이전 공개 설정의 결과를 확인하지 못했어요. 먼저 확인해 주세요."))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.vibeSoft)
                         Button(tr("이전 공개 설정 확인")) { onConfirmDisclosure() }
                     }
                     if profile?.candidatePhotoDisclosure == false {
                         Text(tr("꺼져 있으면 상대 팀 탐색과 미팅 신청을 할 수 없어요. 팀원과 초대 관계에서는 그대로 보여요."))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.vibeSoft)
                     }
-                    Text(capability?.matchingEligible == true
-                         ? tr("서버 매칭 자격을 갖췄어요")
-                         : tr("본인인증과 얼굴 확인을 마치면 매칭할 수 있어요"))
+                    Text(capability?.matchingGuidance ?? tr("매칭 자격을 확인해 주세요."))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.vibeSoft)
                 }
+                }
+
+                Section(tr("알림·지원")) {
+                    Text(tr("알림 미리보기 설정과 고객지원은 아직 이용할 수 없어요."))
+                        .font(.footnote)
+                        .foregroundStyle(.vibeSoft)
                 }
 
                 Section(tr("안전")) {
@@ -980,12 +854,16 @@ private struct ServerMeTab: View {
                     Button(tr("로그아웃")) { asksSignOut = true }
                         .foregroundStyle(.primary)
                         .accessibilityIdentifier("foundation-me-logout")
-                    Button(tr("탈퇴 요청"), role: .destructive) { asksWithdraw = true }
+                    // 색 바탕에서는 시스템의 빨간 글자가 읽히지 않는다. 되묻는 창에서 빨갛게 나온다.
+                    Button(tr("탈퇴 요청")) { asksWithdraw = true }
+                        .foregroundStyle(.primary)
                 }
+                }
+                .listRowBackground(Tone.navy.row)
+                .listRowSeparatorTint(.white.opacity(0.16))
             }
             .navigationTitle(tr("나"))
-            .scrollContentBackground(.hidden)
-            .background(ReelBrand.background.ignoresSafeArea())
+            .modifier(ServerGround(tone: .navy))
             .confirmationDialog(tr("로그아웃할까요?"), isPresented: $asksSignOut,
                                 titleVisibility: .visible) {
                 Button(tr("로그아웃"), role: .destructive) { onSignOut() }

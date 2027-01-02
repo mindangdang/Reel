@@ -21,65 +21,50 @@ enum ChatTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    /// 보낸 말풍선의 윗색과 아랫색.
-    /// 기본은 앱의 다른 화면과 같은 iOS 파랑 하나다(2026-12-22 사용자: "색은 ios 블루 컬러를 기본으로 사용해줘").
-    /// 시스템 색이라 어두운 화면과 "대비 증가" 설정에 맞춰 스스로 바뀐다.
-    /// 나머지 테마는 흰 글자가 애플 기준(작은 글자 4.5:1)을 넘게, 흰색과의 명암비가 4.6 이상인 색만 쓴다.
-    /// 처음 고른 색은 가장 옅은 쪽이 3.5~4.3이라(독립 리뷰, 2026-12-22) 색조·채도는 두고 밝기만 조금 낮췄다.
-    var colors: [Color] {
+    /// 테마 창의 칸을 채우는 큰 글자
+    var word: String {
         switch self {
-        case .reel: [ReelBrand.accent, ReelBrand.accent]
-        case .dusk: [Self.rgb(0xDA3718), Self.rgb(0xD6336C)]
-        case .ocean: [Self.rgb(0x0C7BB8), Self.rgb(0x1C4FD8)]
-        case .forest: [Self.rgb(0x1C845D), Self.rgb(0x0E6B73)]
-        case .berry: [Self.rgb(0xA543E7), Self.rgb(0xD52F81)]
-        case .mono: [Self.dynamic(0x6B6B70, dark: 0x636366), Self.dynamic(0x1F1F22, dark: 0x3A3A3C)]
+        case .reel: bigLabel("기본")
+        case .dusk: bigLabel("노을")
+        case .ocean: bigLabel("바다")
+        case .forest: bigLabel("숲")
+        case .berry: bigLabel("베리")
+        case .mono: bigLabel("흑백")
         }
     }
+
+    /// 방 전체가 물드는 색 한 벌 (2026-12-31 새 느낌). 바탕·받은 말풍선·떠 있는 단추·보낸 말풍선이 모두 여기서 나온다.
+    /// 바탕은 모두 흰 글씨가 읽히는 밝기라, 테마를 바꿔도 글이 그대로 읽힌다.
+    var tone: Tone {
+        switch self {
+        case .reel: .blue
+        case .dusk: .orange
+        case .ocean: .teal
+        case .forest: .green
+        case .berry: .violet
+        case .mono: .gray
+        }
+    }
+
+    /// 보낸 말풍선의 윗색과 아랫색
+    var colors: [Color] { [tone.ink, tone.ink] }
 
     var gradient: LinearGradient { LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom) }
 
-    /// 강조 글자와 작은 표시(알림 점, 아이콘)의 색. 기본은 iOS 파랑이다. 나머지는 작은 글자에도 쓰여서, 이 테마의 바탕과 명암비가 4.5 이상이 되게
-    /// 밝은 화면은 조금 짙은 색, 어두운 화면은 조금 밝은 색을 따로 둔다.
-    var accent: Color {
-        switch self {
-        case .reel: ReelBrand.accent
-        case .dusk: Self.dynamic(0xD23517, dark: 0xEA5A3F)
-        case .ocean: Self.dynamic(0x0C76B1, dark: 0x0E8FD6)
-        case .forest: Self.dynamic(0x1B7F5A, dark: 0x1F9468)
-        case .berry: Self.dynamic(0x9F37E5, dark: 0xAE55E9)
-        // `.primary`로 두면 유리 위의 작은 점이 흐린 회색으로 옅어진다(2026-12-22 시뮬레이터에서 확인).
-        case .mono: Self.dynamic(0x1C1C1E, dark: 0xF2F2F7)
-        }
-    }
+    /// 강조 글자와 작은 표시(알림 점, 아이콘)의 색
+    var accent: Color { tone.ink }
 
-    /// 흰 글자를 얹는 색 유리 단추의 색. 흑백 테마는 어두운 화면에서도 흰 글자가 읽히게 짙은 회색이다.
-    var tint: Color { self == .mono ? Self.dynamic(0x2C2C2E, dark: 0x48484A) : colors[0] }
+    /// 색 단추의 색
+    var tint: Color { tone.ink }
 
-    /// 대화 바탕. 기본은 앱 바탕 그대로이고, 나머지는 테마 색을 아주 옅게 깐다.
-    var background: Color {
-        switch self {
-        case .reel: ReelBrand.background
-        case .dusk: Self.dynamic(0xFFF6F2, dark: 0x1C1210)
-        case .ocean: Self.dynamic(0xF2F8FD, dark: 0x0B1520)
-        case .forest: Self.dynamic(0xF1F8F4, dark: 0x0B1712)
-        case .berry: Self.dynamic(0xFBF3FA, dark: 0x1A101A)
-        case .mono: Self.dynamic(0xF4F4F5, dark: 0x000000)
-        }
-    }
+    /// 보낸 말풍선과 색 단추 위의 글자색
+    var onColor: Color { tone.deep }
+
+    /// 대화 바탕
+    var background: Color { tone.ground }
 
     /// 보낸 말풍선 그러데이션이 걸치는 좌표 공간(방 화면)의 이름
     static let space = "reel-chat-room"
-
-    private static func rgb(_ hex: UInt32) -> Color { Color(uiColor: color(hex)) }
-
-    private static func dynamic(_ light: UInt32, dark: UInt32) -> Color {
-        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? color(dark) : color(light) })
-    }
-
-    private static func color(_ hex: UInt32) -> UIColor {
-        UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-    }
 }
 
 extension ChatTheme {
@@ -116,7 +101,7 @@ extension Color {
     static let chatInk = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .white : UIColor(red: 12 / 255, green: 15 / 255, blue: 20 / 255, alpha: 1) })
     /// 시각, 이름 아래의 작은 글, 입력칸의 안내 글
     static let chatQuiet = Color(uiColor: UIColor {
-        $0.userInterfaceStyle == .dark ? UIColor(red: 168 / 255, green: 171 / 255, blue: 176 / 255, alpha: 1) : UIColor(red: 105 / 255, green: 110 / 255, blue: 118 / 255, alpha: 1)
+        $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.78) : UIColor(red: 105 / 255, green: 110 / 255, blue: 118 / 255, alpha: 1)
     })
 }
 
@@ -162,20 +147,12 @@ struct BubbleSkin: ViewModifier {
     let theme: ChatTheme
     /// 방 화면의 크기. 없으면 그러데이션이 말풍선 안에서만 진다.
     var area: CGSize?
-    @Environment(\.colorScheme) private var scheme
-
-    /// 받은 말의 색. 흰 바탕에서 (239, 241, 245)가 되는 옅은 푸른 회색이다(사용자가 보낸 인스타그램 DM 화면에서 잰 색).
-    /// 비치는 색이라 테마 바탕 위에서는 그 바탕에 맞게 물든다. 어두운 화면에서는 검은 바탕과 갈리게 조금 밝힌다(0.08이면 가장자리가 거의 안 보였다).
-    static func received(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? .white.opacity(0.15) : Color(red: 95 / 255, green: 115 / 255, blue: 155 / 255).opacity(0.1)
-    }
-
     func body(content: Content) -> some View {
         content
-            .foregroundStyle(isMine ? .white : Color.chatInk)
+            .foregroundStyle(isMine ? theme.onColor : Color.chatInk)
             .background(alignment: .topLeading) {
                 if !isMine {
-                    Self.received(scheme)
+                    theme.tone.well
                 } else if theme.colors[0] == theme.colors[1] {
                     theme.colors[0]
                 } else if let area {
@@ -210,88 +187,79 @@ private struct ScreenGradient: View {
 
 // MARK: - 테마 고르기
 
-/// 채팅 테마 고르기 (방 정보 → 테마). 누르는 즉시 바뀌고, 위의 미리보기와 시트 뒤의 방이 함께 바뀐다.
+/// 채팅 테마 고르기. 색마다 칸 하나이고 이름이 칸을 채운다. 고른 칸은 밝아지면서 고무판처럼 넓어지고 나머지가 자리를 내준다.
+/// 누르는 즉시 시트 뒤의 방이 바뀌어서 미리보기는 따로 두지 않는다
+/// (2027-01-01 사용자: 말풍선 미리보기와 동그라미 여섯 개를 두고 "테마 고르는 창이 너무 못생김").
 struct ChatThemePicker: View {
     @Binding var theme: ChatTheme
     /// 스크롤하지 않고 다 보이는 데 필요한 높이(위의 제목 막대 포함). 시트가 높이를 맞추는 데 쓴다.
     var onHeight: (CGFloat) -> Void = { _ in }
+    @Environment(\.accessibilityReduceMotion) private var calm
     @State private var bar: CGFloat = 0
     @State private var content: CGFloat = 0
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 28) {
-                ChatThemePreview(theme: theme)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 20) {
-                    ForEach(ChatTheme.allCases) { item in swatch(item) }
-                }
+            VStack(spacing: 14) {
+                tiles.frame(height: 350)
                 Text(tr("테마는 이 휴대폰에서만 바뀌어요."))
                     .font(.footnote)
                     .foregroundStyle(Color.chatQuiet)
                     .multilineTextAlignment(.center)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
+            .padding(.horizontal, VibePageMetrics.edge)
+            .padding(.vertical, 10)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { new in
                 content = new
                 onHeight(bar + content)
             }
         }
+        .scrollBounceBehavior(.basedOnSize)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { new in
             bar = new
             onHeight(bar + content)
         }
+        .modifier(VibeList())
         .navigationTitle(tr("테마"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func swatch(_ item: ChatTheme) -> some View {
-        let isOn = item == theme
+    /// 두 칸씩 세 줄
+    private var tiles: some View {
+        GeometryReader { proxy in
+            let all = ChatTheme.allCases, chosen = all.firstIndex(of: theme) ?? 0, gap = VibePageMetrics.gap
+            let rows = Letters.frames(count: (all.count + 1) / 2, weights: (0..<(all.count + 1) / 2).map { $0 == chosen / 2 ? 1.45 : 1 }, axis: .vertical, size: proxy.size, gap: gap)
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(all.enumerated()), id: \.element) { index, item in
+                    let row = rows[index / 2]
+                    let places = Letters.frames(count: 2, weights: (0..<2).map { index / 2 == chosen / 2 && $0 == chosen % 2 ? 1.6 : 1 }, axis: .horizontal, size: row.size, gap: gap)
+                    tile(item)
+                        .frame(width: places[index % 2].width, height: row.height)
+                        .offset(x: places[index % 2].minX, y: row.minY)
+                }
+            }
+        }
+    }
+
+    private func tile(_ item: ChatTheme) -> some View {
+        let isOn = item == theme, shape = RoundedRectangle(cornerRadius: VibePageMetrics.corner, style: .continuous)
         return Button {
             guard !isOn else { return }
             Haptic.select()
-            withAnimation(.smooth(duration: 0.3)) { theme = item }
+            withAnimation(calm ? .easeOut(duration: 0.25) : .timingCurve(0.45, 0, 0.15, 1, duration: 0.75)) { theme = item }
         } label: {
-            VStack(spacing: 8) {
-                Circle()
-                    .fill(item.gradient)
-                    .frame(width: 58, height: 58)
-                    .padding(4)
-                    .overlay {
-                        Circle().strokeBorder(isOn ? AnyShapeStyle(item.gradient) : AnyShapeStyle(Color.primary.opacity(0.1)), lineWidth: isOn ? 3 : 1)
-                    }
-                // 시트의 유리 뒤로 말풍선 색이 비쳐도 이름이 물들지 않게 고정된 색을 쓴다.
-                Text(item.name)
-                    .font(.footnote.weight(isOn ? .semibold : .regular))
-                    .foregroundStyle(isOn ? Color.chatInk : Color.chatQuiet)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
+            shape.fill(isOn ? item.tone.ink : item.tone.ground)
+                .overlay {
+                    FitWord(word: item.word, limit: 9, widest: 92)
+                        .environment(\.vibe, isOn ? item.tone.flipped : item.tone)
+                        .frame(maxHeight: 92)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 16)
+                }
+                .contentShape(shape)
         }
-        .buttonStyle(TapStyle(hasHaptic: false))
+        .buttonStyle(TapStyle(scale: 0.98, hasHaptic: false, bounce: 0))
         .accessibilityLabel(item.name)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
-/// 테마 미리보기: 받은 말 하나와 보낸 말 둘을 테마 바탕 위에 보여 준다.
-private struct ChatThemePreview: View {
-    let theme: ChatTheme
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        VStack(spacing: 3) {
-            ChatBubble(text: tr("이번 주 토요일 어때요?"), isMine: false, theme: theme)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 9)
-            ChatBubble(text: tr("좋아요!"), isMine: true, joinsBelow: true, theme: theme)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            ChatBubble(text: tr("저녁에 만나요"), isMine: true, joinsAbove: true, theme: theme)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .padding(18)
-        .background(theme.background, in: shape)
-        .overlay { shape.strokeBorder(Color.primary.opacity(0.08)) }
-        .accessibilityHidden(true)
     }
 }

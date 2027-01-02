@@ -105,6 +105,24 @@ final class LocalOnboardingIntegrationTests: XCTestCase {
         UserDefaults(suiteName: "reel.tests.local." + name)!
     }
 
+    func testHTTPSWithoutIdentityProviderDoesNotUseLocalAuth() throws {
+        let environment = try FoundationAPIEnvironment(
+            baseURL: XCTUnwrap(URL(string: "https://example.invalid")), publicKey: "sb_publishable_mock")
+        let controller = try ServerOnboardingController(
+            environment: environment, transport: { _ in
+                XCTFail("No requests are allowed without a configured identity provider")
+                throw FoundationAPIError.configuration
+            }, store: OnboardingMemoryStore(), defaults: domain())
+
+        controller.restore()
+        controller.signIn(email: "synthetic@example.invalid", password: "synthetic")
+        XCTAssertFalse(controller.authenticationAvailable)
+        XCTAssertEqual(controller.stage, .login)
+        XCTAssertFalse(controller.busy)
+        XCTAssertNil(controller.intent)
+        XCTAssertNil(controller.homeStore)
+    }
+
     func testJournalRetainsSameIntentAcrossInstancesAndSeparatesAccounts() throws {
         let defaults = domain(), a = UUID(), b = UUID()
         let first = LocalMutationJournal(defaults: defaults, account: a)

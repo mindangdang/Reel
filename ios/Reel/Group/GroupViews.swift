@@ -62,18 +62,19 @@ struct ServerGroupListView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .orange) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
             if let groups = section.value {
                 if section.failure != nil {
                     failureRow { Task { await flow.refreshGroups() } }
                 }
                 if groups.isEmpty {
+                    ServerHead(word: bigLabel("그룹"), height: 150)
                     formationCard {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(tr("아직 그룹이 없어요")).font(.headline)
                             Text(tr("미팅이 끝나면 네 명의 그룹을 유지할지 함께 정할 수 있어요."))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(.vibeSoft)
                         }
                     }
                 }
@@ -87,7 +88,7 @@ struct ServerGroupListView: View {
                     .accessibilityIdentifier("foundation-group-row")
                 }
             } else if section.failure != nil {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(tr("그룹을 불러오지 못했어요"),
                           systemImage: "wifi.exclamationmark")
                 } description: {
@@ -96,10 +97,10 @@ struct ServerGroupListView: View {
                     Button(tr("다시 시도")) {
                         Task { await flow.refreshGroups() }
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(ServerPill())
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 40)
                 OnboardingCaption(text: tr("그룹을 불러오고 있어요"))
             }
         }
@@ -115,33 +116,23 @@ struct ServerGroupListView: View {
     }
 }
 
+extension MeetingGroup {
+    /// 그룹의 큰 낱말: 정할 것이 있으면 고르기, 이어지면 다시, 끝나면 끝
+    var bigWord: String {
+        switch status {
+        case .retentionVoting: canVote && myVote == nil ? poster("골라줘요") : poster("아직은")
+        case .retained: poster("또만나요")
+        case .dissolved: poster("끝났어요")
+        case .formed, .unknown: bigLabel("그룹")
+        }
+    }
+}
+
 private struct GroupRow: View {
     let group: MeetingGroup
     var body: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(group.members.map(\.displayName)
-                    .joined(separator: " · "))
-                    .font(.headline).lineLimit(1)
-                Text(detail).font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            PlanStatusPill(
-                text: group.status.label,
-                emphasized: group.status == .retentionVoting
-                    || group.status == .retained)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-        }
-        .padding(16)
-        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .foregroundStyle(.primary)
-        .background(Color.primary.opacity(0.05),
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .accessibilityElement(children: .combine)
+        ServerCard(word: group.bigWord, title: group.members.map(\.displayName).dotted(), detail: detail,
+                   pill: group.status.label, isLit: group.canVote && group.myVote == nil)
     }
 
     private var detail: String {
@@ -182,12 +173,13 @@ struct ServerGroupDetailView: View {
     }
 
     var body: some View {
-        FormationScreen {
+        FormationScreen(tone: .orange) {
             if let notice { OnboardingCaption(text: notice, isWarning: true) }
             if let group = section.value {
                 if section.failure != nil {
                     failureRow { Task { await refresh() } }
                 }
+                ServerHead(word: group.bigWord, isWaiting: group.status == .retentionVoting && group.myVote != nil)
                 statusCard(group)
                 membersCard(group)
                 if group.showsReunions(flow.proposalList(groupId: groupId).value ?? [])
@@ -198,7 +190,7 @@ struct ServerGroupDetailView: View {
                     leaveCard(group)
                 }
             } else if let failure = section.failure {
-                ContentUnavailableView {
+                ServerNotice {
                     Label(failure.isDefinitiveDenial
                           ? tr("더 이상 이용할 수 없어요")
                           : tr("그룹을 불러오지 못했어요"),
@@ -209,10 +201,10 @@ struct ServerGroupDetailView: View {
                          : tr("연결을 확인하고 다시 시도해 주세요."))
                 } actions: {
                     Button(tr("다시 시도")) { Task { await refresh() } }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ServerPill())
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 40)
                 OnboardingCaption(text: tr("그룹을 불러오고 있어요"))
             }
         }
@@ -264,7 +256,7 @@ struct ServerGroupDetailView: View {
                             || group.status == .retained)
                 }
                 Text(detail(group))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.vibeSoft)
                 if group.status == .retentionVoting {
                     if let deadline = group.retentionDeadline {
                         Label(tr("\(PlanFormat.deadline(deadline))까지 투표해 주세요"),
@@ -272,7 +264,7 @@ struct ServerGroupDetailView: View {
                             .font(.footnote.weight(.semibold))
                     }
                     Text(tr("네 명 모두 유지에 동의해야 그룹이 남아요. 기한 안에 정하지 않으면 그룹이 종료돼요."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.vibeSoft)
                     voteAction(group)
                 }
             }
@@ -332,7 +324,7 @@ struct ServerGroupDetailView: View {
                 }
                 .disabled(flow.isBusy(slot))
                 .accessibilityIdentifier("foundation-group-keep")
-                WaitAction(symbol: "", title: tr("유지하지 않기")) {
+                ServerAction(title: tr("유지하지 않기")) {
                     if flow.hasUnknownOutcome(slot) {
                         Task { await vote(.decline) }
                     } else {
@@ -342,7 +334,7 @@ struct ServerGroupDetailView: View {
                 .disabled(flow.isBusy(slot))
                 .accessibilityIdentifier("foundation-group-decline-keep")
                 Text(tr("투표는 한 번만 할 수 있고 바꿀 수 없어요. 다른 멤버의 투표는 공개되지 않아요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -369,24 +361,19 @@ struct ServerGroupDetailView: View {
         formationCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("멤버")).font(.headline)
-                ForEach(group.members) { member in
-                    HStack(spacing: 12) {
-                        Image(systemName: "person.crop.circle")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(member.displayName).font(.subheadline)
-                            Text(member.ref.roleLabel)
-                                .font(.footnote).foregroundStyle(.secondary)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: VibePageMetrics.gap), count: 2), spacing: VibePageMetrics.gap) {
+                    ForEach(group.members) { member in
+                        let role = member.displayName == member.ref.roleLabel ? "" : member.ref.roleLabel
+                        VStack(alignment: .leading, spacing: 8) {
+                            FitWord(word: member.displayName.posterName, limit: 6, widest: 400).frame(height: 54)
+                            if member.left || !role.isEmpty { Text(member.left ? tr("나갔어요") : role).font(.footnote.weight(.semibold)).foregroundStyle(.vibeSoft) }
                         }
-                        Spacer(minLength: 0)
-                        if member.left {
-                            Text(tr("나갔어요"))
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
+                        .background(.vibeFaint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel([member.displayName, member.left ? tr("나갔어요") : role].filter { !$0.isEmpty }.joined(separator: ", "))
                     }
-                    .accessibilityElement(children: .combine)
                 }
             }
         }
@@ -399,7 +386,7 @@ struct ServerGroupDetailView: View {
                 Text(group.canProposeReunion
                      ? tr("네 명이 동의하고 결제를 마치면 확정돼요. 전원이 면제에 동의하면 결제 없이 확정돼요.")
                      : tr("확정된 만남과 내 방지금 기록을 확인할 수 있어요."))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.vibeSoft)
                 NavigationLink {
                     ServerReunionListView(flow: flow, group: group, home: home)
                 } label: {
@@ -409,7 +396,7 @@ struct ServerGroupDetailView: View {
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.vibeSoft)
                             .accessibilityHidden(true)
                     }
                     .contentShape(Rectangle())
@@ -429,14 +416,13 @@ struct ServerGroupDetailView: View {
                     OnboardingCaption(
                         text: tr("이전 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),
                         isWarning: true)
-                    WaitAction(symbol: "",
-                               title: tr("같은 요청으로 다시 확인")) {
+                    ServerAction(title: tr("같은 요청으로 다시 확인")) {
                         Task { await leave() }
                     }
                     .disabled(flow.isBusy(
                         GroupFlowStore.Slot.leave(group.id)))
                 } else {
-                    WaitAction(symbol: "", title: tr("그룹 나가기")) {
+                    ServerAction(title: tr("그룹 나가기")) {
                         asksLeave = true
                     }
                     .disabled(flow.isBusy(
@@ -444,7 +430,7 @@ struct ServerGroupDetailView: View {
                     .accessibilityIdentifier("foundation-group-leave")
                 }
                 Text(tr("한 명이 나가면 그룹 전체가 종료돼요."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.vibeSoft)
             }
         }
     }
@@ -499,7 +485,7 @@ struct ServerGroupResolveView: View {
             } else if let failure {
                 if failure == .unavailable
                     || failure == .invalidState {
-                    ContentUnavailableView {
+                    ServerNotice {
                         Label(tr("아직 그룹이 없어요"),
                               systemImage: "person.3")
                     } description: {
@@ -508,17 +494,17 @@ struct ServerGroupResolveView: View {
                         Button(tr("다시 시도")) {
                             Task { await resolve() }
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ServerPill())
                     }
                 } else if failure.isDefinitiveDenial {
-                    ContentUnavailableView {
+                    ServerNotice {
                         Label(tr("더 이상 이용할 수 없어요"),
                               systemImage: "person.3.slash")
                     } description: {
                         Text(failure.userMessage)
                     }
                 } else {
-                    ContentUnavailableView {
+                    ServerNotice {
                         Label(tr("그룹을 불러오지 못했어요"),
                               systemImage: "wifi.exclamationmark")
                     } description: {
@@ -527,7 +513,7 @@ struct ServerGroupResolveView: View {
                         Button(tr("다시 시도")) {
                             Task { await resolve() }
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(ServerPill())
                     }
                 }
             } else {

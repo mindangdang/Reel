@@ -1,4 +1,3 @@
-#if DEBUG
 import UIKit
 import ImageIO
 import UniformTypeIdentifiers
@@ -6,7 +5,7 @@ import UniformTypeIdentifiers
 // Redraw oriented pixels into an opaque, bounded raster. ImageIO can add
 // ancillary chunks even without input metadata, so retain only IHDR/IDAT/IEND.
 @MainActor
-enum LocalProfilePNG {
+enum ProfilePNG {
     static let maxBytes = 5 * 1024 * 1024
 
     static func encode(_ image: UIImage) throws -> Data {
@@ -65,4 +64,7 @@ enum LocalProfilePNG {
         return result
     }
 }
+
+#if DEBUG
+typealias LocalProfilePNG = ProfilePNG
 #endif

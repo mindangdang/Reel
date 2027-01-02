@@ -112,7 +112,7 @@ final class MeetingFlowStore {
     /// label/coordinate payload; after relaunch the journal
     /// digest alone guards the slot and a changed payload is
     /// refused instead of silently re-keyed.
-    private var pendingVenue: [UUID: (label: String, coordinate: CheckInCoordinate)] = [:]
+    private var pendingVenue: [UUID: (label: String, coordinate: VenueCoordinate)] = [:]
     /// Cache of the counterpart-confirmation choice of an
     /// unfinished intent, so the UI can lock the opposite
     /// choice until the intent confirms. The persistence is
@@ -484,24 +484,25 @@ final class MeetingFlowStore {
     /// The proposal captured for the first dispatch is
     /// reused on an explicit same-session retry, so the
     /// journal payload (and key) stay identical.
-    func venueProposal(applicationId: UUID, label: String,
-                       fresh: CheckInCoordinate)
-        -> (label: String, coordinate: CheckInCoordinate) {
-        if hasUnknownOutcome(Slot.venueSet(applicationId)),
-           let pending = pendingVenue[applicationId] {
-            return pending
-        }
-        return (label, fresh)
+    func pendingVenueProposal(applicationId: UUID) -> (label: String, coordinate: VenueCoordinate)? {
+        pendingVenue[applicationId]
     }
 
     @discardableResult
     func setVenue(applicationId: UUID, label: String,
-                  coordinate: CheckInCoordinate) async throws -> MeetingDetail {
+                  coordinate: VenueCoordinate) async throws -> MeetingDetail {
         let label = label.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !label.isEmpty, label.count <= 200,
               (-90...90).contains(coordinate.latitude),
               (-180...180).contains(coordinate.longitude) else {
             throw FormationFailure.validation
+        }
+        guard !isBusy(Slot.venueSet(applicationId)) else {
+            throw FormationFlowError.payloadMismatch
+        }
+        if let previous = pendingVenue[applicationId],
+           previous.label != label || previous.coordinate != coordinate {
+            throw FormationFlowError.payloadMismatch
         }
         pendingVenue[applicationId] = (label, coordinate)
         do {
@@ -957,11 +958,9 @@ final class MeetingFlowStore {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let statement = (trimmedStatement?.isEmpty == true)
             ? nil : trimmedStatement
-        // "other" needs detail (report taxonomy rule); the
-        // server only validates reason format/length.
         guard targetSlot == "a" || targetSlot == "b",
-              statement.map({ $0.count <= 2000 }) ?? true,
-              reason != .other || statement != nil else {
+              FormationReportValidation.isSubmittable(
+                  reason: reason, statement: statement ?? "") else {
             throw FormationFailure.validation
         }
         return try await run(
