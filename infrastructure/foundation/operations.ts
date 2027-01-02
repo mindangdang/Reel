@@ -22,14 +22,19 @@ export type FinanceRequest =
     | {action: ViewAction; operation: 'detail'; participantId: null; reasonCode: 'case_viewed'}
     | {action: 'settlement.review'; operation: 'review'; participantId: string;
        reasonCode: 'attendance_confirmed' | 'excusing_evidence' | 'fault_evidence'}
+    | {action: 'settlement.review'; operation: 'redetermine'; participantId: string;
+       verdict: 'attended' | 'absent_excused' | 'absent_fault';
+       grounds: 'new_evidence' | 'clear_error';
+       reasonCode: 'redetermination_new_evidence' | 'redetermination_clear_error'}
     | {action: 'settlement.review'; operation: 'acknowledge_overdue'; participantId: null;
        reasonCode: 'overdue_acknowledged'}
     | {action: 'reconciliation.resolve'; operation: 'resolve'; participantId: null;
        reasonCode: 'pg_match' | 'overdue_acknowledged'}
   );
 
-// S4-B3. Reason codes are format-checked server-side only; the
-// report/restriction taxonomy is undecided, so no enum is baked in.
+// P7 W2 (Q11-Q14/Q16, OD-A3~A6): report taxonomy, sanction reasons
+// and levels, two-person approval and appeal contracts are decided
+// and enforced server-side in .048.
 export type SafetyRequest =
   | {action: 'report.view'; operation: 'list';
      state: 'submitted' | 'under_review' | 'resolved' | 'rejected' | null;
@@ -41,17 +46,44 @@ export type SafetyRequest =
      reasonCode: 'report_assignment'}
   | {action: 'report.review'; operation: 'decide'; targetId: string;
      expectedRevision: number; idempotencyKey: string;
-     decision: 'resolved' | 'rejected'; reasonCode: string};
+     decision: 'resolved' | 'rejected'; reasonCode: string}
+  | {action: 'report.review'; operation: 'triage'; targetId: string;
+     expectedRevision: number; idempotencyKey: string;
+     urgency: 'normal' | 'urgent'; reasonCode: 'report_triaged'};
 
+export type SanctionReason = 'harassment' | 'impersonation' |
+  'safety_violation' | 'spam_abuse' | 'meeting_abuse' |
+  'service_abuse' | 'other';
+export type SanctionLevel = 'warning' | 'hours_24' | 'days_7' |
+  'days_30' | 'indefinite';
 export type AccountRequest =
   | {action: 'account.lift'; operation: 'status'; targetId: string;
      idempotencyKey: string; reasonCode: 'account_viewed'}
   | {action: 'account.restrict'; operation: 'restrict'; targetId: string;
-     relatedReportId: string | null; expiresAt: string | null;
-     idempotencyKey: string; reasonCode: string}
+     relatedReportId: string | null; level: SanctionLevel;
+     idempotencyKey: string; reasonCode: SanctionReason;
+     reasonDetail: string | null}
   | {action: 'account.lift'; operation: 'lift'; targetId: string;
      restrictionId: string; expectedRevision: number;
-     idempotencyKey: string; reasonCode: string};
+     idempotencyKey: string; reasonCode: string;
+     reasonDetail: string | null}
+  | {action: 'account.lift'; operation: 'shorten'; targetId: string;
+     restrictionId: string; expectedRevision: number;
+     newLevel: 'hours_24' | 'days_7' | 'days_30';
+     idempotencyKey: string; reasonCode: string;
+     reasonDetail: string | null}
+  | {action: 'account.appeal'; operation: 'appeal_register';
+     targetId: string; restrictionId: string; receivedAt: string;
+     identityVerified: true; groundsCode: string;
+     groundsDetail: string;
+     exceptionReasonCode: 'material_error' | 'new_evidence' | null;
+     idempotencyKey: string}
+  | {action: 'account.appeal'; operation: 'appeal_decide';
+     targetId: string; appealId: string; expectedRevision: number;
+     decision: 'upheld' | 'shortened' | 'lifted';
+     newLevel: 'hours_24' | 'days_7' | 'days_30' | null;
+     idempotencyKey: string; reasonCode: string;
+     reasonDetail: string | null};
 
 export type WorkerStatusRequest = {
   action: 'worker.backlog';
@@ -149,7 +181,7 @@ export async function financeOperation(config: OperatorTransport, token: string,
   if (request.operation === 'list' && Array.isArray(result?.items)) return result;
   if (request.operation === 'detail' && result?.targetId === request.targetId &&
       result.revision === request.expectedRevision) return result;
-  if (['review', 'resolve', 'acknowledge_overdue'].includes(request.operation) &&
+  if (['review', 'redetermine', 'resolve', 'acknowledge_overdue'].includes(request.operation) &&
       ['proposed', 'applied'].includes(result?.result) && Number.isSafeInteger(result.revision)) {
     return {result: result.result, revision: result.revision};
   }
@@ -161,7 +193,7 @@ export async function safetyOperation(config: OperatorTransport, token: string, 
   if (request.operation === 'list' && Array.isArray(result?.items)) return result;
   if (request.operation === 'detail' && result?.targetId === request.targetId &&
       result.revision === request.expectedRevision) return result;
-  if (['assign', 'decide'].includes(request.operation) &&
+  if (['assign', 'decide', 'triage'].includes(request.operation) &&
       result?.result === 'applied' && Number.isSafeInteger(result.revision)) {
     return {result: result.result, revision: result.revision};
   }
@@ -172,13 +204,15 @@ export async function accountOperation(config: OperatorTransport, token: string,
   const result = await authorizedRpc(config, token, 'ops_account', request);
   if (request.operation === 'status' && result?.targetId === request.targetId &&
       typeof result.accountState === 'string') return result;
-  if (['restrict', 'lift'].includes(request.operation) &&
-      result?.result === 'applied' && Number.isSafeInteger(result.revision)) {
-    // A replay returns the audit receipt only, without the restriction
-    // projection; callers re-read status when they need it.
-    return result.restriction
-      ? {result: result.result, revision: result.revision, restriction: result.restriction}
-      : {result: result.result, revision: result.revision};
+  if (['restrict', 'lift', 'shorten', 'appeal_register',
+       'appeal_decide'].includes(request.operation) &&
+      ['applied', 'proposed'].includes(result?.result) &&
+      Number.isSafeInteger(result.revision)) {
+    // A replay returns the audit receipt only, without the domain
+    // projection; callers re-read status when they need it. A
+    // 'proposed' result awaits a second account_admin confirmation
+    // repeating the exact proposed terms (Q13/OD-A5).
+    return result;
   }
   throw new Error('OPERATOR_CHANGE_FAILED');
 }

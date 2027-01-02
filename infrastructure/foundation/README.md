@@ -251,6 +251,16 @@ upgrade-sprint4-b3`는 .040의 기존 신고 행 보존과 기본 비활성 권�
 - **OD-A12 차단 시 Friendship 종료 (모든 진입점)** — `safety_block`(팀원/프로필 진입점), `friendship_block`, `meeting_block_counterpart` 모두 동일한 정책을 적용한다. 차단 행 삽입 자체에 `formation_block_relationship_cascade` 트리거로 cascade를 걸어 진입점이 늘어도 누락되지 않으며, .047 이전에 `safety_block`으로 차단됐으나 Friendship이 살아 있던 쌍은 migration backfill로 종료한다. 종료 시 개인 채팅 접근·송수신이 차단되고 연락처 동의 행이 제거되며 `ended_reason='blocked'`가 기록된다. 차단 해제 후 Friendship·채팅·동의는 자동 복원되지 않는다. 기존 확정 Meeting과 결제·환불 의무는 차단과 독립적으로 유지된다.
 
 **PR #156 반영 계약** — 연락처 교환 카드·동의 버튼·관련 카피 제거, 회원 검색/소셜 ID 입력 UI 제거(서버 표면 없음), 호감 철회/재표시를 애프터 상태와 독립적으로 노출(철회 시 미확정 애프터 종료·accepted Friendship 유지 안내), 제한 계정 탭에 내 계획 pause/close 출구 제공. DTO `contactExchange` 키 제거는 클라이언트 제거 이후 순서로 진행한다.
+## P7 W2 운영 정책 (.048, 병합 전)
+
+2027-01-01 Owner 확정 OD-A3~A6·A11과 Q16·Q25를 forward migration `.048`로 구현한다(브랜치 `p7/w2-operating-policy`, 병합 전이며 검증은 최신 head CI 기준). 기존 운영자 API(B1~B4)·감사·금융 원장·lifecycle Worker를 재사용하고, 운영자 권한은 시드·활성화하지 않으며 실 PG·피해자 지급·데이터 삭제는 포함하지 않는다. 기존 병합 migration은 수정하지 않는다.
+
+- **신고·제재 taxonomy(Q11/OD-A3, Q12/OD-A4)** — 신고는 rude/fake/unsafe/spam/other(other 상세 필수), 제재 사유는 harassment/impersonation/safety_violation/spam_abuse/meeting_abuse/service_abuse/other(other 상세 필수)다. 제재 수준은 경고·24시간·7일·30일·무기한이며 기간제 상한은 30일이다. 신고만으로, 또는 신고 횟수만으로 자동 제재하지 않는다.
+- **역할 행렬(Q13/OD-A5)** — `safety_reviewer`가 신고를 심사하고, `account_admin` 1인이 경고·기간제 제한을, 서로 다른 `account_admin` 2인이 무기한 제한과 수동 해제·단축을 집행한다. 만료 자동 해제는 Worker가 수행하고, 이의제기 심사는 사건 심사자·집행자와 독립적이다. 권한 행은 시드하지 않아 활성화는 별도 Owner Decision이다.
+- **신고 SLA(Q14/OD-A6)** — 접수 즉시, 긴급 24시간·일반 72시간 이내 최초 검토, 최종 7일 목표를 주말·공휴일 포함 경과 시간으로 계산한다. 긴급도는 운영자 triage이며 최초 검토는 담당 지정·상세 열람 중 먼저 발생한 시점이다. 초과는 경보·감사 상태일 뿐 자동 승인·기각·해제를 하지 않는다. W3 소비 계약은 `safety_report_sla()`와 backlog `reportReview`의 `overdue`/`firstReviewOverdue`/`finalOverdue`/`urgentWaiting`이며, B4 절의 신고 심사 `overdue=null` 서술을 대체한다.
+- **이의제기·재판정(Q16, Q25)** — 제한 이의제기는 고객지원 접수, 통지 후 30일(중대한 오류·새 증거 예외), 7일 심사 목표, 독립 심사, 유지·단축·해제, 자동 해제 없음이며 단축·해제 실행도 2인 확인을 거친다. backlog `restrictionAppeal` 영역이 대기·초과를 제공한다. 귀책 재판정은 최대 1회, 새 증거·명백한 오류만, 전 방향 2인 확인이며 완료된 금전 이동을 직접 변경하지 않는다. 환불 완료 후 귀책 전환은 `redetermination_clawback` 대사 케이스로 처리한다.
+- **결제 실패 안내(Q26/OD-A11)** — 실패 코드 6종(provider_declined/insufficient_funds/payment_expired/authentication_failed/provider_unavailable/unknown_failure)에 고정 한국어 안내를 붙인다. 결과 불명은 별개 상태로 재결제를 유도하거나 신규 결제를 생성하지 않고, 공급자 원본 오류는 노출하지 않으며 일반·재만남 DTO를 정합하게 유지한다.
+
 
 ## Reservation worker
 
@@ -411,4 +421,5 @@ credit ledger, physical deletion and remote environment shutdown; no policy
 numbers chosen. Gate 2/3 not GO; the legacy Phase 2B packages B3 DRAFT,
 B4 FREEZE_PENDING, B5 PARTIAL remain (not Sprint 4 S4-B3/S4-B4, which are
 merged). Current status: docs/migration/06_EXECUTION_ROADMAP.md §2.2
-(main `96afe96`, migrations `.001`~`.046`).
+(main `4588482`, migrations `.001`~`.047`; P7 W2 `.048` implemented
+on branch `p7/w2-operating-policy`, not yet merged).

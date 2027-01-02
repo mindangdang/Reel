@@ -664,8 +664,8 @@ struct ServerReunionDetailView: View {
     /// shows no payment UI and no paid count; a created or
     /// processing intent is in-progress, never paid; an
     /// unknown intent blocks a new attempt; a failed intent
-    /// retries with generic copy only (no failureCode is
-    /// projected).
+    /// retries showing the server failureGuidance (.048),
+    /// falling back to generic copy when none is projected.
     private func paymentCard(_ proposal: ReunionProposal) -> some View {
         let section = flow.payment(proposalId: proposalId)
         return formationCard {
@@ -823,7 +823,8 @@ struct ServerReunionDetailView: View {
                   !flow.hasUnknownOutcome(slot) {
             if payment.paymentFailed {
                 OnboardingCaption(
-                    text: tr("결제가 실패했어요. 기한 안에 다시 시도할 수 있어요."),
+                    text: payment.paymentFailureGuidance
+                        ?? tr("결제가 실패했어요. 기한 안에 다시 시도할 수 있어요."),
                     isWarning: true)
             }
             OnboardingPrimaryButton(

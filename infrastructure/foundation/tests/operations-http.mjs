@@ -404,7 +404,12 @@ try {
   assert.equal(lateAck.result, 'applied');
   const lateAcked = await readCase(first, lateCaseId, lateAck.revision);
   assert.equal(lateAcked.status, 'closed');
-  assert.deepEqual(lateAcked.actions, []);
+  // P7 W2 (.048) Q25: every participant holds exactly one operator
+  // verdict, so the closed case offers the one-time re-determination
+  // instead of no action. The initial-review flow above is unchanged.
+  assert.deepEqual(lateAcked.actions, ['redetermine']);
+  assert.ok(lateAcked.participants.every(p => p.canRedetermine
+    && p.operatorVerdictCount === 1));
   const [lateAlertId, lateAlertRev] = revision('reconciliation_case',
     "dedupe_key='settlement-review-overdue:" + lateCaseId + "'");
   const lateAlert = await run(finance, view(financeList.action, lateAlertId, lateAlertRev));

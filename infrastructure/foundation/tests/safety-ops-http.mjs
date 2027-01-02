@@ -1,6 +1,10 @@
-// S4-B3 HTTP transport contract: real GoTrue aal2 sessions through
-// operations.ts safetyOperation/accountOperation. Synthetic data only;
-// permissions are temporary test rows removed in finally.
+// S4-B3 HTTP transport contract, adapted to the P7 W2 (.048)
+// operating policy: report taxonomy (rude/fake/unsafe/spam/other),
+// sanction level + reasonCode/reasonDetail, and two-person approval
+// for indefinite restriction and manual lift. Real GoTrue aal2
+// sessions through operations.ts safetyOperation/accountOperation.
+// Synthetic data only; permissions are temporary test rows removed
+// in finally.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHmac, randomUUID} from 'node:crypto';
@@ -97,11 +101,12 @@ sql(`insert into reel_private.operator_permission values
 try {
   const reviewer = await operator('safety_reviewer');
   const admin = await operator('account_admin');
+  const confirmer = await operator('account_admin');
   const reporter = account();
   const target = account();
   const report = randomUUID();
   sql(`insert into reel_private.safety_report(id,reporter,target,reason_code,statement)
-    values ('${report}','${reporter}','${target}','harassment','synthetic')`);
+    values ('${report}','${reporter}','${target}','rude','synthetic')`);
 
   const listBody = {action: 'report.view', operation: 'list',
     state: 'submitted', afterId: null};
@@ -136,28 +141,70 @@ try {
     decision: 'resolved', reasonCode: 'evidence_confirmed'}),
     {result: 'applied', revision: 3});
 
+  // Indefinite restriction is a two-person action (Q13/OD-A5): the
+  // first account_admin proposes, a different account_admin confirms
+  // by repeating the exact terms under a new idempotency key.
   const restrictBody = {action: 'account.restrict', operation: 'restrict',
-    targetId: target, relatedReportId: report, expiresAt: null,
-    idempotencyKey: randomUUID(), reasonCode: 'policy_violation'};
+    targetId: target, relatedReportId: report, level: 'indefinite',
+    idempotencyKey: randomUUID(), reasonCode: 'harassment',
+    reasonDetail: null};
   await assert.rejects(accountOperation(transport, reviewer.jwt, restrictBody),
     /FORBIDDEN/);
-  const restricted = await accountOperation(transport, admin.jwt, restrictBody);
-  assert.equal(restricted.restriction.state, 'active');
+  const proposed = await accountOperation(transport, admin.jwt, restrictBody);
+  assert.equal(proposed.result, 'proposed');
+  assert.equal(proposed.revision, 0);
+  assert.equal(proposed.proposal.kind, 'restrict_indefinite');
+  assert.equal(proposed.proposal.proposerId, admin.id);
+  assert.equal(proposed.proposal.reasonCode, 'harassment');
+  assert.equal(proposed.proposal.reasonDetail, null);
   assert.deepEqual(await accountOperation(transport, admin.jwt, restrictBody),
-    {result: 'applied', revision: 1});
+    {result: 'proposed', revision: 0});
+  await assert.rejects(accountOperation(transport, admin.jwt,
+    {...restrictBody, idempotencyKey: randomUUID()}), /FORBIDDEN/);
+  const confirmBody = {...restrictBody, idempotencyKey: randomUUID()};
+  const restricted = await accountOperation(transport, confirmer.jwt,
+    confirmBody);
+  assert.equal(restricted.result, 'applied');
+  assert.equal(restricted.revision, 1);
+  assert.equal(restricted.restriction.state, 'active');
+  assert.equal(restricted.restriction.level, 'indefinite');
+  assert.equal(restricted.restriction.expiresAt, null);
+  assert.equal(restricted.restriction.reasonCode, 'harassment');
+  assert.equal(restricted.restriction.restrictedById, admin.id);
+  assert.equal(restricted.restriction.confirmedById, confirmer.id);
+  assert.deepEqual(await accountOperation(transport, confirmer.jwt,
+    confirmBody), {result: 'applied', revision: 1});
   const status = await accountOperation(transport, admin.jwt, {
     action: 'account.lift', operation: 'status', targetId: target,
     idempotencyKey: randomUUID(), reasonCode: 'account_viewed'});
   assert.equal(status.accountState, 'restricted');
-  const lifted = await accountOperation(transport, admin.jwt, {
-    action: 'account.lift', operation: 'lift', targetId: target,
+  assert.equal(status.pendingProposal, null);
+  // Manual lift is likewise two-person: propose, then confirm.
+  const liftBody = {action: 'account.lift', operation: 'lift',
+    targetId: target,
     restrictionId: restricted.restriction.restrictionId,
     expectedRevision: 1, idempotencyKey: randomUUID(),
-    reasonCode: 'appeal_accepted'});
+    reasonCode: 'appeal_accepted', reasonDetail: null};
+  const liftProposed = await accountOperation(transport, admin.jwt, liftBody);
+  assert.equal(liftProposed.result, 'proposed');
+  assert.equal(liftProposed.revision, 1);
+  assert.equal(liftProposed.proposal.kind, 'lift');
+  assert.equal(liftProposed.proposal.proposerId, admin.id);
+  assert.deepEqual(await accountOperation(transport, admin.jwt, liftBody),
+    {result: 'proposed', revision: 1});
+  await assert.rejects(accountOperation(transport, admin.jwt,
+    {...liftBody, idempotencyKey: randomUUID()}), /FORBIDDEN/);
+  const liftConfirmBody = {...liftBody, idempotencyKey: randomUUID()};
+  const lifted = await accountOperation(transport, confirmer.jwt,
+    liftConfirmBody);
+  assert.equal(lifted.result, 'applied');
+  assert.equal(lifted.revision, 2);
   assert.equal(lifted.restriction.state, 'lifted');
+  assert.deepEqual(await accountOperation(transport, confirmer.jwt,
+    liftConfirmBody), {result: 'applied', revision: 2});
   assert.equal(sql(`select account_state from reel_private.user_account
     where id='${target}'`), 'normal');
-  console.log('PASS S4-B3 HTTP: aal2 proof, role isolation, review, restrict, status, lift, replay');
+  console.log('PASS S4-B3 HTTP: aal2 proof, role isolation, review, two-person indefinite restrict, status, two-person lift, replay');
 } finally {
   sql(`delete from reel_private.operator_permission
     where role_name in ('safety_reviewer','account_admin')`);
