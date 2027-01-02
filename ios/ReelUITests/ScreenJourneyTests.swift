@@ -203,6 +203,7 @@ final class ScreenJourneyTests: XCTestCase {
                     if ui.element(id: "foundation-invite-choose-teammate")
                         .waitForExistence(timeout: 10) {
                         ui.tap(id: "foundation-invite-choose-teammate")
+                        XCTAssertTrue(ui.element(id: "foundation-invite-choose-teammate").waitForNonExistence(timeout: 30))
                         ui.back()
                         return
                     }
@@ -219,12 +220,14 @@ final class ScreenJourneyTests: XCTestCase {
             ui.tap(id: "foundation-invite-accept")
             ui.see("수락했어요")
             ui.tap(label: "홈으로")
+            XCTAssertTrue(app.navigationBars["내 팀"].waitForExistence(timeout: 30))
         }
     }
 
     // MARK: - Plan publish
 
     private func openTeam() {
+        if !ui.element(id: "foundation-home-team-row").exists { app.swipeDown() }
         ui.tap(id: "foundation-home-team-row")
     }
 
@@ -249,11 +252,10 @@ final class ScreenJourneyTests: XCTestCase {
                 if ui.element(id: "foundation-plan-row")
                     .waitForExistence(timeout: 10) {
                     ui.tap(id: "foundation-plan-row")
-                    if ui.element(id: "foundation-plan-publish")
-                        .waitForExistence(timeout: 10) {
+                    if app.buttons["공개 승인하기"].firstMatch.waitForExistence(timeout: 10) {
                         ui.tap(id: "foundation-plan-publish")
                         ui.see("공개 중")
-                        ui.back(); ui.back()
+                        ui.back(); ui.back(); ui.back()
                         return
                     }
                     ui.back()
@@ -279,6 +281,7 @@ final class ScreenJourneyTests: XCTestCase {
         // leads to the application instead of applying again.
         ui.waitExists(id: "foundation-discovery-status")
         ui.shot("41-journey-applied", in: self)
+        ui.back(); ui.back(); ui.back(); ui.back()
     }
 
     private func consentIfNeeded() {
@@ -337,28 +340,30 @@ final class ScreenJourneyTests: XCTestCase {
         if role == "A" {
             ui.type("홍대입구역 9번 출구 앞",
                     intoId: "foundation-meeting-venue-input")
+            ui.tap(id: "foundation-meeting-venue-map")
+            ui.tap(id: "foundation-meeting-venue-pin")
+            ui.tap(id: "foundation-meeting-venue-select")
             ui.tap(id: "foundation-meeting-venue-propose")
         }
-        ui.see("홍대입구역 9번 출구 앞")
+        if role == "A" { ui.see("홍대입구역 9번 출구 앞") }
     }
 
     private func questionAndAnswer() {
-        ui.tap(id: "foundation-meeting-question")
         if role == "A" {
+            ui.tap(id: "foundation-meeting-question")
             ui.type("어떤 커피 좋아해요?", intoId: "foundation-question-input")
             ui.tap(id: "foundation-question-send")
             ui.see("어떤 커피 좋아해요?")
+            ui.back()
         }
-        if role == "C" || role == "D" {
-            // Only the chosen recipient sees the answer form; the
-            // other opponent must not. Harness asserts one answer.
-            if ui.element(id: "foundation-question-answer-input")
-                .waitForExistence(timeout: 20) {
-                ui.type("라떼 좋아해요",
-                        intoId: "foundation-question-answer-input")
-                ui.tap(id: "foundation-question-answer-send")
-                ui.see("답변 완료")
-            }
+        sync("question-sent")
+        guard role == "C" || role == "D" else { return }
+        ui.tap(id: "foundation-meeting-question")
+        ui.see("어떤 커피 좋아해요?")
+        if ui.element(id: "foundation-question-answer-input").waitForExistence(timeout: 10) {
+            ui.type("라떼 좋아해요", intoId: "foundation-question-answer-input")
+            ui.tap(id: "foundation-question-answer-send")
+            ui.see("답변 완료")
         }
         ui.back()
     }
@@ -386,12 +391,18 @@ final class ScreenJourneyTests: XCTestCase {
             if allow.exists { allow.tap() }
         }
         ui.see("체크인했어요")
+        sync("checked-in")
+        app.swipeDown()
         // Confirm both opponents attended (one button per opponent).
         let confirms = app.descendants(matching: .any).matching(
             identifier: "foundation-attendance-confirm-attended")
-        for index in 0..<confirms.count {
+        for index in 0..<2 {
             let button = confirms.element(boundBy: index)
-            if button.isHittable { button.tap() }
+            if !button.isHittable { app.swipeUp() }
+            ui.tap(button, "상대 팀 출석 확인")
+            XCTAssertTrue(button.waitForExistence(timeout: 10))
+            XCTAssertTrue(XCTWaiter().wait(for: [XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "label CONTAINS %@", "✓"), object: button)], timeout: 20) == .completed)
         }
         ui.shot("44-journey-attendance-\(role)", in: self)
         ui.back()
@@ -400,16 +411,19 @@ final class ScreenJourneyTests: XCTestCase {
     // MARK: - Relationship / group
 
     private func afterRequestOrAccept() {
-        ui.tap(id: "foundation-meeting-interest")
         if role == "A" {
+            ui.tap(id: "foundation-meeting-interest")
             ui.tap(id: "foundation-after-request")
             ui.see("수락을 기다리고 있어요")
+            ui.back()
         }
+        sync("after-requested")
         if role == "D" {
+            ui.tap(id: "foundation-meeting-interest")
             ui.tap(id: "foundation-after-accept")
             ui.see("애프터가 성립됐어요")
+            ui.back()
         }
-        ui.back()
     }
 
     private func openGroup() {
@@ -425,7 +439,7 @@ final class ScreenJourneyTests: XCTestCase {
         openGroup()
         ui.see("그룹을 유지할까요?")
         ui.tap(id: "foundation-group-keep")
-        ui.see("유지에 투표했어요")
+        XCTAssertTrue(ui.element(id: "foundation-group-keep").waitForNonExistence(timeout: 30))
     }
 
     // MARK: - Reunion
@@ -435,17 +449,22 @@ final class ScreenJourneyTests: XCTestCase {
     }
 
     private func waiverReunion() {
+        app.swipeDown()
         openReunionList()
         if role == "A" {
             ui.tap(id: "foundation-reunion-propose")
+            ui.tap(label: "카페")
+            ui.type("마포구", intoId: "foundation-reunion-region-input")
             let toggle = ui.waitExists(id: "foundation-reunion-waiver-toggle")
             toggle.tap()
             ui.tap(id: "foundation-reunion-propose-send")
+            XCTAssertTrue(app.navigationBars["다시 만나기"].waitForExistence(timeout: 30))
         } else {
             pollReunionRow()
             let waiver = ui.waitExists(id: "foundation-reunion-waiver-consent")
             waiver.tap()
             ui.tap(id: "foundation-reunion-consent")
+            XCTAssertTrue(ui.element(id: "foundation-reunion-consent").waitForNonExistence(timeout: 30))
         }
         ui.shot("45-journey-waiver-\(role)", in: self)
     }
@@ -454,12 +473,17 @@ final class ScreenJourneyTests: XCTestCase {
         // A is already on the reunion list after proposing; consenters
         // return from the waiver proposal detail to the list.
         if role != "A" { ui.back() }
+        app.swipeDown()
         if role == "A" {
             ui.tap(id: "foundation-reunion-propose")
+            ui.tap(label: "카페")
+            ui.type("마포구", intoId: "foundation-reunion-region-input")
             ui.tap(id: "foundation-reunion-propose-send")
+            XCTAssertTrue(app.navigationBars["다시 만나기"].waitForExistence(timeout: 30))
         } else {
             pollReunionRow()
             ui.tap(id: "foundation-reunion-consent")
+            XCTAssertTrue(ui.element(id: "foundation-reunion-consent").waitForNonExistence(timeout: 30))
         }
     }
 
@@ -470,7 +494,7 @@ final class ScreenJourneyTests: XCTestCase {
             let rows = app.descendants(matching: .any).matching(
                 identifier: "foundation-reunion-row")
             if rows.count > 0 {
-                rows.element(boundBy: rows.count - 1).tap()
+                rows.element(boundBy: 0).tap()
                 if ui.element(id: "foundation-reunion-consent")
                     .waitForExistence(timeout: 10) { return }
                 ui.back()

@@ -114,10 +114,27 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
+    func testUnknownVenueRetryPreservesSelectedPoint() async throws {
+        let store = makeStore(service: FailingMeetingService())
+        let pin = VenueCoordinate(latitude: 37.556, longitude: 126.923)
+        do {
+            try await store.setVenue(applicationId: applicationId, label: " 홍대입구역 ", coordinate: pin)
+            XCTFail("expected unknown outcome")
+        } catch let failure as FormationFailure {
+            XCTAssertEqual(failure, .unknownOutcome)
+        }
+        do {
+            try await store.setVenue(applicationId: applicationId, label: "다른 장소", coordinate: pin)
+            XCTFail("expected payload mismatch")
+        } catch FormationFlowError.payloadMismatch {}
+        let pending = try XCTUnwrap(store.pendingVenueProposal(applicationId: applicationId))
+        XCTAssertEqual(pending.label, "홍대입구역")
+        XCTAssertEqual(pending.coordinate, pin)
+    }
+
     func testDemoVenueSetThenChangeNeedsConsent() async throws {
         let store = makeStore(service: DemoMeetingService())
-        let coordinate = CheckInCoordinate(latitude: 37.5, longitude: 127.0,
-                                           accuracyMeters: 10)
+        let coordinate = VenueCoordinate(latitude: 37.5, longitude: 127.0)
         let first = try await store.setVenue(
             applicationId: applicationId, label: "홍대입구역 앞",
             coordinate: coordinate)

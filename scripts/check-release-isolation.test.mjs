@@ -97,17 +97,15 @@ const required = [
   'foundation-home-group', 'foundation-home-empty',
   'foundation-inbox-empty', 'foundation-inbox-retry',
   'foundation-me-logout', 'foundation-me-disclosure',
-  // Invite / team / condition
+  // Invite / team
   'foundation-invite-create-link', 'foundation-invite-send',
   'foundation-invite-link-input', 'foundation-invite-check-link',
   'foundation-invite-accept', 'foundation-invite-decline',
   'foundation-invite-choose-teammate',
   'foundation-team-plans', 'foundation-team-applications',
-  'foundation-team-condition', 'foundation-team-leave',
-  'foundation-condition-save', 'foundation-condition-approve',
-  'foundation-condition-reject',
+  'foundation-team-leave', 'foundation-team-profile-save',
   // Plan / discovery / application
-  'foundation-plan-create', 'foundation-plan-row',
+  'foundation-plan-create', 'foundation-plan-row', 'foundation-plan-anywhere',
   'foundation-plan-save', 'foundation-plan-publish',
   'foundation-plan-discovery', 'foundation-plan-applications',
   'foundation-discovery-card', 'foundation-discovery-apply',
@@ -117,7 +115,8 @@ const required = [
   // Meeting / question / chat / attendance
   'foundation-meeting-pay', 'foundation-meeting-refresh',
   'foundation-meeting-cancel', 'foundation-meeting-venue-input',
-  'foundation-meeting-venue-propose',
+  'foundation-meeting-venue-map', 'foundation-meeting-venue-pin',
+  'foundation-meeting-venue-select', 'foundation-meeting-venue-propose',
   'foundation-question-recipient', 'foundation-question-input',
   'foundation-question-send', 'foundation-question-answer-input',
   'foundation-question-answer-send',

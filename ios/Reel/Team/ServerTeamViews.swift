@@ -1,10 +1,6 @@
 import SwiftUI
 
-// Server-backed team detail (R2-E-1b + E1c entry points): partner
-// projection, team profile CAS edit, condition write/approve/reject,
-// block/report for the authorized Team partner, and leave. The team
-// screen never claims a match or escrow state that does not exist
-// yet (`applied` is null until R4).
+// Team profile, Plans, applications and partner safety actions.
 
 struct ServerTeamDetailView: View {
     @Bindable var store: FormationHomeStore
@@ -50,12 +46,14 @@ struct ServerTeamDetailView: View {
                     Text(tr("이 팀은 마무리됐어요."))
                 }
             } else if let team {
+                if loadFailure != nil {
+                    failureRow { Task { await load() } }
+                }
                 partnerCard(team)
                 profileCard(team)
                 // Real backend path (ServerPlanService); the mock
                 // fixture never reaches Release.
-                planCard(team)
-                conditionCard(team)
+                planCard
                 if partnerUserRef(team) != nil { safetyCard(team) }
                 leaveCard
             } else if loadFailure != nil {
@@ -160,11 +158,7 @@ struct ServerTeamDetailView: View {
         }
     }
 
-    /// Sprint 1 S1-C/E entry: Plan list (create/publish/discovery)
-    /// and received/sent applications for this team. The legacy
-    /// condition card below stays until the backend contract
-    /// supersedes it (SD-01); new journeys start from Plan.
-    @ViewBuilder private func planCard(_ team: FormationTeam) -> some View {
+    @ViewBuilder private var planCard: some View {
         formationCard {
             VStack(alignment: .leading, spacing: 6) {
                 Text(tr("약속과 미팅")).font(.headline)
@@ -188,23 +182,6 @@ struct ServerTeamDetailView: View {
 
     private func planEntryLabel(_ title: String) -> some View {
         ServerRow(title: title)
-    }
-
-    @ViewBuilder private func conditionCard(_ team: FormationTeam) -> some View {
-        formationCard {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(tr("약속 조건")).font(.headline)
-                Text(conditionStatus(team))
-                    .font(.subheadline).foregroundStyle(.vibeSoft)
-                NavigationLink {
-                    ServerConditionView(store: store, teamId: teamId,
-                                        partnerNickname: partner?.nickname)
-                } label: {
-                    ServerRow(title: tr("조건 정하기·확인하기"))
-                }
-                .accessibilityIdentifier("foundation-team-condition")
-            }
-        }
     }
 
     /// Block/report entry for the server-authorized Team partner
@@ -280,16 +257,6 @@ struct ServerTeamDetailView: View {
             return tr("\(nickname) 님과의 팀")
         }
         return tr("내 팀")
-    }
-
-    private func conditionStatus(_ team: FormationTeam) -> String {
-        switch team.teamCondition?.state {
-        case .none: tr("아직 약속 조건을 정하지 않았어요")
-        case .awaitingPeer: tr("조건 승인을 기다리고 있어요")
-        case .approved: tr("약속 조건이 정해졌어요")
-        case .rejected: tr("약속 조건을 다시 정해야 해요")
-        case .unknown: tr("상태를 확인하고 있어요")
-        }
     }
 
     private func load() async {

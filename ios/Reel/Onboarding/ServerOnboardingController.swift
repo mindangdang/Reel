@@ -1,7 +1,6 @@
-#if DEBUG
 import SwiftUI
 
-enum LocalOnboardingStage: Hashable {
+enum ServerOnboardingStage: Hashable {
     case loading, login, consent, step(OnboardingStep), demographics, review, ready, restricted, withdrawal
 
     static func from(_ intent: RegistrationIntent) -> Self {
@@ -17,16 +16,17 @@ enum LocalOnboardingStage: Hashable {
     }
 }
 
-typealias LocalMutationJournal = MutationJournal
-
 @MainActor
 @Observable
-final class LocalOnboardingController {
+final class ServerOnboardingController {
     // This is the same model used by the existing nickname, introduction and
     // interests screens, but its Demo service is intentionally not installed.
     let form = OnboardingModel(service: UnconnectedOnboardingService(), serverDriven: true)
-    private let auth: LocalAuthService
-    private let session: SessionFoundation
+    #if DEBUG
+    private let auth: LocalAuthService?
+    #endif
+    private let session: SessionFoundation?
+    var authenticationAvailable: Bool { session != nil }
     private let api: FoundationOnboardingAPI
     private let environment: FoundationAPIEnvironment
     private let transport: FoundationAPIClient.Transport?
@@ -55,7 +55,7 @@ final class LocalOnboardingController {
 
     func consumePendingInviteToken() { pendingInviteToken = nil }
 
-    private(set) var stage: LocalOnboardingStage = .loading
+    private(set) var stage: ServerOnboardingStage = .loading
     private(set) var intent: RegistrationIntent?
     private(set) var status: AccountStatus?
     private(set) var busy = false
@@ -74,9 +74,19 @@ final class LocalOnboardingController {
 
     init(environment: FoundationAPIEnvironment, transport: FoundationAPIClient.Transport? = nil,
          store: (any SessionStore)? = nil, defaults: UserDefaults = .standard) throws {
-        let auth = try LocalAuthService(environment: environment, transport: transport ?? FoundationAPIClient.defaultTransport)
-        self.auth = auth
-        self.session = SessionFoundation(auth: auth, store: store ?? KeychainSessionStore(service: "app.reel.foundation.local.55321"), clearAccountCache: {})
+        #if DEBUG
+        if environment.baseURL.scheme == "http" {
+            let local = try LocalAuthService(environment: environment, transport: transport ?? FoundationAPIClient.defaultTransport)
+            auth = local
+            session = SessionFoundation(auth: local, store: store ?? KeychainSessionStore(service: "app.reel.foundation.local.55321"), clearAccountCache: {})
+        } else {
+            auth = nil
+            session = nil
+        }
+        #else
+        guard environment.baseURL.scheme == "https" else { throw SessionFailure.configuration }
+        session = nil
+        #endif
         self.api = FoundationOnboardingAPI(client: FoundationAPIClient(environment: environment, transport: transport))
         self.environment = environment
         self.transport = transport
@@ -91,6 +101,7 @@ final class LocalOnboardingController {
 
     private func token(_ epoch: UUID) async throws -> String {
         try check(epoch)
+        guard let session else { throw SessionFailure.configuration }
         let token = try await session.accessToken()
         try check(epoch)
         return token
@@ -106,7 +117,7 @@ final class LocalOnboardingController {
                                                   slot: String? = nil) async throws -> T {
         try check(epoch)
         guard let account else { throw SessionFailure.authentication }
-        let journal = LocalMutationJournal(defaults: defaults, account: account)
+        let journal = MutationJournal(defaults: defaults, account: account)
         let slot = slot ?? rpc
         // Same account+slot dispatch exclusion as the Formation
         // runner: a cancelled-but-still-running write from a dead
@@ -155,7 +166,7 @@ final class LocalOnboardingController {
         }
     }
 
-    private func route(_ value: LocalOnboardingStage) {
+    private func route(_ value: ServerOnboardingStage) {
         stage = value
         if case .step(let step) = value { form.path = [step] } else { form.path = [] }
     }
@@ -181,7 +192,7 @@ final class LocalOnboardingController {
         safetyStore?.purge()
         safetyStore = nil
         if eraseJournalForAccountDeletion, let account = journalAccount {
-            LocalMutationJournal(defaults: defaults, account: account).eraseForAccountDeletion()
+            MutationJournal(defaults: defaults, account: account).eraseForAccountDeletion()
             // Legacy pre-.016 waiting batch cache: never read any
             // more (server projection restores), erased with the
             // account so no stale IDs outlive it.
@@ -278,9 +289,10 @@ final class LocalOnboardingController {
     }
 
     func restore() {
+        guard let session else { route(.login); return }
         run(reconcile: false) { epoch in
             do {
-                guard let context = try await self.session.restoreContext() else {
+                guard let context = try await session.restoreContext() else {
                     try self.check(epoch); self.route(.login); return
                 }
                 try self.check(epoch)
@@ -293,15 +305,15 @@ final class LocalOnboardingController {
         }
     }
 
+    #if DEBUG
     func signIn(email: String, password: String) {
-        guard !busy, email.lowercased().hasSuffix("@example.invalid") else { return }
+        guard let auth, let session, !busy, email.lowercased().hasSuffix("@example.invalid") else { return }
         generation = UUID()
         clearScreen(preserveInviteToken: true)
         route(.loading)
         run(reconcile: false) { epoch in
             do {
-                let auth = self.auth
-                let context = try await self.session.startContext { try await auth.signIn(email: email, password: password) }
+                let context = try await session.startContext { try await auth.signIn(email: email, password: password) }
                 try self.check(epoch)
                 try await self.reload(epoch, context: context)
             } catch {
@@ -312,6 +324,8 @@ final class LocalOnboardingController {
         }
     }
 
+    #endif
+
     func signOut() {
         operation?.cancel()
         generation = UUID()
@@ -320,7 +334,7 @@ final class LocalOnboardingController {
         route(.loading)
         run(reconcile: false) { epoch in
             defer { if self.generation == epoch { self.route(.login) } }
-            try await self.session.logout()
+            try await self.session?.logout()
             try self.check(epoch)
         }
     }
@@ -328,6 +342,7 @@ final class LocalOnboardingController {
     func refresh() { run { epoch in try await self.reload(epoch) } }
 
     private func reload(_ epoch: UUID, context supplied: AuthenticatedContext? = nil) async throws {
+        guard let session else { throw SessionFailure.configuration }
         let context: AuthenticatedContext
         if let supplied { context = supplied } else { context = try await session.context() }
         try check(epoch)
@@ -388,7 +403,7 @@ final class LocalOnboardingController {
             }
             await syncHomeStore(capability: value.capability, epoch: epoch)
             try check(epoch)
-            route(LocalOnboardingStage.from(value))
+            route(ServerOnboardingStage.from(value))
         }
     }
 
@@ -419,7 +434,7 @@ final class LocalOnboardingController {
     /// the projection and keep their same-key retry instead.
     private func reconcileOnboardingJournal(consents: [OnboardingPolicy]) {
         guard let account else { return }
-        let journal = LocalMutationJournal(defaults: defaults, account: account)
+        let journal = MutationJournal(defaults: defaults, account: account)
         journal.finish("profile_save")
         let pending = journal.pendingSlots()
         for policy in consents where pending.contains("consent:" + policy.id) {
@@ -454,6 +469,7 @@ final class LocalOnboardingController {
             homeStore = nil
             return
         }
+        guard let session else { return }
         let sessionEpoch = await session.currentGeneration()
         guard epoch == generation else { return }
         // Reauthentication rotates the session generation; a store
@@ -464,7 +480,6 @@ final class LocalOnboardingController {
            homeStore?.sessionGeneration == sessionEpoch,
            homeStore?.access == .normal { return }
         homeStore?.purge()
-        let session = self.session
         let api = FormationAPI(
             client: FoundationAPIClient(environment: environment, transport: transport),
             tokenProvider: { try await session.accessToken(generation: sessionEpoch) })
@@ -490,13 +505,13 @@ final class LocalOnboardingController {
             homeStore = nil
             return
         }
+        guard let session else { return }
         let sessionEpoch = await session.currentGeneration()
         guard epoch == generation else { return }
         if homeStore?.accountId == capability.accountId,
            homeStore?.sessionGeneration == sessionEpoch,
            homeStore?.access == .restrictedExisting { return }
         homeStore?.purge()
-        let session = self.session
         let api = FormationAPI(
             client: FoundationAPIClient(environment: environment, transport: transport),
             tokenProvider: { try await session.accessToken(generation: sessionEpoch) })
@@ -524,12 +539,12 @@ final class LocalOnboardingController {
             safetyStore = nil
             return
         }
+        guard let session else { return }
         let sessionEpoch = await session.currentGeneration()
         guard epoch == generation else { return }
         if safetyStore?.accountId == capability.accountId,
            safetyStore?.sessionGeneration == sessionEpoch { return }
         safetyStore?.purge()
-        let session = self.session
         let api = FormationAPI(
             client: FoundationAPIClient(environment: environment, transport: transport),
             tokenProvider: { try await session.accessToken(generation: sessionEpoch) })
@@ -577,22 +592,57 @@ final class LocalOnboardingController {
         handleHomeSessionFailure(failure)
     }
 
+    var unconfirmedConsentIDs: Set<String> {
+        guard let account, let policies = intent?.consents else { return [] }
+        let slots = MutationJournal(defaults: defaults, account: account).pendingSlots()
+        return Set(policies.filter { slots.contains("consent:" + $0.id) }.map(\.id))
+    }
+
+    func unconfirmedConsentValue(_ policy: OnboardingPolicy) -> Bool? {
+        guard let account, intent?.consents.contains(policy) == true else { return nil }
+        let journal = MutationJournal(defaults: defaults, account: account)
+        for granted in [true, false] {
+            let body = FoundationOnboardingAPI.Consent(
+                p_policy_id: policy.id, p_version: policy.version, p_granted: granted)
+            if (try? journal.matches("consent:" + policy.id, body)) == true { return granted }
+        }
+        return nil
+    }
+
+    func confirmUnconfirmedConsent(_ policy: OnboardingPolicy, granted: Bool) {
+        guard unconfirmedConsentValue(policy) == granted else {
+            message = "이전 동의 요청을 확인하지 못했어요. 다시 확인해 주세요."
+            return
+        }
+        let body = FoundationOnboardingAPI.Consent(
+            p_policy_id: policy.id, p_version: policy.version, p_granted: granted)
+        run { epoch in
+            try await self.recordConsent(body, epoch)
+            try await self.reload(epoch)
+        }
+    }
+
+    private func recordConsent(_ body: FoundationOnboardingAPI.Consent, _ epoch: UUID) async throws {
+        let result = try await write("policy_consent_record", body, FoundationOnboardingAPI.Recorded.self,
+                                     epoch, slot: "consent:" + body.p_policy_id)
+        guard result.recorded else { throw FoundationAPIError.invalidResponse }
+    }
+
     func saveConsents(_ selected: Set<String>) {
-        guard let policies = intent?.consents, policies.filter(\.required).allSatisfy({ selected.contains($0.id) }) else { return }
+        guard let policies = intent?.consents, !policies.isEmpty, policies.filter(\.required).allSatisfy({ selected.contains($0.id) }) else { return }
         run { epoch in
             // An unfinished consent intent is confirmed by explicitly
             // re-submitting its value (receipt replay), so a pending
             // slot dispatches even when it already matches the
             // projection; without this the intent could never finish.
             let pending = self.account.map {
-                LocalMutationJournal(defaults: self.defaults, account: $0).pendingSlots()
+                MutationJournal(defaults: self.defaults, account: $0).pendingSlots()
             } ?? []
             for policy in policies {
                 let granted = selected.contains(policy.id)
                 if granted == policy.granted, !pending.contains("consent:" + policy.id) { continue }
                 let body = FoundationOnboardingAPI.Consent(p_policy_id: policy.id, p_version: policy.version, p_granted: granted)
-                let result = try await self.write("policy_consent_record", body, FoundationOnboardingAPI.Recorded.self, epoch, slot: "consent:" + policy.id)
-                guard result.recorded else { throw FoundationAPIError.invalidResponse }
+                try await self.recordConsent(body, epoch)
             }
             try await self.reload(epoch)
         }
@@ -620,15 +670,18 @@ final class LocalOnboardingController {
         }
     }
 
-    func edit(_ target: LocalOnboardingStage) {
+    func edit(_ target: ServerOnboardingStage) {
         guard !busy, intent != nil else { return }
+        message = nil
         route(target)
     }
 
+    var canChangePhoto: Bool { intent?.capability.faceStatus == "not_started" }
+
     func upload(_ image: UIImage) {
-        guard !busy, intent != nil, stage == .step(.face) else { return }
+        guard !busy, canChangePhoto, stage == .step(.face) else { return }
         do {
-            let png = try LocalProfilePNG.encode(image)
+            let png = try ProfilePNG.encode(image)
             guard pendingID == nil || pendingBytes == png else {
                 message = "먼저 중단된 사진을 취소해 주세요."
                 return
@@ -639,7 +692,7 @@ final class LocalOnboardingController {
     }
 
     func uploadPending() {
-        guard pendingID != nil || pendingBytes != nil else { return }
+        guard canChangePhoto, hasUnconfirmedPhoto else { return }
         run { epoch in
             if self.pendingID == nil {
                 let reserved = try await self.write("profile_photo_reserve", FoundationOnboardingAPI.Empty(), FoundationOnboardingAPI.Reserved.self, epoch)
@@ -659,7 +712,7 @@ final class LocalOnboardingController {
     }
 
     func cancelUnconfirmedPhoto() {
-        guard hasUnconfirmedPhoto else { return }
+        guard canChangePhoto, hasUnconfirmedPhoto else { return }
         run { epoch in
             // An ambiguous reserve may already exist on the server. Requery
             // first and retire it before allowing a different image.
@@ -670,7 +723,7 @@ final class LocalOnboardingController {
                                                   FoundationOnboardingAPI.Deleted.self, epoch)
                 guard result.deleted else { throw FoundationAPIError.invalidResponse }
             }
-            LocalMutationJournal(defaults: self.defaults, account: account).finish("profile_photo_reserve")
+            MutationJournal(defaults: self.defaults, account: account).finish("profile_photo_reserve")
             self.pendingID = nil
             self.pendingBytes = nil
             try await self.reload(epoch)
@@ -679,6 +732,7 @@ final class LocalOnboardingController {
     }
 
     func deletePhoto(_ id: UUID) {
+        guard canChangePhoto, id == intent?.profile.photoId else { return }
         run { epoch in
             let result = try await self.write("profile_photo_delete", FoundationOnboardingAPI.PhotoID(p_photo_id: id), FoundationOnboardingAPI.Deleted.self, epoch)
             guard result.deleted else { throw FoundationAPIError.invalidResponse }
@@ -700,7 +754,7 @@ final class LocalOnboardingController {
     /// the previous setting before the toggle can change it.
     var hasUnconfirmedDisclosure: Bool {
         guard let account else { return false }
-        return LocalMutationJournal(defaults: defaults, account: account)
+        return MutationJournal(defaults: defaults, account: account)
             .pendingSlots().contains("candidate_photo_disclosure_set")
     }
 
@@ -711,7 +765,7 @@ final class LocalOnboardingController {
     /// instead of applying twice.
     func confirmUnconfirmedDisclosure() {
         guard let account else { return }
-        let journal = LocalMutationJournal(defaults: defaults, account: account)
+        let journal = MutationJournal(defaults: defaults, account: account)
         for candidate in [true, false]
         where (try? journal.matches("candidate_photo_disclosure_set",
                                     FoundationOnboardingAPI.Setting(p_enabled: candidate))) == true {
@@ -740,11 +794,11 @@ final class LocalOnboardingController {
         }
     }
 
+    #if DEBUG
     func withdraw(email: String, password: String) {
-        guard stage == .withdrawal, email.lowercased().hasSuffix("@example.invalid"), let challenge = withdrawalChallenge, let key = withdrawalKey else { return }
+        guard let auth, let session, stage == .withdrawal, email.lowercased().hasSuffix("@example.invalid"), let challenge = withdrawalChallenge, let key = withdrawalKey else { return }
         run(reconcile: false) { epoch in
-            let auth = self.auth
-            try await self.session.reauthenticate { try await auth.signIn(email: email, password: password) }
+            try await session.reauthenticate { try await auth.signIn(email: email, password: password) }
             try self.check(epoch)
             let result: AccountStatus
             var freshStatusSession = false
@@ -757,7 +811,7 @@ final class LocalOnboardingController {
                 // session. A new same-subject sign-in can read minimal status.
                 // Preserve challenge and UUID when the request is not confirmed.
                 do {
-                    try await self.session.reauthenticate { try await auth.signIn(email: email, password: password) }
+                    try await session.reauthenticate { try await auth.signIn(email: email, password: password) }
                     try self.check(epoch)
                     let status = try await self.read("account_status_get", AccountStatus.self, epoch)
                     guard status.deletionRequested else { throw FoundationAPIError.invalidResponse }
@@ -770,12 +824,22 @@ final class LocalOnboardingController {
             self.clearScreen(eraseJournalForAccountDeletion: true)
             self.status = result
             self.route(.restricted)
-            if freshStatusSession { try await self.session.logout() }
-            else { try await self.session.clearAfterWithdrawal() }
+            if freshStatusSession { try await session.logout() }
+            else { try await session.clearAfterWithdrawal() }
         }
     }
 
+    #endif
+
     static func safeMessage(_ error: Error) -> String {
+        if let failure = error as? SessionFailure {
+            switch failure {
+            case .authentication: return "로그인 정보를 확인하고 다시 시도해 주세요."
+            case .configuration: return "로그인 서비스가 연결되지 않았어요."
+            case .storage, .storageAndRevocation: return "기기의 로그인 정보를 처리하지 못했어요. 다시 시도해 주세요."
+            default: break
+            }
+        }
         if error is MutationJournalError {
             return "이전 요청의 결과를 먼저 확인해 주세요."
         }
@@ -795,4 +859,9 @@ final class LocalOnboardingController {
         }
     }
 }
+
+#if DEBUG
+typealias LocalOnboardingController = ServerOnboardingController
+typealias LocalOnboardingStage = ServerOnboardingStage
+typealias LocalMutationJournal = MutationJournal
 #endif

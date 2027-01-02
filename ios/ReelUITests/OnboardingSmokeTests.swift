@@ -71,7 +71,8 @@ final class OnboardingSmokeTests: XCTestCase {
     }
 
     private func see(_ text: String, timeout: TimeInterval = OnboardingSmokeTests.patience, file: StaticString = #filePath, line: UInt = #line) {
-        let found = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        // 포스터와 목록 제목은 글자 대신 묶음의 접근성 레이블로 노출된다.
+        let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: timeout), "글이 보이지 않는다: \(text)", file: file, line: line)
     }
 
@@ -194,11 +195,19 @@ final class OnboardingSmokeTests: XCTestCase {
         shot("13-team-place")
         tap("다음")
         see("어떤 팀을 만날까요?")
+        // 조건을 직접 고르고, 새 화면의 선택 상태가 반영된 뒤에 올린다.
+        tap("여자 둘")
+        let choice = app.buttons["여자 둘"]
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: choice)
+        let selectionResult = XCTWaiter().wait(for: [selected], timeout: Self.patience)
+        shot("13-team-condition")
+        XCTAssertEqual(selectionResult, .completed)
         tap("약속 올리기")
         // 친구가 확인해야 공개된다. 시연에서는 잠시 뒤 친구가 확인하므로, 기다리는 화면이 아니라 공개된 화면을 확인한다.
-        see("약속이 공개 중이에요")
-        XCTAssertTrue(app.buttons["맞는 팀 둘러보기"].waitForExistence(timeout: Self.patience))
+        let published = app.buttons["맞는 팀 둘러보기"].waitForExistence(timeout: Self.patience)
         shot("14-team-published")
+        XCTAssertTrue(published, "친구가 확인한 뒤에는 맞는 팀을 둘러볼 수 있어야 한다")
+        see("약속이 공개 중이에요")
         // 올린 값이 그대로 든 화면이 열리고, 취소하면 돌아온다.
         tap("약속 수정하기")
         see("어떤 걸 바꿀까요?")
@@ -253,8 +262,15 @@ final class OnboardingSmokeTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["나: 반가워요"].firstMatch.waitForExistence(timeout: Self.patience), "보낸 말이 대화에 있어야 한다")
 
         // 날짜와 동네는 이미 잡혀 있고 뭐 할지만 고른다. 네 명이 다 고르면 정해진다.
-        // 자판이 올라와 있으면 대화 맨 위의 "약속 보기"는 머리줄 뒤에 있으니, 늘 보이는 머리줄의 단추로 연다.
-        tap("약속")
+        // 자판이 올라와도 입력창 옆의 메뉴에서 약속을 열 수 있다. 머리줄에도 같은 이름의 단추가 있다.
+        tap("추가")
+        let menuPlan = app.buttons.matching(NSPredicate(format: "label == %@ AND value != %@", "약속", "할 일이 있어요")).firstMatch
+        shot("16-room-add-menu")
+        tap(menuPlan, "약속", file: #filePath, line: #line)
+        let opened = app.navigationBars["약속"].waitForExistence(timeout: Self.patience)
+        shot("17-room-plan-open")
+        XCTAssertTrue(opened, "약속 시트가 열려야 한다")
+        if !app.buttons["한강 치맥"].isHittable { app.swipeUp() }
         see("만나서 뭐 할까요?")
         tap("한강 치맥")
         // 네 명이 다 고르면 약속에 그 활동이 적힌다.

@@ -594,6 +594,23 @@ struct MeetingReportResult: Equatable, Sendable {
     var createdAt: Date
 }
 
+struct VenueCoordinate: Equatable, Sendable {
+    let latitude: Double
+    let longitude: Double
+}
+
+extension MeetingDetail {
+    var chatSummary: String {
+        switch chatState {
+        case .scheduled: tr("\(PlanFormat.deadline(chatOpensAt))부터 채팅할 수 있어요.")
+        case .open: tr("지금 대화할 수 있어요.")
+        case .readOnly: tr("지난 대화만 볼 수 있어요.")
+        case .closed, .cancelled: tr("채팅이 종료됐어요.")
+        case .unknown: tr("채팅 상태를 다시 확인해 주세요.")
+        }
+    }
+}
+
 /// Transient coordinates for one check-in tap. Sent once,
 /// never persisted client-side; the server stores only the
 /// verdict/accuracy/distance bucket (P0-B 06 §2.2).

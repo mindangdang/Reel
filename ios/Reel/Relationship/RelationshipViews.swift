@@ -662,10 +662,10 @@ struct RelationshipInterestView: View {
         notice = nil
         blocking = nil
         do {
-            _ = try await flow.blockMeetingCounterpart(
+            let result = try await flow.blockMeetingCounterpart(
                 applicationId: applicationId,
                 targetSlot: opponent.slot)
-            notice = tr("차단했어요.")
+            notice = result.blocked ? tr("차단했어요.") : tr("현재 차단 상태가 아니에요.")
         } catch let failure as FormationFailure {
             notice = flow.hasUnknownOutcome(
                 RelationshipFlowStore.Slot.blockCounterpart(

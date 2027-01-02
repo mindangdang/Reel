@@ -360,8 +360,8 @@ struct ServerPlanService: PlanService {
             p_activity_codes: input.activityCodes,
             p_starts_at: Self.iso(input.startsAt),
             p_ends_at: Self.iso(input.endsAt),
-            p_region_code: FormationNullable(input.regionLabel),
-            p_anywhere: false,
+            p_region_code: FormationNullable(input.anywhere ? nil : input.regionLabel),
+            p_anywhere: input.anywhere,
             p_gender_condition: FormationNullable(
                 input.genderCompositions.isEmpty
                     ? nil
@@ -607,6 +607,50 @@ struct ServerPlanService: PlanService {
             ApplicationIdBody(p_application_id: applicationId.uuidString.lowercased()),
             key: idempotencyKey, ApplicationDTO.self)
         return applicationDetail(dto)
+    }
+
+    // MARK: Application safety
+
+    private struct BlockOpponentBody: Encodable {
+        let p_application_id: String
+        let p_slot: String
+    }
+
+    private struct ReportOpponentBody: Encodable {
+        let p_application_id: String
+        let p_slot: String
+        let p_reason_code: String
+        let p_statement: FormationNullable<String>
+    }
+
+    // The underlying safety RPC also returns a user reference. Only the
+    // directional state is needed by the application surface.
+    private struct BlockProjection: Decodable {
+        struct Block: Decodable { let state: BlockState }
+        let block: Block
+    }
+
+    func blockOpponent(applicationId: UUID, slot: ApplicationOpponentSlot,
+                       idempotencyKey: UUID) async throws -> BlockState {
+        let result = try await api.planMutate(
+            "application_safety_block",
+            BlockOpponentBody(p_application_id: applicationId.uuidString.lowercased(),
+                              p_slot: slot.rawValue),
+            key: idempotencyKey, BlockProjection.self)
+        if case .unknown = result.block.state { throw FoundationAPIError.invalidResponse }
+        return result.block.state
+    }
+
+    func reportOpponent(applicationId: UUID, slot: ApplicationOpponentSlot,
+                        reason: FormationReportReason, statement: String?,
+                        idempotencyKey: UUID) async throws {
+        let result = try await api.planMutate(
+            "application_safety_report",
+            ReportOpponentBody(p_application_id: applicationId.uuidString.lowercased(),
+                               p_slot: slot.rawValue, p_reason_code: reason.rawValue,
+                               p_statement: FormationNullable(statement)),
+            key: idempotencyKey, FormationReportResult.self)
+        if case .unknown = result.report.state { throw FoundationAPIError.invalidResponse }
     }
 
     // MARK: Photos

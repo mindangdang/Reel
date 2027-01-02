@@ -60,7 +60,9 @@ struct ServerInviteCreateView: View {
     private var flow: FormationFlowStore { store.flow }
     private var linkSlot: String { FormationFlowStore.Slot.createLink }
     private var phonesSlot: String { FormationFlowStore.Slot.sendPhones }
-    private var phonesLocked: Bool { flow.hasUnknownOutcome(phonesSlot) && phonesPayloadKnown }
+    private var phonesLocked: Bool {
+        flow.isBusy(phonesSlot) || (flow.hasUnknownOutcome(phonesSlot) && phonesPayloadKnown)
+    }
 
     var body: some View {
         FormationScreen(tone: .red) {
@@ -159,7 +161,7 @@ struct ServerInviteCreateView: View {
         }
         .navigationTitle(tr("새 팀 만들기"))
         .navigationDestination(item: $respondToken) { route in
-            ServerInviteRespondView(store: store, token: route.token)
+            ServerInviteRespondView(store: store, token: route.token, onHome: { dismiss() })
         }
         .announcesWarning(notice)
     }
@@ -199,6 +201,7 @@ struct ServerInviteRespondView: View {
     /// Fragment token (never persisted) or nil for a member invite.
     var token: String?
     var invitationId: UUID?
+    var onHome: (() -> Void)?
 
     @State private var preview: FormationInvitePreview?
     @State private var previewFailure: FormationFailure?
@@ -232,7 +235,9 @@ struct ServerInviteRespondView: View {
                         if result.duplicateWaiting == true {
                             OnboardingCaption(text: tr("이미 선택을 기다리고 있는 초대가 있어요."))
                         }
-                        ServerAction(title: tr("홈으로")) { dismiss() }
+                        ServerAction(title: tr("홈으로")) {
+                            if let onHome { onHome() } else { dismiss() }
+                        }
                     }
                 }
             } else if let previewFailure {

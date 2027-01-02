@@ -78,10 +78,14 @@ final class ScreenOperationTests: XCTestCase {
         // With two or more teams the avatar is a menu that
         // switches teams and leads to my profile.
         ui.tap(label: "팀 바꾸기와 내 정보")
-        XCTAssertTrue(app.buttons["주말 러닝"].waitForExistence(
-            timeout: UITestDriver.patience), "팀이 메뉴에 보여야 한다")
+        // UIKit exposes these SwiftUI menu toggles as buttons with their
+        // team name and status, without the row accessibility identifier.
+        let teams = app.buttons
+        let runners = teams.matching(NSPredicate(format: "label CONTAINS %@", "주말 러닝")).firstMatch
+        let listed = runners.waitForExistence(timeout: UITestDriver.patience)
         ui.shot("23-demo-home-teams", in: self)
-        ui.tap(label: "주말 러닝")
+        XCTAssertTrue(listed, "팀이 메뉴에 보여야 한다")
+        ui.tap(runners, "주말 러닝")
 
         ui.tap(id: "foundation-home-inbox")
         ui.waitExists(id: "foundation-inbox-row")
@@ -102,7 +106,7 @@ final class ScreenOperationTests: XCTestCase {
         // Browsing opens from the team whose plan is public, and
         // back leads to that team.
         ui.tap(label: "팀 바꾸기와 내 정보")
-        ui.tap(label: "하늘지우")
+        ui.tap(teams.matching(NSPredicate(format: "label CONTAINS %@", "하늘지우")).firstMatch, "하늘지우")
         ui.see("약속이 공개 중이에요")
         ui.tap(label: "맞는 팀 둘러보기")
         XCTAssertTrue(app.buttons["신청하기"].waitForExistence(

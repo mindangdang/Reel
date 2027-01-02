@@ -2,11 +2,13 @@ import SwiftUI
 
 @main
 struct ReelApp: App {
+    @State private var controller: ServerOnboardingController?
     #if DEBUG
     private let localRequested: Bool
-    @State private var localController: LocalOnboardingController?
+    #endif
 
     init() {
+        #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         let defaults = UserDefaults.standard
         let modeKey = "reel.foundation.local.enabled"
@@ -23,12 +25,22 @@ struct ReelApp: App {
         let key = ProcessInfo.processInfo.environment["REEL_LOCAL_PUBLIC_KEY"] ??
             defaults.string(forKey: configurationKey) ?? ""
         let environment = try? FoundationAPIEnvironment(baseURL: URL(string: "http://127.0.0.1:55321")!, publicKey: key)
-        let controller = localRequested ? environment.flatMap { try? LocalOnboardingController(environment: $0) } : nil
+        let controller = localRequested ? environment.flatMap { try? ServerOnboardingController(environment: $0) } : nil
         // Store only a validated public/anon key, never credentials or JWT.
         if controller != nil { defaults.set(key, forKey: configurationKey) }
-        _localController = State(initialValue: controller)
+        _controller = State(initialValue: controller)
+        #elseif !REEL_DEMO
+        let info = Bundle.main.infoDictionary ?? [:]
+        let url = URL(string: info["REEL_API_URL"] as? String ?? "")
+        let key = info["REEL_PUBLIC_KEY"] as? String ?? ""
+        let environment = url.flatMap { url -> FoundationAPIEnvironment? in
+            guard url.scheme == "https", url.host != "127.0.0.1", url.host != "localhost",
+                  !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return try? FoundationAPIEnvironment(baseURL: url, publicKey: key)
+        }
+        _controller = State(initialValue: environment.flatMap { try? ServerOnboardingController(environment: $0) })
+        #endif
     }
-    #endif
 
     var body: some Scene {
         WindowGroup {
@@ -36,18 +48,24 @@ struct ReelApp: App {
             if UserDefaults.standard.string(forKey: "servercheck") != nil {
                 ServerScreenCheck().tint(.primary).onAppear { SmallScreen.applyIfAsked() }
             } else if localRequested {
-                if let localController { LocalOnboardingRoot(controller: localController).tint(.primary) }
+                if let controller { ServerOnboardingRoot(controller: controller).tint(.primary) }
                 else { ContentUnavailableView("로컬 설정을 확인해 주세요", systemImage: "lock", description: Text("REEL_LOCAL_PUBLIC_KEY가 필요해요.")) }
             } else { StandardReelRoot() }
-            #else
+            #elseif REEL_DEMO
             StandardReelRoot()
+            #else
+            if let controller {
+                ServerOnboardingRoot(controller: controller).tint(.primary)
+            } else {
+                ContentUnavailableView("서비스 연결을 준비하고 있어요", systemImage: "lock",
+                                       description: Text("서버 설정이 필요해요."))
+            }
             #endif
         }
     }
 }
 
-// Only the original Demo/Release path constructs an AppStore and reads a
-// legacy onboarding draft. The real foundation route never creates this view.
+#if DEBUG || REEL_DEMO
 private struct StandardReelRoot: View {
     @State private var store: AppStore
     @State private var onboarding: OnboardingModel
@@ -122,6 +140,8 @@ private struct StandardReelRoot: View {
         #endif
     }
 }
+
+#endif
 
 #if DEBUG
 /// 확인용: `-canvas 375x667`로 실행하면 앱 창을 그 크기로 줄인다. 작은 아이폰(SE)에서의 모습을 큰 시뮬레이터 하나로 볼 때 쓴다.

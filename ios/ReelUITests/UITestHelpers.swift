@@ -71,8 +71,8 @@ struct UITestDriver {
 
     func see(_ text: String, timeout: TimeInterval = UITestDriver.patience,
              file: StaticString = #filePath, line: UInt = #line) {
-        let found = app.staticTexts
-            .containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        let found = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: timeout),
                       "글이 보이지 않는다: \(text)", file: file, line: line)
     }

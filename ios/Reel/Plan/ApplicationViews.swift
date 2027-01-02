@@ -78,6 +78,7 @@ private struct ApplicationCards: View {
     @State private var asksWithdraw = false
     @State private var meeting: MeetingRoute?
     @State private var showsPast = false
+    @State private var safetyApplicationId: UUID?
     @Environment(\.scenePhase) private var scenePhase
 
     private var flow: PlanFlowStore { store.planFlow }
@@ -104,12 +105,14 @@ private struct ApplicationCards: View {
 
     var body: some View {
         ZStack {
-            if !pages.isEmpty {
+            if only == nil, section.failure?.isDefinitiveDenial == true {
+                BrowseNotice(title: tr("더 이상 이용할 수 없어요"), detail: tr("이 팀의 신청을 볼 수 없어요."), word: poster("다음에")) { EmptyView() }
+            } else if only == nil, section.failure != nil {
+                BrowseNotice(title: tr("신청을 불러오지 못했어요"), detail: tr("연결을 확인하고 다시 시도해 주세요."), word: poster("다시한번")) { retry }
+            } else if !pages.isEmpty {
                 cards.transition(.opacity)
             } else if section.value != nil {
                 nothing.transition(.opacity)
-            } else if section.failure != nil {
-                BrowseNotice(title: tr("신청을 불러오지 못했어요"), detail: tr("연결을 확인하고 다시 시도해 주세요."), word: poster("다시한번")) { retry }
             } else {
                 ProgressView().tint(.white).accessibilityLabel(tr("신청을 불러오고 있어요")).transition(.opacity)
             }
@@ -123,12 +126,31 @@ private struct ApplicationCards: View {
         .onChange(of: flow.photoCacheEpoch) {
             (frozen, asked) = (nil, nil)
             (asksAgree, asksDecline, asksWithdraw) = (false, false, false)
+            photos.keep([])
+            checked = []
         }
         .toolbar {
+            if let shown, flow.hasSafetyActions(applicationId: shown.key),
+               checked.contains(shown.key) || flow.hasPendingSafetyAction(applicationId: shown.key),
+               only != nil || section.failure == nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(tr("신고·차단"), systemImage: "shield") { safetyApplicationId = shown.key }
+                        .disabled(busy != nil)
+                        .accessibilityIdentifier("foundation-application-safety")
+                }
+            }
             if only == nil, !past.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(tr("지난 신청"), systemImage: "clock.arrow.circlepath") { showsPast = true }
                 }
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { safetyApplicationId != nil },
+            set: { if !$0 { safetyApplicationId = nil } }
+        )) {
+            if let safetyApplicationId {
+                ApplicationSafetySheet(store: store, applicationId: safetyApplicationId, reload: load)
             }
         }
         .navigationDestination(isPresented: $showsPast) { if let teamId { PastApplicationsView(store: store, teamId: teamId) } }
@@ -177,10 +199,15 @@ private struct ApplicationCards: View {
     }
 
     private var nothing: some View {
-        let plan = teamId.flatMap { flow.planList(teamId: $0).value?.plans.first { $0.status == .published } }
-        return BrowseNotice(title: tr("진행 중인 신청이 없어요"), detail: tr("상대 팀을 둘러보고 신청해 보세요."), word: poster("같이놀자"), onRefresh: { await load() }) {
-            if let plan {
-                NavigationLink { ServerDiscoveryView(store: store, basisPlan: plan) } label: { OnboardingSecondaryLabel(title: tr("맞는 팀 둘러보기")) }.onboardingSecondaryButton()
+        let published = teamId.flatMap { flow.planList(teamId: $0).value?.plans.filter { $0.status == .published } } ?? []
+        let detail = store.isRestrictedExisting ? tr("이용이 제한되어 새로 신청할 수 없어요.") : tr("상대 팀을 둘러보고 신청해 보세요.")
+        return BrowseNotice(title: tr("진행 중인 신청이 없어요"), detail: detail, word: poster("같이놀자"), onRefresh: { await load() }) {
+            if !store.isRestrictedExisting, let teamId {
+                if published.count == 1, let plan = published.first {
+                    NavigationLink { ServerDiscoveryView(store: store, basisPlan: plan) } label: { OnboardingSecondaryLabel(title: tr("맞는 팀 둘러보기")) }.onboardingSecondaryButton()
+                } else {
+                    NavigationLink { ServerPlanListView(store: store, teamId: teamId) } label: { OnboardingSecondaryLabel(title: tr("우리 팀 약속")) }.onboardingSecondaryButton()
+                }
             }
         }
     }
@@ -272,7 +299,7 @@ private struct ApplicationCards: View {
     /// 보냈는데 결과를 모르는 답. 같은 요청으로만 다시 확인한다.
     private func unsure(_ one: ApplicationDetail) -> Work? {
         // 맡기는 단계로 넘어갔으면 앞의 답은 더 확인할 것이 없다. 맡기러 가는 길을 막지 않는다.
-        guard one.summary.status.isActive, one.summary.status != .paymentPending else { return nil }
+        guard !store.isRestrictedExisting, one.summary.status.isActive, one.summary.status != .paymentPending else { return nil }
         if flow.hasUnknownOutcome(PlanFlowStore.Slot.decline(one.id)) { return .decline }
         if flow.hasUnknownOutcome(PlanFlowStore.Slot.withdraw(one.id)) { return .withdraw }
         return one.summary.needsMe && flow.hasUnknownOutcome(PlanFlowStore.Slot.consent(one)) ? .agree : nil
@@ -283,7 +310,7 @@ private struct ApplicationCards: View {
         if pages.count > 1 { PageDots(ids: pages.map(\.id), shown: page.id, marked: Set(pages.filter(\.needsMe).map(\.id))).padding(.bottom, 6) }
         if page.one != nil, page.failure != nil, checked.contains(page.key) { ServerAction(title: tr("다시 시도")) { Task { await load() } } }
         // 다시 읽기 전에는 지난번에 받아 둔 조건에 답하지 못하게 단추를 내놓지 않는다.
-        if let one = page.detail, checked.contains(page.key) {
+        if let one = page.detail, checked.contains(page.key), page.failure == nil, (only != nil || section.failure == nil) {
             let status = one.summary.status
             if let work = unsure(one) {
                 OnboardingPrimaryButton(title: tr("다시 확인하기"), showsArrow: false, isBusy: busy != nil) { run(work, one) }
@@ -293,21 +320,27 @@ private struct ApplicationCards: View {
             } else if status == .paymentPending || status == .confirmed {
                 OnboardingPrimaryButton(title: status == .confirmed ? tr("미팅 보기") : tr("이어서 하기")) { meeting = MeetingRoute(id: one.id) }
                     .accessibilityIdentifier("foundation-application-meeting")
+            } else if store.isRestrictedExisting {
+                OnboardingCaption(text: tr("이용이 제한되어 신청에 답할 수 없어요."), isWarning: true)
             } else if one.summary.needsMe {
+                if one.summary.snapshot == nil {
+                    OnboardingCaption(text: tr("약속 조건을 확인할 수 없어요. 다시 불러와 주세요."), isWarning: true)
+                    retry
+                }
                 if let status = self.status(of: one.summary) {
                     Text(status).font(.footnote.weight(.semibold)).multilineTextAlignment(.center).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 }
                 OnboardingButtonPair {
                     if one.summary.direction == .received { decline(one) } else { withdraw(one) }
                     OnboardingPrimaryButton(title: tr("동의하기"), showsArrow: false, isBusy: busy == .agree) { asked = one; asksAgree = true }
-                        .disabled(busy != nil)
+                        .disabled(busy != nil || one.summary.snapshot == nil || (status == .reconsentRequired && isPlanClosed(one.id)))
                         .accessibilityIdentifier("foundation-application-consent")
                         .confirmationDialog(tr("\((asked ?? one).summary.opponentTeamName) 팀과의 약속에 동의할까요?"), isPresented: $asksAgree, titleVisibility: .visible, presenting: asked) { asked in
                             Button(tr("동의하기")) { run(.agree, asked) }
                             Button(tr("취소"), role: .cancel) {}
                         } message: { asked in
                             // 화면의 큰 글자에는 끝나는 시각이 없다. 동의하기 바로 앞에서 정확한 때를 한 번 보여 준다.
-                            Text([asked.summary.snapshot?.whenText,
+                            Text([asked.summary.snapshot?.whenText, asked.summary.snapshot?.whereAndWhat,
                                   asked.summary.snapshot.map { tr("네 명이 모두 동의하면 한 사람에 \($0.depositAmountKRW.formatted())원을 맡겨요. 참석하면 만난 뒤에 환불 절차가 진행돼요.") },
                                   tr("정확한 장소는 확정된 뒤 정해요. 조건이 바뀌면 다시 동의가 필요해요.")].compactMap { $0 }.joined(separator: "\n"))
                         }
@@ -360,7 +393,12 @@ private struct ApplicationCards: View {
 
     /// 목록과 카드들을 다시 읽는다. 들어올 때마다, 앱에 돌아왔을 때, 끌어 내렸을 때.
     private func load() async {
-        if let teamId { await flow.refreshApplications(teamId: teamId) }
+        if let teamId {
+            await flow.refreshApplications(teamId: teamId)
+            if !store.isRestrictedExisting, (listed.isEmpty || listed.contains(where: { $0.status == .reconsentRequired })) {
+                await flow.refreshPlans(teamId: teamId)
+            }
+        }
         checked = []
         check()
         while isChecking, let shown, !checked.contains(shown.key), !Task.isCancelled { try? await Task.sleep(for: .seconds(0.1)) }
@@ -385,7 +423,9 @@ private struct ApplicationCards: View {
 
     private func run(_ work: Work, _ one: ApplicationDetail) {
         // 답이 가는 동안 다시 누른 것과, 묻는 사이 끝난 신청에 한 답은 받지 않는다.
-        guard busy == nil, flow.applicationDetails[one.id]?.summary.status.isActive == true else { return }
+        guard busy == nil, !store.isRestrictedExisting, (only != nil || section.failure == nil),
+              flow.applicationDetailFailures[one.id] == nil,
+              flow.applicationDetails[one.id]?.summary.status.isActive == true else { return }
         busy = work
         warning = nil
         if work != .agree, only == nil, let page = pages.first(where: { $0.key == one.id }) { frozen = (one, team(of: page)) }
@@ -473,6 +513,164 @@ private struct PastApplicationsView: View {
         .listStyle(.plain)
         .navigationTitle(tr("지난 신청"))
         .modifier(ServerGround(tone: .calm))
+    }
+}
+
+// MARK: - 신청 상대 신고·차단
+
+private struct ApplicationSafetySheet: View {
+    let store: FormationHomeStore
+    let applicationId: UUID
+    let reload: @MainActor () async -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var blocking: ApplicationOpponentSlot?
+    @State private var notice: String?
+    @State private var busy = false
+
+    private var flow: PlanFlowStore { store.planFlow }
+
+    var body: some View {
+        NavigationStack {
+            FormationScreen(tone: .wine) {
+                ServerHead(word: poster("안전"))
+                if let notice { OnboardingCaption(text: notice, isWarning: true) }
+                if busy { ProgressView().accessibilityLabel(tr("차단 상태를 확인하고 있어요")) }
+                if flow.hasSafetyActions(applicationId: applicationId) {
+                    ForEach(ApplicationOpponentSlot.allCases, id: \.self) { slot in
+                        opponent(slot)
+                    }
+                } else {
+                    OnboardingCaption(text: tr("현재 신고하거나 차단할 수 있는 상대가 없어요."))
+                }
+            }
+            .navigationTitle(tr("신고·차단"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("닫기")) { dismiss() }.disabled(busy)
+                }
+            }
+            .confirmationDialog(tr("이 상대를 차단할까요?"), isPresented: Binding(
+                get: { blocking != nil }, set: { if !$0 { blocking = nil } }
+            ), titleVisibility: .visible, presenting: blocking) { slot in
+                Button(tr("차단하기"), role: .destructive) { Task { await block(slot) } }
+                Button(tr("취소"), role: .cancel) {}
+            } message: { slot in
+                if let name = flow.applicationDetails[applicationId]?.safetyOpponents[slot] {
+                    Text(tr("\(name) 님을 차단하면 함께 진행 중인 신청이나 약속이 종료될 수 있어요."))
+                }
+            }
+        }
+        .interactiveDismissDisabled(busy)
+    }
+
+    @ViewBuilder
+    private func opponent(_ slot: ApplicationOpponentSlot) -> some View {
+        let nickname = flow.applicationDetails[applicationId]?.safetyOpponents[slot]
+        let blockKey = PlanFlowStore.Slot.blockOpponent(applicationId, slot)
+        let reportKey = PlanFlowStore.Slot.reportOpponent(applicationId, slot)
+        let retryBlock = flow.hasUnknownOutcome(blockKey)
+        let retryReport = flow.hasUnknownOutcome(reportKey)
+        if nickname != nil || retryBlock || retryReport {
+            formationCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    let label = tr("상대 팀원 \(slot.rawValue.uppercased())")
+                    Text(nickname.map { "\($0) · \(label)" } ?? label).font(.headline)
+                    if nickname != nil || retryReport {
+                        NavigationLink {
+                            ApplicationReportView(store: store, applicationId: applicationId, slot: slot)
+                        } label: {
+                            Label(retryReport ? tr("신고 다시 확인") : tr("신고하기"), systemImage: "flag")
+                        }
+                        .disabled(busy)
+                    }
+                    if retryBlock {
+                        SafetyUnknownNotice(isBusy: busy, hasUnknownOutcome: true,
+                                            retryTitle: tr("차단 다시 확인")) { Task { await block(slot) } }
+                    } else if nickname != nil {
+                        ServerAction(title: tr("차단하기")) { blocking = slot }.disabled(busy)
+                    }
+                }
+            }
+            .disabled(busy)
+        }
+    }
+
+    private func block(_ slot: ApplicationOpponentSlot) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        notice = nil
+        do {
+            let state = try await flow.blockOpponent(applicationId: applicationId, slot: slot)
+            if state == .blocked {
+                notice = tr("차단했어요.")
+                Haptic.success()
+            } else {
+                notice = tr("현재 차단 상태가 아니에요.")
+            }
+        } catch {
+            if !flow.hasUnknownOutcome(PlanFlowStore.Slot.blockOpponent(applicationId, slot)) {
+                let failure = FormationFailure(error)
+                notice = failure.userMessage
+                if failure.isDefinitiveDenial { await reload() }
+                return
+            }
+        }
+        await reload()
+        await flow.refreshMyApplications()
+        await flow.refreshDiscovery()
+        await store.refresh()
+        await store.flow.refreshSafetyLists()
+    }
+}
+
+private struct ApplicationReportView: View {
+    let store: FormationHomeStore
+    let applicationId: UUID
+    let slot: ApplicationOpponentSlot
+    @State private var reason: FormationReportReason?
+    @State private var statement = ""
+    @State private var payloadKnown = false
+    @State private var notice: String?
+    @Environment(\.dismiss) private var dismiss
+
+    private var flow: PlanFlowStore { store.planFlow }
+    private var key: String { PlanFlowStore.Slot.reportOpponent(applicationId, slot) }
+
+    var body: some View {
+        FormationReportForm(
+            nickname: flow.applicationDetails[applicationId]?.safetyOpponents[slot],
+            reason: $reason, statement: $statement,
+            isBusy: flow.isBusy(key), hasUnknownOutcome: flow.hasUnknownOutcome(key),
+            isLocked: flow.hasUnknownOutcome(key) && payloadKnown, notice: notice,
+            onSubmit: { Task { await submit() } })
+            .navigationTitle(tr("신고"))
+            .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func submit() async {
+        guard !flow.isBusy(key) else { return }
+        guard let reason else {
+            notice = tr("이전 요청과 같은 신고 사유를 선택해 주세요.")
+            return
+        }
+        notice = nil
+        payloadKnown = true
+        do {
+            try await flow.reportOpponent(applicationId: applicationId, slot: slot,
+                                          reason: reason, statement: statement)
+            Haptic.success()
+            dismiss()
+            await store.flow.refreshSafetyLists()
+        } catch FormationFlowError.payloadMismatch {
+            payloadKnown = false
+            notice = tr("이전 요청과 같은 내용으로 입력해 주세요.")
+        } catch {
+            let failure = FormationFailure(error)
+            notice = flow.hasUnknownOutcome(key) ? nil : failure.userMessage
+            if failure.isDefinitiveDenial { await flow.refreshApplication(id: applicationId) }
+        }
     }
 }
 

@@ -108,6 +108,15 @@ private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate {
 struct FoundationAPIClient: Sendable {
     typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
     private let environment: FoundationAPIEnvironment
+    // P8 provider approval is pending. Only the isolated local stack can
+    // create test intents. Status, cancellation and refunds stay available.
+    var allowsPaymentIntent: Bool {
+        #if DEBUG
+        return environment.baseURL.host == "127.0.0.1" && environment.baseURL.port == 55321
+        #else
+        return false
+        #endif
+    }
     private let transport: Transport
 
     init(environment: FoundationAPIEnvironment, transport: Transport? = nil) {

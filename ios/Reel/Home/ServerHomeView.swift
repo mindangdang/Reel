@@ -418,12 +418,15 @@ private struct ServerTeamsTab: View {
                                 ServerTeamDetailView(store: store, teamId: team.teamId,
                                                      myPhoto: myPhoto)
                             } label: {
-                                ServerTeamRow(team: team,
+                                ServerTeamRow(team: team, plans: store.planFlow.planList(teamId: team.teamId),
                                               partnerPhoto: store.photo(for: team.partnerSummary)
                                                   .flatMap(UIImage.init(data:)))
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("foundation-home-team-row")
+                            .task(id: team.teamId) {
+                                await store.planFlow.refreshPlans(teamId: team.teamId)
+                            }
                         }
                         ForEach(store.flow.waitingAcceptances) { acceptance in
                             NavigationLink {
@@ -578,19 +581,20 @@ extension ServerTeamsTab {
 
 private struct ServerTeamRow: View {
     let team: FormationMyTeam
+    let plans: PlanFlowStore.Section<TeamPlanList>
     let partnerPhoto: UIImage?
 
     private var nickname: String { team.partnerSummary.nickname ?? "" }
     private var title: String { nickname.isEmpty ? tr("내 팀") : tr("\(nickname) 님과의 팀") }
 
+
     private var status: (text: String, needsMe: Bool) {
-        switch team.conditionState {
-        case .none: (tr("약속 조건을 정해 주세요"), true)
-        case .awaitingPeer: (tr("조건 승인을 기다리고 있어요"), false)
-        case .approved: (tr("약속 조건이 정해졌어요"), false)
-        case .rejected: (tr("약속 조건을 다시 정해 주세요"), true)
-        case .unknown: (tr("팀이 이어졌어요"), false)
-        }
+        if plans.failure != nil { return (tr("약속을 불러오지 못했어요. 팀에서 다시 확인해 주세요."), false) }
+        guard let list = plans.value else { return (tr("약속을 확인하고 있어요."), false) }
+        let current = list.plans.filter { $0.status != .closed }
+        let published = current.filter { $0.status == .published }.count
+        if current.isEmpty { return (tr("새 약속을 만들어 보세요."), true) }
+        return (tr("약속 \(current.count)개 · 공개 중 \(published)개"), false)
     }
 
     var body: some View {
@@ -808,9 +812,7 @@ private struct ServerMeTab: View {
                             .font(.footnote)
                             .foregroundStyle(.vibeSoft)
                     }
-                    Text(capability?.matchingEligible == true
-                         ? tr("서버 매칭 자격을 갖췄어요")
-                         : tr("본인인증과 얼굴 확인을 마치면 매칭할 수 있어요"))
+                    Text(capability?.matchingGuidance ?? tr("매칭 자격을 확인해 주세요."))
                         .font(.footnote)
                         .foregroundStyle(.vibeSoft)
                 }

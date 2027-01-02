@@ -91,6 +91,38 @@ final class MediaInboxTests: XCTestCase {
         XCTAssertEqual(store.unreadCount, 0)
     }
 
+    func testInboxRetryConfirmsBadgeAndForgetsRemovedEvents() async {
+        actor Stub: InboxService {
+            var events: [InboxEvent]
+            var fails = true
+            init(_ events: [InboxEvent]) { self.events = events }
+            func list(limit: Int?) async throws -> [InboxEvent] { events }
+            func markRead(eventId: UUID) async throws {
+                if fails { throw URLError(.notConnectedToInternet) }
+            }
+            func recover(removing id: UUID) {
+                fails = false
+                events.removeAll { $0.eventId == id }
+            }
+        }
+        let events = (0..<2).map { _ in
+            InboxEvent(eventId: UUID(), eventType: "group.retained",
+                       destinationKind: .group, destinationId: UUID(), createdAt: Date(), readAt: nil)
+        }
+        let service = Stub(events)
+        let store = InboxStore(service: service)
+        await store.load()
+        for event in events { await store.markRead(event) }
+        XCTAssertTrue(store.markReadFailed)
+        await service.recover(removing: events[1].eventId)
+        await store.load()
+        var confirmed: [UUID] = []
+        await store.retryMarkRead { confirmed.append($0.eventId) }
+        XCTAssertEqual(confirmed, [events[0].eventId])
+        XCTAssertFalse(store.markReadFailed)
+        XCTAssertEqual(store.unreadCount, 0)
+    }
+
     private actor MediaService: AnswerMediaService {
         private var pending: [CheckedContinuation<Data, Error>] = []
         private var waiting: CheckedContinuation<Void, Never>?

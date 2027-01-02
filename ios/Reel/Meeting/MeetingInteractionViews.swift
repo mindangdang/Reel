@@ -1106,6 +1106,7 @@ struct MeetingReportView: View {
     var targetNickname: String? = nil
     let context: MeetingReportContext
     let contextRefId: UUID?
+    var isReunion = false
 
     @State private var notice: String?
     @State private var selectedSlot: String?
@@ -1177,8 +1178,9 @@ struct MeetingReportView: View {
                                 }
                                 .pickerStyle(.segmented)
                             } else {
-                                Text(tr("상대 팀 정보를 확인하고 있어요."))
+                                Text(tr("신고할 상대 팀원을 확인할 수 없어요."))
                                     .font(.footnote).foregroundStyle(.vibeSoft)
+                                ServerAction(title: tr("다시 시도")) { Task { await refreshTargets() } }
                             }
                         } else if let targetNickname {
                             Text(tr("\(targetNickname)님을 신고해요."))
@@ -1225,14 +1227,14 @@ struct MeetingReportView: View {
             }
         }
         .navigationTitle(tr("신고하기"))
-        .task {
-            await store.planFlow.refreshApplication(id: applicationId)
-            await flow.refreshMeetingDetail(applicationId: applicationId)
-            if selectedSlot == nil {
-                selectedSlot = reportTargets.first?.slot
-            }
-        }
+        .task { await refreshTargets() }
         .announcesWarning(notice)
+    }
+
+    private func refreshTargets() async {
+        if !isReunion { await store.planFlow.refreshApplication(id: applicationId) }
+        await flow.refreshMeetingDetail(applicationId: applicationId)
+        if selectedSlot == nil { selectedSlot = reportTargets.first?.slot }
     }
 
     private var contextTitle: String {

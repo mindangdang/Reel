@@ -70,7 +70,7 @@ extension MeetActivity {
 
 /// 두 약속이 겹치는 만큼의 조건. 신청과 동의는 이 내용에 하는 것이라, 앱이 모르는 활동이 와도 빼지 않고 온 그대로 적는다.
 extension TermsSnapshot {
-    var whenText: String { TeamPlan(self).whenText ?? "" }
+    var whenText: String { PlanFormat.range(startsAt, endsAt) }
     var whereAndWhat: String { ([Self.place(regionLabel)] + Self.titles(activityTitles)).filter { !$0.isEmpty }.dotted() }
     /// 함께 있는 시간이 1시간은 돼야 신청할 수 있다.
     var isLongEnough: Bool { endsAt.timeIntervalSince(startsAt) >= 3600 }

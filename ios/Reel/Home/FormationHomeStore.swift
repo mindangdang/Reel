@@ -197,10 +197,12 @@ final class FormationHomeStore {
             flow.purgePhotos()
             photoData = [:]
         }
+        planFlow.onApplicationBlock = relationshipFlow.onBlockConfirmed
     }
 
     // MARK: Derived server state
 
+    var allowsPaymentIntent: Bool { api.client.allowsPaymentIntent }
     var activeTeams: [FormationMyTeam] { teams.value?.teams ?? [] }
     var activeCount: Int { teams.value?.activeCount ?? 0 }
     var teamLimit: Int { teams.value?.limit ?? 4 }

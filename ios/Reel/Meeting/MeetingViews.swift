@@ -1,4 +1,5 @@
 import SwiftUI
+import MapKit
 
 // S2-E Meeting screens, extended by S3-A: payment waiting /
 // participant progress / failure-retry-expiry, confirmed
@@ -25,9 +26,6 @@ struct ServerMeetingView: View {
     let applicationId: UUID
     @State private var notice: String?
     @State private var asksCancel = false
-    @State private var venueLabel = ""
-    @State private var locatingVenue = false
-    @State private var asksVenueReject = false
     @State private var photos = PhotoBook()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -56,14 +54,15 @@ struct ServerMeetingView: View {
                     termsCard(snapshot, payment: payment)
                 }
                 if payment.showsInteractionCard {
-                    venueCard
+                    ServerVenueCard(flow: flow, applicationId: applicationId, notice: $notice)
                     interactionCard
-                } else if payment.showsReportCard {
-                    reportCard
+                }
+                if payment.showsInteractionCard || payment.showsReportCard {
+                    MeetingSafetyCard(store: store, applicationId: applicationId, isReunion: false)
                 }
                 refundCard(payment)
                 settlementCard
-                if payment.isPaymentPending || payment.isConfirmed {
+                if payment.isPaymentPending || (payment.isConfirmed && payment.meetingStartsAt.map { $0 > Date() } == true) {
                     cancelCard(payment)
                 }
             } else if let failure = section.failure {
@@ -92,16 +91,6 @@ struct ServerMeetingView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await refresh() } }
         }
-        .confirmationDialog(tr("장소 변경을 거절할까요?"),
-                            isPresented: $asksVenueReject,
-                            titleVisibility: .visible) {
-            Button(tr("거절하기"), role: .destructive) {
-                Task { await decideVenue(.reject) }
-            }
-            Button(tr("돌아가기"), role: .cancel) {}
-        } message: {
-            Text(tr("한 명이라도 거절하면 장소 변경이 취소되고 기존 장소가 유지돼요."))
-        }
         .confirmationDialog(tr("미팅을 취소할까요?"), isPresented: $asksCancel,
                             titleVisibility: .visible) {
             Button(tr("미팅 취소하기"), role: .destructive) {
@@ -116,8 +105,12 @@ struct ServerMeetingView: View {
 
     private func refresh() async {
         await flow.refreshPayment(applicationId: applicationId)
-        await flow.refreshMeetingDetail(applicationId: applicationId)
-        await flow.refreshAttendance(applicationId: applicationId)
+        if let payment = section.value, payment.showsInteractionCard || payment.showsReportCard {
+            await flow.refreshMeetingDetail(applicationId: applicationId)
+            if payment.showsInteractionCard {
+                await flow.refreshAttendance(applicationId: applicationId)
+            }
+        }
         await store.planFlow.refreshApplication(id: applicationId)
         await store.planFlow.revalidatePhotos(
             applicationId: applicationId)
@@ -169,7 +162,7 @@ struct ServerMeetingView: View {
         case .paymentPending:
             tr("네 명 모두 방지금을 결제하면 미팅이 확정돼요. 아직 확정된 건 아니에요.")
         case .confirmed:
-            tr("전원 결제가 끝나 미팅이 확정됐어요. 질문과 채팅을 이용할 수 있어요.")
+            tr("전원 결제가 끝나 미팅이 확정됐어요.")
         case .cancelled:
             tr("취소된 미팅이에요. 환불 상태는 아래에서 확인할 수 있어요.")
         case .completed:
@@ -233,6 +226,8 @@ struct ServerMeetingView: View {
                 Task { await refresh() }
             }
             .accessibilityIdentifier("foundation-meeting-refresh")
+        } else if payment.canPay && store.allowsPaymentIntent != true {
+            OnboardingCaption(text: tr("결제 서비스 연결 전에는 방지금을 결제할 수 없어요."), isWarning: true)
         } else if payment.canPay {
             if payment.paymentFailed {
                 OnboardingCaption(
@@ -270,6 +265,7 @@ struct ServerMeetingView: View {
     }
 
     private func pay() async {
+        guard store.allowsPaymentIntent == true else { return }
         notice = nil
         do {
             _ = try await flow.pay(applicationId: applicationId)
@@ -333,7 +329,7 @@ struct ServerMeetingView: View {
                 }
                 Divider()
                 meetingLink(title: tr("그룹 채팅"),
-                            subtitle: tr("시작 6시간 전부터 종료까지 열리고, 이후 7일 동안 볼 수 있어요."),
+                            subtitle: flow.detail(applicationId: applicationId).value?.chatSummary ?? tr("채팅 상태를 확인하고 있어요."),
                             symbol: "bubble.left.and.bubble.right",
                             identifier: "foundation-meeting-chat") {
                     ServerChatView(store: store, applicationId: applicationId)
@@ -361,214 +357,8 @@ struct ServerMeetingView: View {
                     ServerGroupResolveView(store: store,
                                            applicationId: applicationId)
                 }
-                Divider()
-                meetingLink(title: tr("신고하기"),
-                            subtitle: tr("상대 팀원의 언행이나 안전 문제를 운영팀에 알려요."),
-                            symbol: "exclamationmark.bubble") {
-                    MeetingReportView(store: store,
-                                      applicationId: applicationId,
-                                      context: .meeting, contextRefId: nil)
-                }
             }
         }
-    }
-
-    /// Cancelled Meeting: safety reporting stays reachable
-    /// even though interaction is closed.
-    private var reportCard: some View {
-        formationCard {
-            meetingLink(title: tr("신고하기"),
-                        subtitle: tr("상대 팀원의 언행이나 안전 문제를 운영팀에 알려요."),
-                        symbol: "exclamationmark.bubble") {
-                MeetingReportView(store: store,
-                                  applicationId: applicationId,
-                                  context: .meeting, contextRefId: nil)
-            }
-        }
-    }
-
-    // MARK: Venue (S3-A, meeting_venue_set/decide)
-
-    private var venueCard: some View {
-        let section = flow.detail(applicationId: applicationId)
-        return formationCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(tr("만남 장소")).font(.headline)
-                    Spacer(minLength: 0)
-                    if let detail = section.value {
-                        PlanStatusPill(
-                            text: detail.pendingVenue != nil
-                                ? tr("변경 동의 중")
-                                : detail.venue != nil ? tr("확정") : tr("미정"),
-                            emphasized: detail.venue != nil)
-                    }
-                }
-                if let detail = section.value {
-                    if section.failure != nil {
-                        failureRow {
-                            Task {
-                                await flow.refreshMeetingDetail(
-                                    applicationId: applicationId)
-                            }
-                        }
-                    }
-                    venueBody(detail)
-                } else if let failure = section.failure {
-                    Text(failure.userMessage)
-                        .font(.subheadline).foregroundStyle(.vibeSoft)
-                    ServerAction(title: tr("다시 시도")) {
-                        Task {
-                            await flow.refreshMeetingDetail(
-                                applicationId: applicationId)
-                        }
-                    }
-                } else {
-                    Text(tr("장소 상태를 불러오고 있어요."))
-                        .font(.subheadline).foregroundStyle(.vibeSoft)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private func venueBody(_ detail: MeetingDetail) -> some View {
-        if let venue = detail.venue {
-            Label(venue.label, systemImage: "mappin.and.ellipse")
-                .font(.subheadline.weight(.semibold))
-        } else {
-            Text(tr("아직 정해진 장소가 없어요. 누구든 먼저 정할 수 있어요."))
-                .font(.subheadline).foregroundStyle(.vibeSoft)
-        }
-        if let pending = detail.pendingVenue {
-            Divider()
-            Text(tr("장소 변경 제안")).font(.subheadline.weight(.semibold))
-            Label(pending.venue.label, systemImage: "mappin")
-                .font(.subheadline)
-            Text(pending.proposedByMe
-                 ? tr("내가 제안한 변경이에요. 네 명 모두 동의해야 바뀌어요.")
-                 : tr("네 명 모두 동의해야 장소가 바뀌어요."))
-                .font(.footnote).foregroundStyle(.vibeSoft)
-            Text(tr("동의 \(pending.consentCount)/\(pending.consentTotal)명"))
-                .font(.footnote.weight(.semibold))
-            if let mine = pending.myDecision {
-                Text(mine == .consent
-                     ? tr("동의했어요. 나머지 분들의 동의를 기다리고 있어요.")
-                     : tr("내 결정이 기록됐어요."))
-                    .font(.footnote).foregroundStyle(.vibeSoft)
-            }
-            if detail.canDecideVenue(now: Date()) {
-                let slot = MeetingFlowStore.Slot.venueDecide(
-                    pending.venue.venueId)
-                if flow.hasUnknownOutcome(slot) {
-                    OnboardingCaption(
-                        text: tr("이전 결정의 결과를 확인하지 못했어요. 같은 결정으로 다시 확인해 주세요."),
-                        isWarning: true)
-                }
-                HStack(spacing: VibePageMetrics.gap) {
-                    ServerAction(title: pending.myDecision == .consent
-                                   ? tr("동의했어요 ✓") : tr("동의하기"), kind: .main) {
-                        Task { await decideVenue(.consent) }
-                    }
-                    .disabled(flow.isBusy(slot))
-                    .accessibilityIdentifier("foundation-meeting-venue-consent")
-                    ServerAction(title: tr("거절하기")) {
-                        asksVenueReject = true
-                    }
-                    .disabled(flow.isBusy(slot))
-                    .accessibilityIdentifier("foundation-meeting-venue-reject")
-                }
-            } else {
-                Text(tr("미팅이 시작돼 장소 변경 동의를 받을 수 없어요."))
-                    .font(.footnote).foregroundStyle(.vibeSoft)
-            }
-        } else if detail.canProposeVenue(now: Date()) {
-            Divider()
-            Text(detail.venue == nil
-                 ? tr("장소 정하기") : tr("장소 변경 제안하기"))
-                .font(.subheadline.weight(.semibold))
-            if detail.venue != nil {
-                Text(tr("변경은 네 명 모두 동의해야 확정돼요."))
-                    .font(.footnote).foregroundStyle(.vibeSoft)
-            }
-            ServerInput(tr("장소 이름 (예: 홍대입구역 9번 출구 앞)"),
-                      text: $venueLabel, axis: .vertical)
-                .accessibilityIdentifier("foundation-meeting-venue-input")
-                .serverField()
-            let slot = MeetingFlowStore.Slot.venueSet(applicationId)
-            if flow.hasUnknownOutcome(slot) {
-                OnboardingCaption(
-                    text: tr("이전 제안의 결과를 확인하지 못했어요. 같은 제안으로 다시 확인해 주세요."),
-                    isWarning: true)
-            }
-            OnboardingPrimaryButton(
-                title: flow.hasUnknownOutcome(slot)
-                    ? tr("같은 제안으로 다시 확인")
-                    : tr("현재 위치로 장소 제안하기"),
-                isWide: true, showsArrow: false,
-                isBusy: locatingVenue || flow.isBusy(slot)
-            ) {
-                Task { await proposeVenue() }
-            }
-            .disabled(locatingVenue || flow.isBusy(slot)
-                      || venueLabel.trimmingCharacters(
-                          in: .whitespacesAndNewlines).isEmpty)
-            .accessibilityIdentifier("foundation-meeting-venue-propose")
-            Text(tr("현재 위치 좌표는 체크인 기준점으로만 쓰이고, 참가자에게만 보여요."))
-                .font(.footnote).foregroundStyle(.vibeSoft)
-        } else if detail.status == .confirmed {
-            Text(tr("미팅이 시작돼 장소를 바꿀 수 없어요."))
-                .font(.footnote).foregroundStyle(.vibeSoft)
-        }
-    }
-
-    private func proposeVenue() async {
-        notice = nil
-        locatingVenue = true
-        defer { locatingVenue = false }
-        do {
-            let fresh = try await MeetingLocationProvider.currentCoordinate()
-            let proposal = flow.venueProposal(
-                applicationId: applicationId, label: venueLabel, fresh: fresh)
-            let detail = try await flow.setVenue(
-                applicationId: applicationId, label: proposal.label,
-                coordinate: proposal.coordinate)
-            venueLabel = ""
-            notice = detail.pendingVenue != nil
-                ? tr("장소 변경을 제안했어요. 네 명 모두 동의하면 확정돼요.")
-                : nil
-            Haptic.success()
-        } catch let failure as FormationFailure {
-            notice = flow.hasUnknownOutcome(
-                MeetingFlowStore.Slot.venueSet(applicationId))
-                ? nil : failure.userMessage
-            if failure.requiresRefresh { await refresh() }
-        } catch MeetingLocationError.denied {
-            notice = tr("위치 권한이 필요해요. 설정에서 위치를 허용해 주세요.")
-        } catch {
-            notice = tr("위치를 확인하지 못했어요. 다시 시도해 주세요.")
-        }
-    }
-
-    private func decideVenue(_ decision: VenueDecision) async {
-        guard let pending = flow.detail(applicationId: applicationId)
-            .value?.pendingVenue else { return }
-        notice = nil
-        do {
-            let detail = try await flow.decideVenue(
-                applicationId: applicationId,
-                venueId: pending.venue.venueId, decision: decision)
-            if decision == .reject {
-                notice = tr("장소 변경을 거절했어요. 기존 장소가 유지돼요.")
-            } else if detail.pendingVenue == nil {
-                notice = tr("네 명 모두 동의해 장소가 바뀌었어요.")
-                Haptic.success()
-            }
-        } catch let failure as FormationFailure {
-            notice = flow.hasUnknownOutcome(
-                MeetingFlowStore.Slot.venueDecide(pending.venue.venueId))
-                ? nil : failure.userMessage
-            if failure.requiresRefresh { await refresh() }
-        } catch { notice = FormationFailure.generic.userMessage }
     }
 
     private func meetingLink<Destination: View>(
@@ -752,5 +542,351 @@ struct ServerMeetingView: View {
                 ? nil : failure.userMessage
             if failure.requiresRefresh { await refresh() }
         } catch { notice = FormationFailure.generic.userMessage }
+    }
+}
+
+struct ServerVenueCard: View {
+    let flow: MeetingFlowStore
+    let applicationId: UUID
+    @Binding var notice: String?
+    @State private var showMap = false
+    @State private var pin: VenueCoordinate?
+    @State private var venueLabel = ""
+    @State private var asksVenueReject = false
+    // MARK: Venue (S3-A, meeting_venue_set/decide)
+
+    var body: some View {
+        let section = flow.detail(applicationId: applicationId)
+        return formationCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(tr("만남 장소")).font(.headline)
+                    Spacer(minLength: 0)
+                    if let detail = section.value {
+                        PlanStatusPill(
+                            text: detail.pendingVenue != nil
+                                ? tr("변경 동의 중")
+                                : detail.venue != nil ? tr("확정") : tr("미정"),
+                            emphasized: detail.venue != nil)
+                    }
+                }
+                if let detail = section.value {
+                    if section.failure != nil {
+                        failureRow {
+                            Task {
+                                await flow.refreshMeetingDetail(
+                                    applicationId: applicationId)
+                            }
+                        }
+                    }
+                    venueBody(detail)
+                } else if let failure = section.failure {
+                    Text(failure.userMessage)
+                        .font(.subheadline).foregroundStyle(.vibeSoft)
+                    ServerAction(title: tr("다시 시도")) {
+                        Task {
+                            await flow.refreshMeetingDetail(
+                                applicationId: applicationId)
+                        }
+                    }
+                } else {
+                    Text(tr("장소 상태를 불러오고 있어요."))
+                        .font(.subheadline).foregroundStyle(.vibeSoft)
+                }
+            }
+        }
+        .confirmationDialog(tr("장소 변경을 거절할까요?"),
+                            isPresented: $asksVenueReject,
+                            titleVisibility: .visible) {
+            Button(tr("거절하기"), role: .destructive) {
+                Task { await decideVenue(.reject) }
+            }
+            Button(tr("돌아가기"), role: .cancel) {}
+        } message: {
+            Text(tr("한 명이라도 거절하면 장소 변경이 취소되고 기존 장소가 유지돼요."))
+        }
+    }
+
+    @ViewBuilder private func venueBody(_ detail: MeetingDetail) -> some View {
+        if let venue = detail.venue {
+            Label(venue.label, systemImage: "mappin.and.ellipse")
+                .font(.subheadline.weight(.semibold))
+        } else {
+            Text(tr("아직 정해진 장소가 없어요. 누구든 먼저 정할 수 있어요."))
+                .font(.subheadline).foregroundStyle(.vibeSoft)
+        }
+        if let pending = detail.pendingVenue {
+            Divider()
+            Text(tr("장소 변경 제안")).font(.subheadline.weight(.semibold))
+            Label(pending.venue.label, systemImage: "mappin")
+                .font(.subheadline)
+            Text(pending.proposedByMe
+                 ? tr("내가 제안한 변경이에요. 네 명 모두 동의해야 바뀌어요.")
+                 : tr("네 명 모두 동의해야 장소가 바뀌어요."))
+                .font(.footnote).foregroundStyle(.vibeSoft)
+            Text(tr("동의 \(pending.consentCount)/\(pending.consentTotal)명"))
+                .font(.footnote.weight(.semibold))
+            if let mine = pending.myDecision {
+                Text(mine == .consent
+                     ? tr("동의했어요. 나머지 분들의 동의를 기다리고 있어요.")
+                     : tr("내 결정이 기록됐어요."))
+                    .font(.footnote).foregroundStyle(.vibeSoft)
+            }
+            if detail.canDecideVenue(now: Date()) {
+                let slot = MeetingFlowStore.Slot.venueDecide(
+                    pending.venue.venueId)
+                if flow.hasUnknownOutcome(slot) {
+                    OnboardingCaption(
+                        text: tr("이전 결정의 결과를 확인하지 못했어요. 같은 결정으로 다시 확인해 주세요."),
+                        isWarning: true)
+                }
+                HStack(spacing: VibePageMetrics.gap) {
+                    ServerAction(title: pending.myDecision == .consent
+                                   ? tr("동의했어요 ✓") : tr("동의하기"), kind: .main) {
+                        Task { await decideVenue(.consent) }
+                    }
+                    .disabled(flow.isBusy(slot))
+                    .accessibilityIdentifier("foundation-meeting-venue-consent")
+                    ServerAction(title: tr("거절하기")) {
+                        asksVenueReject = true
+                    }
+                    .disabled(flow.isBusy(slot))
+                    .accessibilityIdentifier("foundation-meeting-venue-reject")
+                }
+            } else {
+                Text(tr("미팅이 시작돼 장소 변경 동의를 받을 수 없어요."))
+                    .font(.footnote).foregroundStyle(.vibeSoft)
+            }
+        } else if detail.canProposeVenue(now: Date()) {
+            Divider()
+            Text(detail.venue == nil
+                 ? tr("장소 정하기") : tr("장소 변경 제안하기"))
+                .font(.subheadline.weight(.semibold))
+            if detail.venue != nil {
+                Text(tr("변경은 네 명 모두 동의해야 확정돼요."))
+                    .font(.footnote).foregroundStyle(.vibeSoft)
+            }
+            let slot = MeetingFlowStore.Slot.venueSet(applicationId)
+            if !flow.hasUnknownOutcome(slot) {
+                ServerInput(tr("장소 이름 (예: 홍대입구역 9번 출구 앞)"),
+                            text: $venueLabel, axis: .vertical)
+                    .accessibilityIdentifier("foundation-meeting-venue-input")
+                    .serverField()
+                    .onChange(of: venueLabel) { pin = nil }
+                ServerAction(title: pin == nil ? tr("지도에서 장소 지정") : tr("장소 위치 다시 지정")) {
+                    showMap = true
+                }
+                .accessibilityIdentifier("foundation-meeting-venue-map")
+                .disabled(venueLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || flow.isBusy(slot))
+                .sheet(isPresented: $showMap) {
+                    VenuePicker(label: venueLabel, pin: $pin)
+                }
+            }
+            if flow.hasUnknownOutcome(slot) {
+                OnboardingCaption(
+                    text: flow.pendingVenueProposal(applicationId: applicationId) == nil
+                        ? tr("이전 제안의 결과를 확인하지 못했어요. 미팅을 새로고침해 장소를 확인해 주세요.")
+                        : tr("이전 제안의 결과를 확인하지 못했어요. 같은 제안으로 다시 확인해 주세요."),
+                    isWarning: true)
+            }
+            OnboardingPrimaryButton(
+                title: flow.hasUnknownOutcome(slot)
+                    ? tr("같은 제안으로 다시 확인")
+                    : tr("선택한 장소 제안하기"),
+                isWide: true, showsArrow: false,
+                isBusy: flow.isBusy(slot)
+            ) {
+                Task { await proposeVenue() }
+            }
+            .disabled(flow.isBusy(slot) || (flow.hasUnknownOutcome(slot)
+                      ? flow.pendingVenueProposal(applicationId: applicationId) == nil
+                      : pin == nil))
+            .accessibilityIdentifier("foundation-meeting-venue-propose")
+            Text(tr("지도에서 지정한 장소가 체크인 기준점이에요. 참가자에게만 보여요."))
+                .font(.footnote).foregroundStyle(.vibeSoft)
+        } else if detail.status == .confirmed {
+            Text(tr("미팅이 시작돼 장소를 바꿀 수 없어요."))
+                .font(.footnote).foregroundStyle(.vibeSoft)
+        }
+    }
+
+    private func proposeVenue() async {
+        notice = nil
+        guard let proposal = flow.pendingVenueProposal(applicationId: applicationId)
+                ?? pin.map({ (label: venueLabel, coordinate: $0) }) else { return }
+        do {
+            let detail = try await flow.setVenue(
+                applicationId: applicationId, label: proposal.label,
+                coordinate: proposal.coordinate)
+            venueLabel = ""
+            pin = nil
+            notice = detail.pendingVenue != nil
+                ? tr("장소 변경을 제안했어요. 네 명 모두 동의하면 확정돼요.")
+                : nil
+            Haptic.success()
+        } catch let failure as FormationFailure {
+            notice = flow.hasUnknownOutcome(
+                MeetingFlowStore.Slot.venueSet(applicationId))
+                ? nil : failure.userMessage
+            if failure.requiresRefresh { await flow.refreshMeetingDetail(applicationId: applicationId) }
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+
+    private func decideVenue(_ decision: VenueDecision) async {
+        guard let pending = flow.detail(applicationId: applicationId)
+            .value?.pendingVenue else { return }
+        notice = nil
+        do {
+            let detail = try await flow.decideVenue(
+                applicationId: applicationId,
+                venueId: pending.venue.venueId, decision: decision)
+            if decision == .reject {
+                notice = tr("장소 변경을 거절했어요. 기존 장소가 유지돼요.")
+            } else if detail.pendingVenue == nil {
+                notice = tr("네 명 모두 동의해 장소가 바뀌었어요.")
+                Haptic.success()
+            }
+        } catch let failure as FormationFailure {
+            notice = flow.hasUnknownOutcome(
+                MeetingFlowStore.Slot.venueDecide(pending.venue.venueId))
+                ? nil : failure.userMessage
+            if failure.requiresRefresh { await flow.refreshMeetingDetail(applicationId: applicationId) }
+        } catch { notice = FormationFailure.generic.userMessage }
+    }
+
+}
+
+private struct VenuePicker: View {
+    let label: String
+    @Binding var pin: VenueCoordinate?
+    @State private var selection: VenueCoordinate?
+    @State private var camera: MapCameraPosition = .region(MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: 37.557527, longitude: 126.924191),
+        latitudinalMeters: 1200, longitudinalMeters: 1200))
+    @State private var searching = false
+    @State private var message: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                Text(label).font(.headline)
+                Button(tr("장소 이름으로 검색")) { Task { await search() } }
+                    .disabled(searching)
+                Text(message ?? tr("지도에서 실제 만날 지점을 눌러 주세요."))
+                    .font(.footnote)
+                MapReader { proxy in
+                    Map(position: $camera, interactionModes: [.pan, .zoom]) {
+                        if let selection {
+                            Marker(label, coordinate: CLLocationCoordinate2D(
+                                latitude: selection.latitude, longitude: selection.longitude))
+                        }
+                    }
+                    .onTapGesture { point in
+                        guard let location = proxy.convert(point, from: .local) else { return }
+                        selection = VenueCoordinate(latitude: location.latitude, longitude: location.longitude)
+                        message = nil
+                    }
+                    .accessibilityIdentifier("foundation-meeting-venue-pin")
+                }
+                Button(tr("이 위치로 지정")) {
+                    pin = selection
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(selection == nil || searching)
+                .accessibilityIdentifier("foundation-meeting-venue-select")
+            }
+            .padding()
+            .navigationTitle(tr("만남 장소"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("취소")) { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func search() async {
+        searching = true
+        defer { searching = false }
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = label
+        do {
+            let response = try await MKLocalSearch(request: request).start()
+            camera = .region(response.boundingRegion)
+            selection = nil
+            message = tr("검색한 지역에서 정확한 만남 지점을 눌러 주세요.")
+        } catch {
+            message = tr("장소를 찾지 못했어요. 지도를 움직여 직접 지정하거나 다시 검색해 주세요.")
+        }
+    }
+}
+
+struct MeetingSafetyCard: View {
+    let store: FormationHomeStore
+    let applicationId: UUID
+    let isReunion: Bool
+    @State private var blocking: MeetingParticipant?
+    @State private var notice: String?
+
+    private var flow: RelationshipFlowStore { store.relationshipFlow }
+    private var opponents: [MeetingParticipant] {
+        (store.meetingFlow.detail(applicationId: applicationId).value?.participants ?? [])
+            .filter { $0.slot != nil }
+    }
+
+    var body: some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 12) {
+                NavigationLink {
+                    MeetingReportView(store: store, applicationId: applicationId,
+                                      context: .meeting, contextRefId: nil, isReunion: isReunion)
+                } label: {
+                    Label(tr("신고하기"), systemImage: "exclamationmark.bubble")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                }
+                .buttonStyle(.plain)
+                ForEach(opponents) { opponent in
+                    if let slot = opponent.slot {
+                        let key = RelationshipFlowStore.Slot.blockCounterpart(applicationId, slot: slot)
+                        let name = opponent.nickname ?? tr("상대 팀원") + " " + slot.uppercased()
+                        ServerAction(title: flow.hasUnknownOutcome(key)
+                                     ? tr("\(name) 차단 결과 다시 확인") : tr("\(name) 차단하기")) {
+                            blocking = opponent
+                        }
+                        .disabled(flow.isBusy(key))
+                    }
+                }
+                if opponents.isEmpty {
+                    ServerAction(title: tr("차단할 상대 팀원 다시 불러오기")) {
+                        Task { await store.meetingFlow.refreshMeetingDetail(applicationId: applicationId) }
+                    }
+                }
+                if let notice { OnboardingCaption(text: notice, isWarning: true) }
+            }
+        }
+        .confirmationDialog(tr("이 상대를 차단할까요?"), isPresented: Binding(
+            get: { blocking != nil }, set: { if !$0 { blocking = nil } }),
+            titleVisibility: .visible, presenting: blocking) { opponent in
+                Button(tr("차단하기"), role: .destructive) {
+                    Task { await block(opponent) }
+                }
+                Button(tr("돌아가기"), role: .cancel) {}
+            } message: { opponent in
+                Text(opponent.nickname ?? tr("상대 팀원"))
+            }
+    }
+
+    private func block(_ opponent: MeetingParticipant) async {
+        guard let slot = opponent.slot else { return }
+        do {
+            let result = try await flow.blockMeetingCounterpart(applicationId: applicationId, targetSlot: slot)
+            notice = result.blocked ? tr("차단했어요.") : tr("현재 차단 상태가 아니에요.")
+            await store.meetingFlow.refreshMeetingDetail(applicationId: applicationId)
+        } catch {
+            notice = FormationFailure(error).userMessage
+        }
     }
 }

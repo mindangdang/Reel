@@ -1,6 +1,6 @@
 # Reel iOS (SwiftUI)
 
-Reel의 정식 iOS 앱을 SwiftUI로 만드는 출발점입니다. 지금은 가입(온보딩)부터 팀 만들기, 약속 올리기, 탐색과 신청, 네 명의 동의, 매칭, 두 팀의 방까지 화면이 있고, **시연 화면은 아직 서버에 연결되지 않았습니다**(서버와 이어진 화면은 아래 `Server…` 절). 모든 값은 기기 안에서만 움직이며, 서버(Supabase)와 기존 React Native 앱은 바꾸지 않았습니다.
+Reel iOS는 SwiftUI로 구현합니다. 서버 화면은 Foundation API와 계정별 요청 기록을 사용합니다. 시연 자료는 Debug·Demo 빌드에서만 사용할 수 있습니다.
 
 - 지원 OS: iOS 17 이상. iOS 26에서는 리퀴드 글래스를 쓰고, 그 아래 버전에서는 시스템 재질(material)로 대신합니다.
 - 개발 도구: Xcode 26 (아래 결과는 Xcode 26.0.1, iOS 26.0 시뮬레이터에서 확인)
@@ -10,7 +10,7 @@ Reel의 정식 iOS 앱을 SwiftUI로 만드는 출발점입니다. 지금은 가
 
 시연 화면과 서버와 이어진 화면의 모양을 모두 새로 그렸습니다. 아래 날짜별 기록에서 모양이나 옛 정책(후보 팀 고르기, 되는 날, 크레딧, 오늘의 일상, 앱이 셈하던 환불)을 말하는 부분은 이 절이 우선합니다.
 
-**두 가지 상태를 나누어 봐 주세요.** ① 시연 화면(`-foundation-demo`, 기본)은 만든 자료로 움직이는 디자인 시안입니다. ② 서버와 이어진 화면(`-foundation-local`, `Server…` 절)은 기존 Store·Service·RPC·MutationJournal을 그대로 두고 화면 구성과 상태 표현만 새로 그린 것입니다. 시연용 `AppStore`와 가짜 서비스는 서버 화면의 자료로 쓰지 않습니다.
+Debug의 기본 화면과 Demo는 디자인 시연용입니다. Debug에서 `-foundation-local`을 지정하면 로컬 서버를 사용하며 앱을 다시 열어도 이 모드를 유지합니다. `-foundation-demo`로 돌아가기 전에 로컬 계정에서 로그아웃하세요. Release는 서버 경로로만 시작합니다.
 
 - **모양**: 한 화면에 색 하나(`Vibe/Tone.swift`), 칸을 꽉 채우게 늘어나는 큰 글자(`Vibe/Letters.swift`), 큰 사진 칸. 시연 화면의 틀은 `VibeStage`·`VibePage`, 서버 화면의 틀은 `FormationScreen`·`ServerHead`·`ServerAction`(`Vibe/ServerVibe.swift`)입니다. 색과 글자는 `\.vibe` 환경값이 있을 때만 새 모양으로 나옵니다.
 - **큰 글자의 말**: 읽어야 뜻이 통하는 말(동네, 할 것, 친구, 만날 팀)은 늘 화면의 말로 쓰고(`bigLabel`), 바로 옆에 같은 뜻의 글이 있는 낱말만 우리말 화면에서도 영어로 씁니다(`poster`). 낱말은 `Poster.xcstrings`에 따로 있습니다.
@@ -92,13 +92,13 @@ Release 빌드는 서버가 없으면 로그인에서 막히므로 실기기 확
 
 ## 빌드 종류: Debug, Demo, Release
 
-서버가 아직 없어서, 서버와 닿는 일은 모두 `OnboardingService`라는 약속을 거칩니다. 빌드 종류에 따라 그 자리에 들어가는 것이 다릅니다.
+Release는 빌드 설정 `REEL_API_URL`(HTTPS)과 `REEL_PUBLIC_KEY`(공개 키)를 읽습니다. 서버 설정이 없거나 인증 공급자가 연결되지 않으면 해당 제한 화면을 표시합니다. 개발용 인증과 결제 시도는 Debug의 로컬 스택으로 제한됩니다.
 
 | 빌드 | 들어가는 서비스 | 동작 |
 | --- | --- | --- |
 | Debug (개발) | `DemoOnboardingService` | 문자·PASS·얼굴 확인·초대·가입 저장이 잠깐 기다린 뒤 가짜로 성공합니다. 파란 버튼을 길게 누르면 실패 상황을 고를 수 있습니다. (꺼 둔 문자 인증 화면을 켜면 인증번호는 여섯 자리면 통과하고 `000000`만 틀린 번호로 다룹니다.) |
 | Demo (시연용) | `DemoOnboardingService` | Release와 같은 최적화에 `REEL_DEMO` 조건만 더한 빌드입니다. 다른 사람에게 흐름을 보여 줄 때 씁니다. 앱 이름이 "Reel Demo"로 보입니다. |
-| Release (출시) | `UnconnectedOnboardingService` | 가짜로 성공하는 일이 없습니다. 로그인·가입을 누르면 "아직 서버에 연결되지 않은 빌드예요."로 막히고 그 뒤로 갈 수 없습니다. |
+| Release (출시) | `ServerOnboardingController` | 외부 인증 공급자 연결 전에는 로그인과 가입이 제한됩니다. 결제 서비스 연결 전에는 결제 시도를 제한하며 기존 결제·취소·환불 상태는 서버에서 조회합니다. |
 
 시연용 코드(`OnboardingDemoService.swift`, 실패 고르기 메뉴, `-step` 건너뛰기, 팀 흐름 끝의 "처음으로" 버튼)는 `#if DEBUG || REEL_DEMO` 안에, 확인용 인자(위 표의 `-teamstage` 등)는 `#if DEBUG` 안에 있어서 Release 빌드에는 아예 들어가지 않습니다. CI가 Release 결과물에 `DemoOnboardingService`라는 이름이 없는지 확인합니다.
 
@@ -348,9 +348,9 @@ PASS에서 만 19세 미만으로 나온 사람은 기록이 기기에 남습니
 | `waitForHostPlan()` | 초대받은 팀원이 호스트의 첫 약속을 기다립니다. |
 | `teammateProfile()` | 내 팀원의 프로필 카드 내용. |
 
-출시 빌드의 `UnconnectedOnboardingService`는 이 함수들도 모두 `.notConnected`로 막습니다.
+이 절의 시연용 온보딩은 Debug·Demo에서 사용합니다. 서버 온보딩은 `Onboarding/ServerOnboardingController.swift`에서 처리합니다.
 
-약속을 올린 뒤의 일은 `MeetService`에 있습니다. 출시 빌드의 `UnconnectedMeetService`가 모두 막습니다.
+서버의 약속 관리는 `PlanFlowStore`, 결제·미팅은 `MeetingFlowStore`, 재만남은 `GroupFlowStore`를 사용합니다.
 
 | 함수 | 하는 일 |
 | --- | --- |

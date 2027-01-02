@@ -295,12 +295,19 @@ struct ServerApplySheet: View {
     private var slot: String { PlanFlowStore.Slot.apply(basisPlanId: basisPlan.id, targetPlanId: card.planId) }
     private var isBusy: Bool { isSending || flow.isBusy(slot) }
     /// 다시 읽어 보니 사라진 팀이다(내렸거나, 차단했거나, 사진을 거뒀다).
-    private var isGone: Bool { isRefused || latest == nil && !isBusy && flow.discovery.hasLoaded && !flow.discovery.isLoading && flow.discovery.basisPlanId == basisPlan.id }
+    private var isGone: Bool {
+        if isRefused || store.isRestrictedExisting || flow.discovery.basisPlanId != basisPlan.id { return true }
+        return latest == nil && !isBusy && flow.discovery.hasLoaded && !flow.discovery.isLoading
+    }
+    private var canSend: Bool {
+        !isBusy && !isOver && latest != nil && !flow.discovery.isLoading && flow.discovery.failure == nil
+    }
     private var isOver: Bool { isGone || !current.termsPreview.isLongEnough }
 
     /// 아래 글: 안 되는 까닭이 있으면 그것부터, 없으면 신청하면 어떻게 되는지
     private var note: (text: String, isWarning: Bool) {
         if isGone { return (tr("이 팀은 더 이상 둘러볼 수 없어요."), true) }
+        if flow.discovery.failure != nil { return (tr("약속 조건을 다시 확인해 주세요."), true) }
         if isOver { return (tr("겹치는 시간이 1시간보다 짧아 신청할 수 없어요."), true) }
         if flow.hasUnknownOutcome(slot) { return (tr("신청이 갔는지 확인하지 못했어요. 한 번 더 눌러 확인해 주세요."), true) }
         if let warning { return (warning, true) }
@@ -316,26 +323,43 @@ struct ServerApplySheet: View {
                 let hasMore = current.members.contains { $0.photos.count > 1 }
                 MeetPoster(team: team, terms: TeamPlan(current.termsPreview), height: hasMore ? 276 : 340)
                 if hasMore { morePhotos }
+                Text([current.termsPreview.whenText, current.termsPreview.whereAndWhat].joined(separator: "\n"))
+                    .font(.subheadline)
+                    .multilineTextAlignment(.center)
                 TextTile(title: tr("한 사람에 \(current.termsPreview.depositAmountKRW.formatted())원"), detail: tr("네 명이 모두 동의하면 맡겨요. 참석하면 만난 뒤에 환불 절차가 진행돼요."), symbol: "")
             }
             OnboardingCaption(text: note.text, isWarning: note.isWarning)
             if isOver {
                 OnboardingPrimaryButton(title: tr("확인"), showsArrow: false) { dismiss() }
+            } else if flow.discovery.failure != nil {
+                OnboardingPrimaryButton(title: tr("다시 시도"), showsArrow: false, isBusy: flow.discovery.isLoading) {
+                    Task { await refresh() }
+                }
             } else {
                 OnboardingPrimaryButton(title: flow.hasUnknownOutcome(slot) ? tr("다시 확인하기") : tr("신청하기"), symbol: "paperplane.fill", isBusy: isBusy) { Task { await send() } }
+                    .disabled(!canSend)
                     .accessibilityIdentifier("foundation-discovery-apply")
             }
         }
         .announcesWarning(note.isWarning ? note.text : nil)
         .animation(.rState, value: note.text)
-        .task {
-            await flow.refreshDiscovery()
-            // 뒤쪽 묶음의 팀은 위에서 다시 읽히지 않는다. 받아 둔 사진이 있어도 다시 허락받아, 그 사이 거둔 사진이 남지 않게 한다.
-            for member in current.members {
-                for photo in member.photos { await flow.loadPhoto(photoId: photo.id, basisPlanId: basisPlan.id, opponentPlanId: card.planId, revalidate: true) }
-            }
+        .task { await refresh() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await refresh() } }
         }
         .onChange(of: current.termsPreview.digest) { if !isBusy { fail(tr("그 팀이 약속을 바꿨어요. 바뀐 내용을 보고 다시 신청해 주세요.")) } }
+    }
+
+    private func refresh() async {
+        guard !isBusy, flow.discovery.basisPlanId == basisPlan.id else { return }
+        await flow.refreshDiscovery()
+        guard !isGone, flow.discovery.failure == nil, let latest else { return }
+        // 뒤쪽 묶음의 사진도 다시 허락받는다.
+        for member in latest.members {
+            for photo in member.photos {
+                await flow.loadPhoto(photoId: photo.id, basisPlanId: basisPlan.id, opponentPlanId: card.planId, revalidate: true)
+            }
+        }
     }
 
     /// 카드에는 한 사람에 한 장만 보인다. 사진이 더 있으면 신청하기 전에 여기서 모두 본다.
@@ -373,7 +397,7 @@ struct ServerApplySheet: View {
     }
 
     private func send() async {
-        guard !isBusy else { return }
+        guard canSend else { return }
         warning = nil
         isSending = true
         defer { isSending = false }

@@ -24,7 +24,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
-import {admin, base, key, ok, rpc, sql} from './sprint1-http.mjs';
+import {admin, base, key, ok, rawRequest, request, rpc, sql} from './sprint1-http.mjs';
 import {shiftMeeting} from './sprint2-fixtures.mjs';
 import {FakePaymentProvider} from '../payment-provider.ts';
 
@@ -33,31 +33,36 @@ import {JourneyBarrier, ROLES, STAGES} from './screen-journey-barrier.mjs';
 export {JourneyBarrier, ROLES, STAGES};
 
 async function login(account) {
-  const res = await fetch(base + '/auth/v1/token?grant_type=password', {
-    method: 'POST', redirect: 'error',
-    headers: {'content-type': 'application/json'},
-    body: JSON.stringify({email: account.email, password: account.password}),
-  });
+  const res = await rawRequest('/auth/v1/token?grant_type=password', null,
+    {email: account.email, password: account.password});
   assert.ok(res.ok, 'checkpoint login HTTP ' + res.status);
   const session = await res.json();
-  return {...account, token: session.access_token};
+  assert.ok(session.user?.id, 'checkpoint auth identity missing');
+  return {token: session.access_token, refresh: session.refresh_token,
+    authUserId: session.user.id};
 }
 
 export function makeHooks(accounts) {
   const provider = new FakePaymentProvider();
-  const state = {};
-  const actor = async role => login(accounts[role]);
+  const state = {actors: {}, accountIds: {}};
+  const actor = async role => state.actors[role] ??= await login(accounts[role]);
   const write = async (role, name, body) =>
     ok(await rpc(await actor(role), name, {...body, p_idempotency_key: key()}), name);
   const call = async (role, name, body = {}) =>
     ok(await rpc(await actor(role), name, body), name);
-  const appId = () => state.appId ??= sql(
-    `select id from reel_private.application
-     order by created_at desc limit 1`);
+  const appId = () => state.appId;
   const approveIntents = async (statusName, anchor) => {
-    for (const role of ROLES) {
-      const status = await call(role, statusName, anchor);
-      assert.ok(status.myIntent, role + ' intent must exist (screen-created)');
+    // Verify all four screen-created intents before sending any provider event.
+    const statuses = await Promise.all(ROLES.map(role => call(role, statusName, anchor)));
+    for (const status of statuses) {
+      assert.equal(status.myIntent?.status, 'created');
+      assert.ok(status.myObligation?.obligationId);
+      assert.equal(status.amountKrw, 10000);
+      assert.equal(status.currency, 'KRW');
+    }
+    assert.equal(new Set(statuses.map(s => s.myIntent.intentId)).size, ROLES.length);
+    assert.equal(new Set(statuses.map(s => s.myObligation.obligationId)).size, ROLES.length);
+    for (const status of statuses) {
       const {providerRef} = await provider.createIntent({
         obligationId: status.myObligation.obligationId,
         idempotencyKey: status.myIntent.intentId,
@@ -81,13 +86,16 @@ export function makeHooks(accounts) {
     }
   };
   const runWorker = () => {
-    const out = execFileSync('node', ['lifecycle-worker-run.mjs', '--once'], {
+    const out = execFileSync(process.execPath, ['lifecycle-worker-run.mjs', '--once'], {
       encoding: 'utf8', timeout: 60000,
-      env: {...process.env, SUPABASE_URL: base, SUPABASE_SERVICE_ROLE_KEY: admin},
+      env: {PATH: process.env.PATH, SUPABASE_URL: base, SUPABASE_SERVICE_ROLE_KEY: admin},
     });
     const heartbeat = JSON.parse(out.trim().split('\n').at(-1));
     assert.equal(heartbeat.event, 'lifecycle_heartbeat');
     assert.deepEqual(heartbeat.failures, []);
+    assert.equal(heartbeat.meeting.failed, 0);
+    assert.equal(heartbeat.group.failed, 0);
+    assert.equal(heartbeat.refund.errors, 0);
   };
 
   return {
@@ -98,47 +106,56 @@ export function makeHooks(accounts) {
         const intent = await call(role, 'registration_intent_get');
         assert.equal(intent.capability.registrationComplete, true,
           role + ' registration must complete on screen');
-        sql(`update reel_private.user_account
+        const account = await actor(role);
+        state.accountIds[role] = sql(`update reel_private.user_account
              set pass_status='verified', face_status='verified',
                  verified_age=25, verified_gender=$2
-             where id=(select id from reel_private.user_account
-                       where auth_user_id=(select id from auth.users
-                                           where email=$1))`,
-          [accounts[role].email, genders[role]]);
+             where id=(select account_id from reel_private.auth_identity
+                       where auth_user_id=$1::uuid)
+               and registration_complete returning id`,
+          [account.authUserId, genders[role]]);
+        assert.ok(state.accountIds[role], role + ' registration identity missing');
       }
     },
     // Invite URL is share-sheet-only on screen: fixture creates the
     // link, B/D paste + accept on screen, A/C choose on screen.
     async 'invite-links'(barrier) {
       for (const [from, name] of [['A', 'invite-ab'], ['C', 'invite-cd']]) {
-        const account = await actor(from);
-        const res = await fetch(base + '/functions/v1/invitation', {
-          method: 'POST', redirect: 'error',
-          headers: {apikey: accounts[from].publicKey,
-            authorization: 'Bearer ' + account.token,
-            'content-type': 'application/json'},
-          body: JSON.stringify({action: 'create_link', idempotencyKey: key()}),
-        });
-        const link = await ok(res, 'create invite link');
+        const link = await ok(await request(await actor(from), '/functions/v1/invitation',
+          {action: 'create_link', idempotencyKey: key()}), 'create invite link');
+        assert.ok(link.linkUrl?.split('#invite_token=')[1], 'invite token missing');
         barrier.values.set(name, link.linkUrl);
       }
     },
     async 'team-formed'() {
-      assert.equal(sql(`select count(*) from reel_private.team`), '2', 'two active teams after screen invite flow');
+      state.teams = [['A', 'B'], ['C', 'D']].map(([inviter, accepter]) => {
+        const teamId = sql(`select id from reel_private.team
+          where inviter=$1::uuid and accepter=$2::uuid and state='active'`,
+          [state.accountIds[inviter], state.accountIds[accepter]]);
+        assert.ok(teamId, inviter + accepter + ' active team missing');
+        return teamId;
+      });
     },
     async 'plan-published'() {
-      assert.equal(sql(`select count(*) from reel_private.plan
-        where status='published'`), '2',
-        'both plans published by screen create+approve');
+      assert.equal(sql(`select count(distinct team_id) from reel_private.plan
+        where team_id in ($1::uuid, $2::uuid) and status='published'`, state.teams), '2',
+        'both teams published a plan by screen create+approve');
     },
     async applied() {
+      state.appId = sql(`select id from reel_private.application
+        where applicant_team_id=$1::uuid and target_team_id=$2::uuid
+          and applicant_account_id=$3::uuid and status='applied'`,
+        [...state.teams, state.accountIds.A]);
       assert.ok(appId(), 'application created on screen must exist');
-      assert.equal(sql(`select status from reel_private.application
-        where id=$1::uuid`, [appId()]), 'consent_pending');
+      assert.equal(sql(`select count(*) from reel_private.application_consent
+        where application_id=$1::uuid and account_id=$2::uuid and decision='consent'`,
+        [appId(), state.accountIds.A]), '1', 'applicant consent recorded');
     },
     async consented() {
       const status = await call('A', 'payment_status', {p_application_id: appId()});
-      assert.equal(status.status, 'payment_pending');
+      assert.equal(status.applicationStatus, 'payment_pending');
+      assert.equal(sql(`select count(distinct account_id) from reel_private.application_consent
+        where application_id=$1::uuid and decision='consent'`, [appId()]), '4');
     },
     // Screen taps created intents; approval is provider fixture.
     async 'pay-intents'() {
@@ -147,80 +164,120 @@ export function makeHooks(accounts) {
     async 'meeting-confirmed'() {
       const meeting = await call('A', 'meeting_status', {p_application_id: appId()});
       assert.equal(meeting.status, 'confirmed');
+      assert.equal(meeting.participants.length, ROLES.length);
+      const payment = await call('A', 'payment_status', {p_application_id: appId()});
+      assert.equal(payment.paidCount, 4);
+      state.meetingId = meeting.meetingId;
+      assert.ok(state.meetingId, 'confirmed meeting missing');
     },
     async 'venue-set'() {
-      assert.ok(sql(`select v.label from reel_private.meeting_venue v
-        join reel_private.meeting m on m.id=v.meeting_id
-        where m.application_id=$1::uuid and v.status='confirmed'`,
-        [appId()]), 'venue set on screen');
+      assert.ok(sql(`select label from reel_private.meeting_venue
+        where meeting_id=$1::uuid and status='active'`, [state.meetingId]),
+        'venue set on screen');
     },
     async 'question-answered'() {
       assert.equal(sql(`select count(*) from reel_private.meeting_question
-        where application_id=$1::uuid and status='answered'`,
-        [appId()]), '1', 'screen question answered');
+        where meeting_id=$1::uuid and status='answered'`,
+        [state.meetingId]), '1', 'screen question answered');
     },
     // Clock fixture: chat opens 6h before start.
     async 'chat-open'() {
       shiftMeeting(sql, appId(), 2 * 3600000, 5 * 3600000);
+      const meeting = await call('A', 'meeting_status', {p_application_id: appId()});
+      assert.equal(meeting.chatState, 'open');
     },
     async 'chat-sent'() {
-      assert.ok(Number(sql(`select count(*) from reel_private.meeting_chat_message
-        where application_id=$1::uuid`, [appId()])) >= 4,
-        'four screen chat messages');
+      assert.equal(sql(`select count(distinct sender_id) from reel_private.meeting_chat_message
+        where meeting_id=$1::uuid and status='sent'`, [state.meetingId]), '4',
+        'all four participants sent a screen chat message');
     },
     // Clock fixture: inside the ±30m check-in window.
     async 'attendance-window'() {
       shiftMeeting(sql, appId(), -10 * 60000, 170 * 60000);
+      assert.equal(sql(`select count(*) from reel_private.meeting
+        where id=$1::uuid and now() between starts_at - interval '30 minutes'
+          and starts_at + interval '30 minutes'`, [state.meetingId]), '1');
     },
     async attended() {
       assert.equal(sql(`select count(*) from reel_private.meeting_participant
-        where application_id=$1::uuid and attended_at is not null`,
-        [appId()]), '4', 'four screen check-ins');
+        where meeting_id=$1::uuid and attended_at is not null`,
+        [state.meetingId]), '4', 'four screen check-ins');
+      assert.equal(sql(`select count(distinct reporter_id) from reel_private.attendance_evidence
+        where meeting_id=$1::uuid and kind='gps_checkin' and result='within_radius'`,
+        [state.meetingId]), '4', 'all four participants checked in by GPS');
+      assert.equal(sql(`select count(distinct (reporter_id, account_id))
+        from reel_private.attendance_evidence
+        where meeting_id=$1::uuid and kind='counterpart_confirmation' and result='attended'`,
+        [state.meetingId]), '8', 'both opponents confirmed by each participant');
       // Interest gate needs attended+30m: backdate (clock fixture).
       sql(`update reel_private.meeting_participant
            set attended_at=now()-interval '31 minutes'
-           where application_id=$1::uuid`, [appId()]);
+           where meeting_id=$1::uuid`, [state.meetingId]);
     },
     // Mutual interest seeded; after request/accept stay on screen.
     async 'interest-seeded'() {
       const anchor = {p_application_id: appId()};
       await write('A', 'meeting_interest_send', {...anchor, p_recipient_slot: 'b'});
-      await write('D', 'meeting_interest_send', {...anchor, p_recipient_slot: 'a'});
+      const result = await write('D', 'meeting_interest_send', {...anchor, p_recipient_slot: 'a'});
+      assert.equal(result.mutual, true);
     },
     async 'after-accepted'() {
-      assert.equal(sql(`select count(*) from reel_private.friendship
-        where status='active'`), '1', 'after accepted on screen');
+      const friendshipId = sql(`select id from reel_private.friendship
+        where source_meeting_id=$1::uuid and status='active'
+          and account_low=least($2::uuid, $3::uuid)
+          and account_high=greatest($2::uuid, $3::uuid)`,
+        [state.meetingId, state.accountIds.A, state.accountIds.D]);
+      assert.ok(friendshipId, 'after accepted on screen');
+      for (const role of ['A', 'D']) {
+        const detail = await call(role, 'friendship_detail', {p_friendship_id: friendshipId});
+        assert.equal(detail.friendship.status, 'active');
+      }
     },
     // Clock + worker fixture: meeting ends, retention voting opens.
     async 'retention-open'() {
       shiftMeeting(sql, appId(), -3 * 3600000, -3600000);
       runWorker();
-      state.groupId = sql(`select g.id from reel_private.meeting_group g
-        join reel_private.meeting m on m.id=g.origin_meeting_id
-        where m.application_id=$1::uuid`, [appId()]);
+      for (const role of ROLES) {
+        const payment = await call(role, 'payment_status', {p_application_id: appId()});
+        assert.equal(payment.myObligation.status, 'refunded', role);
+      }
+      const group = await call('A', 'group_for_application', {p_application_id: appId()});
+      assert.equal(group.status, 'retention_voting');
+      assert.equal(group.retentionMeetingId, state.meetingId);
+      state.groupId = group.groupId;
       assert.ok(state.groupId, 'group exists after meeting end');
     },
     async 'group-retained'() {
-      const group = await call('A', 'group_get', {p_group_id: state.groupId});
-      assert.equal(group.status, 'retained');
+      for (const role of ROLES) {
+        const group = await call(role, 'group_get', {p_group_id: state.groupId});
+        assert.equal(group.status, 'retained', role);
+        assert.equal(group.myVote, 'retain', role);
+      }
     },
     async 'waiver-confirmed'() {
       state.waiverProposal = sql(`select id from reel_private.reunion_proposal
-        where group_id=$1::uuid order by created_at desc limit 1`,
+        where group_id=$1::uuid and waiver_requested and status='confirmed'`,
         [state.groupId]);
-      const status = await call('A', 'reunion_payment_status',
-        {p_proposal_id: state.waiverProposal});
-      assert.equal(status.status, 'confirmed');
-      assert.equal(status.myObligation.status, 'waived');
+      assert.ok(state.waiverProposal, 'waived proposal missing');
+      for (const role of ROLES) {
+        const status = await call(role, 'reunion_payment_status',
+          {p_proposal_id: state.waiverProposal});
+        assert.equal(status.status, 'confirmed', role);
+        assert.equal(status.myObligation.status, 'waived', role);
+        assert.equal(status.amountKrw, 0, role);
+        assert.equal(status.myIntent, null, role);
+      }
     },
     async 'paid-consented'() {
       state.paidProposal = sql(`select id from reel_private.reunion_proposal
-        where group_id=$1::uuid order by created_at desc limit 1`,
+        where group_id=$1::uuid and not waiver_requested`,
         [state.groupId]);
+      assert.ok(state.paidProposal, 'paid proposal missing');
       assert.notEqual(state.paidProposal, state.waiverProposal);
       const status = await call('A', 'reunion_payment_status',
         {p_proposal_id: state.paidProposal});
-      assert.equal(status.status, 'payment_pending');
+      assert.equal(status.status, 'payment_pending',
+        'paid reunion must acquire a reservation outside the waived reunion slot');
       // Financial inbox row for the reunion must exist (tap is screen).
       const inbox = await call('A', 'formation_inbox_list', {p_limit: 100});
       const row = inbox.events.find(e => e.eventType === 'payment.needed'
@@ -238,8 +295,9 @@ export function makeHooks(accounts) {
       assert.equal(status.paidCount, 4);
     },
     async 'group-left'() {
-      const group = await call('B', 'group_get', {p_group_id: state.groupId});
+      const group = await call('A', 'group_get', {p_group_id: state.groupId});
       assert.equal(group.status, 'dissolved');
+      assert.equal(group.members.find(member => member.ref === 'me')?.left, true);
     },
     // #149 regression: confirmed reunion + own financial record stay
     // reachable for every member after dissolution.

@@ -61,7 +61,7 @@ struct InboxView: View {
                                 Task {
                                     if store.markReadFailed,
                                        !store.loadFailed {
-                                        await store.retryMarkRead()
+                                        await store.retryMarkRead(onConfirmed: onMarkRead)
                                     } else {
                                         await store.load()
                                     }

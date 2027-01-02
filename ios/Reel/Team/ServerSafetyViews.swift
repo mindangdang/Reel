@@ -409,10 +409,18 @@ struct ServerSafetyListsView: View {
         do {
             switch action.kind {
             case .block:
-                _ = try await flow.blockUser(targetUserRef: action.targetUserRef,
-                                             teamId: action.teamId)
+                let block = try await flow.blockUser(
+                    targetUserRef: action.targetUserRef, teamId: action.teamId)
+                guard block.state == .blocked else {
+                    notice = tr("현재 차단 상태가 아니에요.")
+                    return
+                }
             case .unblock:
-                _ = try await flow.unblockUser(targetUserRef: action.targetUserRef)
+                let block = try await flow.unblockUser(targetUserRef: action.targetUserRef)
+                guard block.state == .unblocked else {
+                    notice = tr("현재 차단 상태예요.")
+                    return
+                }
             case .report:
                 reporting = action
                 return
@@ -430,7 +438,11 @@ struct ServerSafetyListsView: View {
     private func unblock(_ blocked: FormationBlockedUser) async {
         notice = nil
         do {
-            _ = try await flow.unblockUser(targetUserRef: blocked.targetUserRef)
+            let block = try await flow.unblockUser(targetUserRef: blocked.targetUserRef)
+            guard block.state == .unblocked else {
+                notice = tr("현재 차단 상태예요.")
+                return
+            }
             Haptic.success()
         } catch let failure as FormationFailure {
             let slot = FormationFlowStore.Slot.unblock(blocked.targetUserRef)
@@ -466,8 +478,8 @@ struct RestrictedSafetyView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(tr("계정 이용이 제한됐어요")).font(.headline)
                     Text(accountState == "underage"
-                         ? tr("일반 서비스는 이용할 수 없어요. 팀원 차단·신고와 팀 나가기만 할 수 있어요.")
-                         : tr("일반 서비스는 이용할 수 없어요. 팀원 차단·신고와 팀 나가기만 할 수 있어요."))
+                         ? tr("팀원 차단·신고, 팀 나가기와 탈퇴 요청을 할 수 있어요.")
+                         : tr("새 미팅은 만들 수 없어요. 기존 약속과 환불·정산은 계속 이용할 수 있어요."))
                         .font(.subheadline).foregroundStyle(.vibeSoft)
                 }
             }
@@ -611,9 +623,17 @@ struct RestrictedSafetyView: View {
         do {
             switch action.kind {
             case .block:
-                _ = try await store.blockUser(targetUserRef: action.targetUserRef)
+                let block = try await store.blockUser(targetUserRef: action.targetUserRef)
+                guard block.state == .blocked else {
+                    notice = tr("현재 차단 상태가 아니에요.")
+                    return
+                }
             case .unblock:
-                _ = try await store.unblockUser(targetUserRef: action.targetUserRef)
+                let block = try await store.unblockUser(targetUserRef: action.targetUserRef)
+                guard block.state == .unblocked else {
+                    notice = tr("현재 차단 상태예요.")
+                    return
+                }
             case .report:
                 reportingPending = action
                 return
@@ -633,7 +653,11 @@ struct RestrictedSafetyView: View {
     private func block(_ target: FormationSafetyTeamTarget) async {
         notice = nil
         do {
-            _ = try await store.blockUser(targetUserRef: target.partnerUserRef)
+            let block = try await store.blockUser(targetUserRef: target.partnerUserRef)
+            guard block.state == .blocked else {
+                notice = tr("현재 차단 상태가 아니에요.")
+                return
+            }
             Haptic.success()
         } catch let failure as FormationFailure {
             let slot = FormationFlowStore.Slot.block(target.partnerUserRef)
@@ -645,7 +669,11 @@ struct RestrictedSafetyView: View {
     private func unblock(_ blocked: FormationBlockedUser) async {
         notice = nil
         do {
-            _ = try await store.unblockUser(targetUserRef: blocked.targetUserRef)
+            let block = try await store.unblockUser(targetUserRef: blocked.targetUserRef)
+            guard block.state == .unblocked else {
+                notice = tr("현재 차단 상태예요.")
+                return
+            }
             Haptic.success()
         } catch let failure as FormationFailure {
             let slot = FormationFlowStore.Slot.unblock(blocked.targetUserRef)

@@ -151,7 +151,9 @@ final class RestrictedSafetyStore {
         }
         // Evict locally first: a transient refresh failure must not
         // leave the blocked target actionable on screen.
-        targets.removeAll { $0.partnerUserRef == targetUserRef }
+        if result.block.state == .blocked {
+            targets.removeAll { $0.partnerUserRef == targetUserRef }
+        }
         await refresh()
         return result.block
     }
@@ -165,7 +167,7 @@ final class RestrictedSafetyStore {
             try await api.unblockUser(targetUserRef: targetUserRef,
                                       idempotencyKey: key)
         }
-        if let lists {
+        if result.block.state == .unblocked, let lists {
             self.lists = FormationSafetyLists(
                 blocks: lists.blocks.filter { $0.targetUserRef != targetUserRef },
                 reports: lists.reports)

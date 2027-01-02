@@ -151,6 +151,10 @@ struct FriendshipDetailView: View {
                 }
                 Text(tr("\(PlanFormat.deadline(summary.createdAt))에 애프터가 성립됐어요."))
                     .font(.footnote).foregroundStyle(.vibeSoft)
+                if summary.isActive {
+                    Text(tr("마지막 개인 메시지 발송 후 90일이 지나면 친구 관계가 종료돼요. 메시지를 보낸 적이 없으면 친구가 된 날부터 계산해요."))
+                        .font(.footnote).foregroundStyle(.vibeSoft)
+                }
                 if let endedAt = summary.endedAt {
                     Text(tr("\(PlanFormat.deadline(endedAt))에 종료됐어요."))
                         .font(.footnote).foregroundStyle(.vibeSoft)
@@ -347,9 +351,14 @@ struct FriendshipDetailView: View {
     private func block() async {
         notice = nil
         do {
-            _ = try await flow.blockFriendship(
+            let result = try await flow.blockFriendship(
                 friendshipId: friendshipId)
-            dismiss()
+            if result.blocked {
+                dismiss()
+            } else {
+                notice = tr("현재 차단 상태가 아니에요.")
+                await refresh()
+            }
         } catch let failure as FormationFailure {
             notice = flow.hasUnknownOutcome(
                 RelationshipFlowStore.Slot.blockFriendship(friendshipId))

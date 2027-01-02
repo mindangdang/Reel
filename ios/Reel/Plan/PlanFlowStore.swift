@@ -71,6 +71,12 @@ final class PlanFlowStore {
         static func decline(_ applicationId: UUID) -> String {
             "application_consent_decide:\(applicationId.uuidString):decline"
         }
+        static func blockOpponent(_ id: UUID, _ slot: ApplicationOpponentSlot) -> String {
+            "application_safety_block:\(id.uuidString):\(slot.rawValue)"
+        }
+        static func reportOpponent(_ id: UUID, _ slot: ApplicationOpponentSlot) -> String {
+            "application_safety_report:\(id.uuidString):\(slot.rawValue)"
+        }
         static func withdraw(_ applicationId: UUID) -> String {
             "application_withdraw:\(applicationId.uuidString)"
         }
@@ -82,6 +88,7 @@ final class PlanFlowStore {
     private let generation: @MainActor () -> UUID
     /// Session-level read failure promotion (Sprint 3.5).
     var onSessionFailure: (@MainActor (FormationFailure) -> Void)?
+    var onApplicationBlock: (@MainActor () -> Void)?
 
     private(set) var planLists: [UUID: Section<TeamPlanList>] = [:]
     private(set) var applicationLists: [UUID: Section<[ApplicationSummary]>] = [:]
@@ -118,6 +125,7 @@ final class PlanFlowStore {
     private var applicationSequences: [UUID: Int] = [:]
     private var detailSequences: [UUID: Int] = [:]
     private var discoverySequence = 0
+    private var myApplicationsSequence = 0
     /// Owning team per Application, learned from list reads and
     /// `apply`, so a list refresh can tell "this team's
     /// Application disappeared" from another team's detail.
@@ -147,6 +155,8 @@ final class PlanFlowStore {
     func purge() {
         planLists = [:]
         applicationLists = [:]
+        myApplications = Section()
+        myApplicationsSequence += 1
         applicationDetails = [:]
         applicationDetailFailures = [:]
         discovery = DiscoveryState()
@@ -198,6 +208,8 @@ final class PlanFlowStore {
         let startsAt: Int
         let endsAt: Int
         let region: String
+        /// Omit false to preserve pending district-only journal payloads.
+        let anywhere: Bool?
         let genderCompositions: [[String]]
         let expectedVersion: Int?
         /// `input` must already be normalized: the payload is the
@@ -209,6 +221,7 @@ final class PlanFlowStore {
             startsAt = Int(input.startsAt.timeIntervalSince1970)
             endsAt = Int(input.endsAt.timeIntervalSince1970)
             region = input.regionLabel
+            anywhere = input.anywhere ? true : nil
             genderCompositions = input.genderCompositions
             self.expectedVersion = expectedVersion
         }
@@ -317,9 +330,6 @@ final class PlanFlowStore {
 
     @discardableResult
     func updatePlan(_ plan: PlanSummary, input: PlanInput) async throws -> PlanSummary {
-        // The editor writes district regions only; updating an
-        // anywhere Plan would silently convert it (AUD-S1-06).
-        guard plan.canEditInClient else { throw FormationFailure.validation }
         let input = input.normalized()
         let updated = try await run(
             slot: Slot.updatePlan(plan),
@@ -586,8 +596,8 @@ final class PlanFlowStore {
             let page = try await service.discovery(basisPlanId: basisPlanId,
                                                    filter: filter, cursor: nil)
             guard generation() == epoch, discoverySequence == sequence else { return }
-            discovery.cards = page.cards
-            discovery.nextCursor = page.nextCursor
+            discovery.cards = page.eligibility?.eligible == false ? [] : page.cards
+            discovery.nextCursor = page.eligibility?.eligible == false ? nil : page.nextCursor
             discovery.eligibility = page.eligibility
             discovery.isLoading = false
             discovery.hasLoaded = true
@@ -619,7 +629,10 @@ final class PlanFlowStore {
             // Append only onto the exact query that asked for it.
             guard generation() == epoch, discoverySequence == sequence,
                   discovery.nextCursor == cursor else { return }
-            if page.restartedEpoch {
+            if page.eligibility?.eligible == false {
+                discovery.cards = []
+                discovery.nextCursor = nil
+            } else if page.restartedEpoch {
                 // The cursor was rejected (PT422) and this is a
                 // fresh first page: replace the stale epoch, never
                 // append onto it. If the restarted epoch hands back
@@ -685,11 +698,11 @@ final class PlanFlowStore {
             // cursor the server no longer accepts.
             let refreshedIds = Set(page.cards.map(\.planId))
             let extras = discovery.cards.filter {
-                !refreshedIds.contains($0.planId)
+                page.eligibility?.eligible != false && !refreshedIds.contains($0.planId)
             }
-            discovery.cards = page.cards + extras
-            discovery.nextCursor = extras.isEmpty
-                ? page.nextCursor : discovery.nextCursor
+            discovery.cards = page.eligibility?.eligible == false ? [] : page.cards + extras
+            discovery.nextCursor = page.eligibility?.eligible == false ? nil
+                : (extras.isEmpty ? page.nextCursor : discovery.nextCursor)
             discovery.eligibility = page.eligibility
             discovery.failure = nil
             discovery.isLoading = false
@@ -923,16 +936,18 @@ final class PlanFlowStore {
 
     func refreshMyApplications() async {
         let epoch = generation()
+        myApplicationsSequence += 1
+        let sequence = myApplicationsSequence
         var section = myApplications
         section.isLoading = true
         myApplications = section
         do {
             let list = try await service.myApplications()
-            guard generation() == epoch else { return }
+            guard generation() == epoch, sequence == myApplicationsSequence else { return }
             myApplications = Section(value: list, failure: nil,
                                      isLoading: false)
         } catch {
-            guard generation() == epoch else { return }
+            guard generation() == epoch, sequence == myApplicationsSequence else { return }
             let failure = FormationFailure(error)
             var failed = myApplications
             if failure.isDefinitiveDenial { failed.value = nil }
@@ -1014,10 +1029,101 @@ final class PlanFlowStore {
         }
     }
 
+    // MARK: Application safety
+
+    private struct SafetyPayload: Encodable {
+        let applicationId: UUID
+        let slot: String
+        var reason: String? = nil
+        var statement: String? = nil
+    }
+
+    func hasSafetyActions(applicationId: UUID) -> Bool {
+        applicationDetails[applicationId]?.safetyOpponents.isEmpty == false
+            || hasPendingSafetyAction(applicationId: applicationId)
+    }
+
+    func hasPendingSafetyAction(applicationId: UUID) -> Bool {
+        ApplicationOpponentSlot.allCases.contains { slot in
+            hasUnknownOutcome(Slot.blockOpponent(applicationId, slot))
+                || hasUnknownOutcome(Slot.reportOpponent(applicationId, slot))
+        }
+    }
+
+    private func canAddressOpponent(_ id: UUID, _ target: ApplicationOpponentSlot,
+                                    intent: String) -> Bool {
+        // An already dispatched block can end the application. Only that
+        // journaled intent may be retried after its projection disappears.
+        if hasUnknownOutcome(intent) { return true }
+        return applicationDetailFailures[id] == nil
+            && applicationDetails[id]?.safetyOpponents[target] != nil
+    }
+
+    func blockOpponent(applicationId: UUID, slot: ApplicationOpponentSlot) async throws -> BlockState {
+        let intent = Slot.blockOpponent(applicationId, slot)
+        guard canAddressOpponent(applicationId, slot, intent: intent) else {
+            throw FormationFailure.unavailable
+        }
+        let epoch = generation()
+        let state: BlockState
+        do {
+            state = try await run(
+                slot: intent, payload: SafetyPayload(applicationId: applicationId, slot: slot.rawValue)
+            ) { service, key in
+                try await service.blockOpponent(applicationId: applicationId, slot: slot, idempotencyKey: key)
+            }
+        } catch {
+            // A lost response may already have revoked the relationship.
+            if generation() == epoch, hasUnknownOutcome(intent) { invalidateBlockedRelations() }
+            throw error
+        }
+        // A replay after an unblock returns the current directional state.
+        invalidateBlockedRelations()
+        return state
+    }
+
+    private func invalidateBlockedRelations() {
+        // Opponent slots are application-scoped. There is no safe user ID
+        // with which to identify the same person in other cached relations.
+        applicationDetails = [:]
+        applicationDetailFailures = [:]
+        applicationLists = [:]
+        applicationTeamIds = [:]
+        myApplications = Section()
+        myApplicationsSequence += 1
+        applicationSequences = applicationSequences.mapValues { $0 + 1 }
+        detailSequences = detailSequences.mapValues { $0 + 1 }
+        discoverySequence += 1
+        discovery = DiscoveryState(basisPlanId: discovery.basisPlanId, filter: discovery.filter)
+        evictAllPhotos()
+        reconcilePhotoCache()
+        onApplicationBlock?()
+    }
+
+    func reportOpponent(applicationId: UUID, slot: ApplicationOpponentSlot,
+                        reason: FormationReportReason, statement: String) async throws {
+        let intent = Slot.reportOpponent(applicationId, slot)
+        guard canAddressOpponent(applicationId, slot, intent: intent) else {
+            throw FormationFailure.unavailable
+        }
+        guard FormationReportValidation.isSubmittable(reason: reason, statement: statement) else {
+            throw FormationClientError.validation
+        }
+        let trimmed = statement.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = trimmed.isEmpty ? nil : trimmed
+        let payload = SafetyPayload(applicationId: applicationId, slot: slot.rawValue,
+                                    reason: reason.rawValue, statement: text)
+        try await run(slot: intent, payload: payload) { service, key in
+            try await service.reportOpponent(applicationId: applicationId, slot: slot,
+                                             reason: reason, statement: text, idempotencyKey: key)
+        }
+    }
+
     // MARK: Application mutations
 
     @discardableResult
     func apply(basisPlan: PlanSummary, target: DiscoveryCard) async throws -> ApplicationDetail {
+        let epoch = photoCacheEpoch
         let detail = try await run(
             slot: Slot.apply(basisPlanId: basisPlan.id, targetPlanId: target.planId),
             payload: IdPayload(id: target.planId.uuidString,
@@ -1029,6 +1135,7 @@ final class PlanFlowStore {
                                     termsDigest: target.termsPreview.digest,
                                     idempotencyKey: key)
         }
+        guard epoch == photoCacheEpoch else { throw FormationFailure.unavailable }
         detailSequences[detail.id, default: 0] += 1
         applicationDetails[detail.id] = normalizedDetail(detail)
         applicationTeamIds[detail.id] = basisPlan.teamId
@@ -1079,7 +1186,9 @@ final class PlanFlowStore {
         _ detail: ApplicationDetail, slot: String, payload: IdPayload,
         operation: @escaping @Sendable (any PlanService, UUID) async throws -> ApplicationDetail
     ) async throws -> ApplicationDetail {
+        let epoch = photoCacheEpoch
         let result = try await run(slot: slot, payload: payload, operation: operation)
+        guard epoch == photoCacheEpoch else { throw FormationFailure.unavailable }
         // Invalidate any read that started before this mutation so
         // its late response cannot overwrite the confirmed result.
         detailSequences[result.id, default: 0] += 1

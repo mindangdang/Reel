@@ -447,21 +447,30 @@ final class PlanFlowTests: XCTestCase {
         XCTAssertFalse(metro.isSubmittable)
     }
 
-    func testAnywherePlanIsNotEditableInClient() async throws {
-        var plan = makePlan(versionId: UUID())
-        XCTAssertTrue(plan.canEditInClient)
-        plan.anywhere = true
-        plan.regionLabel = "어디서나"
-        XCTAssertFalse(plan.canEditInClient)
-        // The store refuses the update outright instead of
-        // silently converting anywhere to a district region.
-        let store = makeStore(service: StubPlanService())
-        do {
-            _ = try await store.updatePlan(plan, input: futureInput())
-            XCTFail("anywhere Plan update must be blocked")
-        } catch let failure as FormationFailure {
-            XCTAssertEqual(failure, .validation)
-        }
+    func testAnywherePlanPreservesRegionOnEdit() async throws {
+        let store = demoStore()
+        var input = futureInput()
+        input.anywhere = true
+        input.regionLabel = ""
+        XCTAssertTrue(input.isSubmittable)
+        let plan = try await store.createPlan(teamId: teamId, input: input)
+        XCTAssertTrue(plan.anywhere)
+        input.activityCodes = ["walk"]
+        let updated = try await store.updatePlan(plan, input: input)
+        XCTAssertTrue(updated.anywhere)
+        XCTAssertEqual(updated.regionLabel, "어디서나")
+    }
+
+    func testPlanInputRequiresCatalogActivitiesAndOneHour() {
+        var input = futureInput()
+        input.endsAt = input.startsAt.addingTimeInterval(59 * 60)
+        XCTAssertFalse(input.isSubmittable)
+        input.endsAt = input.startsAt.addingTimeInterval(60 * 60)
+        XCTAssertTrue(input.isSubmittable)
+        input.activityCodes = ["unknown"]
+        XCTAssertFalse(input.isSubmittable)
+        input.activityCodes = PlanCatalog.activities.prefix(6).map(\.id)
+        XCTAssertFalse(input.isSubmittable)
     }
 
     // MARK: Publish/approve version binding (AUD-S1-01/02)
@@ -590,6 +599,35 @@ final class PlanFlowTests: XCTestCase {
         XCTAssertEqual(store.discovery.cards.map(\.teamName), ["재시작 팀"])
     }
 
+    func testDiscoveryIneligibilityClearsEarlierPagesAndPhotos() async throws {
+        let stub = StubPlanService()
+        let photoId = UUID()
+        let first = makeCard(name: "첫 팀")
+        let second = makeCard(name: "다음 팀", photoId: photoId)
+        let eligible = LockedBox(true)
+        stub.discoveryHandler = { _, cursor in
+            if !eligible.value {
+                return DiscoveryPage(cards: [], nextCursor: nil, eligibility: DiscoveryEligibility(
+                    eligible: false, myReasons: ["PHOTO_DISCLOSURE_OFF"],
+                    teammateEligible: true, basisReasons: []))
+            }
+            if cursor == nil { return DiscoveryPage(cards: [first], nextCursor: "c1") }
+            return DiscoveryPage(cards: [second], nextCursor: "c2")
+        }
+        stub.photoHandler = { _ in Data([1]) }
+        let store = makeStore(service: stub)
+        let basis = UUID()
+        await store.loadDiscovery(basisPlanId: basis, filter: .none)
+        await store.loadMoreDiscovery()
+        await store.loadPhoto(photoId: photoId, basisPlanId: basis, opponentPlanId: second.planId)
+        XCTAssertNotNil(store.cachedPhoto(photoId: photoId, basisPlanId: basis, opponentPlanId: second.planId))
+        eligible.value = false
+        await store.refreshDiscovery()
+        XCTAssertTrue(store.discovery.cards.isEmpty)
+        XCTAssertFalse(store.discovery.hasMore)
+        XCTAssertNil(store.cachedPhoto(photoId: photoId, basisPlanId: basis, opponentPlanId: second.planId))
+    }
+
     func testPhotoCacheEvictsUnreferencedPhotosOnRefresh() async throws {
         let photoId = UUID()
         let withPhoto = makeCard(name: "사진 팀", photoId: photoId)
@@ -638,6 +676,82 @@ final class PlanFlowTests: XCTestCase {
                     photos: [DiscoveryPhoto(id: photo, kind: .real,
                                             photoRef: photo)])]
             } ?? [])
+    }
+
+    func testApplicationSafetyUsesProjectedSlotsAndRetainsUnknownBlockKey() async throws {
+        let id = UUID()
+        let photo = UUID()
+        var detail = makeDetail(id: id, photoId: photo)
+        detail.opponentMembers[0].slot = "b"
+        let projected = detail
+        let service = StubPlanService()
+        service.applicationHandler = { _ in projected }
+        service.photoHandler = { _ in Data([1]) }
+        let store = makeStore(service: service)
+        await store.refreshApplication(id: id)
+        await store.loadPhoto(photoId: photo, applicationId: id)
+        XCTAssertNotNil(store.cachedPhoto(photoId: photo, applicationId: id))
+        do {
+            _ = try await store.blockOpponent(applicationId: id, slot: .a)
+            XCTFail("Missing opponent slot")
+        } catch FormationFailure.unavailable {}
+        XCTAssertTrue(service.blockKeys.isEmpty)
+
+        let intent = PlanFlowStore.Slot.blockOpponent(id, .b)
+        do {
+            _ = try await store.blockOpponent(applicationId: id, slot: .b)
+            XCTFail("Expected lost response")
+        } catch FormationFailure.unknownOutcome {}
+        XCTAssertTrue(store.hasUnknownOutcome(intent))
+        XCTAssertNil(store.cachedPhoto(photoId: photo, applicationId: id))
+        XCTAssertNil(store.applicationDetails[id])
+
+        let state = try await store.blockOpponent(applicationId: id, slot: .b)
+        XCTAssertEqual(state, .unblocked)
+        XCTAssertEqual(service.blockKeys.count, 2)
+        XCTAssertEqual(service.blockKeys.first, service.blockKeys.last)
+        XCTAssertFalse(store.hasUnknownOutcome(intent))
+        XCTAssertFalse(store.hasSafetyActions(applicationId: id))
+    }
+
+    func testApplicationReportRetryRequiresSameStatement() async throws {
+        let id = UUID()
+        var detail = makeDetail(id: id, photoId: UUID())
+        detail.opponentMembers[0].slot = "a"
+        let projected = detail
+        let service = StubPlanService()
+        service.applicationHandler = { _ in projected }
+        let store = makeStore(service: service)
+        await store.refreshApplication(id: id)
+        do {
+            try await store.reportOpponent(applicationId: id, slot: .a, reason: .other, statement: "사유")
+            XCTFail("Expected lost response")
+        } catch FormationFailure.unknownOutcome {}
+        do {
+            try await store.reportOpponent(applicationId: id, slot: .a, reason: .other, statement: "변경")
+            XCTFail("Changed content must not be dispatched")
+        } catch FormationFlowError.payloadMismatch {}
+        try await store.reportOpponent(applicationId: id, slot: .a, reason: .other, statement: " 사유 ")
+        XCTAssertEqual(service.reportKeys.count, 2)
+        XCTAssertEqual(service.reportKeys.first, service.reportKeys.last)
+        XCTAssertNotNil(store.applicationDetails[id])
+    }
+
+    func testApplicationSafetyRejectsEndedAndAmbiguousProjections() {
+        var detail = makeDetail(id: UUID(), photoId: UUID())
+        detail.opponentMembers[0].slot = "a"
+        for status in [ApplicationStatus.consenting, .paymentPending, .confirmed, .completed] {
+            detail.summary.status = status
+            XCTAssertEqual(Set(detail.safetyOpponents.keys), [.a])
+        }
+        for status in [ApplicationStatus.invalidated, .declined, .cancelled, .unknown("future")] {
+            detail.summary.status = status
+            XCTAssertTrue(detail.safetyOpponents.isEmpty)
+        }
+        detail.summary.status = .consenting
+        let duplicate = detail.opponentMembers[0]
+        detail.opponentMembers.append(duplicate)
+        XCTAssertTrue(detail.safetyOpponents.isEmpty)
     }
 
     func testPhotoBytesAreNotReusedAcrossRelations() async throws {
@@ -942,6 +1056,31 @@ private final class StubPlanService: PlanService, @unchecked Sendable {
         (@Sendable (UUID) async throws -> [ApplicationSummary])?
     var applicationHandler:
         (@Sendable (UUID) async throws -> ApplicationDetail)?
+    private var _blockKeys: [UUID] = []
+    private var _reportKeys: [UUID] = []
+    var blockKeys: [UUID] { lock.withLock { _blockKeys } }
+    var reportKeys: [UUID] { lock.withLock { _reportKeys } }
+
+    func blockOpponent(applicationId: UUID, slot: ApplicationOpponentSlot,
+                       idempotencyKey: UUID) async throws -> BlockState {
+        let first = lock.withLock {
+            _blockKeys.append(idempotencyKey)
+            return _blockKeys.count == 1
+        }
+        if first { throw FormationFailure.unknownOutcome }
+        return .unblocked
+    }
+
+    func reportOpponent(applicationId: UUID, slot: ApplicationOpponentSlot,
+                        reason: FormationReportReason, statement: String?,
+                        idempotencyKey: UUID) async throws {
+        let first = lock.withLock {
+            _reportKeys.append(idempotencyKey)
+            return _reportKeys.count == 1
+        }
+        if first { throw FormationFailure.unknownOutcome }
+    }
+
     private var _createAttempts = 0
     private var _createKeys: [UUID] = []
     private var _discoveryCalls = 0
@@ -1103,6 +1242,38 @@ final class ServerPlanServiceTests: XCTestCase {
         """
     }
 
+    func testApplicationSafetyWireUsesOnlyApplicationSlotAndKey() async throws {
+        let recorder = RecordingTransport()
+        recorder.handler = { path, _ in
+            if path.hasSuffix("application_safety_block") {
+                return (200, #"{"data":{"block":{"state":"blocked"}}}"#)
+            }
+            return (200, #"{"data":{"report":{"reportId":"11111111-1111-4111-8111-111111111111","state":"submitted","createdAt":"2026-12-27T00:00:00Z"}}}"#)
+        }
+        let service = try makeService(recorder)
+        let applicationId = UUID()
+        let key = UUID()
+        let state = try await service.blockOpponent(applicationId: applicationId, slot: .a, idempotencyKey: key)
+        XCTAssertEqual(state, .blocked)
+        try await service.reportOpponent(applicationId: applicationId, slot: .b,
+                                         reason: .spam, statement: nil, idempotencyKey: key)
+        XCTAssertEqual(recorder.requests.map(\.path), [
+            "/rest/v1/rpc/application_safety_block", "/rest/v1/rpc/application_safety_report"
+        ])
+        let block = try XCTUnwrap(recorder.requests.first?.body)
+        let report = try XCTUnwrap(recorder.requests.last?.body)
+        XCTAssertEqual(Set(block.keys), ["p_application_id", "p_slot", "p_idempotency_key"])
+        XCTAssertEqual(Set(report.keys), Set(block.keys).union(["p_reason_code", "p_statement"]))
+        for body in [block, report] {
+            XCTAssertEqual(body["p_application_id"] as? String, applicationId.uuidString.lowercased())
+            XCTAssertEqual(body["p_idempotency_key"] as? String, key.uuidString.lowercased())
+        }
+        XCTAssertEqual(block["p_slot"] as? String, "a")
+        XCTAssertEqual(report["p_slot"] as? String, "b")
+        XCTAssertEqual(report["p_reason_code"] as? String, "spam")
+        XCTAssertTrue(report["p_statement"] is NSNull)
+    }
+
     func testPublishForwardsDisplayedVersionAndJournalKey() async throws {
         // AUD-S1-01/02: the displayed version is forwarded as-is;
         // the adapter never re-fetches the server's current
@@ -1157,6 +1328,24 @@ final class ServerPlanServiceTests: XCTestCase {
         XCTAssertTrue(body["p_gender_condition"] is NSNull)
         XCTAssertEqual(body["p_region_code"] as? String, "마포구")
         XCTAssertEqual(body["p_anywhere"] as? Bool, false)
+    }
+
+    func testAnywherePlanSendsExplicitNullRegion() async throws {
+        let recorder = RecordingTransport()
+        let plan = planJSON
+        recorder.handler = { _, _ in (200, plan) }
+        let service = try makeService(recorder)
+        let input = PlanInput(
+            activityCodes: ["coffee"],
+            startsAt: Date(timeIntervalSince1970: 1_800_000_000),
+            endsAt: Date(timeIntervalSince1970: 1_800_007_200),
+            regionLabel: "", genderCompositions: [], anywhere: true)
+        _ = try await service.createPlan(
+            teamId: XCTUnwrap(UUID(uuidString: teamId)), input: input,
+            idempotencyKey: UUID())
+        let body = try XCTUnwrap(recorder.requests.first?.body)
+        XCTAssertTrue(body["p_region_code"] is NSNull)
+        XCTAssertEqual(body["p_anywhere"] as? Bool, true)
     }
 
     func testDiscoveryFilterAndEligibilityMapping() async throws {

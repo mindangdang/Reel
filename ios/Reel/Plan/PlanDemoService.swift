@@ -260,13 +260,13 @@ actor DemoPlanService: PlanService {
             activityCodes: input.activityCodes,
             activityTitles: Self.titles(for: input.activityCodes),
             startsAt: input.startsAt,
-            endsAt: input.endsAt, regionLabel: input.regionLabel,
+            endsAt: input.endsAt, regionLabel: input.anywhere ? "어디서나" : input.regionLabel,
             genderConditionLabel: genderLabel(for: input.genderCompositions),
             genderCompositions: input.genderCompositions, version: 1,
             publishRequested: false,
             publishApproval: .awaitingPartner,
             myPublishApproval: .pending, updatedAt: Date(),
-            versionId: UUID())
+            versionId: UUID(), anywhere: input.anywhere)
         plans.append(created)
         plansByTeam[teamId] = plans
         planReceipts[idempotencyKey] = created
@@ -288,7 +288,8 @@ actor DemoPlanService: PlanService {
             updated.activityTitles = Self.titles(for: input.activityCodes)
             updated.startsAt = input.startsAt
             updated.endsAt = input.endsAt
-            updated.regionLabel = input.regionLabel
+            updated.regionLabel = input.anywhere ? "어디서나" : input.regionLabel
+            updated.anywhere = input.anywhere
             updated.genderCompositions = input.genderCompositions
             updated.genderConditionLabel = genderLabel(for: input.genderCompositions)
             updated.myPublishApproval = .pending
