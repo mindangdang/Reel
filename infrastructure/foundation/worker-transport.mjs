@@ -16,9 +16,9 @@ export function workerTransport(baseUrl, serviceKey, deadlineMs = Infinity) {
         },
         body: JSON.stringify(body),
       });
-    } catch {
+    } catch (error) {
       // Network/timeout detail can embed the URL; log a code only.
-      throw new Error('TRANSPORT_FAILED');
+      throw new Error(error.name === 'TimeoutError' ? 'TRANSPORT_TIMEOUT' : 'TRANSPORT_FAILED');
     }
     if (!response.ok) {
       // Drain without logging the body (it may echo input).
@@ -57,5 +57,23 @@ export function workerTransport(baseUrl, serviceKey, deadlineMs = Infinity) {
     },
   };
 
-  return {rpc, reservation};
+  async function remove(bucket, name) {
+    if (!['reel-profile-photos', 'reel-answer-media'].includes(bucket) ||
+        !/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.png$/.test(name)) {
+      throw new Error('PERMANENT_FAILURE');
+    }
+    const remaining = deadlineMs - performance.now();
+    if (remaining < 1) throw new Error('DEADLINE_EXCEEDED');
+    const response = await fetch(baseUrl + '/storage/v1/object/' + bucket, {
+      method: 'DELETE', redirect: 'error',
+      signal: AbortSignal.timeout(Math.min(5000, Math.ceil(remaining))),
+      headers: {apikey: serviceKey, authorization: 'Bearer ' + serviceKey,
+        'content-type': 'application/json'},
+      body: JSON.stringify({prefixes: [name]}),
+    });
+    await response.body?.cancel();
+    if (!response.ok && response.status !== 404) throw new Error('RPC_HTTP_' + response.status);
+  }
+
+  return {rpc, reservation, remove};
 }

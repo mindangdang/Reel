@@ -622,6 +622,36 @@ case "${1:-}" in
     "${cli[@]}" db reset --local --version 202701010047
     "${cli[@]}" migration up --local
     ;;
+  upgrade-p7-w3)
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt)
+    "${cli[@]}" db reset --local --version 202701010048
+    "${pg[@]}" -c "insert into auth.users(id) values ('d9111111-1111-4111-8111-111111111111');
+      insert into reel_private.operator_account(id, auth_user_id)
+        values ('d9222222-2222-4222-8222-222222222222','d9111111-1111-4111-8111-111111111111');
+      insert into reel_private.account_guard(principal_id)
+        values ('d9333333-3333-4333-8333-333333333333'),('d9444444-4444-4444-8444-444444444444');
+      insert into reel_private.user_account(id,registration_complete,account_state)
+        values ('d9333333-3333-4333-8333-333333333333',true,'normal'),
+               ('d9444444-4444-4444-8444-444444444444',true,'restricted');
+      insert into reel_private.safety_report(id,reporter,target,reason_code,statement,state)
+        values ('d9555555-5555-4555-8555-555555555555','d9333333-3333-4333-8333-333333333333','d9444444-4444-4444-8444-444444444444','rude','pre-upgrade legacy report','submitted');
+      insert into reel_private.account_restriction(id,account_id,related_report_id,reason_code,level,restricted_by_operator_id,expires_at)
+        values ('d9666666-6666-4666-8666-666666666666','d9444444-4444-4444-8444-444444444444','d9555555-5555-4555-8555-555555555555','harassment','days_7','d9222222-2222-4222-8222-222222222222',clock_timestamp() + interval '7 days')"
+    "${pg[@]}" -c "select reel_private.outbox_enqueue('safety.restriction.noticed',
+      'd9666666-6666-4666-8666-666666666666',1,'d9444444-4444-4444-8444-444444444444')"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -c "select
+      exists (select from reel_private.local_inbox where destination_kind='restriction'
+        and destination_id='d9666666-6666-4666-8666-666666666666')
+      and exists (select from reel_private.safety_report where id='d9555555-5555-4555-8555-555555555555'
+        and statement='pre-upgrade legacy report')
+      and not exists (select from reel_private.operator_permission)
+      and exists (select from reel_private.retention_policy where not purge_enabled and not media_enabled)
+      and (public.worker_retention(5,false)->'data'->>'dryRun')::boolean")" == t ]]
+    echo "PASS P7 W3 .048 upgrade, existing restriction notice, evidence and disabled deletion"
+    "${cli[@]}" db reset --local --version 202701010048
+    "${cli[@]}" migration up --local
+    ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
@@ -633,14 +663,14 @@ case "${1:-}" in
     # the CI job timeout as steps accumulated, and each step's reset
     # already isolates it from the previous step's cleanup. `set -e`
     # stops at the first failing step and propagates its exit code.
-    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship upgrade-receipt-replay upgrade-receipt-replay-group-media upgrade-sprint35 upgrade-sprint4-b1 upgrade-sprint4-b2 upgrade-sprint4-b3 upgrade-sprint4-b4 upgrade-p7-w1 upgrade-p7-w2; do
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship upgrade-receipt-replay upgrade-receipt-replay-group-media upgrade-sprint35 upgrade-sprint4-b1 upgrade-sprint4-b2 upgrade-sprint4-b3 upgrade-sprint4-b4 upgrade-p7-w1 upgrade-p7-w2 upgrade-p7-w3; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
       echo "=== formation upgrade PASS: $step ==="
     done
     echo "=== formation upgrade full suite after final step ==="
     bash "$PWD/local.sh" test
-    echo "formation upgrades PASS (25/25)"
+    echo "formation upgrades PASS (26/26)"
     ;;
   stop) "${cli[@]}" stop ;;
   test)
@@ -650,7 +680,7 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select to_regclass('reel_private.receipt') is not null")" == t ]] || { echo "Foundation marker missing" >&2; exit 1; }
     "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/foundation.sql
     "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/identity.sql
-    node --test tests/shared.test.ts tests/png-validation.test.ts tests/answer-media-auth.test.ts tests/pg-diagnostic.test.mjs tests/local-worker.test.mjs tests/invitation-worker.test.mjs tests/reservation-worker.test.mjs tests/payment-provider.test.mjs tests/worker-heartbeat.test.mjs
+    node --test tests/w3.test.mjs tests/shared.test.ts tests/png-validation.test.ts tests/answer-media-auth.test.ts tests/pg-diagnostic.test.mjs tests/local-worker.test.mjs tests/invitation-worker.test.mjs tests/reservation-worker.test.mjs tests/payment-provider.test.mjs tests/worker-heartbeat.test.mjs
     node tests/http-smoke.mjs
     node tests/profile-http.mjs
     # Local test-only GUC defaults. The Supabase postgres application role
@@ -759,11 +789,12 @@ case "${1:-}" in
     # S4-B4 Worker observability (.044-.046) after operations-db: it
     # reuses the operator fixtures' model and asserts backlog deltas.
     node tests/worker-ops-db.mjs
+    "${pg[@]}" -v ON_ERROR_STOP=1 -f tests/w3.sql
     # Return the final test's status directly. Bash 3.2 can resume parsing
     # at a stale offset if this runner is edited during a long test run.
     node tests/operations-http.mjs
     exec node tests/safety-ops-http.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-sprint35|upgrade-sprint4-b1|upgrade-sprint4-b2|upgrade-sprint4-b3|upgrade-sprint4-b4|upgrade-p7-w1|upgrade-p7-w2|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-sprint35|upgrade-sprint4-b1|upgrade-sprint4-b2|upgrade-sprint4-b3|upgrade-sprint4-b4|upgrade-p7-w1|upgrade-p7-w2|upgrade-p7-w3|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 

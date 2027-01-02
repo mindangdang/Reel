@@ -755,13 +755,7 @@ check('dispute 48h, operator review, no payout line', () => {
       and pg_get_constraintdef(oid) like '%victim%')`), false);
 });
 
-check('chat purge after 90d preserves reported evidence', () => {
-  const messages = mCall(A.home.a, 'meeting_chat_list',
-    `${uuid(A.appId)}, 10`).messages;
-  const target = messages.find(m => m.senderRef === 'opponent_a');
-  const reported = mCall(A.home.a, 'meeting_report',
-    `${uuid(A.appId)}, 'a', 'rude', 'chat_message', ${uuid(target.messageId)}, '신고합니다', ${uuid(randomUUID())}`);
-  assert.ok(reported.report.reportId);
+function ageMeeting(appId) {
   const closedAt = iso(-91 * day);
   sql(`update reel_private.meeting
        set chat_closes_at = '${closedAt}',
@@ -770,20 +764,70 @@ check('chat purge after 90d preserves reported evidence', () => {
              - interval '3 hours',
            chat_opens_at = '${closedAt}'::timestamptz
              - interval '9 hours'
-       where application_id = ${uuid(A.appId)}`);
-  const ran = workerRunMeeting();
+       where application_id = ${uuid(appId)}`);
+}
+
+check('open settlement prevents chat purge even after 90d', () => {
+  ageMeeting(A.appId);
+  assert.equal(scalar(`begin;
+    update reel_private.retention_policy set purge_enabled=true;
+    select public.meeting_worker_run(50)->'data'->>'chatPurged';
+    rollback`), '0');
+  assert.equal(scalar(`select count(*) from reel_private.meeting_chat_message c
+    join reel_private.meeting m on m.id=c.meeting_id
+    where m.application_id=${uuid(A.appId)} and c.body is not null`), '2');
+});
+
+check('chat purge after 90d preserves reported evidence', () => {
+  const R = confirmedMeeting();
+  mCall(R.home.a, 'meeting_venue_set',
+    `${uuid(R.appId)}, '시청', ${VENUE.lat}, ${VENUE.lng}, ${uuid(randomUUID())}`);
+  shiftMeeting(R.appId, -10 * 60 * 1000, 170 * 60 * 1000);
+  for (const team of [R.home, R.away]) {
+    for (const who of [team.a, team.b]) {
+      mCall(who, 'meeting_checkin',
+        `${uuid(R.appId)}, ${VENUE.lat}, ${VENUE.lng}, 10, ${uuid(randomUUID())}`);
+    }
+    for (const slot of ['a', 'b']) {
+      mCall(team.a, 'meeting_attendance_confirm',
+        `${uuid(R.appId)}, '${slot}', 'attended', ${uuid(randomUUID())}`);
+    }
+    mCall(team.a, 'meeting_chat_send',
+      `${uuid(R.appId)}, '안녕하세요', ${uuid(randomUUID())}`);
+  }
+  shiftMeeting(R.appId, -3 * hour, -60 * 1000);
+  workerRunMeeting();
+  for (const refund of claimRefunds()) settleRefund(refund);
+  const messages = mCall(R.home.a, 'meeting_chat_list',
+    `${uuid(R.appId)}, 10`).messages;
+  const target = messages.find(m => m.senderRef === 'opponent_a');
+  const reported = mCall(R.home.a, 'meeting_report',
+    `${uuid(R.appId)}, 'a', 'rude', 'chat_message', ${uuid(target.messageId)}, '신고합니다', ${uuid(randomUUID())}`);
+  assert.ok(reported.report.reportId);
+  const unreported = messages.find(m => m.messageId !== target.messageId);
+  const receipt = `from reel_private.receipt where action='meeting_chat_send'
+    and envelope#>>'{data,message,messageId}'='${unreported.messageId}'`;
+  assert.equal(scalar(`select envelope#>>'{data,message,body}' ${receipt}`), '안녕하세요');
+  ageMeeting(R.appId);
+  assert.equal(workerRunMeeting().chatPurged, 0);
+  const ran = JSON.parse(scalar(`begin;
+    update reel_private.retention_policy set purge_enabled=true;
+    select public.meeting_worker_run(50);
+    update reel_private.retention_policy set purge_enabled=false;
+    commit`)).data;
   assert.ok(ran.chatPurged >= 1);
+  assert.equal(scalar(`select count(*) ${receipt} and envelope#>>'{data,message,body}' is null`), '1');
   assert.equal(scalar(`select body is not null from
     reel_private.meeting_chat_message
     where id = ${uuid(target.messageId)}`), 't');
   assert.equal(scalar(`select count(*) from
     reel_private.meeting_chat_message m
     join reel_private.meeting mt on mt.id = m.meeting_id
-    where mt.application_id = ${uuid(A.appId)}
+    where mt.application_id = ${uuid(R.appId)}
       and m.status = 'purged' and m.body is null`), '1');
   // Past the 7-day read window participants see nothing.
-  assert.equal(mCall(A.home.a, 'meeting_chat_list',
-    `${uuid(A.appId)}, 10`).messages.length, 0);
+  assert.equal(mCall(R.home.a, 'meeting_chat_list',
+    `${uuid(R.appId)}, 10`).messages.length, 0);
 });
 
 // --- Block / restricted ----------------------------------------------

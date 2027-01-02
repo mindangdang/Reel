@@ -13,7 +13,7 @@ export type OperatorChange = {
   | {action: 'registry.activate'; role: null; reasonCode: 'access_restored'}
 );
 
-type OperatorTransport = {url: string; publicKey: string; serviceKey: string};
+export type OperatorTransport = {url: string; publicKey: string; serviceKey: string};
 type ViewAction = 'settlement.view' | 'reconciliation.view';
 type FinancialTarget = {targetId: string; expectedRevision: number; idempotencyKey: string};
 export type FinanceRequest =
@@ -97,6 +97,8 @@ export type WorkerStageResult = {
 
 export type WorkerInstanceStatus = {
   instanceId: string;
+  consecutiveFailures?: number;
+  severity?: 'ok' | 'warning' | 'critical';
   state: 'running' | 'finished';
   lastStartedAt: string;
   lastFinishedAt: string | null;
@@ -134,13 +136,16 @@ export type WorkerStatus = {
     instances: WorkerInstanceStatus[];
   }>;
   backlog: {areas: Record<string, BacklogArea>};
+  alerts?: Array<{signal: string; severity: 'critical' | 'warning'}>;
+  retention?: Record<string, unknown>;
+  delivery?: Record<string, number> | null;
 };
 
 async function authorizedRpc(
   config: OperatorTransport,
   token: string,
-  endpoint: 'ops_operator_change' | 'ops_finance' | 'ops_safety' | 'ops_account' | 'ops_worker_status',
-  request: OperatorChange | FinanceRequest | SafetyRequest | AccountRequest | WorkerStatusRequest,
+  endpoint: 'ops_operator_change' | 'ops_finance' | 'ops_safety' | 'ops_account' | 'ops_worker_status' | 'ops_console',
+  request: OperatorChange | FinanceRequest | SafetyRequest | AccountRequest | WorkerStatusRequest | ConsoleRequest,
 ) {
   // Snapshot once. Both calls must cover exactly the same request.
   const body = JSON.stringify(request);
@@ -246,4 +251,19 @@ export async function workerStatus(
     throw new Error('OPERATOR_QUERY_FAILED');
   }
   return result as WorkerStatus;
+}
+
+export type ConsoleRequest = (
+  | {action: 'account.lift'; operation: 'accounts'}
+  | {action: 'audit.list'; operation: 'audit'}
+  | {action: 'queue.list'; operation: 'metrics'}
+  | {action: 'settlement.view'; operation: 'settlement_history'}
+  | {action: 'reconciliation.view'; operation: 'reconciliation_history'}
+) & {afterId: string | null};
+
+export async function consoleRead(config: OperatorTransport, token: string, request: ConsoleRequest) {
+  const result = await authorizedRpc(config, token, 'ops_console', request);
+  if (request.operation === 'metrics' ? typeof result?.generatedAt === 'string' :
+      Array.isArray(result?.items)) return result;
+  throw new Error('OPERATOR_QUERY_FAILED');
 }

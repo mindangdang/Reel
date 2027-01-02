@@ -1333,6 +1333,20 @@ check('Q31 expiry: period/message basis, send gate, backlog delta', () => {
        where friendship_id = ${uuid(fid2)}`);
   assert.equal(expireDue(500), 1);
   assert.equal(friendshipState(fid2), 'ended|inactivity');
+  assert.deepEqual(mCall(K.home.b, 'friendship_chat_list', `${uuid(fid2)}, 10`).messages, []);
+  assert.equal(bool(`select period_ended_at is not null from reel_private.direct_chat_message
+    where friendship_id=${uuid(fid2)}`), true);
+  sql(`begin;
+    update reel_private.direct_chat_message set period_ended_at=statement_timestamp()-interval '90 days'
+      where friendship_id=${uuid(fid2)};
+    insert into reel_private.contact_exchange_consent(friendship_id,account_id)
+      values (${uuid(fid2)},${uuid(K.home.b.id)});
+    update reel_private.retention_policy set purge_enabled=true;
+    select public.worker_retention(500,false);
+    update reel_private.retention_policy set purge_enabled=false;
+    commit`);
+  assert.equal(scalar(`select count(*) from reel_private.direct_chat_message where friendship_id=${uuid(fid2)}`), '0');
+  assert.equal(scalar(`select count(*) from reel_private.contact_exchange_consent where friendship_id=${uuid(fid2)}`), '0');
 });
 
 check('Q31 reconnection resets period; past-period messages isolated', () => {

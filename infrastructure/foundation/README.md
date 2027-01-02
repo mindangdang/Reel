@@ -251,9 +251,13 @@ upgrade-sprint4-b3`는 .040의 기존 신고 행 보존과 기본 비활성 권�
 - **OD-A12 차단 시 Friendship 종료 (모든 진입점)** — `safety_block`(팀원/프로필 진입점), `friendship_block`, `meeting_block_counterpart` 모두 동일한 정책을 적용한다. 차단 행 삽입 자체에 `formation_block_relationship_cascade` 트리거로 cascade를 걸어 진입점이 늘어도 누락되지 않으며, .047 이전에 `safety_block`으로 차단됐으나 Friendship이 살아 있던 쌍은 migration backfill로 종료한다. 종료 시 개인 채팅 접근·송수신이 차단되고 연락처 동의 행이 제거되며 `ended_reason='blocked'`가 기록된다. 차단 해제 후 Friendship·채팅·동의는 자동 복원되지 않는다. 기존 확정 Meeting과 결제·환불 의무는 차단과 독립적으로 유지된다.
 
 **PR #156 반영 계약** — 연락처 교환 카드·동의 버튼·관련 카피 제거, 회원 검색/소셜 ID 입력 UI 제거(서버 표면 없음), 호감 철회/재표시를 애프터 상태와 독립적으로 노출(철회 시 미확정 애프터 종료·accepted Friendship 유지 안내), 제한 계정 탭에 내 계획 pause/close 출구 제공. DTO `contactExchange` 키 제거는 클라이언트 제거 이후 순서로 진행한다.
-## P7 W2 운영 정책 (.048, 병합 전)
+## P7 W3 운영 및 검증 (.049~.050)
 
-2027-01-01 Owner 확정 OD-A3~A6·A11과 Q16·Q25를 forward migration `.048`로 구현한다(브랜치 `p7/w2-operating-policy`, 병합 전이며 검증은 최신 head CI 기준). 기존 운영자 API(B1~B4)·감사·금융 원장·lifecycle Worker를 재사용하고, 운영자 권한은 시드·활성화하지 않으며 실 PG·피해자 지급·데이터 삭제는 포함하지 않는다. 기존 병합 migration은 수정하지 않는다.
+[W3 실행 및 복구 절차](W3.md)에서 Worker, 콘솔, 보존 정책과 검증 범위를 확인한다.
+
+## P7 W2 운영 정책 (.048, PR #162 병합)
+
+2027-01-01 Owner 확정 OD-A3~A6·A11과 Q16·Q25를 forward migration `.048`로 구현한다(PR #162 병합, 검증은 최신 head CI 기준). 기존 운영자 API(B1~B4)·감사·금융 원장·lifecycle Worker를 재사용하고, 운영자 권한은 시드·활성화하지 않으며 실 PG·피해자 지급·데이터 삭제는 포함하지 않는다. 기존 병합 migration은 수정하지 않는다.
 
 - **신고·제재 taxonomy(Q11/OD-A3, Q12/OD-A4)** — 신고는 rude/fake/unsafe/spam/other(other 상세 필수), 제재 사유는 harassment/impersonation/safety_violation/spam_abuse/meeting_abuse/service_abuse/other(other 상세 필수)다. 제재 수준은 경고·24시간·7일·30일·무기한이며 기간제 상한은 30일이다. 신고만으로, 또는 신고 횟수만으로 자동 제재하지 않는다.
 - **역할 행렬(Q13/OD-A5)** — `safety_reviewer`가 신고를 심사하고, `account_admin` 1인이 경고·기간제 제한을, 서로 다른 `account_admin` 2인이 무기한 제한과 수동 해제·단축을 집행한다. 만료 자동 해제는 Worker가 수행하고, 이의제기 심사는 사건 심사자·집행자와 독립적이다. 권한 행은 시드하지 않아 활성화는 별도 Owner Decision이다.
@@ -421,5 +425,4 @@ credit ledger, physical deletion and remote environment shutdown; no policy
 numbers chosen. Gate 2/3 not GO; the legacy Phase 2B packages B3 DRAFT,
 B4 FREEZE_PENDING, B5 PARTIAL remain (not Sprint 4 S4-B3/S4-B4, which are
 merged). Current status: docs/migration/06_EXECUTION_ROADMAP.md §2.2
-(main `4588482`, migrations `.001`~`.047`; P7 W2 `.048` implemented
-on branch `p7/w2-operating-policy`, not yet merged).
+(P7 W2 `.048` merged in PR #162. See [W3](W3.md) for `.049` and `.050`).

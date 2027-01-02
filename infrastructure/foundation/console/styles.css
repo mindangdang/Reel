@@ -1,0 +1,38 @@
+* { box-sizing: border-box }
+body { margin: 0; color: #20272c; background: #f3f5f6; font: 15px/1.6 system-ui, sans-serif }
+header, nav, main { padding: 16px max(5vw, calc((100vw - 1140px) / 2)) }
+header, nav { background: white; border-bottom: 1px solid #d9dfe3 }
+header { display: flex; align-items: center; justify-content: space-between }
+strong { font-size: 22px; letter-spacing: -.6px }
+strong span { font-weight: 500; font-size: 16px; margin-left: 8px }
+nav { padding-block: 0; display: flex; flex-wrap: wrap; gap: 20px }
+nav button { border: 0; border-radius: 0; padding: 13px 4px; border-bottom: 3px solid transparent }
+nav [aria-current="page"] { border-color: #00685b; color: #00685b; font-weight: 700 }
+[hidden] { display: none }
+h1 { font-size: 24px; margin: 10px 0 16px }
+h2 { font-size: 17px; margin: 22px 0 10px }
+form, article { background: white; padding: 18px; border-radius: 10px; border: 1px solid #d9dfe3; margin-bottom: 12px }
+form { max-width: 560px }
+label { display: block; margin: 10px 0; font-weight: 600 }
+input:not([type=checkbox]), select, textarea { display: block; width: 100%; border: 1px solid #b0bcc2; padding: 10px; border-radius: 6px; margin-top: 4px; color: inherit }
+button, select, input, textarea { font: inherit; background: white }
+button { padding: 8px 14px; min-height: 42px; border-radius: 6px; border: 1px solid #c2cccf; color: #223739; cursor: pointer }
+form button { color: white; background: #00685b; border: none; margin-top: 10px }
+button:hover { background: #def0ed; color: #194d44 }
+button:disabled { opacity: .6; cursor: wait }
+:focus-visible { outline: 3px solid #006adc; outline-offset: 3px }
+dl { display: grid; grid-template-columns: minmax(100px, 26%) 1fr; margin: 0; gap: 6px 14px; overflow-wrap: anywhere }
+dt { color: #515d66 }
+dd { margin: 0; min-width: 0; white-space: pre-wrap }
+dd article { padding: 12px; background: #f8fafa }
+#status:empty { display: none }
+#status { color: #154c43; font-weight: 600 }
+.critical, #status.error { color: #a1232c }
+.warning, .overdue { color: #895208 }
+@media(max-width:600px) {
+  nav { gap: 4px 12px }
+  dl { grid-template-columns: 1fr }
+  dt { font-size: 13px }
+  dd { margin-bottom: 5px }
+  article, form { padding: 12px }
+}

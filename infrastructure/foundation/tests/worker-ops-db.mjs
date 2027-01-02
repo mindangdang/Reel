@@ -222,11 +222,25 @@ sql(`insert into reel_private.operator_role values
 // Role alone is not activation: the permission row is the Owner gate.
 assert.throws(() => issue(request), /SQLSTATE=PT403/);
 sql(`insert into reel_private.operator_permission values
-  ('ops_readonly', 'worker.backlog')`);
+  ('ops_readonly', 'worker.backlog'),
+  ('ops_readonly', 'queue.list'), ('ops_readonly', 'audit.list')`);
 try {
   const auditBefore = Number(sql(
     'select count(*) from reel_private.audit_log'));
+  const read = body => json(asService(
+    `select public.ops_console('${issue(body)}', '${JSON.stringify(body)}')`));
+  const metrics = read({action: 'queue.list', operation: 'metrics', afterId: null});
+  assert.ok(metrics.fullyPaid <= metrics.paid);
+  assert.ok(metrics.afterAccepted <= metrics.afterRequests);
+  assert.ok(!JSON.stringify(metrics).includes(reporter));
+  const audit = read({action: 'audit.list', operation: 'audit', afterId: null});
+  assert.ok(audit.items.length > 0);
+  assert.ok(!JSON.stringify(audit).includes('request_digest'));
+  assert.throws(() => read({action: 'account.lift', operation: 'accounts', afterId: null}), /SQLSTATE=PT403/);
+  assert.throws(() => read({action: 'audit.list', operation: 'accounts', afterId: null}), /SQLSTATE=PT403/);
   const dto = status();
+  assert.ok(Array.isArray(dto.alerts));
+  assert.equal(typeof dto.retention.mediaPending, 'number');
   assert.equal(typeof dto.generatedAt, 'string');
   assert.deepEqual(dto.workers.map(worker => worker.kind),
     ['lifecycle', 'reservation']);
@@ -274,7 +288,7 @@ try {
     'PT403');
 } finally {
   sql(`delete from reel_private.operator_permission
-    where role_name='ops_readonly' and action='worker.backlog'`);
+    where role_name='ops_readonly' and action in ('worker.backlog','queue.list','audit.list')`);
 }
 console.log('PASS S4-B4 ops status: proof, ops_readonly gate, DTO, no audit');
 
