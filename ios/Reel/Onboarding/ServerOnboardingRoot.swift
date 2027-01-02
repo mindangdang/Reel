@@ -234,13 +234,19 @@ struct ServerOnboardingRoot: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(policyTitle(policy.id)).font(.headline)
                             Text((policy.required ? "필수" : "선택") + " · " + policy.version).font(.caption).foregroundStyle(.secondary)
-                            Text(policy.documentRef).font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                     .tint(ReelBrand.accent)
                     .padding(12)
                     .accessibilityIdentifier("foundation-consent-" + policy.id)
                     .disabled(pending.contains(policy.id))
+                    if let url = URL(string: policy.documentRef), url.scheme == "https",
+                       url.host != nil, url.user == nil, url.password == nil {
+                        Link(policyTitle(policy.id) + " 전문 보기", destination: url)
+                            .font(.subheadline)
+                    } else if !policy.documentRef.hasPrefix("local-only:") {
+                        Text("문서 전문을 열 수 없어요.").font(.footnote)
+                    }
                     if pending.contains(policy.id) {
                         if let granted = controller.unconfirmedConsentValue(policy) {
                             let action = granted ? "동의" : "동의 철회"

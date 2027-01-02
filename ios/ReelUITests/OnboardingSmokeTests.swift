@@ -338,14 +338,12 @@ final class OnboardingSmokeTests: XCTestCase {
         }
         signIn(email, password)
         for policy in ["terms", "privacy", "location", "disclosure"] {
-            let row = app.switches["foundation-consent-" + policy]
-            XCTAssertTrue(row.waitForExistence(timeout: 10))
             if policy == "disclosure" {
                 tap("다음")
                 see("먼저 동의를 확인해요")
                 XCTAssertFalse(app.textFields["foundation-region"].exists)
             }
-            if row.value as? String == "0" { row.tap() }
+            UITestDriver(app: app).enableConsent(policy)
         }
         tap("다음")
         see("주로 지내는 동네를 알려 주세요", timeout: 30)

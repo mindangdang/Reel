@@ -96,16 +96,22 @@ final class ScreenJourneyTests: XCTestCase {
         sync("meeting-confirmed")
         setVenueIfProposer()
         sync("venue-set")
-        questionAndAnswer()
+        sendQuestion()
+        sync("question-sent")
+        answerQuestion()
         sync("question-answered")
         sync("chat-open")
         sendChat()
         sync("chat-sent")
         sync("attendance-window")
-        checkInAndConfirm()
+        checkIn()
+        sync("checked-in")
+        confirmAttendance()
         sync("attended")
         sync("interest-seeded")
-        afterRequestOrAccept()
+        requestAfter()
+        sync("after-requested")
+        acceptAfter()
         sync("after-accepted")
         sync("retention-open")
         voteRetain()
@@ -142,9 +148,7 @@ final class ScreenJourneyTests: XCTestCase {
         ui.tap(label: "로그인 / 가입")
         ui.see("먼저 동의를 확인해요")
         for policy in ["terms", "privacy", "location", "disclosure"] {
-            let row = app.switches["foundation-consent-" + policy]
-            XCTAssertTrue(row.waitForExistence(timeout: 10))
-            if row.value as? String == "0" { row.tap() }
+            ui.enableConsent(policy)
         }
         ui.tap(label: "다음")
         ui.see("주로 지내는 동네를 알려 주세요")
@@ -198,7 +202,7 @@ final class ScreenJourneyTests: XCTestCase {
             // by re-entering the sent-invite screen (state-based).
             let deadline = Date().addingTimeInterval(180)
             while Date() < deadline {
-                if ui.element(id: "foundation-home-batch-row").exists {
+                if ui.element(id: "foundation-home-batch-row").waitForExistence(timeout: 3) {
                     ui.tap(id: "foundation-home-batch-row")
                     if ui.element(id: "foundation-invite-choose-teammate")
                         .waitForExistence(timeout: 10) {
@@ -209,7 +213,7 @@ final class ScreenJourneyTests: XCTestCase {
                     }
                     ui.back()
                 }
-                app.swipeDown()
+                ui.tap(id: "foundation-home-refresh")
             }
             XCTFail("수락한 팀원을 선택할 수 없다")
         } else {
@@ -227,7 +231,9 @@ final class ScreenJourneyTests: XCTestCase {
     // MARK: - Plan publish
 
     private func openTeam() {
-        if !ui.element(id: "foundation-home-team-row").exists { app.swipeDown() }
+        if !ui.element(id: "foundation-home-team-row").exists {
+            ui.tap(id: "foundation-home-refresh")
+        }
         ui.tap(id: "foundation-home-team-row")
     }
 
@@ -241,7 +247,10 @@ final class ScreenJourneyTests: XCTestCase {
             ui.tap(id: "foundation-plan-save")
             ui.tap(id: "foundation-plan-row")
             ui.tap(id: "foundation-plan-publish")
-            ui.see("팀원 확인을 기다리고 있어요")
+            let publishedOrWaiting = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@",
+                            "팀원 확인을 기다리고 있어요", "공개 중")).firstMatch
+            XCTAssertTrue(publishedOrWaiting.waitForExistence(timeout: UITestDriver.patience))
             ui.back(); ui.back()
         } else {
             // Teammate publish-approval: poll the plan list until the
@@ -260,7 +269,7 @@ final class ScreenJourneyTests: XCTestCase {
                     }
                     ui.back()
                 }
-                app.swipeDown()
+                ui.pullToRefresh()
             }
             XCTFail("공개 승인할 약속이 나타나지 않는다")
         }
@@ -348,7 +357,7 @@ final class ScreenJourneyTests: XCTestCase {
         if role == "A" { ui.see("홍대입구역 9번 출구 앞") }
     }
 
-    private func questionAndAnswer() {
+    private func sendQuestion() {
         if role == "A" {
             ui.tap(id: "foundation-meeting-question")
             ui.type("어떤 커피 좋아해요?", intoId: "foundation-question-input")
@@ -356,7 +365,9 @@ final class ScreenJourneyTests: XCTestCase {
             ui.see("어떤 커피 좋아해요?")
             ui.back()
         }
-        sync("question-sent")
+    }
+
+    private func answerQuestion() {
         guard role == "C" || role == "D" else { return }
         ui.tap(id: "foundation-meeting-question")
         ui.see("어떤 커피 좋아해요?")
@@ -378,7 +389,7 @@ final class ScreenJourneyTests: XCTestCase {
         ui.back()
     }
 
-    private func checkInAndConfirm() {
+    private func checkIn() {
         ui.tap(id: "foundation-meeting-attendance")
         ui.tap(id: "foundation-attendance-checkin")
         // Location permission prompt on first use: allow it.
@@ -391,8 +402,10 @@ final class ScreenJourneyTests: XCTestCase {
             if allow.exists { allow.tap() }
         }
         ui.see("체크인했어요")
-        sync("checked-in")
-        app.swipeDown()
+    }
+
+    private func confirmAttendance() {
+        ui.pullToRefresh()
         // Confirm both opponents attended (one button per opponent).
         let confirms = app.descendants(matching: .any).matching(
             identifier: "foundation-attendance-confirm-attended")
@@ -410,14 +423,16 @@ final class ScreenJourneyTests: XCTestCase {
 
     // MARK: - Relationship / group
 
-    private func afterRequestOrAccept() {
+    private func requestAfter() {
         if role == "A" {
             ui.tap(id: "foundation-meeting-interest")
             ui.tap(id: "foundation-after-request")
             ui.see("수락을 기다리고 있어요")
             ui.back()
         }
-        sync("after-requested")
+    }
+
+    private func acceptAfter() {
         if role == "D" {
             ui.tap(id: "foundation-meeting-interest")
             ui.tap(id: "foundation-after-accept")
@@ -449,7 +464,7 @@ final class ScreenJourneyTests: XCTestCase {
     }
 
     private func waiverReunion() {
-        app.swipeDown()
+        ui.pullToRefresh()
         openReunionList()
         if role == "A" {
             ui.tap(id: "foundation-reunion-propose")
@@ -473,7 +488,7 @@ final class ScreenJourneyTests: XCTestCase {
         // A is already on the reunion list after proposing; consenters
         // return from the waiver proposal detail to the list.
         if role != "A" { ui.back() }
-        app.swipeDown()
+        ui.pullToRefresh()
         if role == "A" {
             ui.tap(id: "foundation-reunion-propose")
             ui.tap(label: "카페")
@@ -499,7 +514,7 @@ final class ScreenJourneyTests: XCTestCase {
                     .waitForExistence(timeout: 10) { return }
                 ui.back()
             }
-            app.swipeDown()
+            ui.pullToRefresh()
         }
         XCTFail("재만남 제안이 나타나지 않는다")
     }

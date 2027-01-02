@@ -476,6 +476,13 @@ private struct ServerTeamsTab: View {
             }
             .navigationTitle(tr("내 팀"))
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { Task { await refresh() } } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .accessibilityLabel(tr("내 팀 새로고침"))
+                    .accessibilityIdentifier("foundation-home-refresh")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
                         ServerInboxView(store: store, myPhoto: myPhoto)
@@ -497,20 +504,19 @@ private struct ServerTeamsTab: View {
                     .accessibilityIdentifier("foundation-home-inbox")
                 }
             }
-            .refreshable {
-                await store.refresh()
-                await store.flow.refreshWaiting()
-            }
+            .refreshable { await refresh() }
         }
         .announcesWarning(notice)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                Task {
-                    await store.refresh()
-                    await store.flow.refreshWaiting()
-                }
+                Task { await refresh() }
             }
         }
+    }
+
+    private func refresh() async {
+        await store.refresh()
+        await store.flow.refreshWaiting()
     }
 
     private var failureBanner: some View {
@@ -816,6 +822,12 @@ private struct ServerMeTab: View {
                         .font(.footnote)
                         .foregroundStyle(.vibeSoft)
                 }
+                }
+
+                Section(tr("알림·지원")) {
+                    Text(tr("알림 미리보기 설정과 고객지원은 아직 이용할 수 없어요."))
+                        .font(.footnote)
+                        .foregroundStyle(.vibeSoft)
                 }
 
                 Section(tr("안전")) {

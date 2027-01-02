@@ -231,9 +231,7 @@ final class ScreenOperationTests: XCTestCase {
         ui.tap(label: "로그인 / 가입")
         ui.see("먼저 동의를 확인해요")
         for policy in ["terms", "privacy", "location", "disclosure"] {
-            let row = app.switches["foundation-consent-" + policy]
-            XCTAssertTrue(row.waitForExistence(timeout: 10))
-            if row.value as? String == "0" { row.tap() }
+            ui.enableConsent(policy)
         }
         ui.tap(label: "다음")
         ui.see("주로 지내는 동네를 알려 주세요")
