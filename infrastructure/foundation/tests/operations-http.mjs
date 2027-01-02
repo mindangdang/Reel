@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHmac, randomUUID} from 'node:crypto';
-import {changeOperator, financeOperation} from '../operations.ts';
+import {changeOperator, consoleRead, financeOperation} from '../operations.ts';
 import {FakePaymentProvider} from '../payment-provider.ts';
 import {runRefundWorkerOnce} from '../payment-refund-worker.ts';
 import {workerTransport} from '../worker-transport.mjs';
@@ -198,6 +198,10 @@ try {
   const resolved = await run(finance, resolve);
   assert.deepEqual(await run(finance, resolve), resolved);
   assert.equal(auditCount(resolve), '1');
+  const history = {action: 'reconciliation.view', operation: 'reconciliation_history', afterId: null};
+  const page = await consoleRead(transport, finance.jwt, history);
+  assert.ok(page.items.some(item => item.targetId === detail.targetId && item.status === 'resolved'));
+  assert.ok(page.items.every(item => !('actions' in item)));
   await assert.rejects(run(finance, {...resolve, reasonCode: 'overdue_acknowledged'}), /IDEMPOTENCY_CONFLICT/);
   await assert.rejects(run(finance, {...resolve, idempotencyKey: randomUUID()}), /STATE_CONFLICT/);
   for (const where of ["kind='amount_mismatch'", "dedupe_key like 'refund-permanent:%'"]) {

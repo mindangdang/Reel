@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Reel 운영 콘솔</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header><strong>Reel <span>운영 콘솔</span></strong><button id="logout" hidden>로그아웃</button></header>
+  <nav hidden aria-label="운영 메뉴"></nav>
+  <main>
+    <p id="status" role="status" aria-live="polite"></p>
+    <button id="retry" hidden>같은 요청 다시 시도</button>
+    <section id="content"></section>
+  </main>
+</body>
+</html>

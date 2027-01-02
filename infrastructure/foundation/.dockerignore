@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!console/
+!console/index.html
+!console/styles.css
+!console/app.mjs
+!console/server.mjs
+!operations.ts
+!lifecycle-worker-run.mjs
+!worker-transport.mjs
+!worker-delivery.mjs
+!worker-heartbeat.mjs
+!reservation-worker.ts
+!payment-refund-worker.ts
+!local-fake-provider.mjs
+!payment-provider.ts

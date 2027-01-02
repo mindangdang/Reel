@@ -748,6 +748,14 @@ try {
   assert.equal(liftedAppeal.proposal.kind, 'lift');
   assert.equal(liftedAppeal.proposal.appealId,
     exceptionAppeal.appeal.appealId);
+  const appealState = () => JSON.parse(sql(asAccount(exceptionTarget,
+    'public.account_restriction_notice()'))).data.appeals[0].approvalState;
+  const appealEvents = () => JSON.parse(sql(asAccount(exceptionTarget,
+    'public.formation_inbox_list(50)'))).data.events.filter(event =>
+      event.destinationKind === 'restriction').map(event => event.eventType);
+  assert.equal(appealState(), 'pending');
+  assert.deepEqual(appealEvents(), ['safety.appeal.pending', 'safety.appeal.received',
+    'safety.restriction.noticed']);
   // No automatic release on the appeal decision itself.
   assert.equal(accountState(exceptionTarget.acct), 'restricted');
   const appealLiftBody = {action: 'account.lift', operation: 'lift',
@@ -758,6 +766,9 @@ try {
   code(runAs('ops_account', admin2, appealLiftBody), 'PT403');
   assert.equal(accountOp(admin3, appealLiftBody).result, 'applied');
   assert.equal(accountState(exceptionTarget.acct), 'normal');
+  assert.equal(appealState(), 'applied');
+  assert.equal(appealEvents().filter(type => type === 'safety.appeal.decided').length, 1);
+  assert.ok(appealEvents().includes('safety.restriction.lifted'));
 
   // Shortened outcome: proposal carries the new level, confirmation
   // executes it, the account stays restricted until the new expiry.
@@ -819,7 +830,14 @@ try {
     'other', 'internal-secret-detail', noticeReport).restriction;
   const notice = JSON.parse(sql(asAccount(noticeTarget,
     'public.account_restriction_notice()'))).data;
-  const noticeJson = JSON.stringify(notice);
+  const events = JSON.parse(sql(asAccount(noticeTarget,
+    'public.formation_inbox_list(50)'))).data.events;
+  const item = events.find(event => event.eventType === 'safety.restriction.noticed');
+  assert.equal(item.destinationId, noticeRestriction.restrictionId);
+  assert.equal(item.destinationKind, 'restriction');
+  assert.equal(sql(`select count(*) from reel_private.delivery_attempt
+    where channel='notice' and id='${item.eventId}'`), '1');
+  const noticeJson = JSON.stringify([notice, item]);
   assert.ok(!noticeJson.includes(reporter.acct));
   assert.ok(!noticeJson.includes(noticeReport));
   assert.ok(!noticeJson.includes('internal-secret-detail'));
