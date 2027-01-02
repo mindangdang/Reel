@@ -12,6 +12,7 @@ import {join} from 'node:path';
 import {localFakeProvider} from '../local-fake-provider.mjs';
 import {
   FakePaymentProvider, PAYMENT_AMOUNT_KRW, lookupPaymentEvent,
+  normalizePaymentFailureCode,
 } from '../payment-provider.ts';
 import {runRefundWorkerOnce} from '../payment-refund-worker.ts';
 
@@ -101,8 +102,15 @@ test('fake decline and unknown outcomes', async () => {
     amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW',
   });
   provider.bindIntent(declined.providerRef, 'intent-d');
-  assert.equal(provider.paymentEvent(declined.providerRef)
-    .eventType, 'payment.failed');
+  const declinedEvent = provider.paymentEvent(declined.providerRef);
+  assert.equal(declinedEvent.eventType, 'payment.failed');
+  // Raw provider code card_declined is not one of the six
+  // Q26/OD-A11 meanings: only the normalized code is emitted.
+  assert.equal(declinedEvent.payload.failureCode, 'unknown_failure');
+  assert.equal((await provider.getPayment(declined.providerRef))
+    .failureCode, 'unknown_failure');
+  assert.equal((await provider.getByIdempotencyKey('key-d'))
+    .failureCode, 'unknown_failure');
   const unknown = await provider.createIntent({
     obligationId: 'obl-2', idempotencyKey: 'key-u',
     amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW',
@@ -112,6 +120,74 @@ test('fake decline and unknown outcomes', async () => {
     .eventType, 'payment.unknown');
   assert.equal((await provider.getPayment(unknown.providerRef))
     .status, 'unknown');
+});
+
+test('payment failure codes: six preserved, unrecognized/missing normalized', async () => {
+  const codes = [
+    'provider_declined', 'insufficient_funds', 'payment_expired',
+    'authentication_failed', 'provider_unavailable',
+    'unknown_failure',
+  ];
+  for (const code of codes) {
+    assert.equal(normalizePaymentFailureCode(code), code);
+  }
+  assert.equal(normalizePaymentFailureCode('card_declined'),
+               'unknown_failure');
+  assert.equal(normalizePaymentFailureCode(undefined),
+               'unknown_failure');
+  assert.equal(normalizePaymentFailureCode(null), 'unknown_failure');
+  assert.equal(normalizePaymentFailureCode(''), 'unknown_failure');
+
+  // The fake emits each approved code unchanged through both
+  // the result and the event paths.
+  const provider = new FakePaymentProvider();
+  for (const [index, code] of codes.entries()) {
+    provider.queuePaymentOutcome({kind: 'decline', failureCode: code});
+    const intent = await provider.createIntent({
+      obligationId: `obl-${index}`, idempotencyKey: `key-${index}`,
+      amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW',
+    });
+    provider.bindIntent(intent.providerRef, `intent-${index}`);
+    assert.equal((await provider.getPayment(intent.providerRef))
+      .failureCode, code);
+    assert.equal(provider.paymentEvent(intent.providerRef)
+      .payload.failureCode, code);
+    // Lookup recovery emits the same normalized code.
+    const lookup = await lookupPaymentEvent(provider, `key-${index}`);
+    assert.equal(lookup.eventType, 'payment.failed');
+    assert.equal(lookup.payload.failureCode, code);
+  }
+
+  // A decline with no code at all is a confirmed failure with
+  // a missing code: unknown_failure, never provider_declined
+  // and never the separate unknown outcome.
+  provider.queuePaymentOutcome({kind: 'decline'});
+  const missing = await provider.createIntent({
+    obligationId: 'obl-missing', idempotencyKey: 'key-missing',
+    amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW',
+  });
+  provider.bindIntent(missing.providerRef, 'intent-missing');
+  assert.equal((await provider.getPayment(missing.providerRef))
+    .failureCode, 'unknown_failure');
+  assert.equal(provider.paymentEvent(missing.providerRef)
+    .payload.failureCode, 'unknown_failure');
+  const missingLookup = await lookupPaymentEvent(provider, 'key-missing');
+  assert.equal(missingLookup.eventType, 'payment.failed');
+  assert.equal(missingLookup.payload.failureCode, 'unknown_failure');
+
+  // Lookup also normalizes a raw code from any adapter, while
+  // the unknown outcome stays code-less (no re-payment prompt).
+  const raw = {
+    providerCode: 'fake',
+    async getByIdempotencyKey() {
+      return {providerPaymentRef: 'pay-raw', status: 'failed',
+        amountKrw: PAYMENT_AMOUNT_KRW, currency: 'KRW',
+        approvedAt: null, failureCode: 'card_declined'};
+    },
+    async getPayment() { return this.getByIdempotencyKey(); },
+  };
+  const rawLookup = await lookupPaymentEvent(raw, 'intent-raw');
+  assert.equal(rawLookup.payload.failureCode, 'unknown_failure');
 });
 
 test('fake delayed approval carries provider approvedAt',

@@ -84,11 +84,18 @@ enum PaymentIntentStatus: FormationStateEnum {
         case .unknown(let value): value
         }
     }
+    var needsStatusRefresh: Bool {
+        switch self {
+        case .unknownOutcome, .unknown: true
+        default: false
+        }
+    }
+
     /// An active intent blocks a new one server-side
     /// (PAYMENT_INTENT_ACTIVE); unknown must resolve by
     /// provider lookup, never by starting a second charge.
     var isActive: Bool {
-        self == .created || self == .processing || self == .unknownOutcome
+        self == .created || self == .processing || needsStatusRefresh
     }
 }
 
@@ -99,14 +106,16 @@ struct MyObligation: Equatable, Sendable {
     var refundedAt: Date?
 }
 
-/// Not projected by .024/.025 payment_status: my latest
-/// intent so failure/retry is distinguishable from "not
-/// started". Decoded if a later migration adds it; until
-/// then the UI relies on obligation status plus
-/// PAYMENT_INTENT_ACTIVE only.
+/// My latest intent as projected by payment_status (.048):
+/// failure/retry is distinguishable from "not started".
+/// failureCode is the server-normalized Q26/OD-A11 code and
+/// failureGuidance its fixed Korean copy; both are set only
+/// on a confirmed failure and null otherwise (the unknown
+/// outcome carries neither and never prompts a re-payment).
 struct MyPaymentIntent: Equatable, Sendable {
     var status: PaymentIntentStatus
     var failureCode: String?
+    var failureGuidance: String? = nil
 }
 
 /// Settlement projection for the refund/settlement screen.
@@ -193,7 +202,17 @@ struct PaymentStatus: Equatable, Sendable {
             && !(myIntent?.status.isActive ?? false)
     }
     var paymentFailed: Bool { myIntent?.status == .failed }
-    var paymentUnknown: Bool { myIntent?.status == .unknownOutcome }
+    var paymentUnknown: Bool { myIntent?.status.needsStatusRefresh == true }
+    /// Server failure guidance, shown instead of the generic
+    /// failure copy. Nil (generic fallback) unless the intent
+    /// is a confirmed failure carrying non-empty guidance;
+    /// the unknown outcome never surfaces guidance.
+    var paymentFailureGuidance: String? {
+        guard paymentFailed,
+              let guidance = myIntent?.failureGuidance,
+              !guidance.isEmpty else { return nil }
+        return guidance
+    }
 }
 
 struct PaymentIntentResult: Equatable, Sendable {

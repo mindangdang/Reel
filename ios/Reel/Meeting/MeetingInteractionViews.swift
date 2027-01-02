@@ -1197,6 +1197,9 @@ struct MeetingReportView: View {
                                   : tr("어떤 일이 있었는지 적어 주세요 (선택)"),
                                   text: $statement, axis: .vertical)
                             .serverField()
+                        if statement.trimmingCharacters(in: .whitespacesAndNewlines).count > 2000 {
+                            OnboardingCaption(text: tr("신고 내용은 2,000자까지 입력할 수 있어요."), isWarning: true)
+                        }
                         if let slot = effectiveSlot {
                             let reportSlot = MeetingFlowStore.Slot.report(
                                 applicationId, slot: slot,
@@ -1216,9 +1219,8 @@ struct MeetingReportView: View {
                                 Task { await submit(slot: slot) }
                             }
                             .disabled(flow.isBusy(reportSlot)
-                                      || (reason == .other
-                                          && statement.trimmingCharacters(
-                                              in: .whitespacesAndNewlines).isEmpty))
+                                      || !FormationReportValidation.isSubmittable(
+                                          reason: reason, statement: statement))
                         }
                         Text(tr("신고 내용은 상대에게 공개되지 않아요."))
                             .font(.footnote).foregroundStyle(.vibeSoft)

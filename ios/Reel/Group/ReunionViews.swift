@@ -621,8 +621,8 @@ struct ServerReunionDetailView: View {
     /// shows no payment UI and no paid count; a created or
     /// processing intent is in-progress, never paid; an
     /// unknown intent blocks a new attempt; a failed intent
-    /// retries with generic copy only (no failureCode is
-    /// projected).
+    /// retries showing the server failureGuidance (.048),
+    /// falling back to generic copy when none is projected.
     private func paymentCard(_ proposal: ReunionProposal) -> some View {
         let section = flow.payment(proposalId: proposalId)
         return formationCard {
@@ -696,7 +696,8 @@ struct ServerReunionDetailView: View {
         // An unfinished journal intent is confirmed only by an
         // explicit same-request retry; the opposite action
         // stays locked meanwhile (store-enforced too).
-        if flow.hasUnknownOutcome(
+        if !payment.paymentUnknown, home?.allowsPaymentIntent == true,
+           flow.hasUnknownOutcome(
             GroupFlowStore.Slot.payReunion(proposalId)) {
             OnboardingCaption(
                 text: tr("이전 결제 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),
@@ -759,6 +760,11 @@ struct ServerReunionDetailView: View {
         let slot = GroupFlowStore.Slot.payReunion(proposalId)
         let cancelUnknown = flow.hasUnknownOutcome(
             GroupFlowStore.Slot.cancelReunion(proposalId))
+        if payment.paymentFailed {
+            OnboardingCaption(
+                text: payment.paymentFailureGuidance ?? tr("결제를 완료하지 못했어요."),
+                isWarning: true)
+        }
         if payment.paymentUnknown {
             OnboardingCaption(
                 text: tr("결제 결과를 확인하고 있어요. 중복 결제를 막기 위해 새 결제를 시작할 수 없어요."),
@@ -779,11 +785,6 @@ struct ServerReunionDetailView: View {
             OnboardingCaption(text: tr("결제 서비스 연결 전에는 방지금을 결제할 수 없어요."), isWarning: true)
         } else if payment.canPay,
                   !flow.hasUnknownOutcome(slot) {
-            if payment.paymentFailed {
-                OnboardingCaption(
-                    text: tr("결제가 실패했어요. 기한 안에 다시 시도할 수 있어요."),
-                    isWarning: true)
-            }
             OnboardingPrimaryButton(
                 title: payment.paymentFailed
                     ? tr("방지금 다시 결제하기")

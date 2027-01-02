@@ -483,6 +483,7 @@ struct RestrictedSafetyView: View {
                         .font(.subheadline).foregroundStyle(.vibeSoft)
                 }
             }
+            if accountState == "restricted" { restrictionCard }
             targetsCard
             PendingSafetyActionsCard(
                 actions: store.pendingSafetyActions,
@@ -510,8 +511,8 @@ struct RestrictedSafetyView: View {
         }
         .navigationTitle(tr("안전"))
         .navigationBarTitleDisplayMode(.inline)
-        .task { await store.refresh() }
-        .refreshable { await store.refresh() }
+        .task { await refreshSafety() }
+        .refreshable { await refreshSafety() }
         .sheet(item: $reporting) { target in
             RestrictedReportSheet(
                 store: store, targetUserRef: target.partnerUserRef,
@@ -563,6 +564,73 @@ struct RestrictedSafetyView: View {
             Button(tr("취소"), role: .cancel) {}
         }
         .announcesWarning(notice)
+    }
+
+    private func refreshSafety() async {
+        async let safety: Void = store.refresh()
+        if accountState == "restricted" { await store.refreshRestrictionNotice() }
+        await safety
+    }
+
+    @ViewBuilder private var restrictionCard: some View {
+        formationCard {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tr("계정 제한 안내")).font(.headline)
+                switch store.restrictionNotice {
+                case nil:
+                    ProgressView()
+                case .failure:
+                    Text(tr("제한 안내를 불러오지 못했어요."))
+                    ServerAction(title: tr("다시 시도")) {
+                        Task { await store.refreshRestrictionNotice() }
+                    }
+                case .success(let notice):
+                    if let active = notice.active {
+                        Text(restrictionReason(active.reasonCode))
+                        Text(tr("제한 시작"))
+                        Text(active.restrictedAt, format: .dateTime.year().month().day().hour().minute())
+                        if let end = active.expiresAt {
+                            Text(tr("제한 종료"))
+                            Text(end, format: .dateTime.year().month().day().hour().minute())
+                        } else {
+                            Text(tr("종료일이 정해지지 않았어요."))
+                        }
+                        Text(verbatim: notice.appealMethod)
+                        Text(tr("이의제기 접수 기한"))
+                        Text(active.appealDeadlineAt, format: .dateTime.year().month().day().hour().minute())
+                        if let appeal = notice.appeals.first(where: { $0.restrictionId == active.restrictionId }) {
+                            Text(appealStatus(appeal))
+                        }
+                    } else {
+                        Text(tr("현재 적용 중인 제한 내역이 없어요."))
+                    }
+                }
+            }
+            .font(.subheadline)
+        }
+    }
+
+    private func restrictionReason(_ code: String) -> String {
+        switch code {
+        case "harassment": tr("괴롭힘")
+        case "impersonation": tr("사칭")
+        case "safety_violation": tr("안전 규칙 위반")
+        case "spam_abuse": tr("스팸")
+        case "meeting_abuse": tr("미팅 악용")
+        case "service_abuse": tr("서비스 악용")
+        case "other": tr("기타")
+        default: tr("제한 사유 확인 중")
+        }
+    }
+
+    private func appealStatus(_ appeal: AccountRestrictionNotice.Appeal) -> String {
+        if appeal.state == "received" { return tr("이의제기가 접수됐어요.") }
+        switch appeal.decision {
+        case "upheld": return tr("제한이 유지됐어요.")
+        case "shortened": return tr("제한 기간이 단축됐어요.")
+        case "lifted": return tr("제한이 해제됐어요.")
+        default: return tr("이의제기 상태 확인 중")
+        }
     }
 
     @ViewBuilder private var targetsCard: some View {

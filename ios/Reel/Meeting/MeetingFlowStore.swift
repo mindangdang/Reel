@@ -958,11 +958,9 @@ final class MeetingFlowStore {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let statement = (trimmedStatement?.isEmpty == true)
             ? nil : trimmedStatement
-        // "other" needs detail (report taxonomy rule); the
-        // server only validates reason format/length.
         guard targetSlot == "a" || targetSlot == "b",
-              statement.map({ $0.count <= 2000 }) ?? true,
-              reason != .other || statement != nil else {
+              FormationReportValidation.isSubmittable(
+                  reason: reason, statement: statement ?? "") else {
             throw FormationFailure.validation
         }
         return try await run(

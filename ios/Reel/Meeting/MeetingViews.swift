@@ -215,6 +215,11 @@ struct ServerMeetingView: View {
 
     @ViewBuilder private func paymentAction(_ payment: PaymentStatus) -> some View {
         let slot = MeetingFlowStore.Slot.pay(applicationId)
+        if payment.paymentFailed {
+            OnboardingCaption(
+                text: payment.paymentFailureGuidance ?? tr("결제를 완료하지 못했어요."),
+                isWarning: true)
+        }
         if payment.myObligation?.status == .paid {
             Label(tr("내 방지금 결제가 완료됐어요"), systemImage: "checkmark.circle.fill")
                 .font(.subheadline.weight(.semibold))
@@ -229,11 +234,6 @@ struct ServerMeetingView: View {
         } else if payment.canPay && store.allowsPaymentIntent != true {
             OnboardingCaption(text: tr("결제 서비스 연결 전에는 방지금을 결제할 수 없어요."), isWarning: true)
         } else if payment.canPay {
-            if payment.paymentFailed {
-                OnboardingCaption(
-                    text: tr("결제가 실패했어요. 기한 안에 다시 시도할 수 있어요."),
-                    isWarning: true)
-            }
             if flow.hasUnknownOutcome(slot) {
                 OnboardingCaption(
                     text: tr("이전 요청의 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요."),

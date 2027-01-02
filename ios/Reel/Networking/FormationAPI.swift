@@ -284,9 +284,7 @@ enum InboxDestinationKind: FormationStateEnum, Equatable, Hashable {
     }
 }
 
-/// R2-E Q1 report taxonomy. The server only validates the reason format;
-/// this client enum is the taxonomy enforcement (server allowlist is
-/// deferred to R-36/B4).
+/// W2 Q11 report taxonomy. The server also requires a statement for "other".
 enum FormationReportReason: String, CaseIterable, Codable, Equatable, Hashable, Sendable {
     case rude, fake, unsafe, spam, other
     var label: String {
@@ -744,8 +742,7 @@ extension FormationConditionValidation {
     }
 }
 
-/// R2-E Q1 report input contract (client enforcement; server
-/// taxonomy enforcement is deferred to R-36/B4). One reason is
+/// W2 Q11 report input contract. One reason is
 /// required, `other` requires a non-blank statement, and the
 /// statement is capped at 2,000 characters after trimming.
 enum FormationReportValidation {
@@ -1370,6 +1367,10 @@ struct FormationAPI: Sendable {
 
     func safetyBlocksReports() async throws -> FormationSafetyLists {
         try await read("safety_blocks_reports", Empty(), FormationSafetyLists.self)
+    }
+
+    func accountRestrictionNotice() async throws -> AccountRestrictionNotice {
+        try await read("account_restriction_notice", Empty(), AccountRestrictionNotice.self)
     }
 
     func safetyTeamTargets() async throws -> FormationSafetyTeamTargetsResult {

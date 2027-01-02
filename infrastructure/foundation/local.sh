@@ -139,7 +139,7 @@ case "${1:-}" in
     [[ "$("${pg[@]}" -qAt -c "select count(*) from reel_private.team t where t.id='$team_id' and t.state='disbanded' and t.disband_reason='block_cascade' and not exists (select 1 from reel_private.formation_active_team_pair p where p.team_id=t.id) and exists (select 1 from reel_private.team_condition_state s where s.team_id=t.id and s.state='approved') and exists (select 1 from reel_private.invite_acceptance a where a.id='d9999999-9999-4999-8999-999999999999' and a.state='selected' and a.selected_team_id=t.id)")" == 1 ]] || exit 1
     actor_sql d3333333-3333-4333-8333-333333333333 d5555555-5555-4555-8555-555555555555 "public.safety_block('d2222222-2222-4222-8222-222222222222','dddddddd-dddd-4ddd-8ddd-dddddddddddd')" >/dev/null
     [[ "$("${pg[@]}" -qAt -c "select count(*) from reel_private.team t where t.id='$team_id' and t.state='disbanded' and t.disband_reason='block_cascade' and not exists (select 1 from reel_private.formation_active_team_pair p where p.team_id=t.id) and exists (select 1 from reel_private.team_condition_state s where s.team_id=t.id and s.state='approved') and exists (select 1 from reel_private.formation_block b where b.blocker='d1111111-1111-4111-8111-111111111111' and b.blocked='d2222222-2222-4222-8222-222222222222')")" == 1 ]] || exit 1
-    actor_sql d3333333-3333-4333-8333-333333333333 d5555555-5555-4555-8555-555555555555 "public.safety_report_submit('d2222222-2222-4222-8222-222222222222','harassment',jsonb_build_object('team_id','$team_id'),null,'deeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')" >/dev/null
+    actor_sql d3333333-3333-4333-8333-333333333333 d5555555-5555-4555-8555-555555555555 "public.safety_report_submit('d2222222-2222-4222-8222-222222222222','rude',jsonb_build_object('team_id','$team_id'),null,'deeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')" >/dev/null
     [[ "$("${pg[@]}" -qAt -c "select count(*) from reel_private.safety_report where reporter='d1111111-1111-4111-8111-111111111111' and target='d2222222-2222-4222-8222-222222222222' and state='submitted'")" == 1 ]] || exit 1
     "${pg[@]}" -v ON_ERROR_STOP=1 -c "begin; delete from reel_private.local_inbox where recipient in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'); delete from reel_private.outbox where recipient in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'); delete from reel_private.receipt where principal_id in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'); delete from reel_private.operation where operation_id in ('daaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','dbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','dccccccc-cccc-4ccc-8ccc-cccccccccccc','dddddddd-dddd-4ddd-8ddd-dddddddddddd','deeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'); delete from reel_private.safety_report where reporter='d1111111-1111-4111-8111-111111111111'; delete from reel_private.formation_block where blocker='d1111111-1111-4111-8111-111111111111'; delete from reel_private.team_condition_approval where team_id='$team_id'; delete from reel_private.team_condition_state where team_id='$team_id'; delete from reel_private.team_condition_version where team_id='$team_id'; delete from reel_private.team_profile where team_id='$team_id'; delete from reel_private.formation_active_team_pair where team_id='$team_id'; update reel_private.invite_acceptance set state='not_selected', terminal_at=clock_timestamp(), selected_team_id=null where id='d9999999-9999-4999-8999-999999999999'; delete from reel_private.team where id='$team_id'; update reel_private.invitation set acceptance_id=null where id='d8888888-8888-4888-8888-888888888888'; delete from reel_private.invite_acceptance where id='d9999999-9999-4999-8999-999999999999'; delete from reel_private.invitation where id='d8888888-8888-4888-8888-888888888888'; delete from reel_private.invitation_token where invitation_id='d8888888-8888-4888-8888-888888888888'; delete from reel_private.invite_batch where id='d7777777-7777-4777-8777-777777777777'; delete from reel_private.profile where account_id in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'); delete from reel_private.auth_identity where account_id in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'); delete from reel_private.user_account where id in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'); delete from reel_private.account_guard where principal_id in ('d1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222'); delete from auth.sessions where id in ('d5555555-5555-4555-8555-555555555555','d6666666-6666-4666-8666-666666666666'); delete from auth.users where id in ('d3333333-3333-4333-8333-333333333333','d4444444-4444-4444-8444-444444444444'); commit;"
     ;;
@@ -176,7 +176,7 @@ case "${1:-}" in
     targets=$(actor_sql e4444444-4444-4444-8444-444444444444 e7777777-7777-4777-8777-777777777777 "public.safety_team_targets()")
     [[ "$targets" == *"$team1_id"* && "$targets" == *"$team2_id"* && "$targets" == *'upgrade-hardening-b'* && "$targets" == *'upgrade-hardening-c'* && "$targets" != *'intro'* && "$targets" != *'photoRef'* && "$targets" != *'region'* ]] || exit 1
     actor_denied e4444444-4444-4444-8444-444444444444 e7777777-7777-4777-8777-777777777777 "public.my_teams()" PT403 ACCOUNT_RESTRICTED
-    actor_sql e4444444-4444-4444-8444-444444444444 e7777777-7777-4777-8777-777777777777 "public.safety_report_submit('e2222222-2222-4222-8222-222222222222','harassment',jsonb_build_object('team_id','$team1_id'),null,'ed555555-5555-4555-8555-555555555555')" >/dev/null
+    actor_sql e4444444-4444-4444-8444-444444444444 e7777777-7777-4777-8777-777777777777 "public.safety_report_submit('e2222222-2222-4222-8222-222222222222','rude',jsonb_build_object('team_id','$team1_id'),null,'ed555555-5555-4555-8555-555555555555')" >/dev/null
     actor_sql e4444444-4444-4444-8444-444444444444 e7777777-7777-4777-8777-777777777777 "public.safety_block('e2222222-2222-4222-8222-222222222222','ed666666-6666-4666-8666-666666666666')" >/dev/null
     [[ "$("${pg[@]}" -qAt -c "select count(*) from reel_private.team t where t.id='$team1_id' and t.state='disbanded' and t.disband_reason='block_cascade' and not exists (select 1 from reel_private.formation_active_team_pair p where p.team_id=t.id) and exists (select 1 from reel_private.team_condition_state s where s.team_id=t.id and s.state='approved') and exists (select 1 from reel_private.invite_acceptance a where a.id='ec111111-1111-4111-8111-111111111111' and a.state='selected' and a.selected_team_id=t.id)")" == 1 ]] || exit 1
     actor_sql e4444444-4444-4444-8444-444444444444 e7777777-7777-4777-8777-777777777777 "public.safety_block('e3333333-3333-4333-8333-333333333333','ed777777-7777-4777-8777-777777777777')" >/dev/null
@@ -567,6 +567,61 @@ case "${1:-}" in
     "${cli[@]}" db reset --local --version 202612300046
     "${cli[@]}" migration up --local
     ;;
+  upgrade-p7-w2)
+    # P7 W1 domain closure (.047) is the immediate predecessor. Seed
+    # pre-W2 legacy rows under the free-code contract (a report and an
+    # active restriction whose 40-day expiry exceeds the new 30-day
+    # fixed-term cap) with operator permissions unseeded, upgrade,
+    # and prove the legacy rows are preserved as-is while the W2
+    # operating-policy surface appears with permissions still off.
+    pg=(env -i PATH="$PATH" PGPASSWORD=postgres PGCONNECT_TIMEOUT=5 PGSSLMODE=disable psql -X -h 127.0.0.1 -p 55322 -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt)
+    "${cli[@]}" db reset --local --version 202701010047
+    [[ "$("${pg[@]}" -c "select to_regclass('reel_private.account_action_proposal') is null
+      and to_regprocedure('public.account_restriction_notice()') is null
+      and not exists (select from reel_private.operator_permission)")" == t ]]
+    "${pg[@]}" -c "insert into auth.users(id) values ('d9111111-1111-4111-8111-111111111111');
+      insert into reel_private.operator_account(id, auth_user_id)
+        values ('d9222222-2222-4222-8222-222222222222','d9111111-1111-4111-8111-111111111111');
+      insert into reel_private.account_guard(principal_id)
+        values ('d9333333-3333-4333-8333-333333333333'),('d9444444-4444-4444-8444-444444444444');
+      insert into reel_private.user_account(id,registration_complete,account_state)
+        values ('d9333333-3333-4333-8333-333333333333',true,'normal'),
+               ('d9444444-4444-4444-8444-444444444444',true,'restricted');
+      insert into reel_private.safety_report(id,reporter,target,reason_code,statement,state)
+        values ('d9555555-5555-4555-8555-555555555555','d9333333-3333-4333-8333-333333333333','d9444444-4444-4444-8444-444444444444','legacy_free_code','pre-upgrade legacy report','submitted');
+      insert into reel_private.account_restriction(id,account_id,related_report_id,reason_code,restricted_by_operator_id,expires_at)
+        values ('d9666666-6666-4666-8666-666666666666','d9444444-4444-4444-8444-444444444444','d9555555-5555-4555-8555-555555555555','legacy_policy_code','d9222222-2222-4222-8222-222222222222',clock_timestamp() + interval '40 days')"
+    "${cli[@]}" migration up --local
+    [[ "$("${pg[@]}" -c "select
+      exists (select from reel_private.safety_report
+        where id='d9555555-5555-4555-8555-555555555555'
+          and reason_code='legacy_free_code' and state='submitted'
+          and urgency='normal' and first_reviewed_at is null)
+      and exists (select from reel_private.account_restriction
+        where id='d9666666-6666-4666-8666-666666666666'
+          and reason_code='legacy_policy_code' and level is null
+          and reason_detail is null and notified_at is null
+          and state='active'
+          and expires_at > restricted_at + interval '30 days')
+      and to_regclass('reel_private.account_action_policy') is not null
+      and to_regclass('reel_private.account_action_proposal') is not null
+      and to_regclass('reel_private.account_restriction_appeal') is not null
+      and (select count(*) from reel_private.account_action_policy) = 1
+      and to_regprocedure('public.ops_safety(uuid,jsonb)') is not null
+      and to_regprocedure('public.ops_account(uuid,jsonb)') is not null
+      and to_regprocedure('public.ops_finance(uuid,jsonb)') is not null
+      and to_regprocedure('public.account_restriction_notice()') is not null
+      and not exists (select from reel_private.operator_permission)
+      and jsonb_typeof(public.lifecycle_worker_backlog()->'data'->'areas'->'reportReview'->'overdue') = 'number'
+      and (public.lifecycle_worker_backlog()->'data'->'areas'->'reportReview'->>'waiting')::int >= 1
+      and has_function_privilege('authenticated','public.account_restriction_notice()','execute')
+      and not has_function_privilege('anon','public.account_restriction_notice()','execute')
+      and not has_function_privilege('service_role','public.account_restriction_notice()','execute')")" == t ]]
+    echo "PASS P7 W2 .047 upgrade, legacy report/restriction preserved, operating-policy surface, disabled permissions"
+    # Isolate the committed fixture before the full suite.
+    "${cli[@]}" db reset --local --version 202701010047
+    "${cli[@]}" migration up --local
+    ;;
   upgrade-formation-all)
     # Every Formation direct upgrade in predecessor order. Each step
     # resets to its immediate predecessor version (isolation from the
@@ -578,14 +633,14 @@ case "${1:-}" in
     # the CI job timeout as steps accumulated, and each step's reset
     # already isolates it from the previous step's cleanup. `set -e`
     # stops at the first failing step and propagates its exit code.
-    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship upgrade-receipt-replay upgrade-receipt-replay-group-media upgrade-sprint35 upgrade-sprint4-b1 upgrade-sprint4-b2 upgrade-sprint4-b3 upgrade-sprint4-b4 upgrade-p7-w1; do
+    for step in upgrade-r2a upgrade-r2b upgrade-r2c upgrade-r2d upgrade-r2e0b upgrade-waiting-recovery upgrade-sprint1-b1 upgrade-sprint1-b2 upgrade-sprint1-b3 upgrade-sprint1-d1 upgrade-sprint1-d2 upgrade-sprint1-hardening upgrade-sprint1-aud2 upgrade-sprint2-payment upgrade-sprint2-meeting upgrade-sprint3-relationship upgrade-receipt-replay upgrade-receipt-replay-group-media upgrade-sprint35 upgrade-sprint4-b1 upgrade-sprint4-b2 upgrade-sprint4-b3 upgrade-sprint4-b4 upgrade-p7-w1 upgrade-p7-w2; do
       echo "=== formation upgrade: $step ==="
       bash "$PWD/local.sh" "$step"
       echo "=== formation upgrade PASS: $step ==="
     done
     echo "=== formation upgrade full suite after final step ==="
     bash "$PWD/local.sh" test
-    echo "formation upgrades PASS (24/24)"
+    echo "formation upgrades PASS (25/25)"
     ;;
   stop) "${cli[@]}" stop ;;
   test)
@@ -697,6 +752,10 @@ case "${1:-}" in
     node tests/sprint3-journey-db.mjs
     node tests/operations-db.mjs
     node tests/safety-ops-db.mjs
+    # P7 W2 operating policy (.048) after safety-ops-db: report
+    # taxonomy/SLA, sanction levels, two-person approval, appeals
+    # and fault re-determination over the operator fixtures.
+    node tests/operating-policy-db.mjs
     # S4-B4 Worker observability (.044-.046) after operations-db: it
     # reuses the operator fixtures' model and asserts backlog deltas.
     node tests/worker-ops-db.mjs
@@ -705,6 +764,6 @@ case "${1:-}" in
     node tests/operations-http.mjs
     exec node tests/safety-ops-http.mjs
     ;;
-  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-sprint35|upgrade-sprint4-b1|upgrade-sprint4-b2|upgrade-sprint4-b3|upgrade-sprint4-b4|upgrade-p7-w1|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
+  *) echo "Usage: bash infrastructure/foundation/local.sh {start|reset|upgrade|upgrade-r1a|upgrade-r1b|upgrade-r2-foundation|upgrade-r2a|upgrade-r2b|upgrade-r2c|upgrade-r2d|upgrade-r2e0b|upgrade-waiting-recovery|upgrade-sprint1-b1|upgrade-sprint1-b2|upgrade-sprint1-b3|upgrade-sprint1-d1|upgrade-sprint1-d2|upgrade-sprint1-hardening|upgrade-sprint1-aud2|upgrade-sprint2-payment|upgrade-sprint2-meeting|upgrade-sprint3-relationship|upgrade-receipt-replay|upgrade-receipt-replay-group-media|upgrade-sprint35|upgrade-sprint4-b1|upgrade-sprint4-b2|upgrade-sprint4-b3|upgrade-sprint4-b4|upgrade-p7-w1|upgrade-p7-w2|upgrade-formation-all|test|stop}" >&2; exit 2 ;;
 esac
 

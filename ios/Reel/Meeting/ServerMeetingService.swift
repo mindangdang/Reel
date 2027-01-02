@@ -44,7 +44,10 @@ struct ServerMeetingService: MeetingService {
     }
     private struct IntentDTO: Decodable {
         let status: String
+        // .048: normalized code + fixed guidance, both null
+        // unless the intent is a confirmed failure.
         let failureCode: String?
+        let failureGuidance: String?
     }
     private struct SettlementDTO: Decodable {
         let status: String
@@ -73,8 +76,9 @@ struct ServerMeetingService: MeetingService {
         // Absent in the no-reservation .024 projection.
         let meetingStartsAt: Date?
         let meetingEndsAt: Date?
-        // Not projected by .024/.025; decoded if a later
-        // migration adds them, ignored while absent.
+        // myIntent projected since .048 (absent in the
+        // no-reservation projection); settlement stays
+        // decodable-if-present.
         let myIntent: IntentDTO?
         let settlement: SettlementDTO?
     }
@@ -321,7 +325,8 @@ struct ServerMeetingService: MeetingService {
             meetingEndsAt: dto.meetingEndsAt,
             myIntent: dto.myIntent.map {
                 MyPaymentIntent(status: PaymentIntentStatus(rawValue: $0.status),
-                                failureCode: $0.failureCode)
+                                failureCode: $0.failureCode,
+                                failureGuidance: $0.failureGuidance)
             },
             settlement: dto.settlement.map { settlement($0) })
     }

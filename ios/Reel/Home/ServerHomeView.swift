@@ -133,7 +133,7 @@ private struct ServerRestrictedTab: View {
                             onWithdraw: onWithdraw,
                             onSignOut: onSignOut)
                     } label: {
-                        TextTile(title: tr("안전 · 차단·신고"))
+                        TextTile(title: tr("계정 제한 안내 · 차단·신고"))
                     }
                     .buttonStyle(TapStyle(scale: 0.98, bounce: 0))
                     .padding(.horizontal, VibePageMetrics.edge)

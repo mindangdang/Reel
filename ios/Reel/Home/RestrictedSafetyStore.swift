@@ -1,6 +1,32 @@
 import Foundation
 import Observation
 
+struct AccountRestrictionNotice: Decodable, Sendable {
+    struct Restriction: Decodable, Sendable {
+        let restrictionId: UUID
+        let state: String
+        let reasonCode: String
+        let restrictedAt: Date
+        let expiresAt: Date?
+        let appealDeadlineAt: Date
+    }
+
+    struct Appeal: Decodable, Sendable {
+        let restrictionId: UUID
+        let state: String
+        let decision: String?
+    }
+
+    let accountState: String
+    let restrictions: [Restriction]
+    let appeals: [Appeal]
+    let appealMethod: String
+
+    var active: Restriction? {
+        restrictions.first { $0.state == "active" }
+    }
+}
+
 /// Restricted/underage account safety surface (R2-E-1c, Q6).
 ///
 /// A registration-complete restricted account is denied general
@@ -29,6 +55,8 @@ final class RestrictedSafetyStore {
 
     private(set) var targets: [FormationSafetyTeamTarget] = []
     private(set) var lists: FormationSafetyLists?
+    private(set) var restrictionNotice: Result<AccountRestrictionNotice, FormationFailure>?
+    private var noticeRequest = UUID()
     private(set) var failure: FormationFailure?
     private(set) var isLoading = false
     private(set) var hasLoadedOnce = false
@@ -99,6 +127,17 @@ final class RestrictedSafetyStore {
             $0 == .unauthenticated || $0 == .registrationIncomplete
                 || $0 == .accountRestricted
         }
+    }
+
+    /// The notice is independent of block/report access. A failed read
+    /// must not hide the safety controls or leave old sanctions visible.
+    func refreshRestrictionNotice() async {
+        let request = UUID()
+        noticeRequest = request
+        restrictionNotice = nil
+        let result = await Self.capture { [api] in try await api.accountRestrictionNotice() }
+        guard noticeRequest == request, !Task.isCancelled else { return }
+        restrictionNotice = result
     }
 
     private static func capture<Value: Sendable>(
@@ -230,6 +269,8 @@ final class RestrictedSafetyStore {
     /// same-account store; it is erased only on account deletion.
     func purge() {
         generation = UUID()
+        noticeRequest = UUID()
+        restrictionNotice = nil
         targets = []
         lists = nil
         failure = nil

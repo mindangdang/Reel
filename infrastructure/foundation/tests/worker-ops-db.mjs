@@ -139,7 +139,8 @@ for (const key of ['groups', 'reunionMeetings', 'reservations', 'meetings',
 }
 for (const area of ['reservation', 'payment', 'meeting', 'groupRetention',
     'reunion', 'refund', 'reconciliation', 'settlementReview',
-    'reportReview', 'providerEvents', 'accountRestrictionExpiry',
+    'reportReview', 'restrictionAppeal', 'providerEvents',
+    'accountRestrictionExpiry',
     // Q31 (.047): friendship inactivity expiry area.
     'friendshipExpiry']) {
   assert.ok(area in before.areas, area);
@@ -150,7 +151,12 @@ assert.equal(typeof before.areas.accountRestrictionExpiry.overdue, 'number');
 assert.equal(before.areas.friendshipExpiry.available, true);
 assert.equal(typeof before.areas.friendshipExpiry.waiting, 'number');
 assert.equal(typeof before.areas.friendshipExpiry.overdue, 'number');
-assert.equal(before.areas.reportReview.overdue, null);
+// Q14/OD-A6 (.048): report SLA breach is a real overdue count now.
+assert.equal(typeof before.areas.reportReview.overdue, 'number');
+assert.equal(typeof before.areas.reportReview.firstReviewOverdue, 'number');
+assert.equal(typeof before.areas.reportReview.finalOverdue, 'number');
+assert.equal(typeof before.areas.restrictionAppeal.waiting, 'number');
+assert.equal(typeof before.areas.restrictionAppeal.overdue, 'number');
 assert.equal(before.areas.reconciliation.overdue, null);
 
 const reporter = id();
@@ -290,13 +296,13 @@ sql(`insert into reel_private.account_guard(principal_id)
            ('${indefiniteAccount}', true, 'restricted');
   insert into reel_private.account_restriction(id, account_id,
       reason_code, restricted_by_operator_id, restricted_at, expires_at)
-    values ('${dueRestriction}', '${dueAccount}', 'spam',
+    values ('${dueRestriction}', '${dueAccount}', 'spam_abuse',
             '${reader.actor}', now() - interval '2 hours',
             now() - interval '1 hour'),
-           ('${futureRestriction}', '${futureAccount}', 'spam',
+           ('${futureRestriction}', '${futureAccount}', 'spam_abuse',
             '${reader.actor}', now() - interval '2 hours',
             now() + interval '1 day'),
-           ('${indefiniteRestriction}', '${indefiniteAccount}', 'spam',
+           ('${indefiniteRestriction}', '${indefiniteAccount}', 'spam_abuse',
             '${reader.actor}', now() - interval '2 hours', null)`);
 const expirySeeded = backlog().areas.accountRestrictionExpiry;
 assert.equal(expirySeeded.waiting, expiryBefore.waiting + 1);
